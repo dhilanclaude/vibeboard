@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typing
+
+import helium314.keyboard.latin.CapsMode
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestionResults
+import java.util.Locale
+
+/**
+ * Pure logic behind the Vibeboard typing features. Suggest calls into this, so that the suggestion strip and the
+ * word that is committed always come out of the same SuggestedWords.
+ */
+object VbTyping {
+    private val I_SUFFIXES = setOf("", "'m", "'ll", "'ve", "'d")
+
+    /** "I", "I'm", "I'll", "I've", "I'd" for a (lowercase) i, i'm, i'll, i've, i'd, with the typed apostrophe; null for any other word */
+    fun automaticIForm(word: String): String? {
+        if (word.isEmpty() || word[0] != 'i') return null
+        val suffix = word.substring(1)
+        return if (suffix.replace('’', '\'') in I_SUFFIXES) "I$suffix" else null
+    }
+
+    /** ill and id are words: they are not turned into I'll and I'd (im and ive are not words and are) */
+    fun isWordLookingLikeIForm(typedWord: String) = typedWord == "ill" || typedWord == "id"
+
+    /**
+     * Whether suggestions for [typedWord] have to be lower-cased: the user typed no capital, and Shift, caps lock or
+     * automatic capitalisation are not active for this word (a typed capital always means the normal behaviour).
+     */
+    fun mustKeepLowercase(typedWord: String, capsMode: CapsMode) =
+        capsMode == CapsMode.OFF && typedWord.none { it.isUpperCase() }
+
+    /**
+     * [info] without capitals, except for the I forms if [keepIForms] (automatic I is on); shortcut expansions are
+     * exactly what the user wrote.
+     */
+    fun lowercase(info: SuggestedWordInfo, defaultLocale: Locale, keepIForms: Boolean): SuggestedWordInfo {
+        if (info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED)) return info
+        val word = info.word
+        if (word.none { it.isUpperCase() }) return info
+        val lowered = (if (keepIForms) automaticIForm(word.lowercase(Locale.ROOT)) else null)
+            ?: word.lowercase(info.sourceDict.mLocale ?: defaultLocale)
+        return if (lowered == word) info else info.copy(word = lowered)
+    }
+
+    fun lowercase(words: MutableList<SuggestedWordInfo>, defaultLocale: Locale, keepIForms: Boolean) {
+        for (i in words.indices) words[i] = lowercase(words[i], defaultLocale, keepIForms)
+    }
+
+    fun lowercase(results: SuggestionResults, defaultLocale: Locale, keepIForms: Boolean): SuggestionResults {
+        val lowered = SuggestionResults(results.capacity, results.ngramContext, results.firstSuggestionExceedsConfidenceThreshold)
+        results.forEach { lowered.add(lowercase(it, defaultLocale, keepIForms)) }
+        return lowered
+    }
+
+    /** the correction that has to be committed for [typedWord] whatever the dictionary says, or null */
+    fun forcedCorrection(typedWord: String, settings: VbTypingSettings, isEnglish: Boolean): SuggestedWordInfo? {
+        if (settings.expandShortcutsActive) {
+            val expansion = TextReplacements.expansionFor(typedWord)
+            if (expansion != null && expansion != typedWord)
+                return SuggestedWordInfo(expansion, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_SHORTCUT,
+                    Dictionary.DICTIONARY_USER_SHORTCUT, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        }
+        if (settings.autoIActive && isEnglish) {
+            val iForm = automaticIForm(typedWord)
+            if (iForm != null)
+                return SuggestedWordInfo(iForm, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
+                    Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        }
+        return null
+    }
+
+    /**
+     * Arranges [suggestions] (index 0 is the typed word, which the strip does not show) so that [forced] is the
+     * autocorrection (index 1, middle of the strip) and the typed word is next to it (index 2).
+     * An existing suggestion for the same word is reused.
+     */
+    fun putAutoCorrection(suggestions: MutableList<SuggestedWordInfo>, forced: SuggestedWordInfo, typedWord: SuggestedWordInfo) {
+        if (suggestions.isEmpty()) return
+        val existing = suggestions.firstOrNull { it.word == forced.word && !it.isKindOf(SuggestedWordInfo.KIND_TYPED) }
+        val head = suggestions[0]
+        val rest = suggestions.drop(1).filter { it.word != forced.word && it.word != typedWord.word }
+        suggestions.clear()
+        suggestions.add(head)
+        suggestions.add(existing ?: forced)
+        suggestions.add(typedWord)
+        suggestions.addAll(rest)
+    }
+}

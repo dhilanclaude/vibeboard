@@ -995,6 +995,17 @@ New dictionary:
     <!-- Description for toggling suggestions when using the spell checker -->
     <string name="spell_check_suggestions_summary">Show suggestions when selecting a word with red underline. Requires setting app as default spell checker.</string>
 
+    <!-- vibeboard typing -->
+    <string name="vb_settings_category_typing">Vibeboard typing</string>
+    <string name="vb_auto_i">Automatic \"I\"</string>
+    <string name="vb_auto_i_summary">Commit i, i\'m, i\'ll, i\'ve and i\'d as I, I\'m, I\'ll, I\'ve and I\'d. Backspace right after undoes it.</string>
+    <string name="vb_keep_lowercase">Keep suggestions lowercase</string>
+    <string name="vb_keep_lowercase_summary">Suggestions and corrections only have capital letters when you type them with Shift or caps lock</string>
+    <string name="vb_best_in_middle">Word to enter in the middle</string>
+    <string name="vb_best_in_middle_summary">The middle suggestion is always the word that Space will insert: the correction if one is pending, otherwise what you typed</string>
+    <string name="vb_expand_shortcuts">Expand text replacements</string>
+    <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
+
 
     <!-- gesture data gathering, new strings for normal use should go above -->
 

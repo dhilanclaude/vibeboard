@@ -45,6 +45,9 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
 
     final private boolean mAlsoUseMoreRestrictiveLocales;
 
+    // vibeboard: shortcut -> expansion pairs of the personal dictionary, for the text replacements
+    private final java.util.HashMap<String, String> mVbReplacements = new java.util.HashMap<>();
+
     protected UserBinaryDictionary(Context context, Locale locale, boolean alsoUseMoreRestrictiveLocales, File dictFile, String name) {
         super(context, getDictName(name, locale, dictFile), locale, TYPE_USER, dictFile);
         mAlsoUseMoreRestrictiveLocales = alsoUseMoreRestrictiveLocales;
@@ -58,6 +61,7 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
 
     @Override
     public void loadInitialContentsLocked() {
+        mVbReplacements.clear(); // vibeboard
         try {
             var requestAndArgs = createPersonalDictionaryRequest(mLocale, mAlsoUseMoreRestrictiveLocales);
             if (DebugFlags.DEBUG_ENABLED)
@@ -65,6 +69,9 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
             addWordsFromProjectionLocked(requestAndArgs.component1(), requestAndArgs.component2());
         } catch (Exception e) {
             Log.i(TAG, "error adding words to personal dictionary", e);
+        } finally {
+            // vibeboard
+            dev.vibeboard.typing.TextReplacements.INSTANCE.publish(mLocale.toString(), new java.util.HashMap<>(mVbReplacements));
         }
     }
 
@@ -115,6 +122,7 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
                     addUnigramLocked(word, adjustedFrequency, null, 0,
                         false, false, BinaryDictionary.NOT_A_VALID_TIMESTAMP);
                     if (null != shortcut && shortcut.length() <= MAX_WORD_LENGTH) {
+                        mVbReplacements.put(shortcut, word); // vibeboard
                         runGCIfRequiredLocked(true);
                         addUnigramLocked(shortcut, adjustedFrequency, word, USER_DICT_SHORTCUT_FREQUENCY,
                             true, false, BinaryDictionary.NOT_A_VALID_TIMESTAMP);

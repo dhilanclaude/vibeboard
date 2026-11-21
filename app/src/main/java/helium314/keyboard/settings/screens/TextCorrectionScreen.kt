@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import dev.vibeboard.typing.VbTypingSettings
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +97,12 @@ fun TextCorrectionScreen(
             Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             Settings.PREF_SPELLCHECK_SUGGEST else null,
+        // vibeboard typing
+        R.string.vb_settings_category_typing,
+        VbTypingSettings.PREF_AUTO_I,
+        VbTypingSettings.PREF_KEEP_LOWERCASE,
+        VbTypingSettings.PREF_BEST_IN_MIDDLE,
+        VbTypingSettings.PREF_EXPAND_SHORTCUTS,
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -285,6 +292,27 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.spell_check_suggestions, R.string.spell_check_suggestions_summary
     ) {
         SwitchPreference(it, Defaults.PREF_SPELLCHECK_SUGGEST)
+    },
+    // vibeboard typing
+    Setting(context, VbTypingSettings.PREF_AUTO_I,
+        R.string.vb_auto_i, R.string.vb_auto_i_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_AUTO_I)
+    },
+    Setting(context, VbTypingSettings.PREF_KEEP_LOWERCASE,
+        R.string.vb_keep_lowercase, R.string.vb_keep_lowercase_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_KEEP_LOWERCASE)
+    },
+    Setting(context, VbTypingSettings.PREF_BEST_IN_MIDDLE,
+        R.string.vb_best_in_middle, R.string.vb_best_in_middle_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_BEST_IN_MIDDLE)
+    },
+    Setting(context, VbTypingSettings.PREF_EXPAND_SHORTCUTS,
+        R.string.vb_expand_shortcuts, R.string.vb_expand_shortcuts_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS)
     },
 )
 

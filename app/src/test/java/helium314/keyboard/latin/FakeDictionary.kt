@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import dev.vibeboard.typing.TextReplacements
+import dev.vibeboard.typing.VbTypingSettings
+
+import helium314.keyboard.keyboard.Keyboard
+
+
+
+import helium314.keyboard.latin.common.ComposedData
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo.Companion.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo.Companion.KIND_SHORTCUT
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo.Companion.KIND_WHITELIST
+import helium314.keyboard.latin.suggestions.SuggestionResults
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import java.util.Locale
+
+/** What the fake dictionary facilitator answers; tests fill it in and reset it before each test. */
+object FakeDictionary {
+    var locale: Locale = Locale.ENGLISH
+
+    /** suggestions by typed word (lower case key); [defaultTyping] if the word is not in the map */
+    val typing = HashMap<String, List<SuggestedWordInfo>>()
+    var defaultTyping: List<SuggestedWordInfo> = emptyList()
+    var nextWord: List<SuggestedWordInfo> = emptyList()
+    var glide: List<SuggestedWordInfo> = emptyList()
+
+    fun reset() {
+        locale = Locale.ENGLISH
+        typing.clear()
+        defaultTyping = emptyList()
+        nextWord = emptyList()
+        glide = emptyList()
+    }
+
+    // typical scores: IntMax for whitelisted, 1.5M for exact match, 600k for close match
+    fun word(word: String, score: Int = 1500000, kind: Int = KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION) =
+        SuggestedWordInfo(word, "", score, kind, VbTestDict(locale), 0, 0)
+
+    fun whitelisted(word: String) = SuggestedWordInfo(word, "", Int.MAX_VALUE, KIND_WHITELIST, VbTestDict(locale), 0, 0)
+
+    fun shortcut(word: String, score: Int = 1000000) = SuggestedWordInfo(word, "", score, KIND_SHORTCUT, VbTestDict(locale), 0, 0)
+
+    fun results(words: List<SuggestedWordInfo>) =
+        SuggestionResults(18, NgramContext.EMPTY_PREV_WORDS_INFO, false).apply { addAll(words) }
+}
+
+private class VbTestDict(locale: Locale) : Dictionary(TYPE_MAIN, locale) {
+    override fun getSuggestions(
+        composedData: ComposedData?, ngramContext: NgramContext?, proximityInfoHandle: Long,
+        settingsValuesForSuggestion: SettingsValuesForSuggestion?, sessionId: Int, weightForLocale: Float,
+        inOutWeightOfLangModelVsSpatialModel: FloatArray?
+    ): ArrayList<SuggestedWordInfo> = ArrayList()
+
+    override fun isInDictionary(word: String?): Boolean = false
+}
+
+@Implements(DictionaryFacilitatorImpl::class)
+class VbShadowFacilitator {
+    @Implementation
+    fun getCurrentLocale(): Locale = FakeDictionary.locale
+    @Implementation
+    fun getMainLocale(): Locale = FakeDictionary.locale
+    @Implementation
+    fun hasAtLeastOneInitializedMainDictionary() = true // otherwise no autocorrect
+    @Implementation
+    fun getSuggestionResults(composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
+                             settingsValuesForSuggestion: SettingsValuesForSuggestion, sessionId: Int, inputStyle: InputStyle
+    ): SuggestionResults = FakeDictionary.results(when {
+        composedData.mIsBatchMode -> FakeDictionary.glide
+        composedData.mTypedWord.isEmpty() -> FakeDictionary.nextWord
+        else -> FakeDictionary.typing[composedData.mTypedWord.lowercase()] ?: FakeDictionary.defaultTyping
+    })
+
+    @Implementation
+    fun addToUserHistory(suggestion: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
+                         timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean) {
+        learnedWords.add(suggestion)
+    }
+
+    companion object {
+        val learnedWords = ArrayList<String>()
+    }
+}
