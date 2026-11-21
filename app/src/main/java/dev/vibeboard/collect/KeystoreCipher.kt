@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import android.os.UserManager
@@ -36,7 +37,8 @@ class KeystoreCipher(private val context: Context, private val alias: String = "
     }
 
     override fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray {
-        val key = existingKey() ?: newKey()
+        // never replace a key that exists but cannot be used right now: the data on disk may still need it
+        val key = existingKey() ?: if (keystoreHasAlias()) throw java.security.KeyStoreException("key exists but is not usable") else newKey()
         val c = Cipher.getInstance(TRANSFORM)
         c.init(Cipher.ENCRYPT_MODE, key) // the Keystore picks a random IV
         c.updateAAD(aad)
@@ -48,25 +50,33 @@ class KeystoreCipher(private val context: Context, private val alias: String = "
         if (blob.size <= IV_BYTES + 16) return DecryptResult.Failed
         return try {
             val key = try { keystore().getKey(alias, null) as? SecretKey } catch (e: UnrecoverableKeyException) {
-                return if (isUserUnlocked()) DecryptResult.KeyLost else DecryptResult.Locked
+                return if (!deviceLocked()) keyLost() else DecryptResult.Locked
             } ?: return if (keystoreHasAlias()) DecryptResult.Failed else DecryptResult.KeyLost
             val c = Cipher.getInstance(TRANSFORM)
             c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, blob, 0, IV_BYTES))
             c.updateAAD(aad)
             DecryptResult.Ok(c.doFinal(blob, IV_BYTES, blob.size - IV_BYTES))
         } catch (e: KeyPermanentlyInvalidatedException) {
-            DecryptResult.KeyLost
+            keyLost()
         } catch (e: GeneralSecurityException) {
             // a locked device makes the Keystore refuse the key (several exception types depending on the version)
-            if (!isUserUnlocked()) DecryptResult.Locked else DecryptResult.Failed
+            if (deviceLocked()) DecryptResult.Locked else DecryptResult.Failed
         } catch (e: Exception) {
-            if (!isUserUnlocked()) DecryptResult.Locked else DecryptResult.Failed
+            if (deviceLocked()) DecryptResult.Locked else DecryptResult.Failed
         }
     }
 
     private fun keystoreHasAlias() = try { keystore().containsAlias(alias) } catch (_: Exception) { true }
 
-    private fun isUserUnlocked() = isUserUnlocked(context)
+    /** the credential-encrypted storage is not available yet (before the first unlock after boot) or a secure lock screen is showing */
+    private fun deviceLocked(): Boolean = !isUserUnlocked(context) ||
+        try { (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true } catch (_: Exception) { false }
+
+    /** The key can never be used again: forget it so that the next write makes a new one (the file it protected is set aside). */
+    private fun keyLost(): DecryptResult {
+        try { keystore().deleteEntry(alias) } catch (_: Exception) {}
+        return DecryptResult.KeyLost
+    }
 
     companion object {
         private const val TRANSFORM = "AES/GCM/NoPadding"

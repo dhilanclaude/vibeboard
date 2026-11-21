@@ -41,7 +41,7 @@ class TouchCell {
 
 data class CellKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val ctx: Ctx, val speed: Int)
 data class ConfusionKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val pressed: Int)
-/** gapBin -1: second tap went down before the first (key events arrived out of down order); travel 0 <-0.5, 1 middle, 2 >0.5, 3 unknown */
+/** gapBin: see [StatsStore.raceGapBin] (negative: the key meant second went down first); travel 0 <-0.5, 1 middle, 2 >0.5, 3 unknown; all in the order the keys were meant */
 data class RaceKey(val profile: Int, val week: Int, val tier: Tier, val gapBin: Int, val cross: Boolean, val rollover: Boolean,
                    val travelBin: Int, val swapped: Boolean)
 data class CounterKey(val week: Int, val name: String)
@@ -80,6 +80,7 @@ object Counter {
     const val AC_FIRED = "autocorrect.fired"
     const val AC_UNDONE = "autocorrect.undone"
     const val AC_FIXED_RETYPE = "autocorrect.fixed_retype"
+    const val PICK_UNDONE = "pick.undone" // a picked suggestion was reverted by backspace
     const val PICK_PREDICTION = "pick.prediction"
     fun pickSlot(slot: Int) = "pick.slot." + slot.coerceIn(0, 9)
     fun pickLetters(n: Int) = "pick.letters." + n.coerceIn(0, 12)
@@ -245,17 +246,31 @@ class StatsStore(private val random: Random = Random()) {
         }
     }
 
+    /**
+     * One pair of consecutive taps of a labelled word. Everything is expressed in the order the user MEANT the two keys
+     * (first = the key meant first): for a swapped pair that is the tap that arrived second. This keeps the covariates
+     * (gap, travel) comparable between swapped and not swapped pairs, which is what a model of P(swapped | covariates) needs.
+     * [target1] and [target2] are the keys of [RacePair.first] and [RacePair.second] (arrival order).
+     */
     private fun addRace(pr: RacePair, target1: Int, target2: Int, tier: Tier, week: Int) {
-        val a = pr.first; val b = pr.second
+        val a = if (pr.swapped) pr.second else pr.first
+        val b = if (pr.swapped) pr.first else pr.second
+        val ta = if (pr.swapped) target2 else target1
+        val tb = if (pr.swapped) target1 else target2
         val pid = profileId(a.geometry.profile)
-        val d1 = travel(a, target1); val d2 = travel(b, target2)
+        val d1 = travel(a, ta); val d2 = travel(b, tb)
         val travelBin = if (d1 < 0 || d2 < 0) 3 else {
             val diff = log2(d2 / a.pitch + 1) - log2(d1 / a.pitch + 1)
             if (diff < -0.5) 0 else if (diff > 0.5) 2 else 1
         }
-        val k = RaceKey(pid, week, tier, raceGapBin(b.downMs - a.downMs), a.side != b.side, b.rollover, travelBin, pr.swapped)
+        // rollover: the finger that went down first was still down when the other went down
+        val early = if (a.downMs <= b.downMs) a else b
+        val late = if (early === a) b else a
+        val rollover = early.upMs == Tap.NO_TIME || early.upMs > late.downMs
+        val k = RaceKey(pid, week, tier, raceGapBin(b.downMs - a.downMs), a.side != b.side, rollover, travelBin, pr.swapped)
         race[k] = (race[k] ?: 0L) + 1
     }
+
 
     /** distance from the tap's previous same-side touch to its target's centre in px, or -1 if unknown */
     private fun travel(t: Tap, target: Int): Double {
@@ -302,6 +317,18 @@ class StatsStore(private val random: Random = Random()) {
         }
     }
 
+    /** A consistent copy, taken under the lock, that can be encoded without holding it (the rows are immutable or copied). */
+    @Synchronized fun snapshot(): StatsStore {
+        val s = StatsStore(random)
+        s.profiles.addAll(profiles)
+        for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
+        s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
+        for ((k, h) in hists) s.hists[k] = h.clone()
+        s.sample.addAll(sample)
+        s.sampleSeen = sampleSeen
+        return s
+    }
+
     @Synchronized fun clear() {
         changes++
         profiles.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
@@ -316,9 +343,14 @@ class StatsStore(private val random: Random = Random()) {
         const val SAMPLE_CAP = 20000
         private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
         val GAP_EDGES_MS: List<Int> = GAP_EDGES.toList()
+        /** Signed gap (second meant key minus first meant key, down to down): 0..9 as the spec, negative gaps -1 - bin(abs gap) i.e. -1..-10. */
         fun raceGapBin(gapMs: Long): Int {
-            if (gapMs < 0) return -1
-            for (i in GAP_EDGES.indices) if (gapMs < GAP_EDGES[i]) return i
+            if (gapMs < 0) return -1 - magnitudeBin(-gapMs)
+            return magnitudeBin(gapMs)
+        }
+
+        private fun magnitudeBin(ms: Long): Int {
+            for (i in GAP_EDGES.indices) if (ms < GAP_EDGES[i]) return i
             return GAP_EDGES.size
         }
     }

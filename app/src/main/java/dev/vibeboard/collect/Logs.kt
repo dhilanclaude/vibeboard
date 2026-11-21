@@ -9,6 +9,7 @@ class StageStats {
     var count = 0L
     var sumMs = 0.0
     var sumN = 0L
+    fun copy() = StageStats().also { c -> System.arraycopy(bins, 0, c.bins, 0, bins.size); c.count = count; c.sumMs = sumMs; c.sumN = sumN }
     companion object {
         const val BINS = 96
         const val MIN_MS = 0.01
@@ -103,7 +104,9 @@ class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val 
  * and fixed-later flags are known).
  */
 class TuningLog(private val day: () -> Long) {
-    private class Open(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>)
+    private class Open(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>) {
+        val stages = ArrayList<Pair<String, Float>>()
+    }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
     private val open = LinkedHashMap<Long, Open>()
@@ -122,12 +125,17 @@ class TuningLog(private val day: () -> Long) {
         c.lmFirstTokenLogprob = firstTokenLogprob; c.lmWholeWordLogprob = wholeWordLogprob; c.lmTokenCount = tokenCount
     }
 
+    /** Adds the time of a stage (for example a language model call) to an event that is still open; ignored otherwise. */
+    @Synchronized fun attachStage(eventId: Long, stage: String, ms: Float) {
+        open[eventId]?.stages?.add(stage to ms)
+    }
+
     @Volatile var changes = 0L; private set
 
     @Synchronized fun finish(eventId: Long, outcome: TuningOutcome) {
         changes++
         val o = open.remove(eventId) ?: return
-        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, outcome))
+        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages)))
     }
 
     /** Drops an open event without logging it (word never became final in a collectable way). */

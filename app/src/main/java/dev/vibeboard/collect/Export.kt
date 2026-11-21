@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.float
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
+import java.io.BufferedWriter
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.io.Reader
+import java.io.StringReader
+import java.io.StringWriter
+import java.io.Writer
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /** Everything that is collected. Also what is stored on disk (as the same JSON as the export, without device information). */
 class CollectData(
@@ -33,10 +31,13 @@ class CollectData(
 /**
  * JSON encoding of [CollectData]; the schema is documented in docs/vibeboard-collect-schema.md. Rows are arrays of
  * numbers (booleans as 0/1) whose column names are listed in the same file under "fields". Version 1.
+ *
+ * Writing and reading are streaming: the document (several MB with a full tap sample) is never held as a text or as a tree of
+ * objects, and the live data is only locked for the short time it takes to copy it, so saving cannot stall typing or
+ * strain the heap of the input method process.
  */
 object CollectCodec {
     const val SCHEMA = 1
-    private val json = Json { encodeDefaults = true }
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -49,173 +50,433 @@ object CollectCodec {
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
         "lm_first_token_logprob", "lm_whole_word_logprob", "lm_token_count")
 
-    private fun num(v: Number) = JsonPrimitive(v)
-    private fun b(v: Boolean) = JsonPrimitive(if (v) 1 else 0)
-    private fun arr(vararg v: JsonElement) = JsonArray(v.toList())
-    private fun nums(vararg v: Number) = JsonArray(v.map { JsonPrimitive(it) })
-    private fun strs(v: List<String>) = JsonArray(v.map { JsonPrimitive(it) })
+    // ---- writing
 
-    fun toText(data: CollectData, meta: Map<String, String> = emptyMap()): String = json.encodeToString(JsonElement.serializer(), toJson(data, meta))
+    fun toText(data: CollectData, meta: Map<String, String> = emptyMap()): String =
+        StringWriter().also { write(data, meta, it) }.toString()
 
-    fun toJson(data: CollectData, meta: Map<String, String> = emptyMap()): JsonObject {
-        val s = data.stats
-        return synchronized(s) {
+    /** gzip of the document, as stored on disk and exported. */
+    fun toGzip(data: CollectData, meta: Map<String, String> = emptyMap()): ByteArray {
+        val o = ByteArrayOutputStream(64 * 1024)
+        writeGzip(data, meta, o)
+        return o.toByteArray()
+    }
+
+    /** Writes the gzip document to [out] and closes it. */
+    fun writeGzip(data: CollectData, meta: Map<String, String>, out: OutputStream) {
+        BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it) }
+    }
+
+    fun write(data: CollectData, meta: Map<String, String>, out: Writer) {
+        val stats = data.stats.snapshot()
+        val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
+        val timingRing = data.timing.ring.toList()
+        val tuningEvents = data.tuning.ring.toList()
+        Enc(out).document(stats, stages, timingRing, tuningEvents, meta)
+    }
+
+    private class Enc(val w: Writer) {
+        fun raw(s: String) = w.write(s)
+        fun str(v: String) {
+            w.write("\"")
+            for (ch in v) when {
+                ch == '"' -> w.write("\\\"")
+                ch == '\\' -> w.write("\\\\")
+                ch < ' ' -> w.write("\\u%04x".format(ch.code))
+                else -> w.write(ch.code)
+            }
+            w.write("\"")
+        }
+        fun name(n: String) { str(n); w.write(":") }
+        fun i(v: Int) = w.write(v.toString())
+        fun l(v: Long) = w.write(v.toString())
+        fun b(v: Boolean) = w.write(if (v) "1" else "0")
+        /** JSON has no NaN or infinity (a log-probability of -inf is possible): those become null */
+        fun d(v: Double) = w.write(if (v.isFinite()) v.toString() else "null")
+        fun f(v: Float?) = w.write(if (v == null || !v.isFinite()) "null" else v.toString())
+        fun strs(v: List<String>) = list(v) { str(it) }
+        inline fun <T> list(items: Iterable<T>, each: (T) -> Unit) {
+            w.write("[")
+            var first = true
+            for (x in items) { if (!first) w.write(","); first = false; each(x) }
+            w.write("]")
+        }
+        /** a row of integers */
+        fun ints(vararg v: Int) { w.write("["); for (k in v.indices) { if (k > 0) w.write(","); w.write(v[k].toString()) }; w.write("]") }
+
+        fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>) {
             val keyCodes = sortedSetOf<Int>()
-            val cellRows = s.cells.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.ctx.ordinal }, { it.key.speed })).map { (k, c) ->
-                keyCodes.add(k.target)
-                JsonArray(listOf<JsonElement>(num(k.profile), num(k.week), num(k.tier.ordinal), num(k.target), num(k.ctx.ordinal), num(k.speed)) + c.v.map { JsonPrimitive(it) })
+            val cells = s.cells.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.ctx.ordinal }, { it.key.speed }))
+            val conf = s.confusion.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.pressed }))
+            val race = s.race.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.gapBin }, { it.key.cross }, { it.key.rollover }, { it.key.travelBin }, { it.key.swapped }))
+            val counters = s.counters.entries.sortedWith(compareBy({ it.key.week }, { it.key.name }))
+            val hists = s.hists.entries.sortedWith(compareBy({ it.key.name }, { it.key.profile }, { it.key.side }))
+            for (c in cells) keyCodes.add(c.key.target)
+            for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
+            for (t in s.sample) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
+
+            raw("{"); name("schema"); i(SCHEMA)
+            raw(","); name("kind"); str("vibeboard-collect")
+            for ((k, v) in meta) { raw(","); name(k); str(v) }
+            raw(","); name("keys"); raw("{")
+            var first = true
+            for (k in keyCodes) { if (!first) raw(","); first = false; name(k.toString()); str(Keys.name(k)) }
+            raw("}")
+            raw(","); name("profiles"); list(s.profiles.withIndex()) { (id, p) ->
+                raw("{"); name("id"); i(id); raw(","); name("landscape"); b(p.landscape)
+                raw(","); name("width_px"); i(p.widthPx); raw(","); name("height_px"); i(p.heightPx)
+                raw(","); name("pitch_px"); f(p.pitch); raw(","); name("row_height_px"); f(p.rowHeight)
+                raw(","); name("layout"); str(p.layout); raw(","); name("one_handed"); i(p.oneHanded)
+                raw(","); name("split"); b(p.split); raw(","); name("floating"); b(p.floating); raw(","); name("number_row"); b(p.numberRow)
+                raw("}")
             }
-            val confRows = s.confusion.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.pressed })).map { (k, n) ->
-                keyCodes.add(k.target); keyCodes.add(k.pressed)
-                nums(k.profile, k.week, k.tier.ordinal, k.target, k.pressed, n)
+
+            raw(","); name("touch"); raw("{")
+            name("cell_fields"); strs(CELL_FIELDS)
+            raw(","); name("cells"); list(cells) { (k, c) ->
+                raw("["); i(k.profile); raw(","); i(k.week); raw(","); i(k.tier.ordinal); raw(","); i(k.target); raw(","); i(k.ctx.ordinal); raw(","); i(k.speed)
+                for (v in c.v) { raw(","); d(v) }
+                raw("]")
             }
-            val raceRows = s.race.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.gapBin }, { it.key.cross }, { it.key.rollover }, { it.key.travelBin }, { it.key.swapped })).map { (k, n) ->
-                nums(k.profile, k.week, k.tier.ordinal, k.gapBin, if (k.cross) 1 else 0, if (k.rollover) 1 else 0, k.travelBin, if (k.swapped) 1 else 0, n)
+            raw(","); name("confusion"); list(conf) { (k, n) ->
+                raw("["); i(k.profile); raw(","); i(k.week); raw(","); i(k.tier.ordinal); raw(","); i(k.target); raw(","); i(k.pressed); raw(","); l(n); raw("]")
             }
-            val counterRows = s.counters.entries.sortedWith(compareBy({ it.key.week }, { it.key.name })).map { (k, n) -> arr(num(k.week), JsonPrimitive(k.name), num(n)) }
-            val hists = s.hists.entries.sortedWith(compareBy({ it.key.name }, { it.key.profile }, { it.key.side })).map { (k, h) ->
+            raw(","); name("race"); raw("{"); name("gap_edges_ms"); list(StatsStore.GAP_EDGES_MS) { i(it) }
+            raw(","); name("rows"); list(race) { (k, n) ->
+                raw("["); i(k.profile); raw(","); i(k.week); raw(","); i(k.tier.ordinal); raw(","); i(k.gapBin); raw(","); b(k.cross); raw(","); b(k.rollover)
+                raw(","); i(k.travelBin); raw(","); b(k.swapped); raw(","); l(n); raw("]")
+            }
+            raw("}")
+            raw(","); name("counters"); list(counters) { (k, n) -> raw("["); i(k.week); raw(","); str(k.name); raw(","); l(n); raw("]") }
+            raw(","); name("histograms"); list(hists) { (k, h) ->
                 val spec = HistSpecs.byName(k.name)
-                JsonObject(mapOf(
-                    "profile" to num(k.profile), "name" to JsonPrimitive(k.name), "side" to num(k.side),
-                    "lo" to num(spec?.lo ?: 0.0), "width" to num(spec?.width ?: 1.0), "zero_bin" to b(spec?.zeroBin ?: false),
-                    "bins" to JsonArray(h.map { JsonPrimitive(it) })))
+                raw("{"); name("profile"); i(k.profile); raw(","); name("name"); str(k.name); raw(","); name("side"); i(k.side)
+                raw(","); name("lo"); d(spec?.lo ?: 0.0); raw(","); name("width"); d(spec?.width ?: 1.0); raw(","); name("zero_bin"); b(spec?.zeroBin ?: false)
+                raw(","); name("bins"); list(h.asList()) { l(it) }; raw("}")
             }
-            val sampleRows = s.sample.map { t ->
-                keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey)
-                nums(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
+            raw(","); name("sample"); raw("{"); name("seen"); l(s.sampleSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
+            raw(","); name("rows"); list(s.sample) { t ->
+                ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass)
             }
-            val profiles = s.profiles.mapIndexed { i, p ->
-                JsonObject(mapOf(
-                    "id" to num(i), "landscape" to b(p.landscape), "width_px" to num(p.widthPx), "height_px" to num(p.heightPx),
-                    "pitch_px" to num(p.pitch), "row_height_px" to num(p.rowHeight), "layout" to JsonPrimitive(p.layout),
-                    "one_handed" to num(p.oneHanded), "split" to b(p.split), "floating" to b(p.floating), "number_row" to b(p.numberRow)))
+            raw("}")
+            raw("}") // touch
+
+            raw(","); name("tuning"); raw("{"); name("fields"); strs(TUNING_FIELDS); raw(","); name("candidate_fields"); strs(CANDIDATE_FIELDS)
+            raw(","); name("events"); list(tuningEvents) { e ->
+                val o = e.outcome
+                raw("["); l(e.day); raw(","); i(e.fieldClass); raw(","); i(e.typedLength); raw(","); i(o.chosenIndex); raw(","); i(o.commitKind)
+                raw(","); b(o.autocorrected); raw(","); b(o.undone); raw(","); b(o.fixedLater)
+                raw(","); list(o.stageMs) { raw("["); str(it.first); raw(","); f(it.second); raw("]") }
+                raw(","); list(e.candidates) { c ->
+                    raw("["); i(c.score); raw(","); i(c.sourceKind); raw(","); i(c.shownSlot); raw(","); i(c.length); raw(","); i(c.editDistance)
+                    raw(","); b(c.sameAsTyped); raw(","); f(c.lmFirstTokenLogprob); raw(","); f(c.lmWholeWordLogprob)
+                    raw(",")
+                    val tokens = c.lmTokenCount
+                    if (tokens == null) raw("null") else i(tokens)
+                    raw("]")
+                }
+                raw("]")
             }
-            val touch = JsonObject(mapOf(
-                "cell_fields" to strs(CELL_FIELDS),
-                "cells" to JsonArray(cellRows),
-                "confusion" to JsonArray(confRows),
-                "race" to JsonObject(mapOf("gap_edges_ms" to JsonArray(StatsStore.GAP_EDGES_MS.map { JsonPrimitive(it) }), "rows" to JsonArray(raceRows))),
-                "counters" to JsonArray(counterRows),
-                "histograms" to JsonArray(hists),
-                "sample" to JsonObject(mapOf("seen" to num(s.sampleSeen), "fields" to strs(SAMPLE_FIELDS), "rows" to JsonArray(sampleRows))),
-            ))
-            val keys = JsonObject(keyCodes.associate { it.toString() to JsonPrimitive(Keys.name(it)) })
-            val out = LinkedHashMap<String, JsonElement>()
-            out["schema"] = num(SCHEMA)
-            out["kind"] = JsonPrimitive("vibeboard-collect")
-            for ((k, v) in meta) out[k] = JsonPrimitive(v)
-            out["keys"] = keys
-            out["profiles"] = JsonArray(profiles)
-            out["touch"] = touch
-            out["tuning"] = tuningJson(data.tuning)
-            out["timing"] = timingJson(data.timing)
-            JsonObject(out)
-        }
-    }
+            raw("}")
 
-    private fun tuningJson(t: TuningLog): JsonObject {
-        val events = t.ring.toList().map { e ->
-            val o = e.outcome
-            JsonArray(listOf<JsonElement>(
-                num(e.day), num(e.fieldClass), num(e.typedLength), num(o.chosenIndex), num(o.commitKind), b(o.autocorrected), b(o.undone), b(o.fixedLater),
-                JsonArray(o.stageMs.map { arr(JsonPrimitive(it.first), num(it.second)) }),
-                JsonArray(e.candidates.map { c ->
-                    arr(num(c.score), num(c.sourceKind), num(c.shownSlot), num(c.length), num(c.editDistance), b(c.sameAsTyped),
-                        c.lmFirstTokenLogprob?.let { JsonPrimitive(it) } ?: JsonNull,
-                        c.lmWholeWordLogprob?.let { JsonPrimitive(it) } ?: JsonNull,
-                        c.lmTokenCount?.let { JsonPrimitive(it) } ?: JsonNull)
-                })))
+            raw(","); name("timing"); raw("{"); name("bin_min_ms"); d(StageStats.MIN_MS); raw(","); name("bins_per_octave"); i(4)
+            raw(","); name("stages"); raw("{")
+            first = true
+            for ((k, st) in stages) {
+                if (!first) raw(","); first = false
+                name(k); raw("{"); name("count"); l(st.count); raw(","); name("sum_ms"); d(st.sumMs); raw(","); name("sum_n"); l(st.sumN)
+                raw(","); name("bins"); list(st.bins.asList()) { l(it) }; raw("}")
+            }
+            raw("}")
+            raw(","); name("ring_fields"); strs(listOf("day", "stage", "ms", "n"))
+            raw(","); name("ring"); list(timingRing) { raw("["); l(it.day); raw(","); str(it.stage); raw(","); f(it.ms); raw(","); i(it.n); raw("]") }
+            raw("}")
+            raw("}")
+            w.flush()
         }
-        return JsonObject(mapOf("fields" to strs(TUNING_FIELDS), "candidate_fields" to strs(CANDIDATE_FIELDS), "events" to JsonArray(events)))
-    }
-
-    private fun timingJson(t: TimingLog): JsonObject = synchronized(t) {
-        val stages = JsonObject(t.stages.entries.sortedBy { it.key }.associate { (k, s) ->
-            k to JsonObject(mapOf("count" to num(s.count), "sum_ms" to num(s.sumMs), "sum_n" to num(s.sumN), "bins" to JsonArray(s.bins.map { JsonPrimitive(it) })))
-        })
-        val ring = t.ring.toList().map { arr(num(it.day), JsonPrimitive(it.stage), num(it.ms), num(it.n)) }
-        JsonObject(mapOf("bin_min_ms" to num(StageStats.MIN_MS), "bins_per_octave" to num(4), "stages" to stages, "ring_fields" to strs(listOf("day", "stage", "ms", "n")), "ring" to JsonArray(ring)))
     }
 
     // ---- reading
 
-    /** Parses a document written by [toJson]; throws on a newer schema or malformed input. */
-    fun fromText(text: String, day: () -> Long): CollectData = fromJson(json.parseToJsonElement(text).jsonObject, day)
+    /** Parses a document written by [write]; throws on a newer schema or malformed input. */
+    fun fromText(text: String, day: () -> Long): CollectData = fromReader(StringReader(text), day)
 
-    fun fromJson(o: JsonObject, day: () -> Long): CollectData {
-        val schema = o["schema"]?.jsonPrimitive?.int ?: throw IllegalArgumentException("no schema")
-        require(schema in 1..SCHEMA) { "unsupported schema $schema" }
+    fun fromGzip(bytes: ByteArray, day: () -> Long): CollectData =
+        InputStreamReader(GZIPInputStream(ByteArrayInputStream(bytes), 16 * 1024), Charsets.UTF_8).use { fromReader(it.buffered(16 * 1024), day) }
+
+    fun fromReader(reader: Reader, day: () -> Long): CollectData {
+        val p = Pull(reader)
+        var schema = -1
         val stats = StatsStore()
-        val prof = o["profiles"]!!.jsonArray
-        for (p in prof) {
-            val po = p.jsonObject
-            stats.profileId(Profile(po.i("landscape") == 1, po.i("width_px"), po.i("height_px"), po["pitch_px"]!!.jsonPrimitive.float,
-                po["row_height_px"]!!.jsonPrimitive.float, po["layout"]!!.jsonPrimitive.content, po.i("one_handed"), po.i("split") == 1,
-                po.i("floating") == 1, po.i("number_row") == 1))
-        }
-        val t = o["touch"]!!.jsonObject
-        for (r in t["cells"]!!.jsonArray) {
-            val a = r.jsonArray
-            val cell = TouchCell()
-            for (i in 0 until TouchCell.SIZE) cell.v[i] = a[6 + i].jsonPrimitive.double
-            stats.cells[CellKey(a[0].jsonPrimitive.int, a[1].jsonPrimitive.int, Tier.values()[a[2].jsonPrimitive.int], a[3].jsonPrimitive.int,
-                Ctx.values()[a[4].jsonPrimitive.int], a[5].jsonPrimitive.int)] = cell
-        }
-        for (r in t["confusion"]!!.jsonArray) {
-            val a = r.jsonArray
-            stats.confusion[ConfusionKey(a[0].jsonPrimitive.int, a[1].jsonPrimitive.int, Tier.values()[a[2].jsonPrimitive.int], a[3].jsonPrimitive.int, a[4].jsonPrimitive.int)] = a[5].jsonPrimitive.long
-        }
-        for (r in t["race"]!!.jsonObject["rows"]!!.jsonArray) {
-            val a = r.jsonArray
-            stats.race[RaceKey(a[0].jsonPrimitive.int, a[1].jsonPrimitive.int, Tier.values()[a[2].jsonPrimitive.int], a[3].jsonPrimitive.int,
-                a[4].jsonPrimitive.int == 1, a[5].jsonPrimitive.int == 1, a[6].jsonPrimitive.int, a[7].jsonPrimitive.int == 1)] = a[8].jsonPrimitive.long
-        }
-        for (r in t["counters"]!!.jsonArray) {
-            val a = r.jsonArray
-            stats.counters[CounterKey(a[0].jsonPrimitive.int, a[1].jsonPrimitive.content)] = a[2].jsonPrimitive.long
-        }
-        for (h in t["histograms"]!!.jsonArray) {
-            val ho = h.jsonObject
-            stats.hists[HistKey(ho.i("profile"), ho["name"]!!.jsonPrimitive.content, ho.i("side"))] = LongArray(ho["bins"]!!.jsonArray.size) { ho["bins"]!!.jsonArray[it].jsonPrimitive.long }
-        }
-        val sm = t["sample"]!!.jsonObject
-        for (r in sm["rows"]!!.jsonArray) {
-            val a = r.jsonArray.map { it.jsonPrimitive.int }
-            stats.sample.add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16], a[17] == 1, a[18], a[19]))
-        }
-        stats.restoreSampleSeen(sm["seen"]!!.jsonPrimitive.long)
-
         val tuning = TuningLog(day)
-        for (e in o["tuning"]!!.jsonObject["events"]!!.jsonArray) {
-            val a = e.jsonArray
-            val stage = a[8].jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.float }
-            val outcome = TuningOutcome(a[3].jsonPrimitive.int, a[4].jsonPrimitive.int, a[5].jsonPrimitive.int == 1, a[6].jsonPrimitive.int == 1, a[7].jsonPrimitive.int == 1, stage)
-            val cands = a[9].jsonArray.map { c ->
-                val x = c.jsonArray
-                TuningCandidate(x[0].jsonPrimitive.int, x[1].jsonPrimitive.int, x[2].jsonPrimitive.int, x[3].jsonPrimitive.int, x[4].jsonPrimitive.int, x[5].jsonPrimitive.int == 1,
-                    x[6].takeIf { it !is JsonNull }?.jsonPrimitive?.float, x[7].takeIf { it !is JsonNull }?.jsonPrimitive?.float, x[8].takeIf { it !is JsonNull }?.jsonPrimitive?.int)
-            }
-            tuning.ring.add(TuningEvent(a[0].jsonPrimitive.long, a[1].jsonPrimitive.int, a[2].jsonPrimitive.int, cands, outcome))
-        }
-
         val timing = TimingLog(day)
-        val tj = o["timing"]!!.jsonObject
-        for ((k, v) in tj["stages"]!!.jsonObject) {
-            val so = v.jsonObject
-            val s = StageStats()
-            s.count = so["count"]!!.jsonPrimitive.long; s.sumMs = so["sum_ms"]!!.jsonPrimitive.double; s.sumN = so["sum_n"]!!.jsonPrimitive.long
-            val bins = so["bins"]!!.jsonArray
-            for (i in 0 until minOf(bins.size, s.bins.size)) s.bins[i] = bins[i].jsonPrimitive.long
-            timing.stages[k] = s
+        p.obj { name ->
+            when (name) {
+                "schema" -> schema = p.int()
+                "profiles" -> p.array { readProfile(p, stats) }
+                "touch" -> readTouch(p, stats)
+                "tuning" -> readTuning(p, tuning)
+                "timing" -> readTiming(p, timing)
+                else -> p.skip() // kind, keys, device information, unknown additions
+            }
         }
-        for (e in tj["ring"]!!.jsonArray) {
-            val a = e.jsonArray
-            timing.ring.add(TimingEvent(a[0].jsonPrimitive.long, a[1].jsonPrimitive.content, a[2].jsonPrimitive.float, a[3].jsonPrimitive.int))
-        }
+        require(schema in 1..SCHEMA) { if (schema < 0) "no schema" else "unsupported schema $schema" }
         return CollectData(stats, timing, tuning)
     }
 
-    private fun JsonObject.i(name: String) = this[name]!!.jsonPrimitive.int
+    private fun readProfile(p: Pull, stats: StatsStore) {
+        var landscape = 0; var w = 0; var h = 0; var pitch = 0f; var rowH = 0f; var layout = ""; var one = 0; var split = 0; var floating = 0; var number = 0
+        p.obj { n ->
+            when (n) {
+                "landscape" -> landscape = p.int()
+                "width_px" -> w = p.int()
+                "height_px" -> h = p.int()
+                "pitch_px" -> pitch = p.float()
+                "row_height_px" -> rowH = p.float()
+                "layout" -> layout = p.string()
+                "one_handed" -> one = p.int()
+                "split" -> split = p.int()
+                "floating" -> floating = p.int()
+                "number_row" -> number = p.int()
+                else -> p.skip()
+            }
+        }
+        stats.profileId(Profile(landscape == 1, w, h, pitch, rowH, layout, one, split == 1, floating == 1, number == 1))
+    }
+
+    private fun readTouch(p: Pull, stats: StatsStore) {
+        val row = DoubleArray(6 + TouchCell.SIZE)
+        p.obj { name ->
+            when (name) {
+                "cells" -> p.array {
+                    p.array { k -> if (k < row.size) row[k] = p.double() else p.skip() }
+                    val cell = TouchCell()
+                    for (i in 0 until TouchCell.SIZE) cell.v[i] = row[6 + i]
+                    stats.cells[CellKey(row[0].toInt(), row[1].toInt(), tierOf(row[2].toInt()), row[3].toInt(), ctxOf(row[4].toInt()), row[5].toInt())] = cell
+                }
+                "confusion" -> p.array {
+                    p.array { k -> if (k < 6) row[k] = p.double() else p.skip() }
+                    stats.confusion[ConfusionKey(row[0].toInt(), row[1].toInt(), tierOf(row[2].toInt()), row[3].toInt(), row[4].toInt())] = row[5].toLong()
+                }
+                "race" -> p.obj { n ->
+                    if (n == "rows") p.array {
+                        p.array { k -> if (k < 9) row[k] = p.double() else p.skip() }
+                        stats.race[RaceKey(row[0].toInt(), row[1].toInt(), tierOf(row[2].toInt()), row[3].toInt(), row[4] == 1.0, row[5] == 1.0,
+                            row[6].toInt(), row[7] == 1.0)] = row[8].toLong()
+                    } else p.skip()
+                }
+                "counters" -> p.array {
+                    var week = 0; var cname = ""; var count = 0L
+                    p.array { k ->
+                        when (k) {
+                            0 -> week = p.int()
+                            1 -> cname = p.string()
+                            2 -> count = p.long()
+                            else -> p.skip()
+                        }
+                    }
+                    stats.counters[CounterKey(week, cname)] = count
+                }
+                "histograms" -> p.array {
+                    var profile = 0; var hname = ""; var side = 0; var bins = LongArray(0)
+                    p.obj { n ->
+                        when (n) {
+                            "profile" -> profile = p.int()
+                            "name" -> hname = p.string()
+                            "side" -> side = p.int()
+                            "bins" -> { val l = ArrayList<Long>(); p.array { l.add(p.long()) }; bins = l.toLongArray() }
+                            else -> p.skip()
+                        }
+                    }
+                    stats.hists[HistKey(profile, hname, side)] = bins
+                }
+                "sample" -> p.obj { n ->
+                    when (n) {
+                        "seen" -> stats.restoreSampleSeen(p.long())
+                        "rows" -> {
+                            val a = IntArray(20)
+                            p.array {
+                                p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
+                                stats.sample.add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
+                                    a[15], a[16], a[17] == 1, a[18], a[19]))
+                            }
+                        }
+                        else -> p.skip()
+                    }
+                }
+                else -> p.skip()
+            }
+        }
+    }
+
+    private fun tierOf(i: Int) = Tier.values()[i]
+    private fun ctxOf(i: Int) = Ctx.values()[i]
+
+    private fun readTuning(p: Pull, tuning: TuningLog) {
+        p.obj { name ->
+            if (name != "events") p.skip()
+            else p.array {
+                var day = 0L; var fieldClass = 0; var typedLength = 0; var chosen = 0; var kind = 0; var ac = false; var undone = false; var fixed = false
+                val stage = ArrayList<Pair<String, Float>>(); val cands = ArrayList<TuningCandidate>()
+                p.array { k ->
+                    when (k) {
+                        0 -> day = p.long()
+                        1 -> fieldClass = p.int()
+                        2 -> typedLength = p.int()
+                        3 -> chosen = p.int()
+                        4 -> kind = p.int()
+                        5 -> ac = p.int() == 1
+                        6 -> undone = p.int() == 1
+                        7 -> fixed = p.int() == 1
+                        8 -> p.array {
+                            var sn = ""; var ms = 0f
+                            p.array { j -> if (j == 0) sn = p.string() else if (j == 1) ms = p.float() else p.skip() }
+                            stage.add(sn to ms)
+                        }
+                        9 -> p.array {
+                            val v = IntArray(6); var first: Float? = null; var whole: Float? = null; var tokens: Int? = null
+                            p.array { j ->
+                                when (j) {
+                                    in 0..5 -> v[j] = p.int()
+                                    6 -> first = if (p.isNull()) null else p.float()
+                                    7 -> whole = if (p.isNull()) null else p.float()
+                                    8 -> tokens = if (p.isNull()) null else p.int()
+                                    else -> p.skip()
+                                }
+                            }
+                            cands.add(TuningCandidate(v[0], v[1], v[2], v[3], v[4], v[5] == 1, first, whole, tokens))
+                        }
+                        else -> p.skip()
+                    }
+                }
+                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage)))
+            }
+        }
+    }
+
+    private fun readTiming(p: Pull, timing: TimingLog) {
+        p.obj { name ->
+            when (name) {
+                "stages" -> p.obj { stage ->
+                    val s = StageStats()
+                    p.obj { n ->
+                        when (n) {
+                            "count" -> s.count = p.long()
+                            "sum_ms" -> s.sumMs = p.double()
+                            "sum_n" -> s.sumN = p.long()
+                            "bins" -> p.array { k -> if (k < s.bins.size) s.bins[k] = p.long() else p.skip() }
+                            else -> p.skip()
+                        }
+                    }
+                    timing.stages[stage] = s
+                }
+                "ring" -> p.array {
+                    var day = 0L; var stage = ""; var ms = 0f; var n = 0
+                    p.array { k ->
+                        when (k) {
+                            0 -> day = p.long()
+                            1 -> stage = p.string()
+                            2 -> ms = p.float()
+                            3 -> n = p.int()
+                            else -> p.skip()
+                        }
+                    }
+                    timing.ring.add(TimingEvent(day, stage, ms, n))
+                }
+                else -> p.skip()
+            }
+        }
+    }
+
+    /** Minimal pull parser for the JSON this codec writes (and any JSON with the same structure). */
+    private class Pull(private val r: Reader) {
+        private var peeked = -2
+
+        private fun peek(): Int { if (peeked == -2) peeked = r.read(); return peeked }
+        private fun read(): Int { val c = peek(); peeked = -2; return c }
+        private fun ws(): Int {
+            while (true) {
+                val c = peek()
+                if (c == ' '.code || c == '\n'.code || c == '\r'.code || c == '\t'.code) read() else return c
+            }
+        }
+        private fun fail(msg: String): Nothing = throw IllegalArgumentException("malformed document: $msg")
+        private fun expect(ch: Char) { if (ws() != ch.code) fail("expected $ch"); read() }
+        private fun tryChar(ch: Char): Boolean { if (ws() == ch.code) { read(); return true }; return false }
+
+        fun string(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (true) {
+                val c = read()
+                when {
+                    c < 0 -> fail("unterminated string")
+                    c == '"'.code -> return sb.toString()
+                    c == '\\'.code -> when (val e = read()) {
+                        'n'.code -> sb.append('\n')
+                        't'.code -> sb.append('\t')
+                        'r'.code -> sb.append('\r')
+                        'b'.code -> sb.append('\b')
+                        'f'.code -> sb.append('\u000c')
+                        'u'.code -> { var v = 0; repeat(4) { v = v * 16 + Character.digit(read(), 16) }; sb.append(v.toChar()) }
+                        else -> if (e < 0) fail("unterminated string") else sb.append(e.toChar())
+                    }
+                    else -> sb.append(c.toChar())
+                }
+            }
+        }
+
+        /** an unquoted literal: number, true, false, null */
+        private fun token(): String {
+            ws()
+            val sb = StringBuilder()
+            while (true) {
+                val c = peek()
+                if (c < 0 || c == ','.code || c == ']'.code || c == '}'.code || c == ' '.code || c == '\n'.code || c == '\r'.code || c == '\t'.code) break
+                sb.append(read().toChar())
+            }
+            if (sb.isEmpty()) fail("value expected")
+            return sb.toString()
+        }
+
+        fun double(): Double = token().toDouble()
+        fun float(): Float = token().toFloat()
+        fun long(): Long = token().let { it.toLongOrNull() ?: it.toDouble().toLong() }
+        fun int(): Int = long().toInt()
+        fun isNull(): Boolean { if (ws() != 'n'.code) return false; token(); return true }
+
+        inline fun array(each: (Int) -> Unit) {
+            beginArray()
+            if (endArrayIfEmpty()) return
+            var i = 0
+            do { each(i++) } while (nextElement())
+            endArray()
+        }
+        inline fun obj(each: (String) -> Unit) {
+            beginObject()
+            if (endObjectIfEmpty()) return
+            do { val n = string(); colon(); each(n) } while (nextElement())
+            endObject()
+        }
+        fun beginArray() = expect('[')
+        fun endArray() = expect(']')
+        fun endArrayIfEmpty(): Boolean = tryChar(']')
+        fun beginObject() = expect('{')
+        fun endObject() = expect('}')
+        fun endObjectIfEmpty(): Boolean = tryChar('}')
+        fun colon() = expect(':')
+        fun nextElement(): Boolean = tryChar(',')
+
+        /** Skips one value of any type. */
+        fun skip() {
+            when (ws()) {
+                '"'.code -> string()
+                '['.code -> array { skip() }
+                '{'.code -> obj { skip() }
+                else -> token()
+            }
+        }
+    }
 }

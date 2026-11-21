@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     var confirmErase by remember { mutableStateOf(false) }
+    remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     val status by produceState(VbCollect.status()) {
         while (true) { value = VbCollect.status(); delay(2000) }
     }
@@ -50,9 +51,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         Thread {
             val ok = try {
-                ctx.contentResolver.openOutputStream(uri)?.use {
-                    VbCollect.export(it, mapOf("app_version" to appVersion(ctx), "device" to "${Build.MANUFACTURER} ${Build.MODEL}", "android_sdk" to Build.VERSION.SDK_INT.toString()))
-                } != null
+                val out = ctx.contentResolver.openOutputStream(uri)
+                out != null && VbCollect.export(out, mapOf("app_version" to appVersion(ctx), "device" to "${Build.MANUFACTURER} ${Build.MODEL}", "android_sdk" to Build.VERSION.SDK_INT.toString()))
             } catch (_: Throwable) { false }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 Toast.makeText(ctx, if (ok) R.string.vb_data_exported else R.string.vb_data_export_failed, Toast.LENGTH_LONG).show()

@@ -51,10 +51,21 @@ object VbCollect {
         private var storeObj: SecureStore? = null
         fun storeIfCreated() = storeObj
         /** created on the executor thread only: touches credential-encrypted storage */
-        @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(app.filesDir, "vibeboard/collect.bin"), KeystoreCipher(app), data,
+        @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(credentialFilesDir(app), "vibeboard/collect.bin"), KeystoreCipher(app), data,
             { today() }, { SystemClock.uptimeMillis() }, { KeystoreCipher.isUserUnlocked(app) }).also { storeObj = it }
         @Volatile var saveScheduled = false
         @Volatile var overlay = false
+    }
+
+    /**
+     * The app's default storage is device protected (android:defaultToDeviceProtectedStorage, readable before the first unlock);
+     * the collected data belongs in credential-encrypted storage, which is only available while the user is unlocked.
+     */
+    private fun credentialFilesDir(c: Context): File {
+        val default = c.filesDir
+        // the credential-protected twin of /data/user_de/N/pkg/files is /data/user/N/pkg/files (there is no public API for it)
+        return if (android.os.Build.VERSION.SDK_INT >= 24 && c.isDeviceProtectedStorage && default.path.contains("/user_de/"))
+            File(default.path.replace("/user_de/", "/user/")) else default
     }
 
     private class LatestEvent(val id: Long, val typed: String, val words: List<String>, val ms: Float)
@@ -114,11 +125,13 @@ object VbCollect {
 
     @JvmStatic fun fieldEnded() = safe { r ->
         r.collector.endField()
+        latest = null
         saveNow(r)
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
         r.collector.keyboardHidden()
+        latest = null
         saveNow(r)
     }
 
@@ -177,18 +190,23 @@ object VbCollect {
             r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size)
     }
 
-    /** Writes the export (gzip JSON) to [out]; call on a background thread. */
-    @JvmStatic fun export(out: java.io.OutputStream, meta: Map<String, String>) {
-        val r = rt ?: return
+    /** Writes the export (gzip JSON) to [out] and closes it; false if nothing could be written. Call on a background thread. */
+    @JvmStatic fun export(out: java.io.OutputStream, meta: Map<String, String>): Boolean {
+        val r = rt ?: return false
+        try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
         val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
-        SecureStore.gzip(CollectCodec.toText(r.data, withDay).toByteArray(Charsets.UTF_8)).let { out.write(it) }
+        CollectCodec.writeGzip(r.data, withDay, out)
+        return true
     }
 
     /** Deletes everything collected, in memory and on disk; call on a background thread. */
     @JvmStatic fun erase() {
         val r = rt ?: return
-        r.main.post { try { r.collector.flush() } catch (_: Throwable) {} }
-        r.executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+        // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
+        r.main.post {
+            try { r.collector.reset(); latest = null } catch (_: Throwable) {}
+            r.executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+        }
     }
 
     @JvmStatic fun overlayEnabled(): Boolean = rt?.overlay == true
@@ -210,7 +228,8 @@ object VbCollect {
     @JvmStatic fun backspaceComposing() = safe { it.collector.backspaceComposing() }
     @JvmStatic fun composingCleared() = safe { it.collector.composingCleared() }
     @JvmStatic fun composingRestarted(word: CharSequence) = safe { it.collector.composingRestarted(word) }
-    @JvmStatic fun autocorrectUndone() = safe { it.collector.autocorrectUndone() }
+    /** HeliBoard reverted the last commit (an autocorrection or a picked suggestion) because of backspace. */
+    @JvmStatic fun commitReverted() = safe { it.collector.lastCommitReverted() }
     @JvmStatic fun committedTextDeleted() = safe { it.collector.committedTextDeleted() }
     @JvmStatic fun eventDone() = safe { it.collector.eventDone() }
 
@@ -227,7 +246,8 @@ object VbCollect {
                             shown: SuggestedWords?, batchMode: Boolean) = safe { r ->
         val composing = typed.isNotEmpty()
         if (batchMode) r.collector.composingCleared() // gesture words have no taps
-        val autocorrected = commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD && typed != chosen
+        // a change of case alone (automatic capital I) is not an autocorrection for the statistics
+        val autocorrected = commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD && !typed.equals(chosen, ignoreCase = true)
         val source = when {
             commitType != LastComposedWord.COMMIT_TYPE_MANUAL_PICK -> CommitSource.TYPED
             composing -> CommitSource.PICK
@@ -251,14 +271,21 @@ object VbCollect {
                 r.collector.setCurrentSuggestionEvent(ev.id)
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
-        r.collector.onCommit(chosen, source, autocorrected, slot, outcome)
+        r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed)
         clearOverlayTaps()
         r.main.removeCallbacks(idleCheck)
         r.main.postDelayed(idleCheck, Collector.IDLE_MS + 500)
         scheduleSave(r)
     }
 
-    private val idleCheck = Runnable { try { rt?.collector?.onIdleCheck() } catch (_: Throwable) {} }
+    /** Finalises words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
+    private val idleCheck: Runnable = Runnable {
+        try {
+            val r = rt ?: return@Runnable
+            val again = r.collector.onIdleCheck()
+            if (again > 0) r.main.postDelayed(idleCheck, again)
+        } catch (_: Throwable) {}
+    }
 
     /**
      * Suggestions for the composing word were computed (any thread). Opens a tuning-log event for them; the previous
@@ -293,6 +320,11 @@ object VbCollect {
     /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
     @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) {
         try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) } catch (_: Throwable) {}
+    }
+
+    /** Adds the duration of a stage (for example the language model call) to the tuning event [eventId]. */
+    @JvmStatic fun attachStage(eventId: Long, stage: String, ms: Float) {
+        try { rt?.data?.tuning?.attachStage(eventId, stage, ms) } catch (_: Throwable) {}
     }
 
     /** The tuning log, for attaching language-model scores to an event returned by [onSuggestions]. */

@@ -74,7 +74,7 @@ class SecureStore(
         if (blob.size < 6 || !blob.copyOfRange(0, 4).contentEquals(HEADER)) { state = State.UNREADABLE; return state }
         when (val r = cipher.decrypt(blob.copyOfRange(4, blob.size), HEADER)) {
             is DecryptResult.Ok -> {
-                val disk = try { CollectCodec.fromText(gunzip(r.plain).toString(Charsets.UTF_8), day) } catch (_: Exception) { null }
+                val disk = try { CollectCodec.fromGzip(r.plain, day) } catch (_: Exception) { null }
                 if (disk == null) { state = State.UNREADABLE; return state }
                 data.mergeOlder(disk)
                 fileBytes = blob.size.toLong()
@@ -105,7 +105,7 @@ class SecureStore(
         if (changes == savedChanges) return false
         if (!force && lastSaveMs != Long.MIN_VALUE && now() - lastSaveMs < minIntervalMs) return false
         return try {
-            val plain = gzip(CollectCodec.toText(data).toByteArray(Charsets.UTF_8))
+            val plain = CollectCodec.toGzip(data)
             val blob = HEADER + cipher.encrypt(plain, HEADER)
             file.parentFile?.mkdirs()
             FileOutputStream(tmp).use { it.write(blob); it.fd.sync() }

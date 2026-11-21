@@ -28,8 +28,8 @@ class Rig {
 
     fun type(word: String) { for (ch in word) { tapKey(ch.code); c.letterTyped(ch.code); c.eventDone() } }
     fun backspace() { tapKey(Keys.BACKSPACE); c.backspaceComposing(); c.eventDone() }
-    fun commitWord(final: String, source: CommitSource = CommitSource.TYPED, auto: Boolean = false, slot: Int = -1, outcome: TuningOutcome? = null) {
-        tapKey(Keys.SPACE); c.onCommit(final, source, auto, slot, outcome); c.eventDone()
+    fun commitWord(final: String, source: CommitSource = CommitSource.TYPED, auto: Boolean = false, slot: Int = -1, outcome: TuningOutcome? = null, typed: CharSequence? = null) {
+        tapKey(Keys.SPACE); c.onCommit(final, source, auto, slot, outcome, typed); c.eventDone()
     }
     fun word(typed: String, final: String = typed, auto: Boolean = final != typed) { type(typed); commitWord(final, CommitSource.TYPED, auto) }
 
@@ -87,7 +87,7 @@ class CollectorTest {
         val r = Rig()
         val ev = r.tuning.begin(0, 3, emptyList()); r.c.setCurrentSuggestionEvent(ev)
         r.type("teh"); r.commitWord("the", CommitSource.TYPED, true, outcome = TuningOutcome(0, CommitKind.SPACE, true))
-        r.c.autocorrectUndone()
+        r.c.lastCommitReverted()
         r.commitWord("teh") // the user keeps what they typed
         r.c.flush()
         assertEquals(3, r.letters(Tier.GOLD)); assertEquals(0, r.letters(Tier.AUTO)); assertEquals(0, r.letters(Tier.PLAIN))
@@ -99,7 +99,7 @@ class CollectorTest {
     @Test fun revertedAutocorrectionRetypedAsTheCorrectionKeepsItsAutoLabels() {
         val r = Rig()
         r.type("teh"); r.commitWord("the", CommitSource.TYPED, true)
-        r.c.autocorrectUndone()
+        r.c.lastCommitReverted()
         r.commitWord("the") // user deletes and retypes to the corrected word
         r.c.flush()
         assertEquals(3, r.letters(Tier.AUTO)); assertEquals(0, r.letters(Tier.GOLD))
@@ -172,7 +172,7 @@ class CollectorTest {
         for (cls in FieldClass.values().filter { !it.collected }) {
             val r = Rig(); r.c.startField(cls)
             r.word("secret"); r.word("hello", "hallo")
-            r.c.autocorrectUndone(); r.c.composingRestarted("x"); r.c.flush()
+            r.c.lastCommitReverted(); r.c.composingRestarted("x"); r.c.flush()
             assertTrue(r.store.cells.isEmpty() && r.store.hists.isEmpty() && r.store.race.isEmpty() && r.store.sample.isEmpty(), "$cls")
             assertEquals(setOf(CounterKey(r.week, Counter.skipped(cls))), r.store.counters.keys, "$cls")
             assertEquals(2L, r.store.counters.values.single())
@@ -251,7 +251,7 @@ class CollectorRevertRestartTest {
     @Test fun restartAfterRevertKeepsTheTypedWordOpen() {
         val r = Rig()
         r.type("teh"); r.commitWord("the", CommitSource.TYPED, true)
-        r.c.autocorrectUndone()
+        r.c.lastCommitReverted()
         r.c.composingRestarted("teh")      // HeliBoard re-opens the reverted word right after the revert
         r.commitWord("teh"); r.c.flush()
         assertEquals(3, r.letters(Tier.GOLD)); assertEquals(0, r.letters(Tier.AUTO))
@@ -260,7 +260,7 @@ class CollectorRevertRestartTest {
     @Test fun revertWithoutAnyFurtherEditStillGivesGoldLabels() {
         val r = Rig()
         r.type("teh"); r.commitWord("the", CommitSource.TYPED, true)
-        r.c.autocorrectUndone()
+        r.c.lastCommitReverted()
         r.c.composingCleared()             // the word is never re-opened or committed again
         r.c.flush()
         assertEquals(3, r.letters(Tier.GOLD))

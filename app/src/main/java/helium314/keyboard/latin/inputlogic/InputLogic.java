@@ -1325,7 +1325,7 @@ public final class InputLogic {
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             revertCommit(inputTransaction);
-            VbCollect.autocorrectUndone(); // vibeboard
+            VbCollect.commitReverted(); // vibeboard
             StatsUtils.onRevertAutoCorrect();
             StatsUtils.onWordCommitUserTyped(lastComposedWord, mWordComposer.isBatchMode());
             // Restart suggestions when backspacing into a reverted word. This is required for

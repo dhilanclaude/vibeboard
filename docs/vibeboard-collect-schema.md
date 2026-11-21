@@ -82,20 +82,31 @@ Row `[profile, week, tier, target, pressed, count]` for labelled taps whose targ
 for each pair of consecutive taps inside a labelled word whose targets are consecutive letters of the final word (not
 swapped) or are the two halves of a transposition (swapped). Pairs around an extra or missed letter are not counted.
 
-* `gap_bin`: index into the edges of (down time of the second tap - down time of the first), taps in the order the text
-  received them: 0 <20 ms ... 9 >=300 ms; `-1`: the second tap went down before the first (events arrived out of down order).
-* `cross`: the two taps are on different sides. `rollover`: the first finger was still down when the second went down.
-* `travel_bin`: log2(D2/P+1) - log2(D1/P+1), D = distance from the same side's previous touch to that tap's target
-  centre; 0 < -0.5, 1 middle, 2 > 0.5, 3 unknown (a tap had no same-side predecessor within 1500 ms).
-* `swapped`: the two taps were typed in the wrong order (adjacent transposition).
+**Everything in a race row is in the order the user MEANT the two keys** ("first" = the key meant first). For a pair that
+was not swapped that is also the order the taps arrived; for a swapped pair the tap that arrived second was meant first.
+This way the same bin means the same thing in swapped and not swapped rows, so P(swapped | covariates) is simply
+swapped rows / all rows of the cell. Each tap of a swapped pair is labelled with the key it hit (that is what its thumb aimed at).
+
+* `gap_bin`: (down time of the key meant second - down time of the key meant first), signed. `>= 0`: index into the edges,
+  0 <20 ms ... 9 >=300 ms. Negative gaps (the key meant second went down first: it won the race) are `-1 - bin(|gap|)`, so
+  `-1` is 0..19 ms earlier, `-2` 20..39 ms earlier, ... `-10` 300 ms or more earlier.
+* `cross`: the two taps are on different sides. `rollover`: the finger that went down first was still down when the other
+  went down (the two touches overlapped in time).
+* `travel_bin`: log2(D2/P+1) - log2(D1/P+1), D1 and D2 = distance from that tap's previous same-side touch to its key's centre
+  (key meant first / second); 0 < -0.5 (the key meant second is much closer to its thumb), 1 middle, 2 > 0.5, 3 unknown (a tap had
+  no same-side predecessor within 1500 ms).
+* `swapped`: the text received the two letters in the wrong order (adjacent transposition).
 
 ### touch.counters
 
 Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
 extra_repeat, extra_adjacent, extra_other, transposition_same, transposition_cross, rejected` (labelled words by alignment
 class; `rejected`: cost above max(1, letters/4) or a substitution further than 1.6 P: spelling or word choice, not a slip,
-nothing learned); `words.untracked` (letters not all from taps); `words.edited_unlabelled` (text of a pending word deleted
-without re-opening it); `words_skipped.<field class>`; `autocorrect.fired/undone/fixed_retype`; `mid_word_fixes`;
+nothing learned); `words.untracked` (the taps do not spell the composing text: a letter that was not a tap, a popup letter, text
+changed behind the keyboard); `words.edited_unlabelled` (text of a pending word was deleted, or a re-opened word was changed and
+left without being committed again: it is no longer the word whose taps we have); `words_skipped.<field class>`;
+`autocorrect.fired` (a change of case alone, such as automatic capital I, is not counted), `autocorrect.undone` (backspace
+right after an autocorrection), `autocorrect.fixed_retype`, `pick.undone` (backspace right after a picked suggestion); `mid_word_fixes`;
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `taps_off_alphabet_layout`;
 `taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`.
