@@ -1321,5 +1321,39 @@ New dictionary:
      string will probably be removed once data gathering is finished (end of 2026 latest) -->
     <string name="gesture_data_swipe_o_scope">Tool for visualizing gesture data: &lt;a href=%s&gt;Swipe-O-Scope&lt;/a&gt;</string>
 
+    <!-- vibeboard: language model -->
+    <string name="vb_llm_title">Language model</string>
+    <string name="vb_llm_category_model">Model</string>
+    <string name="vb_llm_category_download">Download</string>
+    <string name="vb_llm_category_switches">Options</string>
+    <string name="vb_llm_category_benchmark">Benchmark</string>
+    <string name="vb_llm_no_model">No model imported</string>
+    <string name="vb_llm_no_model_summary">Without a model nothing changes: the keyboard works as before.</string>
+    <string name="vb_llm_unverified_model">Imported model (not verified)</string>
+    <string name="vb_llm_unverified_summary">Not one of the known model files; only checked to be a GGUF file.</string>
+    <string name="vb_llm_state_loaded">In memory</string>
+    <string name="vb_llm_state_idle">Not loaded; loads when needed and is released after 10 minutes without use</string>
+    <string name="vb_llm_state_unavailable">Unavailable: <xliff:g id="reason">%1$s</xliff:g></string>
+    <string name="vb_llm_import">Import model file</string>
+    <string name="vb_llm_import_summary">Choose the .gguf file you downloaded. It is copied into the app and checked.</string>
+    <string name="vb_llm_copying">Copying and checking… <xliff:g id="size">%1$s</xliff:g></string>
+    <string name="vb_llm_import_failed">The model could not be imported.</string>
+    <string name="vb_llm_delete">Delete model</string>
+    <string name="vb_llm_delete_message">The model file is removed from this device. You can import it again later.</string>
+    <string name="vb_llm_download_explainer">This keyboard never connects to the internet. Download one of these files in your browser, then import it above.</string>
+    <string name="vb_llm_unknown_title">Unknown model file</string>
+    <string name="vb_llm_unknown_message">This file (<xliff:g id="size">%1$s</xliff:g>, SHA-256 <xliff:g id="hash">%2$s</xliff:g>) is not one of the model files this app knows, so it cannot be checked for corruption or tampering. Use it anyway?</string>
+    <string name="vb_llm_use_anyway">Use anyway</string>
+    <string name="vb_llm_shadow">Measure suggestions with the model</string>
+    <string name="vb_llm_shadow_summary">Scores suggestions in the background for evaluation. Nothing you see or type changes.</string>
+    <string name="vb_llm_rerank">Use the model to order suggestions</string>
+    <string name="vb_llm_rerank_summary">Not active yet</string>
+    <string name="vb_llm_threads">Threads</string>
+    <string name="vb_llm_threads_summary">Using <xliff:g id="count">%1$d</xliff:g>. Tap to change; the benchmark shows which is fastest.</string>
+    <string name="vb_llm_benchmark">Run benchmark</string>
+    <string name="vb_llm_benchmark_summary">Load time, speed per token, scoring 20 candidates, and different thread counts</string>
+    <string name="vb_llm_benchmark_running">Running…</string>
+    <string name="vb_llm_benchmark_needs_model">Import a model first</string>
+
     <!-- new strings should go above the section for gesture data gathering -->
 </resources>

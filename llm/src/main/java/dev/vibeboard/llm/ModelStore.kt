@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+
+/** A file that was copied into private storage and hashed, but not installed yet. */
+class StagedModel internal constructor(
+    internal val file: File,
+    val sizeBytes: Long,
+    val sha256: String,
+    /** the catalog entry with this hash, null for a model the app does not know */
+    val known: PinnedModel?,
+    val sourceName: String?,
+)
+
+sealed class ImportResult {
+    /** hash and size match a known model: ready to [ModelStore.install] */
+    class Verified(val staged: StagedModel) : ImportResult()
+    /** a valid GGUF file the app does not know: install only after the user confirms */
+    class Unknown(val staged: StagedModel) : ImportResult()
+    /** hash is known but the size is not, or the file is cut short: nothing is kept */
+    class Corrupt(val reason: String) : ImportResult()
+    class NotAModel(val reason: String) : ImportResult()
+    class Failed(val reason: String) : ImportResult()
+}
+
+data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: String, val known: PinnedModel?)
+
+/**
+ * The imported model lives in app-private storage ([dir]); there is one slot. Importing copies through a temporary
+ * file in the same directory while hashing it, and only a complete, checked file is moved into place (atomically),
+ * so a partial file is never left behind and never used. Nothing in here touches the network.
+ */
+class ModelStore(private val dir: File, private val catalog: List<PinnedModel> = ModelCatalog.all) {
+    private val modelFile get() = File(dir, MODEL_NAME)
+    private val infoFile get() = File(dir, INFO_NAME)
+
+    init {
+        dir.mkdirs()
+        cleanup()
+    }
+
+    /** Removes temporary files of imports that were interrupted. */
+    fun cleanup() {
+        dir.listFiles()?.forEach { if (it.name.startsWith(TEMP_PREFIX)) it.delete() }
+    }
+
+    fun installed(): InstalledModel? {
+        val f = modelFile
+        if (!f.isFile) return null
+        val lines = try { infoFile.readLines() } catch (_: IOException) { return null }
+        val sha = lines.firstOrNull()?.takeIf { it.length == 64 } ?: return null
+        val size = lines.getOrNull(1)?.toLongOrNull() ?: return null
+        if (f.length() != size) return null   // changed behind our back: treat as not installed
+        return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) })
+    }
+
+    /**
+     * Copies [open]'s stream into a temporary file, computing SHA-256 on the way.
+     * @param expectedBytes size reported by the file picker, if any (checked against what was read)
+     */
+    fun stage(
+        open: () -> InputStream,
+        sourceName: String?,
+        expectedBytes: Long? = null,
+        progress: (Long) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+    ): ImportResult {
+        val tmp = File(dir, TEMP_PREFIX + System.nanoTime())
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            val magic = ByteArray(4)
+            var magicLen = 0
+            open().use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        if (isCancelled()) { tmp.delete(); return ImportResult.Failed("cancelled") }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (magicLen < 4) {
+                            val take = minOf(4 - magicLen, n)
+                            System.arraycopy(buf, 0, magic, magicLen, take)
+                            magicLen += take
+                        }
+                        digest.update(buf, 0, n)
+                        out.write(buf, 0, n)
+                        total += n
+                        progress(total)
+                    }
+                    out.fd.sync()
+                }
+            }
+            if (magicLen < 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                tmp.delete()
+                return ImportResult.NotAModel("This is not a GGUF model file.")
+            }
+            if (expectedBytes != null && expectedBytes > 0 && expectedBytes != total) {
+                tmp.delete()
+                return ImportResult.Corrupt("The copy is incomplete ($total of $expectedBytes bytes).")
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            val known = catalog.firstOrNull { it.sha256.equals(sha, true) }
+            val staged = StagedModel(tmp, total, sha, known, sourceName)
+            if (known != null && known.sizeBytes != total) {   // cannot happen for a real SHA-256 match; be strict anyway
+                tmp.delete()
+                return ImportResult.Corrupt("Size does not match the expected ${known.sizeBytes} bytes.")
+            }
+            if (known == null) {
+                // a truncated download of a known file has an unknown hash: tell it apart by size
+                catalog.firstOrNull { it.sizeBytes != total && sourceName != null && it.fileName.equals(sourceName, true) }?.let {
+                    tmp.delete()
+                    return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Download it again.")
+                }
+                return ImportResult.Unknown(staged)
+            }
+            return ImportResult.Verified(staged)
+        } catch (e: IOException) {
+            tmp.delete()
+            return ImportResult.Failed(e.message?.take(120) ?: "read or write error")
+        } catch (e: SecurityException) {
+            tmp.delete()
+            return ImportResult.Failed("no permission to read the file")
+        }
+    }
+
+    /** Moves a staged model into place, replacing the installed one. */
+    fun install(staged: StagedModel): InstalledModel? {
+        if (!staged.file.isFile || staged.file.length() != staged.sizeBytes) return null
+        return try {
+            infoFile.delete()   // never describe a model that is being replaced
+            // rename(2) replaces an existing file atomically (java.nio.file is not available below API 26)
+            if (!staged.file.renameTo(modelFile)) throw IOException("rename failed")
+            val tmpInfo = File(dir, TEMP_PREFIX + "info")
+            tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n")
+            if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
+            installed()
+        } catch (e: IOException) {
+            staged.file.delete()
+            modelFile.delete()
+            infoFile.delete()
+            null
+        }
+    }
+
+    fun discard(staged: StagedModel) { staged.file.delete() }
+
+    fun delete() {
+        infoFile.delete()
+        modelFile.delete()
+        cleanup()
+    }
+
+    private companion object {
+        const val MODEL_NAME = "model.gguf"
+        const val INFO_NAME = "model.info"
+        const val TEMP_PREFIX = ".import-"
+    }
+}

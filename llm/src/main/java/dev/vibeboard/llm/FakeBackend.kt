@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Deterministic stand-in for the native runtime, for JVM tests of [LlmEngine], [ShadowScorer] and anything that
+ * consumes their results. Scores depend only on (end of context, word), calls take [stepDelayMs] per step and
+ * honour [cancel], and every misuse the real engine must prevent (native calls without a loaded model) is counted.
+ */
+class FakeBackend(
+    @Volatile var initFeatures: String = "fake",
+    @Volatile var loadError: String = "",
+    @Volatile var throwOnLoad: Boolean = false,
+    @Volatile var failScoring: Boolean = false,
+    @Volatile var stepDelayMs: Long = 0,
+) : LlmBackend {
+    val calls = CopyOnWriteArrayList<String>()
+    val callsWithoutModel = AtomicInteger()
+    val loadCount = AtomicInteger()
+    val unloadCount = AtomicInteger()
+    val cancelCount = AtomicInteger()
+    @Volatile var loaded = false
+        private set
+    @Volatile var threads = 0
+        private set
+    @Volatile private var cancelled = false
+    @Volatile private var context = ""
+
+    override fun init(libDir: String): String { calls += "init"; return initFeatures }
+
+    override fun load(path: String, contextTokens: Int, threads: Int): String {
+        calls += "load"
+        if (throwOnLoad) throw UnsatisfiedLinkError("fake")
+        if (loadError.isNotEmpty()) return loadError
+        loadCount.incrementAndGet()
+        this.threads = threads
+        loaded = true
+        return ""
+    }
+
+    override fun unload() { calls += "unload"; if (loaded) unloadCount.incrementAndGet(); loaded = false }
+    override fun setThreads(threads: Int) { calls += "setThreads"; this.threads = threads }
+    override fun cancel() { cancelCount.incrementAndGet(); cancelled = true }
+    override fun clearCancel() { cancelled = false }
+
+    /** sleeps [stepDelayMs] in small slices; false if cancelled meanwhile */
+    private fun step(): Boolean {
+        var left = stepDelayMs
+        while (left > 0) {
+            if (cancelled) return false
+            Thread.sleep(minOf(left, 2L)); left -= 2
+        }
+        return !cancelled
+    }
+
+    override fun setContext(text: String): ContextInfo {
+        calls += "setContext"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return ContextInfo(LlmStatus.ERROR) }
+        if (!step()) return ContextInfo(LlmStatus.CANCELLED)
+        val reused = text.commonPrefixWith(context).length / 4
+        context = text
+        return ContextInfo(LlmStatus.OK, ms = 1.0, tokens = text.length / 4 + 6, tokensEvaluated = text.length / 4 - reused,
+            tokensReused = reused + 6)
+    }
+
+    override fun scoreWords(words: List<String>): ScoreInfo {
+        calls += "scoreWords"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return ScoreInfo(LlmStatus.ERROR) }
+        if (failScoring) return ScoreInfo(LlmStatus.ERROR)
+        if (!step()) return ScoreInfo(LlmStatus.CANCELLED)
+        return ScoreInfo(LlmStatus.OK, ms = 1.0, nodes = words.size, decodes = 1, words = words.map { score(it) })
+    }
+
+    override fun consistency(text: String): Double? { calls += "consistency"; return if (loaded) 0.0 else null }
+
+    override fun nextWords(k: Int, prefix: String): List<WordScore> {
+        calls += "nextWords"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return emptyList() }
+        return listOf("the", "and", "you", "that", "this").filter { it.startsWith(prefix, true) }.take(k).map { score(it) }
+    }
+
+    /** the score a word gets in the current context */
+    fun score(word: String): WordScore {
+        if (word.isEmpty()) return WordScore(word, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, 0)
+        val h = (context.takeLast(24) + "|" + word).hashCode() and 0x7fffffff
+        val first = -1f - (h % 700) / 100f
+        val tokens = (word.length + 3) / 4
+        return WordScore(word, first, first - 0.5f * (tokens - 1) - 0.3f, tokens)
+    }
+}

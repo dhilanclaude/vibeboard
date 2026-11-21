@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+/** Score of one word. [wholeWordLogProb] is log P(all tokens, then the word ends | context). */
+data class CandidateScore(
+    val word: String,
+    val firstTokenLogProb: Float,
+    val wholeWordLogProb: Float,
+    val tokenCount: Int,
+)
+
+/**
+ * Result of scoring the suggestions of one keystroke. [candidates] has the order of the list that was passed in;
+ * [typedWord] is the score of the word as typed (null if it was empty). The numbers are log-probabilities in nats;
+ * a word that could not be scored has -Infinity.
+ */
+data class LlmResult(
+    val eventId: Long,
+    val typedWord: CandidateScore?,
+    val candidates: List<CandidateScore>,
+    /** time to make the model state match the text before the cursor */
+    val contextMs: Double,
+    /** time to score the words (trie decoding) */
+    val scoreMs: Double,
+    /** tokens that were run through the model for the context (the rest was reused) */
+    val tokensEvaluated: Int,
+    /** tokens in the context the model saw */
+    val contextTokens: Int,
+    /** distinct token-trie nodes decoded for scoring */
+    val trieNodes: Int,
+)
+
+fun interface LlmResultListener {
+    /** Called on the engine's worker thread. */
+    fun onLlmResult(result: LlmResult)
+}
+
+/**
+ * Shadow mode: scores the keyboard's suggestions asynchronously and reports the numbers to a listener; nothing the
+ * user sees depends on it. A newer call replaces an older one that has not finished (no result is reported for it).
+ * Not connected to the suggestion pipeline yet.
+ */
+class ShadowScorer(
+    private val engine: LlmEngine,
+    private val listener: LlmResultListener,
+    private val enabled: () -> Boolean = { true },
+) {
+    /**
+     * @param textBeforeCursor everything before the cursor, including the word being typed
+     * @param typedWord the word being typed (may be empty)
+     * @param candidates the suggestions to score
+     */
+    fun onSuggestions(textBeforeCursor: String, typedWord: String, candidates: List<String>, eventId: Long) {
+        if (!enabled() || candidates.isEmpty() && typedWord.isEmpty()) return
+        // The typed word is not part of the context: candidates are scored as whole words after the same text.
+        val context = (if (typedWord.isNotEmpty() && textBeforeCursor.endsWith(typedWord)) textBeforeCursor.dropLast(typedWord.length)
+        else textBeforeCursor).takeLast(MAX_CONTEXT_CHARS)
+        val words = ArrayList<String>(candidates.size + 1)
+        words.addAll(candidates)
+        if (typedWord.isNotEmpty()) words.add(typedWord)
+        engine.score(ScoreRequest(context, words, eventId)) { outcome ->
+            if (outcome is LlmOutcome.Done) {
+                val r = outcome.value
+                val scores = r.score.words.map { CandidateScore(it.word, it.firstLogProb, it.logProb, it.tokenCount) }
+                listener.onLlmResult(
+                    LlmResult(
+                        eventId = r.eventId,
+                        typedWord = if (typedWord.isNotEmpty()) scores.last() else null,
+                        candidates = scores.take(candidates.size),
+                        contextMs = r.context.ms,
+                        scoreMs = r.score.ms,
+                        tokensEvaluated = r.context.tokensEvaluated,
+                        contextTokens = r.context.tokens,
+                        trieNodes = r.score.nodes,
+                    )
+                )
+            }
+        }
+    }
+
+    companion object {
+        /** more than the model's window; the native side keeps the tail that fits */
+        const val MAX_CONTEXT_CHARS = 1500
+    }
+}

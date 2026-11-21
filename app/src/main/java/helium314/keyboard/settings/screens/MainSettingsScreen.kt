@@ -22,6 +22,7 @@ import helium314.keyboard.latin.utils.SubtypeLocaleUtils.displayName
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.NextScreenIcon
 import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.SettingsDestination // vibeboard
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.initPreview
 import helium314.keyboard.settings.preferences.Preference
@@ -102,6 +103,11 @@ fun MainSettingsScreen(
                     name = stringResource(R.string.dictionary_settings_category),
                     onClick = onClickDictionaries,
                     icon = R.drawable.ic_dictionary
+                ) { NextScreenIcon() }
+                Preference( // vibeboard
+                    name = stringResource(R.string.vb_llm_title),
+                    onClick = { SettingsDestination.navigateTo(SettingsDestination.LanguageModel) },
+                    icon = R.drawable.ic_settings_advanced
                 ) { NextScreenIcon() }
                 Preference(
                     name = stringResource(R.string.settings_screen_advanced),

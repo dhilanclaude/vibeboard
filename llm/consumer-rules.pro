@@ -1,0 +1,1 @@
+-keep class dev.vibeboard.llm.NativeLlm { *; }
