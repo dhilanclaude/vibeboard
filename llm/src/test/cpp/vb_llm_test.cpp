@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../../main/cpp/vb_llm.h"
+#include "llama.h"
 
 using namespace vb;
 
@@ -575,19 +576,162 @@ static long rss_mb() {
     return kb / 1024;
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// rows: does the logits row of a token depend on what else is in the same llama_decode call? Raw llama.cpp, no
+// scoring logic: K tokens are decoded after one context, each in its own copy of the context sequence, `bs` of
+// them per llama_decode call. Returns the log-softmax row of every token.
+
+static bool run_rows(const std::string &path, int threads, int bs, std::vector<llama_token> &toks,
+                     std::vector<std::vector<float>> &rows, int &nv_out) {
+    llama_backend_init();
+    llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = 0;
+    llama_model *model = llama_model_load_from_file(path.c_str(), mp);
+    if (!model) return false;
+    const llama_vocab *vocab = llama_model_get_vocab(model);
+    const int nv = llama_vocab_n_tokens(vocab);
+    nv_out = nv;
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = 512; cp.n_batch = 128; cp.n_ubatch = 128; cp.n_seq_max = 64; cp.kv_unified = true;
+    cp.n_threads = threads; cp.n_threads_batch = threads; cp.offload_kqv = false; cp.op_offload = false; cp.no_perf = true;
+    llama_context *ctx = llama_init_from_model(model, cp);
+    if (!ctx) return false;
+    llama_memory_t mem = llama_get_memory(ctx);
+    const std::string text = "<|startoftext|>English text:\nHey, are you free tonight? I was thinking we could grab dinner at that new Thai place";
+    std::vector<llama_token> ids(256);
+    int n = llama_tokenize(vocab, text.c_str(), (int)text.size(), ids.data(), (int)ids.size(), false, true);
+    ids.resize((size_t)n);
+    auto decode = [&](const std::vector<llama_token> &t, const std::vector<int> &pos, const std::vector<int> &seq, bool last_only) {
+        std::vector<int32_t> ns(t.size(), 1);
+        std::vector<llama_seq_id> sq(seq.begin(), seq.end());
+        std::vector<llama_seq_id *> sp(t.size());
+        std::vector<int8_t> lg(t.size(), last_only ? 0 : 1);
+        if (last_only) lg.back() = 1;
+        for (size_t i = 0; i < t.size(); i++) sp[i] = &sq[i];
+        llama_batch b{};
+        b.n_tokens = (int)t.size(); b.token = const_cast<llama_token *>(t.data()); b.pos = const_cast<int *>(pos.data());
+        b.n_seq_id = ns.data(); b.seq_id = sp.data(); b.logits = lg.data();
+        return llama_decode(ctx, b);
+    };
+    {
+        std::vector<int> pos((size_t)n), seq((size_t)n, 0);
+        for (int i = 0; i < n; i++) pos[(size_t)i] = i;
+        if (decode(ids, pos, seq, true) != 0) return false;
+    }
+    auto logsoft = [&](const float *l, std::vector<float> &out) {
+        float mx = l[0];
+        for (int i = 1; i < nv; i++) mx = std::max(mx, l[i]);
+        double z = 0;
+        for (int i = 0; i < nv; i++) z += std::exp((double)(l[i] - mx));
+        out.resize((size_t)nv);
+        for (int i = 0; i < nv; i++) out[(size_t)i] = l[i] - mx - (float)std::log(z);
+    };
+    if (toks.empty()) {   // the 24 most likely tokens after the context plus 24 spread over the vocabulary
+        const float *l = llama_get_logits_ith(ctx, -1);
+        std::vector<int> order((size_t)nv);
+        std::iota(order.begin(), order.end(), 0);
+        std::partial_sort(order.begin(), order.begin() + 24, order.end(), [&](int a, int b) { return l[a] > l[b]; });
+        for (int i = 0; i < 24; i++) toks.push_back(order[(size_t)i]);
+        for (int i = 0; i < 24; i++) toks.push_back((llama_token)(1000 + i * 2603));
+    }
+    const int K = (int)toks.size();
+    rows.assign((size_t)K, std::vector<float>());
+    for (int at = 0; at < K; at += bs) {
+        int m = std::min(bs, K - at);
+        std::vector<llama_token> t; std::vector<int> pos, seq;
+        for (int j = 0; j < m; j++) {
+            llama_memory_seq_cp(mem, 0, 1 + j, -1, -1);
+            t.push_back(toks[(size_t)(at + j)]); pos.push_back(n); seq.push_back(1 + j);
+        }
+        if (decode(t, pos, seq, false) != 0) return false;
+        for (int j = 0; j < m; j++) logsoft(llama_get_logits_ith(ctx, j), rows[(size_t)(at + j)]);
+        for (int j = 0; j < m; j++) llama_memory_seq_rm(mem, 1 + j, -1, -1);
+    }
+    llama_free(ctx);
+    llama_model_free(model);
+    return true;
+}
+
+// max / mean over the 24 likely-token rows (and the 24 others) of the largest |difference| among tokens with p > 1e-3
+static void row_diffs(const std::vector<std::vector<float>> &a, const std::vector<std::vector<float>> &b, double out[4]) {
+    double mx[2] = {0, 0}, sum[2] = {0, 0};
+    for (size_t k = 0; k < a.size(); k++) {
+        double d = row_diff(a[k], b[k], 1e-3);
+        int g = k < 24 ? 0 : 1;
+        mx[g] = std::max(mx[g], d); sum[g] += d;
+    }
+    out[0] = mx[0]; out[1] = sum[0] / 24; out[2] = mx[1]; out[3] = sum[1] / 24;
+}
+
+static int test_rows(const std::string &path, const std::string &ref_path, int threads) {
+    std::printf("== ROWS: row of one token decoded alone vs inside a batch of K sequences (llama.cpp only)\n");
+    std::vector<llama_token> toks;
+    std::vector<std::vector<float>> alone, ref;
+    int nv = 0;
+    if (!run_rows(ref_path.empty() ? path : ref_path, threads, 1, toks, ref, nv)) { std::printf("failed\n"); return 1; }
+    if (!run_rows(path, threads, 1, toks, alone, nv)) { std::printf("failed\n"); return 1; }
+    std::printf("%-26s | likely tokens max / mean | other tokens max / mean   (nats, tokens with p > 1e-3)\n", "comparison");
+    double d[4];
+    if (!ref_path.empty()) {
+        row_diffs(alone, ref, d);
+        std::printf("%-26s | %9.5f / %9.6f | %9.5f / %9.6f\n", "model alone vs reference", d[0], d[1], d[2], d[3]);
+    }
+    for (int bs : {2, 3, 4, 5, 8, 16, 48}) {
+        std::vector<std::vector<float>> b;
+        if (!run_rows(path, threads, bs, toks, b, nv)) { std::printf("failed\n"); return 1; }
+        char label[64];
+        std::snprintf(label, sizeof label, "batch %d vs alone", bs);
+        row_diffs(b, alone, d);
+        std::printf("%-26s | %9.5f / %9.6f | %9.5f / %9.6f\n", label, d[0], d[1], d[2], d[3]);
+        if (!ref_path.empty() && (bs == 4 || bs == 8)) {
+            row_diffs(b, ref, d);
+            std::snprintf(label, sizeof label, "batch %d vs reference", bs);
+            std::printf("%-26s | %9.5f / %9.6f | %9.5f / %9.6f\n", label, d[0], d[1], d[2], d[3]);
+        }
+    }
+    return 0;
+}
+
+static int test_dbg(Llm &m) {
+    std::printf("== DBG: score of one word vs the number of candidates scored with it\n");
+    std::vector<Ctx> ctxs = make_contexts(3, 12345);
+    for (const Ctx &c : ctxs) {
+        m.set_context(c.text, nullptr);
+        std::printf("context '%.40s' truth '%s' lead '%s'\n", c.text.c_str(), c.truth.c_str(), m.lead().c_str());
+        std::vector<std::string> others = {"the", "and", "to", "of", "a", "is", "that", "because", "tomorrow", "definitely", "restaurant",
+            "Wednesday", "okay", "ok", "lol", "pneumonia", "unbelievably", "don't", "I'm", "it's", "naive", "can't", "won't", "y'all",
+            "thanks", "hello", "thx", "gonna", "wanna", "you", "your", "there", "were", "where", "we", "went", "want", "was", "what"};
+        for (int n : {1, 2, 3, 4, 5, 8, 16, 38}) {
+            std::vector<std::string> w = {"tonight"};
+            for (int i = 0; i + 1 < n; i++) w.push_back(others[(size_t)i]);
+            std::vector<WordScore> r;
+            ScoreStats ss;
+            m.score_words(w, r, &ss);
+            double lpA, firstA;
+            m.reference_from_cache(m.word_tokens("tonight"), lpA, firstA);
+            std::printf("  n=%2d  lp(tonight)=%.5f  naive=%.5f  diff=%.5f  nodes=%d decodes=%d\n", n, (double)r[0].lp, lpA, (double)r[0].lp - lpA, ss.nodes, ss.decodes);
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: %s MODEL [--threads N] [acc|edit|time|prime|all]\n", argv[0]); return 2; }
     std::string path = argv[1], mode = "all";
     Config cfg;
     cfg.n_threads = 8;
     int n_ctx = 240;
+    std::string ref_path;
     for (int i = 2; i < argc; i++) {
         if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) cfg.n_threads = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--ref") && i + 1 < argc) ref_path = argv[++i];
         else if (!std::strcmp(argv[i], "--nosnap")) cfg.snapshots = false;
         else if (!std::strcmp(argv[i], "--group") && i + 1 < argc) cfg.max_group = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--contexts") && i + 1 < argc) n_ctx = std::atoi(argv[++i]);
         else mode = argv[i];
     }
+    if (mode == "rows") return test_rows(path, ref_path, cfg.n_threads);
     Llm m, ref;
     std::string err;
     double t0 = now_ms();
@@ -606,6 +750,7 @@ int main(int argc, char **argv) {
         std::printf("\n");
     }
     int rc = 0;
+    if (mode == "dbg") return test_dbg(m);
     if (mode == "acc" || mode == "all") rc |= test_acc(m, ref, n_ctx);
     if (mode == "edit" || mode == "all") rc |= test_edit(m, path, cfg);
     if (mode == "time" || mode == "all") rc |= test_time(m);

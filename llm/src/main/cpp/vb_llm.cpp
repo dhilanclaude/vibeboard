@@ -188,6 +188,11 @@ std::string g_system_info;
 std::string Llm::init_backends(const std::string &lib_dir) {
     if (!g_backends_ready) {
         llama_log_set(log_cb, nullptr);
+        // The pinned llama.cpp has a tiled K-quant matmul that is used from 8 rows up. Measured (llm/NOTICE, host test
+        // "rows"): it changes log-probs of Q4_K/Q6_K models by 0.3-0.7 nats against the standard kernel, so scores would
+        // depend on how many candidates share a decode. Off, the standard kernel is used for every batch size.
+        // Read once by ggml at its first matmul, so it must be set before the backend is initialised.
+        setenv("GGML_CPU_TILED_MM", "0", 1);
 #ifdef VB_BACKEND_DL
         if (!lib_dir.empty()) ggml_backend_load_all_from_path(lib_dir.c_str());
         if (ggml_backend_dev_count() == 0) return std::string();
@@ -342,8 +347,10 @@ bool Llm::build_prefix() {
     s.root = root_;
     s.pinned = true;
     s.stamp = ++stamp_;
-    if (cfg_.snapshots) llama_memory_seq_cp(llama_get_memory(ctx_), SEQ_MAIN, SEQ_PINNED, -1, -1);
-    snaps_.push_back(std::move(s));
+    if (cfg_.snapshots) {
+        llama_memory_seq_cp(llama_get_memory(ctx_), SEQ_MAIN, SEQ_PINNED, -1, -1);
+        snaps_.push_back(std::move(s));
+    }
     return true;
 }
 
