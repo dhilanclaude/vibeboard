@@ -76,6 +76,8 @@ public class SettingsValues {
     public final boolean mVbGreekPopups; // vibeboard
     public final String mVbHapticStyle; // vibeboard
     public final int mVbHapticStrength; // vibeboard
+    public final String mVbHapticProfile; // vibeboard
+    public final boolean mVbHapticRelease; // vibeboard
     public final boolean mShowsPopupHints;
     public final boolean mShowTldPopupKeys;
     public final boolean mSpaceForLangChange;
@@ -217,6 +219,8 @@ public class SettingsValues {
         mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
         mVbHapticStyle = prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE); // vibeboard
         mVbHapticStrength = prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH); // vibeboard
+        mVbHapticProfile = prefs.getString(Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE); // vibeboard
+        mVbHapticRelease = prefs.getBoolean(Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE); // vibeboard
         mShowsPopupHints = prefs.getBoolean(Settings.PREF_SHOW_POPUP_HINTS, Defaults.PREF_SHOW_POPUP_HINTS);
         mShowTldPopupKeys = prefs.getBoolean(Settings.PREF_SHOW_TLD_POPUP_KEYS, Defaults.PREF_SHOW_TLD_POPUP_KEYS);
         mSpaceForLangChange = prefs.getBoolean(Settings.PREF_SPACE_TO_CHANGE_LANG, Defaults.PREF_SPACE_TO_CHANGE_LANG);

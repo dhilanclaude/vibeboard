@@ -4,26 +4,33 @@ package dev.vibeboard.feedback
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.latin.utils.Log
 
-/** Plays the Lokey-style key haptics. Effects are built once per strength, so a key press only does a map lookup and one vibrate call. */
+/**
+ * Plays the Lokey-style key haptics. Effects are built once per (profile, phase, strength), so a key press only does
+ * an array lookup and one vibrate call.
+ */
 object VbHaptics {
     private const val TAG = "VbHaptics"
+    private const val STRENGTHS = 101
     private var vibrator: Vibrator? = null
     private var caps = HapticPlanner.Caps(0, false, BooleanArray(3), false)
-    private val effects = HashMap<Int, Any>() // strength -> VibrationEffect, or [none]; all playing events share one effect
     private val none = Any()
+    private var effects = arrayOfNulls<Any>(HapticPlanner.profiles.size * 2 * STRENGTHS) // VibrationEffect or [none]
+    private var main: Handler? = null
 
     @JvmStatic
     fun init(context: Context) {
         try {
             val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             vibrator = v
-            effects.clear()
+            effects.fill(null)
             if (v == null) return
             val sdk = Build.VERSION.SDK_INT
             val primitives = if (sdk >= 31)
@@ -42,19 +49,48 @@ object VbHaptics {
     }
 
     /**
-     * Plays the effect for [event] if [style] is the Vibeboard style.
+     * Plays the key-down effect for [event] if [style] is the Vibeboard style.
      * @return true if the event is handled (including "nothing to play"), false if HeliBoard's own handling should run
      */
     @JvmStatic
-    fun perform(style: String?, strength: Int, event: HapticEvent): Boolean {
+    fun perform(style: String?, profile: String?, strength: Int, event: HapticEvent): Boolean {
         if (!HapticPlanner.usesVibeboardStyle(style)) return false
+        if (event == HapticEvent.KEY_REPEAT || event == HapticEvent.NO_HAPTICS) return true
+        return play(profile, true, strength)
+    }
+
+    /** Plays the key-release effect (Lokey's return haptics); nothing for the classic style. */
+    @JvmStatic
+    fun performRelease(style: String?, profile: String?, strength: Int) {
+        if (HapticPlanner.usesVibeboardStyle(style)) play(profile, false, strength)
+    }
+
+    /** the effect of a key press, then its release 65 ms later, like Lokey's preview (without sound) */
+    @JvmStatic
+    fun preview(profile: String?, strength: Int) {
+        play(profile, true, strength)
+        try {
+            val h = main ?: Handler(Looper.getMainLooper()).also { main = it }
+            h.postDelayed({ play(profile, false, strength) }, 65)
+        } catch (t: Throwable) {
+            Log.w(TAG, "preview failed", t)
+        }
+    }
+
+    /** @return true unless this device needs HeliBoard's own vibration instead */
+    private fun play(profile: String?, down: Boolean, strength: Int): Boolean {
         try {
             val v = vibrator ?: return true
-            val plan = HapticPlanner.plan(event, strength, caps)
-            if (plan === HapticPlanner.Plan.Classic) return false
-            if (plan === HapticPlanner.Plan.None) return true
-            val key = strength
-            val cached = effects[key] ?: (create(plan) ?: none).also { effects[key] = it }
+            val s = strength.coerceIn(0, STRENGTHS - 1)
+            val index = ((HapticPlanner.profileIndex(profile) * 2 + if (down) 1 else 0) * STRENGTHS) + s
+            var cached = effects[index]
+            if (cached == null) {
+                val id = HapticPlanner.profiles[HapticPlanner.profileIndex(profile)].id
+                val plan = HapticPlanner.effect(id, down, s, caps)
+                if (plan === HapticPlanner.Plan.Classic) return false
+                cached = create(plan) ?: none
+                effects[index] = cached
+            }
             if (cached === none) return true
             val effect = cached as VibrationEffect
             if (Build.VERSION.SDK_INT >= 33)
@@ -65,10 +101,6 @@ object VbHaptics {
         }
         return true
     }
-
-    /** plays the key-press effect, for the strength slider in settings */
-    @JvmStatic
-    fun preview(strength: Int) = perform(HapticPlanner.STYLE_VIBEBOARD, strength, HapticEvent.KEY_PRESS)
 
     private fun create(plan: HapticPlanner.Plan): VibrationEffect? = when (plan) {
         is HapticPlanner.Plan.Predefined -> VibrationEffect.createPredefined(plan.effect)

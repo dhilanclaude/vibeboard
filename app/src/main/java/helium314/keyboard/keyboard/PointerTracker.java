@@ -1320,6 +1320,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int code = key.getCode();
         callListenerOnCodeInput(key, code, x, y, eventTime, false);
         callListenerOnRelease(key, code, false);
+        if (key.isEnabled()) { // vibeboard: key-release haptic; not reached for repeats, popups, swipes or cancelled touches
+            helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performReleaseHaptic();
+        }
     }
 
     private void startRepeatKey(final Key key) {
