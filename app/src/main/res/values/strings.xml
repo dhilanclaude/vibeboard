@@ -1332,6 +1332,12 @@ New dictionary:
      string will probably be removed once data gathering is finished (end of 2026 latest) -->
     <string name="gesture_data_swipe_o_scope">Tool for visualizing gesture data: &lt;a href=%s&gt;Swipe-O-Scope&lt;/a&gt;</string>
 
+    <!-- vibeboard: haptics -->
+    <string name="vb_haptic_style">Vibration style</string>
+    <string name="vb_haptic_style_vibeboard">Vibeboard (crisp key taps)</string>
+    <string name="vb_haptic_style_classic">Classic (HeliBoard duration)</string>
+    <string name="vb_haptic_strength">Vibration strength</string>
+
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>
     <string name="vb_greek_popups">Greek letters in long-press menus</string>
