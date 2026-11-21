@@ -1350,5 +1350,16 @@ New dictionary:
     <string name="vb_data_erase">Erase collected data</string>
     <string name="vb_data_erase_summary">Delete everything collected, on this device</string>
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
+
+    <!-- vibeboard: layout -->
+    <string name="vb_category_layout">Vibeboard layout</string>
+    <string name="vb_greek_popups">Greek letters in long-press menus</string>
+    <string name="vb_greek_popups_summary">Adds Greek letters after the symbol and accents of Latin letters (capital with Shift)</string>
+    <string name="popup_keys_greek" tools:keep="@string/popup_keys_greek">Greek letters</string>
+    <string name="theme_name_swiftkey" tools:keep="@string/theme_name_swiftkey">SwiftKey-like</string>
+    <string name="layout_swiftkey_symbols" tools:keep="@string/layout_swiftkey_symbols">Symbols (SwiftKey-like)</string>
+    <string name="layout_swiftkey_more" tools:keep="@string/layout_swiftkey_more">More symbols (SwiftKey-like)</string>
+    <string name="layout_swiftkey_functional" tools:keep="@string/layout_swiftkey_functional">Functional keys (SwiftKey-like)</string>
+
     <!-- new strings should go above the section for gesture data gathering -->
 </resources>

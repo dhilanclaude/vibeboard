@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 
 /** Real MotionEvents through MainKeyboardView and PointerTracker: checks raw coordinates, geometry and the frame of the offsets. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [ShadowInputMethodService::class, ShadowLooper::class])
+@Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])
 class CollectTouchTest {
     private val latinIME = Robolectric.setupService(LatinIME::class.java)
     private val ks = KeyboardSwitcher.getInstance()

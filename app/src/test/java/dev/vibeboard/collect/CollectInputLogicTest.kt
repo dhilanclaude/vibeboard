@@ -47,7 +47,7 @@ class VbShadowHandler {
  * collection exactly where PointerTracker hands over a tap, and checks the statistics that come out.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [ // this VM has Java 17 only; SDK 36 needs 21
+@Config(shadows = [
     ShadowLocaleManagerCompat::class,
     ShadowInputMethodManager2::class,
     ShadowInputMethodService::class,
