@@ -71,7 +71,7 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
             Log.i(TAG, "error adding words to personal dictionary", e);
         } finally {
             // vibeboard
-            dev.vibeboard.typing.TextReplacements.INSTANCE.publish(mLocale.toString(), new java.util.HashMap<>(mVbReplacements));
+            dev.vibeboard.typing.TextReplacements.INSTANCE.publish(String.valueOf(mLocale), new java.util.HashMap<>(mVbReplacements));
         }
     }
 
