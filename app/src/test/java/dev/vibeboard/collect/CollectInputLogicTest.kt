@@ -116,6 +116,67 @@ class CollectInputLogicTest {
         (f.get(latinIME) as helium314.keyboard.latin.inputlogic.InputLogic).setSuggestedWords(sw)
     }
 
+    private fun suggest(typed: String, vararg others: String): List<SuggestedWordInfo> {
+        val dict = Dictionary.PhonyDictionary("null")
+        val infos = (listOf(typed) + others).map { SuggestedWordInfo(it, "", 0, 0, dict, 0, 0) }
+        val sw = SuggestedWords(ArrayList(infos), null, infos[0], false, false, false, InputStyle.NONE, 0)
+        val f = LatinIME::class.java.getDeclaredField("mInputLogic").apply { isAccessible = true }
+        (f.get(latinIME) as helium314.keyboard.latin.inputlogic.InputLogic).setSuggestedWords(sw)
+        return infos
+    }
+
+    @Test fun pickedCompletionIsPickTierAndCountsSlotAndLetters() {
+        for (c in "hel") press(c)
+        val infos = suggest("hel", "hello", "help")
+        latinIME.pickSuggestionManually(infos[2])
+        handleMessages()
+        assertEquals("help", ShadowInputMethodService.text) // the space after a pick is only inserted by the next input
+        VbCollect.keyboardHidden()
+        assertEquals(3, letters(Tier.PICK))
+        assertEquals(1L, counter(Counter.pickSlot(2))); assertEquals(1L, counter(Counter.pickLetters(3)))
+    }
+
+    @Test fun pickedCorrectionOfTheWholeWordIsGold() {
+        for (c in "hrllo") press(c)
+        val infos = suggest("hrllo", "hello")
+        latinIME.pickSuggestionManually(infos[1])
+        handleMessages()
+        assertEquals("hello", ShadowInputMethodService.text)
+        VbCollect.keyboardHidden()
+        assertEquals(5, letters(Tier.GOLD))
+        assertEquals(1, data.stats.confusion.entries.count { it.key.target == 'e'.code && it.key.pressed == 'r'.code && it.key.tier == Tier.GOLD })
+    }
+
+    @Test fun predictionPickWithNothingComposingOnlyCounts() {
+        typeWord("hello")
+        val infos = suggest("", "world")
+        latinIME.pickSuggestionManually(infos[1])
+        handleMessages()
+        assertEquals(1L, counter(Counter.PICK_PREDICTION))
+        VbCollect.keyboardHidden()
+        assertEquals(5, letters())
+    }
+
+    @Test fun aPopupLetterMakesTheWordUntracked() {
+        for (c in "caf") press(c)
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource('é'.code)) // a long-press popup letter: no tap record
+        handleMessages()
+        press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(0, letters())
+        assertEquals(1L, counter(Counter.WORDS_UNTRACKED))
+    }
+
+    @Test fun theLastWordBeforeTheKeyboardHidesIsKept() {
+        typeWord("hello")
+        for (c in "wor") press(c)
+        VbCollect.keyboardHidden()                // the word is still composing
+        assertEquals(5, letters())
+        latinIME.mHandler.onFinishInputView(false) // input ends: HeliBoard commits the composing word
+        VbCollect.keyboardHidden()
+        assertEquals(8, letters(Tier.PLAIN))
+    }
+
     @Test fun plainWordsBecomeStatisticsAfterTwoFurtherWordsWithTheRightOffsets() {
         for (w in listOf("hello", "world", "again")) typeWord(w, dxP = 0.1f)
         assertEquals("hello world again ", ShadowInputMethodService.text)

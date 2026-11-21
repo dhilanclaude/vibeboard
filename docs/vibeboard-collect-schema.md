@@ -106,7 +106,7 @@ nothing learned); `words.untracked` (the taps do not spell the composing text: a
 changed behind the keyboard); `words.edited_unlabelled` (text of a pending word was deleted, or a re-opened word was changed and
 left without being committed again: it is no longer the word whose taps we have); `words_skipped.<field class>`;
 `autocorrect.fired` (a change of case alone, such as automatic capital I, is not counted), `autocorrect.undone` (backspace
-right after an autocorrection), `autocorrect.fixed_retype`, `pick.undone` (backspace right after a picked suggestion); `mid_word_fixes`;
+right after an autocorrection), `autocorrect.fixed_retype`; `mid_word_fixes`;
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `taps_off_alphabet_layout`;
 `taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`.

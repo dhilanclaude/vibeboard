@@ -80,7 +80,6 @@ class Collector(
     /** the most recent commit: what it was, and the pending word it produced (null if none, e.g. an untracked word) */
     private var lastCommit: Pending? = null
     private var lastCommitAuto = false
-    private var lastCommitSource: CommitSource? = null
 
     val pendingWords get() = pending.size
 
@@ -229,8 +228,8 @@ class Collector(
     }
 
     /**
-     * HeliBoard reverted the last commit (backspace right after an autocorrection or a picked suggestion whose text differs
-     * from what was typed): the typed word is composing again. Only the very last commit can be reverted, so the word is
+     * HeliBoard reverted the last commit (backspace right after an autocorrection; picked suggestions cannot be reverted): the
+     * typed word is composing again. Only the very last commit can be reverted, so the word is
      * taken from the pending list only if it is that commit.
      */
     fun lastCommitReverted() {
@@ -238,7 +237,6 @@ class Collector(
         lastActivity = now()
         val w = week()
         if (lastCommitAuto) store.count(w, Counter.AC_UNDONE)
-        else if (lastCommitSource == CommitSource.PICK) store.count(w, Counter.PICK_UNDONE)
         discardBuf()
         val p = lastCommit
         lastCommit = null
@@ -287,7 +285,7 @@ class Collector(
         val b = buf; buf = null
         val tid = currentTuningId; currentTuningId = 0
         val oc = outcome
-        lastCommit = null; lastCommitAuto = autocorrected; lastCommitSource = source
+        lastCommit = null; lastCommitAuto = autocorrected
         if (autocorrected) store.count(w, Counter.AC_FIRED)
         if (source == CommitSource.PICK && config.touch) {
             if (pickSlot >= 0) store.count(w, Counter.pickSlot(pickSlot))

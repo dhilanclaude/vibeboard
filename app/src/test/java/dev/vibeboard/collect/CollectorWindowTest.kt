@@ -7,16 +7,6 @@ import kotlin.test.assertTrue
 
 /** The word window: reverts, re-opened words, desynchronised buffers, idle, erase. */
 class CollectorWindowTest {
-    @Test fun revertingAPickedSuggestionCountsAsPickUndoneAndGivesGoldFromTheTypedLetters() {
-        val r = Rig()
-        r.type("hel"); r.commitWord("hello", CommitSource.PICK, false, slot = 1, typed = "hel")
-        r.c.lastCommitReverted()
-        r.commitWord("hel") // keeps what was typed
-        r.c.flush()
-        assertEquals(1L, r.counter(Counter.PICK_UNDONE)); assertEquals(0L, r.counter(Counter.AC_UNDONE))
-        assertEquals(3, r.letters(Tier.GOLD)); assertEquals(0, r.letters(Tier.PICK))
-    }
-
     @Test fun revertAfterAnUntrackedWordDoesNotTouchAnOlderAutocorrection() {
         val r = Rig()
         r.word("teh", "the") // autocorrected, pending

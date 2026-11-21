@@ -80,7 +80,6 @@ object Counter {
     const val AC_FIRED = "autocorrect.fired"
     const val AC_UNDONE = "autocorrect.undone"
     const val AC_FIXED_RETYPE = "autocorrect.fixed_retype"
-    const val PICK_UNDONE = "pick.undone" // a picked suggestion was reverted by backspace
     const val PICK_PREDICTION = "pick.prediction"
     fun pickSlot(slot: Int) = "pick.slot." + slot.coerceIn(0, 9)
     fun pickLetters(n: Int) = "pick.letters." + n.coerceIn(0, 12)
