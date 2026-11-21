@@ -244,14 +244,25 @@ class VbInputTest {
         assertEquals("i'm,", text)
     }
 
-    @Test fun `ill and id are words, im and ive are not`() {
-        latinIME.prefs().edit { putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) }
+    @Test fun `ill, id, im and ive are committed as the dictionary's I forms`() {
         FakeDictionary.typing["ill"] = listOf(word("ill", 1500000), whitelisted("I'll"))
         FakeDictionary.typing["id"] = listOf(word("id", 1500000), whitelisted("I'd"))
         FakeDictionary.typing["im"] = listOf(whitelisted("I'm"), word("in", 600000))
         FakeDictionary.typing["ive"] = listOf(whitelisted("I've"))
         type("ill id im ive ")
-        assertEquals("ill id I'm I've ", text)
+        assertEquals("I'll I'd I'm I've ", text)
+        listOf("ill" to "I'll ", "id" to "I'd ", "im" to "I'm ", "ive" to "I've ").forEach { (typed, committed) ->
+            setText("")
+            type("$typed ")
+            assertEquals(committed, text)
+            backspace()
+            assertEquals(typed, text) // undone like any autocorrection
+        }
+        // automatic I off: the dictionary result is lower-cased by rule 3
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTO_I, false) }
+        setText("")
+        type("ill ")
+        assertEquals("i'll ", text)
     }
 
     @Test fun `i is left alone in URL, email and password fields`() {
@@ -267,6 +278,28 @@ class VbInputTest {
             setInputType(it)
             type("i i'm ")
             assertEquals("i i'm ", text, "inputType $it")
+        }
+    }
+
+    @Test fun `autocorrection is on by default in text fields and off in password, URL, email and no-suggestion fields`() {
+        latinIME.prefs().edit { clear() } // the real defaults
+        assertTrue(Settings.getValues().mAutoCorrectEnabled)
+        FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000))
+        setText("")
+        type("monady ")
+        assertEquals("monday ", text)
+        listOf(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        ).forEach {
+            ShadowInputMethodService.text = ""
+            setInputType(it)
+            type("monady ")
+            assertEquals("monady ", text, "inputType $it")
         }
     }
 

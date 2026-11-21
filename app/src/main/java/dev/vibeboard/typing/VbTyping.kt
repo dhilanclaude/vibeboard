@@ -21,9 +21,6 @@ object VbTyping {
         return if (suffix.replace('’', '\'') in I_SUFFIXES) "I$suffix" else null
     }
 
-    /** ill and id are words: they are not turned into I'll and I'd (im and ive are not words and are) */
-    fun isWordLookingLikeIForm(typedWord: String) = typedWord == "ill" || typedWord == "id"
-
     /**
      * Whether suggestions for [typedWord] have to be lower-cased: the user typed no capital, and Shift, caps lock or
      * automatic capitalisation are not active for this word (a typed capital always means the normal behaviour).

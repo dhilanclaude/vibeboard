@@ -198,34 +198,30 @@ class VbSuggestTest {
         assertFalse(suggested("henlo").willAutoCorrect)
     }
 
-    @Test fun `im and ive use the dictionary's autocorrection, ill and id are words and stay`() {
-        setVb(bestInMiddle = false)
-        FakeDictionary.defaultTyping = listOf(whitelisted("I'm"), word("in", 600000))
-        suggested("im").let {
-            assertTrue(it.willAutoCorrect)
-            assertEquals(listOf("im", "I'm", "im", "in"), it.words)
+    @Test fun `ill, im, ive and id typed without apostrophe get the dictionary's I form with a capital I`() {
+        listOf(true, false).forEach { keepLowercase ->
+            setVb(keepLowercase = keepLowercase, bestInMiddle = false)
+            listOf(
+                "ill" to listOf(word("ill", 1500000), whitelisted("I'll")),
+                "id" to listOf(word("id", 1500000), whitelisted("I'd")),
+                "im" to listOf(whitelisted("I'm"), word("in", 600000)),
+                "ive" to listOf(whitelisted("I've")),
+            ).forEach { (typed, results) ->
+                FakeDictionary.defaultTyping = results
+                val sw = suggested(typed)
+                assertTrue(sw.willAutoCorrect, "$typed keepLowercase=$keepLowercase")
+                assertEquals(typed, sw.words[0])
+                assertEquals("I'" + (if (typed == "ill") "ll" else if (typed == "id") "d" else if (typed == "im") "m" else "ve"), sw.getInfo(1).word)
+                assertEquals(typed, sw.getInfo(2).word) // typed word stays reachable next to it
+            }
         }
-        FakeDictionary.defaultTyping = listOf(whitelisted("I've"))
-        suggested("ive").let {
-            assertTrue(it.willAutoCorrect)
-            assertEquals("I've", it.getInfo(1).word)
-        }
-        // "ill" is a word: the whitelisted I'll is only a suggestion
+        // with automatic I off and rule 3 on there is no capital I to keep
+        setVb(autoI = false, bestInMiddle = false)
         FakeDictionary.defaultTyping = listOf(word("ill", 1500000), whitelisted("I'll"))
-        suggested("ill").let {
-            assertFalse(it.willAutoCorrect)
-            assertTrue(it.typedWordValid)
-            assertEquals(listOf("ill", "I'll"), it.words)
-        }
-        FakeDictionary.defaultTyping = listOf(word("id", 1500000), whitelisted("I'd"))
-        suggested("id").let {
-            assertFalse(it.willAutoCorrect)
-            assertEquals(listOf("id", "I'd"), it.words)
-        }
-        // stock: ill is autocorrected to the whitelisted I'll when the context gives no reason against it
+        assertEquals("i'll", suggested("ill").getInfo(1).word)
+        // stock
         setVb(autoI = false, keepLowercase = false, bestInMiddle = false)
-        FakeDictionary.defaultTyping = listOf(word("ill", 1500000), whitelisted("I'll"))
-        assertTrue(suggested("ill").willAutoCorrect)
+        assertEquals("I'll", suggested("ill").getInfo(1).word)
     }
 
     @Test fun `I forms keep their capital only while automatic I is on`() {
