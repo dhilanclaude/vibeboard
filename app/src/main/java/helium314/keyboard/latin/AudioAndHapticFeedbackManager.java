@@ -49,6 +49,7 @@ public final class AudioAndHapticFeedbackManager {
     private void initInternal(final Context context) {
         mAudioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        dev.vibeboard.feedback.VbHaptics.init(context); // vibeboard
     }
 
     public void performHapticAndAudioFeedback(
@@ -104,6 +105,10 @@ public final class AudioAndHapticFeedbackManager {
         }
         if (hapticEvent == HapticEvent.NO_HAPTICS) {
             // Avoid surprises with the handling of HapticFeedbackConstants.NO_HAPTICS
+            return;
+        }
+        // vibeboard: Lokey-style effects unless the classic style is selected
+        if (dev.vibeboard.feedback.VbHaptics.perform(mSettingsValues.mVbHapticStyle, mSettingsValues.mVbHapticStrength, hapticEvent)) {
             return;
         }
         if (hapticEvent.allowCustomDuration && mSettingsValues.mKeypressVibrationDuration >= 0) {
