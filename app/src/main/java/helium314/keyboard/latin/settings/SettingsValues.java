@@ -73,6 +73,9 @@ public class SettingsValues {
     public final boolean mLocalizedNumberRow;
     public final boolean mShowNumberRowHints;
     public final boolean mShowsHints;
+    public final boolean mVbGreekPopups; // vibeboard
+    public final String mVbHapticStyle; // vibeboard
+    public final int mVbHapticStrength; // vibeboard
     public final boolean mShowsPopupHints;
     public final boolean mShowTldPopupKeys;
     public final boolean mSpaceForLangChange;
@@ -144,6 +147,7 @@ public class SettingsValues {
     public final float mFontSizeMultiplierEmoji;
     public final boolean mEmojiKeyFit;
     public final PunctuationSuggestions mPunctuationSuggestions;
+    public final dev.vibeboard.typing.VbTypingSettings mVbTyping; // vibeboard
     public final boolean mIsFloatingKeyboard;
     public final int mFloatingWidth;
     public final int mFloatingHeight;
@@ -210,6 +214,9 @@ public class SettingsValues {
         mLocalizedNumberRow = SubtypeUtilsKt.getHasLocalizedNumberRow(selectedSubtype, prefs);
         mShowNumberRowHints = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW_HINTS, Defaults.PREF_SHOW_NUMBER_ROW_HINTS);
         mShowsHints = prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS);
+        mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
+        mVbHapticStyle = prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE); // vibeboard
+        mVbHapticStrength = prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH); // vibeboard
         mShowsPopupHints = prefs.getBoolean(Settings.PREF_SHOW_POPUP_HINTS, Defaults.PREF_SHOW_POPUP_HINTS);
         mShowTldPopupKeys = prefs.getBoolean(Settings.PREF_SHOW_TLD_POPUP_KEYS, Defaults.PREF_SHOW_TLD_POPUP_KEYS);
         mSpaceForLangChange = prefs.getBoolean(Settings.PREF_SPACE_TO_CHANGE_LANG, Defaults.PREF_SPACE_TO_CHANGE_LANG);
@@ -339,6 +346,7 @@ public class SettingsValues {
         mFontSizeMultiplierEmoji = prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE);
         mEmojiKeyFit = prefs.getBoolean(Settings.PREF_EMOJI_KEY_FIT, Defaults.PREF_EMOJI_KEY_FIT);
         mPunctuationSuggestions = Settings.readPunctuationSuggestions(context);
+        mVbTyping = new dev.vibeboard.typing.VbTypingSettings(prefs, inputAttributes); // vibeboard
     }
 
     public boolean needsToLookupSuggestions() {

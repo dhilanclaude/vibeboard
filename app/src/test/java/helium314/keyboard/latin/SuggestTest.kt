@@ -58,7 +58,15 @@ class SuggestTest {
     }
 
     @BeforeTest fun reset() {
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit {
+            clear()
+            // vibeboard: these tests describe HeliBoard's behaviour, see VbSuggestTest for the Vibeboard typing features
+            putBoolean(helium314.keyboard.latin.settings.Settings.PREF_MORE_AUTO_CORRECTION, false) // HeliBoard default, Vibeboard sets true
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE, false)
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_BEST_IN_MIDDLE, false)
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_AUTO_I, false)
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_EXPAND_SHORTCUTS, false)
+        }
         currentTypingLocale = Locale.ENGLISH
         tapTypingSuggestions = suggestionResults(emptyList())
         glideTypingSuggestions = suggestionResults(emptyList())

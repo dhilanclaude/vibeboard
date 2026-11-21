@@ -158,6 +158,10 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_CUSTOM_CURRENCY_KEY = "custom_currency_key";
 
     public static final String PREF_SHOW_HINTS = "show_hints";
+    // vibeboard
+    public static final String PREF_VB_GREEK_POPUPS = "vb_greek_popups";
+    public static final String PREF_VB_HAPTIC_STYLE = "vb_haptic_style";
+    public static final String PREF_VB_HAPTIC_STRENGTH = "vb_haptic_strength";
     public static final String PREF_POPUP_KEYS_ORDER = "popup_keys_order";
     public static final String PREF_POPUP_KEYS_HINT_ORDER = "popup_keys_labels_order";
     public static final String PREF_SHOW_POPUP_HINTS = "show_popup_hints";

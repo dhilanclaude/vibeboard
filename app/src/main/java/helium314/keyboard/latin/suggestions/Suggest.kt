@@ -5,6 +5,7 @@
  */
 package helium314.keyboard.latin.suggestions
 
+import dev.vibeboard.typing.VbTyping
 import android.text.TextUtils
 import com.android.inputmethod.latin.utils.BinaryDictionaryUtils
 import helium314.keyboard.compat.CompatBreakIterator
@@ -79,12 +80,17 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                       isCorrectionEnabled: Boolean, sequenceNumber: Int): SuggestedWords {
         val typedWordString = wordComposer.typedWord
         val resultsArePredictions = !wordComposer.isComposingWord
-        val suggestionResults = if (typedWordString.isEmpty())
+        val capsMode = getCapsModeForTyping(wordComposer, keyboard)
+        // vibeboard: everything below (suggestions, autocorrection, typed word validity) works on lower-cased suggestions
+        // when the user asked for no capital, so what the strip shows and what gets committed cannot disagree
+        val vb = Settings.getValues().mVbTyping
+        val keepLowercase = vb.keepLowercase && VbTyping.mustKeepLowercase(typedWordString, capsMode)
+        val suggestionResults = (if (typedWordString.isEmpty())
                 getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion)
             else mDictionaryFacilitator.getSuggestionResults(wordComposer.composedDataSnapshot, ngramContext, keyboard,
                 settingsValuesForSuggestion, SESSION_ID_TYPING, inputStyleIfNotPrediction)
+            ).let { if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it }
         val trailingSingleQuotesCount = StringUtils.getTrailingSingleQuotesCount(typedWordString)
-        val capsMode = getCapsModeForTyping(wordComposer, keyboard)
         val suggestionsContainer = ArrayList(suggestionResults)
 
         // add suggestions for the "extended word" at cursor
@@ -98,8 +104,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val extendingPart = extendedWord.substring(0, extendedWord.length - typedWordString.length)
             altSuggestions.forEach {
                 if (it.word.startsWith(extendingPart) || (it.kind == SuggestedWordInfo.KIND_SHORTCUT && it.score > 0)) {
-                    it.wordToReplace = extendedWord
-                    suggestionsContainer.add(it)
+                    val added = if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it // vibeboard
+                    added.wordToReplace = extendedWord
+                    suggestionsContainer.add(added)
                 }
             }
             suggestionsContainer.sortByDescending { it.score }
@@ -121,7 +128,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             suggestionsContainer.firstOrNull(),
             {
                 val first = suggestionsContainer.firstOrNull() ?: suggestionResults.first()
-                val suggestions = getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion)
+                val suggestions = getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion, keepLowercase)
                 val suggestionForFirstInContainer = suggestions.firstOrNull { it.word == first.word }
                 val suggestionForTypedWord = suggestions.firstOrNull { it.word == capitalizedTypedWord }
                 suggestionForFirstInContainer to suggestionForTypedWord
@@ -159,7 +166,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val indexOfTypedWord = 1 + if (hasAutoCorrection) SuggestedWords.INDEX_OF_AUTO_CORRECTION else SuggestedWords.INDEX_OF_TYPED_WORD
         if (
             (hasAutoCorrection
-                || (Settings.getValues().mCenterSuggestionTextToEnter && !wordComposer.isResumed)
+                || ((Settings.getValues().mCenterSuggestionTextToEnter || vb.bestInMiddle) && !wordComposer.isResumed)
                 || typedWordWasCapitalized
             ) && suggestionsList.size >= indexOfTypedWord && capitalizedTypedWord.isNotEmpty()) {
             if (typedWordFirstOccurrenceWordInfo != null) {
@@ -172,9 +179,18 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 )
             }
         }
+        // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
+        val forcedCorrection = if (resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+                || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
+            else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en")
+        if (forcedCorrection != null) {
+            val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
+                SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            VbTyping.putAutoCorrection(suggestionsList, forcedCorrection, typedWordAsSuggestion)
+        }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
-            isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord, false, inputStyle, sequenceNumber)
+            isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord || forcedCorrection != null, false, inputStyle, sequenceNumber)
     }
 
     // returns [allowsToBeAutoCorrected, hasAutoCorrection]
@@ -296,14 +312,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         settingsValuesForSuggestion: SettingsValuesForSuggestion,
         inputStyle: InputStyle, isCorrectionEnabled: Boolean, sequenceNumber: Int
     ): SuggestedWords {
-        val suggestionResults = mDictionaryFacilitator.getSuggestionResults(
-            wordComposer.composedDataSnapshot, ngramContext, keyboard,
-            settingsValuesForSuggestion, SESSION_ID_GESTURE, inputStyle
-        )
-
         // For transforming words that don't come from a dictionary, because it's our best bet
         val locale = mDictionaryFacilitator.mainLocale
         val capsMode = getCapsModeForGesture(wordComposer, keyboard)
+        // vibeboard: no capitals the user did not ask for (see getSuggestedWordsForNonBatchInput)
+        val keepLowercase = Settings.getValues().mVbTyping.keepLowercase && capsMode == CapsMode.OFF
+        val suggestionResults = mDictionaryFacilitator.getSuggestionResults(
+            wordComposer.composedDataSnapshot, ngramContext, keyboard,
+            settingsValuesForSuggestion, SESSION_ID_GESTURE, inputStyle
+        ).let { if (keepLowercase) VbTyping.lowercase(it, locale, Settings.getValues().mVbTyping.autoIActive) else it }
         val suggestionsContainer = ArrayList(suggestionResults)
         replaceSingleLetterFirstSuggestion(suggestionsContainer)
 
@@ -354,7 +371,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // modify inputType such in getSuggestedWordsForNonBatchInput.
         val pseudoTypedWordInfo = preferNextWordSuggestion(
             pseudoTypedWord, suggestionsContainer,
-            getNextWordSuggestions(ngramContext, keyboard, inputStyle, settingsValuesForSuggestion), rejected
+            getNextWordSuggestions(ngramContext, keyboard, inputStyle, settingsValuesForSuggestion, keepLowercase), rejected
         )
         val suggestionsList = if (SuggestionStripView.DEBUG_SUGGESTIONS && suggestionsContainer.isNotEmpty()) {
             getSuggestionsInfoListWithDebugInfo(suggestionResults.first().word, suggestionsContainer)
@@ -378,6 +395,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             suggestionsList[i] = useDefaultEmojiSkinTone(suggestionsList[i])
         }
     }
+
+    // vibeboard: next word suggestions without capitals if the user asked for none (the cache keeps the original case)
+    private fun getNextWordSuggestions(ngramContext: NgramContext, keyboard: Keyboard, inputStyle: InputStyle,
+                                       settingsValuesForSuggestion: SettingsValuesForSuggestion, keepLowercase: Boolean): SuggestionResults =
+        getNextWordSuggestions(ngramContext, keyboard, inputStyle, settingsValuesForSuggestion).let {
+            if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, Settings.getValues().mVbTyping.autoIActive) else it
+        }
 
     /** get suggestions based on the current ngram context, with an empty typed word (that's what next word suggestions do)  */
     private fun getNextWordSuggestions(ngramContext: NgramContext, keyboard: Keyboard, inputStyle: InputStyle,

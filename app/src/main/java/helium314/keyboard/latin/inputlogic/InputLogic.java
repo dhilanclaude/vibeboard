@@ -1143,7 +1143,8 @@ public final class InputLogic {
         }
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
-            if (settingsValues.mAutoCorrectEnabled && ! isInlineEmojiSearchAction()) {
+            // vibeboard: automatic I and text replacements are committed even where the normal autocorrection is off
+            if ((settingsValues.mAutoCorrectEnabled || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
                 commitCurrentAutoCorrection(settingsValues, separator, handler);

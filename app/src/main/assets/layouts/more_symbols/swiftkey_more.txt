@@ -1,0 +1,27 @@
+£
+€
+¥
+¢
+©
+®
+™
+~
+¿
+
+tab
+[
+]
+{
+}
+< !fixedColumnOrder!3 ‹ ≤ «
+> !fixedColumnOrder!3 › ≥ »
+^ ↑ ↓ ← →
+¡
+
+`
+;
+÷
+\
+|
+¦
+¬
