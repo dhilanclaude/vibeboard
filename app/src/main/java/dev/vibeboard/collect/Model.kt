@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+/** Which thumb a touch belongs to: left half or right half of the keyboard view. */
+enum class Side { L, R }
+
+/** How trustworthy the label (the key the user was aiming at) is. */
+enum class Tier { PLAIN, AUTO, PICK, GOLD }
+
+/** Relation of a tap to the tap before it. FIRST: no tap in the previous 1500 ms. */
+enum class Ctx { FIRST, SAME, OTHER }
+
+/** Privacy class of the current text field. Everything except NORMAL is excluded from collection. */
+enum class FieldClass(val id: Int) {
+    NORMAL(0), PASSWORD(1), NO_LEARNING(2), INCOGNITO(3), EMAIL(4), URI(5), OWN_APP(6), LOCKED(7);
+    val collected get() = this == NORMAL
+}
+
+/**
+ * Key codes used inside the collect package. Letters are their lower-case code point, so space/apostrophe/comma/period
+ * are their ASCII values; function keys are negative. The hooks translate HeliBoard's codes into these.
+ */
+object Keys {
+    const val SPACE = 32
+    const val APOSTROPHE = 39
+    const val COMMA = 44
+    const val PERIOD = 46
+    const val BACKSPACE = -1
+    const val ENTER = -2
+    const val SHIFT = -3
+    const val SYMBOLS = -4
+    const val OTHER = -9 // any other key on the alphabet layout (emoji, language switch, ...): a tap, but no statistics
+
+    fun isLetter(code: Int) = code > 0 && Character.isLetter(code)
+    fun fold(code: Int) = if (code > 0) Character.toLowerCase(code) else code
+
+    /** Keys that have statistics cells besides the letters; their label is always the key itself (tier plain). */
+    fun isTargetKey(code: Int) = isLetter(code) || code == SPACE || code == APOSTROPHE || code == COMMA || code == PERIOD ||
+        code == BACKSPACE || code == ENTER || code == SHIFT || code == SYMBOLS
+
+    fun name(code: Int): String = when {
+        code == SPACE -> "space"
+        code == APOSTROPHE -> "apostrophe"
+        code == COMMA -> "comma"
+        code == PERIOD -> "period"
+        code == BACKSPACE -> "backspace"
+        code == ENTER -> "enter"
+        code == SHIFT -> "shift"
+        code == SYMBOLS -> "symbols"
+        code == OTHER -> "other"
+        code > 0 -> String(Character.toChars(code))
+        else -> "key$code"
+    }
+}
+
+/**
+ * The geometry a statistic was gathered under. P (pitch) is the width of one letter-key cell in px;
+ * all offsets are divided by it. Floats are rounded in [of] so equal geometries compare equal.
+ */
+data class Profile(
+    val landscape: Boolean,
+    val widthPx: Int,
+    val heightPx: Int,
+    val pitch: Float,
+    val rowHeight: Float,
+    val layout: String,
+    val oneHanded: Int, // 0 off, 1 left, 2 right
+    val split: Boolean,
+    val floating: Boolean,
+    val numberRow: Boolean,
+) {
+    companion object {
+        fun of(landscape: Boolean, widthPx: Int, heightPx: Int, pitch: Float, rowHeight: Float, layout: String,
+               oneHanded: Int = 0, split: Boolean = false, floating: Boolean = false, numberRow: Boolean = false) =
+            Profile(landscape, widthPx, heightPx, Math.round(pitch * 100f) / 100f, Math.round(rowHeight * 100f) / 100f,
+                layout, oneHanded, split, floating, numberRow)
+    }
+}
+
+/** Key cell centres (keyboard-view px, full cell including the gaps) of the alphabet layout under one [Profile]. */
+class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray>) {
+    fun hasKey(code: Int) = centres.containsKey(code)
+    fun centreX(code: Int) = centres[code]?.get(0) ?: Float.NaN
+    fun centreY(code: Int) = centres[code]?.get(1) ?: Float.NaN
+    /** Distance in units of P from (x, y) to the centre of [code]; +infinity if the layout has no such key. */
+    fun distanceInPitches(code: Int, x: Float, y: Float): Float {
+        val c = centres[code] ?: return Float.POSITIVE_INFINITY
+        return Math.hypot((x - c[0]).toDouble(), (y - c[1]).toDouble()).toFloat() / profile.pitch
+    }
+    fun keyCodes(): Set<Int> = centres.keys
+}
+
+/**
+ * One key press on the alphabet layout, in memory only. Coordinates are keyboard-view px as delivered by the touch event,
+ * before any key-detection correction. Links to earlier taps are filled in by [TapLinker] when the tap arrives.
+ */
+class Tap(
+    code: Int, // pressed key, see [Keys]; letters are folded to lower case
+    val x: Float,
+    val y: Float,
+    val downMs: Long, // uptime
+    val geometry: KeyGeometry,
+    val pointerId: Int = 0,
+    val major: Float = 0f,
+    val minor: Float = 0f,
+    val orientation: Float = 0f,
+    val pressure: Float = 0f,
+) {
+    val code: Int = Keys.fold(code)
+    var upMs: Long = NO_TIME
+
+    val side: Side = if (x < geometry.profile.widthPx / 2f) Side.L else Side.R
+    val pitch: Float get() = geometry.profile.pitch
+    val durationMs: Long get() = if (upMs == NO_TIME) -1 else upMs - downMs
+
+    // previous tap of any kind
+    var hasPrev = false; var prevCode = 0; var prevX = 0f; var prevY = 0f; var prevDownMs = 0L; var prevSameSide = false
+    // previous tap on the same side within 1500 ms
+    var hasSame = false; var sameCode = 0; var sameX = 0f; var sameY = 0f; var sameDownMs = 0L
+    /** the previous tap's pointer was still down when this one went down */
+    var rollover = false
+
+    /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
+    val gapMs: Long get() = downMs - prevDownMs
+
+    val ctx: Ctx get() = if (!hasPrev || gapMs > CONTEXT_MS) Ctx.FIRST else if (prevSameSide) Ctx.SAME else Ctx.OTHER
+
+    /** Speed bin of the time since the previous tap: 0 <100, 1 <170, 2 <260, 3 <400, 4 <=1500 ms; -1 for [Ctx.FIRST]. */
+    val speedBin: Int get() = if (ctx == Ctx.FIRST) -1 else speedBinOf(gapMs)
+
+    companion object {
+        const val NO_TIME = Long.MIN_VALUE
+        const val CONTEXT_MS = 1500L
+        private val SPEED_LIMITS = longArrayOf(100, 170, 260, 400)
+        const val SPEED_BINS = 5
+        fun speedBinOf(gapMs: Long): Int {
+            for (i in SPEED_LIMITS.indices) if (gapMs < SPEED_LIMITS[i]) return i
+            return 4
+        }
+    }
+}
+
+/**
+ * Fills in the links of each arriving tap (previous tap, previous same-side tap, rollover). Taps must be offered in the
+ * order the keyboard delivers them; the history is dropped when the geometry changes or [reset] is called.
+ */
+class TapLinker {
+    private var prev: Tap? = null
+    private var prevL: Tap? = null
+    private var prevR: Tap? = null
+
+    fun reset() { prev = null; prevL = null; prevR = null }
+
+    fun link(tap: Tap) {
+        val p = prev
+        if (p != null && p.geometry.profile != tap.geometry.profile) reset()
+        val pp = prev
+        if (pp != null) {
+            tap.hasPrev = true; tap.prevCode = pp.code; tap.prevX = pp.x; tap.prevY = pp.y; tap.prevDownMs = pp.downMs
+            tap.prevSameSide = pp.side == tap.side
+            tap.rollover = pp.upMs == Tap.NO_TIME || pp.upMs > tap.downMs
+        }
+        val s = if (tap.side == Side.L) prevL else prevR
+        if (s != null && tap.downMs - s.downMs <= Tap.CONTEXT_MS) {
+            tap.hasSame = true; tap.sameCode = s.code; tap.sameX = s.x; tap.sameY = s.y; tap.sameDownMs = s.downMs
+        }
+        prev = tap
+        if (tap.side == Side.L) prevL = tap else prevR = tap
+    }
+}
+
+/** ISO 8601 week as year*100+week, computed from a day number since 1970-01-01. */
+object IsoWeek {
+    fun of(epochDay: Long): Int {
+        // 1970-01-01 was a Thursday; ISO weekday 1=Mon..7=Sun
+        val dow = (((epochDay + 3) % 7 + 7) % 7 + 1).toInt()
+        val thursday = epochDay + (4 - dow) // the Thursday of this ISO week decides the year
+        val year = yearOf(thursday)
+        val jan1 = daysFromCivil(year, 1, 1)
+        return year * 100 + ((thursday - jan1) / 7 + 1).toInt()
+    }
+
+    private fun yearOf(epochDay: Long): Int { // Howard Hinnant's civil_from_days, year only
+        val z = epochDay + 719468
+        val era = Math.floorDiv(z, 146097L)
+        val doe = z - era * 146097
+        val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val m = if (mp < 10) mp + 3 else mp - 9
+        return (yoe + era * 400 + (if (m <= 2) 1 else 0)).toInt()
+    }
+
+    fun daysFromCivil(y: Int, m: Int, d: Int): Long {
+        val yy = if (m <= 2) y - 1 else y
+        val era = Math.floorDiv(yy, 400)
+        val yoe = yy - era * 400
+        val doy = (153 * (if (m > 2) m - 3 else m + 9) + 2) / 5 + d - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097L + doe - 719468
+    }
+}
