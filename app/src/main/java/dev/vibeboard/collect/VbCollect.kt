@@ -287,6 +287,14 @@ object VbCollect {
         } catch (_: Throwable) { return 0 }
     }
 
+    /** Id of the tuning event of the latest suggestions for the current composing word (0 if none); the word must still be composing. */
+    @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L
+
+    /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
+    @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) {
+        try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) } catch (_: Throwable) {}
+    }
+
     /** The tuning log, for attaching language-model scores to an event returned by [onSuggestions]. */
     @JvmStatic fun tuning(): TuningLog? = rt?.data?.tuning
 

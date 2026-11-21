@@ -131,3 +131,21 @@ model score was attached).
 
 `stages`: per stage `{count, sum_ms, sum_n, bins}` with log-scale bins, 4 per octave starting at `bin_min_ms` (bin i covers
 `bin_min_ms * 2^(i/4)` up to the next); `ring`: the last 2000 events, rows `[day, stage, ms, n]`.
+
+## How taps are captured (frame of the offsets)
+
+* A tap is recorded when a key press on the alphabet layout is sent to the input logic: the finger must have gone down on the
+  key that is finally pressed (sliding onto another key, long-presses that open a popup, key repeats, swipes on space and
+  backspace, gestures and anything on another layout are not tap records; they are only counted).
+* The position is the raw float x/y of the finger **going down**, in the keyboard view minus the view's padding (the frame
+  of `Key` coordinates), before the key detector's vertical correction is applied. Down and up times are the event times
+  (uptime ms). Touch major/minor/orientation/pressure are the values of the touch event at the down: on devices that do
+  not report them they are 0 (counted in the zero bin of the histograms).
+* The cell of a key is x: `key.x - gap/2 .. key.x + key.width + gap/2` (centre `key.x + key.width/2`), y: `key.y .. key.y +
+  key.height + vertical gap`. The visible key is drawn in the upper part of its cell, so a touch exactly on the visible
+  centre has dy of about `-vertical gap / (2 P)`; this is a constant that the per-key offsets absorb.
+* P is the median over letter keys of (key width + horizontal gap); "keyboard width" is the keyboard's occupied width (the
+  view is narrower than the screen in one-handed mode).
+* Words typed in fields without a composing word (suggestions off, as in password fields) produce no word events: their
+  letters are not buffered at all and `words_skipped.*` only counts words of fields that do compose (incognito, no-learning,
+  email, URI, the app's own fields, locked device).
