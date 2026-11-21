@@ -1339,6 +1339,9 @@ New dictionary:
     <string name="vb_haptic_style_vibeboard">Vibeboard (crisp key taps)</string>
     <string name="vb_haptic_style_classic">Classic (HeliBoard duration)</string>
     <string name="vb_haptic_strength">Vibration strength</string>
+    <string name="vb_haptic_profile">Key feel</string>
+    <string name="vb_haptic_release">Vibrate on key release</string>
+    <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>

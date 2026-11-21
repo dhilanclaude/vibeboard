@@ -1,24 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /*
- * The effect selection below is ported from Lokey (app/src/main/java/org/lokey/app/Feedback.kt),
- * Copyright (c) 2026 Nicolo' D'Evangelista, MIT License, see NOTICE.
- * Only the "cherry_red" key-down profile is ported; Lokey's other switch profiles and its sounds are not.
+ * The effect tables and selection below are ported from Lokey (app/src/main/java/org/lokey/app/Switches.kt and
+ * Feedback.kt), Copyright (c) 2026 Nicolo' D'Evangelista, MIT License, see NOTICE. The sounds are not ported.
  */
 package dev.vibeboard.feedback
 
 import android.os.VibrationEffect
+import android.os.VibrationEffect.Composition.PRIMITIVE_CLICK
+import android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+import android.os.VibrationEffect.Composition.PRIMITIVE_TICK
 import helium314.keyboard.event.HapticEvent
 
-/** Pure decision logic: which vibration to play for which event on a device with which capabilities. */
+/** Pure decision logic: which vibration to play for which profile, phase and event on a device with which capabilities. */
 object HapticPlanner {
     const val STYLE_VIBEBOARD = "vibeboard"
     const val STYLE_CLASSIC = "classic"
-    const val DEFAULT_STRENGTH = 30 // Lokey's default "vibration" value (0..100)
+    const val DEFAULT_PROFILE = "cherry_brown"
+    const val DEFAULT_STRENGTH = 60
+
+    class Profile(val id: String, val name: String, val kind: String)
+
+    /** Lokey's switch profiles, in its order */
+    val profiles = listOf(
+        Profile("cherry_red", "Cherry MX Red", "Linear"),
+        Profile("gateron_brown", "Gateron Brown", "Tactile"),
+        Profile("cherry_brown", "Cherry MX Brown", "Tactile"),
+        Profile("cherry_blue", "Cherry MX Blue", "Clicky"),
+        Profile("holy_panda", "Holy Panda", "Strong tactile"),
+        Profile("kailh_box_jade", "Kailh BOX Jade", "Click bar"),
+        Profile("razer_green", "Razer Green", "Clicky"),
+        Profile("topre", "Topre 45g", "Soft dome"),
+    )
+
+    fun profileIndex(id: String?) = profiles.indexOfFirst { it.id == id }.let { if (it < 0) profiles.indexOfFirst { p -> p.id == DEFAULT_PROFILE } else it }
 
     class Pulse(val primitive: Int, val scale: Float, val delayMs: Int = 0)
 
     sealed interface Plan {
-        /** nothing to play for this event */
+        /** nothing to play */
         data object None : Plan
         /** this device cannot play the effects, use HeliBoard's own vibration */
         data object Classic : Plan
@@ -35,25 +54,76 @@ object HapticPlanner {
 
     fun usesVibeboardStyle(style: String?) = style != STYLE_CLASSIC
 
-    /** events that get the key-press effect (Lokey plays it on touch down and for "hold" feedback, e.g. long press) */
-    private fun plays(event: HapticEvent) = when (event) {
+    /** Lokey's Switches.pulses(profile, down) */
+    fun pulses(profile: String, down: Boolean): List<Pulse> {
+        if (!down) return listOf(Pulse(PRIMITIVE_LOW_TICK, when (profile) {
+            "cherry_blue", "razer_green" -> .35f; "kailh_box_jade" -> .5f; "holy_panda" -> .27f; "topre" -> .12f; else -> .18f
+        }))
+        return when (profile) {
+            "gateron_brown" -> listOf(Pulse(PRIMITIVE_TICK, .55f), Pulse(PRIMITIVE_LOW_TICK, .3f, 5))
+            "cherry_brown" -> listOf(Pulse(PRIMITIVE_TICK, .7f), Pulse(PRIMITIVE_LOW_TICK, .4f, 4))
+            "cherry_blue" -> listOf(Pulse(PRIMITIVE_CLICK, .8f), Pulse(PRIMITIVE_TICK, .35f, 3))
+            "holy_panda" -> listOf(Pulse(PRIMITIVE_CLICK, .85f), Pulse(PRIMITIVE_LOW_TICK, .52f, 4))
+            "kailh_box_jade" -> listOf(Pulse(PRIMITIVE_CLICK, 1f), Pulse(PRIMITIVE_CLICK, .5f, 6))
+            "razer_green" -> listOf(Pulse(PRIMITIVE_CLICK, .65f), Pulse(PRIMITIVE_TICK, .45f, 2))
+            "topre" -> listOf(Pulse(PRIMITIVE_LOW_TICK, .4f), Pulse(PRIMITIVE_LOW_TICK, .15f, 5))
+            else -> listOf(Pulse(PRIMITIVE_LOW_TICK, .48f))
+        }
+    }
+
+    /** events that get the key-down effect (Lokey plays it on touch down and for "hold" feedback, e.g. long press) */
+    private fun playsOnPress(event: HapticEvent) = when (event) {
         HapticEvent.KEY_PRESS, HapticEvent.KEY_LONG_PRESS, HapticEvent.GESTURE_MOVE -> true
         // Lokey vibrates on the first press only, not on every repeat while a key is held
         HapticEvent.KEY_REPEAT, HapticEvent.NO_HAPTICS -> false
     }
 
-    fun plan(event: HapticEvent, strength: Int, caps: Caps): Plan {
-        if (!plays(event) || strength <= 0) return Plan.None
+    fun plan(event: HapticEvent, profile: String, strength: Int, caps: Caps): Plan =
+        if (playsOnPress(event)) effect(profile, true, strength, caps) else Plan.None
+
+    fun planRelease(profile: String, strength: Int, caps: Caps): Plan = effect(profile, false, strength, caps)
+
+    /** Lokey's Feedback.effect(profile, down, strength), with the "strength 0 = off" check of Feedback.tap */
+    fun effect(profile: String, down: Boolean, strength: Int, caps: Caps): Plan {
+        if (strength <= 0) return Plan.None
         val gain = (strength / 50f).coerceIn(0f, 2f)
-        if (caps.sdk >= 30 && caps.systemTaps)
-            return Plan.Predefined(if (strength >= 66) VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK)
-        if (caps.sdk >= 31 && caps.primitives[0])
-            return Plan.Composition(listOf(Pulse(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, (0.48f * gain).coerceAtMost(1f))))
+        if (caps.sdk >= 30 && caps.systemTaps) {
+            val base = when {
+                !down -> 0
+                profile == "cherry_red" || profile == "topre" -> 0
+                profile == "cherry_blue" || profile == "holy_panda" || profile == "kailh_box_jade" -> 2
+                else -> 1
+            }
+            val adjustment = if (!down) 0 else if (strength <= 20) -1 else if (strength >= 66) 1 else 0
+            return Plan.Predefined(when ((base + adjustment).coerceIn(0, 2)) {
+                0 -> VibrationEffect.EFFECT_TICK
+                1 -> VibrationEffect.EFFECT_CLICK
+                else -> VibrationEffect.EFFECT_HEAVY_CLICK
+            })
+        }
+        val pulses = pulses(profile, down)
+        val supported = pulses.all {
+            caps.primitives[when (it.primitive) { PRIMITIVE_LOW_TICK -> 0; PRIMITIVE_TICK -> 1; else -> 2 }]
+        }
+        if (caps.sdk >= 31 && supported)
+            return Plan.Composition(pulses.map { Pulse(it.primitive, (it.scale * gain).coerceAtMost(1f), it.delayMs) })
         if (!caps.amplitudeControl && caps.sdk >= 29)
-            return Plan.Predefined(VibrationEffect.EFFECT_TICK)
+            return Plan.Predefined(if (down && profile == "cherry_blue") VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK)
         if (caps.sdk < 26) return Plan.Classic // no amplitude waveforms before Oreo
-        val levels = intArrayOf(0, 0, 45, 115, 55, 0)
-        // returning to zero lets the motor brake instead of ringing after the tap
-        return Plan.Waveform(longArrayOf(0, 1, 2, 2, 2, 2), IntArray(levels.size) { Math.round(levels[it] * gain).coerceIn(0, 255) })
+        val times: LongArray
+        val levels: IntArray
+        if (!down) {
+            times = longArrayOf(0, 1, 2, 2, 2); levels = intArrayOf(0, 0, 60, 24, 0)
+        } else if (profile.endsWith("brown")) {
+            times = longArrayOf(0, 1, 2, 1, 2, 2, 2, 2)
+            levels = if (profile == "gateron_brown") intArrayOf(0, 0, 150, 50, 0, 70, 35, 0)
+                else intArrayOf(0, 0, 200, 65, 0, 105, 45, 0)
+        } else if (profile == "cherry_blue") {
+            times = longArrayOf(0, 1, 2, 1, 1, 2, 2, 2); levels = intArrayOf(0, 0, 250, 80, 0, 170, 50, 0)
+        } else {
+            times = longArrayOf(0, 1, 2, 2, 2, 2); levels = intArrayOf(0, 0, 45, 115, 55, 0)
+        }
+        // returning to zero lets the motor brake instead of ringing after each tap
+        return Plan.Waveform(times, IntArray(levels.size) { Math.round(levels[it] * gain).coerceIn(0, 255) })
     }
 }
