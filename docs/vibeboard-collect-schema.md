@@ -160,3 +160,12 @@ model score was attached).
 * Words typed in fields without a composing word (suggestions off, as in password fields) produce no word events: their
   letters are not buffered at all and `words_skipped.*` only counts words of fields that do compose (incognito, no-learning,
   email, URI, the app's own fields, locked device).
+* Stages recorded: `suggest` (every suggestion computation, n = typed length), `keyboard_start` (onStartInputView),
+  `keyboard_show` (onWindowShown), `store_load`, `store_save`. Other code adds stages with `Timing.record(stage, ms, n)`, and
+  adds a stage to one tuning event with `VbCollect.attachStage(eventId, stage, ms)`.
+
+## Where the data lives
+
+`files/vibeboard/collect.bin` in the credential-protected storage of the app (`/data/user/N/...`, not the device-protected
+default), AES-256-GCM with a Keystore key that needs an unlocked device; excluded from backup and device transfer. Nothing
+leaves the device except through "Export logs".

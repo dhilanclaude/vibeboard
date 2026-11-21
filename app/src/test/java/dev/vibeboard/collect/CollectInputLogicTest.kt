@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
-import android.os.Handler
 import android.os.Message
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -24,8 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 import kotlin.math.abs
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,14 +30,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private val vbMessages = mutableListOf<Message>()
-private val vbDelayedMessages = mutableListOf<Message>()
-
-@Implements(Handler::class)
-class VbShadowHandler {
-    @Implementation fun sendMessage(message: Message) { vbMessages.add(message) }
-    @Implementation fun sendMessageDelayed(message: Message, delay: Long) { vbDelayedMessages.add(message) }
-}
+// A second shadow of android.os.Handler next to HeliBoard's ShadowHandler makes the Handler instances that the sandbox caches
+// (the main dispatcher of the coroutines, for one) deliver to the other test's shadow and hangs Application.onCreate of the next
+// test class in the same JVM. So this test uses HeliBoard's ShadowHandler and reads the queues it fills.
+private val inputLogicTestFile = Class.forName("helium314.keyboard.latin.InputLogicTestKt")
+@Suppress("UNCHECKED_CAST")
+private fun shadowQueue(name: String) = inputLogicTestFile.getDeclaredField(name).apply { isAccessible = true }.get(null) as MutableList<Message>
+private val vbMessages get() = shadowQueue("messages")
+private val vbDelayedMessages get() = shadowQueue("delayedMessages")
 
 /**
  * Types words through the real InputLogic (fake input connection) with synthetic touch coordinates handed to the
@@ -52,7 +49,7 @@ class VbShadowHandler {
     ShadowInputMethodManager2::class,
     ShadowInputMethodService::class,
     ShadowKeyboardSwitcher::class,
-    VbShadowHandler::class,
+    helium314.keyboard.latin.ShadowHandler::class,
     ShadowFacilitator2::class,
 ])
 class CollectInputLogicTest {
@@ -67,6 +64,7 @@ class CollectInputLogicTest {
 
     @BeforeTest fun reset() {
         ShadowInputMethodService.reset()
+        vbMessages.clear(); vbDelayedMessages.clear()
         latinIME.prefs().edit { clear() }
         data.clear()
         newField(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
@@ -115,6 +113,8 @@ class CollectInputLogicTest {
         val f = LatinIME::class.java.getDeclaredField("mInputLogic").apply { isAccessible = true }
         (f.get(latinIME) as helium314.keyboard.latin.inputlogic.InputLogic).setSuggestedWords(sw)
     }
+
+    private fun inputLogic() = LatinIME::class.java.getDeclaredField("mInputLogic").apply { isAccessible = true }.get(latinIME) as helium314.keyboard.latin.inputlogic.InputLogic
 
     private fun suggest(typed: String, vararg others: String): List<SuggestedWordInfo> {
         val dict = Dictionary.PhonyDictionary("null")
@@ -172,8 +172,10 @@ class CollectInputLogicTest {
         for (c in "wor") press(c)
         VbCollect.keyboardHidden()                // the word is still composing
         assertEquals(5, letters())
-        latinIME.mHandler.onFinishInputView(false) // input ends: HeliBoard commits the composing word
-        VbCollect.keyboardHidden()
+        // input ends: HeliBoard commits the composing word (LatinIME does exactly these two calls; the rest of onFinishInputView
+        // would leave the shared KeyboardSwitcher in a state that breaks tests that run later in the same JVM)
+        inputLogic().finishInput()
+        VbCollect.fieldEnded()
         assertEquals(8, letters(Tier.PLAIN))
     }
 
