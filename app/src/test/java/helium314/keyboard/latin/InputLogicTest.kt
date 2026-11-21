@@ -732,7 +732,10 @@ class InputLogicTest {
         lastAddedWord = ""
 
         // reset settings
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit {
+            clear()
+            putBoolean(Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION, false) // vibeboard: these tests describe HeliBoard's default
+        }
 
         setText("") // (re)sets selection and composing word
     }
