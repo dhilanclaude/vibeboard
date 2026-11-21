@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typing
+
+import android.content.SharedPreferences
+import helium314.keyboard.latin.InputAttributes
+
+/**
+ * The Vibeboard typing preferences, read once per input field together with the other settings values
+ * (see SettingsValues.mVbTyping). Defaults are the Vibeboard defaults; turning a switch off restores stock behaviour.
+ */
+class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttributes) {
+    /** standalone lowercase i, i'm, i'll, i've, i'd are committed as I, I'm, I'll, I've, I'd */
+    val autoI = prefs.getBoolean(PREF_AUTO_I, DEFAULT_AUTO_I)
+
+    /** suggestions and autocorrections never contain a capital letter the user did not ask for */
+    val keepLowercase = prefs.getBoolean(PREF_KEEP_LOWERCASE, DEFAULT_KEEP_LOWERCASE)
+
+    /** the word that Space will insert is the middle suggestion */
+    val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
+
+    /** a shortcut from the personal dictionary is expanded when committing the word */
+    val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
+
+    /**
+     * Whether automatic I and text replacements may act in this field: ordinary text only, no passwords, URLs,
+     * email addresses or fields that ask for no suggestions.
+     */
+    private val fieldAllowsForcedCorrections = inputAttributes.mIsGeneralTextInput && inputAttributes.mShouldShowSuggestions
+
+    val autoIActive get() = autoI && fieldAllowsForcedCorrections
+    val expandShortcutsActive get() = expandShortcuts && fieldAllowsForcedCorrections
+
+    /** whether [typedWord] is committed as a correction even where the normal autocorrection is off in this field */
+    fun mayForceCorrectionFor(typedWord: String) =
+        (autoIActive && VbTyping.automaticIForm(typedWord) != null) || (expandShortcutsActive && TextReplacements.expansionFor(typedWord) != null)
+
+    companion object {
+        const val PREF_AUTO_I = "vb_auto_i"
+        const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
+        const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
+        const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
+
+        const val DEFAULT_AUTO_I = true
+        const val DEFAULT_KEEP_LOWERCASE = true
+        const val DEFAULT_BEST_IN_MIDDLE = true
+        const val DEFAULT_EXPAND_SHORTCUTS = true
+    }
+}
