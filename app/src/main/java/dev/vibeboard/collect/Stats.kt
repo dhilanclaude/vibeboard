@@ -117,6 +117,8 @@ class StatsStore(private val random: Random = Random()) {
     val hists = HashMap<HistKey, LongArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
+    /** incremented on every change; lets the storage skip saves when nothing happened */
+    @Volatile var changes = 0L; private set
 
     @Synchronized fun profileId(p: Profile): Int {
         val i = profiles.indexOf(p)
@@ -126,6 +128,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     @Synchronized fun count(week: Int, name: String, by: Long = 1) {
+        changes++
         val k = CounterKey(week, name)
         counters[k] = (counters[k] ?: 0L) + by
     }
@@ -134,6 +137,7 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun counterTotal(name: String) = counters.entries.filter { it.key.name == name }.sumOf { it.value }
 
     @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
+        changes++
         val h = hists.getOrPut(HistKey(profile, spec.name, side)) { LongArray(spec.size) }
         h[spec.bin(value)]++
     }
@@ -189,6 +193,7 @@ class StatsStore(private val random: Random = Random()) {
         val tap = l.tap
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
+        changes++
         val pid = profileId(g.profile)
         val p = tap.pitch.toDouble()
         val cx = g.centreX(l.target).toDouble(); val cy = g.centreY(l.target).toDouble()
@@ -264,6 +269,7 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun merge(o: StatsStore) {
         if (o === this) return
         synchronized(o) {
+            changes++
             val map = IntArray(o.profiles.size) { profileId(o.profiles[it]) }
             for ((k, c) in o.cells) cells.getOrPut(k.copy(profile = map[k.profile])) { TouchCell() }.add(c)
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
@@ -275,7 +281,9 @@ class StatsStore(private val random: Random = Random()) {
             }
             val seenBefore = sampleSeen
             val incoming = o.sample.map { it.copy(profile = map[it.profile]) }
-            if (incoming.isNotEmpty()) {
+            if (incoming.isNotEmpty() && sample.isEmpty() && incoming.size <= SAMPLE_CAP) {
+                sample.addAll(incoming) // already in random order
+            } else if (incoming.isNotEmpty()) {
                 val all = ArrayList<TapSample>(sample)
                 all.addAll(incoming)
                 // keep each side in proportion to how many taps it represents
@@ -295,6 +303,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     @Synchronized fun clear() {
+        changes++
         profiles.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
     }
 
@@ -321,6 +330,12 @@ class Ring<T : Any>(val capacity: Int) {
     private var next = 0
     @Synchronized fun add(item: T) {
         if (items.size < capacity) items.add(item) else { items[next] = item; next = (next + 1) % capacity }
+    }
+    /** Puts [older] (oldest first) before everything already in the ring, keeping the newest [capacity] entries. */
+    @Synchronized fun prepend(older: List<T>) {
+        val all = older + toList()
+        items.clear(); next = 0
+        items.addAll(if (all.size > capacity) all.subList(all.size - capacity, all.size) else all)
     }
     /** oldest first */
     @Synchronized fun toList(): List<T> = if (items.size < capacity) ArrayList(items) else items.subList(next, items.size) + items.subList(0, next)

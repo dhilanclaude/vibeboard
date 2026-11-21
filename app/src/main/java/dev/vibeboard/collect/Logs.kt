@@ -21,14 +21,19 @@ class TimingLog(private val day: () -> Long) {
     val stages = HashMap<String, StageStats>()
     val ring = Ring<TimingEvent>(RING_CAPACITY)
 
+    @Volatile var changes = 0L; private set
+
     @Synchronized fun record(stage: String, ms: Float, n: Int) {
+        changes++
         val s = stages.getOrPut(stage) { StageStats() }
         s.bins[StageStats.bin(ms.toDouble())]++
         s.count++; s.sumMs += ms; s.sumN += n
         ring.add(TimingEvent(day(), stage, ms, n))
     }
 
-    @Synchronized fun merge(o: TimingLog) {
+    /** Adds [o]; its ring events are treated as newer when [older] is false, as older otherwise. */
+    @Synchronized fun merge(o: TimingLog, older: Boolean = false) {
+        changes++
         if (o === this) return
         for ((k, s) in o.stages) {
             val m = stages.getOrPut(k) { StageStats() }
@@ -36,7 +41,7 @@ class TimingLog(private val day: () -> Long) {
             m.count += s.count; m.sumMs += s.sumMs; m.sumN += s.sumN
         }
         // events of the other log are newer than anything already in the ring
-        for (e in o.ring.toList()) ring.add(e)
+        if (older) ring.prepend(o.ring.toList()) else for (e in o.ring.toList()) ring.add(e)
     }
 
     @Synchronized fun clear() { stages.clear(); ring.clear() }
@@ -117,7 +122,10 @@ class TuningLog(private val day: () -> Long) {
         c.lmFirstTokenLogprob = firstTokenLogprob; c.lmWholeWordLogprob = wholeWordLogprob; c.lmTokenCount = tokenCount
     }
 
+    @Volatile var changes = 0L; private set
+
     @Synchronized fun finish(eventId: Long, outcome: TuningOutcome) {
+        changes++
         val o = open.remove(eventId) ?: return
         ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, outcome))
     }
@@ -125,7 +133,11 @@ class TuningLog(private val day: () -> Long) {
     /** Drops an open event without logging it (word never became final in a collectable way). */
     @Synchronized fun discard(eventId: Long) { open.remove(eventId) }
 
-    @Synchronized fun merge(o: TuningLog) { if (o !== this) for (e in o.ring.toList()) ring.add(e) }
+    @Synchronized fun merge(o: TuningLog, older: Boolean = false) {
+        if (o === this) return
+        changes++
+        if (older) ring.prepend(o.ring.toList()) else for (e in o.ring.toList()) ring.add(e)
+    }
     @Synchronized fun clear() { ring.clear(); open.clear() }
     @Synchronized fun isEmpty() = ring.size() == 0
 

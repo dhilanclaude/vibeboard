@@ -23,6 +23,9 @@ class CollectData(
     val tuning: TuningLog,
 ) {
     fun merge(o: CollectData) { stats.merge(o.stats); timing.merge(o.timing); tuning.merge(o.tuning) }
+    /** Adds data that was stored earlier than everything in this object. */
+    fun mergeOlder(o: CollectData) { stats.merge(o.stats); timing.merge(o.timing, older = true); tuning.merge(o.tuning, older = true) }
+    fun changeCount() = stats.changes + timing.changes + tuning.changes
     fun clear() { stats.clear(); timing.clear(); tuning.clear() }
     fun isEmpty() = stats.isEmpty() && timing.isEmpty() && tuning.isEmpty()
 }
