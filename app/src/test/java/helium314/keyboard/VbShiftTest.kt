@@ -73,6 +73,7 @@ class VbShiftTest {
     @Test fun `without touching Shift the first letter is capitalised`() {
         latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CAP, true) }
         startField()
+        assertEquals(KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, element)
         type('a')
         assertEquals("A", ShadowInputMethodService.text)
         assertEquals(KeyboardElement.ALPHABET, element) // and the next letter is not
@@ -104,6 +105,7 @@ class VbShiftTest {
         ei.inputType = inputType
         latinIME.mHandler.onStartInput(ei, false)
         latinIME.mHandler.onStartInputView(ei, false)
+        keyboardSwitcher.updateShiftState(latinIME.currentAutoCapsState, null)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
