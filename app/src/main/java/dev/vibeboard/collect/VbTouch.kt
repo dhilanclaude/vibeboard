@@ -40,10 +40,12 @@ object VbTouch {
     private var cachedGeometry: KeyGeometry? = null
 
     @JvmStatic fun onKeyboardSet(view: View) {
-        padLeft = view.paddingLeft; padTop = view.paddingTop
-        viewRef = WeakReference(view)
-        appContext = view.context.applicationContext
-        cachedKeyboard = null; cachedGeometry = null
+        try {
+            padLeft = view.paddingLeft; padTop = view.paddingTop
+            viewRef = WeakReference(view)
+            appContext = view.context.applicationContext
+            cachedKeyboard = null; cachedGeometry = null
+        } catch (_: Throwable) {}
     }
 
     /** A finger went down (ACTION_DOWN / ACTION_POINTER_DOWN) at [index] of [me]. */
@@ -65,9 +67,11 @@ object VbTouch {
     /** The key the finger went down on has been determined (null: none). */
     @JvmStatic fun downKey(pointerId: Int, key: Key?) {
         if (pointerId !in 0 until MAX_POINTERS) return
-        val s = slots[pointerId]
-        if (!s.valid) return
-        if (key == null) s.valid = false else s.downCode = key.code
+        try {
+            val s = slots[pointerId]
+            if (!s.valid) return
+            if (key == null) s.valid = false else s.downCode = key.code
+        } catch (_: Throwable) {}
     }
 
     /**

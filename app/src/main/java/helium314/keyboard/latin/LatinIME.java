@@ -925,11 +925,13 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        final long vbShown = System.nanoTime(); // vibeboard
         if (isInputViewShown()) {
             mKeyboardSwitcher.onWindowShown();
             setNavigationBarColor();
             workaroundForHuaweiStatusBarIssue();
         }
+        Timing.record("keyboard_show", (System.nanoTime() - vbShown) / 1e6f, 1); // vibeboard
     }
 
     @Override
