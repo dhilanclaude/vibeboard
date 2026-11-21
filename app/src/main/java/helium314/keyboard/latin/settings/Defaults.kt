@@ -55,7 +55,7 @@ object Defaults {
     const val PREF_CUSTOM_ICON_NAMES = ""
     const val PREF_TOOLBAR_CUSTOM_KEY_CODES = ""
     const val PREF_AUTO_CAP = false // vibeboard: sentence auto-capitalisation is off for new installs
-    const val PREF_VIBRATE_ON = false
+    const val PREF_VIBRATE_ON = true // vibeboard: was false
     const val PREF_VIBRATE_IN_DND_MODE = false
     const val PREF_SOUND_ON = false
     const val PREF_SUGGEST_EMOJIS = true
@@ -203,4 +203,6 @@ object Defaults {
     const val PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD = false
     // vibeboard
     const val PREF_VB_GREEK_POPUPS = true
+    const val PREF_VB_HAPTIC_STYLE = "vibeboard" // or "classic" (HeliBoard duration-based vibration)
+    const val PREF_VB_HAPTIC_STRENGTH = 30
 }
