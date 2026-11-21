@@ -49,6 +49,8 @@ public final class PopupKeySpec {
             throw new KeySpecParser.KeySpecParserError("Empty popup key spec");
         }
         final String label = KeySpecParser.getLabel(popupKeySpec);
+        // vibeboard: some Greek variants have no capital of their own and stay as they are
+        if (needsToUpperCase && dev.vibeboard.layout.GreekPopups.keepsCase(label)) needsToUpperCase = false;
         mLabel = needsToUpperCase ? StringUtils.toTitleCaseOfKeyLabel(label, locale) : label;
         final int codeInSpec = KeySpecParser.getCode(popupKeySpec);
         final int code = needsToUpperCase ? StringUtils.toTitleCaseOfKeyCode(codeInSpec, locale)

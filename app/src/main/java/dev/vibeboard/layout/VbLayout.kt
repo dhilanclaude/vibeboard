@@ -37,15 +37,20 @@ object GreekPopups {
         'w' to listOf("ω"), 'x' to listOf("ξ"), 'y' to listOf("ψ"), 'z' to listOf("ζ"),
     )
 
+    /** Variants that have no capital of their own (ϵ ϕ ϑ ς): they stay unchanged when Shift is on. */
+    @JvmStatic
+    fun keepsCase(label: String?): Boolean = label == "ϵ" || label == "ϕ" || label == "ϑ" || label == "ς"
+
     /**
      * Greek popup keys for the key [label], lowercase: Key upper-cases popups itself on shifted keyboards (the number of
-     * popups must not depend on shift, so equal capitals such as the two sigmas are not merged). Null if disabled or none.
+     * popups must not depend on shift, which is why the variants without a capital stay as they are, see [keepsCase]).
+     * Null if disabled or none.
      */
     @JvmStatic
     fun forKey(params: KeyboardParams, label: String): List<String>? {
         if (!params.mId.element.isAlphabet || label.length != 1) return null
         if (!(Settings.getValues()?.mVbGreekPopups ?: Defaults.PREF_VB_GREEK_POPUPS)) return null
         val greek = letters[label[0].lowercaseChar()] ?: return null
-        return greek
+        return greek // capitals: Key upper-cases popups itself, except for [keepsCase] variants
     }
 }

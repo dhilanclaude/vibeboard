@@ -18,6 +18,7 @@ import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.RichInputMethodSubtype
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.SubtypeUtilsAdditional
 import helium314.keyboard.latin.utils.getEnabledPopupKeys
 import helium314.keyboard.latin.utils.getPopupKeyHintOrder
@@ -33,6 +34,7 @@ import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** Builds the SwiftKey-like pages through the normal layout parser, from the English subtype as shipped in method.xml. */
@@ -86,6 +88,7 @@ class SwiftKeyLayoutTest {
         "a" to "@", "s" to "#", "d" to "&", "f" to "*", "g" to "-", "h" to "+", "j" to "=", "k" to "(", "l" to ")",
         "z" to "_", "x" to "$", "c" to "\"", "v" to "'", "b" to ":", "n" to ";", "m" to "/",
     )
+    private val noCapital = setOf("ϵ", "ϕ", "ϑ", "ς")
     private val greek = mapOf(
         "a" to "α", "b" to "β", "c" to "χ", "d" to "δ", "e" to "ε ϵ", "f" to "φ ϕ", "g" to "γ", "h" to "η", "i" to "ι",
         "k" to "κ", "l" to "λ", "m" to "μ", "n" to "ν", "o" to "ο", "p" to "π", "q" to "θ ϑ", "r" to "ρ", "s" to "σ ς",
@@ -179,11 +182,48 @@ class SwiftKeyLayoutTest {
             keys.forEach { key ->
                 val lower = key.mLabel!!.lowercase()
                 val shown = key.popups().filter { it.isNotEmpty() && it[0].code in 0x370..0x3ff }
-                // capitals in the same order and number as the lowercase menu (e.g. the two sigmas stay two entries)
-                assertEquals(greek[lower].orEmpty().map { it.uppercase(Locale.ROOT) }, shown, "greek of ${key.mLabel} in $element")
+                // capitals in the same order and number as the lowercase menu; variants without a capital stay (Ε ϵ, Φ ϕ, Θ ϑ, Σ ς)
+                assertEquals(greek[lower].orEmpty().map { if (it in noCapital) it else it.uppercase(Locale.ROOT) }, shown, "greek of ${key.mLabel} in $element")
                 assertEquals(symbolOf[lower], key.popups().first(), "symbol of ${key.mLabel} in $element")
             }
-            assertEquals(listOf("Σ", "Σ"), keys.first { it.mLabel == "S" }.popups().takeLast(2))
+            assertEquals(listOf("Σ", "ς"), keys.first { it.mLabel == "S" }.popups().takeLast(2))
+            assertEquals(listOf("Ε", "ϵ"), keys.first { it.mLabel == "E" }.popups().takeLast(2))
+        }
+    }
+
+    @Test fun numberRowStaysDigitsInEveryShiftState() {
+        val plain = rows(subtype(), KeyboardElement.ALPHABET)[0]
+        for (element in listOf(KeyboardElement.ALPHABET_MANUAL_SHIFTED, KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, KeyboardElement.ALPHABET_SHIFT_LOCKED)) {
+            val shifted = rows(subtype(), element)[0]
+            assertEquals(numbers, shifted.labels(), "number row in $element")
+            assertEquals(numbers.map { it.single().code }, shifted.map { it.mCode })
+            assertEquals(plain.map { it.popups() }, shifted.map { it.popups() })
+        }
+        assertEquals(listOf("¹", "½", "⅓", "¼", "⅛"), plain[0].popups())
+        assertEquals(listOf("⁰", "ⁿ", "∅"), plain[9].popups())
+        // other languages keep HeliBoard's shifted number row (layouts are per subtype, so only the label of the row is checked)
+        val de = SubtypeUtilsAdditional.createEmojiCapableAdditionalSubtype(Locale.GERMANY, "qwertz+", true)
+        assertNotEquals(numbers, rows(de, KeyboardElement.ALPHABET_MANUAL_SHIFTED)[0].labels())
+    }
+
+    @Test fun emojiAndLanguageKeysFollowTheirSettings() {
+        assertFalse(Defaults.PREF_SHOW_EMOJI_KEY)
+        assertFalse(Defaults.PREF_SHOW_LANGUAGE_SWITCH_KEY)
+        fun codes() = rows(subtype(), KeyboardElement.ALPHABET)[4].map { it.mCode }
+        assertEquals(5, codes().size)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, true) }
+        assertEquals(listOf(KeyCode.SYMBOL_ALPHA, ','.code, KeyCode.EMOJI, ' '.code, '.'.code, '\n'.code), codes())
+        // the language key additionally needs more than one enabled subtype (static state: undo afterwards)
+        val de = SubtypeUtilsAdditional.createEmojiCapableAdditionalSubtype(Locale.GERMANY, "qwertz+", true)
+        SubtypeSettings.addEnabledSubtype(latinIME.prefs(), subtype())
+        SubtypeSettings.addEnabledSubtype(latinIME.prefs(), de)
+        try {
+            latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, false); putBoolean(Settings.PREF_SHOW_LANGUAGE_SWITCH_KEY, true) }
+            assertTrue(KeyCode.LANGUAGE_SWITCH in codes(), "language key in ${codes()}")
+            assertFalse(KeyCode.EMOJI in codes())
+        } finally {
+            SubtypeSettings.removeEnabledSubtype(latinIME, de)
+            SubtypeSettings.removeEnabledSubtype(latinIME, subtype())
         }
     }
 
