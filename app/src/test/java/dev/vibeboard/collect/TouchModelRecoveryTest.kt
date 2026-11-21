@@ -33,6 +33,7 @@ class TouchModelRecoveryTest {
     @Test fun slopeAIsRecoveredFromTheSums() {
         val cells = cellsWhere { it.ctx != Ctx.FIRST }.values.toList()
         val fit = assertNotNull(TouchFit.regression(cells))
+        println("RECOVERY A true=${gen.a.toList()} fitted=${fit.a.map { "%.4f".format(it) }} n=${fit.n}")
         for (i in 0..3) assertTrue(abs(fit.a[i] - gen.a[i]) < 0.002, "a[$i] = ${fit.a[i]} vs ${gen.a[i]}")
     }
 
@@ -63,6 +64,7 @@ class TouchModelRecoveryTest {
             val fit = assertNotNull(TouchFit.regression(cells))
             val sx = sqrt(fit.residualCov[0]); val sy = sqrt(fit.residualCov[1])
             val s = gen.sigmaBySpeed[bin]
+            println("RECOVERY sigma bin $bin true=$s fitted x=${"%.4f".format(sx)} y=${"%.4f".format(sy)} cov_xy=${"%.5f".format(fit.residualCov[2])} n=${fit.n}")
             assertTrue(abs(sx - s) / s < 0.05, "bin $bin: sigma x $sx vs $s")
             assertTrue(abs(sy - s) / s < 0.05, "bin $bin: sigma y $sy vs $s")
             assertTrue(abs(fit.residualCov[2]) < 0.1 * s * s, "bin $bin: covariance should vanish")
