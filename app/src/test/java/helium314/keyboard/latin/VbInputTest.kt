@@ -377,6 +377,19 @@ class VbInputTest {
         }
     }
 
+    @Test fun `punctuation after a glide typed word goes right behind the word`() {
+        listOf(".", ",", "!", "?", ":", ";", ")").forEach { mark ->
+            setText("")
+            val info = word("hello", 1500000)
+            val sw = SuggestedWords(ArrayList(listOf(info)), null, info, true, false, false, InputStyle.NONE, 0)
+            inputLogic.onUpdateTailBatchInputCompleted(Settings.getValues(), sw, KeyboardSwitcher.getInstance())
+            handleMessages()
+            assertEquals("hello", text)
+            type(mark)
+            assertEquals("hello$mark", text, "mark $mark")
+        }
+    }
+
     @Test fun `a space typed by the user is left alone`() {
         type("hello .")
         assertEquals("hello .", text)
