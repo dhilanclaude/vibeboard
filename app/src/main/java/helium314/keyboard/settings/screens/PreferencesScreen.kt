@@ -9,6 +9,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import dev.vibeboard.feedback.HapticPlanner
+import dev.vibeboard.feedback.VbHaptics
 import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
@@ -54,6 +56,10 @@ fun PreferencesScreen(
         if (AudioAndHapticFeedbackManager.getInstance().hasVibrator())
             Settings.PREF_VIBRATE_ON else null,
         if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
+            Settings.PREF_VB_HAPTIC_STYLE else null, // vibeboard
+        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && vbHapticVibeboard(prefs))
+            Settings.PREF_VB_HAPTIC_STRENGTH else null, // vibeboard
+        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && !vbHapticVibeboard(prefs))
             Settings.PREF_VIBRATION_DURATION_SETTINGS else null,
         if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
             Settings.PREF_VIBRATE_IN_DND_MODE else null,
@@ -93,7 +99,32 @@ fun PreferencesScreen(
     )
 }
 
+// vibeboard
+private fun vbHapticVibeboard(prefs: android.content.SharedPreferences) =
+    HapticPlanner.usesVibeboardStyle(prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE))
+
 fun createPreferencesSettings(context: Context) = listOf(
+    // vibeboard
+    Setting(context, Settings.PREF_VB_HAPTIC_STYLE, R.string.vb_haptic_style) {
+        ListPreference(
+            it,
+            listOf(
+                stringResource(R.string.vb_haptic_style_vibeboard) to HapticPlanner.STYLE_VIBEBOARD,
+                stringResource(R.string.vb_haptic_style_classic) to HapticPlanner.STYLE_CLASSIC
+            ),
+            Defaults.PREF_VB_HAPTIC_STYLE
+        )
+    },
+    Setting(context, Settings.PREF_VB_HAPTIC_STRENGTH, R.string.vb_haptic_strength) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = Defaults.PREF_VB_HAPTIC_STRENGTH,
+            description = { it.toInt().toString() },
+            range = 1f..100f,
+            onValueChanged = { it?.let { s -> VbHaptics.preview(s.toInt()) } }
+        )
+    },
     // vibeboard
     Setting(context, Settings.PREF_VB_GREEK_POPUPS, R.string.vb_greek_popups, R.string.vb_greek_popups_summary) {
         SwitchPreference(it, Defaults.PREF_VB_GREEK_POPUPS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
