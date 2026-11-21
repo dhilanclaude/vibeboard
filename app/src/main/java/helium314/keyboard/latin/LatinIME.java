@@ -27,6 +27,8 @@ import android.view.inputmethod.InlineSuggestionsRequest;
 import android.view.inputmethod.InlineSuggestionsResponse;
 import android.view.inputmethod.InputMethodSubtype;
 
+import dev.vibeboard.collect.Timing; // vibeboard
+import dev.vibeboard.collect.VbCollect; // vibeboard
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.compat.ConfigurationCompatKt;
 import helium314.keyboard.compat.EditorInfoCompatUtils;
@@ -431,7 +433,9 @@ public class LatinIME extends InputMethodService implements
                 final LatinIME latinIme = getOwnerInstance();
                 if (latinIme != null) {
                     executePendingImsCallback(latinIme, editorInfo, restarting);
+                    final long vbStart = System.nanoTime(); // vibeboard
                     latinIme.onStartInputViewInternal(editorInfo, restarting);
+                    Timing.record("keyboard_start", (System.nanoTime() - vbStart) / 1e6f, 1); // vibeboard
                     mAppliedEditorInfo = editorInfo;
                 }
                 cancelDeallocateMemory();
@@ -497,6 +501,7 @@ public class LatinIME extends InputMethodService implements
         super.onCreate();
 
         loadSettings();
+        VbCollect.init(this); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         mReceiver.register(this);
@@ -805,6 +810,7 @@ public class LatinIME extends InputMethodService implements
             }
             return;
         }
+        VbCollect.startField(this, editorInfo, currentSettingsValues); // vibeboard
         Log.i(TAG, (restarting ? "Res" : "S") +"tarting input. Cursor position = " + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd);
         if (DebugFlags.DEBUG_ENABLED) {
             EditorInfoCompatUtils.INSTANCE.debugLog(editorInfo, TAG);
@@ -930,6 +936,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowHidden() {
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
+        VbCollect.keyboardHidden(); // vibeboard
         closeMainKeyboard();
         clearNavigationBarColor();
     }
@@ -953,6 +960,7 @@ public class LatinIME extends InputMethodService implements
         mHandler.cancelUpdateSuggestionStrip();
         // Should do the following in onFinishInputInternal but until JB MR2 it's not called :(
         mInputLogic.finishInput();
+        VbCollect.fieldEnded(); // vibeboard
         mKeyboardActionListener.resetMetaState();
     }
 

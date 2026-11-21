@@ -55,7 +55,7 @@ object Timing {
     @Volatile var log: TimingLog? = null
     @Volatile var enabled = true
 
-    fun record(stage: String, ms: Float, n: Int = 1) {
+    @JvmStatic fun record(stage: String, ms: Float, n: Int = 1) {
         if (!enabled) return
         try { log?.record(stage, ms, n) } catch (_: Throwable) {}
     }

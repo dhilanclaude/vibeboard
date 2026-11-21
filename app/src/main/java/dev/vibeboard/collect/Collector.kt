@@ -180,8 +180,12 @@ class Collector(
     fun composingRestarted(word: CharSequence) {
         if (!collectingTaps) return
         lastActivity = now()
-        discardBuf()
         val letters = Aligner.letters(word)
+        buf?.let { b ->
+            // after an autocorrection revert the typed word is already open for editing: keep it
+            if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isLetter(it) }.toIntArray().contentEquals(letters)) return
+        }
+        discardBuf()
         val i = pending.indexOfLast { !it.dirty && Aligner.letters(it.word).contentEquals(letters) }
         if (i < 0) { buf = Buf().also { it.tainted = true; it.positionsKnown = false }; return }
         val p = pending.removeAt(i)
@@ -287,7 +291,8 @@ class Collector(
     private fun finalizeOrig(o: Orig) {
         val w = week()
         if (!config.touch) { endTuning(o.tuningId, o.outcome, o.undone, false); return }
-        val r = if (o.undone) LabelResult.NONE else labelOriginal(o)
+        // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
+        val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
         store.addWord(r, w, config.tapSample)
         endTuning(o.tuningId, o.outcome, o.undone, false)
     }

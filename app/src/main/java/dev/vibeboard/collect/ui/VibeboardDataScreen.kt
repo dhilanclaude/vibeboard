@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect.ui
+
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.vibeboard.collect.CollectPrefs
+import dev.vibeboard.collect.SecureStore
+import dev.vibeboard.collect.VbCollect
+import helium314.keyboard.latin.R
+import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.settings.preferences.PreferenceCategory
+import helium314.keyboard.settings.preferences.SwitchPreference
+import kotlinx.coroutines.delay
+
+/** "Vibeboard data" settings: what is collected (switches), what is stored (counts), export and erase. */
+@Composable
+fun VibeboardDataScreen(onClickBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var confirmErase by remember { mutableStateOf(false) }
+    val status by produceState(VbCollect.status()) {
+        while (true) { value = VbCollect.status(); delay(2000) }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        Thread {
+            val ok = try {
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    VbCollect.export(it, mapOf("app_version" to appVersion(ctx), "device" to "${Build.MANUFACTURER} ${Build.MODEL}", "android_sdk" to Build.VERSION.SDK_INT.toString()))
+                } != null
+            } catch (_: Throwable) { false }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(ctx, if (ok) R.string.vb_data_exported else R.string.vb_data_export_failed, Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+    SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_data_title), settings = emptyList()) {
+        Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
+            Column(Modifier.verticalScroll(rememberScrollState()).then(Modifier.padding(innerPadding))) {
+                Text(
+                    stringResource(R.string.vb_data_intro),
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                SwitchPreference(stringResource(R.string.vb_collect_touch_title), key = CollectPrefs.TOUCH, default = CollectPrefs.DEF_TOUCH,
+                    description = stringResource(R.string.vb_collect_touch_summary))
+                SwitchPreference(stringResource(R.string.vb_collect_tuning_title), key = CollectPrefs.TUNING, default = CollectPrefs.DEF_TUNING,
+                    description = stringResource(R.string.vb_collect_tuning_summary))
+                SwitchPreference(stringResource(R.string.vb_collect_timing_title), key = CollectPrefs.TIMING, default = CollectPrefs.DEF_TIMING,
+                    description = stringResource(R.string.vb_collect_timing_summary))
+                SwitchPreference(stringResource(R.string.vb_collect_tap_sample_title), key = CollectPrefs.TAP_SAMPLE, default = CollectPrefs.DEF_TAP_SAMPLE,
+                    description = stringResource(R.string.vb_collect_tap_sample_summary))
+                SwitchPreference(stringResource(R.string.vb_debug_overlay_title), key = CollectPrefs.DEBUG_OVERLAY, default = CollectPrefs.DEF_DEBUG_OVERLAY,
+                    description = stringResource(R.string.vb_debug_overlay_summary))
+
+                PreferenceCategory(stringResource(R.string.vb_data_stored_header))
+                val s = status
+                if (s != null) {
+                    Text(
+                        stringResource(R.string.vb_data_counts, s.taps, s.labelledTaps, s.words, s.tuningEvents, s.timingEvents, s.sample, s.profiles),
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        when (s.state) {
+                            SecureStore.State.NOT_LOADED -> stringResource(R.string.vb_data_state_not_loaded)
+                            SecureStore.State.READY -> stringResource(R.string.vb_data_state_ready, (s.fileBytes + 512) / 1024)
+                            SecureStore.State.LOCKED -> stringResource(R.string.vb_data_state_locked)
+                            SecureStore.State.UNREADABLE -> stringResource(R.string.vb_data_state_unreadable)
+                        } + if (s.keyLostFile) "\n" + stringResource(R.string.vb_data_key_lost) else "",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Preference(
+                    name = stringResource(R.string.vb_data_export),
+                    description = stringResource(R.string.vb_data_export_summary),
+                    onClick = { exportLauncher.launch("vibeboard-data.json.gz") },
+                )
+                Preference(
+                    name = stringResource(R.string.vb_data_erase),
+                    description = stringResource(R.string.vb_data_erase_summary),
+                    onClick = { confirmErase = true },
+                )
+            }
+        }
+    }
+    if (confirmErase)
+        AlertDialog(
+            onDismissRequest = { confirmErase = false },
+            text = { Text(stringResource(R.string.vb_data_erase_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmErase = false; VbCollect.erase() }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirmErase = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+}
+
+private fun appVersion(ctx: android.content.Context): String = try {
+    val p = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+    "${ctx.packageName} ${p.versionName}"
+} catch (_: Throwable) { ctx.packageName }

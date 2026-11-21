@@ -1321,5 +1321,34 @@ New dictionary:
      string will probably be removed once data gathering is finished (end of 2026 latest) -->
     <string name="gesture_data_swipe_o_scope">Tool for visualizing gesture data: &lt;a href=%s&gt;Swipe-O-Scope&lt;/a&gt;</string>
 
+
+    <!-- vibeboard: data collection -->
+    <string name="vb_data_title">Vibeboard data</string>
+    <string name="vb_data_summary">Typing statistics for tuning the decoder</string>
+    <string name="vb_data_intro">Only numbers are stored on this device: sums and counts per key, timings and scores. No typed text, no words and no touch sequences are ever stored, and nothing is sent anywhere; you decide when to export. Password, email, web address, incognito and no-learning fields are never collected.</string>
+    <string name="vb_collect_touch_title">Touch statistics</string>
+    <string name="vb_collect_touch_summary">Where your thumbs land on each key, and how often two quick taps swap order</string>
+    <string name="vb_collect_tuning_title">Suggestion log</string>
+    <string name="vb_collect_tuning_summary">Scores, ranks and outcomes of the last 5000 word boundaries (numbers only)</string>
+    <string name="vb_collect_timing_title">Timing log</string>
+    <string name="vb_collect_timing_summary">How long suggestions, keyboard start and storage take</string>
+    <string name="vb_collect_tap_sample_title">Tap sample</string>
+    <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labelled taps in random order, without timestamps</string>
+    <string name="vb_debug_overlay_title">Debug overlay</string>
+    <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
+    <string name="vb_data_stored_header">Stored data</string>
+    <string name="vb_data_counts">%1$d taps counted, %2$d labelled, %3$d words\n%4$d suggestion events, %5$d timing events, %6$d sampled taps, %7$d keyboard profiles</string>
+    <string name="vb_data_state_not_loaded">Storage has not been read yet</string>
+    <string name="vb_data_state_ready">Storage ready, %1$d KB on disk</string>
+    <string name="vb_data_state_locked">Device locked: counting in memory, will be merged when unlocked</string>
+    <string name="vb_data_state_unreadable">The stored data could not be read. It is left untouched and new counts stay in memory; erase the data to start fresh</string>
+    <string name="vb_data_key_lost">The encryption key was lost: the old file was set aside and a new one started</string>
+    <string name="vb_data_export">Export logs</string>
+    <string name="vb_data_export_summary">Save one compressed JSON file (numbers only)</string>
+    <string name="vb_data_exported">Export written</string>
+    <string name="vb_data_export_failed">Export failed</string>
+    <string name="vb_data_erase">Erase collected data</string>
+    <string name="vb_data_erase_summary">Delete everything collected, on this device</string>
+    <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <!-- new strings should go above the section for gesture data gathering -->
 </resources>

@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+import android.content.Context
+import android.content.res.Configuration
+import android.view.MotionEvent
+import android.view.View
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.PopupKeysKeyboard
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+import helium314.keyboard.latin.settings.isFloatingKeyboardEnabled
+import java.lang.ref.WeakReference
+
+/**
+ * Turns pointer events of the main keyboard into [Tap]s. Hooks: [onKeyboardSet] (MainKeyboardView.setKeyboard), [down]
+ * and [downKey] (PointerTracker, on a finger going down), [keyUp] (PointerTracker.detectAndSendKey, when a key press is
+ * about to be sent), and [offered] for events that are counted only.
+ *
+ * Coordinates are the touch event's raw float x/y of the finger going down, minus the view's padding: the frame the key
+ * geometry is in, before the key detector's vertical correction. A key press is a tap only if the finger went down on
+ * the key that is finally pressed (no sliding), on an alphabet keyboard that is not a popup panel.
+ */
+object VbTouch {
+    private class Slot {
+        var valid = false
+        var x = 0f; var y = 0f
+        var major = 0f; var minor = 0f; var orientation = 0f; var pressure = 0f
+        var downMs = 0L
+        var downCode = Int.MIN_VALUE
+    }
+
+    private const val MAX_POINTERS = 16
+    private val slots = Array(MAX_POINTERS) { Slot() }
+    private var padLeft = 0
+    private var padTop = 0
+    private var appContext: Context? = null
+    private var viewRef: WeakReference<View>? = null
+    private var cachedKeyboard: Keyboard? = null
+    private var cachedGeometry: KeyGeometry? = null
+
+    @JvmStatic fun onKeyboardSet(view: View) {
+        padLeft = view.paddingLeft; padTop = view.paddingTop
+        viewRef = WeakReference(view)
+        appContext = view.context.applicationContext
+        cachedKeyboard = null; cachedGeometry = null
+    }
+
+    /** A finger went down (ACTION_DOWN / ACTION_POINTER_DOWN) at [index] of [me]. */
+    @JvmStatic fun down(pointerId: Int, me: MotionEvent, index: Int) {
+        if (pointerId !in 0 until MAX_POINTERS) return
+        val s = slots[pointerId]
+        s.valid = false
+        try {
+            if (!VbCollect.collectingTaps()) return
+            s.x = me.getX(index) - padLeft; s.y = me.getY(index) - padTop
+            s.major = me.getTouchMajor(index); s.minor = me.getTouchMinor(index)
+            s.orientation = me.getOrientation(index); s.pressure = me.getPressure(index)
+            s.downMs = me.eventTime
+            s.downCode = Int.MIN_VALUE
+            s.valid = true
+        } catch (_: Throwable) { s.valid = false }
+    }
+
+    /** The key the finger went down on has been determined (null: none). */
+    @JvmStatic fun downKey(pointerId: Int, key: Key?) {
+        if (pointerId !in 0 until MAX_POINTERS) return
+        val s = slots[pointerId]
+        if (!s.valid) return
+        if (key == null) s.valid = false else s.downCode = key.code
+    }
+
+    /**
+     * A key press is about to be sent to the input logic. Creates the tap if the press qualifies and hands it to the
+     * collector; counts presses outside the alphabet layout.
+     */
+    @JvmStatic fun keyUp(pointerId: Int, key: Key, upMs: Long, keyboard: Keyboard?) {
+        if (pointerId !in 0 until MAX_POINTERS || keyboard == null) return
+        val s = slots[pointerId]
+        try {
+            if (!s.valid) return
+            s.valid = false
+            if (!VbCollect.collectingTaps()) return
+            if (keyboard is PopupKeysKeyboard || !keyboard.mId.element.isAlphabet) {
+                VbCollect.countOnly(Counter.OFF_LAYOUT_TAPS)
+                return
+            }
+            if (s.downCode != key.code) return // slid to another key
+            val geometry = geometryFor(keyboard) ?: return
+            val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
+            tap.upMs = upMs
+            VbCollect.rememberForOverlay(s.x, s.y)
+            if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
+            VbCollect.onTap(tap)
+        } catch (_: Throwable) {}
+    }
+
+    /** Counts events that are not tap records: popup long-press, key repeat, space/backspace swipe. */
+    @JvmStatic fun counted(name: String) { try { VbCollect.countOnly(name) } catch (_: Throwable) {} }
+
+    private fun mapKey(code: Int): Int = when {
+        code > 0 && Character.isLetter(code) -> Character.toLowerCase(code)
+        code == ' '.code -> Keys.SPACE
+        code == '\''.code -> Keys.APOSTROPHE
+        code == ','.code -> Keys.COMMA
+        code == '.'.code -> Keys.PERIOD
+        code == KeyCode.DELETE -> Keys.BACKSPACE
+        code == '\n'.code -> Keys.ENTER
+        code == KeyCode.SHIFT -> Keys.SHIFT
+        code == KeyCode.SYMBOL_ALPHA -> Keys.SYMBOLS
+        else -> Keys.OTHER
+    }
+
+    private fun geometryFor(kb: Keyboard): KeyGeometry? {
+        if (kb === cachedKeyboard) return cachedGeometry
+        val g = buildGeometry(kb)
+        cachedKeyboard = kb; cachedGeometry = g
+        return g
+    }
+
+    private fun median(v: List<Float>): Float = v.sorted().let { it[it.size / 2] }
+
+    /** Cell centres (full cell including the gaps) of every key of the layout, and the profile they belong to. */
+    private fun buildGeometry(kb: Keyboard): KeyGeometry? {
+        val keys = kb.sortedKeys
+        val letters = keys.filter { it.code > 0 && Character.isLetter(it.code) }
+        if (letters.size < 10) return null // not a letter layout
+        val pitch = median(letters.map { (it.width + it.horizontalGap).toFloat() })
+        val rowH = median(letters.map { (it.height + kb.mVerticalGap).toFloat() })
+        val centres = HashMap<Int, FloatArray>()
+        for (k in keys) {
+            val code = mapKey(k.code)
+            if (code == Keys.OTHER) continue
+            // key x is the left edge of the visible key, the gap is split evenly; key y is the top of the cell
+            centres.putIfAbsent(code, floatArrayOf(k.x + k.width / 2f, k.y + (k.height + kb.mVerticalGap) / 2f))
+        }
+        val ctx = appContext
+        val landscape = ctx?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val floating = try { ctx != null && isFloatingKeyboardEnabled(ctx) } catch (_: Throwable) { false }
+        val profile = Profile.of(landscape, kb.mOccupiedWidth, kb.mOccupiedHeight, pitch, rowH, kb.mId.subtype.mainLayoutName,
+            if (kb.mId.oneHandedModeEnabled) 1 else 0, kb.mId.isSplitLayout, floating, kb.mId.numberRowEnabled)
+        return KeyGeometry(profile, centres)
+    }
+}

@@ -12,7 +12,7 @@ enum class Ctx { FIRST, SAME, OTHER }
 
 /** Privacy class of the current text field. Everything except NORMAL is excluded from collection. */
 enum class FieldClass(val id: Int) {
-    NORMAL(0), PASSWORD(1), NO_LEARNING(2), INCOGNITO(3), EMAIL(4), URI(5), OWN_APP(6), LOCKED(7);
+    NORMAL(0), PASSWORD(1), NO_LEARNING(2), INCOGNITO(3), EMAIL(4), URI(5), OWN_APP(6), LOCKED(7), UNKNOWN(8);
     val collected get() = this == NORMAL
 }
 

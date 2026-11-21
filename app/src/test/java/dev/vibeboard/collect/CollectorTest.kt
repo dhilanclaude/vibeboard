@@ -246,3 +246,23 @@ class CollectorTest {
         assertEquals(2L, h.entries.filter { it.key.name == "pressure" }.sumOf { it.value[HistSpecs.PRESSURE.bin(0.4)] })
     }
 }
+
+class CollectorRevertRestartTest {
+    @Test fun restartAfterRevertKeepsTheTypedWordOpen() {
+        val r = Rig()
+        r.type("teh"); r.commitWord("the", CommitSource.TYPED, true)
+        r.c.autocorrectUndone()
+        r.c.composingRestarted("teh")      // HeliBoard re-opens the reverted word right after the revert
+        r.commitWord("teh"); r.c.flush()
+        assertEquals(3, r.letters(Tier.GOLD)); assertEquals(0, r.letters(Tier.AUTO))
+    }
+
+    @Test fun revertWithoutAnyFurtherEditStillGivesGoldLabels() {
+        val r = Rig()
+        r.type("teh"); r.commitWord("the", CommitSource.TYPED, true)
+        r.c.autocorrectUndone()
+        r.c.composingCleared()             // the word is never re-opened or committed again
+        r.c.flush()
+        assertEquals(3, r.letters(Tier.GOLD))
+    }
+}
