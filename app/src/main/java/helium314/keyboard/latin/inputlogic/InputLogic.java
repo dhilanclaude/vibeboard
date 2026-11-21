@@ -100,6 +100,7 @@ public final class InputLogic {
     private int mSpaceState;
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
+    private final dev.vibeboard.typing.WordMemory mVbWordMemory = new dev.vibeboard.typing.WordMemory(); // vibeboard
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private SingleDictionaryFacilitator mEmojiDictionaryFacilitator;
@@ -169,6 +170,7 @@ public final class InputLogic {
         }
         mWordComposer.restartCombining(combiningSpec);
         resetComposingState(true /* alsoResetLastComposedWord */);
+        mVbWordMemory.clear(); // vibeboard: new field
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
         mRecapitalizeStatus.disable(); // Do not perform recapitalize until the cursor is moved once
@@ -220,6 +222,7 @@ public final class InputLogic {
         }
         resetComposingState(true);
         mInputLogicHandler.reset();
+        mVbWordMemory.clear(); // vibeboard: keyboard hides
         mSpaceState = SpaceState.NONE;
     }
 
@@ -396,6 +399,8 @@ public final class InputLogic {
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
         }
+
+        mVbWordMemory.onCursorJump(); // vibeboard
 
         // if all text is gone, we treat it like onStartInput
         if (GestureDataGatheringKt.useBackgroundGathering && newSelStart == 0 && newSelEnd == 0 && !mConnection.hasTextAfterCursor())
@@ -1853,6 +1858,13 @@ public final class InputLogic {
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
+        // vibeboard: a word that is in the word memory comes back with the suggestions it had
+        final SuggestedWords remembered = mVbWordMemory.resume(Settings.getValues(), mWordComposer, typedWordString, mConnection,
+                numberOfCharsInWordBeforeCursor, typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
+        if (remembered != null) {
+            doShowSuggestionsAndClearAutoCorrectionIndicator(remembered);
+            return;
+        }
         if (suggestions.size() <= 1) {
             // If there weren't any suggestion spans on this word, suggestions#size() will be 1
             // if shouldIncludeResumedWordInSuggestions is true, 0 otherwise. In this case, we
@@ -2377,6 +2389,7 @@ public final class InputLogic {
      */
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
+        mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();
@@ -2501,6 +2514,12 @@ public final class InputLogic {
         if (inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH
                         && isInlineEmojiSearchAction()) {
             searchForEmojiInline(sequenceNumber, callback);
+            return;
+        }
+        // vibeboard: keep showing the remembered suggestions of a word resumed from the word memory until it is edited
+        final SuggestedWords remembered = mVbWordMemory.suggestionsToKeep(mWordComposer);
+        if (remembered != null) {
+            callback.onGetSuggestedWords(remembered);
             return;
         }
         final SettingsValues settingsValues = Settings.getValues();

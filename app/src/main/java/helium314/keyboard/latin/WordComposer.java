@@ -36,6 +36,7 @@ public final class WordComposer {
     private final InputPointers mInputPointers;
     private SuggestedWordInfo mAutoCorrection;
     private boolean mIsResumed;
+    private boolean mVbResumedFromMemory; // vibeboard: resumed with the remembered suggestions and not edited since
     private boolean mIsBatchMode;
     // A memory of the last rejected batch mode suggestion, if any. This goes like this: the user
     // gestures a word, is displeased with the results and hits backspace, then gestures again.
@@ -85,6 +86,7 @@ public final class WordComposer {
         mInputPointers = other.mInputPointers; // ideally we would have an actual copy, but for current use it should be ok
         mAutoCorrection = other.mAutoCorrection;
         mIsResumed = other.mIsResumed;
+        mVbResumedFromMemory = other.mVbResumedFromMemory;
         mIsBatchMode = other.mIsBatchMode;
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
@@ -122,6 +124,7 @@ public final class WordComposer {
         mCapsCount = 0;
         mDigitsCount = 0;
         mIsOnlyFirstCharCapitalized = false;
+        mVbResumedFromMemory = false;
         mIsResumed = false;
         mIsBatchMode = false;
         mRejectedBatchModeSuggestion = null;
@@ -189,6 +192,10 @@ public final class WordComposer {
     // specifically for that KeyCode.MULTIPLE_CODE_POINTS Hangul event: try keeping cursor position
     // because typically nothing changes, todo: if really nothing changes maybe there is a better way to do it
     public void applyProcessedEvent(final Event event, final boolean keepCursorPosition) {
+        if (mVbResumedFromMemory) { // vibeboard: editing a word resumed from the word memory makes it a normal word again
+            mVbResumedFromMemory = false;
+            mIsResumed = false;
+        }
         mCombinerChain.applyProcessedEvent(event);
         final int primaryCode = event.getCodePoint();
         final int keyX = event.getX();
@@ -430,6 +437,17 @@ public final class WordComposer {
      */
     public boolean isResumed() {
         return mIsResumed;
+    }
+
+    // vibeboard
+    public void markResumedFromMemory() {
+        mIsResumed = true;
+        mVbResumedFromMemory = true;
+    }
+
+    // vibeboard
+    public boolean isResumedFromMemory() {
+        return mVbResumedFromMemory;
     }
 
     // `type' should be one of the LastComposedWord.COMMIT_TYPE_* constants above.

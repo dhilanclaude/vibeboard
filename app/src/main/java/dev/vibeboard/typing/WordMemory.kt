@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typing
+
+import helium314.keyboard.latin.InputStyle
+import helium314.keyboard.latin.LastComposedWord
+import helium314.keyboard.latin.RichInputConnection
+import helium314.keyboard.latin.WordComposer
+import helium314.keyboard.latin.common.InputPointers
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.settings.SettingsValues
+import helium314.keyboard.latin.suggestions.PunctuationSuggestions
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestedWords
+
+/**
+ * Remembers the last [MAX_WORDS] words committed in the current field (RAM only), so that going back to a word
+ * (backspace over the separator, or a tap) shows the candidates the word had while it was typed, with the original touch
+ * data. A remembered word is only used if the text in the field really matches (the word itself and the few characters
+ * in front of it), never by position.
+ *
+ * Owned by InputLogic; see the hooks marked "vibeboard" there.
+ */
+class WordMemory {
+    enum class Kind { TYPED, AUTOCORRECTED, PICKED }
+
+    private class Entry(
+        var committed: String,
+        val typed: String,
+        var kind: Kind,
+        val pointers: InputPointers,
+        val candidates: List<SuggestedWordInfo>,
+        val typedWordInfo: SuggestedWordInfo?,
+        val typedWordValid: Boolean,
+        val inputStyle: InputStyle,
+        /** the characters in front of the word when it was committed; empty if it was the start of the field */
+        val contextBefore: String,
+    )
+
+    // newest first
+    private val entries = ArrayList<Entry>()
+    private var jumped = false
+
+    // what the composer shows right now, if it came from the memory
+    private var resumedEntry: Entry? = null
+    private var resumedText: String? = null
+    private var resumedSuggestions: SuggestedWords? = null
+
+    val size get() = entries.size
+
+    fun clear() {
+        entries.clear()
+        resumedEntry = null
+        resumedText = null
+        resumedSuggestions = null
+        jumped = false
+    }
+
+    /** the cursor was moved by something else than our own input: forget everything unless the next resume finds a remembered word */
+    fun onCursorJump() {
+        if (entries.isNotEmpty()) jumped = true
+    }
+
+    /** called before a composing word is committed */
+    fun onCommit(
+        sv: SettingsValues, committed: String, info: SuggestedWordInfo?, commitType: Int, composer: WordComposer,
+        suggested: SuggestedWords, connection: RichInputConnection
+    ) {
+        if (!sv.mVbTyping.wordMemory) return
+        if (jumped) clear()
+        val typed = composer.typedWord
+        if (sv.mInputAttributes.mIsPasswordField || !composer.isComposingWord || composer.isBatchMode
+            || composer.isCursorFrontOrMiddleOfComposingWord || info?.wordToReplace != null
+            || typed.isEmpty() || typed.length > MAX_WORD_LENGTH || typed.none { it.isLetter() } || committed.isEmpty()
+        ) return
+        val kind = when {
+            commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK -> Kind.PICKED
+            committed != typed -> Kind.AUTOCORRECTED
+            else -> Kind.TYPED
+        }
+        val resumed = resumedEntry
+        if (resumed != null && composer.isResumedFromMemory && resumedText == typed) {
+            // the user looked at the remembered word and committed it again (or picked another candidate): same candidates
+            resumed.committed = committed
+            resumed.kind = kind
+            resumedEntry = null
+            return
+        }
+        val before = connection.getTextBeforeCursor(typed.length + CONTEXT_CHARS, 0)?.toString() ?: return
+        if (!before.endsWith(typed)) return // not what we think we are committing (combining, lagging editor...)
+        val context = before.dropLast(typed.length)
+        val candidates = if (suggested !is PunctuationSuggestions && suggested.typedWordInfo?.word == typed) suggested.suggestedWordInfoList else emptyList()
+        val pointers = InputPointers(MAX_WORD_LENGTH)
+        pointers.copy(composer.inputPointers)
+        entries.removeAll { it.typed == typed && it.contextBefore == context }
+        entries.add(0, Entry(committed, typed, kind, pointers, candidates.toList(), suggested.typedWordInfo, suggested.typedWordValid,
+            suggested.inputStyle, context))
+        while (entries.size > MAX_WORDS) entries.removeAt(entries.size - 1)
+    }
+
+    /**
+     * The composer was just set to [wordText] by the stock resume code (typed word with key centre coordinates).
+     * If this is a remembered word, restores the touch data (if the text is the typed string), marks the composer and
+     * returns the suggestions to show; otherwise null.
+     */
+    fun resume(
+        sv: SettingsValues, composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int
+    ): SuggestedWords? {
+        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField) return null
+        val textBeforeWord = (connection.getTextBeforeCursor(charsBeforeCursorInWord + CONTEXT_CHARS, 0) ?: return null)
+            .toString().dropLast(charsBeforeCursorInWord)
+        val entry = entries.firstOrNull {
+            (wordText == it.committed || wordText == it.typed)
+                && (if (it.contextBefore.length < CONTEXT_CHARS) textBeforeWord == it.contextBefore else textBeforeWord.endsWith(it.contextBefore))
+        }
+        if (entry == null) {
+            if (jumped) clear()
+            return null
+        }
+        jumped = false
+        if (wordText == entry.typed) {
+            composer.inputPointers.copy(entry.pointers)
+        }
+        composer.setCursorPositionWithinWord(cursorCodePoints)
+        composer.markResumedFromMemory()
+        val display = displayFor(entry, wordText)
+        resumedEntry = entry
+        resumedText = wordText
+        resumedSuggestions = display
+        return display
+    }
+
+    /** the remembered suggestions for the word that is composing right now, if it was resumed from the memory and not edited since */
+    fun suggestionsToKeep(composer: WordComposer): SuggestedWords? {
+        val text = resumedText ?: return null
+        if (!composer.isResumedFromMemory || composer.isBatchMode || composer.typedWord != text) return null
+        return resumedSuggestions
+    }
+
+    private fun displayFor(entry: Entry, wordText: String): SuggestedWords? {
+        if (entry.candidates.size <= 1) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
+        if (entry.committed == entry.typed) {
+            // the word as it was typed: the original list, typed word where it was
+            return SuggestedWords(ArrayList(entry.candidates), null, entry.typedWordInfo, entry.typedWordValid,
+                false, false, entry.inputStyle, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        }
+        // committed differs from typed: committed word in the middle, typed string to its left, the other candidates after
+        val typedInfo = entry.candidates.firstOrNull { it.word == entry.typed && !it.isKindOf(SuggestedWordInfo.KIND_TYPED) }
+            ?: entry.typedWordInfo ?: SuggestedWordInfo(entry.typed, "", 0, SuggestedWordInfo.KIND_TYPED,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        val committedInfo = entry.candidates.firstOrNull { it.word == entry.committed && !it.isKindOf(SuggestedWordInfo.KIND_TYPED) }
+            ?: SuggestedWordInfo(entry.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        val list = ArrayList<SuggestedWordInfo>()
+        list.add(committedInfo)
+        list.add(typedInfo)
+        entry.candidates.filter { it.word != entry.committed && it.word != entry.typed }.distinctBy { it.word }.forEach { list.add(it) }
+        // the typed word is what Space commits, so it is the typed word info; tapping the committed word applies it
+        return SuggestedWords(list, null, typedInfo, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+    }
+
+    companion object {
+        const val MAX_WORDS = 8
+        private const val MAX_WORD_LENGTH = 48
+        private const val CONTEXT_CHARS = 3
+    }
+}

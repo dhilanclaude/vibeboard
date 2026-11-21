@@ -1005,6 +1005,8 @@ New dictionary:
     <string name="vb_best_in_middle_summary">The middle suggestion is always the word that Space will insert: the correction if one is pending, otherwise what you typed</string>
     <string name="vb_expand_shortcuts">Expand text replacements</string>
     <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
+    <string name="vb_word_memory">Remember suggestions of recent words</string>
+    <string name="vb_word_memory_summary">When you go back to one of the last words you typed, the suggestion strip offers the same corrections the word had when you typed it. Kept in memory only, and forgotten when the field changes or the keyboard closes.</string>
 
 
     <!-- gesture data gathering, new strings for normal use should go above -->
