@@ -6,7 +6,6 @@ import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.LayoutType
-import java.util.Locale
 
 /** Names of the bundled SwiftKey-like layouts, used as defaults by the English subtypes in method.xml. */
 object VbLayout {
@@ -38,12 +37,15 @@ object GreekPopups {
         'w' to listOf("ω"), 'x' to listOf("ξ"), 'y' to listOf("ψ"), 'z' to listOf("ζ"),
     )
 
-    /** Greek popup keys for the key [label], capitals if the keyboard is shifted; null if disabled or none for this key. */
+    /**
+     * Greek popup keys for the key [label], lowercase: Key upper-cases popups itself on shifted keyboards (the number of
+     * popups must not depend on shift, so equal capitals such as the two sigmas are not merged). Null if disabled or none.
+     */
     @JvmStatic
     fun forKey(params: KeyboardParams, label: String): List<String>? {
         if (!params.mId.element.isAlphabet || label.length != 1) return null
         if (!(Settings.getValues()?.mVbGreekPopups ?: Defaults.PREF_VB_GREEK_POPUPS)) return null
         val greek = letters[label[0].lowercaseChar()] ?: return null
-        return if (params.mId.element.isAlphabetShifted) greek.map { it.uppercase(Locale.ROOT) }.distinct() else greek
+        return greek
     }
 }

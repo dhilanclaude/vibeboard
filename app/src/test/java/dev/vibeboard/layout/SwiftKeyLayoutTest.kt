@@ -174,16 +174,16 @@ class SwiftKeyLayoutTest {
         setGreek(true)
         for (element in listOf(KeyboardElement.ALPHABET_MANUAL_SHIFTED, KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, KeyboardElement.ALPHABET_SHIFT_LOCKED)) {
             val r = rows(subtype(), element)
-            val keys = (r[1] + r[2] + r[3]).associateBy { it.mLabel }
-            assertEquals(listOf("Α"), keys["A"]!!.popups().takeLast(1), "A in $element")
-            assertTrue("Ε" in keys["E"]!!.popups().takeLast(2))
-            assertEquals("Σ", keys["S"]!!.popups().takeLast(2).first { it == "Σ" })
-            keys.values.filter { it.mLabel in symbolOf.keys.map(String::uppercase) }.forEach { key ->
-                val g = key.popups().filter { it.isNotEmpty() && it[0].code in 0x370..0x3ff }
-                assertTrue(g.all { it == it.uppercase(Locale.ROOT) }, "capital greek on ${key.mLabel}: $g")
-                // symbols stay the same
-                assertEquals(symbolOf[key.mLabel!!.lowercase()], key.popups().first())
+            val keys = (r[1] + r[2] + r[3]).filter { it.mLabel?.lowercase() in symbolOf }
+            assertEquals(symbolOf.size, keys.size)
+            keys.forEach { key ->
+                val lower = key.mLabel!!.lowercase()
+                val shown = key.popups().filter { it.isNotEmpty() && it[0].code in 0x370..0x3ff }
+                // capitals in the same order and number as the lowercase menu (e.g. the two sigmas stay two entries)
+                assertEquals(greek[lower].orEmpty().map { it.uppercase(Locale.ROOT) }, shown, "greek of ${key.mLabel} in $element")
+                assertEquals(symbolOf[lower], key.popups().first(), "symbol of ${key.mLabel} in $element")
             }
+            assertEquals(listOf("Σ", "Σ"), keys.first { it.mLabel == "S" }.popups().takeLast(2))
         }
     }
 
