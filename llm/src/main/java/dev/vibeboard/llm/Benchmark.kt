@@ -5,6 +5,16 @@ import java.util.Locale
 
 class ThreadTiming(val threads: Int, val msPerToken: Double, val scoreMs: Double)
 
+/** Scoring a candidate list with both strategies: milliseconds, token-trie nodes decoded, and llama_decode calls. */
+class StrategyTiming(
+    val candidates: Int,
+    val nodes: Int,
+    val batchedMs: Double,
+    val batchedDecodes: Int,
+    val sequentialMs: Double,
+    val sequentialDecodes: Int,
+)
+
 class BenchmarkResult(
     val features: String,
     val loadMs: Double?,
@@ -16,24 +26,37 @@ class BenchmarkResult(
     val scoreDecodes: Int,
     val threads: Int,
     val perThreads: List<ThreadTiming>,
-    /** largest log-prob difference when the same text is evaluated in one decode and in chunks */
+    /** largest log-prob difference when the same text is evaluated in one decode and in chunks of 13 tokens */
     val consistencyDiff: Double?,
     val error: String? = null,
+    val strategy: Int = LlmStrategy.DEFAULT,
+    val score20: StrategyTiming? = null,
+    val score10: StrategyTiming? = null,
+    val appendMs: Double? = null,
+    val appendTokens: Double = 0.0,
+    val saveMs: Double? = null,
+    val restoreMs: Double? = null,
+    /** the same, one decode against one token per decode (what the sequential scoring does) */
+    val consistencyOneByOne: Double? = null,
+    /** largest difference between the whole-word log-probs of the 20 candidates scored batched and sequentially */
+    val strategyDiff: Double? = null,
 ) {
+    /** Compact on purpose: it is read off a phone screen and typed back. */
     fun format(): String {
         if (error != null) return "Benchmark failed: $error"
-        val sb = StringBuilder()
         fun f(x: Double) = String.format(Locale.US, "%.1f", x)
-        sb.appendLine("CPU: ${features.ifEmpty { "unknown" }.take(160)}")
-        sb.appendLine("Load: ${loadMs?.let { f(it) + " ms" } ?: "failed"}")
-        sb.appendLine("Context evaluation ($evalTokens tokens, $threads threads): ${f(msPerToken)} ms/token")
-        sb.appendLine("Scoring $candidates candidates: ${f(scoreMs)} ms ($scoreNodes tokens decoded in $scoreDecodes steps)")
-        if (perThreads.isNotEmpty()) {
-            sb.appendLine("Threads:")
-            perThreads.forEach { sb.appendLine("  ${it.threads}: ${f(it.msPerToken)} ms/token, scoring ${f(it.scoreMs)} ms") }
-        }
-        sb.append("Same text in one decode vs chunks: max log-prob difference ")
-        sb.append(consistencyDiff?.let { String.format(Locale.US, "%.3f", it) } ?: "n/a")
+        fun f2(x: Double?) = x?.let { String.format(Locale.US, "%.3f", it) } ?: "n/a"
+        fun st(t: StrategyTiming?, n: Int) = if (t == null) "Score $n: n/a" else
+            "Score $n: batched ${f(t.batchedMs)} ms (${t.nodes} tok, ${t.batchedDecodes} dec), sequential ${f(t.sequentialMs)} ms (${t.nodes} tok, ${t.sequentialDecodes} dec)"
+        val sb = StringBuilder()
+        sb.appendLine("CPU: ${features.ifEmpty { "unknown" }.take(120)}")
+        sb.appendLine("Load ${loadMs?.let { f(it) + " ms" } ?: "failed"}. Context $evalTokens tokens, $threads threads: ${f(msPerToken)} ms/token. In use: ${LlmStrategy.name(strategy)}")
+        sb.appendLine(st(score20, candidates))
+        sb.appendLine(st(score10, 10))
+        sb.appendLine("Append 1 word: ${appendMs?.let { f(it) } ?: "n/a"} ms (${f(appendTokens)} tok). State save ${saveMs?.let { String.format(Locale.US, "%.2f", it) } ?: "n/a"} / restore ${restoreMs?.let { String.format(Locale.US, "%.2f", it) } ?: "n/a"} ms")
+        if (perThreads.isNotEmpty())
+            sb.appendLine("Threads (ms/token, score): " + perThreads.joinToString(", ") { "${it.threads}: ${f(it.msPerToken)} / ${f(it.scoreMs)}" })
+        sb.append("Max log-prob difference: one decode vs 13-token chunks ${f2(consistencyDiff)}, vs one token each ${f2(consistencyOneByOne)}; batched vs sequential scores ${f2(strategyDiff)}")
         return sb.toString()
     }
 }
@@ -59,7 +82,7 @@ object Benchmark {
                 done(fail(error))
                 return@reload
             }
-            engine.exclusive({ b -> measure(b, engine.features, loadMs, engine.threads()) }) { r ->
+            engine.exclusive({ b -> measure(b, engine.features, loadMs, engine.threads(), engine.strategy()) }) { r ->
                 done(r ?: fail("measurement failed"))
             }
         }
@@ -67,35 +90,72 @@ object Benchmark {
 
     private fun fail(msg: String) = BenchmarkResult("", null, 0, 0.0, 0, 0.0, 0, 0, 0, emptyList(), null, msg.ifEmpty { "model unavailable" })
 
-    internal fun measure(b: LlmBackend, features: String, loadMs: Double, threads: Int): BenchmarkResult {
+    internal fun measure(b: LlmBackend, features: String, loadMs: Double, threads: Int, strategy: Int = LlmStrategy.DEFAULT): BenchmarkResult {
+        b.setStrategy(strategy)
         fun evalOnce(variant: Int): ContextInfo {
             // a different text every time so that nothing is reused except the priming prefix
             val c = b.setContext("(${variant}) " + SAMPLES[variant % SAMPLES.size])
             return if (c.status == LlmStatus.OK) c else throw IllegalStateException("context evaluation failed")
         }
-        fun scoreOnce(): ScoreInfo {
-            val s = b.scoreWords(CANDIDATES)
+        fun scoreOnce(words: List<String>): ScoreInfo {
+            val s = b.scoreWords(words)
             return if (s.status == LlmStatus.OK) s else throw IllegalStateException("scoring failed")
         }
-        fun medianScore(): ScoreInfo {
-            scoreOnce()   // warm-up
-            val runs = (1..3).map { scoreOnce() }.sortedBy { it.ms }
+        fun medianScore(words: List<String>): ScoreInfo {
+            scoreOnce(words)   // warm-up
+            val runs = (1..3).map { scoreOnce(words) }.sortedBy { it.ms }
             return runs[1]
         }
         var variant = 0
         evalOnce(variant++)   // warm-up (page faults of the weights)
         val c = evalOnce(variant++)
         val perToken = c.ms / maxOf(1, c.tokensEvaluated)
-        val s = medianScore()
+        val s = medianScore(CANDIDATES)
         val sweep = ArrayList<ThreadTiming>()
         val cores = Runtime.getRuntime().availableProcessors()
         for (n in listOf(2, 3, 4, 5, 6).filter { it <= cores }) {
             b.setThreads(n)
             val ci = evalOnce(variant++)
-            sweep += ThreadTiming(n, ci.ms / maxOf(1, ci.tokensEvaluated), medianScore().ms)
+            sweep += ThreadTiming(n, ci.ms / maxOf(1, ci.tokensEvaluated), medianScore(CANDIDATES).ms)
         }
         b.setThreads(threads)
-        val diff = b.consistency(SAMPLES[0])
-        return BenchmarkResult(features, loadMs, c.tokensEvaluated, perToken, CANDIDATES.size, s.ms, s.nodes, s.decodes, threads, sweep, diff)
+        // both strategies on the same context
+        evalOnce(variant++)
+        val ten = CANDIDATES.take(10)
+        val timed = ArrayList<Pair<ScoreInfo, ScoreInfo>>()
+        for (words in listOf(CANDIDATES, ten)) {
+            b.setStrategy(LlmStrategy.BATCHED)
+            val bi = medianScore(words)
+            b.setStrategy(LlmStrategy.SEQUENTIAL)
+            val si = medianScore(words)
+            timed += bi to si
+        }
+        var worst = 0.0
+        for (k in CANDIDATES.indices) {
+            val x = timed[0].first.words[k].logProb
+            val y = timed[0].second.words[k].logProb
+            if (x.isFinite() && y.isFinite()) worst = maxOf(worst, Math.abs((x - y).toDouble()))
+        }
+        fun st(p: Pair<ScoreInfo, ScoreInfo>, n: Int) = StrategyTiming(n, p.first.nodes, p.first.ms, p.first.decodes, p.second.ms, p.second.decodes)
+        b.setStrategy(strategy)
+        // appending one word to a context that is already evaluated (what happens per committed word)
+        val base = "(${variant++}) " + SAMPLES[0]
+        b.setContext(base)
+        var text = base
+        val appendMs = ArrayList<Double>()
+        var appendTokens = 0.0
+        for (w in listOf("report", "meeting", "soon")) {
+            text += " $w"
+            val ci = b.setContext("$text ")
+            if (ci.status == LlmStatus.OK) { appendMs += ci.ms; appendTokens += ci.tokensEvaluated }
+        }
+        val ops = b.stateOps()
+        val diff = b.consistency(SAMPLES[0], 13)
+        val diff1 = b.consistency(SAMPLES[0], 1)
+        return BenchmarkResult(
+            features, loadMs, c.tokensEvaluated, perToken, CANDIDATES.size, s.ms, s.nodes, s.decodes, threads, sweep, diff, null, strategy,
+            st(timed[0], CANDIDATES.size), st(timed[1], 10), appendMs.sorted().getOrNull(appendMs.size / 2),
+            if (appendMs.isEmpty()) 0.0 else appendTokens / appendMs.size, ops?.first, ops?.second, diff1, worst,
+        )
     }
 }

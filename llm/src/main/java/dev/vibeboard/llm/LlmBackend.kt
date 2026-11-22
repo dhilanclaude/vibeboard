@@ -49,6 +49,16 @@ class ScoreInfo(
     val words: List<WordScore> = emptyList(),
 )
 
+/** How candidate scoring decodes the token trie (see vb::Strategy): all depths batched, or one token per decode in one sequence. */
+object LlmStrategy {
+    const val AUTO = 0
+    const val BATCHED = 1
+    const val SEQUENTIAL = 2
+    /** what the keyboard uses unless the preference says otherwise */
+    const val DEFAULT = BATCHED
+    fun name(s: Int) = when (s) { SEQUENTIAL -> "sequential"; BATCHED -> "batched"; else -> "auto" }
+}
+
 /** What [LlmEngine] needs from a model runtime. [NativeBackend] is the real one, [FakeBackend] is for tests. */
 interface LlmBackend {
     /** Once per process: loads the CPU backend from [libDir]; returns a feature string, "" if unusable. */
@@ -64,7 +74,13 @@ interface LlmBackend {
     fun scoreWords(words: List<String>): ScoreInfo
     fun nextWords(k: Int, prefix: String): List<WordScore>
     /** Largest log-prob difference (tokens with p > 1e-3) between evaluating [text] in one decode and in chunks; null on failure. Clears the cache. */
-    fun consistency(text: String): Double?
+    fun consistency(text: String): Double? = consistency(text, 13)
+    /** Same with chunks of [chunk] tokens (1: one token per decode, as the sequential scoring does). */
+    fun consistency(text: String, chunk: Int): Double?
+    /** One of [LlmStrategy]; applies to the following scoreWords calls. */
+    fun setStrategy(strategy: Int) {}
+    /** Average milliseconds to copy the context state to a spare sequence and to restore it; null on failure. */
+    fun stateOps(): Pair<Double, Double>? = null
 }
 
 class NativeBackend : LlmBackend {
@@ -96,8 +112,15 @@ class NativeBackend : LlmBackend {
         return ScoreInfo(status, a[1], a[2], a[3], a[4], a[5], a[6].toInt(), a[7].toInt(), scores)
     }
 
-    override fun consistency(text: String): Double? {
-        val a = NativeLlm.consistency(text)
+    override fun setStrategy(strategy: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setStrategy(strategy) }
+
+    override fun stateOps(): Pair<Double, Double>? {
+        val a = NativeLlm.stateOps()
+        return if (a.size == 3 && a[0].toInt() == LlmStatus.OK) a[1] to a[2] else null
+    }
+
+    override fun consistency(text: String, chunk: Int): Double? {
+        val a = NativeLlm.consistency(text, chunk)
         return if (a.size == 2 && a[0].toInt() == LlmStatus.OK) a[1] else null
     }
 

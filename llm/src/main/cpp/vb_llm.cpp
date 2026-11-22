@@ -654,14 +654,14 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
     return s;
 }
 
-Status Llm::consistency_check(const std::string &text, double &max_diff) {
+Status Llm::consistency_check(const std::string &text, double &max_diff, int chunk) {
     has_anchor_ = false;
     if (!ctx_) return Status::Error;
     const int saved = cfg_.eval_chunk;
     std::vector<float> a, b;
     Status s = Status::Ok;
     for (int pass = 0; pass < 2 && s == Status::Ok; pass++) {
-        cfg_.eval_chunk = pass == 0 ? 0 : 13;
+        cfg_.eval_chunk = pass == 0 ? 0 : std::max(1, chunk);
         reset_cache();
         s = set_context(text, nullptr);
         if (s == Status::Ok) (pass == 0 ? a : b) = root_;
@@ -801,20 +801,28 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         }
         term[c] = cur;
     }
-    std::vector<std::vector<int>> levels((size_t)maxd + 1);
-    for (size_t i = 1; i < t.n.size(); i++) levels[(size_t)t.n[i].depth].push_back((int)i);
-    for (int i : levels[1]) t.n[(size_t)i].cum = root_[(size_t)t.n[(size_t)i].tok];
-    for (int d = 1; d <= maxd; d++) {
-        if (cancelled()) { release_all(t); return Status::Cancelled; }
-        Status s = eval_nodes(t, levels[(size_t)d], [&](int node, const float *row) {
-            float lse, end_lp;
-            row_stats(row, lse, end_lp);
-            Node &n = t.n[(size_t)node];
-            n.end_lp = end_lp;
-            for (int k : kids[(size_t)node]) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
-            return !kids[(size_t)node].empty();
-        }, st);
+    for (size_t i = 1; i < t.n.size(); i++) if (t.n[i].depth == 1) t.n[i].cum = root_[(size_t)t.n[i].tok];
+    bool sequential = cfg_.strategy == Strategy::Sequential ||
+                      (cfg_.strategy == Strategy::Auto && (int)t.n.size() - 1 <= cfg_.auto_nodes);
+    if (sequential) {
+        Status s = walk_sequential(t, kids, st);
         if (s != Status::Ok) { release_all(t); return s; }
+    } else {
+        std::vector<std::vector<int>> levels((size_t)maxd + 1);
+        for (size_t i = 1; i < t.n.size(); i++) levels[(size_t)t.n[i].depth].push_back((int)i);
+        for (int d = 1; d <= maxd; d++) {
+            if (cancelled()) { release_all(t); return Status::Cancelled; }
+            Status s = eval_nodes(t, levels[(size_t)d], [&](int node, const float *row) {
+                float lse, end_lp;
+                row_stats(row, lse, end_lp);
+                Node &n = t.n[(size_t)node];
+                n.end_lp = end_lp;
+                for (int k : kids[(size_t)node]) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
+                return !kids[(size_t)node].empty();
+            }, st);
+            if (s != Status::Ok) { release_all(t); return s; }
+        }
+
     }
     release_all(t);
     for (size_t c = 0; c < cands.size(); c++) {
@@ -830,6 +838,82 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         w.lp = std::isfinite(n.end_lp) ? (float)(n.cum + n.end_lp) : -INFINITY;
         res[c] = w;
     }
+    return Status::Ok;
+}
+
+// Depth-first walk of the trie in one sequence (SEQ_SCRATCH), one token per decode. A node with several children saves the
+// state first (a sequence copy) and restores it before each further child; the last child continues in place.
+Status Llm::walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, ScoreStats *st) {
+    llama_memory_t mem = llama_get_memory(ctx_);
+    std::vector<int> held;   // branch sequences in use, freed at the end
+    Status result = Status::Ok;
+    auto copy = [&](int from, int to) {
+        double t0 = now_ms();
+        llama_memory_seq_rm(mem, to, -1, -1);
+        llama_memory_seq_cp(mem, from, to, -1, -1);
+        if (st) st->ms_copy += now_ms() - t0;
+    };
+    Batch b;
+    // precondition: SEQ_SCRATCH holds the state before `node`; afterwards it holds the state after the node's subtree
+    std::function<Status(int)> visit = [&](int node) -> Status {
+        if (cancelled()) return Status::Cancelled;
+        Node &n = t.n[(size_t)node];
+        b.clear();
+        b.add(n.tok, (int)cache_.size() + n.depth - 1, SEQ_SCRATCH, true);
+        double t1 = now_ms();
+        int rc = llama_decode(ctx_, b.view());
+        double t2 = now_ms();
+        if (st) { st->ms_decode += t2 - t1; st->decodes++; st->nodes++; }
+        if (rc == 2) return Status::Cancelled;
+        if (rc != 0) return Status::Error;
+        const float *row = llama_get_logits_ith(ctx_, 0);
+        if (!row) return Status::Error;
+        float lse, end_lp;
+        row_stats(row, lse, end_lp);
+        n.end_lp = end_lp;
+        const std::vector<int> &ch = kids[(size_t)node];
+        for (int k : ch) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
+        if (st) st->ms_post += now_ms() - t2;
+        int saved = -1;
+        if (ch.size() > 1) {
+            saved = alloc_seq();
+            if (saved < 0) return Status::Error;
+            held.push_back(saved);
+            copy(SEQ_SCRATCH, saved);
+        }
+        for (size_t i = 0; i < ch.size(); i++) {
+            if (i > 0) copy(saved, SEQ_SCRATCH);
+            Status s = visit(ch[i]);
+            if (s != Status::Ok) return s;
+        }
+        if (saved >= 0) { free_seq(saved); held.erase(std::find(held.begin(), held.end(), saved)); }
+        return Status::Ok;
+    };
+    for (size_t i = 0; i < kids[0].size() && result == Status::Ok; i++) {
+        copy(SEQ_MAIN, SEQ_SCRATCH);
+        result = visit(kids[0][i]);
+    }
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    for (int s : held) free_seq(s);
+    return result;
+}
+
+Status Llm::time_state_ops(int reps, double &save_ms, double &restore_ms) {
+    if (!ctx_ || !root_valid_ || reps < 1) return Status::Error;
+    llama_memory_t mem = llama_get_memory(ctx_);
+    double a = 0, r = 0;
+    for (int i = 0; i < reps; i++) {
+        double t0 = now_ms();
+        llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+        llama_memory_seq_cp(mem, SEQ_MAIN, SEQ_SCRATCH, -1, -1);
+        double t1 = now_ms();
+        llama_memory_seq_rm(mem, SEQ_MAIN, -1, -1);
+        llama_memory_seq_cp(mem, SEQ_SCRATCH, SEQ_MAIN, -1, -1);
+        double t2 = now_ms();
+        a += t1 - t0; r += t2 - t1;
+    }
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    save_ms = a / reps; restore_ms = r / reps;
     return Status::Ok;
 }
 

@@ -35,7 +35,9 @@ internal object NativeLlm {
     @JvmStatic external fun clearCancel()
     @JvmStatic external fun setContext(text: String): DoubleArray
     @JvmStatic external fun scoreWords(words: Array<String>): DoubleArray
-    @JvmStatic external fun consistency(text: String): DoubleArray
+    @JvmStatic external fun consistency(text: String, chunk: Int): DoubleArray
+    @JvmStatic external fun setStrategy(strategy: Int)
+    @JvmStatic external fun stateOps(): DoubleArray
     @JvmStatic external fun nextWords(k: Int, prefix: String): Array<String>
     @JvmStatic external fun nextWordScores(): DoubleArray
 }

@@ -37,6 +37,31 @@ class NativeBackendHostTest {
         }
     }
 
+    @Test fun sequentialAndBatchedScoringAgreeAndStateOpsAreMeasured() {
+        assumeTrue("no host model configured", model != null)
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))
+        try {
+            engine.setModel(model)
+            val done = CountDownLatch(1)
+            val ref = AtomicReference<BenchmarkResult>()
+            Benchmark.run(engine) { ref.set(it); done.countDown() }
+            assertTrue(done.await(240, TimeUnit.SECONDS), "benchmark did not finish")
+            val r = ref.get()
+            assertTrue(r.error == null, r.error ?: "")
+            println("BENCHMARK-OUTPUT\n" + r.format())
+            val s = r.score20!!
+            assertTrue(s.batchedMs > 0 && s.sequentialMs > 0 && s.nodes > 0)
+            assertEquals(s.nodes, s.sequentialDecodes, "sequential: one decode per token")
+            assertTrue(s.batchedDecodes < s.sequentialDecodes, "batched needs fewer decodes")
+            assertTrue((r.strategyDiff ?: 99.0) < 0.5, "strategies differ by ${r.strategyDiff}")
+            assertTrue(r.appendMs != null && r.saveMs != null && r.restoreMs != null && r.consistencyOneByOne != null)
+            assertTrue(r.format().lines().size <= 8)
+            assertEquals(LlmStrategy.DEFAULT, engine.strategy())
+        } finally {
+            engine.shutdown()
+        }
+    }
+
     @Test fun scoresThroughJniWithUnicodeText() {
         assumeTrue("no host model configured", model != null)
         val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))

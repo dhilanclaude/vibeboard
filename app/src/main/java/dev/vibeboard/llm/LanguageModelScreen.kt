@@ -132,6 +132,18 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
+            var strategy by remember { mutableStateOf(runtime.engine.strategy()) }
+            Preference(
+                name = stringResource(R.string.vb_llm_strategy),
+                description = stringResource(R.string.vb_llm_strategy_summary, LlmStrategy.name(strategy)),
+                onClick = {
+                    val next = (strategy + 1) % 3
+                    strategy = next
+                    prefs.edit { putInt(LlmPrefs.STRATEGY, next) }
+                    runtime.engine.setStrategy(next)
+                },
+            )
+
             PreferenceCategory(stringResource(R.string.vb_llm_category_benchmark))
             Preference(
                 name = stringResource(R.string.vb_llm_benchmark),

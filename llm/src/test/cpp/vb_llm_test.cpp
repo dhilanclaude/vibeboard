@@ -1,5 +1,5 @@
 // Host test binary for the Vibeboard LLM core (x86-64 Linux, real model file).
-//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|all]
+//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--strategy 0|1|2] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|all]
 // acc   : batched score_words == naive one-word-at-a-time scoring from a fresh sequence (>= 200 contexts)
 // edit  : set_context after edits (typing, backspace, tail replacement, middle edit, window overflow, paste)
 //         equals a fresh evaluation
@@ -488,7 +488,10 @@ static int test_time(Llm &m) {
         std::printf("typed-letters-only update (same context): %.2f ms avg; append one word: %.1f ms avg (%.1f tokens evaluated); backspace one word (snapshot restore): %.1f ms avg\n",
                     ms_partial / np, ms_append / na, (double)tok_app / na, ms_back / nbk);
     }
-    std::printf("-- score_words on a ~60-token context\n");
+    const Strategy saved_strategy = m.strategy();
+    for (Strategy sg : {Strategy::Batched, Strategy::Sequential}) {
+    m.set_strategy(sg);
+    std::printf("-- score_words on a ~60-token context, strategy %s\n", sg == Strategy::Batched ? "batched" : "sequential");
     std::printf("%6s %7s %6s %8s %9s %9s %9s %9s %9s\n", "cands", "unique", "nodes", "decodes", "total ms", "tokenize", "copy", "decode", "post");
     std::string t = text_with_tokens(m, 54);
     m.reset_cache();
@@ -514,6 +517,12 @@ static int test_time(Llm &m) {
         }
         std::printf("%6d %7d %6d %8d %9.1f %9.2f %9.2f %9.1f %9.2f\n", n, last.unique, last.nodes, last.decodes, tot / reps,
                     tk / reps, cp / reps, dc / reps, po / reps);
+    }
+    }
+    m.set_strategy(saved_strategy);
+    {
+        double sv = 0, rs = 0;
+        if (m.time_state_ops(20, sv, rs) == Status::Ok) std::printf("context state: save (copy to a spare sequence) %.2f ms, restore %.2f ms\n", sv, rs);
     }
     std::printf("-- next_words (beam, budget 64 nodes)\n");
     for (const char *pf : {"", "th", "wh"}) {
@@ -766,6 +775,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--ref") && i + 1 < argc) ref_path = argv[++i];
         else if (!std::strcmp(argv[i], "--tol") && i + 1 < argc) g_tol = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--read") && i + 1 < argc) g_read = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--strategy") && i + 1 < argc) cfg.strategy = (Strategy)std::atoi(argv[++i]);   // 0 auto, 1 batched, 2 sequential
         else if (!std::strcmp(argv[i], "--window") && i + 1 < argc) cfg.window_chars = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--keep") && i + 1 < argc) cfg.window_keep = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--nosnap")) cfg.snapshots = false;

@@ -22,6 +22,14 @@ namespace vb {
 
 typedef int32_t Token;
 
+// How score_words decodes the token trie of the candidates.
+//  Batched:    all nodes of one depth in one llama_decode, one sequence copy per node. Fewest decodes.
+//  Sequential: depth-first walk in a single sequence, one token per decode, the state saved before a branch and restored
+//              after it. Every decode has the same shape as the one-word-at-a-time reference, so the scores do not depend
+//              on which other candidates are scored (K-quant models are not batch-size stable).
+//  Auto:       Sequential for small tries (at most auto_nodes nodes), else Batched.
+enum class Strategy { Auto = 0, Batched = 1, Sequential = 2 };
+
 struct Config {
     int n_ctx = 512;             // KV cells in total (context + scoring branches + snapshots)
     int max_ctx_tokens = 256;    // longest context (priming prefix included) that is evaluated
@@ -36,9 +44,12 @@ struct Config {
     // window_chars, to a word boundary. 0 = off: every call starts from the end of what it is given.
     int window_chars = 600;
     int window_keep = 300;
+    Strategy strategy = Strategy::Batched;
+    int auto_nodes = 4;          // Strategy::Auto: tries up to this many nodes are walked sequentially (as fast as batched, and exact)
 };
 
 enum class Status { Ok, Cancelled, Error };
+
 
 struct ContextStats {
     double ms = 0;               // whole set_context call
@@ -106,6 +117,10 @@ public:
     void unload();
     bool loaded() const { return ctx_ != nullptr; }
     void set_threads(int n);
+    void set_strategy(Strategy s) { cfg_.strategy = s; }
+    Strategy strategy() const { return cfg_.strategy; }
+    // Benchmark: average time of copying the context state to a spare sequence (save) and back (restore), in ms.
+    Status time_state_ops(int reps, double &save_ms, double &restore_ms);
     int threads() const { return threads_; }
     int window_chars() const { return cfg_.window_chars; }
     int window_keep() const { return cfg_.window_keep; }
@@ -130,7 +145,7 @@ public:
     // Numerical self-check for the benchmark: evaluates `text` as a context in one decode and in chunks of 13 tokens
     // and returns the largest log-prob difference over tokens with probability above 1e-3 (clears the cache).
     // Quantised models can depend on how tokens are batched; this tells how much on this device.
-    Status consistency_check(const std::string &text, double &max_diff);
+    Status consistency_check(const std::string &text, double &max_diff, int chunk = 13);
 
     // Drop all cached state (keeps the model loaded).
     void reset_cache();
@@ -199,6 +214,7 @@ private:
                       ScoreStats *st);
     Status score_group(const std::vector<const std::vector<Token> *> &toks, std::vector<WordScore> &res,
                        ScoreStats *st);
+    Status walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, ScoreStats *st);
     int node_budget() const;
     bool continuation_tokens(const std::string &word, std::vector<Token> &out) const;
     void row_stats(const float *logits, float &lse, float &end_lp) const;
