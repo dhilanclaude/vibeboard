@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vibeboard: the collected typing statistics never leave the device except through "Export logs" -->
+<full-backup-content>
+    <exclude domain="file" path="vibeboard/" />
+    <exclude domain="device_file" path="vibeboard/" />
+</full-backup-content>
