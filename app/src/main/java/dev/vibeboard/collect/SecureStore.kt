@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.security.GeneralSecurityException
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 /** What a [BlobCipher] can say when asked to decrypt. */
 sealed class DecryptResult {
@@ -19,22 +21,39 @@ sealed class DecryptResult {
     object Failed : DecryptResult()
 }
 
+/**
+ * Which key encrypted a file. LOCKED needs an unlocked device and can only exist while the phone has a secure lock screen;
+ * OPEN has no such requirement and is the fallback for phones without a lock screen (there is no locked state to protect against).
+ */
+enum class KeyKind { LOCKED, OPEN }
+
 /** Authenticated encryption of one blob. [aad] is authenticated but not stored. A fresh IV must be used for every encrypt. */
 interface BlobCipher {
-    fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray // returns iv + ciphertext (tag included)
-    fun decrypt(blob: ByteArray, aad: ByteArray): DecryptResult
+    /** the phone has a secure lock screen (PIN, pattern, password), so the LOCKED key can be used */
+    fun isDeviceSecure(): Boolean
+    /** returns iv + ciphertext (tag included); throws if the key cannot be created or used */
+    fun encrypt(plain: ByteArray, aad: ByteArray, kind: KeyKind): ByteArray
+    fun decrypt(blob: ByteArray, aad: ByteArray, kind: KeyKind): DecryptResult
+    /** forgets the key of [kind] (the data it protected has been re-encrypted or can never be read) */
+    fun deleteKey(kind: KeyKind)
 }
 
 /**
- * The collected data on disk: credential-encrypted app-private file, AES-256-GCM through a [BlobCipher] (Android Keystore
- * key that needs an unlocked device in production).
+ * The collected data on disk: credential-protected app-private file, AES-256-GCM through a [BlobCipher] (Android Keystore).
  *
- * File layout: "VBC" 0x01 (magic and version, also the AAD), 12-byte IV, ciphertext (GCM tag at the end) of gzip(JSON of [CollectCodec]).
+ * File layout: "VBC" 0x02 kind (magic, version, key kind: 0 LOCKED, 1 OPEN; all of it is the AAD), 12-byte IV, ciphertext
+ * (GCM tag at the end) of gzip(JSON of [CollectCodec]). Version 1 files ("VBC" 0x01, no kind byte) were always LOCKED.
  *
- * Rules: reading while locked or any decryption failure never deletes or overwrites the file; new data stays in
- * [data] (memory) and is merged when a later [load] succeeds. Only when the key is permanently gone the file is renamed
- * aside and a new one started. Saves go to a temporary file that atomically replaces the real one. Nothing is saved
- * before the file has been read successfully (or is known not to exist while storage is unlocked).
+ * Key choice: LOCKED while the phone has a secure lock screen, OPEN otherwise. The header says which key a file needs, so loading
+ * always uses the right one. When the choice changes, the next save re-encrypts with the key that is now right and deletes the
+ * other key. If a lock screen was removed and the LOCKED key is gone, the file is set aside (never deleted) and a new one is
+ * started with the OPEN key.
+ *
+ * Rules: reading while locked or any decryption failure never deletes or overwrites the file; new data stays in [data] (memory)
+ * and is merged when a later [load] succeeds. Only when the key is permanently gone the file is renamed aside and a new one
+ * started. Saves go to a temporary file that atomically replaces the real one. Nothing is saved before the file has been read
+ * successfully (or is known not to exist while storage is unlocked). A failed save is never silent: [lastError] says why, [onSaveFailed]
+ * is called, and the save is tried again at the next opportunity with the key that is then right.
  *
  * All I/O is blocking: call from a background thread.
  */
@@ -44,8 +63,9 @@ class SecureStore(
     val data: CollectData,
     private val day: () -> Long,
     private val now: () -> Long,
-    /** false while credential-encrypted storage cannot be read (a missing file then proves nothing) */
+    /** false while credential-protected storage cannot be read or the screen is locked (a missing file then proves nothing) */
     private val isUnlocked: () -> Boolean = { true },
+    private val wallNow: () -> Long = { System.currentTimeMillis() },
 ) {
     enum class State {
         /** not read yet */ NOT_LOADED,
@@ -58,7 +78,16 @@ class SecureStore(
     /** the key was lost and the old file was renamed aside; shown in settings */
     @Volatile var keyLostFile: File? = null; private set
     @Volatile var lastSaveMs = Long.MIN_VALUE; private set
+    /** wall clock time of the last successful save, 0 if none in this process */
+    @Volatile var lastSavedWallMs = 0L; private set
     @Volatile var fileBytes = 0L; private set
+    /** key of the file on disk (null: no file, or not read) */
+    @Volatile var keyKind: KeyKind? = null; private set
+    /** why the last save failed; null if the last attempt worked or none failed */
+    @Volatile var lastError: String? = null; private set
+    @Volatile var saveFailures = 0L; private set
+    /** called (on the saving thread) for every failed save with a short reason */
+    @Volatile var onSaveFailed: ((String) -> Unit)? = null
     private var savedChanges = -1L
     private var lastLoadTryMs = Long.MIN_VALUE
     private val tmp = File(file.path + ".tmp")
@@ -69,15 +98,25 @@ class SecureStore(
         lastLoadTryMs = now()
         if (!isUnlocked()) { state = State.LOCKED; return state }
         try { tmp.delete() } catch (_: Exception) {}
-        if (!file.exists()) { state = State.READY; savedChanges = -1; return state }
+        if (!file.exists()) { state = State.READY; savedChanges = -1; keyKind = null; return state }
         val blob = try { file.readBytes() } catch (_: Exception) { state = State.UNREADABLE; return state }
-        if (blob.size < 6 || !blob.copyOfRange(0, 4).contentEquals(HEADER)) { state = State.UNREADABLE; return state }
-        when (val r = cipher.decrypt(blob.copyOfRange(4, blob.size), HEADER)) {
+        val kind: KeyKind
+        val headerLength: Int
+        when {
+            blob.size >= 5 && blob.copyOfRange(0, 4).contentEquals(HEADER_V2) && blob[4].toInt() in 0..1 -> { kind = KeyKind.values()[blob[4].toInt()]; headerLength = 5 }
+            blob.size >= 4 && blob.copyOfRange(0, 4).contentEquals(HEADER_V1) -> { kind = KeyKind.LOCKED; headerLength = 4 }
+            else -> { state = State.UNREADABLE; return state }
+        }
+        var result = cipher.decrypt(blob.copyOfRange(headerLength, blob.size), blob.copyOfRange(0, headerLength), kind)
+        // a file of the LOCKED key on a phone that no longer has a lock screen: that key is gone for good
+        if (kind == KeyKind.LOCKED && !cipher.isDeviceSecure() && (result is DecryptResult.Failed || result is DecryptResult.Locked)) result = DecryptResult.KeyLost
+        when (result) {
             is DecryptResult.Ok -> {
-                val disk = try { CollectCodec.fromGzip(r.plain, day) } catch (_: Exception) { null }
+                val disk = try { CollectCodec.fromGzip(result.plain, day) } catch (_: Exception) { null }
                 if (disk == null) { state = State.UNREADABLE; return state }
                 data.mergeOlder(disk)
                 fileBytes = blob.size.toLong()
+                keyKind = kind
                 savedChanges = -1
                 state = State.READY
             }
@@ -86,14 +125,20 @@ class SecureStore(
                 var n = 1
                 var aside = File(file.path + ".lost-$n")
                 while (aside.exists()) { n++; aside = File(file.path + ".lost-$n") }
-                if (file.renameTo(aside)) { keyLostFile = aside; state = State.READY; savedChanges = -1 } else state = State.UNREADABLE
+                if (file.renameTo(aside)) {
+                    keyLostFile = aside; state = State.READY; savedChanges = -1; keyKind = null
+                    try { cipher.deleteKey(kind) } catch (_: Exception) {}
+                } else state = State.UNREADABLE
             }
             DecryptResult.Failed -> state = State.UNREADABLE
         }
         return state
     }
 
-    /** Saves if something changed and at least [minIntervalMs] passed (or [force]). Returns true if a file was written. */
+    /** The key a save would use now. */
+    private fun wantedKind() = if (cipher.isDeviceSecure()) KeyKind.LOCKED else KeyKind.OPEN
+
+    /** Saves if something changed (or the file needs another key) and at least [minIntervalMs] passed (or [force]). Returns true if a file was written. */
     @Synchronized fun save(force: Boolean = false, minIntervalMs: Long = 60_000): Boolean {
         if (state != State.READY) {
             // maybe the device has been unlocked since; try to read again, then fall through to saving
@@ -101,21 +146,36 @@ class SecureStore(
             if (load() != State.READY) return false
         }
         if (!isUnlocked()) return false
+        val wanted = try { wantedKind() } catch (_: Throwable) { KeyKind.OPEN }
+        val previous = keyKind
+        val rekey = previous != null && previous != wanted
         val changes = data.changeCount()
-        if (changes == savedChanges) return false
+        if (changes == savedChanges && !rekey && lastError == null) return false
         if (!force && lastSaveMs != Long.MIN_VALUE && now() - lastSaveMs < minIntervalMs) return false
         return try {
             val plain = CollectCodec.toGzip(data)
-            val blob = HEADER + cipher.encrypt(plain, HEADER)
+            val header = header(wanted)
+            val blob = header + cipher.encrypt(plain, header, wanted)
             file.parentFile?.mkdirs()
             FileOutputStream(tmp).use { it.write(blob); it.fd.sync() }
-            if (!tmp.renameTo(file)) { tmp.delete(); return false } // rename replaces atomically on Android's file systems
-            savedChanges = changes; lastSaveMs = now(); fileBytes = blob.size.toLong()
+            if (!tmp.renameTo(file)) { tmp.delete(); throw IOException("could not replace the file") } // rename replaces atomically on Android's file systems
+            savedChanges = changes; lastSaveMs = now(); lastSavedWallMs = wallNow(); fileBytes = blob.size.toLong()
+            keyKind = wanted; lastError = null
+            // what the other key protected is now in the new file
+            if (previous != null && previous != wanted) try { cipher.deleteKey(previous) } catch (_: Exception) {}
             true
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
             try { tmp.delete() } catch (_: Exception) {}
+            fail(e)
             false
         }
+    }
+
+    private fun fail(e: Throwable) {
+        val reason = reasonOf(e)
+        lastError = reason
+        saveFailures++
+        try { onSaveFailed?.invoke(reason) } catch (_: Throwable) {}
     }
 
     /** Deletes the file and everything in memory. */
@@ -124,13 +184,23 @@ class SecureStore(
         try { file.delete(); tmp.delete() } catch (_: Exception) {}
         keyLostFile?.let { try { it.delete() } catch (_: Exception) {} }
         keyLostFile = null
-        savedChanges = -1; fileBytes = 0
+        savedChanges = -1; fileBytes = 0; keyKind = null
         if (state != State.LOCKED) state = State.READY
     }
 
     companion object {
         const val RETRY_UNREADABLE_MS = 600_000L
-        val HEADER = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 1)
+        val HEADER_V1 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 1)
+        val HEADER_V2 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 2)
+        fun header(kind: KeyKind): ByteArray = HEADER_V2 + kind.ordinal.toByte()
+
+        /** A short, text-free reason for the status line and the warning. */
+        fun reasonOf(e: Throwable): String = when (e) {
+            is GeneralSecurityException -> "encryption key unavailable"
+            is IOException -> "file could not be written"
+            is OutOfMemoryError -> "out of memory"
+            else -> if (e.message?.contains("key", ignoreCase = true) == true) "encryption key unavailable" else "error ${e.javaClass.simpleName}"
+        }
 
         fun gzip(b: ByteArray): ByteArray {
             val o = ByteArrayOutputStream(b.size / 4 + 64)

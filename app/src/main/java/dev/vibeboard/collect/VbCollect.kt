@@ -7,6 +7,8 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
+import helium314.keyboard.latin.R
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import helium314.keyboard.latin.LastComposedWord
@@ -27,11 +29,16 @@ object CollectPrefs {
     const val TIMING = "vb_collect_timing"
     const val TAP_SAMPLE = "vb_collect_tap_sample"
     const val DEBUG_OVERLAY = "vb_debug_overlay"
+    const val WARNINGS = "vb_collect_warnings"
+    // rate limiting state of the warnings (ordinary preferences)
+    const val WARN_STATE = "vb_collect_warn_state"
+    const val WARN_LAST = "vb_collect_warn_last"
     const val DEF_TOUCH = true
     const val DEF_TUNING = true
     const val DEF_TIMING = true
     const val DEF_TAP_SAMPLE = true // the human agreed to the sample
     const val DEF_DEBUG_OVERLAY = false
+    const val DEF_WARNINGS = true
 }
 
 /**
@@ -52,7 +59,11 @@ object VbCollect {
         fun storeIfCreated() = storeObj
         /** created on the executor thread only: touches credential-encrypted storage */
         @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(credentialFilesDir(app), "vibeboard/collect.bin"), KeystoreCipher(app), data,
-            { today() }, { SystemClock.uptimeMillis() }, { KeystoreCipher.isUserUnlocked(app) }).also { storeObj = it }
+            { today() }, { SystemClock.uptimeMillis() }, { !KeystoreCipher.isDeviceLocked(app) }).also {
+                // a failed save is counted in the timing log (the status line and the warning read the store itself)
+                it.onSaveFailed = { _ -> Timing.record("store_save_failed", 0f, 1) }
+                storeObj = it
+            }
         @Volatile var saveScheduled = false
         @Volatile var overlay = false
     }
@@ -117,7 +128,9 @@ object VbCollect {
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         readConfig(r, context.prefs())
-        r.collector.startField(fieldClassOf(context, editorInfo, sv))
+        val cls = fieldClassOf(context, editorInfo, sv)
+        r.collector.startField(cls)
+        maybeWarn(r, context, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
@@ -152,6 +165,31 @@ object VbCollect {
         return FieldClass.NORMAL
     }
 
+    /**
+     * Tells the user, with a toast when the keyboard is shown, if the collected data is not being saved or is saved without
+     * lock-screen protection (see [SaveWarningPolicy] for when). Never in password fields or on the lock screen; no permission,
+     * no dialog, nothing that takes focus, and posted after the keyboard has appeared.
+     */
+    private fun maybeWarn(r: Rt, context: Context, cls: FieldClass) {
+        if (cls == FieldClass.PASSWORD || cls == FieldClass.LOCKED || cls == FieldClass.UNKNOWN) return
+        val st = r.storeIfCreated() ?: return
+        val p = context.prefs()
+        val state = SaveWarningPolicy.State(
+            p.getString(CollectPrefs.WARN_STATE, null)?.let { n -> SaveHealth.values().firstOrNull { it.name == n } } ?: SaveHealth.UNKNOWN,
+            p.getLong(CollectPrefs.WARN_LAST, 0L))
+        val before = state.health to state.lastWarnedMs
+        val kind = SaveWarningPolicy.evaluate(state, SaveWarningPolicy.healthOf(st), System.currentTimeMillis(),
+            p.getBoolean(CollectPrefs.WARNINGS, CollectPrefs.DEF_WARNINGS))
+        if (before != (state.health to state.lastWarnedMs))
+            p.edit().putString(CollectPrefs.WARN_STATE, state.health.name).putLong(CollectPrefs.WARN_LAST, state.lastWarnedMs).apply()
+        val text = when (kind) {
+            SaveWarningKind.NOT_SAVED -> r.app.getString(R.string.vb_warn_not_saved, SaveWarningPolicy.reasonOf(st))
+            SaveWarningKind.UNPROTECTED -> r.app.getString(R.string.vb_warn_no_lock)
+            null -> return
+        }
+        r.main.postDelayed({ try { Toast.makeText(r.app, text, Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }, 1200)
+    }
+
     // ---- persistence (background thread)
 
     private fun saveNow(r: Rt) {
@@ -161,8 +199,12 @@ object VbCollect {
     private fun save(r: Rt, force: Boolean) {
         try {
             val t0 = System.nanoTime()
-            if (r.store().save(force = force, minIntervalMs = 0)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
-        } catch (_: Throwable) {}
+            val st = r.store()
+            if (st.save(force = force, minIntervalMs = 0)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
+            else if (st.lastError != null) scheduleSave(r) // failed: try again at the next interval (the key is chosen anew each time)
+        } catch (e: Throwable) {
+            Timing.record("store_save_failed", 0f, 1)
+        }
     }
 
     /** Batches saves: at most one a minute while typing (and one when the keyboard hides). */
@@ -171,14 +213,22 @@ object VbCollect {
         r.saveScheduled = true
         r.executor.schedule({
             r.saveScheduled = false
-            try { r.store().save(force = false) } catch (_: Throwable) {}
+            try {
+                val t0 = System.nanoTime()
+                val st = r.store()
+                if (st.save(force = false)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
+                else if (st.lastError != null) scheduleSave(r)
+            } catch (_: Throwable) { Timing.record("store_save_failed", 0f, 1) }
         }, 60, TimeUnit.SECONDS)
     }
 
     // ---- settings screen
 
     class Status(val state: SecureStore.State, val keyLostFile: Boolean, val fileBytes: Long, val taps: Long, val labelledTaps: Long,
-                 val words: Long, val tuningEvents: Int, val timingEvents: Int, val sample: Int, val profiles: Int)
+                 val words: Long, val tuningEvents: Int, val timingEvents: Int, val sample: Int, val profiles: Int,
+                 /** wall clock time of the last successful save in this process, 0 if none */ val lastSavedMs: Long = 0L,
+                 /** why the last save failed, null if it did not */ val saveError: String? = null,
+                 /** the key the file on disk uses: null if no file */ val keyKind: KeyKind? = null)
 
     @JvmStatic fun status(): Status? {
         val r = rt ?: return null
@@ -187,7 +237,8 @@ object VbCollect {
         val words = synchronized(s) { s.counters.entries.filter { it.key.name.startsWith("words.") }.sumOf { it.value } }
         val st = r.storeIfCreated()
         return Status(st?.state ?: SecureStore.State.NOT_LOADED, st?.keyLostFile != null, st?.fileBytes ?: 0L, s.counterTotal(Counter.CHARS), labelled, words,
-            r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size)
+            r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size,
+            st?.lastSavedWallMs ?: 0L, st?.lastError ?: if (st?.state == SecureStore.State.UNREADABLE) "stored data unreadable" else null, st?.keyKind)
     }
 
     /** Writes the export (gzip JSON) to [out] and closes it; false if nothing could be written. Call on a background thread. */
