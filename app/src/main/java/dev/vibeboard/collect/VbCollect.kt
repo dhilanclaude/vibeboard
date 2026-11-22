@@ -369,13 +369,13 @@ object VbCollect {
     @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L
 
     /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
-    @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) {
-        try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) } catch (_: Throwable) {}
+    @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean {
+        return try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) == true } catch (_: Throwable) { false }
     }
 
     /** Adds the duration of a stage (for example the language model call) to the tuning event [eventId]. */
-    @JvmStatic fun attachStage(eventId: Long, stage: String, ms: Float) {
-        try { rt?.data?.tuning?.attachStage(eventId, stage, ms) } catch (_: Throwable) {}
+    @JvmStatic fun attachStage(eventId: Long, stage: String, ms: Float): Boolean {
+        return try { rt?.data?.tuning?.attachStage(eventId, stage, ms) == true } catch (_: Throwable) { false }
     }
 
     /** The tuning log, for attaching language-model scores to an event returned by [onSuggestions]. */

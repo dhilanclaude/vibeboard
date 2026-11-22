@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Preference keys of the language model layer. Defaults: shadow on once a model is imported, rerank off. */
 object LlmPrefs {
@@ -49,9 +50,18 @@ object LlmRuntime {
 
     private fun dir(app: Context) = File(app.filesDir, "llm")
 
-    /** Whether a model is imported, without creating the engine or the store. */
-    fun modelInstalled(context: Context): Boolean =
-        installedCache ?: ModelStore.looksInstalled(dir(context.applicationContext)).also { installedCache = it }
+    private val staleChecked = AtomicBoolean(false)
+
+    /**
+     * Whether a model is imported, without creating the engine or the store. The first call in a process also removes
+     * the partial file of an import that was interrupted by the app being killed (in the background, and only if there
+     * is one); an import running in this process is never touched.
+     */
+    fun modelInstalled(context: Context): Boolean = installedCache ?: run {
+        val d = dir(context.applicationContext)
+        if (staleChecked.compareAndSet(false, true)) ModelStore.cleanStaleInBackground(d)
+        ModelStore.looksInstalled(d).also { installedCache = it }
+    }
 
     /** [prefs] are the keyboard's preferences (device protected storage), used for the thread count. */
     fun get(context: Context, prefs: SharedPreferences? = null): Instance = instance ?: synchronized(this) {

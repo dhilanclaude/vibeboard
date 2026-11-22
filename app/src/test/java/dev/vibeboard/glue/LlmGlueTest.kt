@@ -283,6 +283,63 @@ class LlmGlueTest {
         assertEquals(1, timings.size)
     }
 
+    // ---- results that cannot be attached
+
+    @Test fun aResultForAnEventThatWasClosedBeforeItArrivedIsCountedAsLate() {
+        backend.stepDelayMs = 40
+        val id = suggest("noon", listOf("noon", "noons"))
+        commit("noon", "at noon")
+        // the collect package finishes words without tracked taps at once, at commit time
+        tuning.finish(id, TuningOutcome(0, CommitKind.SPACE, false))
+        waitIdle()
+        assertEquals(1, timings.count { it.stage == "llm_late" })
+        assertTrue(timings.single { it.stage == "llm_late" }.ms >= 0f)
+        assertEquals(1, timings.count { it.stage == "llm_score" }, "the model work is still timed")
+        val e = tuning.ring.toList().single()
+        assertNull(e.candidates[0].lmWholeWordLogprob)
+        assertTrue(e.outcome.stageMs.none { it.first.startsWith("llm_") })
+    }
+
+    @Test fun aDiscardedEventIsLateToo() {
+        backend.stepDelayMs = 40
+        val id = suggest("noon", listOf("noon", "noons"))
+        commit("noon", "at noon")
+        tuning.discard(id)   // field left / tuning switched off / erased
+        waitIdle()
+        assertEquals(1, timings.count { it.stage == "llm_late" })
+        assertEquals(0, timings.count { it.stage == "llm_unattached" })
+    }
+
+    @Test fun onlyTheLateResultOfAQueueIsCountedAndTheOthersStillAttach() {
+        backend.stepDelayMs = 40
+        val a = suggest("one", listOf("one", "ones")); commit("one", "x one")
+        val b = suggest("two", listOf("two", "twos")); commit("two", "y two")
+        tuning.finish(a, TuningOutcome(0, CommitKind.SPACE, false))   // closed while its request is running or waiting
+        waitIdle()
+        assertEquals(1, timings.count { it.stage == "llm_late" })
+        assertNotNull(finish(b).candidates[0].lmWholeWordLogprob)
+    }
+
+    @Test fun aResultThatArrivesInTimeIsNeverCountedAsLate() {
+        val id = suggest("fine", listOf("fine", "finer"))
+        commit("fine", "all fine")
+        waitIdle()
+        assertEquals(0, timings.count { it.stage == "llm_late" || it.stage == "llm_unattached" })
+        assertNotNull(finish(id).candidates[1].lmWholeWordLogprob)
+    }
+
+    @Test fun candidatesMissingFromAnOpenEventAreCountedSeparately() {
+        // the tuning event was opened with one candidate but three were handed to the glue: a bug somewhere, not lateness
+        val id = tuning.begin(1, 2, listOf(TuningCandidate(0, 0, 0, 2, 0, true)))
+        live = id
+        core.onSuggestions(id, "ab") { listOf("ab", "abc", "abd") }
+        commit("ab", "ab")
+        waitIdle()
+        assertEquals(0, timings.count { it.stage == "llm_late" })
+        assertEquals(2, timings.single { it.stage == "llm_unattached" }.n)
+        assertNotNull(finish(id).candidates[0].lmWholeWordLogprob)
+    }
+
     @Test fun scoreLineIsShortAndShowsUnscorableWords() {
         val line = LlmGlueCore.scoreLine(
             dev.vibeboard.llm.LlmResult(1, null, listOf(
