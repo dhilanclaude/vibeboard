@@ -102,6 +102,10 @@ object VbTouch {
             tap.upMs = upMs
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
+            if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {
+                tap.engineGained = true // only the bar's movable top edge can turn a letter press into Space
+                VbCollect.countOnly(Counter.ENGINE_SPACE_GAINED)
+            }
             if (s.engineActive) {
                 val row = geometry.rowOf(tap.code)
                 if (row >= 0) {

@@ -49,7 +49,7 @@ object CollectCodec {
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
-    val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n")
+    val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
         "lm_first_token_logprob", "lm_whole_word_logprob", "lm_token_count")
 
@@ -118,6 +118,7 @@ object CollectCodec {
             for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
             for (table in s.keyTables.values) for (k in table) keyCodes.add(k.code)
             for (rows in s.hitOffsets.values) for (h in rows) keyCodes.add(h.code)
+            for (t in s.sampleSpace) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
             for (t in s.sample) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
 
             raw("{"); name("schema"); i(SCHEMA)
@@ -137,7 +138,7 @@ object CollectCodec {
                 raw(","); name("key_fields"); strs(KEY_FIELDS)
                 raw(","); name("key_table"); list(s.keyTables[id] ?: emptyList()) { k -> raw("["); i(k.code); raw(","); f(k.cx); raw(","); f(k.cy); raw(","); f(k.width); raw(","); f(k.height); raw("]") }
                 raw(","); name("hit_fields"); strs(HIT_FIELDS)
-                raw(","); name("hit_offsets"); list(s.hitOffsets[id] ?: emptyList()) { h -> raw("["); i(h.code); raw(","); f(h.offsetX); raw(","); f(h.offsetY); raw(","); i(h.n); raw("]") }
+                raw(","); name("hit_offsets"); list(s.hitOffsets[id] ?: emptyList()) { h -> raw("["); i(h.code); raw(","); f(h.offsetX); raw(","); f(h.offsetY); raw(","); i(h.n); raw(","); f(h.spaceEdge); raw("]") }
                 raw("}")
             }
 
@@ -166,6 +167,13 @@ object CollectCodec {
             }
             raw(","); name("sample"); raw("{"); name("seen"); l(s.sampleSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
             raw(","); name("rows"); list(s.sample) { t ->
+                ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
+                    t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
+                    if (t.swapped) 1 else 0, t.pos, t.lenClass)
+            }
+            raw("}")
+            raw(","); name("sample_space"); raw("{"); name("seen"); l(s.sampleSpaceSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
+            raw(","); name("rows"); list(s.sampleSpace) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass)
@@ -254,9 +262,9 @@ object CollectCodec {
                 "number_row" -> number = p.int()
                 "signature" -> signature = p.string()
                 "hit_offsets" -> p.array {
-                    val v = FloatArray(4)
-                    p.array { k -> if (k < 4) v[k] = p.float() else p.skip() }
-                    hit.add(HitOffsetRow(v[0].toInt(), v[1], v[2], v[3].toInt()))
+                    val v = FloatArray(5)
+                    p.array { k -> if (k < 5) v[k] = p.float() else p.skip() }
+                    hit.add(HitOffsetRow(v[0].toInt(), v[1], v[2], v[3].toInt(), v[4]))
                 }
                 "key_table" -> p.array {
                     val v = FloatArray(5)
@@ -317,18 +325,21 @@ object CollectCodec {
                     }
                     stats.hists[HistKey(profile, hname, side)] = bins
                 }
-                "sample" -> p.obj { n ->
-                    when (n) {
-                        "seen" -> stats.restoreSampleSeen(p.long())
-                        "rows" -> {
-                            val a = IntArray(20)
-                            p.array {
-                                p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
-                                stats.sample.add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
-                                    a[15], a[16], a[17] == 1, a[18], a[19]))
+                "sample", "sample_space" -> {
+                    val space = name == "sample_space"
+                    p.obj { m ->
+                        when (m) {
+                            "seen" -> if (space) stats.restoreSampleSpaceSeen(p.long()) else stats.restoreSampleSeen(p.long())
+                            "rows" -> {
+                                val a = IntArray(20)
+                                p.array {
+                                    p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
+                                    (if (space) stats.sampleSpace else stats.sample).add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
+                                        a[15], a[16], a[17] == 1, a[18], a[19]))
+                                }
                             }
+                            else -> p.skip()
                         }
-                        else -> p.skip()
                     }
                 }
                 else -> p.skip()

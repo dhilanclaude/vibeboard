@@ -47,12 +47,43 @@ Booleans are 0/1.
 }
 ```
 
-**Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n"]` and `hit_offsets` hold, per profile, the table of landing
+**Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n", "space_edge_px"]` (the fifth column was added with the
+movable space-bar edge; readers that know four columns ignore it) and `hit_offsets` hold, per profile, the table of landing
 offsets the engine last built for that geometry and used to decide which key a touch belongs to: for each key the offset (px, x to the right,
 y down) of where this user's thumbs land relative to the centre of the key's cell, shrunk toward the key's row/half-keyboard group, and
 the number of taps behind it. Empty if the engine never built a table for the profile (switched off, no statistics, old data). Counters
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
+
+**Movable top edge of the space bar** (setting `vb_hit_regions_space`, default on, effective only with the personal hit regions). `space_edge_px` is, for
+each letter directly above the space bar, how far (px, >= 0, at most 0.30 P) the boundary between the bar and that letter's column moves up into
+the letter row; 0 for every other key and where there is too little data (fewer than 150 Space taps, 60 taps on the letters above the bar, 8 on the
+letter). The bar's ends and every other function or punctuation key keep their stock cells. The boundary is where a touch is as likely to be a Space
+as that letter (two Gaussians along the vertical axis: the Space taps that registered as Space, corrected for being cut off at the bar's stock edge,
+and the letter's own taps; weights: how often each is typed in the column). Counter `engine_space_gained`: Space presses that the stock detection
+would have given to a letter. Such a press is not added to the tier-plain cell of target 32 (those cells describe what the stock edge let through,
+which is what the estimate of the edge assumes); it is a Space press for everything else.
+
+**Space sample** (`touch.sample_space`, since the build after phase2a-8). Space-bar taps in a reservoir of their own, so that Space taps (about one tap
+in six) do not crowd the letter rows out of `touch.sample`: `{"seen": N, "fields": SAMPLE_FIELDS, "rows": [...]}`, rows exactly like `touch.sample` rows
+(target 32; offsets `dx_100`/`dy_100` in key widths x 100 from the centre of the space bar's cell, so dx spans about +-250; taps further than 2.5 P from
+the centre are left out, as for the cells). Rows: the taps that registered as Space (tier plain, pressed 32), including the presses that the movable top
+edge of the bar gained (they are in no cell, see above), and the taps labelled as aimed at Space that landed on a letter key (tiers auto/gold, pressed =
+that letter key). At most 4,000 rows, uniform over everything seen, random order, no timestamp or sequence number; `seen` counts every Space tap offered.
+The `touch.sample` is unchanged. A Space tap labelled as aimed at a letter (`words.space_for_letter`) is a row of `touch.sample` (target = the letter).
+Old documents without the list load with an empty one. Controlled by the same switch as the tap sample (`vb_collect_tap_sample`).
+
+**Missed spaces and spaces typed for letters** (since the build after phase2a-7). A tap on a letter key at the place of a space between two words
+of the final text is labelled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the
+user kept it, gold when the user picked the two-word suggestion or fixed it), counted in `words.missed_space` (taps, not words; it is not part
+of the words total). It needs the tap to have landed within 1.6 P of the space bar's cell (rectangle, not centre: the bar is wide); otherwise the
+tap stays an unlabelled extra tap. Three ways it arrives: (1) the committed text contains a space (a split suggestion committed by autocorrection,
+picked, or the retype of a re-opened word): the one extra tap that the alignment places at that space; (2) the user backspaced a letter tap and
+pressed Space right at its place (`hellob` to `hello` + space): the deleted tap is labelled gold; the mirror case (3) a Space tap deleted at once and
+a letter typed in its place (`ca` + space, backspace, `n`) labels the Space tap as aimed at that letter (gold, `words.space_for_letter`, tap within
+1.6 P of the letter's centre). Nothing else is re-segmented: two words that were typed separately and later merged by hand are not one unit.
+In the cell data these labelled taps are in the cells of target 32 / the letter with the tier above, and in `touch.confusion` (target 32, pressed the
+letter key, or the reverse). The Space taps that registered as Space stay in the tier-plain cell of target 32 (and the Space tap of case 3 stays there too).
 
 **Digits** (since the build that follows schema 2): number-row keys are taps like letters and the ten digits are target keys with cells
 of their own. Digits in a word are aligned like letters: a word typed and committed with digits (`h2o`, `2023`, `abc123`) is exact (tier

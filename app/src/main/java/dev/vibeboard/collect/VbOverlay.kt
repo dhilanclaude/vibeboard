@@ -15,6 +15,7 @@ object VbOverlay {
     @Volatile @JvmField var scoreLine: String? = null
 
     private val cellPaint by lazy { Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = Color.argb(110, 255, 0, 255) } }
+    private val spacePaint by lazy { Paint().apply { style = Paint.Style.FILL; color = Color.argb(90, 0, 200, 255) } }
     private val tapPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(220, 255, 40, 0) } }
     private val newestPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.argb(255, 255, 255, 0) } }
     private val textPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f; color = Color.WHITE; setShadowLayer(4f, 0f, 0f, Color.BLACK) } }
@@ -28,6 +29,9 @@ object VbOverlay {
             val hit = dev.vibeboard.engine.HitEngine.keyHitFor(keyboard)
             if (hit != null) {
                 for (i in 0 until hit.size) canvas.drawRect(hit.left(i).toFloat(), hit.top(i).toFloat(), hit.right(i).toFloat(), hit.bottom(i).toFloat(), cellPaint)
+                // the space bar's moved top edge, column by column (the bar's stock edge is the line the cells above end on)
+                for (c in 0 until hit.spaceColumns) canvas.drawRect(hit.spaceLeft(c).toFloat(), hit.spaceTop(c).toFloat(), hit.spaceRight(c).toFloat(),
+                    (hit.spaceTop(c) + hit.spaceShift(c)).toFloat(), spacePaint)
             } else for (k in keyboard.sortedKeys) {
                 val r = k.hitBox
                 canvas.drawRect(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), cellPaint)

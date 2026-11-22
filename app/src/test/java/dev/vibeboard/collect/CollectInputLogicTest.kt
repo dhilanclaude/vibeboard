@@ -485,4 +485,55 @@ class CollectInputLogicTest {
         VbCollect.keyboardHidden()
         assertTrue(data.stats.cells.isEmpty() && data.stats.hists.isEmpty())
     }
+
+    // ---- missed spaces (a tap on a letter key at the place of a space) and spaces typed for a letter
+
+    private fun spaceCells(tier: Tier) = data.stats.cells.filter { it.key.target == Keys.SPACE && it.key.tier == tier }.values.sumOf { it.n + it.far }.toInt()
+
+    @Test fun aMissedSpaceCorrectedByTheKeyboardIsLabelledAsASpace() {
+        for (c in "hellobworld") press(c)
+        autocorrect("hello world", "hellobworld")
+        press(' ')
+        assertEquals("hello world ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.MISSED_SPACE))
+        assertEquals(1, spaceCells(Tier.AUTO))
+        assertEquals(1, data.stats.confusion.entries.count { it.key.tier == Tier.AUTO && it.key.target == Keys.SPACE && it.key.pressed == 'b'.code })
+        assertEquals(10, letters(Tier.AUTO))
+    }
+
+    @Test fun aMissedSpaceThatTheUserFixedWhileTypingIsGold() {
+        for (c in "hellob") press(c)
+        functional(KeyCode.DELETE, tapKey = Keys.BACKSPACE)       // the b was meant to be the space
+        press(' ')
+        for (c in "world") press(c)
+        press(' ')
+        assertEquals("hello world ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.MISSED_SPACE))
+        assertEquals(1, spaceCells(Tier.GOLD))
+        assertEquals(10, letters(Tier.PLAIN))
+    }
+
+    @Test fun aSpaceTypedForALetterAndDeletedAtOnceIsLabelledWithTheLetter() {
+        press('c'); press('a')
+        press(' ', dxP = 2f)                                      // on the bar right under n: the n was meant
+        backspaceIntoWord()
+        assertEquals("ca", text)
+        press('n'); press(' ')
+        assertEquals("can ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.SPACE_FOR_LETTER))
+        assertEquals(1, data.stats.confusion.entries.count { it.key.tier == Tier.GOLD && it.key.target == 'n'.code && it.key.pressed == Keys.SPACE })
+        assertEquals(0L, counter(Counter.MISSED_SPACE))
+    }
+
+    @Test fun aSpaceInTheMiddleOfTheBarDeletedAndReplacedByALetterIsNotRelabelled() {
+        press('c'); press('a')
+        press(' ')                                                // the middle of the bar: far from every letter
+        backspaceIntoWord()
+        press('n'); press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(0L, counter(Counter.SPACE_FOR_LETTER)); assertEquals(0L, counter(Counter.MISSED_SPACE))
+    }
 }

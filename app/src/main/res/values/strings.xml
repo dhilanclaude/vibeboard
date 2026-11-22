@@ -1443,6 +1443,8 @@ New dictionary:
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <string name="vb_hit_title">Personal hit regions</string>
     <string name="vb_hit_summary">Decide which key you meant by where your thumbs actually land on each key (learned from your typing statistics), instead of by the printed key edges</string>
+    <string name="vb_hit_space_title">Wider space bar</string>
+    <string name="vb_hit_space_summary">Let the top edge of the space bar reach a little way up into the letter keys above it, as far as your own taps on the space bar and on those letters say (needs personal hit regions)</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
     <string name="vb_collect_warnings_summary">Show a short message in the suggestion strip when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
     <string name="vb_data_saved_at">Saved automatically, last at %1$s</string>

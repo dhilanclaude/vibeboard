@@ -40,7 +40,7 @@ class TouchCell {
 }
 
 /** One key of a personal hit offsets table: the landing offset in px and the number of taps behind it. */
-data class HitOffsetRow(val code: Int, val offsetX: Float, val offsetY: Float, val n: Int)
+data class HitOffsetRow(val code: Int, val offsetX: Float, val offsetY: Float, val n: Int, /** px the top edge of the space bar moves up in this letter's column (0: not moved) */ val spaceEdge: Float = 0f)
 
 data class CellKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val ctx: Ctx, val speed: Int)
 data class ConfusionKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val pressed: Int)
@@ -80,6 +80,10 @@ object Counter {
     const val WORDS_EDITED = "words.edited_unlabelled" // text of a pending word deleted without re-opening it
     fun skipped(c: FieldClass) = "words_skipped." + c.name.lowercase()
     const val MIDWORD_FIX = "mid_word_fixes"
+    /** taps labelled as aimed at the space bar although they landed on a letter key (the space was missed) */
+    const val MISSED_SPACE = "words.missed_space"
+    /** taps on the space bar labelled as aimed at the letter the final word has there */
+    const val SPACE_FOR_LETTER = "words.space_for_letter"
     const val AC_FIRED = "autocorrect.fired"
     const val AC_UNDONE = "autocorrect.undone"
     const val AC_FIXED_RETYPE = "autocorrect.fixed_retype"
@@ -99,6 +103,8 @@ object Counter {
     /** taps whose key was decided by the personal hit regions (per row, 0 = top) and those where that differed from the stock decision */
     fun engineTaps(row: Int) = "engine_taps.row" + row.coerceIn(0, 9)
     fun engineDiffers(row: Int) = "engine_differs.row" + row.coerceIn(0, 9)
+    /** Space presses that the stock detection would have given to a letter key: the movable top edge of the space bar decided them */
+    const val ENGINE_SPACE_GAINED = "engine_space_gained"
 }
 
 /** One labelled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */
@@ -123,6 +129,13 @@ class StatsStore(private val random: Random = Random()) {
     val hists = HashMap<HistKey, LongArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
+    /**
+     * Space-bar taps, in a reservoir of their own so that the Space taps (one in six) do not crowd the letter rows out of [sample]: taps that
+     * registered as Space (tier plain) and taps labelled as aimed at Space (the missed spaces). Same rows as [sample], offsets from the centre
+     * of the bar; same guarantees (uniform, random order, no timestamp, no sequence number).
+     */
+    val sampleSpace = ArrayList<TapSample>()
+    var sampleSpaceSeen = 0L; private set
     /** incremented on every change; lets the storage skip saves when nothing happened */
     @Volatile var changes = 0L; private set
 
@@ -180,14 +193,29 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). */
-    @Synchronized fun addSpecialTap(tap: Tap, week: Int) {
+    @Synchronized fun addSpecialTap(tap: Tap, week: Int, withSample: Boolean = false) {
         if (!Keys.isTargetKey(tap.code) || Keys.isAlignable(tap.code)) return
-        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, false)
+        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, withSample && tap.code == Keys.SPACE)
     }
 
-    /** Labelled taps outside a word alignment (gold mid-word fixes). */
+    /** A Space press that the stock detection would have given to a letter: only a row of the Space sample, no cell (see [Tap.engineGained]). */
+    @Synchronized fun addSpaceSampleOnly(tap: Tap, week: Int) {
+        val g = tap.geometry
+        if (!g.hasKey(Keys.SPACE)) return
+        changes++
+        val p = tap.pitch.toDouble()
+        val dx = (tap.x - g.centreX(Keys.SPACE)) / p; val dy = (tap.y - g.centreY(Keys.SPACE)) / p
+        if (Math.hypot(dx, dy) > TouchCell.FAR_LIMIT) return
+        addSpaceSample(sampleOf(TapLabel(tap, Keys.SPACE, PosClass.FIRST, 1, false), Tier.PLAIN, profileId(g), dx, dy))
+    }
+
+    /** Labelled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
     @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
-        for (l in labels) addLabel(l, tier, week, withSample)
+        for (l in labels) {
+            if (!addLabel(l, tier, week, withSample)) continue
+            if (l.target == Keys.SPACE && l.tap.code != Keys.SPACE) count(week, Counter.MISSED_SPACE)
+            else if (l.tap.code == Keys.SPACE && l.target != Keys.SPACE) count(week, Counter.SPACE_FOR_LETTER)
+        }
     }
 
     /** Statistics of one labelled word. [r].cls null counts the word as untracked. */
@@ -198,6 +226,7 @@ class StatsStore(private val random: Random = Random()) {
             return
         }
         count(week, Counter.wordClass(cls))
+        if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
         val targets = java.util.IdentityHashMap<Tap, Int>()
         for (l in r.labels) {
             if (addLabel(l, r.tier, week, withSample)) targets[l.tap] = l.target
@@ -230,7 +259,10 @@ class StatsStore(private val random: Random = Random()) {
             val k = ConfusionKey(pid, week, tier, l.target, tap.code)
             confusion[k] = (confusion[k] ?: 0L) + 1
         }
-        if (withSample && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) addSample(sampleOf(l, tier, pid, dx, dy))
+        if (withSample && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) {
+            val row = sampleOf(l, tier, pid, dx, dy)
+            if (l.target == Keys.SPACE) addSpaceSample(row) else addSample(row)
+        }
         return true
     }
 
@@ -263,6 +295,15 @@ class StatsStore(private val random: Random = Random()) {
         else {
             val j = (random.nextDouble() * sampleSeen).toLong()
             if (j < SAMPLE_CAP) sample[j.toInt()] = s
+        }
+    }
+
+    private fun addSpaceSample(s: TapSample) {
+        sampleSpaceSeen++
+        if (sampleSpace.size < SPACE_SAMPLE_CAP) sampleSpace.add(random.nextInt(sampleSpace.size + 1), s)
+        else {
+            val j = (random.nextDouble() * sampleSpaceSeen).toLong()
+            if (j < SPACE_SAMPLE_CAP) sampleSpace[j.toInt()] = s
         }
     }
 
@@ -336,6 +377,25 @@ class StatsStore(private val random: Random = Random()) {
                 sample.clear(); sample.addAll(all)
             }
             sampleSeen = seenBefore + o.sampleSeen
+
+            // the Space sample the same way
+            val spaceSeenBefore = sampleSpaceSeen
+            val spaceIncoming = o.sampleSpace.map { it.copy(profile = map[it.profile]) }
+            if (spaceIncoming.isNotEmpty()) {
+                val all = ArrayList<TapSample>(sampleSpace)
+                all.addAll(spaceIncoming)
+                if (all.size > SPACE_SAMPLE_CAP) {
+                    val total = (spaceSeenBefore + o.sampleSpaceSeen).coerceAtLeast(1)
+                    val takeMine = Math.round(SPACE_SAMPLE_CAP.toDouble() * spaceSeenBefore / total).toInt().coerceIn(0, minOf(sampleSpace.size, SPACE_SAMPLE_CAP))
+                    val takeTheirs = minOf(spaceIncoming.size, SPACE_SAMPLE_CAP - takeMine)
+                    val mine = ArrayList(sampleSpace).also { it.shuffle(random) }.take(takeMine)
+                    val theirs = ArrayList(spaceIncoming).also { it.shuffle(random) }.take(takeTheirs)
+                    all.clear(); all.addAll(mine); all.addAll(theirs)
+                }
+                all.shuffle(random)
+                sampleSpace.clear(); sampleSpace.addAll(all)
+            }
+            sampleSpaceSeen = spaceSeenBefore + o.sampleSpaceSeen
         }
     }
 
@@ -350,21 +410,25 @@ class StatsStore(private val random: Random = Random()) {
         for ((k, h) in hists) s.hists[k] = h.clone()
         s.sample.addAll(sample)
         s.sampleSeen = sampleSeen
+        s.sampleSpace.addAll(sampleSpace)
+        s.sampleSpaceSeen = sampleSpaceSeen
         return s
     }
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty()
+    @Synchronized fun isEmpty() = cells.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */
     @Synchronized internal fun restoreSampleSeen(n: Long) { sampleSeen = n }
+    @Synchronized internal fun restoreSampleSpaceSeen(n: Long) { sampleSpaceSeen = n }
 
     companion object {
         const val SAMPLE_CAP = 20000
+        const val SPACE_SAMPLE_CAP = 4000
         private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
         val GAP_EDGES_MS: List<Int> = GAP_EDGES.toList()
         /** Signed gap (second meant key minus first meant key, down to down): 0..9 as the spec, negative gaps -1 - bin(abs gap) i.e. -1..-10. */
