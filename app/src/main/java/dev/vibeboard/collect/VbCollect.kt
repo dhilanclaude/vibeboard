@@ -361,6 +361,7 @@ object VbCollect {
     @JvmStatic fun erase() {
         val r = rt ?: return
         try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
+        try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}

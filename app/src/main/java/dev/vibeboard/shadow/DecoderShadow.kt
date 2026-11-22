@@ -47,6 +47,7 @@ object DecoderShadow : DecoderHook {
     const val PREF = "vb_decoder_shadow"
     const val DEFAULT = true
     const val REBUILD_MS = 3 * 60 * 1000L
+    const val EARLY_REBUILD_MS = 20 * 1000L
     /** candidates logged per token: this many decoder words (not the literal) plus the literal */
     const val TOP_WORDS = 5
     const val NGRAM_ASSET = "ngram-en.bin"
@@ -391,7 +392,9 @@ object DecoderShadow : DecoderHook {
         val sig = g.profile.signature
         val now = SystemClock.uptimeMillis()
         val last = touchRequested[sig]
-        if (last != null && now - last < REBUILD_MS) return
+        // a model that is still the printed-centre default (too few taps when it was built) is rebuilt soon, not after the usual interval: a new typist's own model is ready within seconds of the 300th tap
+        val wait = if (touchModels[sig]?.touch?.personal == false) EARLY_REBUILD_MS else REBUILD_MS
+        if (last != null && now - last < wait) return
         touchRequested[sig] = now
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
@@ -400,8 +403,16 @@ object DecoderShadow : DecoderHook {
         }
     }
 
-    /** The statistics were loaded from disk or erased: rebuild at the next opportunity. */
+    /** The statistics were loaded from disk or changed: rebuild at the next opportunity. */
     @JvmStatic fun invalidate() { touchRequested.clear() }
+
+    /**
+     * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-centre
+     * model (before this, a model fitted from the erased taps kept deciding for up to [REBUILD_MS], which made a run's first minutes depend on what had been typed before the erase).
+     */
+    @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear() }
+    /** tests: how many touch models are held */
+    @JvmStatic fun touchModelCountForTest() = touchModels.size
 
     private fun usableGeometry(g: KeyGeometry): KeyboardGeometry? =
         usable.getOrPut(g.profile.signature) { ShadowTouch.keyboardGeometry(g).takeIf { ShadowTouch.usable(it) } }
