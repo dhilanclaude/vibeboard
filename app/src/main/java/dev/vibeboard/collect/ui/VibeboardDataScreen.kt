@@ -85,6 +85,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_collect_timing_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tap_sample_title), key = CollectPrefs.TAP_SAMPLE, default = CollectPrefs.DEF_TAP_SAMPLE,
                     description = stringResource(R.string.vb_collect_tap_sample_summary))
+                SwitchPreference(stringResource(R.string.vb_decoder_shadow_title), key = dev.vibeboard.shadow.DecoderShadow.PREF, default = dev.vibeboard.shadow.DecoderShadow.DEFAULT,
+                    description = stringResource(R.string.vb_decoder_shadow_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_warnings_title), key = CollectPrefs.WARNINGS, default = CollectPrefs.DEF_WARNINGS,
                     description = stringResource(R.string.vb_collect_warnings_summary))
                 SwitchPreference(stringResource(R.string.vb_debug_overlay_title), key = CollectPrefs.DEBUG_OVERLAY, default = CollectPrefs.DEF_DEBUG_OVERLAY,

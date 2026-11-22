@@ -302,6 +302,21 @@ class Collector(
         composingLettersLeft = letters
     }
 
+    /**
+     * Read-only: the taps of the composing word [typed], in order, for the shadow decoder; null unless every character of the word came from a tap
+     * of a letter or digit key (number-row taps and taps on bottom-row letters included) and the taps spell exactly [typed] (apostrophes and other
+     * characters that are not taps, a re-opened word, text changed behind our back: null). The list is a copy; the taps are not modified.
+     */
+    fun composingTaps(typed: CharSequence): List<Tap>? {
+        if (!collectingTaps) return null
+        val b = buf ?: return null
+        if (b.orig != null || b.tainted || !b.positionsKnown || b.entries.isEmpty()) return null
+        val taps = ArrayList<Tap>(b.entries.size)
+        for (t in b.entries) { if (t == null || !Keys.isAlignable(t.code)) return null; taps.add(t) }
+        if (!taps.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))) return null
+        return taps
+    }
+
     // ---- commits
 
     /** Index of the suggestions event of the word currently shown (0 none); taken by the next [onCommit]. */
@@ -397,22 +412,27 @@ class Collector(
         } else finalizeOrig(o)
     }
 
-    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean) {
+    /** [finalWord]: the word that finally stands in the text for this event, null if not known (compared in memory only). */
+    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean, finalWord: String? = null) {
         if (id == 0L) return
         if (outcome == null || !config.tuning) tuning.discard(id)
-        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater))
+        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater), finalWord)
     }
 
     /** An original word whose re-opened buffer was dropped: label as it was originally (or not at all if it was undone). */
     private fun finalizeOrig(o: Orig) {
         val w = week()
-        if (!config.touch) { endTuning(o.tuningId, o.outcome, o.undone, false); return }
-        if (o.taps.isEmpty()) { endTuning(o.tuningId, o.outcome, o.undone, false); return } // nothing was tapped: nothing to label
+        if (!config.touch) { endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o)); return }
+        if (o.taps.isEmpty()) { endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o)); return } // nothing was tapped: nothing to label
         // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
         val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
         store.addWord(r, w, config.tapSample)
-        endTuning(o.tuningId, o.outcome, o.undone, false)
+        endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o))
     }
+
+    /** The word that stands in the text when a re-opened word is dropped as it was: the typed string if its autocorrection had been reverted, else the committed word. */
+    private fun origFinal(o: Orig): String =
+        if (o.undone) o.taps.filter { Keys.isAlignable(it.code) }.joinToString("") { String(Character.toChars(it.code)) } else o.word
 
     private fun labelOriginal(o: Orig): LabelResult = when (o.source) {
         CommitSource.PICK -> Labeller.picked(o.taps, o.word)
@@ -420,12 +440,12 @@ class Collector(
     }
 
     private fun finalize(p: Pending) {
-        if (p.tuningOnly) { endTuning(p.tuningId, p.outcome, false, false); return }
+        if (p.tuningOnly) { endTuning(p.tuningId, p.outcome, false, false, p.word); return }
         val w = IsoWeek.of(p.day)
         val sample = config.tapSample
         if (!config.touch) {
-            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false) }
-            endTuning(p.tuningId, p.outcome, false, false)
+            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, p.word) }
+            endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
         if (p.dirty) {
@@ -436,8 +456,8 @@ class Collector(
         }
         val o = p.orig
         if (o != null && o.taps.isEmpty() && p.taps.isEmpty()) { // a word that came back without taps (a pick that was resumed again)
-            endTuning(o.tuningId, o.outcome, o.undone, false)
-            endTuning(p.tuningId, p.outcome, false, false)
+            endTuning(o.tuningId, o.outcome, o.undone, false, p.word)
+            endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
         var fixed = false
@@ -454,11 +474,11 @@ class Collector(
                 else -> { fixed = true; Labeller.fixRetype(o.taps, p.word) }
             }
             if (fixed && o.autocorrected) store.count(w, Counter.AC_FIXED_RETYPE)
-            endTuning(o.tuningId, o.outcome, o.undone, fixed)
+            endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word)
         }
         store.addWord(r, w, sample)
         addMidWordFixes(p, w, sample, o?.taps, r.labels.map { it.tap })
-        endTuning(p.tuningId, p.outcome, false, false)
+        endTuning(p.tuningId, p.outcome, false, false, p.word)
     }
 
     private fun labelOriginalOf(p: Pending) = when (p.source) {

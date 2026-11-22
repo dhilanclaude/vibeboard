@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.shadow
+
+import android.content.Context
+import android.os.SystemClock
+import dev.vibeboard.collect.DecoderCandidate
+import dev.vibeboard.collect.DecoderEvent
+import dev.vibeboard.collect.KeyGeometry
+import dev.vibeboard.collect.Tap
+import dev.vibeboard.collect.Timing
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.decode.CharModel
+import dev.vibeboard.engine.decode.Decoder
+import dev.vibeboard.engine.decode.DecoderParams
+import dev.vibeboard.engine.decode.KeyboardGeometry
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.decode.UnigramLm
+import dev.vibeboard.glue.DecoderHook
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.latin.RichInputMethodManager
+import helium314.keyboard.latin.utils.prefs
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
+class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry)
+
+/**
+ * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
+ * own dictionary words, the user's touch model) and logs, in numbers only, what it would have done, attached to the token's tuning-log
+ * event. It changes nothing the user sees: nothing here touches the text, the suggestions or the key handling, the work runs on its own
+ * low-priority thread, and every entry point swallows its exceptions. Setting [PREF] (default on) switches it off completely.
+ *
+ * The lexicon is built once in the background ([start]) and rebuilt when the main dictionary or the personal dictionary changes; until it is
+ * ready the decoder does not run. Where the work happens: [capture] (main thread, copies the points), [run] (decoder thread).
+ */
+object DecoderShadow : DecoderHook {
+    const val PREF = "vb_decoder_shadow"
+    const val DEFAULT = true
+    const val REBUILD_MS = 3 * 60 * 1000L
+    /** candidates logged per token: this many decoder words (not the literal) plus the literal */
+    const val TOP_WORDS = 5
+
+    @Volatile @JvmField var enabled = DEFAULT
+
+    private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long)
+
+    @Volatile private var app: Context? = null
+    @Volatile private var lex: LexState? = null
+    @Volatile private var building = false
+    @Volatile private var lastCheckMs = 0L
+
+    private class Entry(val kg: KeyboardGeometry?, val touch: ShadowTouchModel?)
+    private val touchModels = ConcurrentHashMap<String, Entry>()
+    private val touchRequested = ConcurrentHashMap<String, Long>()
+    private val usable = ConcurrentHashMap<String, KeyboardGeometry?>()
+
+    // decoder thread only
+    private var decoder: Decoder? = null
+    private var decoderLex: Lexicon? = null
+    private var decoderTouch: ShadowTouchModel? = null
+
+    private val thread by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "vb-decoder").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
+    }
+    private val builder by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "vb-lexicon").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
+    }
+
+    /** Runs [block] on the decoder thread (the glue uses it for [run]). */
+    val executor: java.util.concurrent.Executor get() = thread
+
+    val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
+
+
+    @Volatile private var lastAttemptMs = 0L
+
+    /** The setting was read (every field start): switching off frees the lexicon, switching on (or a lexicon that is missing) starts a build, at most every [REBUILD_MS]. */
+    @JvmStatic fun applyPref(on: Boolean) {
+        enabled = on
+        if (!on) { if (lex != null || touchModels.isNotEmpty()) reset(); return }
+        val now = SystemClock.uptimeMillis()
+        if (lex == null && app != null && !building && now - lastAttemptMs > REBUILD_MS) { lastAttemptMs = now; scheduleLexicon() }
+    }
+    // ---- lexicon
+
+    /** From the collection's start (a few seconds after the service is created). Builds the lexicon in the background if the setting is on. */
+    @JvmStatic fun start(context: Context) {
+        try { app = context.applicationContext } catch (_: Throwable) { return }
+        if (enabled) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
+    }
+
+    private fun scheduleLexicon() {
+        val ctx = app ?: return
+        if (building) return
+        building = true
+        try {
+            builder.execute {
+                try { buildLexicon(ctx) } catch (_: Throwable) { Timing.record("decoder_lexicon_failed", 0f, 1) } finally { building = false }
+            }
+        } catch (_: Throwable) { building = false }
+    }
+
+    private fun currentLocale(): Locale = try { RichInputMethodManager.getInstance().currentSubtypeLocale } catch (_: Throwable) { Locale.getDefault() }
+
+    private fun buildLexicon(ctx: Context) {
+        val t0 = System.nanoTime()
+        val locale = currentLocale()
+        val file = DictionarySources.mainDictFile(ctx, locale) ?: run { Timing.record("decoder_lexicon_nodict", 0f, 1); return }
+        val key = DictionarySources.identity(file) ?: run { Timing.record("decoder_lexicon_noheader", 0f, 1); return }
+        val cacheFile = File(File(ctx.filesDir, "vibeboard"), "decoder-lexicon.bin")
+        var main = LexiconCache.read(cacheFile, key)
+        if (main == null) {
+            main = DictionarySources.readMain(file, locale)
+            if (main.isEmpty()) { Timing.record("decoder_lexicon_empty", 0f, 1); return }
+            val merged = LexiconBuilder.merge(main)
+            LexiconCache.write(cacheFile, key, merged)
+            main = merged
+        }
+        val personal = DictionarySources.personal(ctx, locale)
+        val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
+        lex = LexState(lexicon, CharModel(lexicon.words), key, DictionarySources.fingerprint(personal))
+        Timing.record("decoder_lexicon_build", (System.nanoTime() - t0) / 1e6f, lexicon.size)
+    }
+
+    /** Cheap check, at most every [REBUILD_MS]: has the main or the personal dictionary changed since the lexicon was built? Then rebuild (background). */
+    private fun refreshLexiconIfDue(now: Long) {
+        if (now - lastCheckMs < REBUILD_MS) return
+        lastCheckMs = now
+        val ctx = app ?: return
+        val cur = lex ?: return
+        try {
+            builder.execute {
+                try {
+                    val locale = currentLocale()
+                    val file = DictionarySources.mainDictFile(ctx, locale)
+                    val key = file?.let { DictionarySources.identity(it) }
+                    val print = DictionarySources.fingerprint(DictionarySources.personal(ctx, locale))
+                    if (key != null && (key != cur.mainKey || print != cur.personalPrint) && !building) {
+                        building = true
+                        try { buildLexicon(ctx) } finally { building = false }
+                    }
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+    }
+
+    // ---- touch model (collection thread, like the hit regions' table)
+
+    /** A keyboard was set on the main keyboard view: schedules the rebuild of the touch model for its geometry if due (at most every [REBUILD_MS]). */
+    @JvmStatic fun keyboardShown(keyboard: Keyboard) {
+        if (!enabled) return
+        try {
+            val g = dev.vibeboard.collect.VbTouch.geometryFor(keyboard) ?: return
+            requestTouchModel(g)
+        } catch (_: Throwable) {}
+    }
+
+    private fun requestTouchModel(g: KeyGeometry) {
+        val sig = g.profile.signature
+        val now = SystemClock.uptimeMillis()
+        val last = touchRequested[sig]
+        if (last != null && now - last < REBUILD_MS) return
+        touchRequested[sig] = now
+        VbCollect.background {
+            val data = VbCollect.data() ?: return@background
+            val kg = usableGeometry(g) ?: return@background
+            touchModels[sig] = Entry(kg, ShadowTouch.build(data.stats.snapshot(), g, kg, now))
+        }
+    }
+
+    /** The statistics were loaded from disk or erased: rebuild at the next opportunity. */
+    @JvmStatic fun invalidate() { touchRequested.clear() }
+
+    private fun usableGeometry(g: KeyGeometry): KeyboardGeometry? =
+        usable.getOrPut(g.profile.signature) { ShadowTouch.keyboardGeometry(g).takeIf { ShadowTouch.usable(it) } }
+
+    // ---- DecoderHook
+
+    override fun wanted(): Boolean = enabled && lex != null
+
+    /** Main thread, just before a word is committed: copies the points of its taps. Null (and a counter) if the taps do not spell the composing word. */
+    override fun capture(typed: String): Any? {
+        try {
+            val taps: List<Tap> = VbCollect.composingTaps(typed) ?: run { Timing.record("decoder_skipped_taps", 0f, 1); return null }
+            val g = taps[0].geometry
+            if (taps.any { it.geometry.profile != g.profile }) { Timing.record("decoder_skipped_taps", 0f, 1); return null }
+            refreshLexiconIfDue(SystemClock.uptimeMillis())
+            requestTouchModel(g)
+            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g)
+        } catch (_: Throwable) { return null }
+    }
+
+    /** Decoder thread: runs the decoder and attaches its numbers to the event; returns the candidate strings so that the language model can score them. */
+    override fun run(eventId: Long, captured: Any, typed: String): List<String> {
+        try {
+            val c = captured as? CapturedTouches ?: return emptyList()
+            val ls = lex ?: return emptyList()
+            val kg = usableGeometry(c.geometry) ?: run { Timing.record("decoder_skipped_layout", 0f, 1); return emptyList() }
+            val sig = c.geometry.profile.signature
+            val now = SystemClock.uptimeMillis()
+            val touch = touchModels[sig]?.touch ?: ShadowTouch.default(kg, now)
+            var d = decoder
+            if (d == null || decoderLex !== ls.lexicon || decoderTouch !== touch) {
+                d = Decoder(ls.lexicon, touch.model, UnigramLm(ls.lexicon, ls.chars), DecoderParams(alpha = 1.6, margin = 1.5, beam = 32, moves = touch.moves))
+                decoder = d; decoderLex = ls.lexicon; decoderTouch = touch
+            }
+            val t0 = System.nanoTime()
+            val r = d.decode(c.xs, c.ys, emptyList())
+            val ms = (System.nanoTime() - t0) / 1e6f
+            Timing.record("decoder_shadow", ms, c.xs.size)
+            val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)
+            val cands = picked.map { h ->
+                DecoderCandidate(h.touchLogLik.toFloat(), h.lmLogProb.toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral)
+            }
+            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands)
+            val strings = picked.map { it.text }
+            if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
+            return strings
+        } catch (_: Throwable) {
+            Timing.record("decoder_failed", 0f, 1)
+            return emptyList()
+        }
+    }
+
+    /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
+    @JvmStatic fun reset() {
+        lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
+        decoder = null; decoderLex = null; decoderTouch = null
+    }
+
+    /** Installs a ready lexicon (tests). */
+    @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L) }
+}

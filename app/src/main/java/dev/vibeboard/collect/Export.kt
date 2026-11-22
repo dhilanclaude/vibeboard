@@ -37,8 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    /** 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
-    const val SCHEMA = 2
+    /** 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 3
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -47,7 +47,9 @@ object CollectCodec {
         "interval_same_ms", "duration_ms", "prev_same_key", "prev_same_dx_100", "prev_same_dy_100", "prev_key",
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
-        "undone", "fixed_later", "stage_ms", "candidates")
+        "undone", "fixed_later", "stage_ms", "candidates", "decoder")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates")
+    val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
@@ -182,6 +184,7 @@ object CollectCodec {
             raw("}") // touch
 
             raw(","); name("tuning"); raw("{"); name("fields"); strs(TUNING_FIELDS); raw(","); name("candidate_fields"); strs(CANDIDATE_FIELDS)
+            raw(","); name("decoder_fields"); strs(DECODER_FIELDS); raw(","); name("decoder_candidate_fields"); strs(DECODER_CANDIDATE_FIELDS)
             raw(","); name("events"); list(tuningEvents) { e ->
                 val o = e.outcome
                 raw("["); l(e.day); raw(","); i(e.fieldClass); raw(","); i(e.typedLength); raw(","); i(o.chosenIndex); raw(","); i(o.commitKind)
@@ -193,6 +196,17 @@ object CollectCodec {
                     raw(",")
                     val tokens = c.lmTokenCount
                     if (tokens == null) raw("null") else i(tokens)
+                    raw("]")
+                }
+                raw(",")
+                val dec = e.decoder
+                if (dec == null) raw("null") else {
+                    raw("["); f(dec.ms); raw(","); i(dec.lexiconSize); raw(","); b(dec.personal); raw(","); i(dec.taps); raw(","); b(dec.hiddenSpace)
+                    raw(","); i(dec.finalIndex); raw(","); i(dec.committedIsFinal); raw(","); i(dec.finalIsTyped); raw(",")
+                    list(dec.candidates) { c ->
+                        raw("["); f(c.touchLl); raw(","); f(c.uniLp); raw(","); f(c.lmWholeWordLogprob); raw(","); i(c.letters); raw(","); i(c.words)
+                        raw(","); b(c.isLiteral); raw(","); b(c.equalsTyped); raw(","); b(c.equalsCommitted); raw(","); i(c.hbIndex); raw("]")
+                    }
                     raw("]")
                 }
                 raw("]")
@@ -355,7 +369,7 @@ object CollectCodec {
             if (name != "events") p.skip()
             else p.array {
                 var day = 0L; var fieldClass = 0; var typedLength = 0; var chosen = 0; var kind = 0; var ac = false; var undone = false; var fixed = false
-                val stage = ArrayList<Pair<String, Float>>(); val cands = ArrayList<TuningCandidate>()
+                val stage = ArrayList<Pair<String, Float>>(); val cands = ArrayList<TuningCandidate>(); var decoder: DecoderEvent? = null
                 p.array { k ->
                     when (k) {
                         0 -> day = p.long()
@@ -384,10 +398,46 @@ object CollectCodec {
                             }
                             cands.add(TuningCandidate(v[0], v[1], v[2], v[3], v[4], v[5] == 1, first, whole, tokens))
                         }
+                        10 -> if (!p.isNull()) {
+                            var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1
+                            val dc = ArrayList<DecoderCandidate>()
+                            p.array { j ->
+                                when (j) {
+                                    0 -> ms = p.float()
+                                    1 -> lex = p.int()
+                                    2 -> personal = p.int() == 1
+                                    3 -> taps = p.int()
+                                    4 -> hidden = p.int() == 1
+                                    5 -> fin = p.int()
+                                    6 -> cif = p.int()
+                                    7 -> fit = p.int()
+                                    8 -> p.array {
+                                        var touch = 0f; var uni = 0f; var lm: Float? = null; var letters = 0; var wc = 1; var lit = false; var et = false; var ec = false; var hb = -1
+                                        p.array { m ->
+                                            when (m) {
+                                                0 -> touch = if (p.isNull()) 0f else p.float()
+                                                1 -> uni = if (p.isNull()) 0f else p.float()
+                                                2 -> lm = if (p.isNull()) null else p.float()
+                                                3 -> letters = p.int()
+                                                4 -> wc = p.int()
+                                                5 -> lit = p.int() == 1
+                                                6 -> et = p.int() == 1
+                                                7 -> ec = p.int() == 1
+                                                8 -> hb = p.int()
+                                                else -> p.skip()
+                                            }
+                                        }
+                                        dc.add(DecoderCandidate(touch, uni, letters, wc, lit, lm, et, ec, hb))
+                                    }
+                                    else -> p.skip()
+                                }
+                            }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit)
+                        }
                         else -> p.skip()
                     }
                 }
-                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage)))
+                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage), decoder))
             }
         }
     }

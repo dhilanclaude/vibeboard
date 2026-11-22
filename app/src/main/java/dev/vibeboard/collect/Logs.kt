@@ -96,7 +96,42 @@ data class TuningOutcome(
     val stageMs: List<Pair<String, Float>> = emptyList(),
 )
 
-class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome)
+/**
+ * One candidate of the shadow word decoder at a word boundary (numbers only; the strings live in the open event in memory and are
+ * dropped when it is finished). [lmWholeWordLogprob] is filled in later by [TuningLog.attachDecoderLm].
+ */
+class DecoderCandidate(
+    val touchLl: Float,
+    val uniLp: Float,
+    val letters: Int,
+    /** 1, or 2 for a hypothesis that hides a space inside the token */
+    val words: Int,
+    val isLiteral: Boolean,
+    var lmWholeWordLogprob: Float? = null,
+    var equalsTyped: Boolean = false,
+    var equalsCommitted: Boolean = false,
+    /** index of the equal word among the keyboard's own candidates, -1 none */
+    var hbIndex: Int = -1,
+)
+
+/**
+ * What the shadow decoder did for a word. [finalIndex]: index of the candidate equal to the word that finally stood in the text,
+ * -1 none, -2 the final word is not known. [committedIsFinal] / [finalIsTyped]: 1 yes, 0 no, -1 not known.
+ */
+class DecoderEvent(
+    val ms: Float,
+    val lexiconSize: Int,
+    val personal: Boolean,
+    val taps: Int,
+    val hiddenSpace: Boolean,
+    val candidates: List<DecoderCandidate>,
+    var finalIndex: Int = -2,
+    var committedIsFinal: Int = -1,
+    var finalIsTyped: Int = -1,
+)
+
+class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
+                  val decoder: DecoderEvent? = null)
 
 /**
  * Ring of the last 5000 word-boundary events. An event is opened by [begin] when suggestions for a word are computed
@@ -104,19 +139,42 @@ class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val 
  * and fixed-later flags are known).
  */
 class TuningLog(private val day: () -> Long) {
-    private class Open(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>) {
+    /** The strings ([typed], [words], [committed], [decoderStrings]) are kept in memory only while the event is open, to compare them; they are never stored. */
+    private class Open(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>,
+                       val typed: String?, val words: List<String>?) {
         val stages = ArrayList<Pair<String, Float>>()
+        var committed: String? = null
+        var decoder: DecoderEvent? = null
+        var decoderStrings: List<String> = emptyList()
     }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
     private val open = LinkedHashMap<Long, Open>()
     private var nextId = 1L
 
-    @Synchronized fun begin(fieldClass: Int, typedLength: Int, candidates: List<TuningCandidate>): Long {
+    /** [typed] and [words] (the keyboard's candidate strings, in the order of [candidates]) are only used to compare with the decoder's strings. */
+    @Synchronized fun begin(fieldClass: Int, typedLength: Int, candidates: List<TuningCandidate>, typed: String? = null, words: List<String>? = null): Long {
         val id = nextId++
-        open[id] = Open(day(), fieldClass, typedLength, candidates.take(MAX_CANDIDATES))
+        open[id] = Open(day(), fieldClass, typedLength, candidates.take(MAX_CANDIDATES), typed, words?.take(MAX_CANDIDATES))
         while (open.size > MAX_OPEN) open.remove(open.keys.first())
         return id
+    }
+
+    /** The word the keyboard committed for this event (memory only). */
+    @Synchronized fun setCommitted(eventId: Long, text: String) { open[eventId]?.committed = text }
+
+    /** Attaches the shadow decoder's numbers ([strings]: its candidate strings in the order of the candidates; memory only). True if the event was still open. */
+    @Synchronized fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>): Boolean {
+        val o = open[eventId] ?: return false
+        o.decoder = event; o.decoderStrings = strings
+        return true
+    }
+
+    /** Fills the language-model score of decoder candidate [index] of an event that is still open. */
+    @Synchronized fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean {
+        val c = open[eventId]?.decoder?.candidates?.getOrNull(index) ?: return false
+        c.lmWholeWordLogprob = wholeWordLogprob
+        return true
     }
 
     /** Fills the LM fields of candidate [index] of an event that is still open; ignored otherwise. True if they were filled. */
@@ -136,11 +194,35 @@ class TuningLog(private val day: () -> Long) {
 
     @Volatile var changes = 0L; private set
 
-    @Synchronized fun finish(eventId: Long, outcome: TuningOutcome) {
+    /**
+     * Writes the event to the ring. [finalWord]: the word that finally stands in the text (after an undo or a retype), null if not known;
+     * it is compared in memory with the decoder's strings and the keyboard's, and not stored.
+     */
+    @Synchronized fun finish(eventId: Long, outcome: TuningOutcome, finalWord: String? = null) {
         changes++
         val o = open.remove(eventId) ?: return
-        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages)))
+        val d = o.decoder
+        if (d != null) completeDecoder(o, d, finalWord)
+        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d))
     }
+
+    private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {
+        val typed = o.typed?.let(::norm)
+        val committed = o.committed?.let(::norm)
+        val fin = finalWord?.let(::norm)
+        val hb = o.words?.map(::norm)
+        for ((j, c) in d.candidates.withIndex()) {
+            val s = o.decoderStrings.getOrNull(j)?.let(::norm) ?: continue
+            c.equalsTyped = typed != null && s == typed
+            c.equalsCommitted = committed != null && s == committed
+            c.hbIndex = hb?.indexOf(s) ?: -1
+        }
+        d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
+        d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
+        d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
+    }
+
+    private fun norm(s: String) = s.lowercase().replace('’', '\'')
 
     /** Drops an open event without logging it (word never became final in a collectable way). */
     @Synchronized fun discard(eventId: Long) { open.remove(eventId) }
