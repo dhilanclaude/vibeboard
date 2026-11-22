@@ -152,6 +152,23 @@ class DecoderEvent(
     val stockIndex: Int = -1,
     /** switch on only: the index among [candidates] of the string the live decision actually output (-1 not live / not among them) */
     val liveIndex: Int = -1,
+    /** schema 12: the cascade (the on-device model as a second opinion where the decoder is unsure); null where nothing about it was recorded */
+    var cascade: CascadeLog? = null,
+)
+
+/**
+ * The cascade for one word (schema 12, `cascade` of the decoder element, numbers only).
+ * [status], live decisions only (the switch on, the decoder decided): -1 none, 0 not needed (the decoder was sure), 1 used, the result was ready, 2 used, it was waited for,
+ * 3 timed out (the decoder's own decision stood), 4 unavailable (unsure but no model, cold context, switch of the cascade off or no answer).
+ * [change], status 1 and 2: 0 the model agreed with the decoder, 1 it chose another candidate, 2 it kept the literal where the decoder replaced it; -1 otherwise.
+ * [waitMs]: the wait at commit (status 2 and 3), null otherwise.
+ * Shadow, whatever the switch says: [unsure] 1/0 (-1 not computed): the decoder's decision was within the threshold of flipping; [setMask]: bit j = decoder candidate j was among those the
+ * model would be asked about; [would] (set when the model's scores arrive, -1 until then or without them): 0 not unsure, 1 the model would have agreed with the decoder's decision,
+ * 2 it would have chosen another candidate, 3 it would have kept the literal where the decoder replaced it; [wouldIndex] the candidate it would have chosen (-1 none).
+ */
+class CascadeLog(
+    var status: Int = -1, var change: Int = -1, var waitMs: Float? = null,
+    var unsure: Int = -1, var setMask: Int = 0, var would: Int = -1, var wouldIndex: Int = -1,
 )
 
 /**
@@ -277,6 +294,36 @@ class TuningLog(private val day: () -> Long) {
         d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
         if (d.live) lateLook(d)
+        try { cascadeLook(d, o.decoderStrings) } catch (_: Throwable) {}
+    }
+
+    /**
+     * What the cascade would have decided, from the model's scores that arrived after the commit (the same rule as the live cascade, [dev.vibeboard.engine.decode.CascadeRule]):
+     * for every word whose decoder decision was unsure, whatever the switch says, so that normal typing already shows whether the cascade would help. Nothing is changed in the text.
+     */
+    private fun cascadeLook(d: DecoderEvent, strings: List<String>) {
+        val c = d.cascade ?: return
+        if (c.unsure == 0) { c.would = 0; return }
+        if (c.unsure != 1 || c.setMask == 0 || d.wouldKind == 3) return
+        val lit = d.candidates.indexOfFirst { it.isLiteral }
+        if (lit < 0) return
+        fun lm(j: Int): Double? = d.candidates[j].lmWholeWordLogprob?.takeIf { it.isFinite() }?.toDouble()
+        val litLm = lm(lit) ?: return
+        val litScore = litLm + dev.vibeboard.engine.decode.CascadeRule.MODEL_ALPHA * d.candidates[lit].touchLl
+        var best = -1; var bestScore = Double.NEGATIVE_INFINITY
+        for (j in d.candidates.indices) {
+            if (j == lit || (c.setMask shr j) and 1 == 0) continue
+            if (strings.getOrNull(j) == strings.getOrNull(lit)) continue
+            val l = lm(j) ?: continue
+            val s = l + dev.vibeboard.engine.decode.CascadeRule.MODEL_ALPHA * d.candidates[j].touchLl
+            if (s > bestScore) { best = j; bestScore = s }
+        }
+        val apostropheOnly = best >= 0 && strings.getOrNull(best)?.replace("'", "") == strings.getOrNull(lit)?.replace("'", "")
+        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MODEL_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MODEL_MARGIN
+        val out = if (best >= 0 && bestScore - litScore > need) best else lit
+        val decoderOut = if (d.wouldKind == 0) lit else d.wouldIndex
+        c.wouldIndex = out
+        c.would = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }
     }
 
     /** What the language model would have changed in a live decision: the same rule as the live one, with the model's whole-word scores instead of the unigram's. */

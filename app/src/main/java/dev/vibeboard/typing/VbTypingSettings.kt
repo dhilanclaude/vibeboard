@@ -80,6 +80,15 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** experimental: the word decoder (see dev.vibeboard.shadow.LiveDecoder) makes the autocorrection decision instead of the keyboard's own */
     val decoderCorrects = prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
 
+    /**
+     * the cascade: with the decoder switch on and a model loaded, the on-device model rescores the decoder's best candidates where the decoder is unsure (see dev.vibeboard.shadow.CascadeLive);
+     * it has no effect with the decoder switch off. Hidden preferences (no screen, set through adb or the debug tools): vb_cascade_threshold (nats, default 2.5) and vb_cascade_wait_ms
+     * (the most that committing a word may wait for the model, default 40).
+     */
+    val decoderCascade = prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
+    val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
+    val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
+
     /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
     val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
 
@@ -134,6 +143,12 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
         const val PREF_DECODER_CORRECTS = "vb_decoder_corrects"
+        const val PREF_DECODER_CASCADE = "vb_decoder_cascade"
+        const val DEFAULT_DECODER_CASCADE = true
+        const val PREF_CASCADE_THRESHOLD = "vb_cascade_threshold"
+        const val DEFAULT_CASCADE_THRESHOLD = 2.5
+        const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"
+        const val DEFAULT_CASCADE_WAIT_MS = 40L
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
         const val DEFAULT_LEARN_ON_RESTORE = true
 

@@ -79,7 +79,9 @@ object LiveDecoder {
     private var decoderAsset: NgramAsset? = null
     private var decoderChars: Any? = null
 
-    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false, val out: String? = null)
+    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false, val out: String? = null,
+                       /** the cascade's say for this decision (CascadeLive.Eval.status; -2: the cascade was not in play), its ticket and the model's change */
+                       val cascadeStatus: Int = -2, val cascadeTicket: CascadeLive.Ticket? = null, val cascadeChange: Int = -1)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -93,6 +95,10 @@ object LiveDecoder {
         if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
 
     /** The live decision for [typed]: the string it output (lower case, as the decoder works; the typed string itself when it kept it), null if it did not decide. Memory only, never stored. */
+    /** The cascade's record for the live decision of [typed] just before it is committed (numbers only; null if the cascade was not in play); counts the outcome in the timing log. */
+    fun cascadeLogFor(typed: String): dev.vibeboard.collect.CascadeLog? =
+        last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED && it.cascadeStatus != -2 }?.let { CascadeLive.finalLog(it.cascadeStatus, it.cascadeTicket, it.cascadeChange) }
+
     fun outputFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.out
 
     /**
@@ -142,7 +148,7 @@ object LiveDecoder {
      * frequency; the lookup is made now, so a word learned a moment ago counts. (b) The words of those dictionaries are candidates too, from a small trie
      * built in the background ([DecoderShadow.userWords]), so a slip on a personal word can be corrected to it.
      */
-    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null): LiveDecision? {
+    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -169,10 +175,13 @@ object LiveDecoder {
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
-            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, r.output)
-            val others = r.ranked.filter { !it.isLiteral && it.text != r.output }.map { it.text }.take(ALTERNATIVES)
-            if (r.output == r.literal) return LiveDecision(true, null, others)
-            return LiveDecision(false, CaseUtil.apply(typed, r.output), others.map { CaseUtil.apply(typed, it) })
+            // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
+            val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
+            val output = cas.output ?: r.output
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1)
+            val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
+            if (output == r.literal) return LiveDecision(true, null, others)
+            return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) })
         } catch (_: Throwable) {
             Timing.record("decoder_live_failed", 0f, 1)
             return note(typed, LiveWhy.OTHER)

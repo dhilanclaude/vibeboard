@@ -37,8 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    /** 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
-    const val SCHEMA = 11
+    /** 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 12
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -48,7 +48,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -214,7 +214,9 @@ object CollectCodec {
                         raw("["); f(c.touchLl); raw(","); f(c.uniLp); raw(","); f(c.lmWholeWordLogprob); raw(","); i(c.letters); raw(","); i(c.words)
                         raw(","); b(c.isLiteral); raw(","); b(c.equalsTyped); raw(","); b(c.equalsCommitted); raw(","); i(c.hbIndex); raw(","); f(c.ngramLp); raw("]")
                     }
-                    raw(","); b(dec.live); raw(","); i(dec.liveReason); raw(","); b(dec.lateChange); raw(","); f(dec.lateGain); raw(","); i(dec.lmKind); raw(","); i(dec.ngramStatus); raw(","); b(dec.knownViaUser); raw(","); i(dec.wouldKind); raw(","); i(dec.wouldIndex); raw(","); i(dec.stockAutocorrect); raw(","); i(dec.stockIndex); raw(","); i(dec.liveIndex); raw("]")
+                    raw(","); b(dec.live); raw(","); i(dec.liveReason); raw(","); b(dec.lateChange); raw(","); f(dec.lateGain); raw(","); i(dec.lmKind); raw(","); i(dec.ngramStatus); raw(","); b(dec.knownViaUser); raw(","); i(dec.wouldKind); raw(","); i(dec.wouldIndex); raw(","); i(dec.stockAutocorrect); raw(","); i(dec.stockIndex); raw(","); i(dec.liveIndex); raw(",")
+                    dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw("]") } }
+                    raw("]")
                 }
                 raw("]")
             }
@@ -412,7 +414,7 @@ object CollectCodec {
                             cands.add(TuningCandidate(v[0], v[1], v[2], v[3], v[4], v[5] == 1, first, whole, tokens))
                         }
                         10 -> if (!p.isNull()) {
-                            var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1
+                            var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1; var cascade: CascadeLog? = null
                             val dc = ArrayList<DecoderCandidate>()
                             p.array { j ->
                                 when (j) {
@@ -455,10 +457,26 @@ object CollectCodec {
                                     18 -> stockAuto = p.int()
                                     19 -> stockIndex = p.int()
                                     20 -> liveIndex = p.int()
+                                    21 -> if (!p.isNull()) {
+                                        val cl = CascadeLog()
+                                        p.array { m ->
+                                            when (m) {
+                                                0 -> cl.status = p.int()
+                                                1 -> cl.change = p.int()
+                                                2 -> cl.waitMs = if (p.isNull()) null else p.float()
+                                                3 -> cl.unsure = p.int()
+                                                4 -> cl.setMask = p.int()
+                                                5 -> cl.would = p.int()
+                                                6 -> cl.wouldIndex = p.int()
+                                                else -> p.skip()
+                                            }
+                                        }
+                                        cascade = cl
+                                    }
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex)
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade)
                         }
                         else -> p.skip()
                     }

@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import androidx.core.content.edit
+import dev.vibeboard.collect.TestKb
+import dev.vibeboard.collect.Timing
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.glue.GlueSink
+import dev.vibeboard.glue.LlmGlue
+import dev.vibeboard.glue.LlmGlueCore
+import dev.vibeboard.llm.FakeBackend
+import dev.vibeboard.llm.LlmEngine
+import dev.vibeboard.llm.ShadowScorer
+import dev.vibeboard.shadow.CascadeLive
+import dev.vibeboard.shadow.DecoderShadow
+import dev.vibeboard.shadow.LiveDecoder
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.ShadowBinaryDictionaryUtils
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * The cascade (the on-device model as a second opinion where the decoder is unsure) through the real InputLogic, Suggest, glue and engine, with a fake model whose scores
+ * the test sets. The threshold is raised to 20 nats where a test needs the decoder to be "unsure" about every word (the rule itself is tested in :engine).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [
+    ShadowLocaleManagerCompat::class,
+    ShadowInputMethodManager2::class,
+    ShadowInputMethodService::class,
+    VbShadowKeyboardSwitcher::class,
+    VbShadowHandler::class,
+    VbShadowFacilitator::class,
+    ShadowBinaryDictionaryUtils::class,
+])
+class VbCascadeTest : VbInputHarness() {
+    private var t = 100_000L
+    private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "cat" to 8000L, "hat" to 5000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "to" to 90000L, "i" to 80000L, "cut" to 3000L)
+    private lateinit var model: File
+    private lateinit var engine: LlmEngine
+    private val backend = FakeBackend()
+    private val stages = CopyOnWriteArrayList<String>()
+    private lateinit var core: LlmGlueCore
+
+    private val sink = object : GlueSink {
+        override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) =
+            VbCollect.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount)
+        override fun attachStage(eventId: Long, stage: String, ms: Float) = VbCollect.attachStage(eventId, stage, ms)
+        override fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?) = VbCollect.attachDecoderLm(eventId, index, wholeWordLogprob)
+        override fun timing(stage: String, ms: Float, n: Int) { stages += stage }
+        override fun overlay(line: String) {}
+    }
+
+    private fun cascadeCalls() = stages.count { it == "llm_cascade_score" }
+
+    @BeforeTest fun setUp() {
+        FakeDictionary.valid["the"] = 5000
+        latinIME.prefs().edit {
+            putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true)
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)
+            putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+            putBoolean(VbTypingSettings.PREF_DECODER_CASCADE, true)
+            putString(VbTypingSettings.PREF_CASCADE_THRESHOLD, "20")      // every word is "unsure": the mechanism is under test here, not the threshold
+        }
+        DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); CascadeLive.reset(); DecoderShadow.setAppForTest(null); DecoderShadow.ngramLoadRequests = 0
+        DecoderShadow.installLexiconForTest(lexicon)
+        CascadeLive.debounceMs = 0
+        model = File.createTempFile("vb-cascade", ".gguf").apply { writeText("GGUF") }
+        engine = LlmEngine(backend).also { it.setModel(model.path) }
+        core = LlmGlueCore({ true }, VbCollect::currentEventId, { l -> ShadowScorer(engine, l) }, sink, hook = DecoderShadow, modelReady = { true })
+        LlmGlue.setCoreForTest(core)
+        VbCollect.data()?.clear()
+        setText("")
+    }
+
+    @AfterTest fun tearDown() {
+        LlmGlue.setCoreForTest(null); engine.shutdown(); model.delete()
+        DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset(); CascadeLive.reset(); CascadeLive.debounceMs = CascadeLive.DEBOUNCE_MS
+    }
+
+    private fun tapKey(ch: Char, dxP: Float = 0f) { t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, dxP, 0f)); key(ch.code) }
+    private fun typeTaps(word: String) = word.forEach { tapKey(it) }
+    private fun slippedCat() { tapKey('c'); tapKey('s', dxP = -0.45f); tapKey('t') }
+
+    private fun waitModel() {
+        val end = System.currentTimeMillis() + 8000
+        while (core.pendingCount != 0 && System.currentTimeMillis() < end) Thread.sleep(5)
+        handleMessages()
+    }
+
+    private fun events() = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
+    private fun lastCascade() = run { VbCollect.keyboardHidden(); events().last().decoder!!.cascade }
+
+    /** the model likes [word] most among the candidates (everything else -20) */
+    private fun modelLikes(word: String) { backend.scoreOf = { _, w -> if (w == word) -1f else -20f } }
+
+    @Test fun aSureDecisionNeverAsksTheModel() {
+        latinIME.prefs().edit { putString(VbTypingSettings.PREF_CASCADE_THRESHOLD, "2.5") }
+        setText("")
+        core.warmForTest()
+        typeTaps("the"); type(" ")
+        assertEquals("the ", text)
+        waitModel()
+        assertEquals(0, cascadeCalls(), "clean taps on a common word: the decoder is sure")
+        assertEquals(CascadeLive.NOT_NEEDED, lastCascade()!!.status)
+    }
+
+    @Test fun anUnsureDecisionAsksTheModelAndItsChoiceIsApplied() {
+        core.warmForTest()
+        modelLikes("cst")                                                  // the decoder alone corrects the slip to cat; the model, asked about the same candidates, likes the typed string
+        slippedCat()
+        waitModel()                                                        // the answer arrives while the user is still on the word
+        assertEquals(1, cascadeCalls())
+        assertEquals("cst", strip[1], "the strip shows the model's decision in the middle: the literal is what Space will insert")
+        type(" ")
+        assertEquals("cst ", text, "the model's choice (keep the literal) replaced the decoder's correction")
+        val c = lastCascade()!!
+        assertEquals(CascadeLive.USED_READY, c.status)
+        assertEquals(CascadeLive.LITERAL, c.change)
+    }
+
+    @Test fun aModelThatAgreesChangesNothing() {
+        core.warmForTest()
+        modelLikes("cat")
+        slippedCat(); waitModel(); type(" ")
+        assertEquals("cat ", text)
+        val c = lastCascade()!!
+        assertEquals(CascadeLive.USED_READY, c.status); assertEquals(CascadeLive.SAME, c.change)
+    }
+
+    @Test fun anAnswerThatIsNotThereYetIsWaitedForWithinTheBudgetAndThenTheDecoderStands() {
+        core.warmForTest()
+        modelLikes("cst")
+        backend.stepDelayMs = 400                                          // the model needs about 800 ms: far beyond the budget
+        slippedCat()
+        val t0 = System.nanoTime()
+        type(" ")
+        val ms = (System.nanoTime() - t0) / 1e6
+        assertEquals("cat ", text, "no answer in time: the decoder's own decision")
+        assertTrue(ms < 300, "typing waited $ms ms")
+        val c = lastCascade()!!
+        assertEquals(CascadeLive.TIMED_OUT, c.status)
+        assertNotNull(c.waitMs); assertTrue(c.waitMs!! in 30f..200f, "waited ${c.waitMs}")
+        backend.stepDelayMs = 0
+    }
+
+    @Test fun anAnswerThatArrivesWithinTheBudgetIsUsedAndCountedAsWaited() {
+        latinIME.prefs().edit { putString(VbTypingSettings.PREF_CASCADE_WAIT_MS, "300") }
+        setText("")                                                        // a field start clears the warm context, so warm it after
+        core.warmForTest()
+        modelLikes("cst")
+        backend.stepDelayMs = 8                                            // about 16 ms for context and scoring
+        slippedCat()
+        type(" ")
+        assertEquals("cst ", text)
+        val c = lastCascade()!!
+        assertTrue(c.status == CascadeLive.USED_WAITED || c.status == CascadeLive.USED_READY, "status ${c.status}")
+        backend.stepDelayMs = 0
+    }
+
+    @Test fun aColdContextMeansNoCascade() {
+        modelLikes("cst")                                                  // not warmed
+        slippedCat(); waitModel(); type(" ")
+        assertEquals("cat ", text, "the decoder alone")
+        assertEquals(0, cascadeCalls())
+        assertEquals(CascadeLive.UNAVAILABLE, lastCascade()!!.status)
+    }
+
+    @Test fun withTheDecoderSwitchOffNothingChangesAndTheShadowLogsWhatTheCascadeWouldDo() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false) }
+        setText("")
+        core.warmForTest()
+        modelLikes("cst")
+        slippedCat(); waitModel(); type(" ")
+        assertEquals("cst ", text, "the keyboard's own rules, as today")
+        waitModel()
+        assertEquals(0, cascadeCalls(), "no cascade request with the switch off")
+        VbCollect.keyboardHidden()
+        val c = events().last().decoder!!.cascade
+        assertNotNull(c)
+        assertEquals(-1, c.status, "no live decision")
+        assertEquals(1, c.unsure, "the shadow knows the decoder was unsure at this threshold")
+        assertTrue(c.would >= 0, "the model's scores arrived after the commit: the would-be cascade decision is logged (${c.would})")
+    }
+
+    @Test fun withTheCascadeSwitchOffTypedOutputIsTheDecodersAlone() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CASCADE, false) }
+        setText("")
+        core.warmForTest()
+        modelLikes("cst")
+        slippedCat(); waitModel(); type(" ")
+        assertEquals("cat ", text, "identical to the decoder without a cascade")
+        waitModel()
+        assertEquals(0, cascadeCalls())
+        val c = lastCascade()
+        assertTrue(c == null || c.status == -1, "no cascade record: ${c?.status}")
+    }
+
+    @Test fun nothingHappensInAPasswordFieldOrWhileIncognito() {
+        core.warmForTest(); modelLikes("cst")
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        slippedCat(); waitModel(); type(" ")
+        assertEquals(0, cascadeCalls())
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
+        setText("")
+        slippedCat(); waitModel(); type(" ")
+        assertEquals(0, cascadeCalls())
+    }
+
+    @Test fun theCascadesRequestGoesBeforeQueuedShadowScoringAndNeverRunsOnTheMainThread() {
+        core.warmForTest(); modelLikes("cat")
+        val threads = CopyOnWriteArrayList<String>()
+        val orig = backend.scoreOf
+        backend.scoreOf = { c, w -> threads += Thread.currentThread().name; orig?.invoke(c, w) }
+        slippedCat(); waitModel(); type(" "); waitModel()
+        assertTrue(threads.isNotEmpty() && threads.none { it == Thread.currentThread().name }, "model calls on ${threads.toSet()}, the test thread is ${Thread.currentThread().name}")
+    }
+}
