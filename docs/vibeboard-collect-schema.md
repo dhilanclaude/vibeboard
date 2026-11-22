@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 14)
+# Vibeboard collected data: export schema (schema 15)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -281,7 +281,8 @@ split as Space. The decoder does not change what the collector labels.
 * `ms`: time from the request to the result on the main thread, rounded to 5 ms; 0 when there was no result.
 * `slots`: what the strip showed in the end, left, middle, right (null = empty slot); each `[source, score]`: `source` 0 the user's history, 1 table (the keyboard's dictionary pairs and the bundled word pairs), 2 the model's own next-token candidates (the first of these a candidate came from); `score` is the model's whole-word log-probability relative to the best of the three shown, rounded to 0.25 nat (the best reads 0), null where the model did not score it (arrival 3, 4 and 5 show HeliBoard's own slots).
 * `tapped`: the slot (0 left, 1 middle, 2 right) the user tapped, -1 none. Predictions that were not picked are logged as well (an event whose outcome is `chosen_index` -1).
-The personal boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
+**Schema 15: the personal language store.** Each slot is `[source, score, personal]`: `source` 3 means the word came from the personal store's continuations; `personal` is the store's capped weight of the word as `round(log2(weight)) + 10` (1..17, 10 = factor 1), 0 when no entry of the store contributed or the store is not in use. The decoder element has a last element `personal_store` (named in `decoder_fields`): -1 the store was not in use for the decision (switched off, not loaded, locked, or a field where it is not used), 0 no entry contributed to the output, else the same code for the output string. Never a word. Readers of schema 14 documents treat a missing third slot element as 0 and a missing `personal_store` as -1.
+With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.
 *Live decisions* (the decoder switch on, the decoder decided; `live_decision` 1): `status` 0 the decoder was sure (the on-device model was not asked), 1 the model's answer was ready when the word was committed and its decision was used, 2 it was waited for (at most the wait budget, default 40 ms) and used, 3 timed out (the decoder's own decision stood; `wait_ms` is how long the commit waited), 4 unsure but no cascade possible (no model, model not loaded, the context not warm for the field, the cascade switch `vb_decoder_cascade` off, no answer); -1 where the cascade was not in play. `change` (status 1 and 2): 0 the model agreed with the decoder, 1 it chose another candidate, 2 it kept the typed string where the decoder replaced it; -1 otherwise. `wait_ms`: the wait at commit, null if there was none.
@@ -355,10 +356,10 @@ fields attached late (`attachLm`, `attachStage`, which return false once the eve
 Not part of the export document. Both carry the *learned* part of the stores in the formats the stores merge: the statistics as the
 gzip of this schema's document with `touch.sample`/`sample_space` empty (and their seen counters 0) and empty `tuning` and `timing`
 (everything else is kept: profiles with key tables and hit offsets, cells, confusion, race, near_edge, `swipe_fit` sums, counters
-including the swipe counters, histograms); the learned capitals as the gzip of the `caps.bin` text. Import is `StorePayload.mergeOlder` (statistics add up
-with profile ids remapped; capitals: what is on the phone is newer and wins).
+including the swipe counters, histograms); the learned capitals as the gzip of the `caps.bin` text; the personal store as its tables (words, pairs, triples with counts, last day and uses; **without** the hourly delta buckets). Import is `StorePayload.mergeOlder` (statistics add up
+with profile ids remapped; capitals: what is on the phone is newer and wins; personal store: counts and uses add up).
 
-- Backup copy (`vb_backup_learned`, default false): `files/vb_backup/stats.vbt`, `caps.vbt` in the credential-protected storage, in the
+- Backup copy (`vb_backup_learned`, default false): `files/vb_backup/stats.vbt`, `caps.vbt`, `personal.vbt` in the credential-protected storage, in the
   backup set (the exclusions cover `vibeboard/` and `llm/` only; no BackupAgent). Plain. Container: `"VBT"` `0x01`, 16-byte instance id,
   payload length (int), CRC-32 of the payload (int), payload. The instance id is random, kept in `noBackupFilesDir/vb_backup_id` (never
   backed up) and written into every copy; a copy whose id differs from the phone's (or when the phone has none) came from another
@@ -367,7 +368,7 @@ with profile ids remapped; capitals: what is on the phone is newer and wins).
   learned capitals"; a restored copy is merged and deleted even when the setting is off.
 - Backup file: `"VBP"` `0x01`, iterations (int, now 600000), salt (16), IV (12), AES-256-GCM ciphertext+tag; the first 36 bytes are the
   AAD; key = PBKDF2-HMAC-SHA256(passphrase UTF-8, salt, iterations) 256 bit. Plaintext: part count (byte), then per part: ordinal (byte,
-  0 statistics, 1 capitals), length (int), the same bytes as the backup copy's payload. No passphrase or key is stored.
+  0 statistics, 1 capitals, 2 personal store), length (int), the same bytes as the backup copy's payload. No passphrase or key is stored.
 
 ## Learned capitals (stored on the device, never exported)
 
@@ -393,3 +394,30 @@ document, not in the logs, not in logcat and not in the editor trace.
   two do.
 - Settings > Vibeboard data shows the number of learned words (never the words) and "Forget learned capitals"; "Erase collected data"
   clears them as well.
+
+## Personal language store (stored on the device, never exported)
+
+`vb_personal_store` (default on) keeps the words the user types and keeps, and the word pairs and triples they repeat, to rank next-word
+suggestions and corrections (dev.vibeboard.engine.personal, dev.vibeboard.personal). **Stored on the device, never exported**: not part of
+the export document, not in the logs (they get only the numeric codes above), not in logcat and not in the editor trace.
+
+- File: `files/vibeboard/personal.bin` (inside the folder excluded from backup and device transfer), written by `SecureStore` (AES-256-GCM,
+  same layout, own Keystore keys `vb_personal_v1` and `vb_personal_open_v1`; usable only while the device is unlocked where it has a lock
+  screen). A snapshot of aggregates, rewritten at most every 2 minutes while it changes and when the keyboard hides; no append log (a log
+  of small appends would keep the order of what was typed).
+- Content (gzip of a binary format, `PersonalModel.encode`): magic `VBPS`, version 1, flags; the words (UTF-8, case-folded, effective
+  count as a float, day of last use, uses); the pairs and the triples (indexes into the words, count, day, uses); in the file only, the
+  hourly delta buckets of the last 25 clock hours: per hour, an unordered set of (entry, amount, uses). Counts fade on a word clock (one tick
+  per kept word): half-life 30,000 kept words. Compaction (at every save): buckets older than 25 hours are dropped, pairs and triples used
+  once and last used more than 7 days ago are dropped, entries that faded below 0.02 (words) or 0.05 (pairs, triples) are dropped.
+- What is recorded: a word is kept when the keyboard learns the next word or the field ends, unless the keyboard unlearned it first
+  (Backspace into it, a reverted autocorrection, a rejected suggestion) or the next word was committed in its place; a pair or triple only
+  for words typed one after the other in the same field and sentence. The same gating as HeliBoard's history dictionary plus: nothing with
+  `vb_personal_store` off, with "personalised suggestions" off, in password, no-learning, incognito, e-mail-address, web-address and the
+  app's own fields, or while the device is locked; tokens with no letter, three or more digits, a letter-digit mix of 8+ characters, @ or
+  ://, other symbols, more than 24 characters, or a case pattern that flips three or more times in 8+ characters are not stored and break
+  the chain.
+- Settings > Vibeboard data, section "Your words": the switch (switching it off asks whether to delete the store), the numbers of words,
+  pairs and triples (never a word), "Forget about the last hour" (subtracts the buckets of this clock hour and the previous one), "Forget
+  the last day" (all buckets), "Forget everything I typed" (memory, file and backup copy at once). "Erase collected data" clears it too;
+  HeliBoard's "remove suggestion" removes the word with every pair and triple containing it.

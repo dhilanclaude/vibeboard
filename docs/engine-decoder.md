@@ -816,3 +816,49 @@ The oasst/hh test split (the asset's own kind of text; 1,120 sentences, 14,598 w
 
 **Speed** (VM c2d-standard-16, 4 threads, idle; the phone numbers come from the `predict_*` timing stages): appending the word to the context 5.9 ms, reading the best 50 next tokens 0.3 ms, scoring 24 candidates as whole words 81 ms (the phone measures about 25-30 ms for a scoring call); 227 candidates are gathered on average, 24 kept. First-token index: tokenising the 150,000-word lexicon takes a few seconds, once per kind of position (mid-sentence, sentence start) and lexicon.
 **Not tested offline:** the personal history candidates (there is no user data), the offensive filter on real dictionaries, the arrival time on the phone (the 250 ms rule), HeliBoard's real dictionary pairs (the n-gram stands in for them).
+
+## 18. The personal language store (`vb_personal_store`, default on, branch p2-personal)
+
+**What it is.** `dev.vibeboard.engine.personal`: case-folded words with counts that fade on a word clock (half-life 30,000 kept words),
+the word pairs and triples the user typed one after the other (one-offs dropped after a week), in a primitive hash table; the app side
+(`dev.vibeboard.personal.VbPersonal`) records only words the user keeps and stores the counts encrypted (see PRIVACY.md and the schema
+document). **Personal weight** of a candidate w after the last words u v: Witten-Bell smoothing toward the background at every level,
+
+    r0(w)    = [(c(w) + l0 P_bg1(w)) / (N + l0)] / P_bg1(w),            l0 = T0 + 3000   (T0 word types, N kept words, P_bg1 unigram)
+    P1(w|v)  = (c(v w) + l1 P_bg(w|ctx) r0(w)) / (c(v .) + l1),          l1 = T(v) + 3
+    P2(w|uv) = (c(u v w) + l2 P1(w|v)) / (c(u v .) + l2),               l2 = T(u v) + 3
+    weight   = P2 / P_bg(w|ctx), clamped to [0.5, 50], normalised so that sum P_bg w over the candidates is unchanged, clamped again.
+
+P_bg is the bundled trigram (or the unigram without it); a store word outside the lexicon gets at least the user-dictionary probability
+of its count (`UserWords.lpOf`), so names and slang are not buried by the unknown-word mass. The pseudo-counts (3000 at the word level,
+3 at the pair and triple levels) keep the weight near 1 until the user has typed enough: pure Witten-Bell (no pseudo-counts) costs 2.9
+points of next-word top-1 after 100 words of history. Uses: the decoder's language model (`PersonalLm`, live and shadow), the typed
+string protected and the user-word trie as soon as a word was kept once, personal continuations as prediction candidates, and the weight
+in place of the rank-based history boost.
+
+**Offline evaluation** (`EvalMain personal`, engine-eval `PersonalEval.kt`). Stand-in users: three writers A, B, C, the most active
+participants of one public chat channel's logs for one year (irclogs.ubuntu.com; selection: most words; evaluation only, nothing of the
+text is kept in the repository). For each: the test text is 4,000 words from word 10,000 on; the store learns the 0 / 100 / 1,000 /
+10,000 words right before it. Next word: candidates are the asset's followers plus the store's continuations, all positions (about
+12,000 per history size); `boost` ranks the store's continuations like today's history boost. Decoder: the live operating point with the
+asset, a simulated typist on the standard geometry with a generic touch model (no personal touch data), about 11,000 tokens. Mean of
+the three writers (decoder) or pooled (next word):
+
+| history | next word top-1 / top-3, trigram | boost | personal weight | decoder words wrong / false corrections, without | with |
+|---:|---|---|---|---|---|
+| 0 | 11.18 / 19.35 | 11.18 / 19.35 | 11.18 / 19.35 | 8.24 / 1.54 % | 8.24 / 1.54 % |
+| 100 | | 10.53 / 19.13 | 10.45 / 19.10 | | 8.02 / 1.53 % |
+| 1,000 | | 10.65 / 19.03 | 10.41 / 19.35 | | 7.37 / 1.64 % |
+| 10,000 | | 11.91 / 20.49 | 11.42 / 20.53 | | 6.19 / 0.96 % |
+
+Through PredictCore with the real model (300 positions per writer and history size, with a word of context): top-1 / top-3 17.1 / 29.4
+with no history; at 1,000 words 17.4 / 30.0 (boost) and 17.9 / 29.6 (weight); at 10,000 words 18.3 / 29.7 and 18.2 / 29.7. The weight
+is as good as the boost for next words (the differences are within noise) and is the one formula that also helps the decoder: a quarter
+fewer wrong words and a third fewer false corrections after 10,000 words. Sweeps: cap 20 / 50 / 100 differ by less than 0.1 point; a
+floor of 1 instead of 0.5 gives +0.4 top-1 at 1,000 words but 0.3 points more wrong words in the decoder at 10,000; the half-life (5,000,
+20,000 words or none) changes nothing measurable here (the test follows its history directly), so it was set long enough to forget only
+over weeks. Size after 45,000 kept words (a heavy month): 4,600-5,300 words, about 8,000 pairs and 7,000-8,600 triples, 210-220 KB on
+disk (about 100,000 entries per MB), encode about 80 ms on the VM.
+
+**Not measured:** the effect of the kept-word rule on real typing (deleted words), the store on a phone (memory, save time), drift
+over months.

@@ -18,15 +18,15 @@ import kotlin.math.roundToInt
 /** The numbers of the personal store. Defaults are the operating point of the offline evaluation (docs/engine-decoder.md, section on the personal store). */
 class PersonalParams(
     /** half-life of a count in kept words (the store's clock ticks once per kept word); infinity: no fading */
-    val halfLifeWords: Double = 20_000.0,
+    val halfLifeWords: Double = 30_000.0,
     /** bounds of the personal weight (a factor on the background probability) */
     val cap: Double = 50.0,
     val floor: Double = 0.5,
     /** multiplier of Witten-Bell's weight of the lower level (1 = Witten-Bell as it is; more = more trust in the background) */
     val prior: Double = 1.0,
     /** pseudo-counts added to the weight of the lower level: [pseudoWords] at the word level (in words), [pseudoContext] at the pair and triple levels; they keep the weight near 1 until the user has typed enough */
-    val pseudoWords: Double = 0.0,
-    val pseudoContext: Double = 0.0,
+    val pseudoWords: Double = 3000.0,
+    val pseudoContext: Double = 3.0,
     /** a pair or triple used once is dropped at compaction when its last use is older than this */
     val oneOffDays: Int = 7,
     /** entries whose faded count fell below these are dropped at compaction */

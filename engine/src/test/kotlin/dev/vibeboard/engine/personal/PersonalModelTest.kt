@@ -52,6 +52,15 @@ class PersonalModelTest {
         r.endOfField()
         assertEquals(listOf("next", "field", "field>secret", "after"), kept)
         kept.clear()
+        r.onLearn("i", null); r.onLearn("sea", "i"); r.onLearn("see", "i"); r.onLearn("it", "see"); r.endOfField()   // "sea" deleted without an unlearn, "see" typed in its place
+        assertEquals(listOf("i", "i>see", "see>it"), kept)
+        kept.clear()
+        r.onLearn("very", null); r.onLearn("very", "very"); r.onLearn("good", "very"); r.endOfField()                 // a repeated word is not a replacement
+        assertEquals(listOf("very", "very>very", "very>good"), kept)
+        kept.clear()
+        r.onLearn("teh", "a"); r.onLearn("teh", "a"); r.onLearn("cat", "teh"); r.endOfField()                          // committed twice at the same place: once
+        assertEquals(listOf("teh", "teh>cat"), kept)
+        kept.clear()
         r.onLearn("dropped", null); r.reset(); r.endOfField()
         assertEquals(emptyList(), kept)
     }
@@ -130,7 +139,7 @@ class PersonalModelTest {
     }
 
     @Test fun weightIsOneWhenEmptyAndFollowsRepeats() {
-        val m = PersonalModel(PersonalParams(halfLifeWords = Double.POSITIVE_INFINITY, cap = 50.0, floor = 0.5))
+        val m = PersonalModel(PersonalParams(halfLifeWords = Double.POSITIVE_INFINITY, cap = 50.0, floor = 0.5, pseudoWords = 0.0, pseudoContext = 0.0))
         val cands = listOf("soon", "later", "there")
         val bg = doubleArrayOf(ln(0.01), ln(0.02), ln(0.05))
         val uni = doubleArrayOf(ln(1e-4), ln(2e-4), ln(1e-3))

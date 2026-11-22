@@ -184,6 +184,7 @@ public final class InputLogic {
         mWordComposer.restartCombining(combiningSpec);
         resetComposingState(true /* alsoResetLastComposedWord */);
         mVbWordMemory.clear(); // vibeboard: new field
+        dev.vibeboard.personal.VbPersonal.startField(); // vibeboard: the personal store keeps the previous field's last word
         mVbHeldBackspace.end(); // vibeboard
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
@@ -238,6 +239,7 @@ public final class InputLogic {
         resetComposingState(true);
         mInputLogicHandler.reset();
         mVbWordMemory.clear(); // vibeboard: keyboard hides
+        dev.vibeboard.personal.VbPersonal.endField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
         mSpaceState = SpaceState.NONE;
     }
@@ -1914,6 +1916,7 @@ public final class InputLogic {
         NgramContext ngramContext = mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2);
         long timeStampInSeconds = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
         mDictionaryFacilitator.unlearnFromUserHistory(word, ngramContext, timeStampInSeconds, event);
+        dev.vibeboard.personal.VbPersonal.onUnlearn(word); // vibeboard: a pending word of the personal store is not kept
     }
 
     /**
@@ -2141,6 +2144,7 @@ public final class InputLogic {
             return;
         }
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext); // vibeboard: the personal store, same gating
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
         else

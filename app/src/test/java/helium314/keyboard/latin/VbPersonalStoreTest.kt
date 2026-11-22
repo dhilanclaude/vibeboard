@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import android.text.InputType
+import androidx.core.content.edit
+import dev.vibeboard.collect.CollectCodec
+import dev.vibeboard.collect.TestKb
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.personal.PersonalPrefs
+import dev.vibeboard.personal.VbPersonal
+import dev.vibeboard.shadow.DecoderShadow
+import dev.vibeboard.shadow.LiveDecoder
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.ShadowBinaryDictionaryUtils
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The personal language store through the real InputLogic: what is recorded when, where nothing is, and what it changes. Synthetic text only. */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [
+    ShadowLocaleManagerCompat::class,
+    ShadowInputMethodManager2::class,
+    ShadowInputMethodService::class,
+    VbShadowKeyboardSwitcher::class,
+    VbShadowHandler::class,
+    VbShadowFacilitator::class,
+    ShadowBinaryDictionaryUtils::class,
+])
+class VbPersonalStoreTest : VbInputHarness() {
+    private val m get() = VbPersonal.model
+    private var t = 100_000L
+    private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "cat" to 8000L, "hat" to 5000L, "go" to 20000L, "is" to 60000L, "it" to 50000L, "to" to 90000L)
+
+    @BeforeTest fun storeOn() {
+        VbPersonal.resetForTest()
+        VbPersonal.lockedForTest = false
+        VbPersonal.inlineForTest = true
+        VbPersonal.init(latinIME)
+        setText("")
+    }
+
+    @AfterTest fun storeOff() { VbPersonal.lockedForTest = null; VbPersonal.inlineForTest = false; VbPersonal.resetForTest(); DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset() }
+
+    private fun endField() { setText("") }
+
+    @Test fun aWordIsKeptWhenTheNextWordComesAndALinkNeedsBothTyped() {
+        type("see you ")
+        assertEquals(1.0, m.countOf("see"), 1e-3)
+        assertEquals(0.0, m.countOf("you"), "pending until the next word")
+        assertEquals("you", VbPersonal.pendingForTest())
+        type("soon ")
+        endField()
+        assertEquals(1.0, m.countOf("you", "see"), 1e-3)
+        assertEquals(1.0, m.countOf("soon", "you", "see"), 1e-3)
+        assertEquals(1.0, m.countOf("soon"), 1e-3)
+    }
+
+    @Test fun aWordDeletedRightAwayIsNotKeptAndTheRetypedWordIs() {
+        type("see yuo ")
+        repeat(4) { backspace() }
+        type("you soon ")
+        endField()
+        assertEquals(0.0, m.countOf("yuo"))
+        assertEquals(1.0, m.countOf("you", "see"), 1e-3)
+        assertEquals(1.0, m.countOf("soon", "you"), 1e-3)
+    }
+
+    @Test fun aRevertedAutocorrectionTeachesTheTypedWordNotTheCorrection() {
+        FakeDictionary.typing["teh"] = listOf(word("the", 600000))
+        type("teh ")
+        assertEquals("the ", text)
+        backspace()                                          // reverts the autocorrection (HeliBoard's setting, on in this harness)
+        assertEquals("teh", text.trimEnd())
+        type(" cat ")
+        endField()
+        assertEquals(0.0, m.countOf("the"), "the correction the user rejected")
+        assertEquals(1.0, m.countOf("teh"), 1e-3)
+    }
+
+    @Test fun anAcceptedCorrectionTeachesTheCorrectedWord() {
+        FakeDictionary.typing["teh"] = listOf(word("the", 600000))
+        type("teh cat ")
+        endField()
+        assertEquals(1.0, m.countOf("the"), 1e-3)
+        assertEquals(0.0, m.countOf("teh"))
+        assertEquals(1.0, m.countOf("cat", "the"), 1e-3)
+    }
+
+    @Test fun numbersAndSecretLikeTokensAreNotStoredAndBreakTheChain() {
+        type("my code abc12345 is ok and 123456 done ")
+        endField()
+        for (w in listOf("abc12345", "123456")) assertEquals(0.0, m.countOf(w), w)
+        assertEquals(0.0, m.countOf("is", "abc12345"))
+        assertEquals(1.0, m.countOf("ok", "is"), 1e-3)
+        assertEquals(1.0, m.countOf("code", "my"), 1e-3)
+    }
+
+    @Test fun nothingIsRecordedInPrivateFieldsOrWithLearningOff() {
+        listOf(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        ).forEach { setInputType(it); type("secret words here "); endField() }
+        assertTrue(m.isEmpty())
+        setInputType(InputType.TYPE_CLASS_TEXT)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
+        setText(""); type("secret words here "); endField()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false); putBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, false) }
+        setText(""); type("secret words here "); endField()
+        assertTrue(m.isEmpty())
+        latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, true) }
+        setText(""); type("open words here "); endField()
+        assertEquals(1.0, m.countOf("words", "open"), 1e-3)
+    }
+
+    @Test fun nothingIsRecordedOrUsedWhileTheDeviceIsLocked() {
+        VbPersonal.lockedForTest = true
+        setText("")
+        type("lock screen reply ")
+        endField()
+        assertTrue(m.isEmpty())
+        m.observe("seeded", null, null, 1)
+        assertNull(VbPersonal.modelForUse())
+        VbPersonal.lockedForTest = false
+        setText("")
+        assertTrue(VbPersonal.modelForUse() != null)
+    }
+
+    @Test fun withTheSwitchOffNothingIsRecordedOrUsed() {
+        latinIME.prefs().edit { putBoolean(PersonalPrefs.PREF, false) }
+        VbPersonal.prefChanged(false)
+        setText("")
+        type("see you soon ")
+        endField()
+        assertTrue(m.isEmpty())
+        m.observe("seeded", null, null, 1)
+        assertNull(VbPersonal.modelForUse())
+        VbPersonal.prefChanged(true)
+        assertTrue(VbPersonal.modelForUse() != null)
+    }
+
+    @Test fun forgetTheLastHourAndRemoveAWord() {
+        VbPersonal.nowHourForTest = 1000L
+        type("call me later "); endField()
+        VbPersonal.nowHourForTest = 1010L
+        type("call me now "); endField()
+        assertEquals(2.0, m.countOf("me", "call"), 1e-3)
+        VbPersonal.forgetRecent(1)
+        assertEquals(1.0, m.countOf("me", "call"), 1e-3)
+        assertEquals(0.0, m.countOf("now"))
+        VbPersonal.removeWord("Me")
+        assertEquals(0.0, m.countOf("me"))
+        assertEquals(0, m.counts().pairs)
+        assertTrue(m.countOf("call") > 0)
+        VbPersonal.forgetAll()
+        assertTrue(m.isEmpty())
+        VbPersonal.nowHourForTest = null
+    }
+
+    @Test fun theStoreIsNeverInTheExport() {
+        type("zanzibar quokka marmalade zanzibar quokka "); endField()
+        assertTrue(m.countOf("quokka", "zanzibar") > 0)
+        val data = VbCollect.data() ?: return
+        val out = java.io.ByteArrayOutputStream()
+        CollectCodec.writeGzip(data, mapOf("app_version" to "test"), out)
+        val json = String(java.util.zip.GZIPInputStream(out.toByteArray().inputStream()).readBytes())
+        for (w in listOf("zanzibar", "quokka", "marmalade")) assertFalse(w in json, w)
+    }
+
+    // ---- the tap decoder
+
+    private fun decoderOn() {
+        latinIME.prefs().edit {
+            putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true)
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)
+            putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        }
+        DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); DecoderShadow.setAppForTest(null)
+        DecoderShadow.installLexiconForTest(lexicon)
+        VbCollect.data()?.clear()
+        setText("")
+    }
+
+    private fun tapKey(ch: Char, dxP: Float = 0f) { t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, dxP, 0f)); key(ch.code) }
+    private fun slippedCat() { tapKey('c'); tapKey('s', dxP = -0.45f); tapKey('t') }
+
+    @Test fun aWordKeptOnceIsKnownToTheDecoderAtOnceAndTheLogSaysSoWithoutTheWord() {
+        decoderOn()
+        slippedCat(); type(" ")
+        assertEquals("cat ", text, "unknown everywhere: corrected")
+        setText("")
+        m.observe("cst", null, null, 1)                         // the user typed and kept it once (HeliBoard's history would need a second use)
+        slippedCat(); type(" ")
+        assertEquals("cst ", text)
+        VbCollect.keyboardHidden()
+        val ev = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
+        assertTrue(ev.last().decoder!!.knownViaUser)
+        assertTrue(ev.last().decoder!!.personalStore >= 0, "the store was in use")
+        // switched off: today's decision exactly
+        latinIME.prefs().edit { putBoolean(PersonalPrefs.PREF, false) }
+        VbPersonal.prefChanged(false)
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals("cat ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(-1, VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }.last().decoder!!.personalStore)
+    }
+}

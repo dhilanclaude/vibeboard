@@ -53,7 +53,7 @@ object PersonalFilter {
  * the chain. Main thread only.
  */
 class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?) -> Unit) {
-    private class Item(val word: String, val c1: String?, val c2: String?)
+    private class Item(val word: String, val c1: String?, val c2: String?, /** the keyboard's previous word when it was learned (memory only) */ val prev: String?)
     private var pending: Item? = null
     private val chain = ArrayList<String>(2)
 
@@ -62,12 +62,19 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
 
     /** The keyboard learns [word]; [prevWord] is the word before it as the keyboard sees it, null at a sentence start or when there is none. */
     fun onLearn(word: String, prevWord: String?) {
+        val p = pending
+        val prevF = prevWord?.let { PersonalFilter.fold(it) }
+        if (p != null && prevF == p.prev && prevF != p.word && (prevF != null || PersonalFilter.accept(word) == p.word)) {
+            // the word before this one is the one before the pending word: the pending word was deleted and this one typed in its place
+            // (or the same word committed again at the same place, as after a reverted autocorrection)
+            pending = null
+        }
         confirm()
         val f = PersonalFilter.accept(word)
         if (f == null) { chain.clear(); return }
         val linked = prevWord != null && chain.isNotEmpty() && PersonalFilter.fold(prevWord) == chain.last()
         if (!linked) chain.clear()
-        pending = Item(f, if (linked) chain.last() else null, if (linked && chain.size >= 2) chain[chain.size - 2] else null)
+        pending = Item(f, if (linked) chain.last() else null, if (linked && chain.size >= 2) chain[chain.size - 2] else null, prevF)
     }
 
     /** The keyboard unlearns [word]: if it is the pending word it is not kept. */
