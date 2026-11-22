@@ -155,7 +155,7 @@ class CollectorTypingTest {
         r.word("one"); assertTrue(r.tuning.attachLm(ev, 0, -2f, -4f, 1)); assertEquals(0, r.tuning.ring.toList().count { it.candidates.size == 3 })
         r.word("two")                                                        // two further words: the window closes
         val e = r.tuning.ring.toList().single { it.candidates.size == 3 && it.outcome.chosenIndex == 1 }
-        assertEquals(-1.5f, e.candidates[1].lmFirstTokenLogprob); assertEquals(-2f, e.candidates[0].lmFirstTokenLogprob)
+        assertEquals(0.5f, e.candidates[1].lmFirstTokenLogprob); assertEquals(0f, e.candidates[0].lmFirstTokenLogprob)   // relative to the first scored entry (schema 10)
         assertEquals(listOf("llm" to 12f), e.outcome.stageMs)
         assertFalse(r.tuning.attachLm(ev, 1, 0f, 0f, 1))                       // closed now
     }
@@ -166,7 +166,7 @@ class CollectorTypingTest {
         r.type("abc"); r.commitWord("abc", outcome = TuningOutcome(0, CommitKind.SPACE, false), typed = "abc")
         assertTrue(r.tuning.attachLm(ev, 0, -1f, -2f, 1))
         r.c.flush()                                                          // field left: closed and written
-        assertEquals(-1f, r.tuning.ring.toList().single().candidates[0].lmFirstTokenLogprob)
+        assertEquals(0f, r.tuning.ring.toList().single().candidates[0].lmFirstTokenLogprob)
     }
 
     @Test fun anUntrackedWordKeepsItsEventOpenAndStillCountsAsUntracked() {
@@ -177,7 +177,7 @@ class CollectorTypingTest {
         assertEquals(1L, r.counter(Counter.WORDS_UNTRACKED))
         assertTrue(r.tuning.attachLm(ev, 2, -1f, -2f, 1))
         r.c.keyboardHidden()
-        assertEquals(-1f, r.tuning.ring.toList().single().candidates[2].lmFirstTokenLogprob)
+        assertEquals(0f, r.tuning.ring.toList().single().candidates[2].lmFirstTokenLogprob)
     }
 
     @Test fun aTaplessEventIsNotMistakenForAResumableWord() {

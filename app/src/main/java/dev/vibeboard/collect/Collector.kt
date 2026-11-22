@@ -73,8 +73,10 @@ class Collector(
     }
 
     var fieldClass = FieldClass.NORMAL; private set
-    /** false in excluded fields: every event is ignored (and only words are counted by privacy class) */
-    val active get() = fieldClass.collected
+    /** the always-incognito switch was turned on in the open field (see [setSuspended]) */
+    @Volatile var suspended = false; private set
+    /** false in excluded fields and while incognito is on: every event is ignored (and only words are counted by privacy class) */
+    val active get() = fieldClass.collected && !suspended
     val collectingTaps get() = active && config.touch
 
     private val linker = TapLinker()
@@ -104,6 +106,18 @@ class Collector(
     }
 
     fun endField() { flush(); inbox = null }
+
+    /**
+     * Incognito was switched on (or off) in the open field: from this moment on nothing is collected, and what is held in memory for the open
+     * word and the pending ones is dropped without becoming statistics (the user declared the field private; the words typed before the switch
+     * are not labelled afterwards). Main thread, like the taps.
+     */
+    fun setSuspended(on: Boolean) {
+        if (on == suspended) return
+        suspended = on
+        if (on) reset()
+        publish()
+    }
 
     /** The word being composed stays: the input method still holds it and commits it when the input ends. */
     fun keyboardHidden() { finalizePending() }
@@ -353,7 +367,7 @@ class Collector(
     fun onCommit(finalText: CharSequence, source: CommitSource, autocorrected: Boolean, pickSlot: Int = -1, outcome: TuningOutcome? = null,
                  typed: CharSequence? = null) {
         if (!active) {
-            store.count(week(), Counter.skipped(fieldClass))
+            store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass))
             return
         }
         lastActivity = now()

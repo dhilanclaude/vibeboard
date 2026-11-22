@@ -1377,6 +1377,8 @@ New dictionary:
     <string name="vb_llm_state_loaded">In memory</string>
     <string name="vb_llm_state_idle">Not loaded; loads when needed and is released after 10 minutes without use</string>
     <string name="vb_llm_state_unavailable">Unavailable: <xliff:g id="reason">%1$s</xliff:g></string>
+    <string name="vb_llm_interrupted">The last load of the model did not finish</string>
+    <string name="vb_llm_interrupted_summary">The keyboard stopped while it was loading the model, so the model is not used. Tap to try again; if it keeps happening, delete the model and import it again.</string>
     <string name="vb_llm_import">Import model file</string>
     <string name="vb_llm_import_summary">Choose the .gguf file you downloaded. It is copied into the app and checked.</string>
     <string name="vb_llm_copying">Copying and checking… <xliff:g id="size">%1$s</xliff:g></string>

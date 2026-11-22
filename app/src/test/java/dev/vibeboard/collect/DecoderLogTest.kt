@@ -28,7 +28,7 @@ class DecoderLogTest {
         assertEquals(listOf(true, false, false), d.candidates.map { it.equalsCommitted })
         assertEquals(listOf(false, false, true), d.candidates.map { it.equalsTyped })
         assertEquals(listOf(1, -1, 0), d.candidates.map { it.hbIndex })          // "hello" is HeliBoard's candidate 1, "hrllo" its candidate 0 (case-insensitive)
-        assertEquals(-4.5f, d.candidates[0].lmWholeWordLogprob); assertNull(d.candidates[2].lmWholeWordLogprob)
+        assertEquals(0f, d.candidates[0].lmWholeWordLogprob); assertNull(d.candidates[2].lmWholeWordLogprob)
         assertEquals(2, d.finalIndex)                                            // the final word is the literal
         assertEquals(0, d.committedIsFinal); assertEquals(1, d.finalIsTyped)
         assertEquals(strings.size, d.candidates.size)
@@ -95,6 +95,53 @@ class DecoderLogTest {
         val d = event(true, null, -6f); assertFalse(d.lateChange); assertNull(d.lateGain)
     }
 
+
+    @Test fun noAbsoluteScoreIsStoredOrExported() {
+        val tuning = TuningLog { 20779L }
+        val hb = listOf(
+            TuningCandidate(100, 0, 0, 4, 0, true, -3.1f, -7.3f, 2),          // the typed string
+            TuningCandidate(90, 1, 1, 4, 1, false, -2.0f, -4.9f, 2),
+            TuningCandidate(80, 1, 2, 5, 2, false, null, null, null))
+        val id = tuning.begin(0, 4, hb, "word", listOf("word", "work", "worked"))
+        tuning.attachDecoder(id, DecoderEvent(0.5f, 1, true, 4, false,
+            listOf(DecoderCandidate(-1.1f, -9.3f, 4, 1, false, -5.4f, ngramLp = -6.2f), DecoderCandidate(-3.3f, -14.8f, 4, 1, true, -8.8f, ngramLp = -11.9f)), lateGain = 1.37f), listOf("work", "word"))
+        tuning.setCommitted(id, "word"); tuning.finish(id, TuningOutcome(0, 0, false), finalWord = "word")
+        val e = tuning.ring.toList().single()
+        assertEquals(listOf(0f, 1.0f, null), e.candidates.map { it.lmFirstTokenLogprob }, "relative to the typed string, 0.25 nat steps")
+        assertEquals(listOf(0f, 2.5f, null), e.candidates.map { it.lmWholeWordLogprob })
+        val d = assertNotNull(e.decoder)
+        assertEquals(listOf(2.25f, 0f), d.candidates.map { it.touchLl }); assertEquals(listOf(5.5f, 0f), d.candidates.map { it.uniLp })
+        assertEquals(listOf(3.5f, 0f), d.candidates.map { it.lmWholeWordLogprob }); assertEquals(listOf(5.75f, 0f), d.candidates.map { it.ngramLp })
+        assertEquals(1.25f, d.lateGain)
+        // idempotent, and a stored document round-trips unchanged
+        RelativeScores.apply(e.candidates, d)
+        assertEquals(listOf(2.25f, 0f), d.candidates.map { it.touchLl })
+        val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, tuning))
+        assertEquals(text, CollectCodec.toText(CollectCodec.fromText(text, { 20779L })))
+    }
+
+    @Test fun anOlderDocumentWithAbsoluteScoresIsConvertedWhenItIsRead() {
+        val old = TuningLog { 20779L }
+        // what schema 9 wrote: absolute scores (events added behind finish(), as an old store holds them)
+        old.ring.add(TuningEvent(20779L, 0, 4, listOf(TuningCandidate(100, 0, 0, 4, 0, true, -3.1f, -7.3f, 2), TuningCandidate(90, 1, 1, 4, 1, false, -2.0f, -4.9f, 2)), TuningOutcome(0, 0, false),
+            DecoderEvent(0.5f, 1, true, 4, false, listOf(DecoderCandidate(-1.1f, -9.3f, 4, 1, false, -5.4f), DecoderCandidate(-3.3f, -14.8f, 4, 1, true, -8.8f)), lateGain = 1.37f)))
+        val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, old))
+        assertTrue(text.contains("-3.3") && text.contains("-14.8"), "the old writer put the absolute values in")
+        val back = CollectCodec.fromText(text, { 20779L })
+        val again = CollectCodec.toText(back)
+        assertTrue(!again.contains("-3.3") && !again.contains("-14.8") && !again.contains("-7.3") && !again.contains("-5.4"), "one export never mixes the two: $again")
+        val e = back.tuning.ring.toList().single()
+        assertEquals(listOf(0f, 2.5f), e.candidates.map { it.lmWholeWordLogprob })
+        assertEquals(listOf(2.25f, 0f), e.decoder!!.candidates.map { it.touchLl })
+    }
+
+    @Test fun relativeScoresHandleMissingAndOddValues() {
+        val c = listOf(TuningCandidate(1, 1, 0, 3, 0, false, null, null, null), TuningCandidate(1, 1, 1, 3, 0, false, null, Float.NaN, null), TuningCandidate(1, 1, 2, 3, 0, false, null, -2.6f, 1))
+        RelativeScores.apply(c, null)
+        assertEquals(listOf(null, true, null).map { it != null }, c.map { it.lmWholeWordLogprob?.isNaN() == true })   // NaN stays as it is (the writer prints null)
+        assertEquals(-2.6f, c[2].lmWholeWordLogprob!!, "no usable reference: the value is left alone rather than invented")
+        assertEquals(1.25f, RelativeScores.round(1.2f)); assertEquals(0f, RelativeScores.round(-0.1f)); assertEquals(-0.25f, RelativeScores.round(-0.2f)); assertEquals(0f, RelativeScores.round(0.12f))
+    }
     @Test fun schemaRoundTripKeepsTheDecoderNumbersAndOldDocumentsStillLoad() {
         val tuning = TuningLog { 20779L }
         val id = open(tuning, "hello", listOf("hello", "help"))
@@ -104,7 +151,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":9") || text.contains("\"schema\": 9"))
+        assertTrue(text.contains("\"schema\":10") || text.contains("\"schema\": 10"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -113,11 +160,12 @@ class DecoderLogTest {
         val d = assertNotNull(e1.decoder)
         assertEquals(0.31f, d.ms); assertEquals(98765, d.lexiconSize); assertTrue(d.personal); assertEquals(5, d.taps)
         assertEquals(0, d.finalIndex); assertEquals(1, d.committedIsFinal); assertEquals(1, d.finalIsTyped); assertTrue(d.knownViaUser); assertEquals(listOf(1, 0, 1, 0, 0), listOf(d.wouldKind, d.wouldIndex, d.stockAutocorrect, d.stockIndex, d.liveIndex))
-        assertEquals(listOf(-2.25f, -4f), d.candidates.map { it.touchLl }); assertEquals(-6.75f, d.candidates[0].lmWholeWordLogprob); assertNull(d.candidates[1].lmWholeWordLogprob)
+        assertEquals(listOf(1.75f, 0f), d.candidates.map { it.touchLl }, "relative to the literal, 0.25 nat steps"); assertEquals(listOf(3.5f, 0f), d.candidates.map { it.uniLp })
+        assertEquals(0f, d.candidates[0].lmWholeWordLogprob, "the literal has no model score: relative to the first entry that has one"); assertNull(d.candidates[1].lmWholeWordLogprob)
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":9", "\"schema\":2").replace("\"schema\": 9", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":10", "\"schema\":2").replace("\"schema\": 10", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
     }

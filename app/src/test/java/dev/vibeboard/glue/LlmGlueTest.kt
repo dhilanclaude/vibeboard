@@ -2,6 +2,7 @@
 package dev.vibeboard.glue
 
 import dev.vibeboard.collect.CommitKind
+import dev.vibeboard.collect.RelativeScores
 import dev.vibeboard.collect.TuningCandidate
 import dev.vibeboard.collect.TuningEvent
 import dev.vibeboard.collect.TuningLog
@@ -101,11 +102,12 @@ class LlmGlueTest {
         assertEquals(listOf(text), backend.contexts.toList(), "context = text before the composing word")
         assertEquals(listOf(listOf("the", "then", "they", "them")), backend.scored.toList(), "candidates in tuning-log order")
         val e = finish(id)
+        val typedRef = expected(text, "the")      // schema 10: stored relative to the typed string's own value, in 0.25 nat steps
         for ((i, w) in listOf("the", "then", "they", "them").withIndex()) {
             val c = e.candidates[i]
             val exp = expected(text, w)
-            assertEquals(exp.firstLogProb, c.lmFirstTokenLogprob, "first-token logprob of $w")
-            assertEquals(exp.logProb, c.lmWholeWordLogprob, "whole-word logprob of $w")
+            assertEquals(RelativeScores.round((exp.firstLogProb - typedRef.firstLogProb).toFloat()), c.lmFirstTokenLogprob, "first-token logprob of $w, relative")
+            assertEquals(RelativeScores.round((exp.logProb - typedRef.logProb).toFloat()), c.lmWholeWordLogprob, "whole-word logprob of $w, relative")
             assertEquals(exp.tokenCount, c.lmTokenCount)
         }
         val stages = e.outcome.stageMs.map { it.first }
@@ -143,6 +145,28 @@ class LlmGlueTest {
         assertEquals(0, core.pendingCount)
         assertEquals(0, timings.size)
         assertNotNull(id)
+    }
+
+    @Test fun clearingWhatIsSeenAtAFieldChangeStopsTheRequest() {
+        suggest("hel", listOf("hel", "help"))
+        core.clearSeen()
+        commit("hel", "hel")
+        assertEquals(0, factoryCalls.get())
+        assertEquals(0, backend.calls.size)
+    }
+
+    @Test fun theContextReadIsTimedAndSaysWhetherTheConnectionAnsweredFromItsCache() {
+        suggest("hel", listOf("hel", "help"))
+        ContextProbe.fromCache = true
+        commit("hel", "I said hel")
+        waitIdle()
+        assertEquals(1, timings.count { it.stage == "llm_context_cache" }); assertEquals(0, timings.count { it.stage == "llm_context_ipc" })
+        assertEquals(LlmGlueCore.READ_CHARS + 3, timings.single { it.stage == "llm_context_cache" }.n, "n = characters asked for")
+        suggest("wor", listOf("wor", "world"))
+        ContextProbe.fromCache = false
+        commit("wor", "I said hel wor")
+        waitIdle()
+        assertEquals(1, timings.count { it.stage == "llm_context_ipc" })
     }
 
     @Test fun disablingBetweenSuggestionsAndCommitStopsTheRequest() {
@@ -228,7 +252,7 @@ class LlmGlueTest {
         for (i in ids.indices) {
             val e = finish(ids[i])
             for ((k, w) in listOf(typed[i], typed[i] + "s", "the").withIndex())
-                assertEquals(expected(texts[i], w).logProb, e.candidates[k].lmWholeWordLogprob, "event $i candidate $k")
+                assertEquals(RelativeScores.round((expected(texts[i], w).logProb - expected(texts[i], typed[i]).logProb).toFloat()), e.candidates[k].lmWholeWordLogprob, "event $i candidate $k (relative to the typed word)")
         }
     }
 
@@ -280,7 +304,7 @@ class LlmGlueTest {
         waitUntil("the no-model outcome") { timings.any { it.stage == "llm_nomodel" } }
         waitIdle()
         assertNull(finish(id).candidates[0].lmWholeWordLogprob)
-        assertEquals(1, timings.size)
+        assertEquals(1, timings.count { !it.stage.startsWith("llm_context") }, "the context read is timed too")
     }
 
     // ---- results that cannot be attached

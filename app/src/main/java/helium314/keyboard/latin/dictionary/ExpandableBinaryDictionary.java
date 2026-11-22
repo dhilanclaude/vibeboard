@@ -165,7 +165,8 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     public int getFrequency(final String word) {
         if (mLock.readLock().tryLock()) {
             try {
-                return mBinaryDictionary.getFrequency(word);
+                // vibeboard: not loaded yet or just closed (locale switch): not a word, instead of a NullPointerException
+                return mBinaryDictionary == null ? NOT_A_PROBABILITY : mBinaryDictionary.getFrequency(word);
             } finally {
                 mLock.readLock().unlock();
             }

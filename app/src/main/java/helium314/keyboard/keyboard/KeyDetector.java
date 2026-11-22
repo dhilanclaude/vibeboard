@@ -48,13 +48,13 @@ public class KeyDetector {
         mCorrectionX = (int)correctionX;
         mCorrectionY = (int)correctionY;
         mKeyboard = keyboard;
-        mVbHit = HitEngine.keyHitFor(keyboard); // vibeboard
+        mVbHit = dev.vibeboard.engine.HitGuard.keyHitFor(keyboard); // vibeboard (an exception there means the stock detection)
     }
 
     // vibeboard: called when a touch begins with no other finger down; a table that was rebuilt meanwhile is taken over here and
     // kept for the whole touch, so that press, move and release agree
     public void vbRefresh() {
-        mVbHit = mKeyboard == null ? null : HitEngine.keyHitFor(mKeyboard);
+        mVbHit = mKeyboard == null ? null : dev.vibeboard.engine.HitGuard.keyHitFor(mKeyboard);
     }
 
     // vibeboard: the stock decision at a touch point if the personal hit regions are in use (null otherwise), to see where they differ
@@ -66,7 +66,7 @@ public class KeyDetector {
     // (the stock one if they are not in use, or if either key is a function or punctuation key)
     public int vbSquaredDistanceToEdge(final Key key, final Key newKey, final int x, final int y) {
         final KeyHit hit = mVbHit;
-        return hit == null ? key.squaredDistanceToEdge(x, y) : hit.squaredDistanceToEdge(key, newKey, x, y);
+        return hit == null ? key.squaredDistanceToEdge(x, y) : dev.vibeboard.engine.HitGuard.squaredDistanceToEdge(hit, key, newKey, x, y);
     }
 
     public int getKeyHysteresisDistanceSquared(final boolean isSlidingFromModifier) {
@@ -102,7 +102,7 @@ public class KeyDetector {
         final Key stock = detectStockHitKey(x, y);
         final KeyHit hit = mVbHit; // vibeboard
         if (hit == null || stock == null) return stock; // vibeboard
-        return hit.detect(getTouchX(x), getTouchY(y), stock); // vibeboard
+        return dev.vibeboard.engine.HitGuard.detect(hit, getTouchX(x), getTouchY(y), stock); // vibeboard
     }
 
     /** The stock detection: the key whose hitbox the touch point is in. */

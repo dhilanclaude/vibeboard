@@ -59,7 +59,7 @@ class LogsTest {
         log.finish(id, TuningOutcome(1, CommitKind.SPACE, true, undone = true))
         val e = log.ring.toList().single()
         assertEquals(1, e.outcome.chosenIndex); assertEquals(true, e.outcome.undone)
-        assertEquals(-3f, e.candidates[1].lmWholeWordLogprob); assertNull(e.candidates[0].lmFirstTokenLogprob)
+        assertEquals(0f, e.candidates[1].lmWholeWordLogprob, "a sole score is its own reference (schema 10)"); assertNull(e.candidates[0].lmFirstTokenLogprob)
         assertEquals(5L, e.day)
     }
 

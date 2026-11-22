@@ -18,6 +18,9 @@ import java.util.ArrayDeque
 import java.util.Locale
 
 /** Where the text before the cursor comes from (RichInputConnection.getTextBeforeCursor in the keyboard). */
+/** set by RichInputConnection.getTextBeforeCursor: whether the last answer came from the keyboard's own text cache (main thread only; for the timing stage of the context read) */
+object ContextProbe { @JvmField var fromCache = false }
+
 fun interface TextSource { fun textBeforeCursor(n: Int): CharSequence? }
 
 /** What the glue writes to: the collect package in the keyboard, a recording fake in tests. */
@@ -100,7 +103,10 @@ class LlmGlueCore(
         if (captured == null && words.isEmpty()) return
         // the text before the cursor, for the model (null: no model, or the text could not be read: then only the decoder runs)
         val context: String? = if (!llm) null else {
+            // measured, not changed: the next export shows what the read costs and whether the connection answered from its cache
+            val t0 = System.nanoTime()
             val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null }
+            try { sink.timing(if (ContextProbe.fromCache) "llm_context_cache" else "llm_context_ipc", (System.nanoTime() - t0) / 1e6f, READ_CHARS + typed.length) } catch (_: Throwable) {}
             when {
                 raw == null -> null
                 typed.isEmpty() -> raw
@@ -123,6 +129,9 @@ class LlmGlueCore(
             }
         }
     }
+
+    /** A field started or ended: what was remembered of the last word (its candidates) must not outlive the field. */
+    fun clearSeen() { seen = null }
 
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
     fun reset() {
@@ -295,6 +304,9 @@ object LlmGlue {
     @JvmStatic fun onCommit(typed: String, source: TextSource) {
         try { core.onCommit(typed, source) } catch (_: Throwable) {}
     }
+
+    /** Field start and end (from VbCollect): forgets the last word's candidate references. */
+    @JvmStatic fun fieldChanged() { try { core.clearSeen() } catch (_: Throwable) {} }
 
     @JvmStatic fun onTrimMemory(level: Int) { try { LlmRuntime.onTrimMemory(level) } catch (_: Throwable) {} }
     @JvmStatic fun onLowMemory() { try { LlmRuntime.onLowMemory() } catch (_: Throwable) {} }

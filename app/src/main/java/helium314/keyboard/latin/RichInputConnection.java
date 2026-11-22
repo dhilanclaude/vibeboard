@@ -508,6 +508,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // test for this explicitly)
         if (INVALID_CURSOR_POSITION != mExpectedSelStart
                 && (cachedLength >= n || cachedLength >= mExpectedSelStart)) {
+            dev.vibeboard.glue.ContextProbe.fromCache = true; // vibeboard: timing of the language-model context read
             final StringBuilder s = new StringBuilder(mCommittedTextBeforeComposingText.toString());
             // We call #toString() here to create a temporary object.
             // In some situations, this method is called on a worker thread, and it's possible
@@ -522,6 +523,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             }
             return s;
         }
+        dev.vibeboard.glue.ContextProbe.fromCache = false; // vibeboard
         return getTextBeforeCursorAndDetectLaggyConnection(
                 OPERATION_GET_TEXT_BEFORE_CURSOR,
                 SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
