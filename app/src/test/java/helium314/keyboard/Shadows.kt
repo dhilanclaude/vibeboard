@@ -136,6 +136,10 @@ class ShadowInputMethodService {
         var currentImeOptions = 0 // vibeboard
         /** the composing and deleting calls the keyboard made, in order (vibeboard) */
         val callLog = mutableListOf<String>()
+        /** the CharSequences handed to setComposingText and to commitText, with their spans (vibeboard) */
+        val composingTexts = mutableListOf<CharSequence>()
+        val committedTexts = mutableListOf<CharSequence>()
+        private var inCommit = false
 
         // convenience for access
         val textBeforeCursor get() = text.substring(0, selectionStart)
@@ -157,6 +161,8 @@ class ShadowInputMethodService {
             currentInputType = InputType.TYPE_CLASS_TEXT
             currentImeOptions = 0
             callLog.clear()
+            composingTexts.clear()
+            committedTexts.clear()
         }
     }
 
@@ -186,6 +192,7 @@ class ShadowInputMethodService {
         // moves the cursor: positive means relative to composing text start, negative means relative to start
         override fun setComposingText(newText: CharSequence, cursor: Int): Boolean {
             callLog.add("setComposingText")
+            if (!inCommit) composingTexts.add(newText)
             // first remove the composing text if any
             if (composingStart != -1 && composingEnd != -1)
                 text = text.substring(0, composingStart) + text.substring(composingEnd)
@@ -229,7 +236,10 @@ class ShadowInputMethodService {
         // as per documentation: "This behaves like calling setComposingText(text, newCursorPosition) then finishComposingText()"
         override fun commitText(p0: CharSequence, p1: Int): Boolean {
             callLog.add("commitText")
+            committedTexts.add(p0)
+            inCommit = true
             setComposingText(p0, p1)
+            inCommit = false
             finishComposingText()
             return true // whether we added the text
         }
