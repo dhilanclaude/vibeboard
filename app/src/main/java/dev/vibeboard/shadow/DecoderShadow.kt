@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
-class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false)
+class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false, val liveReason: Int = LiveWhy.NOT_ASKED)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -203,7 +203,7 @@ object DecoderShadow : DecoderHook {
             if (taps.any { it.geometry.profile != g.profile }) { Timing.record("decoder_skipped_taps", 0f, 1); return null }
             refreshLexiconIfDue(SystemClock.uptimeMillis())
             requestTouchModel(g)
-            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed))
+            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed))
         } catch (_: Throwable) { return null }
     }
 
@@ -229,7 +229,7 @@ object DecoderShadow : DecoderHook {
             val cands = picked.map { h ->
                 DecoderCandidate(h.touchLogLik.toFloat(), h.lmLogProb.toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral)
             }
-            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live)
+            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason)
             val strings = picked.map { it.text }
             if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
             return strings

@@ -193,7 +193,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
         val decoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
-                || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) null
+                || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString)
         // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
         val digitSlip = if (isNumber || forcedCorrection != null || decoderDecision != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed

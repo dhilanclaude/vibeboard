@@ -261,3 +261,16 @@ object IsoWeek {
         return era * 146097L + doe - 719468
     }
 }
+
+/** Why the taps of the composing word are not available to the decoder ([Collector.composingTapsWhy]). */
+object TapsWhy {
+    const val OK = 0
+    /** no tap buffer: nothing typed by taps, or the field is not collected */
+    const val NO_TAPS = 1
+    /** a re-opened (resumed) word */
+    const val RESUMED = 2
+    /** a character that is not a tap: apostrophe, popup letter, pasted or gesture text */
+    const val NON_TAP = 3
+    /** the taps do not spell the text the suggestions were computed for */
+    const val MISMATCH = 4
+}

@@ -414,6 +414,9 @@ object VbCollect {
     /** Read-only copy of the taps of the composing word [typed] (null if they do not spell it exactly, see [Collector.composingTaps]); main thread. */
     @JvmStatic fun composingTaps(typed: String): List<Tap>? = try { rt?.collector?.composingTaps(typed) } catch (_: Throwable) { null }
 
+    /** Same, from any thread, with the reason when there are none ([TapsWhy]). */
+    @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
+
     /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */
     @JvmStatic fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>): Boolean {
         return try { rt?.data?.tuning?.attachDecoder(eventId, event, strings) == true } catch (_: Throwable) { false }

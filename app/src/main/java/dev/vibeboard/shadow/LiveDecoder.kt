@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.shadow
 
-import android.os.Looper
+import dev.vibeboard.collect.TapsWhy
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.CaseUtil
@@ -16,12 +16,29 @@ import dev.vibeboard.engine.decode.UnigramLm
  */
 class LiveDecision(val keep: Boolean, val word: String?, val alternatives: List<String>)
 
+/** Why the decoder did not make the live decision for a token (logged as `live_reason`); 0 means it did. */
+object LiveWhy {
+    const val DECIDED = 0
+    const val OFF = 1               // the switch vb_decoder_corrects is off
+    const val NO_LEXICON = 2
+    const val NO_TAPS = 3           // nothing typed by taps in this token
+    const val MISMATCH = 4          // the taps do not spell the text the suggestions were computed for
+    const val RESUMED = 5           // a re-opened word
+    const val NON_TAP = 6           // an apostrophe, popup letter or pasted text in the token
+    const val THREAD = 7            // (not used any more: the taps are handed over by an immutable snapshot, from any thread)
+    const val OTHER = 8             // an exception
+    const val TOO_FEW_TAPS = 9
+    const val LAYOUT = 10           // a layout without the 26 letters
+    const val NOT_ELIGIBLE = 11     // autocorrection off in this field, a number, cursor inside the word, mostly capitals, digits where slips are not fixed
+    const val NOT_ASKED = 12        // the suggestions of this token never asked
+}
+
 /**
- * The decoder as the autocorrect decision (setting vb_decoder_corrects, experimental, off by default). Called by Suggest on the main thread whenever
- * suggestions for a composing word are computed, so the strip always shows what Space will do. Uses the unigram model of the phone lexicon, the live
- * touch model and the operating point that the dev-text sweep found for the unigram decoder (alpha 1.6, margin 3 nats, apostrophe margin 3). The
- * result is null, and the keyboard's own decision stands, whenever the token cannot be decoded: the taps do not spell the composing text (an apostrophe or
- * popup letter, pasted text), the word was resumed, there is no lexicon yet, the layout lacks letters, or there are fewer than [MIN_TAPS] taps.
+ * The decoder as the autocorrect decision (setting vb_decoder_corrects, experimental, off by default). Called by Suggest whenever suggestions for a
+ * composing word are computed, which on the keyboard happens on its handler thread: the taps come from the collector's immutable snapshot, so
+ * any thread may ask, and asks are serialised among themselves (the key path takes no lock). Unigram model of the phone lexicon, the live touch
+ * model and the operating point the dev-text sweep gave for the unigram decoder (alpha 1.6, margin 3 nats, apostrophe margin 3). The result is
+ * null, and the keyboard's own decision stands, whenever the token cannot be decoded; [LiveWhy] says why, and the reason is logged.
  */
 object LiveDecoder {
     const val ALPHA = 1.6
@@ -31,48 +48,63 @@ object LiveDecoder {
     const val MIN_TAPS = 2
     private const val ALTERNATIVES = 2
 
+    private val lock = Any()
     private var decoder: Decoder? = null
     private var decoderLex: Lexicon? = null
     private var decoderTouch: ShadowTouchModel? = null
 
-    /** the token for which the latest decision was made by the decoder (main thread), for the log */
-    private var decidedTyped: String? = null
+    private class Last(val typed: String, val why: Int)
+    @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
+    /** the thread of the latest decision (tests check that it is not the one that types) */
+    @Volatile var lastThread: Thread? = null; private set
 
     /** whether the decoder made the live decision for [typed] (read when the word is committed) */
-    fun decidedFor(typed: String): Boolean = DecoderShadow.liveCorrects && decidedTyped != null && decidedTyped == typed
+    fun decidedFor(typed: String): Boolean = DecoderShadow.liveCorrects && last?.let { it.typed == typed && it.why == LiveWhy.DECIDED } == true
+
+    /** the reason for [typed], as logged at the commit */
+    fun reasonFor(typed: String): Int =
+        if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
+
+    private fun note(typed: String, why: Int): LiveDecision? { last = Last(typed, why); return null }
+
+    /** Suggest did not ask: the token is not one the decoder decides ([resumed]: a re-opened word); nothing is noted if the switch is off. */
+    fun skipped(typed: String, switchOn: Boolean, resumed: Boolean): LiveDecision? =
+        if (!switchOn) null else note(typed, if (resumed) LiveWhy.RESUMED else LiveWhy.NOT_ELIGIBLE)
 
     fun decide(typed: String): LiveDecision? {
-        decidedTyped = null
-        if (!DecoderShadow.liveCorrects || typed.length < MIN_TAPS) return null
+        if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
+        if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
-            if (Looper.myLooper() !== Looper.getMainLooper()) return null    // the collector's buffers belong to the main thread
-            val taps = VbCollect.composingTaps(typed) ?: return null
-            if (taps.size < MIN_TAPS) return null
+            val (taps, why) = VbCollect.composingTapsWhy(typed)
+            if (taps == null) return note(typed, when (why) {
+                TapsWhy.RESUMED -> LiveWhy.RESUMED; TapsWhy.NON_TAP -> LiveWhy.NON_TAP; TapsWhy.MISMATCH -> LiveWhy.MISMATCH; else -> LiveWhy.NO_TAPS })
+            if (taps.size < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
             val g = taps[0].geometry
-            if (taps.any { it.geometry.profile != g.profile }) return null
-            val st = DecoderShadow.liveState(g) ?: return null
-            var d = decoder
-            if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch) {
-                d = Decoder(st.lexicon, st.touch.model, UnigramLm(st.lexicon, st.chars),
-                    DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves))
-                decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch
-            }
+            if (taps.any { it.geometry.profile != g.profile }) return note(typed, LiveWhy.MISMATCH)
+            val st = DecoderShadow.liveState(g) ?: return note(typed, if (DecoderShadow.lexiconSize == 0) LiveWhy.NO_LEXICON else LiveWhy.LAYOUT)
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
-            val t0 = System.nanoTime()
-            val r = d.decode(xs, ys, emptyList())
-            Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size)
-            if (r.ranked.isEmpty()) return null
-            decisions++
-            decidedTyped = typed
+            val r = synchronized(lock) {
+                var d = decoder
+                if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch) {
+                    d = Decoder(st.lexicon, st.touch.model, UnigramLm(st.lexicon, st.chars),
+                        DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves))
+                    decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch
+                }
+                val t0 = System.nanoTime()
+                d.decode(xs, ys, emptyList()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+            }
+            if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
+            decisions++; lastThread = Thread.currentThread()
+            last = Last(typed, LiveWhy.DECIDED)
             val others = r.ranked.filter { !it.isLiteral && it.text != r.output }.map { it.text }.take(ALTERNATIVES)
             if (r.output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, r.output), others.map { CaseUtil.apply(typed, it) })
         } catch (_: Throwable) {
             Timing.record("decoder_live_failed", 0f, 1)
-            return null
+            return note(typed, LiveWhy.OTHER)
         }
     }
 
-    fun reset() { decoder = null; decoderLex = null; decoderTouch = null; decidedTyped = null }
+    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null }; last = null }
 }
