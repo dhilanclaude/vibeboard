@@ -1684,13 +1684,13 @@ public final class InputLogic {
         return true;
     }
 
-    // vibeboard: how many letters the text has that is about to be deleted (the pending words of the statistics are measured by it)
+    // vibeboard: how many letters and digits the text has that is about to be deleted (the pending words of the statistics are measured by it)
     private static int vbLetterCount(@Nullable final CharSequence text) {
         if (text == null) return 0;
         int letters = 0;
         for (int i = 0; i < text.length(); ) {
             final int cp = Character.codePointAt(text, i);
-            if (Character.isLetter(cp)) letters++;
+            if (Character.isLetterOrDigit(cp)) letters++;
             i += Character.charCount(cp);
         }
         return letters;

@@ -17,7 +17,7 @@ Booleans are 0/1.
 * **side**: L if x < keyboard width / 2, else R. Index 0 = L, 1 = R.
 * **week**: ISO 8601 week as `year*100 + week` (e.g. 202647), from the device's local date at the time of the word.
 * **day**: days since 1970-01-01 (local).
-* **key codes**: letters are the lower-case Unicode code point; `32` space, `39` apostrophe, `44` comma, `46` period;
+* **key codes**: letters are the lower-case Unicode code point, number-row keys their digit's code point (`48`..`57`); `32` space, `39` apostrophe, `44` comma, `46` period;
   `-1` backspace, `-2` enter, `-3` shift, `-4` symbols (123), `-9` other key. The top-level `keys` object maps every code
   that occurs to its name.
 * **tier** (index): 0 `plain`, 1 `auto`, 2 `pick`, 3 `gold`. How trustworthy the label (the key the user was aiming at) is:
@@ -47,6 +47,13 @@ Booleans are 0/1.
 }
 ```
 
+**Digits** (since the build that follows schema 2): number-row keys are taps like letters and the ten digits are target keys with cells
+of their own. Digits in a word are aligned like letters: a word typed and committed with digits (`h2o`, `2023`, `abc123`) is exact (tier
+plain, each digit tap labelled with its own key). A digit slip that is corrected to a letter (`5he` to `the`) or the reverse is an ordinary
+substitution under the usual rules (cost limit, tap within 1.6 P of the target key's centre): the tap is labelled with the key it was aimed
+at, lands in that key's cell (about one row off) and in `touch.confusion` as (target, pressed digit or letter), and `touch.sample` rows can
+have digit codes as `pressed` or `target`. A digit tap outside any word is not labelled. `chars_typed` counts letters and digits.
+
 ### profiles
 
 One object per geometry the statistics were gathered under; `id` is its index and is used as `profile` in all rows.
@@ -60,8 +67,7 @@ a cell), while sub-pixel noise is not. `key_fields` = `["code", "cx", "cy", "cel
 per key of the layout, in px of the keyboard view: the centre of the key's full cell (the frame all offsets are measured in) and
 the size of that cell (key width + horizontal gap, key height + vertical gap). Keys are the letters (lower-case code point), space
 (32), apostrophe (39), comma (44), period (46), backspace (-1), enter (-2), shift (-3), symbols (-4) and the digits of the number row
-(48..57, if shown; digits are in the table but are not tap codes or targets of the statistics). The keys other than letters/digits that
-have no code of their own (emoji, language key, ...) are not in the table.
+(48..57, if the number row is shown). The keys that have no code of their own (emoji, language key, ...) are not in the table.
 Profiles of data stored before schema 2 (version 1 documents, and files written by earlier builds) have `signature` "" and an empty
 `key_table`; they keep their ids. After the update the same layout gets a new profile with a signature (the old one is not merged
 into it, its geometry was not recorded).

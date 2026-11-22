@@ -146,7 +146,7 @@ class Collector(
         store.addTapObservation(tap, w)
         inbox = tap
         when {
-            Keys.isLetter(tap.code) -> store.count(w, Counter.CHARS)
+            Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)
             tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
             else -> {
                 store.addSpecialTap(tap, w)
@@ -217,7 +217,7 @@ class Collector(
         val letters = Aligner.letters(word)
         buf?.let { b ->
             // after an autocorrection revert the typed word is already open for editing: keep it
-            if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isLetter(it) }.toIntArray().contentEquals(letters)) return
+            if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isAlignable(it) }.toIntArray().contentEquals(letters)) return
         }
         discardBuf()
         val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }
@@ -321,7 +321,7 @@ class Collector(
         // A re-opened autocorrected word that is committed as the string that had been typed is an undone autocorrection (tapping that
         // string in the strip, or Space, which commits it): not a new autocorrection, and it gets gold labels from the typed keys.
         val before = b?.orig
-        val typedBefore = before?.taps?.filter { Keys.isLetter(it.code) }?.map { it.code }?.toIntArray()
+        val typedBefore = before?.taps?.filter { Keys.isAlignable(it.code) }?.map { it.code }?.toIntArray()
         val undoing = config.touch && before != null && !before.undone && before.autocorrected && typedBefore != null &&
             typedBefore.isNotEmpty() && typedBefore.contentEquals(Aligner.letters(finalText))
         val autoNow = autocorrected && !undoing
@@ -343,7 +343,7 @@ class Collector(
         // word, text changed behind our back): then no label can be trusted. Re-opened words without positions are labelled
         // from their original taps and are exempt.
         val spellsTyped = typed == null || (b!!.orig != null && !b.positionsKnown) ||
-            b.entries.filterNotNull().filter { Keys.isLetter(it.code) }.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))
+            b.entries.filterNotNull().filter { Keys.isAlignable(it.code) }.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))
         if ((b!!.tainted || !spellsTyped) && b.orig == null) {
             store.count(w, Counter.WORDS_UNTRACKED)
             holdTuning(tid, oc, finalText, source)

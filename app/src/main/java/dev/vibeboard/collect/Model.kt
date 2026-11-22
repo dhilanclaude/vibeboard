@@ -32,10 +32,14 @@ object Keys {
     const val OTHER = -9 // any other key on the alphabet layout (emoji, language switch, ...): a tap, but no statistics
 
     fun isLetter(code: Int) = code > 0 && Character.isLetter(code)
+    /** number-row keys: their own code is the code point of the digit */
+    fun isDigit(code: Int) = code > 0 && Character.isDigit(code)
+    /** symbols of a word that taps are aligned to: letters and digits */
+    fun isAlignable(code: Int) = isLetter(code) || isDigit(code)
     fun fold(code: Int) = if (code > 0) Character.toLowerCase(code) else code
 
-    /** Keys that have statistics cells besides the letters; their label is always the key itself (tier plain). */
-    fun isTargetKey(code: Int) = isLetter(code) || code == SPACE || code == APOSTROPHE || code == COMMA || code == PERIOD ||
+    /** Keys that have statistics cells: letters and digits (labelled through words) and the others, whose label is always the key itself (tier plain). */
+    fun isTargetKey(code: Int) = isAlignable(code) || code == SPACE || code == APOSTROPHE || code == COMMA || code == PERIOD ||
         code == BACKSPACE || code == ENTER || code == SHIFT || code == SYMBOLS
 
     fun name(code: Int): String = when {

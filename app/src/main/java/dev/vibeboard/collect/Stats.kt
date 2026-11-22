@@ -170,7 +170,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). */
     @Synchronized fun addSpecialTap(tap: Tap, week: Int) {
-        if (!Keys.isTargetKey(tap.code) || Keys.isLetter(tap.code)) return
+        if (!Keys.isTargetKey(tap.code) || Keys.isAlignable(tap.code)) return
         addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, false)
     }
 

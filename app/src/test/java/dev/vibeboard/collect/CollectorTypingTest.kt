@@ -86,19 +86,6 @@ class CollectorTypingTest {
         assertEquals(1L, r.counter(Counter.AC_UNDONE)); assertEquals(3, r.letters(Tier.GOLD)); assertEquals(1L, r.counter(Counter.AC_FIRED))
     }
 
-    // A number-row tap is a tap with code OTHER, never a letter: the character it types does not match it, the buffer is tainted.
-    // This pins today's behaviour for a digit slip that the typing package corrects ("5he" -> "the"); see the report on labelling it.
-    @Test fun aDigitSlipCorrectedToALetterMakesTheWholeWordUntrackedToday() {
-        val r = Rig()
-        r.tapKey(Keys.OTHER); r.c.letterTyped('5'.code); r.c.eventDone()
-        r.type("he")
-        r.commitWord("the", CommitSource.TYPED, true, typed = "5he")
-        r.c.flush()
-        assertEquals(1L, r.counter(Counter.WORDS_UNTRACKED)); assertEquals(0, r.letters())
-        assertEquals(1L, r.counter(Counter.OTHER_KEY_TAPS)); assertEquals(1L, r.counter(Counter.AC_FIRED))
-        assertEquals(0L, r.counter(Counter.wordClass(AlignClass.REJECTED)))
-    }
-
     // ---- deletion
 
     @Test fun repeatedDeletionStepsChargeTheWordsInOrderAndNeverTwice() {
