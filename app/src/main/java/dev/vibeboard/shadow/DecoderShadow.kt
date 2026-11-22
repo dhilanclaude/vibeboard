@@ -70,7 +70,9 @@ object DecoderShadow : DecoderHook {
     }
 
     /** Runs [block] on the decoder thread (the glue uses it for [run]). */
-    val executor: java.util.concurrent.Executor get() = thread
+    /** tests: run the decoder jobs on the calling thread */
+    @Volatile @JvmField var inlineForTest = false
+    val executor: java.util.concurrent.Executor = java.util.concurrent.Executor { r -> if (inlineForTest) r.run() else thread.execute(r) }
 
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
 
@@ -121,7 +123,7 @@ object DecoderShadow : DecoderHook {
         }
         val personal = DictionarySources.personal(ctx, locale)
         val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
-        lex = LexState(lexicon, CharModel(lexicon.words), key, DictionarySources.fingerprint(personal))
+        lex = LexState(lexicon, CharModel(lexicon.words), key, LexiconBuilder.fingerprint(personal))
         Timing.record("decoder_lexicon_build", (System.nanoTime() - t0) / 1e6f, lexicon.size)
     }
 
@@ -137,7 +139,7 @@ object DecoderShadow : DecoderHook {
                     val locale = currentLocale()
                     val file = DictionarySources.mainDictFile(ctx, locale)
                     val key = file?.let { DictionarySources.identity(it) }
-                    val print = DictionarySources.fingerprint(DictionarySources.personal(ctx, locale))
+                    val print = LexiconBuilder.fingerprint(DictionarySources.personal(ctx, locale))
                     if (key != null && (key != cur.mainKey || print != cur.personalPrint) && !building) {
                         building = true
                         try { buildLexicon(ctx) } finally { building = false }

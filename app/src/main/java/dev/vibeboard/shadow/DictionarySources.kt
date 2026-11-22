@@ -68,8 +68,6 @@ object DictionarySources {
         return out
     }
 
-    /** Changes when the personal words change (count and an order-independent hash of the words). */
-    fun fingerprint(words: List<Pair<String, Int>>): Long = words.size * 31L + words.sumOf { (it.first.hashCode().toLong() * 17L) xor it.second.toLong() }
 
     const val LEXICON_FORMAT = 1
 }

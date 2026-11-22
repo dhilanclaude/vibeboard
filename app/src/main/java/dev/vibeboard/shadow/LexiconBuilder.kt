@@ -48,6 +48,9 @@ object LexiconBuilder {
     fun toLexicon(entries: List<Pair<String, Int>>): Lexicon =
         Lexicon(Array(entries.size) { entries[it].first }, LongArray(entries.size) { countOf(entries[it].second) })
 
+    /** Changes when a set of words (the personal dictionary) changes: count and an order-independent hash. */
+    fun fingerprint(words: List<Pair<String, Int>>): Long = words.size * 31L + words.sumOf { (it.first.hashCode().toLong() * 17L) xor it.second.toLong() }
+
     fun countOf(f: Int): Long = maxOf(1L, (1e9 * exp(SLOPE * (f.coerceIn(0, 255) - 255))).toLong())
 }
 
