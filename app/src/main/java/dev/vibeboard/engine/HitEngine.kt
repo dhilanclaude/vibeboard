@@ -20,14 +20,31 @@ import java.util.concurrent.ConcurrentHashMap
 object HitEngine {
     const val PREF = "vb_personal_hit_regions"
     const val DEFAULT = true
-    /** the space bar's top edge may move up into the letter row (only effective with the personal hit regions on) */
-    const val SPACE_PREF = "vb_hit_regions_space"
-    const val SPACE_DEFAULT = true
+    /** how far the space bar's top edge may move up into the letter row: "off", "cautious" or "bold" (see [SpaceEdgeMode]; only effective with the personal hit regions on) */
+    const val SPACE_PREF = "vb_space_edge"
+    /** the earlier on/off switch; false there means "off" while the new setting has not been chosen */
+    const val LEGACY_SPACE_PREF = "vb_hit_regions_space"
+    const val SPACE_DEFAULT = SpaceEdgeMode.DEFAULT_PREF
     const val REBUILD_MS = 3 * 60 * 1000L
 
     /** the setting; read from the preferences at the start of a field */
     @Volatile @JvmField var enabled = DEFAULT
-    @Volatile @JvmField var spaceEnabled = SPACE_DEFAULT
+    @Volatile var spaceMode = SpaceEdgeMode.DEFAULT; private set
+    /** whether the edge may move at all (not "off") */
+    var spaceEnabled: Boolean
+        get() = spaceMode != SpaceEdgeMode.OFF
+        set(v) { setSpaceMode(if (v) SpaceEdgeMode.DEFAULT else SpaceEdgeMode.OFF) }
+
+    /** A change between "cautious" and "bold" needs new offsets (the guard is part of them): they are rebuilt when the next keyboard is shown. */
+    @JvmStatic fun setSpaceMode(mode: SpaceEdgeMode) { if (mode != spaceMode) { spaceMode = mode; invalidate() } }
+
+    /** the mode from the preferences: the new string setting, else the old switch, else the default */
+    @JvmStatic fun spaceModeFrom(p: android.content.SharedPreferences): SpaceEdgeMode =
+        spaceModeOf(if (p.contains(SPACE_PREF)) p.getString(SPACE_PREF, SPACE_DEFAULT) else null, if (p.contains(LEGACY_SPACE_PREF)) p.getBoolean(LEGACY_SPACE_PREF, true) else null)
+
+    /** [chosen]: the new setting if it was ever set; [legacyOn]: the old on/off switch if it was ever set (false = the user turned the wider bar off) */
+    @JvmStatic fun spaceModeOf(chosen: String?, legacyOn: Boolean?): SpaceEdgeMode =
+        if (chosen != null) SpaceEdgeMode.of(chosen) else if (legacyOn == false) SpaceEdgeMode.OFF else SpaceEdgeMode.of(SPACE_DEFAULT)
 
     private class Entry(val table: OffsetTable)
 
@@ -52,10 +69,10 @@ object HitEngine {
         val last = requested[signature]
         if (last != null && now - last < REBUILD_MS) return
         requested[signature] = now
-        val started = generation.get()
+        val started = generation.get(); val mode = spaceMode
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
-            val table = OffsetBuilder.build(data.stats.snapshot(), geometry)
+            val table = OffsetBuilder.build(data.stats.snapshot(), geometry, OffsetBuilder.Params(space = mode.params()))
             if (generation.get() == started) tables[signature] = Entry(table)
             data.stats.setHitOffsets(data.stats.profileId(geometry), table.rows())
         }
@@ -76,7 +93,7 @@ object HitEngine {
         if (!enabled || !applicable(keyboard)) return null
         val geometry = VbTouch.geometryFor(keyboard) ?: return null
         val table = tables[geometry.profile.signature]?.table ?: return null
-        val space = spaceEnabled
+        val space = spaceMode != SpaceEdgeMode.OFF
         if (keyboard === cacheKeyboard && table === cacheTable && space == cacheSpace) return cacheHit
         val hit = try { KeyHit.build(keyboard, table, VbTouch::mapKey, space = space) } catch (_: Throwable) { null }
         cacheKeyboard = keyboard; cacheTable = table; cacheHit = hit; cacheSpace = space

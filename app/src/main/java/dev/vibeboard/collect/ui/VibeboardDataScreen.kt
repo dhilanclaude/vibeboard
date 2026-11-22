@@ -34,6 +34,8 @@ import dev.vibeboard.collect.SecureStore
 import dev.vibeboard.collect.VbCollect
 import helium314.keyboard.latin.R
 import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.preferences.ListPreference
 import helium314.keyboard.settings.preferences.Preference
 import helium314.keyboard.settings.preferences.PreferenceCategory
 import helium314.keyboard.settings.preferences.SwitchPreference
@@ -79,8 +81,10 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 )
                 SwitchPreference(stringResource(R.string.vb_hit_title), key = dev.vibeboard.engine.HitEngine.PREF, default = dev.vibeboard.engine.HitEngine.DEFAULT,
                     description = stringResource(R.string.vb_hit_summary))
-                SwitchPreference(stringResource(R.string.vb_hit_space_title), key = dev.vibeboard.engine.HitEngine.SPACE_PREF, default = dev.vibeboard.engine.HitEngine.SPACE_DEFAULT,
-                    description = stringResource(R.string.vb_hit_space_summary))
+                val spaceEdgeSetting = remember { Setting(ctx, dev.vibeboard.engine.HitEngine.SPACE_PREF, R.string.vb_hit_space_title) { } }
+                ListPreference(spaceEdgeSetting,
+                    listOf(stringResource(R.string.vb_hit_space_off) to "off", stringResource(R.string.vb_hit_space_cautious) to "cautious", stringResource(R.string.vb_hit_space_bold) to "bold"),
+                    dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
                 SwitchPreference(stringResource(R.string.vb_collect_touch_title), key = CollectPrefs.TOUCH, default = CollectPrefs.DEF_TOUCH,
                     description = stringResource(R.string.vb_collect_touch_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tuning_title), key = CollectPrefs.TUNING, default = CollectPrefs.DEF_TUNING,

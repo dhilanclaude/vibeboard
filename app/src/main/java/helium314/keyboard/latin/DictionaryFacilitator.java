@@ -117,6 +117,17 @@ public interface DictionaryFacilitator {
             @NonNull final NgramContext ngramContext, final long timeStampInSeconds,
             final boolean blockPotentiallyOffensive);
 
+    /**
+     * Like [addToUserHistory] for a word the user has just restored by rejecting an autocorrection: the word counts as valid at once instead of at its second use
+     * (the history dictionary stores a word that no other dictionary has as "not a word" until it has been added a second time) and is not held back for the
+     * unlearn period. The same gating as for every addition applies. The default is the plain addition.
+     */
+    default void learnRestoredWord(final String word, final boolean wasAutoCapitalized,
+            @NonNull final NgramContext ngramContext, final long timeStampInSeconds,
+            final boolean blockPotentiallyOffensive) {
+        addToUserHistory(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive);
+    }
+
     /** adjust confidences for multilingual typing */
     void adjustConfidences(final String word, final boolean wasAutoCapitalized);
 

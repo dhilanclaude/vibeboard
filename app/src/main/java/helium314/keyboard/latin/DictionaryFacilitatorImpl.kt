@@ -283,6 +283,17 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     override fun addToUserHistory(
         suggestion: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
         timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean
+    ) = addToUserHistory(suggestion, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive, false)
+
+    // vibeboard: a restored word (the user rejected an autocorrection by tapping the typed string) is learned as valid at once, with the same gating
+    override fun learnRestoredWord(
+        word: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
+        timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean
+    ) = addToUserHistory(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive, true)
+
+    private fun addToUserHistory(
+        suggestion: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
+        timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean, restored: Boolean
     ) {
         val words = suggestion.splitOnWhitespace().dropLastWhile { it.isEmpty() }
 
@@ -309,7 +320,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             // add to history for preferred dictionary group, to avoid mixing languages in history
             addWordToUserHistory(
                 dictGroup, ngramContextForCurrentWord, currentWord,
-                wasCurrentWordAutoCapitalized, timeStampInSeconds.toInt(), blockPotentiallyOffensive
+                wasCurrentWordAutoCapitalized, timeStampInSeconds.toInt(), blockPotentiallyOffensive, restored
             )
             ngramContextForCurrentWord = ngramContextForCurrentWord.getNextNgramContext(WordInfo(currentWord))
         }
@@ -389,7 +400,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     private fun addWordToUserHistory(
         dictionaryGroup: DictionaryGroup, ngramContext: NgramContext, word: String, wasAutoCapitalized: Boolean,
-        timeStampInSeconds: Int, blockPotentiallyOffensive: Boolean
+        timeStampInSeconds: Int, blockPotentiallyOffensive: Boolean, restored: Boolean = false
     ) {
         val userHistoryDictionary = dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY) ?: return
 
@@ -404,11 +415,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
         // We demote unrecognized words (frequency <= 0) by specifying them as "invalid".
         // We don't add words with 0-frequency (assuming they would be profanity etc.).
-        val isValid = mainFreq > 0
+        // vibeboard: a restored word is valid at once. For a word that no other dictionary has, the native history dictionary (updateEntriesForWordWithNgramContext)
+        // only creates an entry with count 0 ("not a word") when the word is added as invalid and counts it from the next addition; added as valid it gets its first
+        // count now, which is the state HeliBoard's own rule reaches at the second use (frequency about 111).
+        val isValid = mainFreq > 0 || restored
 
         var addJob: Job? = null
         addJob = scope.launch(Dispatchers.IO) {
-            delay(unlearnDuration)
+            if (!restored) delay(unlearnDuration)
             synchronized(wordsWaitingForHistory) {
                 if (wordsWaitingForHistory[word] == addJob)
                     wordsWaitingForHistory.remove(word)
@@ -421,7 +435,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
-        synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
+        if (!restored) synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
     }
 
     private fun addToPersonalDictionaryIfInvalidButInHistory(word: String) {

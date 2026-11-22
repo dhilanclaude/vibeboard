@@ -85,7 +85,8 @@ class VbBackspaceAutocorrectTest : VbInputHarness() {
     }
 
     @Test fun `with the setting on it is HeliBoard's revert`() {
-        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) }
+        // (vb_learn_on_restore off: this test types the same word again after the revert and expects the correction again; with the preference on the revert protects the word, see VbLearnOnRestoreTest)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true); putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_ON_RESTORE, false) }
         monady()
         typeAt("monady ")
         backspace()

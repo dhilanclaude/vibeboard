@@ -153,7 +153,8 @@ class BottomRowTouchTest {
         val bar = g.keyTable().first { it.code == Keys.SPACE }
         feedNormal(stats, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 7, minDy = -bar.height / 2)
         VbCollect.data()!!.stats.merge(stats)
-        return OffsetBuilder.build(VbCollect.data()!!.stats.snapshot(), g)
+        // built as the engine builds it when a keyboard is shown (the guard of the edge setting in force), so that a rebuild during the test gives the same columns
+        return OffsetBuilder.build(VbCollect.data()!!.stats.snapshot(), g, OffsetBuilder.Params(space = HitEngine.spaceMode.params()))
     }
 
     private fun plainSpaceTaps() = VbCollect.data()!!.stats.cells.filter { it.key.target == Keys.SPACE }.values.sumOf { it.n + it.far }.toInt()

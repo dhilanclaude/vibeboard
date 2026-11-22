@@ -1435,6 +1435,8 @@ New dictionary:
     <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
+    <string name="vb_learn_on_restore">A restored word is learned at once</string>
+    <string name="vb_learn_on_restore_summary">When you undo an autocorrection by tapping the word you typed, that word is added to the keyboard\'s history right away, so it stops being corrected without having to be typed twice. Nothing is learned in password, incognito or no-suggestion fields.</string>
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>
@@ -1456,8 +1458,11 @@ New dictionary:
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <string name="vb_hit_title">Personal hit regions</string>
     <string name="vb_hit_summary">Decide which key you meant by where your thumbs actually land on each key (learned from your typing statistics), instead of by the printed key edges</string>
-    <string name="vb_hit_space_title">Wider space bar</string>
-    <string name="vb_hit_space_summary">Let the top edge of the space bar reach a little way up into the letter keys above it, as far as your own taps on the space bar and on those letters say (needs personal hit regions)</string>
+    <string name="vb_hit_space_title">Space bar edge</string>
+    <string name="vb_hit_space_summary">How far the top edge of the space bar may reach up into the letter keys above it, as your own taps say (needs personal hit regions). Bold (default) catches more spaces that land on the bottom letter row, but a few b / n taps near the bar may become spaces; Cautious reaches less.</string>
+    <string name="vb_hit_space_off">Off (printed bar)</string>
+    <string name="vb_hit_space_cautious">Cautious</string>
+    <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
     <string name="vb_collect_warnings_summary">Show a short message in the suggestion strip when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
     <string name="vb_data_saved_at">Saved automatically, last at %1$s</string>

@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 10)
+# Vibeboard collected data: export schema (version 11)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -55,7 +55,7 @@ the number of taps behind it. Empty if the engine never built a table for the pr
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
 
-**Movable top edge of the space bar** (setting `vb_hit_regions_space`, default on, effective only with the personal hit regions). `space_edge_px` is, for
+**Movable top edge of the space bar** (setting `vb_space_edge`: `off` = the printed rectangle, never moves; `cautious` = the guard `tailK` 4.5; `bold` (default) = `tailK` 2.0; the earlier on/off switch `vb_hit_regions_space` set to off counts as `off` until the new setting is chosen; effective only with the personal hit regions). `space_edge_px` is, for
 each letter directly above the space bar, how far (px, >= 0, at most 0.30 P) the boundary between the bar and that letter's column moves up into
 the letter row; 0 for every other key and where there is too little data (fewer than 150 Space taps, 60 taps on the letters above the bar, 8 on the
 letter). The bar's ends and every other function or punctuation key keep their stock cells. The boundary is where a touch is as likely to be a Space
@@ -154,6 +154,23 @@ swapped rows / all rows of the cell. Each tap of a swapped pair is labelled with
   no same-side predecessor within 1500 ms).
 * `swapped`: the text received the two letters in the wrong order (adjacent transposition).
 
+### touch.near_edge
+
+Schema 11. `{"fields": [...], "rows": [...]}`, rows `[profile, week, mode, side, x_bucket, dist_bucket, key, n, deleted]`: additive counts of the key presses that land
+within 0.3 P of the space bar's printed top edge, so that what the movable edge does can be measured without labels. A press qualifies if its x is within the bar's printed
+width (the cell in the key table), its distance to the printed top edge (y, in P) is below 0.3, and the key it produced is Space or a letter. One row per combination:
+
+* `mode`: the edge setting active (`vb_space_edge`): 0 off, 1 cautious, 2 bold.
+* `side`: 0 the press landed above the printed edge (in the bottom letter row's cell), 1 below it (on the bar).
+* `x_bucket`: 0..3, the quarter of the bar's printed width the press landed in, from the left.
+* `dist_bucket`: 0..5, the distance to the printed edge in steps of 0.05 P (0 = within 0.05 P).
+* `key`: the key code the press produced (32 space, or the letter).
+* `n`: presses; `deleted`: of those, how many had a Backspace press among the next two key presses on the alphabet layout (a cheap sign that the key was wrong, not a proof: a Backspace
+  as the second press usually removes the second character). A press still waiting when the field ends or the keyboard is hidden counts as not deleted.
+
+Same gating as the other taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off). No per-press rows,
+no order, no time, no text. With the edge moved (`engine_space_gained` > 0) the presses that stock detection would have called a letter appear as Space on side 0.
+
 ### touch.counters
 
 Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
@@ -206,7 +223,7 @@ the 26 letters, the word has an apostrophe or other character that is not a tap,
 hypothesis, a space hidden inside the token, was generated), `final_index` (index into its `candidates` of the candidate equal to the word that finally
 stood in the text after any undo or retype, -1 none, -2 the final word is not known: the word was edited away or the event ended unlabelled),
 `committed_is_final` (1/0/-1 unknown: the word HeliBoard committed is the final word), `final_is_typed` (1/0/-1: the typed, composing string is the final
-word), `candidates`: rows named by `tuning.decoder_candidate_fields`, and (schema 4) `live_decision` (1: the decoder made the live autocorrection decision for this word, because `vb_decoder_corrects` was on and it could decode the token; 0: the keyboard's own rules decided). `live_reason` (schema 5, why the decoder did not make the live decision: 0 it did, 1 switch off, 2 no lexicon, 3 no taps, 4 the taps do not spell the text, 5 resumed word, 6 a character that is not a tap such as an apostrophe or popup letter, 8 exception, 9 too few taps, 10 layout without the 26 letters, 11 not eligible (autocorrection off in the field, number, cursor inside the word, mostly capitals), 12 never asked, 13 the decoder kept the typed string but the keyboard's explicit replacement went through), and (schema 6) `late_change` / `late_gain` (for a live decision when the on-device model's scores arrived: 1 if the model, scoring the decoder's candidates with the live rule (model log probability + 1.6 x touch, margin 3), would have overturned what was committed by more than the margin; `late_gain` = how much better in nats the model's pick scored than the committed word, null without scores; the text is never changed by it). `lm_kind` (schema 7: the language model the live decision used, 0 unigram, 1 the bundled n-gram) and `ngram_status` (state of the bundled n-gram: 0 loaded, 1 missing from the app, 2 could not be read, 3 not English, 4 not requested because the live decision is off, 5 loading) and `known_user` (schema 8: 1 if the live decision kept the typed string as a word because a dictionary that learns from the user (history, personal, contacts, apps) knows it while the phone lexicon does not; a fact only, never the word; 0 otherwise). From schema 9 the shadow decoder scores every word exactly as the live decision would, whatever `vb_decoder_corrects` says (same decoder, operating point alpha 1.6, margin 3.5 with the n-gram and 3 with the unigram, previous words, user dictionaries), so `lm_kind`, `ngram_status`, `ngram_lp` and `known_user` describe that scoring; and it logs `would_kind` (the decision the live rule would take: 0 keep the typed string, 1 replace it by one word, 2 by two words; -1 not computed) and `would_index` (its output as an index into `candidates`, -1 not among them). With the switch on it also logs `stock_autocorrect` (1 / 0: the keyboard's own rules would have / would not have autocorrected the word; -1 not known), `stock_index` (index among `candidates` of their correction, -1 none or not among them) and `live_index` (index among `candidates` of the string the live decision actually output, -1 not a live decision). Indices and flags only. The candidate rows:
+word), `candidates`: rows named by `tuning.decoder_candidate_fields`, and (schema 4) `live_decision` (1: the decoder made the live autocorrection decision for this word, because `vb_decoder_corrects` was on and it could decode the token; 0: the keyboard's own rules decided). `live_reason` (schema 5, why the decoder did not make the live decision: 0 it did, 1 switch off, 2 no lexicon, 3 no taps, 4 the taps do not spell the text, 5 resumed word, 6 a character that is not a tap such as an apostrophe or popup letter, 8 exception, 9 too few taps, 10 layout without the 26 letters, 11 not eligible (autocorrection off in the field, number, cursor inside the word, mostly capitals), 12 never asked, 13 the decoder kept the typed string but the keyboard's explicit replacement went through), and (schema 6) `late_change` / `late_gain` (for a live decision when the on-device model's scores arrived: 1 if the model, scoring the decoder's candidates with the live rule (model log probability + 1.6 x touch, margin 3), would have overturned what was committed by more than the margin; `late_gain` = how much better in nats the model's pick scored than the committed word, null without scores; the text is never changed by it). `lm_kind` (schema 7: the language model the live decision used, 0 unigram, 1 the bundled n-gram) and `ngram_status` (state of the bundled n-gram: 0 loaded, 1 missing from the app, 2 could not be read, 3 not English, 4 not requested because the live decision is off, 5 loading) and `known_user` (schema 8: 1 if the live decision kept the typed string as a word because a dictionary that learns from the user (history, personal, contacts, apps) knows it while the phone lexicon does not; a fact only, never the word; 0 otherwise). From schema 9 the shadow decoder scores every word exactly as the live decision would, whatever `vb_decoder_corrects` says (same decoder, operating point alpha 1.6, margin 3.5 with the n-gram and 3 with the unigram, previous words, user dictionaries), so `lm_kind`, `ngram_status`, `ngram_lp` and `known_user` describe that scoring; and it logs `would_kind` (the decision the live rule would take: 0 keep the typed string, 1 replace it by one word, 2 by two words, 3 the live path would not ask the decoder for this token (a number, a field or token it does not decide, fewer than two taps) and the keyboard's own rules decide, -1 not computed) and `would_index` (its output as an index into `candidates`, -1 not among them). With the switch on it also logs `stock_autocorrect` (1 / 0: the keyboard's own rules would have / would not have autocorrected the word; -1 not known), `stock_index` (index among `candidates` of their correction, -1 none or not among them) and `live_index` (index among `candidates` of the string the live decision actually output, -1 not a live decision). Indices and flags only. The candidate rows:
 
 `touch_ll` (log P(touches | candidate), nats, density per key-width squared), `uni_lp` (unigram log probability of the candidate: the keyboard's
 dictionary frequencies on a logarithmic scale, slope documented in `LexiconBuilder`; the literal string pays the unknown-word term), `lm_whole_word_logprob`
@@ -300,8 +317,8 @@ document, not in the logs, not in logcat and not in the editor trace.
   text field, only where the keyboard's own learning is on. Nothing is observed in password fields, fields that ask for no suggestions
   or no personalised learning, in incognito mode, with "personalised suggestions" off, for gestures, or for a word that was committed
   only because the user left it. A word the keyboard corrected or the user picked from the strip is no evidence either way.
-- Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock or in an all-caps field), a capital
-  inside the word (iPhone), or a first-letter capital in the middle of a sentence. A first-letter capital at the start of a sentence
+- Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock that the user switched on), a capital
+  inside the word (iPhone), or a first-letter capital in the middle of a sentence. Nothing typed in a field that forces capitals (all-caps input type) is evidence, capital or lower case. A first-letter capital at the start of a sentence
   (field, line, after . ! ? or an opening quote) or put there by automatic capitalisation is neutral. A lower-case use counts against the
   capital forms, but only for words that already have an entry: lower-case uses before the first capital are not counted.
 - Rule: a form is learned when it is among the last 12 observations at least 3 times and its weight (1 for the newest observation, 0.8

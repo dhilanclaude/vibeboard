@@ -65,7 +65,16 @@ class DecoderParams(
     var apostropheMargin: Double = 0.0,
     /** mistakes of spelling (null: none, as before) */
     var spelling: SpellingModel? = null,
+    /**
+     * nats added to the language-model score of a literal that is not a lexicon word and has at most [shortUnknownMaxLen] letters: short unknown strings (abbreviations, interjections,
+     * names) are more common among the words people type than the character model, trained on the lexicon's word types, makes them (see docs/engine-decoder.md section 14). 0: off.
+     */
+    var shortUnknownBonus: Double = 0.0,
+    var shortUnknownMaxLen: Int = 4,
 )
+
+private const val IDX_I = 'i' - 'a'
+private const val IDX_E = 'e' - 'a'
 
 class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int)
 
@@ -112,7 +121,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private var lMatchOther = 0.0; private var lMatchDouble = 0.0; private var lIns = 0.0; private var lOmitOther = 0.0; private var lOmitDouble = 0.0; private var lSwap = 0.0
     private var lInsRepeat = 0.0; private var lInsAdj = 0.0; private var lInsOther = 0.0
     private var spOn = false
-    private var lSpSubV = 0.0; private var lSpSubO = 0.0; private var lSpOm = 0.0; private var lSpOmD = 0.0; private var lSpIns = 0.0; private var lSpInsD = 0.0; private var lSpSwap = 0.0
+    private var lSpSubV = 0.0; private var lSpSubO = 0.0; private var lSpOm = 0.0; private var lSpOmD = 0.0; private var lSpIns = 0.0; private var lSpInsD = 0.0; private var lSpSwap = 0.0; private var lSpSwapIe = 0.0
     private val bestKey = IntArray(maxTouches)
     private val isVowel = BooleanArray(27) { it == 0 || it == 4 || it == 8 || it == 14 || it == 20 }
 
@@ -126,7 +135,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         spOn = sp != null
         if (sp != null) {
             lSpSubV = ln(sp.pVowelSub / 4); lSpSubO = ln(sp.pOtherSub / 25); lSpOm = ln(sp.pOmit); lSpOmD = ln(sp.pOmitDouble)
-            lSpIns = ln(sp.pInsert); lSpInsD = ln(sp.pInsertDouble); lSpSwap = ln(sp.pSwap)
+            lSpIns = ln(sp.pInsert); lSpInsD = ln(sp.pInsertDouble); lSpSwap = ln(sp.pSwap); lSpSwapIe = lSpSwap + ln(sp.ieEiFactor)
         }
     }
 
@@ -227,7 +236,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                                     if (s2 == Sym.APOS || s2 == sym) continue
                                     val v2 = ll[i * 26 + s2]
                                     if (v2 < best[i] - p.pruneNats) continue
-                                    sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (spOn) lse(lSwap, lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
+                                    sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (spOn) lse(lSwap, if ((sym == IDX_I && s2 == IDX_E) || (sym == IDX_E && s2 == IDX_I)) lSpSwapIe else lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
                                 }
                             }
                         }
@@ -311,16 +320,33 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return s
     }
 
+    /** The literal's touch term when the literal is a given string (the keys the keyboard assigned to the touches), one letter or digit per touch; null if a character is not a key of the geometry. */
+    private fun literalTouchLlOf(text: String, xs: DoubleArray, ys: DoubleArray): Double? {
+        var s = 0.0
+        for (t in xs.indices) {
+            val code = text[t].code
+            if (touch.indexOf(code) < 0) return null
+            s += touch.logDensity(code, xs[t], ys[t]) + (if (t > 0 && text[t - 1] == text[t]) lMatchDouble else lMatchOther)
+        }
+        return s
+    }
+
     private fun normAp(s: String) = s.replace("'", "")
 
-    /** Decodes one token. [xs], [ys]: touch points in keyboard px, in order. */
-    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null): DecodeResult {
+    /**
+     * Decodes one token. [xs], [ys]: touch points in keyboard px, in order. [literalText]: the string the keyboard actually typed for these touches
+     * (lower case, one letter or digit per touch: the key each touch was assigned to, which can differ from the printed key under it where the keyboard shifts
+     * its hit regions); the literal hypothesis, the one a replacement has to beat, is then that string. Without it (the simulator) the literal is the printed key under each touch.
+     */
+    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null, literalText: String? = null): DecodeResult {
         setMoves()
         val m = xs.size
         val p = params
-        val literal = literalOf(xs, ys)
+        val given = literalText?.takeIf { it.length == m && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
+        val litGiven = if (given != null) literalTouchLlOf(given, xs, ys) else null
+        val literal = if (litGiven != null) given!! else literalOf(xs, ys)
         if (m == 0) return DecodeResult("", emptyList(), "")
-        val litLl = literalTouchLl(xs, ys)
+        val litLl = litGiven ?: literalTouchLl(xs, ys)
         // candidate strings and their touch log-likelihoods
         val texts = ArrayList<String>(); val tl = ArrayList<Double>(); val nw = ArrayList<Int>()
         for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK)) { texts += t; tl += v; nw += 1 }
@@ -348,6 +374,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val lmOne = lmScore(context, texts)
         // the caller knows the typed string as a word (a user dictionary): its probability is at least the stored one
         if (literalLp != null && literalLp > lmOne[literalIdx]) lmOne[literalIdx] = literalLp
+        else if (p.shortUnknownBonus != 0.0 && literal.length <= p.shortUnknownMaxLen && lex.indexOf(literal) < 0) lmOne[literalIdx] += p.shortUnknownBonus
         val hyps = ArrayList<Hypothesis>()
         for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i])
         if (pairs.isNotEmpty()) {
