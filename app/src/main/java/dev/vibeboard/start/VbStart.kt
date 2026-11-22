@@ -64,7 +64,7 @@ object VbStart {
     /** A strip entry was tapped; true if it was one of ours (and has been handled). */
     @JvmStatic
     fun handlePick(ime: LatinIME, words: SuggestedWords?, info: SuggestedWordInfo): Boolean {
-        if (words !is StartSuggestions) return false
+        if (words !is StartSuggestions || words.suggestedWordInfoList.none { it === info }) return false // identity: only entries of the strip
         if (words.isHint) openSettings(ime)
         else if (info.word.isNotBlank()) ime.onTextInput(info.word + " ") // as written, no autocorrection; then the usual space
         return true
