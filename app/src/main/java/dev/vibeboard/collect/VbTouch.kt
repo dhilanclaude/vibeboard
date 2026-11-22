@@ -124,7 +124,7 @@ object VbTouch {
         code == ','.code -> Keys.COMMA
         code == '.'.code -> Keys.PERIOD
         code == KeyCode.DELETE -> Keys.BACKSPACE
-        code == '\n'.code -> Keys.ENTER
+        code == '\n'.code || code == KeyCode.SHIFT_ENTER -> Keys.ENTER // the same key: on the manually shifted page of a multi-line field the action key sends Shift+Enter
         code == KeyCode.SHIFT -> Keys.SHIFT
         code == KeyCode.SYMBOL_ALPHA -> Keys.SYMBOLS
         else -> Keys.OTHER
