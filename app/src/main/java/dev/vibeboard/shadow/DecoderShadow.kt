@@ -112,19 +112,65 @@ object DecoderShadow : DecoderHook {
     /** From the collection's start (a few seconds after the service is created). Builds the lexicon in the background if the setting is on. */
     @JvmStatic fun start(context: Context) {
         try { app = context.applicationContext } catch (_: Throwable) { return }
+        startMs = now(); lastRetryMs.set(startMs)   // the retries (no lexicon) count from this first attempt
         if (enabled || liveCorrects) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
     }
 
-    private fun scheduleLexicon() {
+    private fun scheduleLexicon(retryNo: Int = 0) {
         val ctx = app ?: return
         if (building) return
         building = true
         try {
             builder.execute {
-                try { buildLexicon(ctx) } catch (_: Throwable) { Timing.record("decoder_lexicon_failed", 0f, 1) } finally { building = false }
+                val t0 = System.nanoTime()
+                try {
+                    buildThreadForTest = Thread.currentThread()
+                    val hook = buildForTest
+                    if (hook != null) hook(ctx) else buildLexicon(ctx)
+                } catch (_: Throwable) { Timing.record("decoder_lexicon_failed", 0f, 1) } finally { building = false }
+                if (retryNo > 0) Timing.record("decoder_lexicon_retry", (System.nanoTime() - t0) / 1e6f, retryNo)
             }
         } catch (_: Throwable) { building = false }
     }
+
+    // ---- retry while there is no lexicon
+    // The first build runs a few seconds after the process starts and finds no extracted main dictionary when the keyboard has not written it yet (first
+    // process after an install) or the settings screen just deleted it. The periodic check in [refreshLexiconIfDue] needs a lexicon, so without one nothing
+    // would ever build again: [retryLexiconIfDue] (from [wanted], which the typing path asks for every word) schedules a new build on the builder thread.
+
+    /** the retry interval during the first [RETRY_FAST_WINDOW_MS] after the process start, and after it */
+    const val RETRY_FAST_MS = 15 * 1000L
+    const val RETRY_SLOW_MS = 60 * 1000L
+    const val RETRY_FAST_WINDOW_MS = 2 * 60 * 1000L
+    /** [now] when the collection started the decoder (0 = not yet seen) and of the latest build attempt (the first one included) */
+    @Volatile private var startMs = 0L
+    private val lastRetryMs = java.util.concurrent.atomic.AtomicLong(0L)
+    private val retryCount = java.util.concurrent.atomic.AtomicInteger(0)
+    /** tests: replaces the build itself (it runs on the builder thread like the real one) and tells which thread ran it */
+    @Volatile @JvmField var buildForTest: ((Context) -> Unit)? = null
+    @Volatile @JvmField var buildThreadForTest: Thread? = null
+
+    /**
+     * No lexicon yet: asks for a new build if the interval since the previous attempt has passed (every [RETRY_FAST_MS] in the first [RETRY_FAST_WINDOW_MS]
+     * after the start, then every [RETRY_SLOW_MS]). Cheap (a few volatile reads, no work on the calling thread); the build runs on the builder thread and
+     * never overlaps another one. Does nothing once a lexicon exists: the check of [refreshLexiconIfDue] takes over.
+     */
+    private fun retryLexiconIfDue() {
+        if (lex != null || building || app == null) return
+        val t = now()
+        if (startMs == 0L) startMs = t
+        val last = lastRetryMs.get()
+        val gap = if (t - startMs < RETRY_FAST_WINDOW_MS) RETRY_FAST_MS else RETRY_SLOW_MS
+        if (t - last < gap || !lastRetryMs.compareAndSet(last, t)) return
+        scheduleLexicon(retryCount.incrementAndGet())
+    }
+
+    /** tests: forgets the retry state (the process start is taken again at the next call) */
+    @JvmStatic fun resetRetryForTest() { startMs = 0L; lastRetryMs.set(0L); retryCount.set(0); buildForTest = null; buildThreadForTest = null }
+
+    /** tests: returns when everything queued on the builder thread so far has run */
+    @JvmStatic fun awaitBuilderForTest() { try { builder.submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+    @JvmStatic fun retriggerForTest() = retryLexiconIfDue()
 
     private fun currentLocale(): Locale = try { RichInputMethodManager.getInstance().currentSubtypeLocale } catch (_: Throwable) { Locale.getDefault() }
 
@@ -342,7 +388,11 @@ object DecoderShadow : DecoderHook {
     }
     // ---- DecoderHook
 
-    override fun wanted(): Boolean = enabled && lex != null
+    override fun wanted(): Boolean {
+        // asked for every word on the typing path, also when there is no lexicon (capture is only reached with one): the place to retry a missed first build
+        if (lex == null && (enabled || liveCorrects)) retryLexiconIfDue()
+        return enabled && lex != null
+    }
 
     /**
      * Main thread, just before a word is committed: copies the points of its taps and picks up the references the decoder thread will need (the note
