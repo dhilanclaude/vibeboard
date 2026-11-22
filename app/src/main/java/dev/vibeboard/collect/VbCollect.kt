@@ -172,6 +172,7 @@ object VbCollect {
         r.collector.endField()
         latest = null
         forgetWordState()
+        dev.vibeboard.swipe.SwipeTyping.idleMoment()   // the personal swipe parameters are refitted, off the main thread, if new sums came in
         if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()   // no typing to disturb: a stale user-word trie is read now (collected fields only)
         saveNow(r)
     }
@@ -303,6 +304,7 @@ object VbCollect {
     /** Deletes everything collected, in memory and on disk; call on a background thread. */
     @JvmStatic fun erase() {
         val r = rt ?: return
+        try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -329,6 +331,14 @@ object VbCollect {
     @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
     @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+
+    /** The sums of one kept swipe (any thread): handed to the collector on the main thread, which keeps them for a whole batch. */
+    @JvmStatic fun swipeKept(g: KeyGeometry, sums: DoubleArray, direct: Boolean = false) = safe { r ->
+        if (direct) r.collector.swipeKept(g, sums) else r.main.post { try { r.collector.swipeKept(g, sums) } catch (_: Throwable) {} }
+    }
+
+    /** tests: kept swipes waiting for their batch */
+    @JvmStatic fun swipeBatchSizeForTest(): Int = rt?.collector?.swipeBatchSize() ?: 0
 
     // ---- composing text and commits
 

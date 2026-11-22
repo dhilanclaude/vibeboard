@@ -121,6 +121,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_DECODER_CASCADE,
         VbTypingSettings.PREF_LEARN_ON_RESTORE,
         VbTypingSettings.PREF_SWIPE_TYPING,
+        VbTypingSettings.PREF_SWIPE_PERSONAL,
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -416,6 +417,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_swipe_typing, R.string.vb_swipe_typing_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SWIPE_TYPING)
+    },
+    Setting(context, VbTypingSettings.PREF_SWIPE_PERSONAL,
+        R.string.vb_swipe_personal, R.string.vb_swipe_personal_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SWIPE_PERSONAL)
     },
     Setting(context, VbTypingSettings.PREF_LEARN_ON_RESTORE,
         R.string.vb_learn_on_restore, R.string.vb_learn_on_restore_summary

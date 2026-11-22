@@ -171,6 +171,31 @@ width (the cell in the key table), its distance to the printed top edge (y, in P
 Same gating as the other taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off). No per-press rows,
 no order, no time, no text. With the edge moved (`engine_space_gained` > 0) the presses that stock detection would have called a letter appear as Space on side 0.
 
+### touch.swipe_fit
+
+Schema 13. `{"fields": [...], "rows": [...]}`, rows `[profile, week, n, sum_inv_w, sum_offset_x, sum_offset_y, sum_offset_x2, sum_offset_y2, sum_ss_x, sum_ss_y,
+sum_w, sum_start_x, sum_start_y, sum_start_norm2, sum_end_along, sum_end_along2, sum_end_perp2, moves_stay, moves_1, moves_2, moves_3, ll_kappa_0 .. ll_kappa_5]`:
+the personal swipe statistics (setting `vb_swipe_personal`, used only with `vb_swipe_typing`), additive sums over kept swipes from which the swipe decoder's personal
+parameters are fitted (docs/engine-swipe.md 8.1; `dev.vibeboard.engine.swipe.SwipeSums`). Per kept swipe (the swiped word stayed, or the strip's second or third word
+replaced it; a swipe deleted by Backspace right after adds nothing), the trace is aligned to the kept word's path with the parameters in use, and these numbers are added,
+all in key pitches: `n` 1; `sum_inv_w` 1/W (W = the trace's effective number of points, its length in pitches); the global offset of the trace from the path (x, y) and
+its square; the weighted squared deviations around that offset (x, y) and W; the touch-down point's deviation (x, y) and its squared norm; the lift-off point's
+deviation along the last direction of motion, its square, and the squared deviation across it; the counts of the four alignment moves (stay, advance 1, 2, 3 path
+points); the swipe's log-likelihood at each corner-cut value 0, 0.1 .. 0.5. Then the trace is dropped. Doubles; `null` never occurs (a swipe whose numbers are not
+finite is not added).
+
+**What one row can and cannot reveal.** Every number is a sum over swipes of a quantity that does not depend on which keys the path visits: offsets and spreads are
+averages over the whole trace, the move counts only say how long the path was, the end terms are distances from whatever the first and last keys were. No key code,
+no letter, no order, no time and no text is in a row. The sums are stored only in **batches of at least 10 kept swipes**: they are added up in memory and reach the
+statistics store (and so the export) only as a whole batch; a partial batch is lost when the keyboard process ends and is never written. So the smallest change
+anyone can see between two stored states is a batch of ten swipes, which reveals ten swipes' average offset and sloppiness and their total path length, never one
+swipe, one word or one path. Per-key offsets are deliberately not collected (per-key sums would tell which keys the words used).
+
+Same gating as the taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off, nothing
+while the incognito switch is on). "Erase collected data" removes the rows, the batch in memory and the parameters fitted from them. The fit (`SwipePersonal`) runs off
+the main thread at idle moments (field end, keyboard hidden) from all rows added up; the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
+shows how many kept swipes are behind the current fit (0 below 10: the defaults).
+
 ### touch.counters
 
 Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
