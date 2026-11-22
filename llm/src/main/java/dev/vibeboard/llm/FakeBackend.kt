@@ -27,6 +27,10 @@ class FakeBackend(
         private set
     @Volatile private var cancelled = false
     @Volatile private var context = ""
+    /** every text given to [setContext], for tests that check what the model was shown */
+    val contexts = CopyOnWriteArrayList<String>()
+    /** every candidate list given to [scoreWords] */
+    val scored = CopyOnWriteArrayList<List<String>>()
 
     override fun init(libDir: String): String { calls += "init"; return initFeatures }
 
@@ -56,7 +60,7 @@ class FakeBackend(
     }
 
     override fun setContext(text: String): ContextInfo {
-        calls += "setContext"
+        calls += "setContext"; contexts += text
         if (!loaded) { callsWithoutModel.incrementAndGet(); return ContextInfo(LlmStatus.ERROR) }
         if (!step()) return ContextInfo(LlmStatus.CANCELLED)
         val reused = text.commonPrefixWith(context).length / 4
@@ -66,7 +70,7 @@ class FakeBackend(
     }
 
     override fun scoreWords(words: List<String>): ScoreInfo {
-        calls += "scoreWords"
+        calls += "scoreWords"; scored += words
         if (!loaded) { callsWithoutModel.incrementAndGet(); return ScoreInfo(LlmStatus.ERROR) }
         if (failScoring) return ScoreInfo(LlmStatus.ERROR)
         if (!step()) return ScoreInfo(LlmStatus.CANCELLED)

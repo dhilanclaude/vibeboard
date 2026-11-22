@@ -376,6 +376,7 @@ public final class InputLogic {
     // vibeboard: the composing word is left as it is (input finished or restarted): a commit without autocorrection
     private void vbCommitAtEnd() {
         final String typed = mWordComposer.getTypedWord();
+        dev.vibeboard.glue.LlmGlue.onCommit(typed, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         VbCollect.onCommit(typed, typed, LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD, LastComposedWord.NOT_A_SEPARATOR,
                 null, null, mWordComposer.isBatchMode());
     }
@@ -2410,6 +2411,7 @@ public final class InputLogic {
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
+        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();
@@ -2563,7 +2565,8 @@ public final class InputLogic {
                     settingsValues.mSettingsValuesForSuggestion,
                     settingsValues.mAutoCorrectEnabled,
                     inputStyle, sequenceNumber);
-            VbCollect.onSuggestions(suggestedWords, vbTyped, (System.nanoTime() - vbStart) / 1e6f); // vibeboard
+            final long vbEvent = VbCollect.onSuggestions(suggestedWords, vbTyped, (System.nanoTime() - vbStart) / 1e6f); // vibeboard
+            dev.vibeboard.glue.LlmGlue.onSuggestions(vbEvent, suggestedWords, vbTyped); // vibeboard
             callback.onGetSuggestedWords(suggestedWords);
         } catch (Exception e) {
             // better go without suggestions than have the keyboard crash

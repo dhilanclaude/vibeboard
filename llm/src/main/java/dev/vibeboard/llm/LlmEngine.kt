@@ -45,6 +45,10 @@ class LlmEngine(
 
     enum class State { NoModel, Unloaded, Ready, Unavailable }
 
+    /** Model life cycle events, called on the worker thread: "llm_load" (ms to load) and "llm_unload_<reason>". */
+    fun interface EngineListener { fun onEngineEvent(kind: String, ms: Float) }
+    @Volatile var eventListener: EngineListener? = null
+
     @Volatile var state: State = State.NoModel
         private set
     /** features of the CPU backend in use, "" until the first load */
@@ -84,7 +88,7 @@ class LlmEngine(
     /** Use the model file at [path] (null: none). Replaces and unloads the current one. */
     fun setModel(path: String?) = control {
         if (path != modelPath) {
-            unloadModel()
+            unloadModel("model_change")
             modelPath = path
             blockedUntil = 0L
             failures = 0
@@ -100,7 +104,7 @@ class LlmEngine(
 
     /** Unloads and loads again, for timing: [done] gets (milliseconds or null, error). Ignores a failure cool-down. */
     fun reload(done: (Double?, String) -> Unit) = control {
-        unloadModel()
+        unloadModel(null)
         blockedUntil = 0L
         val t0 = System.nanoTime()
         val ok = ensureLoaded()
@@ -115,10 +119,10 @@ class LlmEngine(
 
     fun threads(): Int = settings.threads
 
-    fun unloadNow() = control { unloadModel() }
+    fun unloadNow(reason: String = "trim") = control { unloadModel(reason) }
 
     /** For ComponentCallbacks2.onTrimMemory / onLowMemory: drop the model, it reloads lazily. */
-    fun onTrimMemory() = unloadNow()
+    fun onTrimMemory() = unloadNow("trim")
 
     fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = submit(object : Job {
         override fun run(): Boolean {
@@ -163,13 +167,13 @@ class LlmEngine(
         try { done(result) } catch (_: Throwable) {}
     }
 
-    fun shutdown() {
+    fun shutdown(waitMs: Long = 5000) {
         lock.withLock {
             stopped = true
             if (running) backend.cancelSafely()
             wake.signalAll()
         }
-        thread.join(5000)
+        thread.join(waitMs)
     }
 
     // ---- scheduling ----
@@ -233,7 +237,7 @@ class LlmEngine(
                 when {
                     task != null -> task!!.run()
                     job != null -> runJob(job!!)
-                    idleUnload -> unloadModel()
+                    idleUnload -> unloadModel("idle")
                 }
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
@@ -241,7 +245,7 @@ class LlmEngine(
                 lock.withLock { running = false }
             }
         }
-        guarded { if (loaded) backend.unload() }
+        unloadModel("shutdown")
         loaded = false
         val left = lock.withLock { pending.also { pending = null } }
         left?.drop("stopped")
@@ -264,7 +268,7 @@ class LlmEngine(
         if (ok) failures = 0
         else if (++failures >= settings.maxConsecutiveFailures) {
             // something is wrong with this model or runtime: stop using it for a while
-            unloadModel()
+            unloadModel("failure")
             blockedUntil = nowMs() + settings.retryAfterFailureMs
             failures = 0
             state = State.Unavailable
@@ -282,8 +286,10 @@ class LlmEngine(
             features = f
             backendReady = true
         }
+        val t0 = System.nanoTime()
         val err = guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error"
         if (err.isNotEmpty()) return fail(err.take(200))
+        emit("llm_load", (System.nanoTime() - t0) / 1e6f)
         loaded = true
         lastUse = nowMs()
         lastError = ""
@@ -298,10 +304,19 @@ class LlmEngine(
         return false
     }
 
-    private fun unloadModel() {
-        if (loaded) guarded { backend.unload() }
+    /** [reason] (idle, trim, shutdown, failure, model_change) is reported as "llm_unload_<reason>"; null: not reported. */
+    private fun unloadModel(reason: String?) {
+        if (loaded) {
+            val t0 = System.nanoTime()
+            guarded { backend.unload() }
+            if (reason != null) emit("llm_unload_$reason", (System.nanoTime() - t0) / 1e6f)
+        }
         loaded = false
         if (state == State.Ready) state = State.Unloaded
+    }
+
+    private fun emit(kind: String, ms: Float) {
+        try { eventListener?.onEngineEvent(kind, ms) } catch (_: Throwable) {}
     }
 
     private inline fun <T> guarded(block: () -> T): T? = try { block() } catch (t: Throwable) { lastError = "native error"; null }

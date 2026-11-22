@@ -57,7 +57,7 @@ private fun mb(bytes: Long) = "%.0f MB".format(bytes / 1048576.0)
 @Composable
 fun LanguageModelScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
-    val runtime = remember { LlmRuntime.get(ctx) }
+    val runtime = remember { LlmRuntime.get(ctx, ctx.prefs()) }
     val scope = rememberCoroutineScope()
     var installed by remember { mutableStateOf(runtime.store.installed()) }
     var copiedBytes by remember { mutableStateOf<Long?>(null) }

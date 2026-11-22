@@ -4,7 +4,6 @@ package dev.vibeboard.llm
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import java.io.File
 
 /** Preference keys of the language model layer. Defaults: shadow on once a model is imported, rerank off. */
@@ -17,46 +16,81 @@ object LlmPrefs {
 
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)
-    fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) DEFAULT_THREADS else it.coerceAtMost(16) }
+    fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) autoThreads() else it.coerceAtMost(16) }
+
+    /**
+     * Automatic thread count: the number of fast cores (maximum frequency within 75% of the fastest one), 2 to 4.
+     * More threads than that put work on the slow cores and make every step wait for them. [DEFAULT_THREADS] when
+     * the frequencies cannot be read.
+     */
+    fun autoThreads(): Int = try {
+        val max = (0 until Runtime.getRuntime().availableProcessors()).mapNotNull { cpu ->
+            File("/sys/devices/system/cpu/cpu$cpu/cpufreq/cpuinfo_max_freq").takeIf { it.canRead() }
+                ?.readText()?.trim()?.toLongOrNull()
+        }
+        val fastest = max.maxOrNull()
+        if (max.size < 2 || fastest == null) DEFAULT_THREADS else max.count { it * 4 >= fastest * 3 }.coerceIn(2, 4)
+    } catch (_: Throwable) {
+        DEFAULT_THREADS
+    }
 }
 
 /**
- * Process-wide engine and model store. Created on first use; the engine unloads the model on low-memory callbacks
- * and after ten idle minutes, so keeping this around costs nothing while the model is not used.
+ * Process-wide engine and model store. Nothing here costs anything while there is no model: [modelInstalled] is two
+ * stat calls (cached), and the engine (with its worker thread) is only created by [get], which callers make when
+ * there is a request to run. The native library is loaded by the first request that reaches the loaded model.
+ * The engine unloads the model after ten idle minutes and when the service forwards [onTrimMemory].
  */
 object LlmRuntime {
     class Instance(val engine: LlmEngine, val store: ModelStore)
 
     @Volatile private var instance: Instance? = null
+    @Volatile private var installedCache: Boolean? = null
 
-    fun get(context: Context): Instance = instance ?: synchronized(this) {
-        instance ?: create(context.applicationContext).also { instance = it }
+    private fun dir(app: Context) = File(app.filesDir, "llm")
+
+    /** Whether a model is imported, without creating the engine or the store. */
+    fun modelInstalled(context: Context): Boolean =
+        installedCache ?: ModelStore.looksInstalled(dir(context.applicationContext)).also { installedCache = it }
+
+    /** [prefs] are the keyboard's preferences (device protected storage), used for the thread count. */
+    fun get(context: Context, prefs: SharedPreferences? = null): Instance = instance ?: synchronized(this) {
+        instance ?: create(context.applicationContext, prefs).also { instance = it }
     }
 
-    private fun create(app: Context): Instance {
-        val store = ModelStore(File(app.filesDir, "llm"))
-        val prefs = app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
+    private fun create(app: Context, prefs: SharedPreferences?): Instance {
+        val store = ModelStore(dir(app))
+        val p = prefs ?: app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
         val engine = LlmEngine(
             NativeBackend(),
             app.applicationInfo.nativeLibraryDir ?: "",
-            LlmEngine.Settings(threads = LlmPrefs.threads(prefs)),
+            LlmEngine.Settings(threads = LlmPrefs.threads(p)),
         )
         engine.setModel(store.installed()?.file?.path)
-        app.registerComponentCallbacks(object : ComponentCallbacks2 {
-            override fun onTrimMemory(level: Int) {
-                // not UI_HIDDEN: the keyboard is hidden all the time
-                if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) engine.onTrimMemory()
-            }
-            override fun onLowMemory() = engine.onTrimMemory()
-            override fun onConfigurationChanged(newConfig: Configuration) {}
-        })
         return Instance(engine, store)
+    }
+
+    /**
+     * Forward ComponentCallbacks2.onTrimMemory of the input method service: drops the model when the system is short
+     * of memory. Not for TRIM_MEMORY_UI_HIDDEN and the like: the keyboard is hidden all the time.
+     */
+    fun onTrimMemory(level: Int) {
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) instance?.engine?.onTrimMemory()
+    }
+
+    fun onLowMemory() { instance?.engine?.onTrimMemory() }
+
+    /** The service is being destroyed: unloads the model and stops the worker; the next [get] creates a new engine. */
+    fun shutdown(waitMs: Long = 1000) {
+        val i = synchronized(this) { instance.also { instance = null } } ?: return
+        i.engine.shutdown(waitMs)
     }
 
     /** Call after importing or deleting a model. */
     fun modelChanged(context: Context) {
-        val i = get(context)
+        installedCache = null
+        val i = instance ?: return   // no engine yet: it will see the new model when it is created
         i.engine.setModel(i.store.installed()?.file?.path)
     }
 }

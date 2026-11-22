@@ -33,12 +33,19 @@ data class LlmResult(
 fun interface LlmResultListener {
     /** Called on the engine's worker thread. */
     fun onLlmResult(result: LlmResult)
+
+    /**
+     * A request that produced no result: [kind] is "superseded" (a newer request replaced it, or the model was
+     * unloaded while it ran), "nomodel" or "failed". Called on the engine's worker thread, once per request.
+     */
+    fun onLlmFailure(eventId: Long, kind: String) {}
 }
 
 /**
  * Shadow mode: scores the keyboard's suggestions asynchronously and reports the numbers to a listener; nothing the
- * user sees depends on it. A newer call replaces an older one that has not finished (no result is reported for it).
- * Not connected to the suggestion pipeline yet.
+ * user sees depends on it. A newer call replaces an older one that has not finished ([LlmResultListener.onLlmFailure]
+ * reports "superseded" for it); callers that need every request answered queue them (see dev.vibeboard.glue).
+ * Connected to the keyboard by dev.vibeboard.glue.LlmGlue.
  */
 class ShadowScorer(
     private val engine: LlmEngine,
@@ -73,6 +80,15 @@ class ShadowScorer(
                         contextTokens = r.context.tokens,
                         trieNodes = r.score.nodes,
                     )
+                )
+            } else {
+                listener.onLlmFailure(
+                    eventId,
+                    when (outcome) {
+                        is LlmOutcome.Superseded -> "superseded"
+                        is LlmOutcome.NoModel -> "nomodel"
+                        else -> "failed"
+                    }
                 )
             }
         }

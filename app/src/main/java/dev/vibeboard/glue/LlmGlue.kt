@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.glue
+
+import android.content.Context
+import android.content.SharedPreferences
+import dev.vibeboard.collect.Timing
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.collect.VbOverlay
+import dev.vibeboard.llm.LlmEngine
+import dev.vibeboard.llm.LlmPrefs
+import dev.vibeboard.llm.LlmResult
+import dev.vibeboard.llm.LlmResultListener
+import dev.vibeboard.llm.LlmRuntime
+import dev.vibeboard.llm.ShadowScorer
+import helium314.keyboard.latin.suggestions.SuggestedWords
+import helium314.keyboard.latin.utils.prefs
+import java.util.ArrayDeque
+import java.util.Locale
+
+/** Where the text before the cursor comes from (RichInputConnection.getTextBeforeCursor in the keyboard). */
+fun interface TextSource { fun textBeforeCursor(n: Int): CharSequence? }
+
+/** What the glue writes to: the collect package in the keyboard, a recording fake in tests. */
+interface GlueSink {
+    fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?)
+    fun attachStage(eventId: Long, stage: String, ms: Float)
+    fun timing(stage: String, ms: Float, n: Int)
+    fun overlay(line: String)
+}
+
+/**
+ * Connects the suggestion events of the collect package to the language model, one scoring per committed word:
+ *  - [onSuggestions] (keystroke path, any thread) only remembers the latest event: its id, the typed word and a
+ *    reference to the suggestion list. It copies no text and touches no engine.
+ *  - [onCommit] (main thread, just before the word is committed) is where the work happens: if the remembered event is
+ *    still the live one of the collect package, the text before the word is read once and one request is queued.
+ *  - requests run strictly one at a time and in order (the engine itself keeps only the newest pending request, which
+ *    would lose results); at most [maxPending] wait, the oldest is dropped (and counted) beyond that.
+ * Nothing is remembered when [enabled] is false or the collect package gave no event (field excluded, collection off).
+ * The scorer, and with it the engine and its thread, is created by the first request ([scorerFactory]).
+ */
+class LlmGlueCore(
+    private val enabled: () -> Boolean,
+    private val currentEventId: () -> Long,
+    private val scorerFactory: (LlmResultListener) -> ShadowScorer,
+    private val sink: GlueSink,
+    private val maxPending: Int = 3,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+    private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
+    private class Request(val id: Long, val context: String, val words: List<String>)
+
+    @Volatile private var seen: Seen? = null
+
+    private val lock = Any()
+    private val queue = ArrayDeque<Request>()
+    private var inFlight: Request? = null
+    private var inFlightSince = 0L
+    private var scorer: ShadowScorer? = null
+
+    /**
+     * Suggestions for the composing word, or the next-word predictions when [typed] is empty, were computed;
+     * [eventId] is what [dev.vibeboard.collect.VbCollect.onSuggestions] returned (0: no event).
+     */
+    fun onSuggestions(eventId: Long, typed: String, words: () -> List<String>) {
+        // the collect package drops its previous open event when a new one starts, so only the latest one can be attached to
+        seen = if (eventId != 0L && enabled()) Seen(eventId, typed, words) else null
+    }
+
+    /**
+     * The composing word [typed] ("" if none: a picked prediction) is about to be committed; the text of the field still
+     * contains it as composing text.
+     */
+    fun onCommit(typed: String, source: TextSource) {
+        val s = seen ?: return
+        seen = null
+        if (s.typed != typed || s.id != currentEventId() || !enabled()) return   // not the live event of this word
+        val words = s.words().take(MAX_CANDIDATES)
+        if (words.isEmpty()) return
+        val raw = try { source.textBeforeCursor(CONTEXT_CHARS + typed.length)?.toString() } catch (_: Throwable) { null } ?: return
+        val context = when {
+            typed.isEmpty() -> raw
+            raw.endsWith(typed) -> raw.dropLast(typed.length)
+            else -> { sink.timing("llm_skipped_context", 0f, 1); return }
+        }.takeLast(CONTEXT_CHARS)
+        enqueue(Request(s.id, context, words))
+    }
+
+    /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
+    fun reset() {
+        seen = null
+        synchronized(lock) { queue.clear(); inFlight = null; scorer = null }
+    }
+
+    val pendingCount: Int get() = synchronized(lock) { queue.size + if (inFlight != null) 1 else 0 }
+    val scorerCreated: Boolean get() = scorer != null
+
+    private fun enqueue(r: Request) {
+        var dropped = 0
+        synchronized(lock) {
+            queue.addLast(r)
+            while (queue.size > maxPending) { queue.removeFirst(); dropped++ }
+        }
+        repeat(dropped) { sink.timing("llm_dropped", 0f, 1) }
+        pump()
+    }
+
+    private fun pump() {
+        val r: Request
+        var stalled = false
+        synchronized(lock) {
+            if (inFlight != null) {
+                if (nowMs() - inFlightSince < STALL_MS) return
+                inFlight = null   // a result that never came back must not block the queue forever
+                stalled = true
+            }
+            r = queue.pollFirst() ?: return
+            inFlight = r
+            inFlightSince = nowMs()
+        }
+        if (stalled) sink.timing("llm_stalled", 0f, 1)
+        try {
+            val sc = scorer ?: scorerFactory(listener).also { scorer = it }
+            sc.onSuggestions(r.context, "", r.words, r.id)
+        } catch (_: Throwable) {
+            synchronized(lock) { if (inFlight === r) inFlight = null }
+            sink.timing("llm_failed", 0f, 1)
+            pump()
+        }
+    }
+
+    private fun finished(eventId: Long) {
+        synchronized(lock) { if (inFlight?.id == eventId) inFlight = null }
+        pump()
+    }
+
+    private val listener = object : LlmResultListener {
+        override fun onLlmResult(result: LlmResult) {
+            try {
+                val id = result.eventId
+                for ((i, c) in result.candidates.withIndex()) {
+                    if (i >= MAX_CANDIDATES) break
+                    sink.attachLm(id, i, c.firstTokenLogProb.takeIf { it.isFinite() }, c.wholeWordLogProb.takeIf { it.isFinite() },
+                        c.tokenCount.takeIf { c.wholeWordLogProb.isFinite() })
+                }
+                sink.attachStage(id, "llm_context", result.contextMs.toFloat())
+                sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
+                sink.timing("llm_context", result.contextMs.toFloat(), result.tokensEvaluated)
+                sink.timing("llm_score", result.scoreMs.toFloat(), result.candidates.size)
+                sink.overlay(scoreLine(result))
+            } catch (_: Throwable) {
+            } finally {
+                finished(result.eventId)
+            }
+        }
+
+        override fun onLlmFailure(eventId: Long, kind: String) {
+            try { sink.timing("llm_$kind", 0f, 1) } catch (_: Throwable) {}
+            finished(eventId)
+        }
+    }
+
+    companion object {
+        /** characters of text before the word that are handed to the model */
+        const val CONTEXT_CHARS = 256
+        const val MAX_CANDIDATES = 10
+        private const val STALL_MS = 30_000L
+
+        /** "LM  the -1.2  then -3.0  I -4.1": the first four candidates; tokens that cannot be scored show as "?" */
+        fun scoreLine(r: LlmResult): String = r.candidates.take(4).joinToString("  ", "LM  ") {
+            it.word.take(14) + " " + if (it.wholeWordLogProb.isFinite()) String.format(Locale.US, "%.1f", it.wholeWordLogProb) else "?"
+        } + String.format(Locale.US, "   %.0f+%.0f ms", r.contextMs, r.scoreMs)
+    }
+}
+
+/**
+ * The keyboard's instance: reads the switch and the model state, creates the engine on the first request, and forwards
+ * the service's life cycle. Every entry point swallows its exceptions: the model layer must never disturb typing.
+ */
+object LlmGlue {
+    @Volatile private var app: Context? = null
+    @Volatile private var prefs: SharedPreferences? = null
+
+    private val sink = object : GlueSink {
+        override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) =
+            VbCollect.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount)
+        override fun attachStage(eventId: Long, stage: String, ms: Float) = VbCollect.attachStage(eventId, stage, ms)
+        override fun timing(stage: String, ms: Float, n: Int) = Timing.record(stage, ms, n)
+        override fun overlay(line: String) { if (VbCollect.overlayEnabled()) VbOverlay.scoreLine = line }
+    }
+
+    /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
+    private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1) }
+
+    private val core by lazy {
+        LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink)
+    }
+
+    private fun engine(): LlmEngine {
+        val a = app ?: throw IllegalStateException("not initialised")
+        return LlmRuntime.get(a, prefs).engine.also { it.eventListener = engineEvents }
+    }
+
+    /** Free of cost: no model, no switch or no collected event means no work at all. */
+    private fun enabled(): Boolean {
+        val a = app ?: return false
+        return LlmRuntime.modelInstalled(a) && LlmPrefs.shadowEnabled(prefs ?: return false, true)
+    }
+
+    /** From LatinIME.onCreate. Stores the context only. */
+    @JvmStatic fun init(context: Context) {
+        try { app = context.applicationContext; prefs = context.applicationContext.prefs() } catch (_: Throwable) {}
+    }
+
+    /** Next to VbCollect.onSuggestions, with its result. Keystroke path (any thread): remembers references only. */
+    @JvmStatic fun onSuggestions(eventId: Long, words: SuggestedWords?, typed: String) {
+        try {
+            if (words == null || words.size == 0) core.onSuggestions(0L, typed) { emptyList() }
+            else core.onSuggestions(eventId, typed) { List(minOf(words.size, LlmGlueCore.MAX_CANDIDATES)) { words.getWord(it) } }
+        } catch (_: Throwable) {}
+    }
+
+    /** Before the word is committed; [source] reads the text before the cursor, from the connection's cache. */
+    @JvmStatic fun onCommit(typed: String, source: TextSource) {
+        try { core.onCommit(typed, source) } catch (_: Throwable) {}
+    }
+
+    @JvmStatic fun onTrimMemory(level: Int) { try { LlmRuntime.onTrimMemory(level) } catch (_: Throwable) {} }
+    @JvmStatic fun onLowMemory() { try { LlmRuntime.onLowMemory() } catch (_: Throwable) {} }
+
+    /** From LatinIME.onDestroy: unloads the model and stops the worker thread (the next request starts a new one). */
+    @JvmStatic fun shutdown() {
+        try {
+            core.reset()
+            LlmRuntime.shutdown()
+        } catch (_: Throwable) {}
+    }
+}

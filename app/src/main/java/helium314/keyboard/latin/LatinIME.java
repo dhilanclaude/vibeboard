@@ -502,6 +502,7 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         VbCollect.init(this); // vibeboard
+        dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         mReceiver.register(this);
@@ -624,6 +625,7 @@ public class LatinIME extends InputMethodService implements
         mSettings.onDestroy();
         mReceiver.unregisterAll(this);
         mStatsUtilsManager.onDestroy(this /* context */);
+        dev.vibeboard.glue.LlmGlue.shutdown(); // vibeboard
         super.onDestroy();
         mHandler.removeCallbacksAndMessages(null);
         deallocateMemory();
@@ -1617,9 +1619,16 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    @Override // vibeboard
+    public void onLowMemory() {
+        super.onLowMemory();
+        dev.vibeboard.glue.LlmGlue.onLowMemory();
+    }
+
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        dev.vibeboard.glue.LlmGlue.onTrimMemory(level); // vibeboard
         // deallocateMemory already always called on hiding (with a short delay)
         if (level > TRIM_MEMORY_BACKGROUND) {
             KeyboardLayoutSet.Companion.onSystemLocaleChanged(); // clears caches, nothing else

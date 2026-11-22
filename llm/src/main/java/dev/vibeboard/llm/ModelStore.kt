@@ -155,9 +155,12 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         cleanup()
     }
 
-    private companion object {
-        const val MODEL_NAME = "model.gguf"
-        const val INFO_NAME = "model.info"
-        const val TEMP_PREFIX = ".import-"
+    companion object {
+        private const val MODEL_NAME = "model.gguf"
+        private const val INFO_NAME = "model.info"
+        private const val TEMP_PREFIX = ".import-"
+
+        /** Two stat calls, no object creation: for code that must stay free of cost while there is no model. */
+        fun looksInstalled(dir: File): Boolean = File(dir, MODEL_NAME).isFile && File(dir, INFO_NAME).isFile
     }
 }
