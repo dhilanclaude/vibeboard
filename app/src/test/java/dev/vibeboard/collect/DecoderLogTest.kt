@@ -86,6 +86,7 @@ class DecoderLogTest {
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
         assertTrue(text.contains("\"schema\":3") || text.contains("\"schema\": 3"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
+        System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(text, CollectCodec.toText(back, mapOf("app_version" to "t")))
         val (e1, e2) = back.tuning.ring.toList()

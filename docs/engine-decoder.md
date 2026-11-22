@@ -1,34 +1,38 @@
 # Word decoder prototype (phase 2): design, simulator and measurements
 
-Branch `p2-decoder`, Gradle module `:engine` (package `dev.vibeboard.engine.decode`, pure JVM, no Android classes; the app does not
-depend on it). Everything here was measured offline on a dev VM against simulated typing. Nothing in this document is a measurement
-of the phone, and the simulated typist is the user's measured touch statistics plus assumptions that are listed below.
+Branch `p2-decoder`. Two Gradle modules: `:engine` (package `dev.vibeboard.engine.decode`: geometry, touch model, lexicon trie, unigram model,
+beam decoder; pure JVM, Java 17 bytecode, nothing the keyboard's minSdk 21 lacks; the app depends on it and runs it in shadow mode, section 8) and
+`:engine-eval` (simulator, evaluation runner, baselines, n-gram model, export reader, host adapter of the on-device model; tools for the dev VM that the
+app does not include). Sections 1 to 7 were measured offline on a dev VM against simulated typing. Nothing in them is a measurement of the phone, and
+the simulated typist is the user's measured touch statistics plus assumptions that are listed below.
 
 Contents: 1 what exists and how to rerun it; 2 data; 3 the model and every judgement call; 4 the simulator; 5 results; 6 limits of
-simulation and what the phone should log; 7 unfinished.
+simulation and what the phone should log; 7 unfinished; 8 shadow mode on the phone.
 
 ## 1. What exists
 
-| Part | File (engine/src/main/kotlin/dev/vibeboard/engine/decode) |
+| Part | File |
 |---|---|
-| Key geometry (the user's layout, or any export profile's key table) | `Geometry.kt` |
-| Touch model: fit from per-key sums, hand-made, density, sampling | `TouchModel.kt`, `ExportReader.kt` |
-| Held-out validation of the touch model on the real tap sample | `TouchValidation.kt` |
-| Lexicon trie, character model, unigram and n-gram language models | `Lexicon.kt`, `LanguageModel.kt` |
-| Adapter to the on-device model (host build of `libvb_llm.so`) | `RealLm.kt`, `../llm/HostNativeLlm.kt` |
-| Beam decoder | `Decoder.kt` |
-| Baselines: literal key, personal hit regions, plain edit-distance corrector | `Baselines.kt` |
-| Typing simulator | `Simulator.kt` |
-| Evaluation runner and metrics | `Eval.kt`, `EvalMain.kt` |
+| Key geometry (the user's layout, or any export profile's key table) | `engine/.../Geometry.kt` |
+| Touch model: fit from per-key sums, hand-made, density, sampling | `engine/.../TouchModel.kt` |
+| Lexicon trie (built from sorted words, no per-node objects), character model, unigram model | `engine/.../Lexicon.kt`, `LanguageModel.kt` |
+| Beam decoder | `engine/.../Decoder.kt` |
+| Export reader, held-out validation of the touch model on the real tap sample | `engine-eval/.../ExportReader.kt`, `TouchValidation.kt` |
+| N-gram model | `engine-eval/.../NgramLm.kt` |
+| Adapter to the on-device model (host build of `libvb_llm.so`) | `engine-eval/.../RealLm.kt`, `engine-eval/src/main/kotlin/dev/vibeboard/llm/HostNativeLlm.kt` |
+| Baselines: literal key, personal hit regions, plain edit-distance corrector | `engine-eval/.../Baselines.kt` |
+| Typing simulator | `engine-eval/.../Simulator.kt` |
+| Evaluation runner and metrics | `engine-eval/.../Eval.kt`, `EvalMain.kt` |
+| Shadow mode in the keyboard | `app/src/main/java/dev/vibeboard/shadow/` (section 8) |
 
-Unit tests: `engine/src/test` (27 tests: geometry, fit recovering known offsets, density integrating to one, sampling, export parsing,
-the hand-made decoder cases below, language models, plain corrector, simulator and scoring). Run `./gradlew :engine:test`.
+Unit tests: `engine/src/test` (decoder cases, touch model) and `engine-eval/src/test` (language models, plain corrector, simulator and scoring, export
+parsing), 27 in all. Run `./gradlew :engine:test :engine-eval:test`.
 
 Rerun (all on the dev VM; the export is read from the path in `VB_EXPORT`, never copied; data directory from section 2):
 
 ```
-./gradlew :engine:installDist
-CP='engine/build/install/engine/lib/*'
+./gradlew :engine-eval:installDist
+CP='engine-eval/build/install/engine-eval/lib/*'
 java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt touchval          # touch-model validation (section 5.1)
 java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt selfcheck         # simulator calibration (section 4)
 java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt run data=$DATA split=test words=5000 seed=1001 systems=SYSFILE > shard1.res
@@ -369,3 +373,56 @@ What the phone should log next (numbers only, no text, in the existing collect e
   varied but not co-optimised. The n-gram is in-domain; the real-model numbers rest on a small sample (5.4).
 - The word list carries a share-alike licence and estimated contraction counts (section 2); a shipped dictionary needs its own source.
 - Case, punctuation, digits, emoji and other languages are not simulated.
+
+## 8. Shadow mode on the phone
+
+Setting `vb_decoder_shadow` (default on; a switch on the Vibeboard data screen). The decoder runs next to the keyboard for every committed token whose taps are
+known and logs numbers about what it would have done; nothing the user sees depends on it. The numbers are attached to the token's existing tuning-log
+event (schema 3, docs/vibeboard-collect-schema.md, section "tuning"); `scripts/vibeboard_decoder_shadow_analysis.py` on the maintainer's host reads them.
+
+**Where it hooks in.** InputLogic already calls `LlmGlue.onCommit` just before a word is committed, before the collector sees the commit. There the glue asks
+`DecoderShadow.capture` (main thread: copies the points of the composing word's taps, nothing else); the decoder and the log run on a daemon thread of
+minimum priority (`vb-decoder`); the lexicon is built on another (`vb-lexicon`), the touch model on the collection's thread. Every entry point swallows
+exceptions and counts failures in the timing log (`decoder_failed`, `decoder_skipped_taps`, `decoder_skipped_layout`, `decoder_lexicon_*`). With the setting
+off `capture` is never called, the lexicon is dropped and the glue behaves as before (unit test).
+
+**The taps.** Added to the collect package, read-only: `Collector.composingTaps(typed)` (and `VbCollect.composingTaps`), a copy of the composing word's taps
+in order, number-row taps and bottom-row letter taps included, or null unless every character came from a tap of a letter or digit key and the taps spell
+exactly the composing text. Words with an apostrophe or other character that is not a tap (a popup key), re-opened words, pasted text and layouts without
+the 26 letters are not decoded (counted). Also added: `TuningLog.begin(..., typed, words)`, `setCommitted`, `attachDecoder`, `attachDecoderLm`,
+`finish(id, outcome, finalWord)`; the collector passes the final word at each place it finishes an event (the committed word; for a re-opened word the word that
+replaced it; after a reverted autocorrection the typed string; unknown when the text was edited away). Strings are held in the open event only, to compare.
+
+**The lexicon.** Built once in the background from the main dictionary's native file, read through `BinaryDictionary.getNextWordProperty` on a second
+read-only handle (the iteration `DictIO` uses), plus the system personal dictionary (`UserDictionary.Words`, empty without the permission). Words are
+lower-cased and kept if they are a-z with at most one inner apostrophe, at most 24 letters, and not a single letter other than a and i. The dictionary's
+frequency (0..255, logarithmic) becomes a count `1e9 * exp(0.055 * (f - 255))` (the least frequent words about 1e-6 below the most frequent: the true slope is
+not known, alpha and the margin absorb part of an error); personal words have at least frequency 100. The main dictionary's words are cached in
+`filesDir/vibeboard/decoder-lexicon.bin` keyed by file name, dictionary id, version and size (a new dictionary or version rebuilds it; personal words are
+not cached, so no word of the user's is stored); every 3 minutes at most the keyboard checks the dictionary identity and a fingerprint of the personal words and
+rebuilds if they changed. Until the lexicon is ready the decoder does not run. At most 150,000 words (highest frequency first). Memory, measured in a JVM test
+with 100,000 words: 373,000 trie nodes, 15.4 MB, built in 0.24 s; 150,000 words are about 23 MB plus 1.2 MB of search arrays (ART will differ by object
+headers: the strings are the largest part). The one-time enumeration of the dictionary takes seconds on a background thread; later starts read the cache.
+
+**The touch model.** Rebuilt on the collection's thread when a keyboard is set (next to the hit regions' table, at most every 3 minutes per geometry) from
+a snapshot of the collector's live statistics: the same cell sums an export carries, taken from the stored profiles whose keys sit where the current ones
+do (the rule of the hit regions), fitted with the offline model (per key, shrunk to row and hand, tail 4 % at 3 times, space bar vertical values fixed).
+With fewer than 300 labelled letter taps, or before the first build, the printed-centre model with sd 0.30 key widths is used and `personal` is logged as 0.
+The move probabilities come from the live word-class counters like the offline ones.
+
+**What is decoded and logged.** The unigram decoder (alpha 1.6, beam 32; the decision itself is not made: the margin is applied offline) on the token's
+touches; the logged candidates are its five best words and the literal. The glue adds those strings to the request it already makes for HeliBoard's
+candidates (deduplicated: one model call per token); when a model is installed the model's whole-word log probability is attached to each. Per candidate: touch
+log-likelihood, unigram log probability, model log probability, letters, words (1 or 2), flags: literal, equals the typed string, equals what HeliBoard committed,
+equals one of HeliBoard's candidates (and which); per event: decoder ms, lexicon size, personal or default model, taps, whether a two-word hypothesis was
+generated, and, when the event is final, which candidate equals the final word and whether HeliBoard's commit and the typed string equal it.
+
+**Relation to the missed-space labels.** The collector labels a tap as aimed at the space bar (`words.missed_space`) after the fact, when the final text has a space
+where the taps have a letter; the decoder's hidden-space hypothesis is the same event seen before the commit. Nothing was changed in the Labeller or Collector for it:
+a two-word candidate equals the final word exactly when the collector sees a split, so the two agree by construction (a split that a later edit undoes is not a
+final word for either). One case differs: the collector's label needs the stray tap to be within 1.6 pitches of the bar; the decoder uses the touch model's density.
+
+**Tests.** `LexiconBuilderTest` (word rules, merge, frequency mapping, cache round trip and invalidation, memory), `ShadowTouchTest`, `DecoderLogTest` (flags and the
+final-word index with fake inputs, the schema round trip, schema 2 documents still load), `DecoderGlueTest` (one model call, deduplication, no model, hook not
+wanted), `DecoderInputLogicTest` (real InputLogic with synthetic coordinates: events carry decoder fields; the final index after a kept autocorrection, a
+reverted one and a retyped word; nothing runs with the setting off; words whose taps do not spell the text are not decoded).
