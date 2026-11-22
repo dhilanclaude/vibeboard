@@ -777,7 +777,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             if (DebugFlags.DEBUG_ENABLED)
                 Log.d(TAG, "setting composing text of length "+text.length()); // don't log actual text
             mIC.setComposingText(vbStyled(text), newCursorPosition); // vibeboard: invisible composing style, no default underline
-            if (!Settings.getValues().mInputAttributes.mShouldShowSuggestions && text.length() > 0) {
+            // vibeboard: not where the keyboard suggests anyway (SettingsValues.mSuggestionsOverridden): the editor is not known to mishandle composing text there
+            if (!Settings.getValues().mInputAttributes.mShouldShowSuggestions && !Settings.getValues().mSuggestionsOverridden && text.length() > 0) {
                 // We have a field that disables suggestions, but still committed text is set.
                 // This might lead to weird bugs (e.g. https://github.com/HeliBorg/HeliBoard/issues/225), so better do
                 // a sanity check whether the wanted text has been set.

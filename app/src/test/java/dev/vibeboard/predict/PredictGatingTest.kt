@@ -134,10 +134,19 @@ class PredictGatingTest {
         assertEquals(1, requests)
     }
 
-    @Test fun suggestionsTurnedOffInTheFieldMeansNoPredictions() {
+    @Test fun suggestionsTurnedOffInTheFieldMeansNoPredictionsWithTheOverrideOff() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, false) }
         field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         strip()
         assertEquals(0, requests)
+    }
+
+    @Test fun anOverriddenFieldShowsPredictionsButOnlyAsANoLearningClassField() {
+        field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        VbPredict.fieldClassForTest = { 3 }; strip()
+        assertEquals(0, requests)
+        VbPredict.fieldClassForTest = { 2 }; strip()
+        assertEquals(1, requests)
     }
 
     private fun predictions(vararg w: String): SuggestedWords {

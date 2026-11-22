@@ -46,7 +46,8 @@ object ComposingUnderline {
         val ia = sv.mInputAttributes
         val type = ia.mInputType
         if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
-        if (ia.mIsPasswordField || !ia.mShouldShowSuggestions || type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return false
+        // a field where the app asked for no suggestions counts as text only when the keyboard suggests there anyway (SettingsValues.mSuggestionsOverridden)
+        if (ia.mIsPasswordField || ((!ia.mShouldShowSuggestions || type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) && !sv.mSuggestionsOverridden)) return false
         if (!sv.needsToLookupSuggestions()) return false
         return when (type and InputType.TYPE_MASK_VARIATION) {
             InputType.TYPE_TEXT_VARIATION_URI -> sv.mVbTyping.searchActive

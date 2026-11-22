@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import dev.vibeboard.collect.FieldClass
 import dev.vibeboard.collect.ModelCtx
 import dev.vibeboard.collect.PredEvent
 import dev.vibeboard.collect.Timing
@@ -107,8 +108,10 @@ object VbPredict {
                                 stillCurrent: CurrentCheck, show: StripSetter) {
         try {
             if (!enabled() || !shown.isPrediction) return
-            if (!sv.needsToLookupSuggestions() || sv.mIncognitoModeEnabled || sv.mInputAttributes.mNoLearning) return
-            if ((fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()) != 0) return   // password, no-learning, incognito, email, address and the app's own fields: the same exclusions as the logs
+            if (!sv.needsToLookupSuggestions() || sv.mIncognitoWithoutOverride || sv.mInputAttributes.mNoLearning) return
+            val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
+            if (fieldClass != 0 && !(sv.mSuggestionsOverridden && fieldClass == FieldClass.NO_LEARNING.id)) return // overridden fields (app asked for no suggestions): shown, never logged: the collector records nothing there
+            //  // password, no-learning, incognito, email, address and the app's own fields: the same exclusions as the logs
             val blocked: ((String) -> Boolean)? = if (sv.mBlockPotentiallyOffensive && facilitator != null) { w -> facilitator.vbIsPossiblyOffensive(w) } else null
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
             val text = LlmGlueCoreText.read(source) ?: return
