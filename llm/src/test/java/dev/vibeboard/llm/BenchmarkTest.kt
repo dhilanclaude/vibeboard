@@ -29,8 +29,12 @@ class BenchmarkTest {
             assertTrue(r.evalTokens > 0 && r.msPerToken > 0)
             assertEquals(4, b.threads, "thread count restored after the sweep")
             val text = r.format()
-            assertTrue("ms/token" in text && "Scoring 20 candidates" in text, text)
+            assertTrue("ms/token" in text && "Score 20: batched" in text && "sequential" in text && "Score 10:" in text && "Append 1 word" in text, text)
+            assertTrue(text.lines().size <= 8, "compact: ${text.lines().size} lines")
+            assertNotNull(r.score20); assertNotNull(r.appendMs); assertNotNull(r.saveMs)
+            assertEquals(0.0, r.strategyDiff!!, 0.0)
             assertEquals(0, b.callsWithoutModel.get())
+            assertEquals(LlmStrategy.DEFAULT, b.strategy, "the strategy in use is restored after comparing both")
         } finally {
             engine.shutdown(); model.delete()
         }

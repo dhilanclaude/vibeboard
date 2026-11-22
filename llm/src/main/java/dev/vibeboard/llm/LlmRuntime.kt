@@ -12,10 +12,13 @@ object LlmPrefs {
     const val RERANK = "vb_llm_rerank"
     /** 0 = automatic */
     const val THREADS = "vb_llm_threads"
+    /** 0 auto, 1 batched, 2 sequential: how candidates are decoded (see [LlmStrategy]) */
+    const val STRATEGY = "vb_llm_strategy"
     const val DEFAULT_THREADS = 4
 
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)
+    fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, 2)
     fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) autoThreads() else it.coerceAtMost(16) }
 
     /**
@@ -73,7 +76,7 @@ object LlmRuntime {
         val engine = LlmEngine(
             NativeBackend(),
             app.applicationInfo.nativeLibraryDir ?: "",
-            LlmEngine.Settings(threads = LlmPrefs.threads(p)),
+            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p)),
         )
         engine.setModel(store.installed()?.file?.path)
         return Instance(engine, store)

@@ -78,12 +78,12 @@ class LlmGlueCore(
         if (s.typed != typed || s.id != currentEventId() || !enabled()) return   // not the live event of this word
         val words = s.words().take(MAX_CANDIDATES)
         if (words.isEmpty()) return
-        val raw = try { source.textBeforeCursor(CONTEXT_CHARS + typed.length)?.toString() } catch (_: Throwable) { null } ?: return
+        val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null } ?: return
         val context = when {
             typed.isEmpty() -> raw
             raw.endsWith(typed) -> raw.dropLast(typed.length)
             else -> { sink.timing("llm_skipped_context", 0f, 1); return }
-        }.takeLast(CONTEXT_CHARS)
+        }.takeLast(READ_CHARS)
         enqueue(Request(s.id, context, words, nowMs()))
     }
 
@@ -160,7 +160,11 @@ class LlmGlueCore(
                     sink.attachStage(id, "llm_context", result.contextMs.toFloat())
                     sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
                 }
+                // n = tokens actually run through the model (the rest of the window was reused)
                 sink.timing("llm_context", result.contextMs.toFloat(), result.tokensEvaluated)
+                if (result.contextFull) sink.timing("llm_context_full", result.contextMs.toFloat(), result.tokensEvaluated)
+                if (result.windowJump) sink.timing("llm_window_jump", 0f, 1)
+                if (result.windowReset) sink.timing("llm_window_reset", 0f, 1)
                 sink.timing("llm_score", result.scoreMs.toFloat(), result.candidates.size)
                 sink.overlay(scoreLine(result))
             } catch (_: Throwable) {
@@ -176,8 +180,13 @@ class LlmGlueCore(
     }
 
     companion object {
-        /** characters of text before the word that are handed to the model */
-        const val CONTEXT_CHARS = 256
+        /**
+         * Characters of text before the word that are read and handed over. The model layer picks the start of its window in
+         * them and keeps it from word to word (see Config.window_chars); a window that always began 256 characters before the
+         * newest word started somewhere else every time and was evaluated from scratch (30 to 400 ms per word instead of
+         * about 10). Under the 1024 characters the connection's cache holds, so no binder call even with a long typed word.
+         */
+        const val READ_CHARS = 900
         const val MAX_CANDIDATES = 10
         private const val STALL_MS = 30_000L
 
