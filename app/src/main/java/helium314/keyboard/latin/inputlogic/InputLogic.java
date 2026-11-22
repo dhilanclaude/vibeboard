@@ -902,7 +902,7 @@ public final class InputLogic {
                 if (!suggestedWords.isEmpty() && typed.equals(mWordComposer.getTypedWord())) mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
             });
         } catch (Throwable ignored) { /* the committed word is then what the keyboard had */ }
-        dev.vibeboard.shadow.LiveDecoder.INSTANCE.noteCommitRecompute((System.nanoTime() - t0) / 1e6f,
+        dev.vibeboard.shadow.LiveDecoder.INSTANCE.noteCommitRecompute(typed, (System.nanoTime() - t0) / 1e6f,
                 dev.vibeboard.shadow.LiveDecoder.INSTANCE.staleFor(mWordComposer.getTypedWord()));
     }
 

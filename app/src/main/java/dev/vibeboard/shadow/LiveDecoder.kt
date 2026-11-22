@@ -47,6 +47,7 @@ object LiveWhy {
     const val LAYOUT = 10           // a layout without the 26 letters
     const val NOT_ELIGIBLE = 11     // autocorrection off in this field, a number, cursor inside the word, mostly capitals, digits where slips are not fixed
     const val NOT_ASKED = 12        // the suggestions of this token never asked
+    const val COMMIT_STALE = 14     // at the commit there was no decision for the complete word and its taps, and computing it there did not give one either: the keyboard's own rules decided
     const val STOCK_EXPLICIT = 13   // the decoder kept the typed string, but the keyboard's dictionary has an explicit replacement (whitelist, shortcut) and it went through
 }
 
@@ -108,8 +109,9 @@ object LiveDecoder {
 
     /** The decision was computed again at the commit (numbers only: how often and how long). */
     @Volatile var commitRecomputes = 0L; private set
-    fun noteCommitRecompute(ms: Float, stillStale: Boolean) {
+    fun noteCommitRecompute(typed: String, ms: Float, stillStale: Boolean) {
         commitRecomputes++
+        if (stillStale) last = Last(typed, LiveWhy.COMMIT_STALE)
         Timing.record(if (stillStale) "decoder_commit_stale" else "decoder_commit_recompute", ms, 1)
     }
 
