@@ -305,8 +305,16 @@ public final class PopupKeysKeyboard extends Keyboard {
                     : (spaceForKeys > 0 ? spaceForKeys : defaultColumns);
             if (finalNumColumns < 1) finalNumColumns = 1; // avoid exception in setParameters
             mParams.setParameters(popupKeys.length, finalNumColumns, keyWidth,
-                    rowHeight, key.getX() + key.getWidth() / 2, keyboard.mId.getWidth(),
+                    rowHeight, key.getX() + vbAnchorWidth(key) / 2, keyboard.mId.getWidth(), // vibeboard: vbAnchorWidth
                     key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(), dividerWidth);
+        }
+
+        // vibeboard: a key a little wider than a standard key (e.g. the 1.5 key wide period) anchors its popup like a standard
+        // key at its left end, so the popup has the room to the right it had before the key was widened. Wider keys (space
+        // bar) keep the popup centred on the key.
+        private int vbAnchorWidth(final Key key) {
+            final int standard = mParams.mAbsolutePopupKeyWidth - key.getHorizontalGap(); // width of a standard key
+            return key.getWidth() > standard && key.getWidth() < 2 * standard ? standard : key.getWidth();
         }
 
         private static int getMaxKeyWidth(final Key parentKey, final int minKeyWidth,

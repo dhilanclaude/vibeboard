@@ -165,13 +165,13 @@ class KeyboardIconsSet private constructor() {
             NAME_SHIFT_KEY to                   R.drawable.sym_keyboard_shift_thin_lxx, // vibeboard: thinner outline, was sym_keyboard_shift_lxx
             NAME_SHIFT_KEY_SHIFTED to           R.drawable.sym_keyboard_shifted_lxx,
             NAME_SHIFT_KEY_LOCKED to            R.drawable.sym_keyboard_shift_lock_lxx,
-            NAME_DELETE_KEY to                  R.drawable.sym_keyboard_delete_lxx,
+            NAME_DELETE_KEY to                  R.drawable.sym_keyboard_delete_thin_lxx, // vibeboard: 1 dp line
 //            NAME_SPACE_KEY to                   null,
-            NAME_ENTER_KEY to                   R.drawable.sym_keyboard_return_lxx,
-            NAME_GO_KEY to                      R.drawable.sym_keyboard_go_lxx,
-            NAME_SEARCH_KEY to                  R.drawable.sym_keyboard_search_lxx,
+            NAME_ENTER_KEY to                   R.drawable.sym_keyboard_return_thin_lxx, // vibeboard: 1 dp line
+            NAME_GO_KEY to                      R.drawable.sym_keyboard_go_thin_lxx, // vibeboard: 1 dp line
+            NAME_SEARCH_KEY to                  R.drawable.sym_keyboard_search_thin_lxx, // vibeboard: 1 dp line
             NAME_SEND_KEY to                    R.drawable.sym_keyboard_send_lxx,
-            NAME_DONE_KEY to                    R.drawable.sym_keyboard_done_lxx,
+            NAME_DONE_KEY to                    R.drawable.sym_keyboard_done_thin_lxx, // vibeboard: 1 dp line
             NAME_NEXT_KEY to                    R.drawable.ic_arrow_right,
             NAME_PREVIOUS_KEY to                R.drawable.ic_arrow_left,
             NAME_TAB_KEY to                     R.drawable.sym_keyboard_tab_lxx,
