@@ -1667,7 +1667,7 @@ public final class InputLogic {
         final CharSequence before = wordMode ? mConnection.getTextBeforeCursor(HELD_BACKSPACE_WINDOW, 0) : null;
         final int length = mVbHeldBackspace.next(inputTransaction.getTimestamp(), wordMode, before, mConnection.getGraphemeLengthBeforeCursor());
         if (length <= 0) return true; // paced: nothing to delete at this repeat
-        final boolean wordStep = before != null && length > 1;
+        final boolean wordStep = before != null && length > 1 && vbHasLetter(before.subSequence(before.length() - length, before.length())); // vibeboard: a word, not just punctuation
         if (wordStep) unlearnWordBeingDeleted(sv);
         vbDeleting(length);
         mConnection.deleteTextBeforeCursor(length);
@@ -1685,6 +1685,10 @@ public final class InputLogic {
     }
 
     // vibeboard: how many letters and digits the text has that is about to be deleted (the pending words of the statistics are measured by it)
+    private static boolean vbHasLetter(final CharSequence text) { // vibeboard
+        return vbLetterCount(text) > 0;
+    }
+
     private static int vbLetterCount(@Nullable final CharSequence text) {
         if (text == null) return 0;
         int letters = 0;

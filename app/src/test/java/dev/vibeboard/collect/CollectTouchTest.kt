@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.settings.Settings
 import org.junit.runner.RunWith
@@ -57,6 +58,38 @@ class CollectTouchTest {
         ks.mainKeyboardView!!.onTouchEvent(event(MotionEvent.ACTION_DOWN, x, y, t, major, major * 0.8f, 0.3f, 0.45f))
         t += 60
         ks.mainKeyboardView!!.onTouchEvent(event(MotionEvent.ACTION_UP, x, y, t, major, major * 0.8f, 0.3f, 0.45f))
+    }
+
+    private fun today() = (System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())) / 86_400_000L
+
+    private fun touchDelete(action: Int) {
+        val key = ks.keyboard!!.getKey(KeyCode.DELETE)!!
+        ks.mainKeyboardView!!.onTouchEvent(event(action, key.x + key.width / 2f, key.y + key.height / 2f, t, 0f, 0f, 0.3f, 0.45f))
+    }
+
+    @Test fun aBackspaceTapIsOneTapRecordAndDeletesAtTouchDown() {
+        press('a'.code); press('b'.code)
+        t += 220
+        touchDelete(MotionEvent.ACTION_DOWN)
+        assertEquals("a", ShadowInputMethodService.text) // deleted before the finger lifts
+        t += 60
+        touchDelete(MotionEvent.ACTION_UP)
+        assertEquals("a", ShadowInputMethodService.text)
+        VbCollect.keyboardHidden()
+        assertEquals(1L, data.stats.counter(IsoWeek.of(today()), Counter.BACKSPACES))
+    }
+
+    @Test fun aHeldBackspaceIsNoTapRecordButCountsItsRepeats() {
+        press('a'.code); press('b'.code); press('c'.code)
+        t += 220
+        touchDelete(MotionEvent.ACTION_DOWN)
+        ShadowLooper.idleMainLooper(700, java.util.concurrent.TimeUnit.MILLISECONDS)
+        t += 700
+        touchDelete(MotionEvent.ACTION_UP)
+        assertEquals("", ShadowInputMethodService.text)
+        VbCollect.keyboardHidden()
+        assertEquals(0L, data.stats.counter(IsoWeek.of(today()), Counter.BACKSPACES))
+        assertTrue(data.stats.counter(IsoWeek.of(today()), Counter.KEY_REPEAT) >= 1L)
     }
 
     @Test fun rawFloatCoordinatesAreMeasuredFromTheCellCentreInUnitsOfThePitch() {

@@ -1007,8 +1007,10 @@ New dictionary:
     <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
     <string name="vb_word_memory">Remember suggestions of recent words</string>
     <string name="vb_word_memory_summary">When you go back to one of the last words you typed, the suggestion strip offers the same corrections the word had when you typed it. Kept in memory only, and forgotten when the field changes or the keyboard closes.</string>
+    <string name="vb_backspace_on_press">Backspace deletes on touch</string>
+    <string name="vb_backspace_on_press_summary">A character is deleted the moment the finger touches Backspace, not when it lifts. Keep holding and it goes on by words (or by characters if holding for words is off). Off: the first character goes when the finger lifts.</string>
     <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
-    <string name="vb_hold_backspace_words_summary">While Backspace is held, the first few characters go one by one, then one word at a time, about seven words per second.</string>
+    <string name="vb_hold_backspace_words_summary">When the key repeat starts, Backspace goes one word at a time, about seven words per second, until it is released.</string>
     <string name="vb_url_field_search_mode">Searches in address bars</string>
     <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field. Without a space it stays a URL.</string>
     <string name="vb_space_after_pick">Real space after a tapped suggestion</string>
