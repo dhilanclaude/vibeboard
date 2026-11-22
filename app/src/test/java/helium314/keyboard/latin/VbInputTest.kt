@@ -213,9 +213,12 @@ class VbInputTest : VbInputHarness() {
         setText("")
         type("i'm")
         type(",")
-        assertEquals("I'm,", text)
+        assertEquals("I'm, ", text)
         backspace()
-        assertEquals("i'm,", text)
+        assertEquals("I'm,", text) // Backspace deletes the automatic space only
+        backspace()
+        assertEquals("I'm", text) // and the word is back with its candidates, I'm in the middle
+        assertTrue(composer.isResumedFromMemory)
     }
 
     @Test fun `ill, id, im and ive are committed as the dictionary's I forms`() {
@@ -307,10 +310,10 @@ class VbInputTest : VbInputHarness() {
         assertEquals("On my way,  see you at Home! ", text)
         setText("")
         type("omw,")
-        assertEquals("On my way,  see you at Home!,", text)
+        assertEquals("On my way,  see you at Home!, ", text)
         setText("")
         type("omw.")
-        assertEquals("On my way,  see you at Home!.", text)
+        assertEquals("On my way,  see you at Home!. ", text)
         setText("")
         typeShifted("omw ")
         assertEquals("On my way,  see you at Home! ", text)
@@ -341,9 +344,11 @@ class VbInputTest : VbInputHarness() {
         assertEquals("omw", text)
         setText("")
         type("omw,")
-        assertEquals("On my way,", text)
+        assertEquals("On my way, ", text)
         backspace()
-        assertEquals("omw,", text)
+        assertEquals("On my way,", text) // the first Backspace deletes the automatic space after the comma
+        backspace()
+        assertEquals("On my way", text) // a multi word expansion is not resumed as a word (the cursor touches only "way")
     }
 
     @Test fun `picking the shortcut expansion from the strip`() {
@@ -352,7 +357,7 @@ class VbInputTest : VbInputHarness() {
         pick("On my way")
         assertEquals("On my way ", text)
         type("!")
-        assertEquals("On my way!", text)
+        assertEquals("On my way! ", text)
     }
 
     @Test fun `shortcuts switched off`() {
@@ -378,7 +383,7 @@ class VbInputTest : VbInputHarness() {
             type("hel")
             pick("hello")
             type(mark)
-            assertEquals("hello$mark", text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
             type(" x")
             assertEquals("hello$mark x", text, "mark $mark")
         }
@@ -393,7 +398,7 @@ class VbInputTest : VbInputHarness() {
             handleMessages()
             assertEquals("hello", text)
             type(mark)
-            assertEquals("hello$mark", text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
         }
     }
 

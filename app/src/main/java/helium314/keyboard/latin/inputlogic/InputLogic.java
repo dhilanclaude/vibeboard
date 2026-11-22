@@ -102,8 +102,8 @@ public final class InputLogic {
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
     private final dev.vibeboard.typing.WordMemory mVbWordMemory = new dev.vibeboard.typing.WordMemory(); // vibeboard
-    private final dev.vibeboard.typing.SpaceAfterPick mVbSpaceAfterPick = new dev.vibeboard.typing.SpaceAfterPick(); // vibeboard
-    private boolean mVbPickSpaceActive; // vibeboard: the space in front of the cursor is the automatic space of a suggestion pick
+    private final dev.vibeboard.typing.AutoSpace mVbAutoSpace = new dev.vibeboard.typing.AutoSpace(); // vibeboard
+    private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is the automatic space of a suggestion pick
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -315,7 +315,7 @@ public final class InputLogic {
                 BackgroundGatheringCache.INSTANCE.onPickSuggestion(suggestionInfo, mWordComposer.getTypedWord());
         }
 
-        mVbSpaceAfterPick.disarm(); // vibeboard
+        mVbAutoSpace.disarm(); // vibeboard
         Event event = Event.createSuggestionPickedEvent(suggestionInfo);
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
             SystemClock.uptimeMillis(), mSpaceState, keyboardCapsMode);
@@ -364,7 +364,7 @@ public final class InputLogic {
         // Space state must be updated before calling updateShiftState
         if (settingsValues.mAutospaceAfterSuggestion) {
             // vibeboard: a real space (WEAK space state) instead of the phantom space
-            if (dev.vibeboard.typing.SpaceAfterPick.Companion.usesRealSpace(settingsValues, suggestionInfo))
+            if (dev.vibeboard.typing.AutoSpace.Companion.usesRealSpace(settingsValues, suggestionInfo))
                 vbInsertSpaceAfterPick(settingsValues);
             else
                 mSpaceState = SpaceState.PHANTOM;
@@ -404,23 +404,37 @@ public final class InputLogic {
         return Settings.getValues().mVbTyping.getAutospaceKeepDomains();
     }
 
-    // vibeboard: inserts the automatic space after a tapped suggestion where the phantom space would have been inserted later
+    // vibeboard: a double quote typed after the automatic space closes a quotation (so the space goes), unless it opens one
+    private boolean vbIsClosingQuote() {
+        final CharSequence before = mConnection.getTextBeforeCursor(100, 0);
+        return before != null && before.length() > 0 && StringUtils.isInsideDoubleQuoteOrAfterDigit(before.subSequence(0, before.length() - 1));
+    }
+
+    // vibeboard: the automatic space after a tapped suggestion, in the place of the phantom space
     private void vbInsertSpaceAfterPick(final SettingsValues settingsValues) {
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
         if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) {
             mSpaceState = SpaceState.NONE; // there is a space after the cursor already
             return;
         }
+        if (!vbInsertAutoSpace(settingsValues))
+            mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
+    }
+
+    // vibeboard: inserts a real automatic space (after a pick or a mark) where the phantom space would have been inserted later,
+    // and puts the input in the WEAK space state. Returns false if no space was inserted.
+    private boolean vbInsertAutoSpace(final SettingsValues settingsValues) {
+        final CharSequence after = mConnection.getTextAfterCursor(1, 0);
+        if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) return false;
         final int cursorBefore = mConnection.getExpectedSelectionEnd();
         mConnection.beginBatchEdit();
         insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
         mConnection.endBatchEdit();
-        if (mConnection.getExpectedSelectionEnd() > cursorBefore) {
-            mSpaceState = SpaceState.WEAK;
-            mVbSpaceAfterPick.arm();
-        } else {
-            mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
-        }
+        if (mConnection.getExpectedSelectionEnd() <= cursorBefore) return false;
+        mSpaceState = SpaceState.WEAK;
+        mVbAutoSpace.arm();
+        mLastComposedWord.deactivate(); // Backspace deletes just the space
+        return true;
     }
 
     /** indicates that the next selection update is expected to be a cursor move (though not needed for arrow keys) */
@@ -546,7 +560,7 @@ public final class InputLogic {
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
-        mVbPickSpaceActive = mVbSpaceAfterPick.consume(mSpaceState == SpaceState.WEAK); // vibeboard
+        mVbAutoSpaceActive = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -979,6 +993,9 @@ public final class InputLogic {
     private void handleNonFunctionalEvent(final Event event, final InputTransaction inputTransaction, final LatinIME.UIHandler handler) {
         inputTransaction.setDidAffectContents();
         if (event.getCodePoint() == Constants.CODE_ENTER) {
+            // vibeboard: a line does not end in the automatic space
+            if (mVbAutoSpaceActive && !mWordComposer.isComposingWord() && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE)
+                mConnection.deleteTextBeforeCursor(1);
             final EditorInfo editorInfo = getCurrentInputEditorInfo();
             final int imeOptionsActionId = InputTypeUtils.getImeOptionsActionIdFromEditorInfo(editorInfo);
             if (InputTypeUtils.IME_ACTION_CUSTOM_LABEL == imeOptionsActionId) {
@@ -1235,9 +1252,11 @@ public final class InputLogic {
         // counts as the space that is already there. A space the user typed is never removed.
         boolean vbSwappedPickSpace = false;
         boolean vbAbsorbSpace = false;
-        if (mVbPickSpaceActive && !wasComposingWord && !event.isSuggestionStripPress()
+        boolean vbImmediateSpace = false;
+        if (mVbAutoSpaceActive && !wasComposingWord && !event.isSuggestionStripPress()
                 && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE) {
-            if (dev.vibeboard.typing.SpaceAfterPick.Companion.isSwapMark(codePoint)) {
+            if (dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint)
+                    || (codePoint == Constants.CODE_DOUBLE_QUOTE && vbIsClosingQuote())) {
                 mConnection.deleteTextBeforeCursor(1);
                 vbSwappedPickSpace = true;
             } else if (codePoint == Constants.CODE_SPACE) {
@@ -1322,6 +1341,11 @@ public final class InputLogic {
             enterInlineEmojiSearchIfNeeded(codePoint, settingsValues);
 
             mConnection.commitCodePoint(codePoint);
+            // vibeboard: the space after . , ; : ! ? that follow a word is inserted at once, see the end of this method
+            vbImmediateSpace = (wasComposingWord || vbSwappedPickSpace) && settingsValues.mVbTyping.getAutospaceImmediate()
+                    && settingsValues.mAutospaceAfterPunctuation && dev.vibeboard.typing.AutoSpace.Companion.isImmediateMark(codePoint)
+                    && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
+                    && !isInlineEmojiSearchAction();
 
             if (isInlineEmojiSearchAction()) {
                 inputTransaction.setRequiresUpdateSuggestions();
@@ -1333,6 +1357,8 @@ public final class InputLogic {
         }
 
         vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
+        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues) && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
+            mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 

@@ -21,6 +21,9 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
     /** tapping a suggestion inserts a real space (backspace deletes it) instead of the phantom space */
     val spaceAfterPick = prefs.getBoolean(PREF_SPACE_AFTER_PICK, DEFAULT_SPACE_AFTER_PICK)
 
+    /** the automatic space after . , ; : ! ? is a real space inserted at once, not a phantom space that appears with the next letter */
+    val autospaceImmediate = prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
+
     /** no automatic space after a period that follows a single letter word ("e.g.", "J.R.R.") */
     val autospaceSkipSingleLetter = prefs.getBoolean(PREF_AUTOSPACE_SKIP_SINGLE_LETTER, DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
 
@@ -53,6 +56,7 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
+        const val PREF_AUTOSPACE_IMMEDIATE = "vb_autospace_immediate"
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
 
@@ -62,6 +66,7 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true
         const val DEFAULT_SPACE_AFTER_PICK = true
+        const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER = true
         const val DEFAULT_AUTOSPACE_KEEP_DOMAINS = true
     }

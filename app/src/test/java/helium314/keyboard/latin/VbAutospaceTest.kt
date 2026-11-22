@@ -32,6 +32,11 @@ import kotlin.test.assertEquals
     ShadowBinaryDictionaryUtils::class,
 ])
 class VbAutospaceTest : VbInputHarness() {
+    // these tables describe the deferred (phantom) space, see VbAutospaceImmediateTest for the immediate one
+    @kotlin.test.BeforeTest fun deferredSpace() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, false) }
+    }
+
     private fun typed(input: String): String {
         setText("")
         type(input)

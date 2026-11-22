@@ -7,11 +7,12 @@ import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import java.util.Locale
 
 /**
- * The automatic space after tapping a suggestion (setting vb_space_after_pick): a real space, in InputLogic's WEAK space state.
- * [consume] tells at the start of every key event whether the last thing that happened is still such a pick, so that
- * a typed space is never mistaken for it.
+ * The automatic (weak) space: a real space that InputLogic inserts after a tapped suggestion (vb_space_after_pick) and after a
+ * sentence mark that follows a word (vb_autospace_immediate), in the WEAK space state.
+ * [consume] tells at the start of every key event whether the last thing that happened is still such an automatic space, so
+ * that a typed space is never mistaken for it.
  */
-class SpaceAfterPick {
+class AutoSpace {
     private var armed = false
 
     fun arm() { armed = true }
@@ -26,9 +27,14 @@ class SpaceAfterPick {
 
     companion object {
         /** marks that replace the automatic space (the mark goes against the word) */
-        private const val MARKS = ".,!?:;)]}"
+        private const val REMOVING_MARKS = ".,;:!?)]}"
 
-        fun isSwapMark(codePoint: Int) = codePoint > 0 && codePoint < 128 && MARKS.indexOf(codePoint.toChar()) >= 0
+        /** marks that get an automatic space right after them when they follow a word */
+        private const val IMMEDIATE_MARKS = ".,;:!?"
+
+        fun isSwapMark(codePoint: Int) = codePoint > 0 && codePoint < 128 && REMOVING_MARKS.indexOf(codePoint.toChar()) >= 0
+
+        fun isImmediateMark(codePoint: Int) = codePoint > 0 && codePoint < 128 && IMMEDIATE_MARKS.indexOf(codePoint.toChar()) >= 0
 
         /** emoji and URL and email fields keep HeliBoard's phantom space */
         fun usesRealSpace(sv: SettingsValues, picked: SuggestedWordInfo) =
