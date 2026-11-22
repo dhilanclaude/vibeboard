@@ -414,7 +414,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /** A consistent copy, taken under the lock, that can be encoded without holding it (the rows are immutable or copied). */
-    @Synchronized fun snapshot(): StatsStore {
+    @Synchronized fun snapshot(withSample: Boolean = true): StatsStore {
         val s = StatsStore(random)
         s.profiles.addAll(profiles)
         s.keyTables.putAll(keyTables)
@@ -423,10 +423,12 @@ class StatsStore(private val random: Random = Random()) {
         s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
         for ((k, a) in edge) s.edge[k] = a.clone()
         for ((k, h) in hists) s.hists[k] = h.clone()
-        s.sample.addAll(sample)
-        s.sampleSeen = sampleSeen
-        s.sampleSpace.addAll(sampleSpace)
-        s.sampleSpaceSeen = sampleSpaceSeen
+        if (withSample) { // vibeboard: the backup copy leaves the tap samples out (sampleSeen stays 0 with them)
+            s.sample.addAll(sample)
+            s.sampleSeen = sampleSeen
+            s.sampleSpace.addAll(sampleSpace)
+            s.sampleSpaceSeen = sampleSpaceSeen
+        }
         return s
     }
 

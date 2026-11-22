@@ -110,6 +110,10 @@ object VbCollect {
     /** The always-incognito switch changed while a field is open: collection stops at once (see Collector.setSuspended), the open event is dropped. */
     private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         if (key == helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE) safe { r -> applyIncognito(r, p) }
+        if (key == LearnedBackup.PREF) safe { r -> // vibeboard: the backup copy is written or deleted at once
+            r.executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} }
+            dev.vibeboard.typing.CapsStore.backupPrefChanged()
+        }
     }
 
     private fun applyIncognito(r: Rt, p: SharedPreferences) {
@@ -148,6 +152,7 @@ object VbCollect {
             try {
                 val t0 = System.nanoTime()
                 r.store().load()
+                try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} // vibeboard: a restored copy is merged now
                 Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)
                 dev.vibeboard.engine.HitEngine.invalidate() // the statistics are in memory now: the hit regions can use them
                 dev.vibeboard.shadow.DecoderShadow.invalidate()
@@ -250,7 +255,7 @@ object VbCollect {
         try {
             val t0 = System.nanoTime()
             val st = r.store()
-            if (st.save(force = force, minIntervalMs = 0)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
+            if (st.save(force = force, minIntervalMs = 0)) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
             else if (st.lastError != null) scheduleSave(r) // failed: try again at the next interval (the key is chosen anew each time)
         } catch (e: Throwable) {
             Timing.record("store_save_failed", 0f, 1)
@@ -266,11 +271,57 @@ object VbCollect {
             try {
                 val t0 = System.nanoTime()
                 val st = r.store()
-                if (st.save(force = false)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
+                if (st.save(force = false)) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
                 else if (st.lastError != null) scheduleSave(r)
             } catch (_: Throwable) { Timing.record("store_save_failed", 0f, 1) }
         }, 60, TimeUnit.SECONDS)
     }
+
+    /** vibeboard: with the backup switch on, the learned statistics are copied to the backup directory (at most once an hour); on the executor thread */
+    private fun backupCopy(r: Rt, st: SecureStore) {
+        try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.STATS, st) } catch (_: Throwable) {}
+    }
+
+    // ---- backup file (passphrase) and its import, on a background thread
+
+    /** The learned data as an encrypted backup file, or a [BackupResult] that says why not. */
+    fun backupFile(passphrase: CharArray, iterations: Int = BackupFile.ITERATIONS): Pair<ByteArray?, BackupResult> {
+        val r = rt ?: return null to BackupResult.NOT_READY
+        try {
+            val parts = LinkedHashMap<BackupTransport.Part, ByteArray>()
+            val st = r.store()
+            if (st.load() != SecureStore.State.READY) return null to BackupResult.NOT_READY
+            st.transportBytes()?.let { parts[BackupTransport.Part.STATS] = it }
+            dev.vibeboard.typing.CapsStore.transportBytes()?.let { parts[BackupTransport.Part.CAPS] = it }
+            return BackupFile.encode(passphrase, parts, iterations) to BackupResult.OK
+        } catch (_: Throwable) { return null to BackupResult.FAILED }
+    }
+
+    /** Merges a backup file into the stores (never replacing what is here); nothing changes unless the result is OK. */
+    fun importBackupFile(file: ByteArray, passphrase: CharArray): BackupResult {
+        val r = rt ?: return BackupResult.NOT_READY
+        try {
+            val parts = when (val d = BackupFile.decode(passphrase, file)) {
+                is BackupFile.Decoded.Ok -> d.parts
+                BackupFile.Decoded.Damaged -> return BackupResult.DAMAGED
+                BackupFile.Decoded.WrongPassphraseOrDamaged -> return BackupResult.WRONG_PASSPHRASE
+            }
+            val st = r.store()
+            if (st.load() != SecureStore.State.READY) return BackupResult.NOT_READY
+            val caps = parts[BackupTransport.Part.CAPS]
+            if (caps != null && !dev.vibeboard.typing.CapsStore.canImport()) return BackupResult.NOT_READY
+            val stats = parts[BackupTransport.Part.STATS]
+            if (stats != null) when (st.importOlder(stats)) {
+                SecureStore.ImportResult.INVALID -> return BackupResult.DAMAGED
+                SecureStore.ImportResult.NOT_READY -> return BackupResult.NOT_READY
+                else -> { dev.vibeboard.engine.HitEngine.invalidate(); dev.vibeboard.shadow.DecoderShadow.invalidate() }
+            }
+            if (caps != null && dev.vibeboard.typing.CapsStore.importOlder(caps) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED
+            return BackupResult.OK
+        } catch (_: Throwable) { return BackupResult.FAILED }
+    }
+
+    enum class BackupResult { OK, NOT_READY, DAMAGED, WRONG_PASSPHRASE, FAILED }
 
     // ---- settings screen
 
@@ -306,7 +357,7 @@ object VbCollect {
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
-            r.executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+            r.executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
         }
     }

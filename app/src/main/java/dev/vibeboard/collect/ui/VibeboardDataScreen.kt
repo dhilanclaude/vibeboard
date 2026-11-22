@@ -150,6 +150,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_data_erase_summary),
                     onClick = { confirmErase = true },
                 )
+                BackupControls() // vibeboard: backup copy switch and passphrase file
                 // vibeboard: learned capitals: only the number is shown, never the words
                 Text(
                     stringResource(R.string.vb_data_caps_count, capsCount),
