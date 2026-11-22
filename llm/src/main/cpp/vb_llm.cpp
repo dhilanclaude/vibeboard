@@ -590,9 +590,8 @@ std::string Llm::apply_window(std::string body, ContextStats *st) {
     const size_t keep = (size_t)std::max(1, std::min(cfg_.window_keep, cfg_.window_chars / 2 + 1));
     size_t start = std::string::npos;
     if (has_anchor_ && body.size() >= ANCHOR_LEN) {
-        // the leftmost place within the window limit where the previous window started
-        size_t lo = body.size() > W ? body.size() - W : 0;
-        for (size_t i = lo; i + ANCHOR_LEN <= body.size(); i++)
+        // the leftmost place where the previous window started (further back than the limit: the window moves on below)
+        for (size_t i = 0; i + ANCHOR_LEN <= body.size(); i++)
             if (fnv(body, i, ANCHOR_LEN) == anchor_) { start = i; break; }
     }
     if (start == std::string::npos) {
