@@ -105,9 +105,9 @@
     <string name="label_search_key">"Paieška"</string>
     <string name="label_pause_key">Pristabdyti</string>
     <string name="label_wait_key">"Lauk."</string>
-    <string name="spell_checker_service_name">HeliBoard rašybos tikrinimas</string>
-    <string name="ime_settings">HeliBoard nustatymai</string>
-    <string name="android_spell_checker_settings">HeliBoard rašybos tikrinimo nustatymai</string>
+    <string name="spell_checker_service_name">Vibeboard rašybos tikrinimas</string>
+    <string name="ime_settings">Vibeboard nustatymai</string>
+    <string name="android_spell_checker_settings">Vibeboard rašybos tikrinimo nustatymai</string>
     <string name="vibrate_in_dnd_mode">Vibruoti netrukdymo režime</string>
     <string name="suggest_emojis">Siūlyti jaustukus</string>
     <string name="suggest_emojis_summary">Naudoti jaustukų žodyną įprastuose pasiūlymuose</string>
@@ -387,8 +387,6 @@
     <string name="settings_screen_about">Apie</string>
     <string name="version">Versija</string>
     <string name="about_github_link">Peržiūrėti GitHub</string>
-    <string name="about_wiki_link">Eiti į Wiki</string>
-    <string name="about_wiki_link_description">Wiki gali pagerinti betkuris Github naudotojas!</string>
     <string name="save_log">Išsaugoti žurnalą</string>
     <string name="license">Atviro kodo licencija</string>
     <string name="gnu_gpl">GNU General Public License v3.0</string>

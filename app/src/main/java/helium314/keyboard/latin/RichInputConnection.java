@@ -756,9 +756,9 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         }
     }
 
-    // vibeboard: composing text with an invisible style (vb_hide_composing_underline); the editor then adds no underline of its own
+    // vibeboard: composing text with an invisible style (vb_hide_composing_underline, vb_underline_only_in_text); the editor then adds no underline of its own
     private static CharSequence vbStyled(final CharSequence text) {
-        return Settings.getValues().mVbTyping.getHideComposingUnderline() ? dev.vibeboard.typing.ComposingStyle.style(text) : text;
+        return dev.vibeboard.typing.ComposingUnderline.hiddenFor(Settings.getValues()) ? dev.vibeboard.typing.ComposingStyle.style(text) : text;
     }
 
     // return whether the text was (probably) set correctly

@@ -88,11 +88,12 @@ passphrase or a damaged file changes nothing). Importing the same file twice cou
 
 ## Inherited HeliBoard features
 
-Vibeboard still contains HeliBoard's own features, and they are not changed by the statements above. Two matter for privacy:
-the keyboard's normal learning (history dictionary, personal words, clipboard history), and HeliBoard's **gesture data gathering** (an
-upstream research feature; text in its screens refers to HeliBoard and its project). Gesture data gathering is off by default. If you turn
-it on, it stores the **words** you swipe together with the gesture traces and timestamps in the app database (not in the encrypted
-Vibeboard store), and offers to save or e-mail an archive; nothing is sent unless you do that. Leave it off unless you have read its screens.
+Vibeboard still contains HeliBoard's own features, and they are not changed by the statements above. One matters for privacy:
+the keyboard's normal learning (history dictionary, personal words, clipboard history).
+
+HeliBoard's **gesture data gathering** (an upstream research feature that stored swiped words with their traces in the app database and offered
+to share them) is removed from this fork: it has no screens or strings, nothing can switch it on, and the database upgrade deletes its table
+(see `GestureDataGatheringSettings.AVAILABLE` and `VbNoGestureDataTest`). Vibeboard's own swipe typing is a different thing and does not store traces.
 
 ## What leaves the device
 

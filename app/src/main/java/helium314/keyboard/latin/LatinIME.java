@@ -1699,7 +1699,6 @@ public class LatinIME extends InputMethodService implements
             if (!restarting || !GestureDataGatheringSettings.INSTANCE.isDiscardByDefault(this))
                 BackgroundGatheringCache.saveOrClear(this);
         }
-        GestureDataGatheringSettings.INSTANCE.showEndNotificationIfNecessary(this); // will do nothing for a long time
         mInputLogic.setFacilitator(mDictionaryFacilitator);
     }
 }

@@ -108,6 +108,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
         VbTypingSettings.PREF_BACKSPACE_ON_PRESS,
         VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE,
+        VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT,
         VbTypingSettings.PREF_AUTOCORRECT_INDICATOR,
         VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
         VbTypingSettings.PREF_SPACE_AFTER_PICK,
@@ -352,6 +353,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_hide_composing_underline, R.string.vb_hide_composing_underline_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
+    },
+    Setting(context, VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT,
+        R.string.vb_underline_only_in_text, R.string.vb_underline_only_in_text_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT)
     },
     Setting(context, VbTypingSettings.PREF_BACKSPACE_ON_PRESS,
         R.string.vb_backspace_on_press, R.string.vb_backspace_on_press_summary

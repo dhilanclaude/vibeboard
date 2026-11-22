@@ -13,8 +13,8 @@ android {
         applicationId = "dev.vibeboard.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = 48
-        versionName = "0.2.36-phase2a"
+        versionCode = 50
+        versionName = "0.2.38-phase2a"
         ndk {
             abiFilters.clear()
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
@@ -149,15 +149,15 @@ dependencies {
     testImplementation("androidx.test:core:1.7.0")
 }
 
-// vibeboard: the repository's NOTICE is shipped in the APK's assets (About > Third-party notices)
+// vibeboard: the repository's LICENSE and NOTICE are shipped in the APK's assets (About > Open-source license, Third-party notices)
 abstract class CopyNotice : DefaultTask() {
-    @get:InputFile abstract val notice: RegularFileProperty
+    @get:InputFiles abstract val files: ConfigurableFileCollection
     @get:OutputDirectory abstract val outDir: DirectoryProperty
-    @TaskAction fun copy() { notice.get().asFile.copyTo(outDir.get().file("NOTICE").asFile, overwrite = true) }
+    @TaskAction fun copy() { files.forEach { it.copyTo(outDir.get().file(it.name).asFile, overwrite = true) } }
 }
 androidComponents.onVariants { variant ->
     val copyNotice = tasks.register<CopyNotice>("copyNotice${variant.name.replaceFirstChar { it.uppercase() }}") {
-        notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
+        files.from(rootProject.layout.projectDirectory.file("LICENSE"), rootProject.layout.projectDirectory.file("NOTICE"))
     }
     variant.sources.assets?.addGeneratedSourceDirectory(copyNotice, CopyNotice::outDir)
 }

@@ -101,13 +101,13 @@
     <string name="show_hints">Tampilkan petunjuk tombol</string>
     <string name="number_row_summary">Selalu tampilkan baris angka</string>
     <string name="abbreviation_unit_minutes">%s mnt</string>
-    <string name="spell_checker_service_name">Pemeriksa Ejaan HeliBoard</string>
-    <string name="android_spell_checker_settings">Pengaturan Pemeriksa Ejaan HeliBoard</string>
+    <string name="spell_checker_service_name">Pemeriksa Ejaan Vibeboard</string>
+    <string name="android_spell_checker_settings">Pengaturan Pemeriksa Ejaan Vibeboard</string>
     <string name="number_row">Baris angka</string>
     <string name="prefs_long_press_keyboard_to_change_lang">Ubah metode masukan dengan tombol spasi</string>
     <string name="incognito">Paksa mode privat</string>
     <string name="show_emoji_key">Tombol emoji</string>
-    <string name="ime_settings">Pengaturan HeliBoard</string>
+    <string name="ime_settings">Pengaturan Vibeboard</string>
     <string name="settings_category_input">Masukan</string>
     <string name="settings_category_additional_keys">Tombol tambahan</string>
     <string name="settings_category_suggestions">Saran</string>
@@ -443,8 +443,6 @@
     <string name="prefs_key_gap_scale">Skala jarak tombol</string>
     <string name="prefs_bottom_row_scale">Skala baris bawah</string>
     <string name="prefs_hint_font_scale">Skala fon petunjuk tombol</string>
-    <string name="about_community_links">Tautan komunitas</string>
-    <string name="about_community_links_description">Tema, editor tata letak, diskusi, …</string>
     <string name="toolbar_only_with_hw_keyboard">Tampilkan hanya bilah alat saat menggunakan papan tik fisik</string>
     <string name="toolbar_only_with_hw_keyboard_summary">Anda tetap perlu mengaktifkan tampilan papan tik maya di pengaturan sistem</string>
     <string name="landscape">Lanskap</string>
