@@ -11,6 +11,7 @@ import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.LiveDecoder
+import dev.vibeboard.shadow.UserDict
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodManager2
@@ -364,6 +365,86 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals(dev.vibeboard.shadow.LiveWhy.NOT_ASKED, LiveDecoder.reasonFor("other"))
         switchTo(false)
         assertEquals(dev.vibeboard.shadow.LiveWhy.OFF, LiveDecoder.reasonFor("cst"))
+    }
+
+    // ---- the user's own words: history, personal and contacts dictionaries, as HeliBoard keeps them
+
+    private fun events() = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
+    private fun zebraSlip() { tapKey('z'); tapKey('r', dxP = -0.45f); tapKey('b'); tapKey('r'); tapKey('a') }   // zebra with the e key missed towards r
+
+    @Test fun aWordTheUserDictionariesKnowIsKeptEvenWhereItLooksLikeASlip() {
+        slippedCat(); type(" ")
+        assertEquals("cat ", text, "unknown to every dictionary: corrected")
+        setText("")
+        FakeDictionary.user["cst"] = 111                                  // typed and kept twice: HeliBoard's history shows it with about this frequency
+        slippedCat()
+        assertTrue(!suggestedWords.willAutoCorrect)
+        assertEquals("cst", strip[1])
+        type(" ")
+        assertEquals("cst ", text)
+        VbCollect.keyboardHidden()
+        val ev = events()
+        assertTrue(!ev.first().decoder!!.knownViaUser && ev.first().decoder!!.live, "the corrected word: no flag")
+        assertTrue(ev.last().decoder!!.knownViaUser && ev.last().decoder!!.live, "the kept word: known through a user dictionary")
+        assertEquals(1, FakeDictionary.userReads, "one background read of the dictionaries (the next one is due later)")
+    }
+
+    @Test fun aWordLearnedAMomentAgoCountsAtOnce() {
+        typeTaps("go"); type(" ")                                         // the first decision reads the dictionaries, which do not have the word yet
+        FakeDictionary.user["cst"] = 111                                  // learned now: the lookup at decision time sees it, whatever the small trie has
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals("cst ", text)
+    }
+
+    private val fakeUserDict = object : UserDict {
+        override fun frequency(word: String) = FakeDictionary.user[word.lowercase()] ?: -1
+        override fun forEach(sink: (String, Int) -> Unit) = FakeDictionary.user.forEach { (w, f) -> sink(w, f) }
+    }
+
+    @Test fun aSlipOnAUserWordIsCorrectedToIt() {
+        zebraSlip(); type(" ")
+        assertEquals("zrbra ", text, "no dictionary knows zebra: the slip stays")
+        setText("")
+        FakeDictionary.user["zebra"] = 111
+        DecoderShadow.requestUserWords(lexicon, fakeUserDict, urgent = false)   // what the periodic refresh does (inline in tests)
+        zebraSlip()
+        assertTrue(suggestedWords.willAutoCorrect)
+        assertEquals(listOf("zrbra", "zebra", "zrbra"), strip.take(3))
+        type(" ")
+        assertEquals("zebra ", text)
+        setText("")
+        typeTaps("zebra"); type(" ")
+        assertEquals("zebra ", text, "the word typed cleanly stays")
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals("cat ", text, "the lexicon words are corrected as before")
+    }
+
+    @Test fun aWordTheUserDictionariesDroppedIsNotProtectedBySomeEarlierRead() {
+        FakeDictionary.user["cst"] = 111
+        typeTaps("go"); type(" "); setText("")
+        slippedCat(); type(" ")
+        assertEquals("cst ", text)
+        FakeDictionary.user.clear()                                       // removed (or blacklisted) since the small trie was built
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals("cat ", text)
+    }
+
+    @Test fun nothingIsAskedOrReadInAPasswordFieldOrWithTheSwitchOff() {
+        FakeDictionary.user["cst"] = 111
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val before = LiveDecoder.decisions
+        slippedCat(); type(" ")
+        assertEquals(before, LiveDecoder.decisions)
+        assertEquals(0, FakeDictionary.userAsks); assertEquals(0, FakeDictionary.userReads)
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        switchTo(false)
+        slippedCat(); type(" ")
+        assertEquals("cst ", text, "the keyboard's own rules")
+        assertEquals(0, FakeDictionary.userAsks); assertEquals(0, FakeDictionary.userReads)
+        assertEquals(before, LiveDecoder.decisions)
     }
     @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
         slippedCat(); type(" ")

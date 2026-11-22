@@ -402,6 +402,36 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         return mBinaryDictionary.isInDictionary(word);
     }
 
+    /**
+     * vibeboard: calls [sink] with every word of this dictionary that has a probability (words the dictionary keeps but does not yet show, such as history
+     * entries of a word used once, have none) and its frequency 0..255. Read-only, under the read lock, on the calling thread: for a background thread, not
+     * for typing. Does not reload or change anything. Returns false if the dictionary is not loaded or the lock was not free within the usual time.
+     * [skipOffensive]: words the dictionary marks as possibly offensive are left out.
+     */
+    public boolean forEachWord(final boolean skipOffensive, final java.util.function.BiConsumer<String, Integer> sink) {
+        boolean lockAcquired = false;
+        try {
+            lockAcquired = mLock.readLock().tryLock(TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS, TimeUnit.MILLISECONDS);
+            if (!lockAcquired || mBinaryDictionary == null) return false;
+            int token = 0;
+            do {
+                final BinaryDictionary.GetNextWordPropertyResult next = mBinaryDictionary.getNextWordProperty(token);
+                final WordProperty p = next.mWordProperty;
+                final String w = p.mWord;
+                if (w != null && !w.isEmpty() && !p.mIsBeginningOfSentence && p.mProbabilityInfo != null
+                        && p.mProbabilityInfo.mProbability != NOT_A_PROBABILITY && !(skipOffensive && p.mIsPossiblyOffensive)) {
+                    sink.accept(w, p.mProbabilityInfo.mProbability);
+                }
+                token = next.mNextToken;
+            } while (token != 0);
+            return true;
+        } catch (final InterruptedException e) {
+            return false;
+        } finally {
+            if (lockAcquired) mLock.readLock().unlock();
+        }
+    }
+
     @Override
     public int getMaxFrequencyOfExactMatches(final String word) {
         reloadDictionaryIfRequired();

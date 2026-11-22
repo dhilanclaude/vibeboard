@@ -24,6 +24,42 @@ class DecoderTest {
     private fun type(word: String) = touches(*word.map { centre(it) }.toTypedArray())
     private fun decode(t: Pair<DoubleArray, DoubleArray>, ctx: List<String> = emptyList(), p: DecoderParams = DecoderParams()) = decoder(p).decode(t.first, t.second, ctx)
 
+    // ---- the user's own words (history, personal, contacts)
+
+    @Test fun aTypedStringTheUserDictionariesKnowIsKeptLikeAWord() {
+        val r0 = decode(type("cst")); assertEquals("cat", r0.output)
+        val r = decoder().decode(type("cst").first, type("cst").second, emptyList(), UserWords.lpOf(lex, 111))
+        assertEquals("cst", r.output, "known literal: kept"); assertTrue(!r.changed)
+        // a known string is protected only against corrections, not against being the literal of other touches
+        val other = decoder().decode(type("cat").first, type("cat").second, emptyList(), UserWords.lpOf(lex, 111))
+        assertEquals("cat", other.output)
+    }
+
+    @Test fun aSlipOnAUserWordIsCorrectedToIt() {
+        val words = UserWords.build(lex, listOf("zebra" to 111, "cat" to 250, "x'y" to 5))   // cat is a lexicon word: it keeps its own probability
+        assertNotNull(words); assertEquals(setOf("zebra", "x'y"), words.words.toSet())
+        assertTrue(words.lp[words.indexOf("zebra")] > lex.unkLp - 12, "stored frequency becomes a probability on the main lexicon's scale")
+        val d = decoder(); d.userWords = words
+        val (x, y) = touches(centre('z'), centre('r'), centre('b'), centre('r'), centre('a'))
+        assertEquals("zrbra", d.decode(x, y, emptyList()).literal)
+        assertEquals("zrbra", decoder().decode(x, y, emptyList()).output, "without the user word nothing replaces it")
+        assertEquals("zebra", d.decode(x, y, emptyList()).output)
+        // clean typing of the user word keeps it, and the words of the lexicon are unaffected
+        assertEquals("zebra", d.decode(type("zebra").first, type("zebra").second, emptyList()).output)
+        assertEquals("cat", d.decode(type("cst").first, type("cst").second, emptyList()).output)
+        d.userWords = null
+        assertEquals("zrbra", d.decode(x, y, emptyList()).output)
+    }
+
+    @Test fun userWordsAreOnTheScaleOfTheMainLexicon() {
+        val w = UserWords.build(lex, listOf("zebra" to 100, "quokka" to 200))!!
+        assertEquals(lex.total, w.total); assertEquals(lex.unkMass, w.unkMass)
+        assertTrue(w.lp[w.indexOf("quokka")] > w.lp[w.indexOf("zebra")])
+        assertTrue(UserWords.lpOf(lex, 50) == UserWords.lpOf(lex, UserWords.MIN_F), "a user word is at least MIN_F")
+        assertTrue(UserWords.lpOf(lex, 250) == UserWords.lpOf(lex, UserWords.MAX_F), "and at most MAX_F")
+        assertEquals(null, UserWords.build(lex, listOf("the" to 200)), "nothing left after the lexicon's own words")
+    }
+
     @Test fun exactWordsAreKept() {
         for (w in listOf("hello", "that", "cream")) { val r = decode(type(w)); assertEquals(w, r.output); assertEquals(w, r.literal) }
     }

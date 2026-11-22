@@ -13,6 +13,7 @@ import dev.vibeboard.engine.decode.DecoderParams
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.SpellingModel
 import dev.vibeboard.engine.decode.UnigramLm
+import dev.vibeboard.engine.decode.UserWords
 
 /**
  * What the word decoder decided for the composing token: [keep] the typed string, or replace it by [word] (one word, or two with a space when it
@@ -74,7 +75,7 @@ object LiveDecoder {
     private var decoderAsset: NgramAsset? = null
     private var decoderChars: Any? = null
 
-    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0)
+    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -112,8 +113,16 @@ object LiveDecoder {
     /** the context and the language model of the latest decision for [typed] (read at the commit, for the log) */
     fun contextFor(typed: String): List<String>? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.context
     fun lmKindFor(typed: String): Int = last?.takeIf { it.typed == typed }?.lm ?: 0
+    /** whether the decision for [typed] kept it as a word because a user dictionary knows it (it is not in the phone lexicon) */
+    fun userKnownFor(typed: String): Boolean = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.userKnown == true
 
-    fun decide(typed: String, context: List<String> = emptyList()): LiveDecision? {
+    /**
+     * [user]: the keyboard's dictionaries that learn from the user. (a) A typed string that is not in the phone lexicon but is a word there (stored frequency
+     * at least 1: personal, contacts, apps, and history once the word was used twice) is protected like a lexicon word, with the probability of its stored
+     * frequency; the lookup is made now, so a word learned a moment ago counts. (b) The words of those dictionaries are candidates too, from a small trie
+     * built in the background ([DecoderShadow.userWords]), so a slip on a personal word can be corrected to it.
+     */
+    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -125,6 +134,18 @@ object LiveDecoder {
             if (taps.any { it.geometry.profile != g.profile }) return note(typed, LiveWhy.MISMATCH)
             val st = DecoderShadow.liveState(g) ?: return note(typed, if (DecoderShadow.lexiconSize == 0) LiveWhy.NO_LEXICON else LiveWhy.LAYOUT)
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+            val lit = typed.lowercase()
+            var uw: Lexicon? = null; var knownF = -1
+            if (user != null) {
+                uw = DecoderShadow.userWords(st.lexicon, user)
+                if (st.lexicon.indexOf(lit) < 0) {
+                    knownF = user.frequency(typed)
+                    if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.requestUserWords(st.lexicon, user, urgent = true)
+                    // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision
+                    if (knownF < 1 && uw != null && uw.indexOf(lit) >= 0) uw = null
+                }
+            }
+            val userKnown = knownF >= 1
             val r = synchronized(lock) {
                 var d = decoder
                 if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
@@ -134,11 +155,12 @@ object LiveDecoder {
                     decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
                 }
                 val t0 = System.nanoTime()
-                d.decode(xs, ys, if (st.asset != null) context else emptyList()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                d.userWords = uw
+                d.decode(xs, ys, if (st.asset != null) context else emptyList(), if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
-            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0)
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown)
             val others = r.ranked.filter { !it.isLiteral && it.text != r.output }.map { it.text }.take(ALTERNATIVES)
             if (r.output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, r.output), others.map { CaseUtil.apply(typed, it) })

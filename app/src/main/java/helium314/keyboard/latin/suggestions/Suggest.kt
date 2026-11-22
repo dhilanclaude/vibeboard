@@ -8,6 +8,7 @@ package helium314.keyboard.latin.suggestions
 import dev.vibeboard.typing.DigitSlips
 import dev.vibeboard.typing.VbDecoderStrip
 import dev.vibeboard.typing.VbTyping
+import dev.vibeboard.shadow.FacilitatorUserDict
 import dev.vibeboard.shadow.LiveDecoder
 import android.text.TextUtils
 import com.android.inputmethod.latin.utils.BinaryDictionaryUtils
@@ -194,7 +195,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val rawDecoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
-            else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()))
+            else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
         val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true
         val decoderDecision = if (rawDecoderDecision != null && rawDecoderDecision.keep && stockExplicit) { LiveDecoder.deferToStock(typedWordString); null } else rawDecoderDecision

@@ -17,9 +17,8 @@ object Sym {
  * [lp] is the unigram log probability of each word; [unkMass] of the probability mass is reserved for strings that are not in the lexicon.
  * Words must be unique and made of a-z and apostrophes. Memory: about 35 bytes per trie node (about 2.3 nodes per word) plus the words.
  */
-class Lexicon(val words: Array<String>, val counts: LongArray, val unkMass: Double = 0.02) {
+class Lexicon(val words: Array<String>, val counts: LongArray, val unkMass: Double = 0.02, /** the total the counts are relative to (default: their own sum); a small lexicon of extra words uses the main lexicon's total so that the probabilities compare */ val total: Double = counts.sum().toDouble()) {
     val size = words.size
-    private val total = counts.sum().toDouble()
     val lp = DoubleArray(size) { ln((1 - unkMass) * counts[it] / total) }
     val unkLp = ln(unkMass)
 

@@ -142,6 +142,8 @@ class DecoderEvent(
     val lmKind: Int = 0,
     /** state of the bundled n-gram (dev.vibeboard.shadow.NgramStatus) */
     val ngramStatus: Int = -1,
+    /** the typed string is not a word of the phone lexicon but a user dictionary (history, personal, contacts, apps) knows it, so the decoder kept it as a word (only the fact, never the word) */
+    val knownViaUser: Boolean = false,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,

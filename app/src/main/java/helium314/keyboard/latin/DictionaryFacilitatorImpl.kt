@@ -586,6 +586,38 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         DictionaryFacilitator.ALL_DICTIONARY_TYPES.maxOfOrNull { group.getDict(it)?.getFrequency(word) ?: -1 } ?: -1
     } ?: -1
 
+    // vibeboard
+    private val userDictTypes = arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_USER_HISTORY, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+
+    override fun getUserFrequency(word: String, blockOffensive: Boolean): Int {
+        if (word.isEmpty()) return -1
+        var best = -1
+        try {
+            for (group in dictionaryGroups) {
+                val lower = word.lowercase(group.locale)
+                val forms = if (lower == word) listOf(word, lower.replaceFirstChar { it.titlecase(group.locale) }) else listOf(word, lower, lower.replaceFirstChar { it.titlecase(group.locale) })
+                for (form in forms) {
+                    if (group.isBlacklisted(form)) continue
+                    for (type in userDictTypes) {
+                        val f = group.getSubDict(type)?.getFrequency(form) ?: continue
+                        if (f > best && !(blockOffensive && group.getDict(Dictionary.TYPE_MAIN)?.getFrequency(form) == 0)) best = f
+                    }
+                }
+            }
+        } catch (_: Throwable) { return -1 }
+        return if (best >= 1) best else -1
+    }
+
+    override fun forEachUserWord(blockOffensive: Boolean, sink: DictionaryFacilitator.UserWordSink) {
+        for (group in dictionaryGroups) for (type in arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_USER_HISTORY, Dictionary.TYPE_CONTACTS)) {
+            try {
+                group.getSubDict(type)?.forEachWord(blockOffensive) { w, f ->
+                    if (f >= 1 && !group.isBlacklisted(w) && !(blockOffensive && group.getDict(Dictionary.TYPE_MAIN)?.getFrequency(w) == 0)) sink.word(w, f)
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
     // this is unused, so leave it for now (redirecting to isValidWord seems to defeat the purpose...)
     override fun isValidSuggestionWord(word: String): Boolean {
         return isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroups[0])

@@ -151,7 +151,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     }
 
     /** Beam search over touches [from, to): leaves candidates (word index, log P(touches | word)) in candWords/candLl, unsorted. */
-    private fun search(xs: DoubleArray, ys: DoubleArray, from: Int, to: Int) {
+    private fun search(lx: Lexicon, bw: DoubleArray, xs: DoubleArray, ys: DoubleArray, from: Int, to: Int) {
         candN = 0
         val m = to - from
         if (m <= 0 || m > maxTouches) return
@@ -178,23 +178,23 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             var bestPot = Double.NEGATIVE_INFINITY
             val n0 = s.n
             val pot = DoubleArray(n0)
-            for (k in 0 until n0) { pot[k] = s.score[k] + beta * lex.maxLp[s.node[k]]; if (pot[k] > bestPot) bestPot = pot[k] }
+            for (k in 0 until n0) { pot[k] = s.score[k] + beta * lx.maxLp[s.node[k]]; if (pot[k] > bestPot) bestPot = pot[k] }
             if (n0 > p.beam) { val sorted = pot.copyOf(); sorted.sort(); thr = sorted[n0 - p.beam] }
             val omitThr = bestPot - 14.0
             for (b in buckets) b.clear()
-            for (k in 0 until n0) if (pot[k] >= thr) buckets[lex.depth[s.node[k]].coerceAtMost(maxDepth)].add(k)
+            for (k in 0 until n0) if (pot[k] >= thr) buckets[lx.depth[s.node[k]].coerceAtMost(maxDepth)].add(k)
             var d = 0
             while (d <= maxDepth) {
                 val bk = buckets[d]; var q = 0
                 while (q < bk.n) {
                     val k = bk.a[q++]
                     val node = s.node[k]; val e = s.e[k]; val sc = s.score[k]
-                    val last = lex.lastLetter[node]
-                    val cs = lex.childStart[node]; val ce = lex.childStart[node + 1]
+                    val last = lx.lastLetter[node]
+                    val cs = lx.childStart[node]; val ce = lx.childStart[node + 1]
                     // apostrophes cost nothing: the keyboard has no apostrophe key on the letter layer
                     for (c in cs until ce) {
-                        val sym = lex.childSym[c].toInt()
-                        val child = lex.childNode[c]
+                        val sym = lx.childSym[c].toInt()
+                        val child = lx.childNode[c]
                         if (sym == Sym.APOS) {
                             val before = s.n
                             val idx = s.add(child, e, sc)
@@ -205,7 +205,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                         if (e < e0) {
                             val motor = if (sym == last) lOmitDouble else lOmitOther
                             val cost = if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
-                            if (sc + cost + beta * lex.maxLp[child] >= omitThr) {
+                            if (sc + cost + beta * lx.maxLp[child] >= omitThr) {
                                 val before = s.n
                                 val idx = s.add(child, e + 1, sc + cost)
                                 if (idx >= before && d + 1 <= maxDepth) buckets[d + 1].add(idx)
@@ -222,12 +222,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                             }
                             // swap: touch i aimed at the second letter, touch i+1 at the first
                             if (e < e0 && i + 1 < m && ll[(i + 1) * 26 + sym] >= best[i + 1] - p.pruneNats) {
-                                for (c2 in lex.childStart[child] until lex.childStart[child + 1]) {
-                                    val s2 = lex.childSym[c2].toInt()
+                                for (c2 in lx.childStart[child] until lx.childStart[child + 1]) {
+                                    val s2 = lx.childSym[c2].toInt()
                                     if (s2 == Sym.APOS || s2 == sym) continue
                                     val v2 = ll[i * 26 + s2]
                                     if (v2 < best[i] - p.pruneNats) continue
-                                    sets[i + 2].add(lex.childNode[c2], e + 1, sc + (if (spOn) lse(lSwap, lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
+                                    sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (spOn) lse(lSwap, lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
                                 }
                             }
                         }
@@ -245,23 +245,52 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val fin = sets[m]
         touched.clear()
         for (k in 0 until fin.n) {
-            val w = lex.wordOf[fin.node[k]]
+            val w = lx.wordOf[fin.node[k]]
             if (w < 0) continue
-            if (bestByWord[w] == Double.NEGATIVE_INFINITY) touched.add(w)
-            if (fin.score[k] > bestByWord[w]) bestByWord[w] = fin.score[k]
+            if (bw[w] == Double.NEGATIVE_INFINITY) touched.add(w)
+            if (fin.score[k] > bw[w]) bw[w] = fin.score[k]
         }
         if (candWords.size < touched.n) { candWords = IntArray(touched.n * 2); candLl = DoubleArray(touched.n * 2) }
-        for (k in 0 until touched.n) { candWords[k] = touched.a[k]; candLl[k] = bestByWord[touched.a[k]]; bestByWord[touched.a[k]] = Double.NEGATIVE_INFINITY }
+        for (k in 0 until touched.n) { candWords[k] = touched.a[k]; candLl[k] = bw[touched.a[k]]; bw[touched.a[k]] = Double.NEGATIVE_INFINITY }
         candN = touched.n
     }
 
-    /** Top candidates of the last search: by touch + unigram, plus the best few by touch alone. */
-    private fun shortlist(k1: Int, k2: Int): List<Pair<Int, Double>> {
+    /** Top candidates of the last search of [lx]: by touch + unigram, plus the best few by touch alone (word index in [lx], touch log-likelihood). */
+    private fun shortlist(lx: Lexicon, k1: Int, k2: Int): List<Pair<Int, Double>> {
         if (candN == 0) return emptyList()
         val idx = (0 until candN).toList()
-        val a = idx.sortedByDescending { candLl[it] + lex.lp[candWords[it]] }.take(k1)
+        val a = idx.sortedByDescending { candLl[it] + lx.lp[candWords[it]] }.take(k1)
         val b = idx.sortedByDescending { candLl[it] }.take(k2)
         return (a + b).distinct().map { Pair(candWords[it], candLl[it]) }
+    }
+
+    /**
+     * The words the user's own dictionaries know and the phone lexicon does not (see [UserWords]): a second, small trie searched like the main one.
+     * Set by the caller between decodes (the live decision swaps it when the keyboard's user dictionaries have changed); null means none.
+     */
+    @Volatile var userWords: Lexicon? = null
+    private var bestByUser = DoubleArray(0)
+
+    /** Search of touches [from, to) in the main trie and in the user words; (string, touch log-likelihood) of the shortlists of both. */
+    private fun candidates(xs: DoubleArray, ys: DoubleArray, from: Int, to: Int, k1: Int, k2: Int, u1: Int, u2: Int): List<Pair<String, Double>> {
+        search(lex, bestByWord, xs, ys, from, to)
+        val out = ArrayList<Pair<String, Double>>()
+        for ((w, v) in shortlist(lex, k1, k2)) out += Pair(lex.words[w], v)
+        val uw = userWords
+        if (uw != null && uw.size > 0) {
+            if (bestByUser.size < uw.size) bestByUser = DoubleArray(uw.size) { Double.NEGATIVE_INFINITY }
+            search(uw, bestByUser, xs, ys, from, to)
+            for ((w, v) in shortlist(uw, u1, u2)) out += Pair(uw.words[w], v)
+        }
+        return out
+    }
+
+    /** The language model's score, raised to the stored frequency of a user word (a word of the phone lexicon keeps the model's own score). */
+    private fun lmScore(context: List<String>, texts: List<String>): DoubleArray {
+        val s = lm.score(context, texts)
+        val uw = userWords
+        if (uw != null) for (i in texts.indices) { val j = uw.indexOf(texts[i]); if (j >= 0 && uw.lp[j] > s[i]) s[i] = uw.lp[j] }
+        return s
     }
 
     /** Key under each touch, restricted to letters and digits (what a plain keyboard would type). */
@@ -285,7 +314,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private fun normAp(s: String) = s.replace("'", "")
 
     /** Decodes one token. [xs], [ys]: touch points in keyboard px, in order. */
-    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>): DecodeResult {
+    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null): DecodeResult {
         setMoves()
         val m = xs.size
         val p = params
@@ -294,8 +323,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val litLl = literalTouchLl(xs, ys)
         // candidate strings and their touch log-likelihoods
         val texts = ArrayList<String>(); val tl = ArrayList<Double>(); val nw = ArrayList<Int>()
-        search(xs, ys, 0, m)
-        for ((w, v) in shortlist(p.topK, p.touchTopK)) { texts += lex.words[w]; tl += v; nw += 1 }
+        for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK)) { texts += t; tl += v; nw += 1 }
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
         val literalIdx = texts.indexOf(literal)
@@ -311,19 +339,21 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             }
             for (j in gate) {
                 val sp = touch.logDensity(32, xs[j], ys[j]) + p.hiddenSpacePrior
-                search(xs, ys, 0, j); val a = shortlist(4, 2)
-                search(xs, ys, j + 1, m); val b = shortlist(4, 2)
-                for ((wa, la) in a) for ((wb, lb) in b) pairs += Triple(lex.words[wa], lex.words[wb], la + lb + sp)
+                val a = candidates(xs, ys, 0, j, 4, 2, 4, 2)
+                val b = candidates(xs, ys, j + 1, m, 4, 2, 4, 2)
+                for ((wa, la) in a) for ((wb, lb) in b) pairs += Triple(wa, wb, la + lb + sp)
             }
         }
         // language model scores
-        val lmOne = lm.score(context, texts)
+        val lmOne = lmScore(context, texts)
+        // the caller knows the typed string as a word (a user dictionary): its probability is at least the stored one
+        if (literalLp != null && literalLp > lmOne[literalIdx]) lmOne[literalIdx] = literalLp
         val hyps = ArrayList<Hypothesis>()
         for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i])
         if (pairs.isNotEmpty()) {
             val top = pairs.sortedByDescending { it.third }.take(12)
-            val lmA = lm.score(context, top.map { it.first })
-            val lmB = top.mapIndexed { i, t -> lm.score(context + t.first, listOf(t.second))[0] }
+            val lmA = lmScore(context, top.map { it.first })
+            val lmB = top.mapIndexed { _, t -> lmScore(context + t.first, listOf(t.second))[0] }
             for ((i, t) in top.withIndex()) {
                 val lmp = lmA[i] + lmB[i]
                 hyps += Hypothesis(t.first + " " + t.second, t.third, lmp, lmp + p.alpha * t.third, false, 2)
