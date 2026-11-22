@@ -214,7 +214,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     ContextCompat.getColor(context, R.color.background_amoled_dark),
                     Color.WHITE,
                     "#B3FFFFFF".toColorInt(),
-                    keyboardBackground = backgroundImage
+                    keyboardBackground = backgroundImage,
+                    plainActionKey = true // the action key looks like the other functional keys
                 )
                 THEME_BLACK -> DefaultColors(
                     themeStyle,
