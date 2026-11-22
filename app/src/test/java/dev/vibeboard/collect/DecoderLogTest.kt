@@ -104,7 +104,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":6") || text.contains("\"schema\": 6"))
+        assertTrue(text.contains("\"schema\":7") || text.contains("\"schema\": 7"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -117,7 +117,7 @@ class DecoderLogTest {
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":6", "\"schema\":2").replace("\"schema\": 6", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":7", "\"schema\":2").replace("\"schema\": 7", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
     }
