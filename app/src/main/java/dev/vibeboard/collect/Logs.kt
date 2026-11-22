@@ -216,7 +216,7 @@ class PredSlot(val source: Int, val score: Float?)
 
 /**
  * Schema 14: a next-word prediction event. [arrival]: 1 the model's result replaced the strip, 2 its result equalled what was shown (nothing changed), 3 it arrived
- * too late and was dropped, 4 it was dropped because something was typed or touched since, 5 no result (superseded, model unavailable or failed). [ms]: time from the
+ * too late and was dropped, 4 it was dropped because something was typed or touched since, 5 no result (superseded, model unavailable or failed), 6 skipped: no word of context before the cursor, no request was made. [ms]: time from the
  * request to the result (0 when there was none), rounded to 5. [slots]: what the strip shows, left, middle, right (null = empty). [tappedSlot]: the slot the user
  * tapped, -1 none.
  */

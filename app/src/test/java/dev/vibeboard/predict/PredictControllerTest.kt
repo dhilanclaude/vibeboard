@@ -235,4 +235,22 @@ class PredictControllerTest {
         assertEquals(4, m.kind); assertEquals(3, m.tokens)     // 20 tokens - 6 prefix = 14 -> bucket 8-15
         assertEquals(4, m.words); assertEquals(0, m.warmth); assertEquals(2, m.fieldPos); assertEquals(2, m.sentencePos)
     }
+
+    @Test fun noRequestWithoutAWordOfContextAndTheEventSaysSo() {
+        // the start of a field: the model is worse than the table there (offline), so nothing is asked and HeliBoard's strip stays
+        assertFalse(start(words("lol"), text = ""))
+        assertFalse(start(words("lol"), text = "\n"))
+        assertFalse(start(words("lol"), text = "... - "), "punctuation is no word")
+        assertTrue(env.jobs.isEmpty() && env.posted.isEmpty())
+        assertEquals(null, shownSet)
+        val (event, p) = sink.preds.last()
+        assertEquals(77L, event)
+        assertEquals(PredictController.ARRIVAL_SKIPPED_NO_CONTEXT, p.arrival)
+        assertEquals(0f, p.ms)
+        assertEquals(listOf(false, true, false), p.slots.map { it != null }, "the slots are HeliBoard's own")
+        assertTrue(sink.ctxs.isEmpty(), "no model context was used")
+        // one word of context is enough to ask
+        assertTrue(start(words("lol"), text = "Hi "))
+        assertEquals(1, env.jobs.size)
+    }
 }

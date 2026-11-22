@@ -97,13 +97,19 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         val text = req.text
         if (text.isNotEmpty() && ContextWords.endsInWord(text)) return false   // a word is being typed or resumed: not a next-word prediction
         if (!env.modelReady()) return false
+        val shape = ContextShape.of(text, text.length < dev.vibeboard.glue.LlmGlueCore.READ_CHARS)
+        if (shape.field == 0) {
+            // no word before the cursor (the start of a field): the model has nothing to go on and is worse than the table (offline, casual text: top-1 2.7 % against 12.0 %).
+            // No request, HeliBoard's strip stays; the event says so.
+            sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
+            return false
+        }
         val lead = ContextWords.lead(text)
         val predictor = env.predictor(lead, req.capitalize) ?: return false
         val id = seq.incrementAndGet(); latest = id
         val start = env.nowMs(); val epoch = touchEpoch.get()
         val hb = ArrayList<HbCand>(MAX_HB)
         for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
-        val shape = ContextShape.of(text, text.length < dev.vibeboard.glue.LlmGlueCore.READ_CHARS)
         val before = slotWords(shown)
         // a provisional record: the event is kept (and says "no result") even if the user types on before the model answers
         sink.attachPred(req.eventId, PredEvent(5, 0f, hbSlots(shown), -1))
@@ -181,6 +187,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     companion object {
         const val MAX_AGE_MS = 250L
+        /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */
+        const val ARRIVAL_SKIPPED_NO_CONTEXT = 6
         const val TARGET_MS = 120L
         private const val MAX_HB = 10
         private const val MODEL_SCORE = 1_000_000
