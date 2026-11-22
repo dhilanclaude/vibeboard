@@ -28,6 +28,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -552,6 +553,50 @@ class VbDecoderCorrectsTest : VbInputHarness() {
             assertTrue(perCommitMs < 5.0, "the main thread copies the taps: %.3f ms per commit".format(perCommitMs))
             println("VBMEASURE capture on the commit path: %.3f ms per word (main thread)".format(perCommitMs))
         } finally { DecoderShadow.inlineForTest = true }
+    }
+
+    // ---- task J: incognito switched on in an open field, notes that must not outlive a field, the hit-region guard
+
+    @Test fun incognitoSwitchedOnInAnOpenFieldStopsCollectionAndTheDecoderAtOnce() {
+        typeTaps("go"); type(" "); VbCollect.keyboardHidden()
+        val d = VbCollect.data()!!
+        val chars0 = d.stats.counterTotal(Counter.CHARS); val events0 = events().size; val sample0 = d.stats.sampleSeen
+        assertTrue(chars0 >= 2 && events0 >= 1, "collected before the switch")
+        val decisions0 = LiveDecoder.decisions; val asks0 = FakeDictionary.userAsks; val reads0 = FakeDictionary.userReads
+        FakeDictionary.user["cst"] = 111
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }      // the toolbar's incognito key, field stays open
+        slippedCat(); type(" "); VbCollect.keyboardHidden()
+        assertTrue(text.endsWith("cst "), "the decoder no longer decides: $text")
+        assertEquals(chars0, d.stats.counterTotal(Counter.CHARS), "no taps counted")
+        assertEquals(events0, events().size, "no tuning event")
+        assertEquals(sample0, d.stats.sampleSeen, "no sample entry")
+        assertEquals(decisions0, LiveDecoder.decisions, "no live decision")
+        assertEquals(asks0, FakeDictionary.userAsks, "no user dictionary lookup"); assertEquals(reads0, FakeDictionary.userReads)
+        assertNull(LiveDecoder.shadowNoteFor("cst"), "nothing kept of the word")
+        assertEquals(chars0, d.stats.counterTotal(Counter.CHARS))
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        typeTaps("go"); type(" "); VbCollect.keyboardHidden()
+        assertTrue(d.stats.counterTotal(Counter.CHARS) >= chars0 + 2, "collection resumes when incognito is switched off")
+    }
+
+    @Test fun whatTheShadowDecoderRememberedOfAWordDoesNotSurviveTheField() {
+        slippedCat()
+        assertNotNull(LiveDecoder.shadowNoteFor("cst"))
+        VbCollect.fieldEnded()
+        assertNull(LiveDecoder.shadowNoteFor("cst"))
+        setText(""); slippedCat()
+        assertNotNull(LiveDecoder.shadowNoteFor("cst"))
+        setText("")                                                    // a new field starts
+        assertNull(LiveDecoder.shadowNoteFor("cst"))
+    }
+
+    @Test fun anExceptionInThePersonalHitRegionsMeansTheStockKeyAndACount() {
+        val stats = VbCollect.data()!!.stats
+        val before = stats.counterTotal(Counter.HIT_FAILED)
+        assertEquals("stock", dev.vibeboard.engine.HitGuard.safely("stock") { error("boom") })
+        assertEquals("fine", dev.vibeboard.engine.HitGuard.safely("stock") { "fine" })
+        assertEquals(before + 1, stats.counterTotal(Counter.HIT_FAILED))
+        assertEquals(null, dev.vibeboard.engine.HitGuard.keyHitFor(null))
     }
     @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
         slippedCat(); type(" ")

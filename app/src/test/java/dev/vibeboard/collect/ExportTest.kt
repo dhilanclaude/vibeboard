@@ -38,7 +38,7 @@ class ExportTest {
         assertEquals(d.stats.sampleSeen, back.stats.sampleSeen)
         assertEquals(d.tuning.ring.size(), back.tuning.ring.size())
         val e = back.tuning.ring.toList()[1]
-        assertEquals(-2.5f, e.candidates[1].lmFirstTokenLogprob); assertEquals(null, e.candidates[0].lmFirstTokenLogprob)
+        assertEquals(0f, e.candidates[1].lmFirstTokenLogprob); assertEquals(null, e.candidates[0].lmFirstTokenLogprob)
         for ((k, c) in d.stats.cells) assertEquals(c.v.toList(), back.stats.cells[k]!!.v.toList())
     }
 
@@ -47,7 +47,7 @@ class ExportTest {
         val text = CollectCodec.toText(d, mapOf("app_version" to "0.1.0"))
         for (w in listOf("unlockcode", "mailbox", "unlock", "ilbox")) assertFalse(text.contains(w), w)
         val root = Json.parseToJsonElement(text).jsonObject
-        assertEquals(9, root["schema"].toString().toInt())
+        assertEquals(10, root["schema"].toString().toInt())
         assertEquals(setOf("schema", "kind", "app_version", "keys", "profiles", "touch", "tuning", "timing"), root.keys)
         // the key table maps codes to key names only
         assertTrue(root["keys"]!!.jsonObject.values.all { it.toString().length <= 12 })
@@ -109,7 +109,7 @@ class ExportTest {
 
     @Test fun newerSchemaIsRefused() {
         val (d, _) = data(3, taps = 100)
-        val text = CollectCodec.toText(d).replaceFirst("\"schema\":9", "\"schema\":10")
+        val text = CollectCodec.toText(d).replaceFirst("\"schema\":10", "\"schema\":11")
         var failed = false
         try { CollectCodec.fromText(text, { 1L }) } catch (_: IllegalArgumentException) { failed = true }
         assertTrue(failed)

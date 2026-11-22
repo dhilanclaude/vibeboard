@@ -133,6 +133,7 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             infoFile.delete()   // never describe a model that is being replaced
             // rename(2) replaces an existing file atomically (java.nio.file is not available below API 26)
             if (!staged.file.renameTo(modelFile)) throw IOException("rename failed")
+            File(modelFile.path + LlmEngine.LOAD_MARKER).delete()   // a new file: the marker of the old one says nothing about it
             tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n")
             if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
             installed()
@@ -152,6 +153,7 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
     fun delete() {
         infoFile.delete()
         modelFile.delete()
+        File(modelFile.path + LlmEngine.LOAD_MARKER).delete()
         cleanup()
     }
 

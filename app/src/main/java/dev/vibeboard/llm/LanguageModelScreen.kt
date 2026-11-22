@@ -81,6 +81,13 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 else "${mb(inst.sizeBytes)}, SHA-256 ${inst.sha256.take(12)}…" +
                     (if (inst.known == null) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") + "\n" + state,
             )
+            var retries by remember { mutableStateOf(0) }
+            if (inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish())
+                Preference(
+                    name = stringResource(R.string.vb_llm_interrupted),
+                    description = stringResource(R.string.vb_llm_interrupted_summary),
+                    onClick = { runtime.engine.retryAfterInterruption(); retries++ },
+                )
             Preference(
                 name = stringResource(R.string.vb_llm_import),
                 description = copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }

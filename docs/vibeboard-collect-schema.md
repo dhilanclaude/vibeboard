@@ -1,8 +1,8 @@
-# Vibeboard collected data: export schema (version 9)
+# Vibeboard collected data: export schema (version 10)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
-text, no words, no raw touch sequences, no timestamps finer than a day number (the only strings are key names, counter
+text, no words, no raw touch sequences, no timestamps finer than a day number, no absolute model scores (the tuning and timing logs are an ordered record of word shapes, see "Schema 10" in the tuning section) (the only strings are key names, counter
 names, stage names, layout names and the device description).
 
 All statistics are additive (counts and sums), so documents from several installations or periods can be merged by
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 9, "kind": "vibeboard-collect",
+  "schema": 10, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
@@ -196,7 +196,7 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
 
-**Shadow decoder** (schema 3; schema 4 added `live_decision`, schema 5 `live_reason`, schema 6 `late_change` and `late_gain`, schema 7 `lm_kind`, `ngram_status` and, per candidate, `ngram_lp`, schema 8 `known_user`, schema 9 `would_kind`, `would_index`, `stock_autocorrect`, `stock_index`, `live_index`; setting `vb_decoder_shadow`, default on). The event row has an eleventh element, `decoder` (named in `tuning.fields`),
+**Shadow decoder** (schema 3; schema 4 added `live_decision`, schema 5 `live_reason`, schema 6 `late_change` and `late_gain`, schema 7 `lm_kind`, `ngram_status` and, per candidate, `ngram_lp`, schema 8 `known_user`, schema 9 `would_kind`, `would_index`, `stock_autocorrect`, `stock_index`, `live_index`, schema 10 stores every score relative to the typed string (see below); setting `vb_decoder_shadow`, default on). The event row has an eleventh element, `decoder` (named in `tuning.fields`),
 null when the decoder did not run for that word (setting off, lexicon not ready, the taps do not spell exactly the composing word, a layout without
 the 26 letters, the word has an apostrophe or other character that is not a tap, a re-opened word). Otherwise it is an array named by
 `tuning.decoder_fields`:
@@ -223,7 +223,26 @@ containing a space where the taps have a letter. The decoder hypothesises the sa
 They agree when the final word has a space: that two-word string is then the candidate `final_index` points to, and the Labeller labels the tap at the
 split as Space. The decoder does not change what the collector labels.
 
+**Schema 10: relative scores, and what the tuning and timing logs are.** No absolute model score leaves the device. Every log-probability-like number of a
+tuning event is stored relative to the typed string's own value in the same list, and rounded to 0.25 nat:
+* the keyboard's candidates (`candidates` of the event): `lm_first_token_logprob` and `lm_whole_word_logprob` are relative to the candidate that equals the
+  typed string (the first one with a value, if several), which reads 0;
+* the decoder's candidates: `touch_ll`, `uni_lp`, `lm_whole_word_logprob` and `ngram_lp` are relative to the literal entry (`is_literal`), which reads 0;
+* where the reference entry has no value for a field (for example the typed string was not scored by the language model), the field is relative to the first
+  entry of the list that has one, which then reads 0; if no entry has a value the field is null;
+* `late_gain` is a difference already; it is only rounded to 0.25 nat.
+Differences between entries are what the decoder's decision and every analysis use (`score = lm + alpha * touch_ll`, margin on the difference), so nothing that
+the analysis needs is lost except the rounding (at most 0.125 nat per value). `score` (the keyboard's integer suggestion score), counts, flags, indices and
+milliseconds are unchanged. Events written by older versions held absolute values: they are converted when the stored file is read, so the next save and every
+export hold relative values only; one document never mixes the two. The conversion is idempotent.
+
+The order of the events is kept, and so is the order of the timing ring: **the tuning and timing logs are an ordered record of word shapes** (word lengths,
+numbers of candidates, edit distances, relative scores, the day), in the order the words were typed. They contain no letter of text, but whoever has the file
+can see how long the words were that were typed one after the other.
+
 ### timing
+
+Stages added with the decoder and the language-model glue: `decoder_capture` (the main thread's share of the shadow decoder at a commit, n = taps), `decoder_user_words` (one read of the user dictionaries, n = words), `llm_context_cache` and `llm_context_ipc` (the read of the text before the cursor for the language model, n = characters asked for: answered from the keyboard's own cache, or by a call to the editor application on the main thread), `store_load`, `store_save`.
 
 `stages`: per stage `{count, sum_ms, sum_n, bins}` with log-scale bins, 4 per octave starting at `bin_min_ms` (bin i covers
 `bin_min_ms * 2^(i/4)` up to the next); `ring`: the last 2000 events, rows `[day, stage, ms, n]`.

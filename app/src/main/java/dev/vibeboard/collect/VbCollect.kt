@@ -100,14 +100,34 @@ object VbCollect {
             val r = Rt(context.applicationContext)
             rt = r
             Timing.log = r.data.timing
+            val ps = context.prefs()
+            ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
             r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
     }
 
+    /** The always-incognito switch changed while a field is open: collection stops at once (see Collector.setSuspended), the open event is dropped. */
+    private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        if (key == helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE) safe { r -> applyIncognito(r, p) }
+    }
+
+    private fun applyIncognito(r: Rt, p: SharedPreferences) {
+        val on = p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)
+        r.collector.setSuspended(on)
+        if (on) { latest?.let { r.data.tuning.discard(it.id) }; latest = null; forgetWordState() }
+    }
+
+    /** what the shadow decoder and the language-model glue remember of the last word: gone at a field change and when incognito starts */
+    private fun forgetWordState() {
+        dev.vibeboard.shadow.LiveDecoder.clearNote()
+        dev.vibeboard.glue.LlmGlue.fieldChanged()
+    }
+
     @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
 
     private fun readConfig(r: Rt, p: SharedPreferences) {
+        r.collector.setSuspended(p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE))
         r.config.touch = p.getBoolean(CollectPrefs.TOUCH, CollectPrefs.DEF_TOUCH)
         r.config.tuning = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
         r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
@@ -140,11 +160,13 @@ object VbCollect {
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
+        forgetWordState()
     }
 
     @JvmStatic fun fieldEnded() = safe { r ->
         r.collector.endField()
         latest = null
+        forgetWordState()
         saveNow(r)
     }
 

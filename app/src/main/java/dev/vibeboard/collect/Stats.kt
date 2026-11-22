@@ -80,6 +80,8 @@ object Counter {
     const val WORDS_EDITED = "words.edited_unlabelled" // text of a pending word deleted without re-opening it
     fun skipped(c: FieldClass) = "words_skipped." + c.name.lowercase()
     const val MIDWORD_FIX = "mid_word_fixes"
+    /** a touch whose personal hit-region detection threw: the stock key was used for that touch (a number, to see that it happens) */
+    const val HIT_FAILED = "hit.failed"
     /** taps labelled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
     /** taps on the space bar labelled as aimed at the letter the final word has there */

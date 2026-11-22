@@ -86,3 +86,18 @@ object HitEngine {
     /** The table in use for a geometry, for tests and the export. */
     @JvmStatic fun tableFor(signature: String): OffsetTable? = tables[signature]?.table
 }
+
+/** The guarded entry points the key detector uses: an exception in the personal hit regions means the stock detection for that touch, and a counter. */
+object HitGuard {
+    /** [block], or [fallback] and one count if it throws */
+    @JvmStatic fun <T> safely(fallback: T, block: () -> T): T = try { block() } catch (_: Throwable) { failed(); fallback }
+
+    @JvmStatic fun keyHitFor(keyboard: helium314.keyboard.keyboard.Keyboard?): KeyHit? = safely(null) { if (keyboard == null) null else HitEngine.keyHitFor(keyboard) }
+
+    @JvmStatic fun detect(hit: KeyHit, x: Int, y: Int, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key = safely(stock) { hit.detect(x, y, stock) }
+
+    @JvmStatic fun squaredDistanceToEdge(hit: KeyHit, key: helium314.keyboard.keyboard.Key, newKey: helium314.keyboard.keyboard.Key?, x: Int, y: Int): Int =
+        safely(null as Int?) { hit.squaredDistanceToEdge(key, newKey, x, y) } ?: key.squaredDistanceToEdge(x, y)
+
+    private fun failed() { try { dev.vibeboard.collect.VbTouch.counted(dev.vibeboard.collect.Counter.HIT_FAILED) } catch (_: Throwable) {} }
+}

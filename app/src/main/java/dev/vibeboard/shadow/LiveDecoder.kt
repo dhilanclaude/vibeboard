@@ -101,6 +101,8 @@ object LiveDecoder {
     class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val stockAuto: Int, val stockWord: String?)
     @Volatile private var shadowNote: ShadowNote? = null
     fun noteForShadow(n: ShadowNote) { shadowNote = n }
+    /** Field start and end: the last word and its previous words are not kept into the next field. */
+    fun clearNote() { shadowNote = null }
     fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */

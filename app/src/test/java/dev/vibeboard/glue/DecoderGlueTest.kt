@@ -2,6 +2,7 @@
 package dev.vibeboard.glue
 
 import dev.vibeboard.collect.CommitKind
+import dev.vibeboard.collect.RelativeScores
 import dev.vibeboard.collect.DecoderCandidate
 import dev.vibeboard.collect.DecoderEvent
 import dev.vibeboard.collect.TuningCandidate
@@ -87,9 +88,10 @@ class DecoderGlueTest {
         finish(id)
         val e = tuning.ring.toList().single()
         val exp = { w: String -> FakeBackend().let { it.load("m", 512, 1); it.setContext("say "); it.score(w) } }
-        assertEquals(exp("hello").logProb, e.candidates[1].lmWholeWordLogprob)
+        val rel = { w: String -> RelativeScores.round((exp(w).logProb - exp("hrllo").logProb).toFloat()) }   // schema 10: relative to the typed string
+        assertEquals(rel("hello"), e.candidates[1].lmWholeWordLogprob)
         val d = assertNotNull(e.decoder)
-        assertEquals(listOf("hello", "hullo", "hrllo").map { exp(it).logProb }, d.candidates.map { it.lmWholeWordLogprob })   // a shared string shares its score
+        assertEquals(listOf("hello", "hullo", "hrllo").map { rel(it) }, d.candidates.map { it.lmWholeWordLogprob })   // a shared string shares its score
     }
 
     @Test fun withoutAModelTheDecoderStillRunsAndNoRequestIsMade() {

@@ -3,4 +3,7 @@
 <full-backup-content>
     <exclude domain="file" path="vibeboard/" />
     <exclude domain="device_file" path="vibeboard/" />
+    <!-- the imported language model (hundreds of MB) is neither backed up nor transferred -->
+    <exclude domain="file" path="llm/" />
+    <exclude domain="device_file" path="llm/" />
 </full-backup-content>

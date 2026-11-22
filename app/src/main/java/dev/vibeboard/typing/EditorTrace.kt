@@ -13,7 +13,7 @@ import java.util.function.IntSupplier
  * Editor trace (setting vb_debug_editor_trace, off by default): every call the keyboard makes on the editor's InputConnection and every
  * callback it gets, as NUMBERS ONLY (lengths, positions, flags, and 16-bit fingerprints of texts, never a character of text), in a RAM
  * ring of the last [CAPACITY] entries. Written out only by an explicit export; cleared when the setting is off. Never active in
- * password fields. Disabled it costs one boolean read per connection lookup.
+ * password, incognito and no-learning fields. Disabled it costs one boolean read per connection lookup.
  */
 object EditorTrace {
     const val CAPACITY = 600

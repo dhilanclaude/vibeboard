@@ -60,6 +60,15 @@ class LlmEngine(
         private set
     @Volatile var lastError: String = ""
         private set
+    /**
+     * The marker file `<model>.loading` is written before the model is loaded and removed when the load has returned (success or error). If it is
+     * there when the next process starts to load, the last load did not finish (the process died inside the native loader): the model is not loaded
+     * again until [retryAfterInterruption]. True from that moment, and for the screen: [lastLoadDidNotFinish].
+     */
+    @Volatile var loadInterrupted = false
+        private set
+    @Volatile private var loadingNow = false
+    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && modelPath?.let { File(it + LOAD_MARKER).exists() } == true)
 
     private interface Job {
         fun run(): Boolean          // false: the model must be considered broken
@@ -74,10 +83,11 @@ class LlmEngine(
     private var stopped = false
 
     // worker-thread state
-    private var modelPath: String? = null
+    @Volatile private var modelPath: String? = null
     private var loaded = false
     private var backendReady = false
     private var blockedUntil = 0L
+    private var markerChecked = false
     private var failures = 0
     private var lastUse = 0L
 
@@ -91,6 +101,7 @@ class LlmEngine(
 
     /** Use the model file at [path] (null: none). Replaces and unloads the current one. */
     fun setModel(path: String?) = control {
+        markerChecked = false; loadInterrupted = false   // a model that was just imported is a new chance, whatever happened to the last one
         if (path != modelPath) {
             unloadModel("model_change")
             modelPath = path
@@ -98,6 +109,19 @@ class LlmEngine(
             failures = 0
         }
         state = if (path == null) State.NoModel else if (loaded) State.Ready else State.Unloaded
+    }
+
+    /** The user asks to try again after an interrupted load: the marker goes, the model loads on the next request. */
+    fun retryAfterInterruption() {
+        modelPath?.let { try { File(it + LOAD_MARKER).delete() } catch (_: Throwable) {} }   // at once, so that the screen is right when it looks again
+        loadInterrupted = false
+        control { retryOnWorker() }
+    }
+
+    private fun retryOnWorker() {
+        modelPath?.let { try { File(it + LOAD_MARKER).delete() } catch (_: Throwable) {} }
+        markerChecked = true; blockedUntil = 0L; failures = 0
+        state = if (modelPath == null) State.NoModel else State.Unloaded
     }
 
     /** Loads the model now (otherwise it loads on the first request). [done] gets (success, message). */
@@ -299,6 +323,9 @@ class LlmEngine(
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
         val path = modelPath ?: return false
+        val marker = File(path + LOAD_MARKER)
+        if (!markerChecked) { markerChecked = true; if (marker.exists()) loadInterrupted = true }
+        if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
         if (!File(path).isFile) return fail("model file missing")
         if (!backendReady) {
@@ -310,7 +337,12 @@ class LlmEngine(
         // the threads the model creates inherit the priority of this one
         guarded { backend.setWorkerPriority(settings.thread.priority) }
         val t0 = System.nanoTime()
-        val err = guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error"
+        loadingNow = true
+        try { marker.writeText("loading") } catch (_: Throwable) {}
+        val err = try { guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error" } finally {
+            try { marker.delete() } catch (_: Throwable) {}
+            loadingNow = false
+        }
         if (err.isNotEmpty()) return fail(err.take(200))
         emit("llm_load", (System.nanoTime() - t0) / 1e6f)
         guarded { backend.setStrategy(settings.strategy) }
@@ -346,4 +378,9 @@ class LlmEngine(
     }
 
     private inline fun <T> guarded(block: () -> T): T? = try { block() } catch (t: Throwable) { lastError = "native error"; null }
+
+    companion object {
+        /** appended to the model path: the file that says a load is (or was, if the process died) in progress */
+        const val LOAD_MARKER = ".loading"
+    }
 }

@@ -101,8 +101,8 @@ data class TuningOutcome(
  * dropped when it is finished). [lmWholeWordLogprob] is filled in later by [TuningLog.attachDecoderLm].
  */
 class DecoderCandidate(
-    val touchLl: Float,
-    val uniLp: Float,
+    var touchLl: Float,
+    var uniLp: Float,
     val letters: Int,
     /** 1, or 2 for a hypothesis that hides a space inside the token */
     val words: Int,
@@ -153,6 +153,36 @@ class DecoderEvent(
     /** switch on only: the index among [candidates] of the string the live decision actually output (-1 not live / not among them) */
     val liveIndex: Int = -1,
 )
+
+/**
+ * Schema 10: no absolute model score leaves the device. Every log-probability-like number of an event is stored relative to the typed string's own
+ * value in the same list (the typed or literal entry reads 0; where it has no value, relative to the first entry that has one) and rounded to
+ * [STEP] nat. Applied when an event is finished and again to every event read from a stored document or an older export, so a document never mixes
+ * the two forms; it is idempotent (a relative value stays itself).
+ */
+object RelativeScores {
+    const val STEP = 0.25f
+    fun round(x: Float): Float = if (x.isFinite()) Math.round(x / STEP) * STEP else x
+    private fun rel(x: Float?, ref: Float?): Float? = if (x == null) null else if (ref == null || !ref.isFinite() || !x.isFinite()) x else round(x - ref)
+
+    fun apply(candidates: List<TuningCandidate>, d: DecoderEvent?) {
+        val firstTok = (candidates.firstOrNull { it.sameAsTyped && it.lmFirstTokenLogprob != null } ?: candidates.firstOrNull { it.lmFirstTokenLogprob != null })?.lmFirstTokenLogprob
+        val whole = (candidates.firstOrNull { it.sameAsTyped && it.lmWholeWordLogprob != null } ?: candidates.firstOrNull { it.lmWholeWordLogprob != null })?.lmWholeWordLogprob
+        for (c in candidates) { c.lmFirstTokenLogprob = rel(c.lmFirstTokenLogprob, firstTok); c.lmWholeWordLogprob = rel(c.lmWholeWordLogprob, whole) }
+        if (d == null) return
+        val cs = d.candidates
+        val lit = cs.firstOrNull { it.isLiteral }
+        val touch = (lit ?: cs.firstOrNull())?.touchLl
+        val uni = (lit ?: cs.firstOrNull())?.uniLp
+        val lm = (lit?.takeIf { it.lmWholeWordLogprob != null } ?: cs.firstOrNull { it.lmWholeWordLogprob != null })?.lmWholeWordLogprob
+        val ng = (lit?.takeIf { it.ngramLp != null } ?: cs.firstOrNull { it.ngramLp != null })?.ngramLp
+        for (c in cs) {
+            c.touchLl = rel(c.touchLl, touch)!!; c.uniLp = rel(c.uniLp, uni)!!
+            c.lmWholeWordLogprob = rel(c.lmWholeWordLogprob, lm); c.ngramLp = rel(c.ngramLp, ng)
+        }
+        d.lateGain = d.lateGain?.let { round(it) }
+    }
+}
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
                   val decoder: DecoderEvent? = null)
@@ -227,6 +257,7 @@ class TuningLog(private val day: () -> Long) {
         val o = open.remove(eventId) ?: return
         val d = o.decoder
         if (d != null) completeDecoder(o, d, finalWord)
+        RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d))
     }
 
