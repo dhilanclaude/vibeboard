@@ -28,6 +28,9 @@ object HitEngine {
     private class Entry(val table: OffsetTable)
 
     private val tables = ConcurrentHashMap<String, Entry>()
+
+    /** changes whenever a table is installed or everything is reset: a rebuild that was started earlier must not overwrite a newer table */
+    private val generation = java.util.concurrent.atomic.AtomicInteger()
     private val requested = ConcurrentHashMap<String, Long>()
 
     // main thread only
@@ -44,10 +47,11 @@ object HitEngine {
         val last = requested[signature]
         if (last != null && now - last < REBUILD_MS) return
         requested[signature] = now
+        val started = generation.get()
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
             val table = OffsetBuilder.build(data.stats.snapshot(), geometry)
-            tables[signature] = Entry(table)
+            if (generation.get() == started) tables[signature] = Entry(table)
             data.stats.setHitOffsets(data.stats.profileId(geometry), table.rows())
         }
     }
@@ -56,9 +60,9 @@ object HitEngine {
     @JvmStatic fun invalidate() { requested.clear() }
 
     /** Installs a table (tests, and the builder's result for other geometries). */
-    @JvmStatic fun install(table: OffsetTable) { tables[table.signature] = Entry(table) }
+    @JvmStatic fun install(table: OffsetTable) { generation.incrementAndGet(); tables[table.signature] = Entry(table) }
 
-    @JvmStatic fun reset() { tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null }
+    @JvmStatic fun reset() { generation.incrementAndGet(); tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null }
 
     private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
 

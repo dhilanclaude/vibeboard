@@ -194,14 +194,14 @@ class LlmGlueTest {
     }
 
     @Test fun longContextIsCutToTheBoundedReadAndTheTypedWordIsStrippedFromIt() {
-        val long = "word ".repeat(200)
+        val long = "word ".repeat(400)
         var asked = -1
         val id = suggest("fin", listOf("fin", "fine"))
         core.onCommit("fin") { n -> asked = n; (long + "fin").takeLast(n) }
         live = 0L
         waitIdle()
-        assertEquals(LlmGlueCore.CONTEXT_CHARS + 3, asked, "one bounded read")
-        assertEquals(LlmGlueCore.CONTEXT_CHARS, backend.contexts.single().length)
+        assertEquals(LlmGlueCore.READ_CHARS + 3, asked, "one bounded read")
+        assertEquals(LlmGlueCore.READ_CHARS, backend.contexts.single().length)
         assertTrue(backend.contexts.single().endsWith("word "))
         assertNotNull(id)
     }
@@ -338,6 +338,20 @@ class LlmGlueTest {
         assertEquals(0, timings.count { it.stage == "llm_late" })
         assertEquals(2, timings.single { it.stage == "llm_unattached" }.n)
         assertNotNull(finish(id).candidates[0].lmWholeWordLogprob)
+    }
+
+    @Test fun contextCostIsRecordedAsTokensActuallyEvaluatedAndFullEvaluationsAreCounted() {
+        // first word: nothing cached, all of it is evaluated; second word appends to the same text: only the new part
+        val first = suggest("one", listOf("one", "ones")); commit("one", "Please send the report to him one")
+        waitIdle()
+        val second = suggest("two", listOf("two", "twos")); commit("two", "Please send the report to him one two")
+        waitIdle()
+        val ctx = timings.filter { it.stage == "llm_context" }
+        assertEquals(2, ctx.size)
+        assertTrue(ctx[0].n > ctx[1].n, "n is the tokens evaluated, so the appended word costs less: ${ctx.map { it.n }}")
+        assertEquals(1, timings.count { it.stage == "llm_context_full" }, "only the first one re-evaluated everything")
+        assertEquals(ctx[0].n, timings.single { it.stage == "llm_context_full" }.n)
+        assertNotNull(finish(first)); assertNotNull(finish(second))
     }
 
     @Test fun scoreLineIsShortAndShowsUnscorableWords() {

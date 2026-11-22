@@ -31,7 +31,8 @@ class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profi
  * keyboard width and height, pitch and row height within half a pixel, number row, one-handed, split, floating): the other keys
  * (Enter, period, space, ...) are what layout changes move, and nothing says where they were.
  *
- * Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins; taps counted as "far" are not in the sums)
+ * Only letters and digits get an offset: function and punctuation keys (123, comma, period, space, Enter, Shift, backspace, ...)
+ * keep their stock cells, so their rows in the table are zero (with the number of taps seen). Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins; taps counted as "far" are not in the sums)
  * is shrunk toward the mean of its group (same row, same half of the keyboard) with weight n/(n+[KEY_PRIOR]); the group mean, taken
  * over all taps of the group, is shrunk toward zero with weight n/(n+[GROUP_PRIOR]); keys without data get their group's value; the
  * length of an offset is clamped to half the smaller side of the key's cell.
@@ -43,7 +44,13 @@ object OffsetBuilder {
     const val SIZE_TOLERANCE_PX = 3f
     const val SCALAR_TOLERANCE_PX = 0.5f
 
-    fun build(stats: StatsStore, g: KeyGeometry): OffsetTable {
+    /** What the shrinkage does; the defaults are what the keyboard uses. [perKey] false gives every key its group's value (no key level). */
+    class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true)
+
+    /** The mean landing point of the taps of a key, in px from the centre of its cell, and how many taps there are. */
+    class KeyMean(val n: Double, val mx: Double, val my: Double)
+
+    fun build(stats: StatsStore, g: KeyGeometry, params: Params = Params()): OffsetTable {
         val cur = g.profile
         val table = g.keyTable()
         val currentByCode = table.associateBy { it.code }
@@ -75,12 +82,24 @@ object OffsetBuilder {
             usedProfiles.add(k.profile)
         }
         used.addAll(usedProfiles.sorted())
+        val means = HashMap<Int, KeyMean>()
+        for ((code, taps) in n) means[code] = KeyMean(taps, sx[code]!! / taps, sy[code]!! / taps)
+        return fromMeans(means, g, params, used)
+    }
+
+    /** The shrinkage, grouping and clamping of [build], from per-key means that may come from anywhere (also used to compare estimators). */
+    fun fromMeans(means: Map<Int, KeyMean>, g: KeyGeometry, params: Params = Params(), used: List<Int> = emptyList()): OffsetTable {
+        val cur = g.profile
+        val table = g.keyTable()
+        val n = HashMap<Int, Double>(); val sx = HashMap<Int, Double>(); val sy = HashMap<Int, Double>()
+        for ((code, m) in means) { n[code] = m.n; sx[code] = m.n * m.mx; sy[code] = m.n * m.my }
 
         // groups: same row, same half of the keyboard
         val half = if (cur.widthPx > 0) cur.widthPx / 2f else Float.MAX_VALUE
         fun group(k: KeyCell) = g.rowOf(k.code) * 2 + (if (k.cx < half) 0 else 1)
         val gn = HashMap<Int, Double>(); val gx = HashMap<Int, Double>(); val gy = HashMap<Int, Double>()
         for (k in table) {
+            if (!Keys.isAlignable(k.code)) continue // function and punctuation keys never move and do not shape the group of the letters beside them
             val key = group(k)
             gn.merge(key, n[k.code] ?: 0.0, Double::plus)
             gx.merge(key, sx[k.code] ?: 0.0, Double::plus)
@@ -89,15 +108,16 @@ object OffsetBuilder {
 
         val out = ArrayList<KeyOffset>(table.size)
         for (k in table) {
+            if (!Keys.isAlignable(k.code)) { out.add(KeyOffset(k.code, 0f, 0f, (n[k.code] ?: 0.0).toInt())); continue }
             val key = group(k)
             val groupN = gn[key] ?: 0.0
-            val shrink = groupN / (groupN + GROUP_PRIOR)
+            val shrink = groupN / (groupN + params.groupPrior)
             val groupX = if (groupN > 0) (gx[key]!! / groupN) * shrink else 0.0
             val groupY = if (groupN > 0) (gy[key]!! / groupN) * shrink else 0.0
             val taps = n[k.code] ?: 0.0
-            val w = taps / (taps + KEY_PRIOR)
-            var ox = (if (taps > 0) w * (sx[k.code]!! / taps) else 0.0) + (1 - w) * groupX
-            var oy = (if (taps > 0) w * (sy[k.code]!! / taps) else 0.0) + (1 - w) * groupY
+            val w = if (params.perKey) taps / (taps + params.keyPrior) else 0.0
+            var ox = (if (taps > 0 && w > 0) w * (sx[k.code]!! / taps) else 0.0) + (1 - w) * groupX
+            var oy = (if (taps > 0 && w > 0) w * (sy[k.code]!! / taps) else 0.0) + (1 - w) * groupY
             val side = if (k.width > 0f && k.height > 0f) minOf(k.width, k.height) else cur.pitch
             val limit = 0.5 * side
             val len = hypot(ox, oy)

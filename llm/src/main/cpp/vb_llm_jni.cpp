@@ -129,7 +129,7 @@ JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setThreads(JNIEnv *, jcl
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_cancel(JNIEnv *, jclass) { g_llm.request_cancel(); }
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_clearCancel(JNIEnv *, jclass) { g_llm.clear_cancel(); }
 
-// [status, ms, msTokenize, nTokens, nEvaluated, nReused, restored, fresh]
+// [status, ms, msTokenize, nTokens, nEvaluated, nReused, restored, fresh, windowJump, windowReset]
 JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEnv *env, jclass, jstring text) {
     try {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -137,7 +137,8 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEn
         vb::ContextStats st;
         vb::Status s = g_llm.set_context(to_utf8(env, text), &st);
         return doubles(env, {code(s), st.ms, st.ms_tokenize, (double)st.n_tokens, (double)st.n_evaluated,
-                             (double)st.n_reused, st.restored ? 1.0 : 0.0, st.fresh ? 1.0 : 0.0});
+                             (double)st.n_reused, st.restored ? 1.0 : 0.0, st.fresh ? 1.0 : 0.0,
+                             st.window_jump ? 1.0 : 0.0, st.window_reset ? 1.0 : 0.0});
     } catch (...) {
         return doubles(env, {2});
     }
@@ -174,13 +175,35 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEn
     }
 }
 
-// [status, maxLogProbDifference]
-JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_consistency(JNIEnv *env, jclass, jstring text) {
+// strategy: 0 auto, 1 batched, 2 sequential
+JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setStrategy(JNIEnv *, jclass, jint s) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_llm.set_strategy(s == 2 ? vb::Strategy::Sequential : s == 1 ? vb::Strategy::Batched : vb::Strategy::Auto);
+    } catch (...) {
+    }
+}
+
+// [status, saveMs, restoreMs]: copying the context state to a spare sequence and back
+JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_stateOps(JNIEnv *env, jclass) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_llm.loaded()) return doubles(env, {2, 0, 0});
+        double a = 0, b = 0;
+        vb::Status s = g_llm.time_state_ops(20, a, b);
+        return doubles(env, {code(s), a, b});
+    } catch (...) {
+        return doubles(env, {2, 0, 0});
+    }
+}
+
+// [status, maxLogProbDifference] between evaluating the text in one decode and in chunks of `chunk` tokens
+JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_consistency(JNIEnv *env, jclass, jstring text, jint chunk) {
     try {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!g_llm.loaded()) return doubles(env, {2, 0});
         double diff = 0;
-        vb::Status s = g_llm.consistency_check(to_utf8(env, text), diff);
+        vb::Status s = g_llm.consistency_check(to_utf8(env, text), diff, chunk > 0 ? chunk : 13);
         return doubles(env, {code(s), diff});
     } catch (...) {
         return doubles(env, {2, 0});

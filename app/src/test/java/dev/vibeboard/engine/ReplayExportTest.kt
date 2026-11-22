@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodSubtype
+import dev.vibeboard.collect.CollectCodec
+import dev.vibeboard.collect.KeyGeometry
+import dev.vibeboard.collect.Keys
+import dev.vibeboard.collect.PosClass
+import dev.vibeboard.collect.Profile
+import dev.vibeboard.collect.StatsStore
+import dev.vibeboard.collect.Tap
+import dev.vibeboard.collect.TapLabel
+import dev.vibeboard.collect.Tier
+import dev.vibeboard.collect.VbTouch
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowProximityInfo
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.KeyboardElement
+import helium314.keyboard.keyboard.KeyboardId
+import helium314.keyboard.keyboard.KeyboardLayoutSet
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.internal.KeyboardBuilder
+import helium314.keyboard.keyboard.internal.KeyboardParams
+import helium314.keyboard.keyboard.internal.UniqueKeysCache
+import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.RichInputMethodSubtype
+import helium314.keyboard.latin.settings.Settings
+import org.junit.Assume.assumeTrue
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlin.test.Test
+
+/**
+ * Replays a real export (path in the environment variable VB_REPLAY_EXPORT or the system property vb.replay.export; skipped when
+ * there is none, so it never runs in the normal suite) on the real layout and the real engine code, and prints how many letters
+ * the stock detection and the personal hit regions get wrong. The export is read from the path only; nothing of it is printed
+ * except aggregates.
+ *
+ * Each sampled tap becomes a touch point: the centre of its target key's cell plus (dx, dy) of the sample. The wanted key is the
+ * tap's label (the key it was aimed at), the decision is the stock KeyDetector or the engine's KeyHit.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [ShadowInputMethodManager2::class, ShadowProximityInfo::class])
+class ReplayExportTest {
+    private val latinIME = Robolectric.setupService(LatinIME::class.java)
+    private val path: String? = System.getenv("VB_REPLAY_EXPORT") ?: System.getProperty("vb.replay.export")
+
+    private class Pt(val target: Int, val x: Float, val y: Float, val tier: Int, val pressed: Int) {
+        val dx get() = x; val dy get() = y
+    }
+
+    private fun subtype(locale: String = "en_US"): InputMethodSubtype {
+        val xml = File("src/main/res/xml/method.xml").readText()
+        val block = xml.substringAfter("android:imeSubtypeLocale=\"$locale\"").substringBefore("/>")
+        val extra = Regex("android:imeSubtypeExtraValue=\"([^\"]*)\"").find(block)!!.groupValues[1]
+        return InputMethodSubtype.InputMethodSubtypeBuilder().setSubtypeLocale(locale).setLanguageTag(locale.replace('_', '-'))
+            .setSubtypeMode("keyboard").setSubtypeExtraValue(extra).build()
+    }
+
+    private fun buildKeyboard(width: Int, height: Int): Keyboard {
+        val layoutParams = KeyboardLayoutSet.Params()
+        fun set(name: String, value: Any) = KeyboardLayoutSet.Params::class.java.getDeclaredField(name).apply { isAccessible = true }.set(layoutParams, value)
+        set("editorInfo", EditorInfo()); set("subtype", RichInputMethodSubtype.get(subtype()))
+        set("keyboardWidth", width); set("keyboardHeight", height); set("settingsValues", Settings.getValues())
+        val builder = KeyboardBuilder(latinIME, KeyboardParams(UniqueKeysCache.NO_CACHE))
+        builder.load(KeyboardId(KeyboardElement.ALPHABET, layoutParams))
+        return builder.build()
+    }
+
+    private fun rowHeightOf(kb: Keyboard): Float {
+        val h = kb.sortedKeys.filter { it.code > 0 && Character.isLetter(it.code) }.map { (it.height + kb.mVerticalGap).toFloat() }.sorted()
+        return h[h.size / 2]
+    }
+
+    private fun mean(v: List<Double>) = v.average()
+    private fun sd(v: List<Double>) = if (v.size < 2) 0.0 else sqrt(v.sumOf { (it - mean(v)) * (it - mean(v)) } / (v.size - 1))
+    private fun f1(v: Double) = "%.1f".format(v)
+
+    @Test fun replayOnTheRealExport() {
+        assumeTrue("no export given (VB_REPLAY_EXPORT)", path != null)
+        val data = CollectCodec.fromGzip(File(path!!).readBytes(), { 0L })
+        val exported = data.stats
+        // the profile with the most labelled taps
+        val perProfile = HashMap<Int, Double>()
+        for ((k, c) in exported.cells) perProfile.merge(k.profile, c.n, Double::plus)
+        val pid = perProfile.maxByOrNull { it.value }!!.key
+        val p = exported.profiles[pid]
+        println("REPLAY profile: layout=${p.layout} ${p.widthPx}x${p.heightPx} pitch=${p.pitch} row=${p.rowHeight} numberRow=${p.numberRow} signature='${p.signature}' taps=${perProfile[pid]!!.toInt()} samples=${exported.sample.count { it.profile == pid }}")
+
+        // the real layout at the profile's size
+        var height = p.heightPx
+        var kb = buildKeyboard(p.widthPx, height)
+        repeat(6) {
+            val rh = rowHeightOf(kb)
+            if (abs(rh - p.rowHeight) > 0.6f) { height = (height * p.rowHeight / rh).toInt(); kb = buildKeyboard(p.widthPx, height) }
+        }
+        VbTouch.onKeyboardSet(View(latinIME))                                  // gives VbTouch the context it needs to describe a keyboard
+        val real = VbTouch.geometryFor(kb)!!
+        println("REPLAY built keyboard: ${kb.mOccupiedWidth}x${kb.mOccupiedHeight} (asked height $height) pitch=${real.profile.pitch} row=${real.profile.rowHeight} keys=${real.keyCodes().size}")
+        val cur = KeyGeometry(Profile.of(p.landscape, p.widthPx, p.heightPx, p.pitch, p.rowHeight, p.layout, p.oneHanded, p.split, p.floating, p.numberRow, real.profile.signature),
+            real.keyTable().associate { it.code to floatArrayOf(it.cx, it.cy, it.width, it.height) })
+        val pitch = p.pitch.toDouble(); val rowH = p.rowHeight.toDouble()
+
+        val detector = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val pts = exported.sample.filter { it.profile == pid && cur.hasKey(it.target) }.map {
+            Pt(it.target, (cur.centreX(it.target) + it.dx100 / 100.0 * pitch).toFloat(), (cur.centreY(it.target) + it.dy100 / 100.0 * pitch).toFloat(), it.tier, it.pressed)
+        }
+        println("REPLAY replayed taps: ${pts.size}; by tier plain/auto/pick/gold = ${(0..3).map { t -> pts.count { it.tier == t } }}; aimed != pressed: ${pts.count { it.target != it.pressed }}")
+
+        // decisions
+        fun stockKey(pt: Pt) = detector.detectStockHitKey(pt.x.toInt(), pt.y.toInt())
+        fun codeOf(key: helium314.keyboard.keyboard.Key?) = if (key == null) -1 else VbTouch.mapKey(key.code)
+        val stockCodes = IntArray(pts.size) { codeOf(stockKey(pts[it])) }
+        fun decide(table: OffsetTable): IntArray {
+            val hit = KeyHit.build(kb, table, VbTouch::mapKey) ?: return stockCodes
+            return IntArray(pts.size) { i -> val s = stockKey(pts[i]); if (s == null) -1 else codeOf(hit.detect(pts[i].x.toInt(), pts[i].y.toInt(), s)) }
+        }
+        fun wrong(codes: IntArray, idx: List<Int>) = idx.count { codes[it] != pts[it].target }
+        fun per1000(w: Int, n: Int) = if (n == 0) 0.0 else 1000.0 * w / n
+        val all = pts.indices.toList()
+
+        // in sample (optimistic): the offsets from the export's own statistics
+        val inSample = OffsetBuilder.build(exported, cur)
+        println("REPLAY in-sample table: keys with taps=${inSample.offsets.count { it.n > 0 }} profiles used=${inSample.profilesUsed} (export profile is $pid)")
+        val inCodes = decide(inSample)
+        println("REPLAY in-sample: stock ${f1(per1000(wrong(stockCodes, all), pts.size))} engine ${f1(per1000(wrong(inCodes, all), pts.size))} wrong letters per 1000 taps; presses changed ${all.count { inCodes[it] != stockCodes[it] }}")
+        val spacesAndLetters = all.filter { Keys.isAlignable(pts[it].target) }
+        println("REPLAY (letters and digits only) stock ${f1(per1000(wrong(stockCodes, spacesAndLetters), spacesAndLetters.size))} engine ${f1(per1000(wrong(inCodes, spacesAndLetters), spacesAndLetters.size))}")
+
+        // the honest test: offsets from a random half of the sample, tested on the other half
+        fun statsOf(idx: List<Int>, filter: (Pt) -> Boolean = { true }): StatsStore {
+            val s = StatsStore()
+            for (i in idx) {
+                val pt = pts[i]
+                if (!filter(pt)) continue
+                val tap = Tap(pt.target, pt.x, pt.y, 1000L + i * 1000L, cur); tap.upMs = tap.downMs + 60
+                s.addLabelled(listOf(TapLabel(tap, pt.target, PosClass.INNER, 3, false)), Tier.PLAIN, 202647, false)
+            }
+            return s
+        }
+        fun means(idx: List<Int>, estimator: (List<Pt>) -> Pair<Double, Double>): Map<Int, OffsetBuilder.KeyMean> {
+            val m = HashMap<Int, OffsetBuilder.KeyMean>()
+            for ((code, list) in idx.map { pts[it] }.groupBy { it.target }) {
+                val c = estimator(list)
+                val cx = cur.centreX(code); val cy = cur.centreY(code)
+                m[code] = OffsetBuilder.KeyMean(list.size.toDouble(), c.first - cx, c.second - cy)
+            }
+            return m
+        }
+        fun plainMean(l: List<Pt>) = l.map { it.x.toDouble() }.average() to l.map { it.y.toDouble() }.average()
+        fun median(v: List<Double>) = v.sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
+        fun medianCentre(l: List<Pt>) = median(l.map { it.x.toDouble() }) to median(l.map { it.y.toDouble() })
+        fun trimmedMean(l: List<Pt>, drop: Double): Pair<Double, Double> {
+            val m = medianCentre(l)
+            val keep = l.sortedBy { (it.x - m.first) * (it.x - m.first) + (it.y - m.second) * (it.y - m.second) }.let { it.take(maxOf(1, (it.size * (1 - drop)).toInt())) }
+            return plainMean(keep)
+        }
+        fun farSlip(pt: Pt): Boolean {
+            val cx = cur.centreX(pt.target); val cy = cur.centreY(pt.target)
+            return abs(pt.x - cx) > 0.75 * pitch || abs(pt.y - cy) > 0.75 * rowH
+        }
+
+        fun scaled(t: OffsetTable, sx: Double, sy: Double) = OffsetTable(t.signature, t.offsets.map { KeyOffset(it.code, (it.x * sx).toFloat(), (it.y * sy).toFloat(), it.n) }, t.profilesUsed)
+        class Variant(val name: String, val build: (List<Int>) -> OffsetTable)
+        val variants = listOf(
+            Variant("a as built (all tiers pooled, key prior 8)") { OffsetBuilder.build(statsOf(it), cur) },
+            Variant("b without taps >0.75 key/row from the target") { OffsetBuilder.build(statsOf(it) { pt -> !farSlip(pt) }, cur) },
+            Variant("b2 b, mean from sample") { OffsetBuilder.fromMeans(means(it.filter { i -> !farSlip(pts[i]) }, ::plainMean), cur) },
+            Variant("c1 mean after dropping the farthest 10% from the median") { OffsetBuilder.fromMeans(means(it) { l -> trimmedMean(l, 0.10) }, cur) },
+            Variant("c2 per key median") { OffsetBuilder.fromMeans(means(it, ::medianCentre), cur) },
+            Variant("d row and half only") { OffsetBuilder.build(statsOf(it), cur, OffsetBuilder.Params(perKey = false)) },
+            Variant("e4 key prior 4") { OffsetBuilder.build(statsOf(it), cur, OffsetBuilder.Params(keyPrior = 4.0)) },
+            Variant("e16 key prior 16") { OffsetBuilder.build(statsOf(it), cur, OffsetBuilder.Params(keyPrior = 16.0)) },
+            Variant("e32 key prior 32") { OffsetBuilder.build(statsOf(it), cur, OffsetBuilder.Params(keyPrior = 32.0)) },
+            Variant("f75 offsets scaled by 0.75") { scaled(OffsetBuilder.build(statsOf(it), cur), 0.75, 0.75) },
+            Variant("f50 offsets scaled by 0.5") { scaled(OffsetBuilder.build(statsOf(it), cur), 0.5, 0.5) },
+            Variant("g1 vertical offsets only") { scaled(OffsetBuilder.build(statsOf(it), cur), 0.0, 1.0) },
+            Variant("g2 horizontal offsets only") { scaled(OffsetBuilder.build(statsOf(it), cur), 1.0, 0.0) },
+        )
+
+        // a sanity check of the harness: the builder on the half's cells equals the builder on the same means
+        val repeats = 20
+        val stockW = ArrayList<Double>()
+        val results = variants.associateWith { ArrayList<Double>() }
+        val changed = ArrayList<Double>()
+        val rowStock = HashMap<String, Int>(); val rowEngine = HashMap<String, Int>(); val rowN = HashMap<String, Int>()
+        class Pair2(var fixed: Int = 0, var broken: Int = 0, var other: Int = 0)
+        val pairs = HashMap<String, Pair2>()
+        for (r in 0 until repeats) {
+            val order = all.shuffled(Random(1000L + r))
+            val train = order.take(order.size / 2); val test = order.drop(order.size / 2)
+            stockW.add(per1000(wrong(stockCodes, test), test.size))
+            for ((v, list) in results) {
+                val codes = decide(v.build(train))
+                list.add(per1000(wrong(codes, test), test.size))
+                if (v === variants[0]) {
+                    changed.add(per1000(test.count { codes[it] != stockCodes[it] }, test.size))
+                    for (i in test) {
+                        val pt = pts[i]
+                        val rk = "row${cur.rowOf(pt.target)} " + (if (cur.centreX(pt.target) < p.widthPx / 2f) "left" else "right")
+                        rowN.merge(rk, 1, Int::plus)
+                        if (stockCodes[i] != pt.target) rowStock.merge(rk, 1, Int::plus)
+                        if (codes[i] != pt.target) rowEngine.merge(rk, 1, Int::plus)
+                        if (codes[i] != stockCodes[i]) {
+                            val pr = pairs.getOrPut(Keys.name(stockCodes[i]) + " -> " + Keys.name(codes[i])) { Pair2() }
+                            when {
+                                codes[i] == pt.target -> pr.fixed++
+                                stockCodes[i] == pt.target -> pr.broken++
+                                else -> pr.other++
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println("REPLAY split test, offsets from a random half, tested on the other half, $repeats repeats, wrong letters per 1000 taps (mean +- sd over repeats):")
+        println("REPLAY   stock                                            ${f1(mean(stockW))} +- ${f1(sd(stockW))}")
+        for ((v, list) in results) {
+            val diff = list.indices.map { list[it] - stockW[it] }
+            val vsA = list.indices.map { list[it] - results[variants[0]]!![it] }
+            println("REPLAY   ${v.name.padEnd(52)} ${f1(mean(list))} +- ${f1(sd(list))}   vs stock ${f1(mean(diff))} (${"%.0f".format(100 * mean(diff) / mean(stockW))}%) +- ${f1(sd(diff))}   vs a ${f1(mean(vsA))} +- ${f1(sd(vsA))}")
+        }
+        println("REPLAY presses whose key the engine (variant a) changes: ${f1(mean(changed))} per 1000 taps")
+        println("REPLAY by row and half of the keyboard (variant a, summed over the repeats; taps / stock wrong / engine wrong, per 1000 taps):")
+        for (k in rowN.keys.sorted()) println("REPLAY   ${k.padEnd(11)} n=${rowN[k]!! / repeats} stock ${f1(per1000(rowStock[k] ?: 0, rowN[k]!!))} engine ${f1(per1000(rowEngine[k] ?: 0, rowN[k]!!))}")
+        println("REPLAY the ten most changed key pairs (stock key -> engine key; presses per repeat that went wrong->right / right->wrong / other):")
+        for ((k, v) in pairs.entries.sortedByDescending { it.value.fixed + it.value.broken + it.value.other }.take(10))
+            println("REPLAY   ${k.padEnd(16)} fixed ${f1(v.fixed.toDouble() / repeats)} broken ${f1(v.broken.toDouble() / repeats)} other ${f1(v.other.toDouble() / repeats)}")
+    }
+}

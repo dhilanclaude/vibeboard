@@ -37,6 +37,8 @@ class LlmEngine(
     data class Settings(
         val contextTokens: Int = 512,
         @Volatile var threads: Int = 4,
+        /** one of [LlmStrategy]: how candidates are decoded */
+        @Volatile var strategy: Int = LlmStrategy.DEFAULT,
         val idleUnloadMs: Long = 10 * 60_000L,
         /** after a failed load or repeated errors, wait this long before trying again */
         val retryAfterFailureMs: Long = 5 * 60_000L,
@@ -118,6 +120,13 @@ class LlmEngine(
     }
 
     fun threads(): Int = settings.threads
+
+    fun setStrategy(strategy: Int) = control {
+        settings.strategy = strategy
+        if (loaded) guarded { backend.setStrategy(strategy) }
+    }
+
+    fun strategy(): Int = settings.strategy
 
     fun unloadNow(reason: String = "trim") = control { unloadModel(reason) }
 
@@ -290,6 +299,7 @@ class LlmEngine(
         val err = guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error"
         if (err.isNotEmpty()) return fail(err.take(200))
         emit("llm_load", (System.nanoTime() - t0) / 1e6f)
+        guarded { backend.setStrategy(settings.strategy) }
         loaded = true
         lastUse = nowMs()
         lastError = ""

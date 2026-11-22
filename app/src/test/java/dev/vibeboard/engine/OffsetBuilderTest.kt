@@ -50,15 +50,17 @@ class OffsetBuilderTest {
         assertTrue(t[Keys.SPACE] != null && t['5'.code] != null)       // space and digits take part
     }
 
-    @Test fun spaceAndDigitsLearnFromTheirOwnTapsUnderTheSameRules() {
+    @Test fun digitsLearnLikeLettersAndFunctionKeysKeepAZeroOffsetWithTheirTapCount() {
         val g = testGeometry()
         val stats = StatsStore()
-        feed(stats, g, Keys.SPACE, 0f, 12f, 40); feed(stats, g, '5'.code, 6f, 0f, 24)
+        feed(stats, g, Keys.SPACE, 0f, 12f, 40); feed(stats, g, '5'.code, 6f, 0f, 24); feed(stats, g, Keys.SHIFT, 9f, 9f, 30)
         val t = OffsetBuilder.build(stats, g)
-        // 40 taps: w = 40/48; the bottom row group has 40 taps: shrink 40/60
-        val groupY = 12.0 * 40 / 60
-        near(t[Keys.SPACE]!!.y, (40.0 / 48) * 12 + (8.0 / 48) * groupY)
-        assertTrue(t['5'.code]!!.x > 3f && t['5'.code]!!.x < 6f)
+        assertTrue(t['5'.code]!!.x > 3f && t['5'.code]!!.x < 6f)                  // digits take part like letters
+        assertEquals(0f, t[Keys.SPACE]!!.x); assertEquals(0f, t[Keys.SPACE]!!.y); assertEquals(40, t[Keys.SPACE]!!.n)    // space, shift, ... never move
+        assertEquals(0f, t[Keys.SHIFT]!!.y); assertEquals(30, t[Keys.SHIFT]!!.n)
+        // and their taps do not shape the group of the letters in the same row (shift is in the row of z x c v b n m)
+        val withShift = OffsetBuilder.build(stats.also { feed(it, g, 'z'.code, 0f, 0f, 8) }, g)
+        assertTrue(kotlin.math.abs(withShift['x'.code]!!.y) < 1e-4, "x has the group of its row, which only z (no offset) is in: ${withShift['x'.code]!!.y}")
     }
 
     @Test fun profilesWithTheSameKeyCentresArePooledKeyByKey() {

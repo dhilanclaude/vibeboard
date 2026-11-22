@@ -264,6 +264,7 @@ bool Llm::load(const std::string &path, const Config &cfg, std::string *error) {
 }
 
 void Llm::unload() {
+    has_anchor_ = false;
     snaps_.clear();
     cache_.clear();
     root_.clear();
@@ -355,6 +356,7 @@ bool Llm::build_prefix() {
 }
 
 bool Llm::set_priming(const std::string &priming) {
+    has_anchor_ = false;
     if (!ctx_) return false;
     cfg_.priming = priming;
     return build_prefix();
@@ -555,6 +557,56 @@ Status Llm::sync_tokens(const std::vector<Token> &want, ContextStats *st) {
     return Status::Ok;
 }
 
+namespace {
+constexpr size_t ANCHOR_LEN = 32;
+
+uint64_t fnv(const std::string &s, size_t at, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = at; i < at + n; i++) { h ^= (unsigned char)s[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+// Start of a window that keeps about `keep` chars at the end: after the next space or newline, at a character boundary.
+size_t jump_start(const std::string &s, size_t keep) {
+    size_t at = s.size() > keep ? s.size() - keep : 0;
+    while (at < s.size() && ((unsigned char)s[at] & 0xC0) == 0x80) at++;
+    size_t stop = std::min(s.size(), at + 120);
+    for (size_t i = at; i < stop; i++)
+        if (s[i] == ' ' || s[i] == '\n') {
+            size_t j = i;
+            while (j < s.size() && (s[j] == ' ' || s[j] == '\n')) j++;
+            return j < s.size() ? j : at;
+        }
+    return at;
+}
+}  // namespace
+
+// The text window: what makes the evaluated token prefix stay the same from word to word. A window that always ended
+// at the newest word and began a fixed number of chars before it would start somewhere else every time, share no
+// tokens with the cached state and be evaluated again from scratch.
+std::string Llm::apply_window(std::string body, ContextStats *st) {
+    const size_t W = (size_t)std::max(0, cfg_.window_chars);
+    if (W == 0) return body;
+    const size_t keep = (size_t)std::max(1, std::min(cfg_.window_keep, cfg_.window_chars / 2 + 1));
+    size_t start = std::string::npos;
+    if (has_anchor_ && body.size() >= ANCHOR_LEN) {
+        // the leftmost place where the previous window started (further back than the limit: the window moves on below)
+        for (size_t i = 0; i + ANCHOR_LEN <= body.size(); i++)
+            if (fnv(body, i, ANCHOR_LEN) == anchor_) { start = i; break; }
+    }
+    if (start == std::string::npos) {
+        if (has_anchor_) st->window_reset = true;
+        start = body.size() <= W ? 0 : jump_start(body, keep);
+        if (start > 0) st->window_jump = true;
+    } else if (body.size() - start > W) {
+        start = jump_start(body, keep);
+        st->window_jump = true;
+    }
+    if (body.size() - start >= ANCHOR_LEN) { anchor_ = fnv(body, start, ANCHOR_LEN); has_anchor_ = true; }
+    else has_anchor_ = false;
+    return start == 0 ? body : body.substr(start);
+}
+
 Status Llm::set_context(const std::string &text, ContextStats *stats) {
     if (!ctx_) return Status::Error;
     double t0 = now_ms();
@@ -564,7 +616,7 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
     Split sp = split_text(text);
     lead_ = sp.lead;
     partial_ = sp.partial;
-    std::string body = sp.body;
+    std::string body = apply_window(sp.body, st);
     if (body.size() > (size_t)MAX_BODY_BYTES) {
         size_t cut = body.size() - MAX_BODY_BYTES;
         while (cut < body.size() && ((unsigned char)body[cut] & 0xC0) == 0x80) cut++;
@@ -602,13 +654,14 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
     return s;
 }
 
-Status Llm::consistency_check(const std::string &text, double &max_diff) {
+Status Llm::consistency_check(const std::string &text, double &max_diff, int chunk) {
+    has_anchor_ = false;
     if (!ctx_) return Status::Error;
     const int saved = cfg_.eval_chunk;
     std::vector<float> a, b;
     Status s = Status::Ok;
     for (int pass = 0; pass < 2 && s == Status::Ok; pass++) {
-        cfg_.eval_chunk = pass == 0 ? 0 : 13;
+        cfg_.eval_chunk = pass == 0 ? 0 : std::max(1, chunk);
         reset_cache();
         s = set_context(text, nullptr);
         if (s == Status::Ok) (pass == 0 ? a : b) = root_;
@@ -748,20 +801,28 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         }
         term[c] = cur;
     }
-    std::vector<std::vector<int>> levels((size_t)maxd + 1);
-    for (size_t i = 1; i < t.n.size(); i++) levels[(size_t)t.n[i].depth].push_back((int)i);
-    for (int i : levels[1]) t.n[(size_t)i].cum = root_[(size_t)t.n[(size_t)i].tok];
-    for (int d = 1; d <= maxd; d++) {
-        if (cancelled()) { release_all(t); return Status::Cancelled; }
-        Status s = eval_nodes(t, levels[(size_t)d], [&](int node, const float *row) {
-            float lse, end_lp;
-            row_stats(row, lse, end_lp);
-            Node &n = t.n[(size_t)node];
-            n.end_lp = end_lp;
-            for (int k : kids[(size_t)node]) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
-            return !kids[(size_t)node].empty();
-        }, st);
+    for (size_t i = 1; i < t.n.size(); i++) if (t.n[i].depth == 1) t.n[i].cum = root_[(size_t)t.n[i].tok];
+    bool sequential = cfg_.strategy == Strategy::Sequential ||
+                      (cfg_.strategy == Strategy::Auto && (int)t.n.size() - 1 <= cfg_.auto_nodes);
+    if (sequential) {
+        Status s = walk_sequential(t, kids, st);
         if (s != Status::Ok) { release_all(t); return s; }
+    } else {
+        std::vector<std::vector<int>> levels((size_t)maxd + 1);
+        for (size_t i = 1; i < t.n.size(); i++) levels[(size_t)t.n[i].depth].push_back((int)i);
+        for (int d = 1; d <= maxd; d++) {
+            if (cancelled()) { release_all(t); return Status::Cancelled; }
+            Status s = eval_nodes(t, levels[(size_t)d], [&](int node, const float *row) {
+                float lse, end_lp;
+                row_stats(row, lse, end_lp);
+                Node &n = t.n[(size_t)node];
+                n.end_lp = end_lp;
+                for (int k : kids[(size_t)node]) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
+                return !kids[(size_t)node].empty();
+            }, st);
+            if (s != Status::Ok) { release_all(t); return s; }
+        }
+
     }
     release_all(t);
     for (size_t c = 0; c < cands.size(); c++) {
@@ -777,6 +838,82 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         w.lp = std::isfinite(n.end_lp) ? (float)(n.cum + n.end_lp) : -INFINITY;
         res[c] = w;
     }
+    return Status::Ok;
+}
+
+// Depth-first walk of the trie in one sequence (SEQ_SCRATCH), one token per decode. A node with several children saves the
+// state first (a sequence copy) and restores it before each further child; the last child continues in place.
+Status Llm::walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, ScoreStats *st) {
+    llama_memory_t mem = llama_get_memory(ctx_);
+    std::vector<int> held;   // branch sequences in use, freed at the end
+    Status result = Status::Ok;
+    auto copy = [&](int from, int to) {
+        double t0 = now_ms();
+        llama_memory_seq_rm(mem, to, -1, -1);
+        llama_memory_seq_cp(mem, from, to, -1, -1);
+        if (st) st->ms_copy += now_ms() - t0;
+    };
+    Batch b;
+    // precondition: SEQ_SCRATCH holds the state before `node`; afterwards it holds the state after the node's subtree
+    std::function<Status(int)> visit = [&](int node) -> Status {
+        if (cancelled()) return Status::Cancelled;
+        Node &n = t.n[(size_t)node];
+        b.clear();
+        b.add(n.tok, (int)cache_.size() + n.depth - 1, SEQ_SCRATCH, true);
+        double t1 = now_ms();
+        int rc = llama_decode(ctx_, b.view());
+        double t2 = now_ms();
+        if (st) { st->ms_decode += t2 - t1; st->decodes++; st->nodes++; }
+        if (rc == 2) return Status::Cancelled;
+        if (rc != 0) return Status::Error;
+        const float *row = llama_get_logits_ith(ctx_, 0);
+        if (!row) return Status::Error;
+        float lse, end_lp;
+        row_stats(row, lse, end_lp);
+        n.end_lp = end_lp;
+        const std::vector<int> &ch = kids[(size_t)node];
+        for (int k : ch) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
+        if (st) st->ms_post += now_ms() - t2;
+        int saved = -1;
+        if (ch.size() > 1) {
+            saved = alloc_seq();
+            if (saved < 0) return Status::Error;
+            held.push_back(saved);
+            copy(SEQ_SCRATCH, saved);
+        }
+        for (size_t i = 0; i < ch.size(); i++) {
+            if (i > 0) copy(saved, SEQ_SCRATCH);
+            Status s = visit(ch[i]);
+            if (s != Status::Ok) return s;
+        }
+        if (saved >= 0) { free_seq(saved); held.erase(std::find(held.begin(), held.end(), saved)); }
+        return Status::Ok;
+    };
+    for (size_t i = 0; i < kids[0].size() && result == Status::Ok; i++) {
+        copy(SEQ_MAIN, SEQ_SCRATCH);
+        result = visit(kids[0][i]);
+    }
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    for (int s : held) free_seq(s);
+    return result;
+}
+
+Status Llm::time_state_ops(int reps, double &save_ms, double &restore_ms) {
+    if (!ctx_ || !root_valid_ || reps < 1) return Status::Error;
+    llama_memory_t mem = llama_get_memory(ctx_);
+    double a = 0, r = 0;
+    for (int i = 0; i < reps; i++) {
+        double t0 = now_ms();
+        llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+        llama_memory_seq_cp(mem, SEQ_MAIN, SEQ_SCRATCH, -1, -1);
+        double t1 = now_ms();
+        llama_memory_seq_rm(mem, SEQ_MAIN, -1, -1);
+        llama_memory_seq_cp(mem, SEQ_SCRATCH, SEQ_MAIN, -1, -1);
+        double t2 = now_ms();
+        a += t1 - t0; r += t2 - t1;
+    }
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    save_ms = a / reps; restore_ms = r / reps;
     return Status::Ok;
 }
 

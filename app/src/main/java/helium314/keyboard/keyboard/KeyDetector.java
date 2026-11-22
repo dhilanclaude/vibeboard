@@ -62,10 +62,11 @@ public class KeyDetector {
         return mVbHit == null ? null : detectStockHitKey(x, y);
     }
 
-    // vibeboard: the distance to the edge of a key as the hit regions see it (the stock one if they are not in use)
-    public int vbSquaredDistanceToEdge(final Key key, final int x, final int y) {
+    // vibeboard: the distance to the edge of a key for the hysteresis of a move from [key] to [newKey], as the hit regions see it
+    // (the stock one if they are not in use, or if either key is a function or punctuation key)
+    public int vbSquaredDistanceToEdge(final Key key, final Key newKey, final int x, final int y) {
         final KeyHit hit = mVbHit;
-        return hit == null ? key.squaredDistanceToEdge(x, y) : hit.squaredDistanceToEdge(key, x, y);
+        return hit == null ? key.squaredDistanceToEdge(x, y) : hit.squaredDistanceToEdge(key, newKey, x, y);
     }
 
     public int getKeyHysteresisDistanceSquared(final boolean isSlidingFromModifier) {

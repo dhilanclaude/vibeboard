@@ -66,7 +66,7 @@ class FakeBackend(
         val reused = text.commonPrefixWith(context).length / 4
         context = text
         return ContextInfo(LlmStatus.OK, ms = 1.0, tokens = text.length / 4 + 6, tokensEvaluated = text.length / 4 - reused,
-            tokensReused = reused + 6)
+            tokensReused = reused + 6, fresh = reused == 0, windowJump = text.length > 600 && reused == 0)
     }
 
     override fun scoreWords(words: List<String>): ScoreInfo {
@@ -77,7 +77,12 @@ class FakeBackend(
         return ScoreInfo(LlmStatus.OK, ms = 1.0, nodes = words.size, decodes = 1, words = words.map { score(it) })
     }
 
-    override fun consistency(text: String): Double? { calls += "consistency"; return if (loaded) 0.0 else null }
+    @Volatile var strategy = -1
+        private set
+    override fun setStrategy(strategy: Int) { calls += "setStrategy"; this.strategy = strategy }
+    override fun stateOps(): Pair<Double, Double>? = if (loaded) 0.1 to 0.2 else null
+
+    override fun consistency(text: String, chunk: Int): Double? { calls += "consistency"; return if (loaded) 0.0 else null }
 
     override fun nextWords(k: Int, prefix: String): List<WordScore> {
         calls += "nextWords"

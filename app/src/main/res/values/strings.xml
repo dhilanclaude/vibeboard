@@ -1387,6 +1387,8 @@ New dictionary:
     <string name="vb_llm_rerank_summary">Not active yet</string>
     <string name="vb_llm_threads">Threads</string>
     <string name="vb_llm_threads_summary">Using <xliff:g id="count">%1$d</xliff:g>. Tap to change; the benchmark shows which is fastest.</string>
+    <string name="vb_llm_strategy">Scoring method</string>
+    <string name="vb_llm_strategy_summary">Using <xliff:g id="name">%1$s</xliff:g>. Tap to change: auto, batched (fewest steps) or sequential (one token at a time, same numbers whatever else is scored). The benchmark compares them.</string>
     <string name="vb_llm_benchmark">Run benchmark</string>
     <string name="vb_llm_benchmark_summary">Load time, speed per token, scoring 20 candidates, and different thread counts</string>
     <string name="vb_llm_benchmark_running">Running…</string>
