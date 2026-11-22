@@ -101,7 +101,7 @@ object VbCollect {
             rt = r
             Timing.log = r.data.timing
             readConfig(r, context.prefs())
-            r.main.postDelayed({ scheduleLoad(r) }, 4000) // not on the way to the first frame
+            r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
     }
 
@@ -115,6 +115,7 @@ object VbCollect {
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.spaceEnabled = p.getBoolean(dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.SPACE_DEFAULT)
+        dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT))
     }
 
     private fun scheduleLoad(r: Rt) {
@@ -124,6 +125,7 @@ object VbCollect {
                 r.store().load()
                 Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)
                 dev.vibeboard.engine.HitEngine.invalidate() // the statistics are in memory now: the hit regions can use them
+                dev.vibeboard.shadow.DecoderShadow.invalidate()
             } catch (_: Throwable) {}
         }
     }
@@ -349,6 +351,7 @@ object VbCollect {
                 }
                 outcome = TuningOutcome(idx, kind, autocorrected, stageMs = listOf("suggest" to ev.ms))
                 r.collector.setCurrentSuggestionEvent(ev.id)
+                r.data.tuning.setCommitted(ev.id, chosen)
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
         r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed)
@@ -387,7 +390,7 @@ object VbCollect {
                 cands.add(TuningCandidate(w.score, w.kind, if (i < shown) i else -1, w.word.codePointCount(0, w.word.length),
                     editDistance(w.word, typed), w.word == typed))
             }
-            val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands)
+            val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             latest?.let { r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)
             return id
@@ -405,6 +408,19 @@ object VbCollect {
     /** Adds the duration of a stage (for example the language model call) to the tuning event [eventId]. */
     @JvmStatic fun attachStage(eventId: Long, stage: String, ms: Float): Boolean {
         return try { rt?.data?.tuning?.attachStage(eventId, stage, ms) == true } catch (_: Throwable) { false }
+    }
+
+    /** Read-only copy of the taps of the composing word [typed] (null if they do not spell it exactly, see [Collector.composingTaps]); main thread. */
+    @JvmStatic fun composingTaps(typed: String): List<Tap>? = try { rt?.collector?.composingTaps(typed) } catch (_: Throwable) { null }
+
+    /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */
+    @JvmStatic fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>): Boolean {
+        return try { rt?.data?.tuning?.attachDecoder(eventId, event, strings) == true } catch (_: Throwable) { false }
+    }
+
+    /** The on-device model's whole-word log probability of decoder candidate [index] of an event. */
+    @JvmStatic fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean {
+        return try { rt?.data?.tuning?.attachDecoderLm(eventId, index, wholeWordLogprob) == true } catch (_: Throwable) { false }
     }
 
     /** The tuning log, for attaching language-model scores to an event returned by [onSuggestions]. */

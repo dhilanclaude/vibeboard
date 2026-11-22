@@ -117,6 +117,7 @@ android {
 
 dependencies {
     implementation(project(":llm")) // vibeboard
+    implementation(project(":engine")) // vibeboard: the word decoder (shadow mode)
     // androidx
     implementation("androidx.core:core-ktx:1.17.0") // 1.18.0 requires minSdk 23
     implementation("androidx.recyclerview:recyclerview:1.4.0")

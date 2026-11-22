@@ -1,0 +1,428 @@
+# Word decoder prototype (phase 2): design, simulator and measurements
+
+Branch `p2-decoder`. Two Gradle modules: `:engine` (package `dev.vibeboard.engine.decode`: geometry, touch model, lexicon trie, unigram model,
+beam decoder; pure JVM, Java 17 bytecode, nothing the keyboard's minSdk 21 lacks; the app depends on it and runs it in shadow mode, section 8) and
+`:engine-eval` (simulator, evaluation runner, baselines, n-gram model, export reader, host adapter of the on-device model; tools for the dev VM that the
+app does not include). Sections 1 to 7 were measured offline on a dev VM against simulated typing. Nothing in them is a measurement of the phone, and
+the simulated typist is the user's measured touch statistics plus assumptions that are listed below.
+
+Contents: 1 what exists and how to rerun it; 2 data; 3 the model and every judgement call; 4 the simulator; 5 results; 6 limits of
+simulation and what the phone should log; 7 unfinished; 8 shadow mode on the phone.
+
+## 1. What exists
+
+| Part | File |
+|---|---|
+| Key geometry (the user's layout, or any export profile's key table) | `engine/.../Geometry.kt` |
+| Touch model: fit from per-key sums, hand-made, density, sampling | `engine/.../TouchModel.kt` |
+| Lexicon trie (built from sorted words, no per-node objects), character model, unigram model | `engine/.../Lexicon.kt`, `LanguageModel.kt` |
+| Beam decoder | `engine/.../Decoder.kt` |
+| Export reader, held-out validation of the touch model on the real tap sample | `engine-eval/.../ExportReader.kt`, `TouchValidation.kt` |
+| N-gram model | `engine-eval/.../NgramLm.kt` |
+| Adapter to the on-device model (host build of `libvb_llm.so`) | `engine-eval/.../RealLm.kt`, `engine-eval/src/main/kotlin/dev/vibeboard/llm/HostNativeLlm.kt` |
+| Baselines: literal key, personal hit regions, plain edit-distance corrector | `engine-eval/.../Baselines.kt` |
+| Typing simulator | `engine-eval/.../Simulator.kt` |
+| Evaluation runner and metrics | `engine-eval/.../Eval.kt`, `EvalMain.kt` |
+| Shadow mode in the keyboard | `app/src/main/java/dev/vibeboard/shadow/` (section 8) |
+
+Unit tests: `engine/src/test` (decoder cases, touch model) and `engine-eval/src/test` (language models, plain corrector, simulator and scoring, export
+parsing), 27 in all. Run `./gradlew :engine:test :engine-eval:test`.
+
+Rerun (all on the dev VM; the export is read from the path in `VB_EXPORT`, never copied; data directory from section 2):
+
+```
+./gradlew :engine-eval:installDist
+CP='engine-eval/build/install/engine-eval/lib/*'
+java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt touchval          # touch-model validation (section 5.1)
+java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt selfcheck         # simulator calibration (section 4)
+java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt run data=$DATA split=test words=5000 seed=1001 systems=SYSFILE > shard1.res
+java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt merge --csv shard*.res   # adds shards up, prints the table
+```
+
+`SYSFILE` has one system per line: `label kind key=value ...` with kind `literal`, `hit`, `plain1`, `plain2` or `dec` (keys: `lm=uni|ngram|real`,
+`alpha`, `margin`, `beam`, `prune`, `edits`, `topk`, `tk`, `moves`, `touch=personal|half|group|printed|printedL`, `tscale`, `hidden`, `hsprior`, `pot`,
+`ooctx`); global keys `tail=W,S`, `spread`, `unk`, `charw`, `ool`, `lexicon`. The real model needs
+`-Dvb.llm.lib=<libvb_llm.so> -Dvb.llm.model=<gguf>`. Shards with different `seed=` are independent and run in parallel (one JVM each).
+The seeds used for tuning (dev text) and for the final table (test text) are disjoint. On the maintainer's setup the wrappers are
+`scripts/vbdec`, `scripts/vbdec-bg`, `scripts/vbdec-sweep` (not in this repository).
+
+## 2. Data (downloaded on the VM at run time, never committed)
+
+| Use | Source | Licence as stated by the source |
+|---|---|---|
+| Lexicon: 100,000 words with counts (conversational) | FrequencyWords `en_full` (OpenSubtitles 2018 word counts) | README: code MIT, content CC-BY-SA-4.0 |
+| Junk filter for the lexicon (rank only, none of its counts used) | Norvig `count_1w.txt` | no licence stated for the data |
+| Text for the n-gram and for the simulated sentences | OpenAssistant oasst1 English messages (both roles) | Apache-2.0 |
+| | GoEmotions (Reddit comments) | Apache-2.0 (dataset card) |
+| | Anthropic hh-rlhf, human turns | MIT |
+
+Conflict between the spec and reality: the spec asks for a permissive licence for the word list; the best conversational list is CC-BY-SA-4.0
+(attribution and share-alike) and contains estimated contraction counts (FrequencyWords splits "don't" into "don" and "'t"; the contractions were
+rebuilt from the clitic totals, so their counts are estimates). The list is used only to build the lexicon inside the evaluation; it is not in the
+repository, and the document contains only aggregate results. Anyone shipping a dictionary derived from it must follow CC-BY-SA; the keyboard
+itself should keep using its own dictionary (the same question exists for the OpenSubtitles terms). Cleaning: lower case, letters and apostrophe
+only, punctuation removed, sentences of 3 to 30 words, no digits, split by source document (not by line) 85 / 7.5 / 7.5 % into train (3.6 M tokens, 20 MB),
+dev (332 k tokens, used for every tuning decision) and test (326 k tokens, used only for the final table). The lexicon covers 98.1 % of test tokens.
+
+## 3. The model and the judgement calls
+
+**Channel.** The decoder chooses the string `w` that maximises `log P_LM(w | previous words) + alpha * log P(touches | w)`; the second term
+is a sum over alignments (here the best alignment) of the touches with the letters of `w`.
+
+**Touch model** (`TouchModel.kt`). Per key a two-scale Gaussian mixture in key-width units plus a uniform share over the keyboard: 96 %
+a core Gaussian, 4 % a wide Gaussian (3 times the covariance), 0.2 % uniform; the mean is the key centre plus a learned offset, the covariance
+`Sigma` is fitted from the export's statistics cells (all tiers, all profiles with the same letter geometry; 7.3 k labelled letter taps) and then shrunk
+toward the key's row-and-hand group (10 pseudo-taps for the mean, 15 for the covariance) and the groups toward the pooled letters (30). Keys without
+data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at the documented truncation-corrected values
+(-0.37 and 0.15 key widths), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
+scaled by 0.9 (section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
+printed centres. Digits are keys like any other, so "5 for t" is an ordinary touch whose density under `t` is small but not negligible
+(the wide component and the uniform share provide the tail).
+
+**Lexicon and language models** (`Lexicon.kt`, `LanguageModel.kt`). A trie over the 100,000 words (apostrophe inside words allowed). Three models
+with one interface, `score(context, candidates)`:
+1. *Unigram*: the lexicon's counts, `(1 - u)` of the mass, with `u = 0.02` reserved for strings that are not in the lexicon.
+2. *Trigram*, interpolated absolute discounting (D = 0.75), backing off to the lexicon unigram; trained on the 20 MB train text in about ten
+   seconds. Out-of-lexicon words are one class (UNK) whose probability in each context is learned from the text like any word's.
+3. *Real model* (`RealLm.kt`): the on-device model (LFM2.5-350M Q4_K_M) through the host build of `libvb_llm.so`, whole-word log probabilities for a
+   list of candidates given the committed words as text; it scores any string, so the literal needs no special handling. Results are cached.
+
+**Unknown words and the literal.** The string of keys under the touches (the literal) is always a hypothesis. A word outside the lexicon costs
+`log P_LM(UNK | context) + w_c * log P_chars(string)`, where `P_chars` is a character trigram trained on the lexicon's word types (so a plausible name
+costs about 2 nats per letter, a random string more) and `w_c = 1` (the weight was varied, 5.3). The literal's touch term is the all-match alignment
+(each touch on the key under it), the same channel as for any word, so the two terms are comparable. A lexicon word that equals the literal is the same
+hypothesis (the better of the two touch scores). The reserved mass `u` barely matters (0.02 against 0.15 changed the false-correction rate by under
+0.1 point, section 5.3): the character-model term dominates.
+
+**Moves of the beam search** (`Decoder.kt`; trie search with per-touch pruning to keys within 9 nats of the touch's best key, beam 96, at most 2 edits).
+The substitution by a neighbouring key and the number-row slip are not moves: they fall out of the touch model. The other moves have per-letter
+probabilities set from the export's counters of labelled words (1,699 words: 24 with an extra tap, 11 with a missed letter, 4 transposed; none with a missed doubled letter):
+
+| Move | Probability | How set |
+|---|---|---|
+| spurious touch (insertion), before any intended letter | 0.0029 per letter | 24 / 1,699 words / 4.8 letters; the touch's density is a mixture: repeat of the previous key 4 %, neighbour of it 11 %, anywhere 85 % (counters 0 / 2 / 22, add-one smoothed) |
+| omitted letter, not a repeat of the previous letter | 0.0014 per letter | 11 / 1,699 words / 4.8 letters |
+| omitted letter that repeats the previous one (doubled letter) | 0.011 per doubled letter | 8 times the other: the spec says doubled letters are likelier, the export has no example, so the factor is an assumption |
+| two adjacent letters touched in swapped order | 0.0006 per adjacent pair | 4 / 1,699 words / 3.8 pairs |
+| apostrophe | free (cost 0) | the keyboard has no apostrophe on the letter layer: `dont` = `don't`; the lexicon decides |
+| space bar touch that landed on a letter (a space hidden inside the token) | no extra cost; the touch's density under the space key is the cost | splits the token into two lexicon words; one hidden space per token |
+
+The same counters give the simulator's rates (section 4), so the decoder's priors are matched to the simulation; `moves=` scales them for the
+sensitivity runs.
+
+**Decision rule and margin.** All hypotheses (lexicon words from the search, the literal, and two-word splits) are ranked by the combined score.
+The literal is replaced by the best other hypothesis only if that hypothesis beats it by `margin` nats; the top three of the ranking go to the strip.
+`alpha` and `margin` are chosen on dev text by minimising "wrong after correction plus twice the false-correction rate" (a false correction costs
+three times a missed one: the user must notice and undo it); the curve is in section 5.3. When the best other hypothesis differs from the literal only
+by apostrophes (`dont` / `don't`, `its` / `it's`) it needs its own margin, `apostropheMargin`: the touches are identical, so with 0 only the language model decides, and the
+context does (`its` stays after "of", `it's` wins after "we"; unit test). The code default is 0 (most rows below); the dev runs found 2 nats better and it is the recommended value (5.3). Case: the decoder is case-insensitive and returns lower case; the caller gives
+the replacement the typed case pattern (`CaseUtil.apply`: `Teh` gives `The`, `TEH` gives `THE`). Names, slang and typos the user keeps are protected only
+by the margin and the unknown-word term.
+
+**Not built.** The mirror case (a space pressed inside a word, two tokens to merge): the decoder needs nothing new for it (decode the concatenated touches
+as one token), but the user's export shows none (`space_for_letter` is absent) and the simulator never produces it, so the caller-side merge rule is
+untested.
+
+## 4. The simulator
+
+`Simulator.kt`, deterministic for a seed. Sentences come from the held-out text (dev text for every tuning run, test text for the final table; the
+seed sets of the two are disjoint). For each word:
+
+- one touch per letter, drawn from the user's fitted touch model (section 3) for the key aimed at; apostrophes are never touched (the layout has none);
+- the mistakes the touch model does not produce, at the user's measured per-word rates (export counters of 1,699 labelled words): an extra touch
+  1.4 % of words (a repeat of the previous key, a neighbour of it, or any letter, by the measured shares), a missed letter 0.65 % (a doubled letter 8
+  times as likely: assumption), two adjacent letters swapped 0.25 %;
+- substitutions by a neighbouring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
+  literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
+- between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
+  (a missed space: 2.8 % of tokens, matching the user's "at least 3 % of spaces land on the letter row"); a space that lands on any other
+  key is drawn again;
+- words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
+  of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
+  keeps, so the right output is the typed string;
+- the language model sees the words committed so far in the sentence by the system under test (its own mistakes included); `ctx-true` in section 5.3
+  uses the true words instead.
+
+**Calibration.** Drawn from the fitted model (covariance as fitted) the nearest printed key is wrong for 6.1 taps in 100, against 5.2 in 100 in the real
+tap sample (7,334 letter taps). The simulated typist therefore uses the covariance scaled by 0.9 (`spread=0.9`: 5.0 in 100 for the key weights of the
+sample); with it the simulated text has 5.7 wrong keys in 100 taps and 19 % of words with exactly one substituted letter (the user's labelled words:
+4.4 % and 17 %). It is a little noisier than the labelled sample, which is biased toward correct taps (plain tier). The decoder gets the same model.
+
+## 5. Results
+
+All rates are percentages. "Token" = the touches between two registered spaces (98,188 words in 96,193 tokens on test; a token with a missed
+space holds two words). Definitions: *wrong after correction* = tokens whose output is not the intended string (apostrophes count); *wrongly
+changed* = tokens that were typed right (the keys under the touches spell the word, apostrophes ignored) and whose output is neither the typed string
+nor the intended one, as a share of the typed-right tokens (second figure: among the out-of-lexicon words); *still wrong* = share of the typed-wrong
+tokens (a letter slip, extra, missing or swapped letter; missed-space tokens are counted separately) whose output is not the intended string;
+*top-3* = intended string among the three best hypotheses (the literal included); *missed space* = share of the tokens that hide one space
+(1,902 of them, 2.0 % of tokens: a little under the user's "at least 3 %" because the space spread is scaled with the rest) that come out as the two
+intended words. Time = decoder milliseconds per token, JVM 17 on the 30-core VM, after warm-up.
+
+### 5.1 The touch model against the real tap sample
+
+The real sample is the export's uniform reservoir of labelled taps (7,334 letter taps on the reference geometry), five folds, each fold fitted
+from the other four (the statistics cells contain the sample's taps and are not used here). Held-out log-likelihood per tap (nats, density per
+key-width squared; higher is better):
+
+| Variant | all | left thumb | right thumb |
+|---|---|---|---|
+| isotropic Gaussian at the printed key centres | -0.32 | -0.28 | -0.37 |
+| row-and-hand group only (mean and covariance) | +0.12 | +0.28 | -0.09 |
+| per key, no shrinkage | +0.21 | +0.31 | +0.07 |
+| per key shrunk toward its group (3, 10, 30 pseudo-taps) | +0.21 | +0.31 | +0.08 |
+| per key shrunk (10) + tail (4 % at 3 times the covariance), the model used | +0.22 | +0.32 | +0.08 |
+| the same with a heavier tail (10 % at 5 times; 20 % at 5 times) | +0.14; -0.54 | | |
+
+So the per-key personal model is 0.53 nats per tap better than the printed isotropic one; most of it (0.44) is already in the row-and-hand
+group, the per-key part adds 0.09, shrinkage and the tail add a little. Key decision on the same folds (wrong per 1,000 labelled taps): nearest
+printed centre 52, nearest shifted centre 35 (the personal hit-region rule: -34 %), most likely key under the model 36. Fitted offsets (key
+widths, from the statistics cells; dy < 0 above the centre; row 1 = QWERTY row): left thumb dy -0.13 / -0.33 / -0.39 on rows 1 / 2 / 3 with sd about
+0.20, right thumb dy +0.21 / +0.02 / -0.16 with sd_y 0.28 and the keys landing 0.05 to 0.12 to the left; space bar dy -0.37 (sd 0.15), taps land 1.4 to
+the right of the bar's centre (sd_x 0.3), which makes the missed spaces land on b and n.
+The tap sample has almost no number-row targets or presses (3 and 3 of 7,334): the number-row slips ("5 for t") that the user reports are not measured
+here; they enter only through the model's wide component.
+
+### 5.2 Main table (test text, simulated typing, 96,193 tokens, 14 independent shards)
+
+| System | wrong after correction | wrongly changed (typed-right) | of which out-of-lexicon words | still wrong (typed-wrong) | out-of-lexicon tokens wrong | top-3 | missed space recovered | ms / token |
+|---|---|---|---|---|---|---|---|---|
+| literal (nearest printed key) | 27.02 | 0 | 0 | 100 | 37.0 | 73.0 | 0 | 0.001 |
+| personal hit regions (nearest shifted centre) | 17.08 | 2.50 | 2.9 | 50.2 | 22.3 | 82.9 | 0 | 0.004 |
+| plain corrector, edit distance <= 1 | 13.39 | 2.11 | 63.9 | 39.5 | 77.8 | 88.8 | 0 | 0.015 |
+| plain corrector, edit distance <= 2 | 12.10 | 2.52 | 81.9 | 32.7 | 89.5 | 90.5 | 0 | 0.044 |
+| decoder, unigram (alpha 1.6, margin 3) | 4.53 | 0.85 | 12.1 | 14.9 | 44.9 | 98.5 | 88.2 | 0.30 |
+| decoder, unigram, apostrophe margin 3 | 4.33 | 0.52 | 12.1 | 14.9 | 44.8 | 98.5 | 88.2 | 0.30 |
+| decoder, n-gram (alpha 1.6, margin 1.5) | 3.07 | 0.61 | 14.7 | 9.7 | 46.5 | 98.7 | 90.5 | 0.26 |
+| **decoder, n-gram, apostrophe margin 2 (recommended)** | **3.04** | **0.47** | **14.6** | **9.7** | **46.5** | **98.7** | **90.5** | **0.26** |
+| the same, beam 32 | 3.06 | 0.47 | 14.4 | 9.7 | 46.3 | 98.7 | 90.4 | 0.17 |
+| decoder, n-gram, eager (alpha 1.3, margin 0) | 2.87 | 1.09 | 31.5 | 7.3 | 57.2 | 98.7 | 90.4 | - |
+| decoder, n-gram, cautious (alpha 1.6, margin 4) | 3.59 | 0.44 | 8.9 | 12.4 | 42.8 | 98.7 | 90.2 | - |
+| decoder, on-device model (alpha 1.3, margin 3; 8,658 tokens, section 5.4) | 2.77 | 0.19 | 6.0 | 8.9 | 47.8 | 98.6 | 88.0 | 86 |
+
+Rows without a note were run with an apostrophe margin of 0; times are one thread on a quiet VM (section 5.5), the on-device model's is per token with 4 threads.
+Reading it: the literal (nearest printed key) is wrong for 27 % of the tokens; the personal hit-region rule cuts that to 17 %; a plain autocorrect
+fixes more (12 to 13 %) but changes 2 % of the correct words and ruins 64 to 82 % of the correct names and slang (the out-of-lexicon column). The recommended
+decoder (n-gram) leaves 3.0 % wrong, 9 times fewer than the literal and 4 times fewer than the plain corrector, while changing 0.47 % of the correct
+words (234 of the 338 changes are out-of-lexicon words: 14.6 % of them; 104 are ordinary words: 0.15 %) and putting the intended string in the strip's top three for 98.7 %.
+Of the 2,929 wrong tokens of the n-gram decoder with apostrophe margin 2: about 1,140 are out-of-lexicon tokens (some 900 typed with a slip, which the decoder
+cannot repair by design since it produces lexicon words or the literal, and 234 false corrections), 104 are false corrections of ordinary words, 227 are
+missed-space tokens, and about 1,450 are ordinary typed-wrong words that were not fixed. The unigram decoder is 1.5 points worse than the n-gram (context
+matters: 0.85 % false corrections against 0.61 %, both with apostrophe margin 0). The out-of-lexicon floor is the literal's own error: 37 % of those words are
+typed with a slip, and no lexicon decoder can fix them; the decoder adds about 9 points to that 37 % by changing correct names.
+
+### 5.3 Sensitivity (dev text, simulated typing, 48 k to 62 k words per row; tuning decisions come from here, never from the test text)
+
+**Operating point (alpha, margin).** Rows: wrong after correction / wrongly changed (% of typed-right) / still wrong (% of typed-wrong); the rule
+picks the minimum of "wrong + 2 x false corrections as a share of all tokens" (a false correction counts three times).
+
+| LM | alpha | margin (nats) | wrong | wrongly changed | still wrong |
+|---|---|---|---|---|---|
+| n-gram | 1.6 | 0 | 2.87 | 0.74 | 8.3 |
+| n-gram | 1.6 | 1 | 2.95 | 0.61 | 9.0 |
+| **n-gram** | **1.6** | **1.5** | **2.99** | **0.53** | **9.5** (minimum of the rule) |
+| n-gram | 1.6 | 2 | 3.08 | 0.50 | 9.9 |
+| n-gram | 1.6 | 3 | 3.27 | 0.44 | 10.9 |
+| n-gram | 1.6 | 4 | 3.55 | 0.42 | 12.0 |
+| n-gram | 1.6 | 8 | 4.94 | 0.35 | 18.1 |
+| n-gram | 1.6 | 12 | 6.93 | 0.32 | 26.4 |
+| n-gram | 1.3 | 0 / 2 / 4 | 2.83 / 2.91 / 3.10 | 1.13 / 0.78 / 0.49 | 7.0 / 8.3 / 10.0 |
+| n-gram | 2.0 | 0 / 2 | 3.23 / 3.67 | 0.51 / 0.42 | 10.5 / 12.6 |
+| unigram | 1.6 | 0 / 2 / **3** / 6 | 3.97 / 4.29 / **4.45** / 5.52 | 1.24 / 0.95 / **0.84** / 0.76 | 11.3 / 13.5 / **14.5** / 19.2 |
+
+The curve is flat near its minimum: from margin 0 to 4 the total wrong tokens move by 0.7 point while the false corrections halve (0.74 to 0.42 %) and the
+missed corrections grow by half (8.3 to 12.0 % of typed-wrong). Beyond margin 6 everything gets worse: missed corrections grow without any more protection,
+because the false corrections that remain are mostly the apostrophe pairs (`its` / `it's`, `ill` / `i'll`, `were` / `we're`) and the user's names: at margin 12 34 of 37 false
+corrections (per 11,666 typed-right tokens) are apostrophe-only, whose margin is waived (below); at the operating point 35 of 62. Recommended operating point: **n-gram, alpha 1.6,
+margin 1.5 nats, apostrophe margin 2 nats** (the real model: alpha 1.3, margin 3, section 5.4), with the move probabilities of section 3; a "cautious" setting
+(margin 4: 0.42 % false corrections, 12 % of typed-wrong words not fixed) if false corrections are felt as much worse than the 3 times assumed here; an "eager" one
+(alpha 1.3, margin 0) minimises wrong tokens but changes 1.1 % of correct words and 31 % of the correct names.
+
+**Apostrophe margin** (dev, n-gram alpha 1.6, margin 1.5; 24 k words): a replacement that differs from the literal only by apostrophes needs this many nats:
+
+| apostrophe margin | 0 | 1 | 2 | 3 | 5 | never |
+|---|---|---|---|---|---|---|
+| wrong | 2.94 | 2.92 | 2.91 | 3.01 | 3.13 | 3.86 |
+| wrongly changed | 0.50 | 0.45 | 0.39 | 0.38 | 0.34 | 0.22 |
+
+(unigram, margin 3: 4.30 / 4.10 / 4.98 wrong for 0 / 3 / never, 0.80 / 0.47 / 0.17 % false corrections.) A little protection is better than none: the language model alone decides these pairs and gets some of them wrong;
+with 2 nats the false corrections fall from 0.50 to 0.39 % on dev, and from 0.61 to 0.47 % on the test text (same typed streams). The first rows of the
+test table were run with 0 and are kept as they were; the apostrophe margin is the only change made after them, and it was chosen on dev.
+
+**Touch model** (test text, alpha 1.6, margin 1.5; the same rows on dev agree to 0.1 point):
+
+| Decoder's touch model | wrong | wrongly changed | still wrong | missed space recovered |
+|---|---|---|---|---|
+| personal per key (the model used) | 3.07 | 0.61 | 9.7 | 90.5 |
+| personal, row-and-hand group only | 3.19 | 0.62 | 10.1 | 90.0 |
+| printed key centres for the letters, personal space bar | 3.82 | 0.72 | 12.2 | 86.3 |
+| printed key centres, isotropic everywhere | 5.21 | 0.72 | 12.3 | 17.8 |
+| personal, missed-space hypothesis off | 4.88 | 0.60 | 9.8 | 0 |
+| printed centres, missed-space hypothesis off | 5.57 | 0.71 | 12.3 | 0 |
+
+The personal letter model is worth 0.7 point of wrong tokens and 0.1 point of false corrections (typed-wrong words left unfixed:
+12.3 against 9.7 %: a fifth fewer), most of it already in the row-and-hand group; the personal space bar is worth much more, because the missed spaces land
+on b and n in a narrow band and the printed bar model does not know it (18 % recovered against 90 %), but that is a statement about this simulation's 2 %
+missed spaces. Estimation error: a model fitted from half of the tap sample (3,300 taps) leaves 3.32 against 3.12 on dev (missed spaces 82 against 90 %,
+because the sample has few space taps); a decoder that assumes a covariance 0.7 or 2.0 times the true one: 3.24 / 3.14 against 3.12 (0.85: 3.17; 1.2 and 1.5: 3.10).
+
+**Moves, space hypothesis, search** (dev, n-gram, alpha 1.6, margin 2; base row: 3.12 wrong, 0.51 % false corrections, 10.0 % still wrong, 0.35 ms):
+
+| Change | wrong | wrongly changed | still wrong | ms per token |
+|---|---|---|---|---|
+| move probabilities x 0.1 / x 0.3 / x 3 / x 10 | 3.59 / 3.36 / 3.05 / 3.05 | 0.43 / 0.45 / 0.65 / 0.91 | 12.1 / 11.1 / 9.2 / 8.4 | 0.29 / 0.28 / 0.33 / 0.40 |
+| hidden-space hypothesis off | 5.01 | 0.51 | 10.1 | 0.26 |
+| hidden-space prior -4 / +4 nats | 3.16 / 3.11 | 0.51 | 10.0 | 0.26 / 0.24 |
+| beam 8 / 16 / 32 / 64 / 200 | 3.29 / 3.18 / 3.14 / 3.13 / 3.12 | 0.51 | 10.7 / 10.2 / 10.1 / 10.0 / 9.95 | 0.13 / 0.14 / 0.18 / 0.23 / 0.39 |
+| touch pruning 5 / 7 / 9 (base) / 12 nats | 3.74 / 3.31 / 3.12 / 3.10 | 0.48 / 0.50 / 0.51 / 0.51 | 12.6 / 10.8 / 10.0 / 9.9 | 0.13 / 0.16 / 0.35 / 2.7 |
+| at most 1 / 2 (base) / 3 edits | 3.17 / 3.12 / 3.12 | 0.50 / 0.51 / 0.51 | 10.2 / 10.0 / 10.0 | 0.15 / 0.35 / 0.39 |
+| shortlist size 5 / 10 / 40 (base 20), none by touch alone | 3.12 for all | 0.51 | 9.96 | 0.25 to 0.29 |
+| no unigram bound in the beam order / half / double | 3.15 / 3.13 / 3.14 | 0.51 | 10.1 / 10.0 / 10.1 | 0.47 / 0.29 / 0.29 |
+| true previous words as context instead of committed ones | 3.10 | 0.50 | 9.9 | 0.27 |
+
+The moves matter little to the totals but trade off like a margin does (x 0.3 or less misses more corrections; x 10 changes more correct names). The
+hidden-space hypothesis is worth 1.9 points. Beam 32, pruning 9 nats and at most 2 edits are enough; the decoder time is under 0.4 ms per token here,
+seven times under the 2 ms target on a quiet VM (section 5.5). Wrong context
+(committed words rather than true words) costs 0.02 point.
+
+**Unknown words** (dev, n-gram): the reserved mass `u` of 0.02 / 0.06 / 0.15 gives 3.11 / 3.14 / 3.17 wrong and 0.52 / 0.50 / 0.48 % false corrections at
+alpha 1.6, margin 2: not a lever. The weight of the character model for an unknown string matters: 0.5 / 0.75 / 1 / 1.25 / 1.5 times gives 5.7 / 3.8 / 2.9 / 2.9 / 3.1
+wrong and 0.31 / 0.36 / 0.50 / 0.96 / 1.40 % false corrections at alpha 1.6, margin 1.5: below 1 the literal becomes too cheap (so nothing is corrected), above 1 it
+becomes too expensive (so names are changed); 1 is also the minimum of the cost rule, with no tuning needed.
+
+### 5.4 The on-device model
+
+LFM2.5-350M (Q4_K_M) through the host build of the `:llm` library, used as the language model of the same decoder (the shortlist of about 28 words and the
+literal are scored as whole words given the committed words as text, up to 24 of them; the model sees lower-case text without punctuation, with its priming
+prefix; scores are cached). Costly, so it ran on a smaller sample: operating point chosen on a separate dev sample of 5,524 tokens by the same rule (alpha 1.3,
+margin 3: cost 3.46; alpha 1.6, margin 1.5: 3.49; alpha 1.0: 3.9 to 4.1; alpha 2.0: 4.2 to 4.3), then 8,658 tokens of test text (8 shards, seeds disjoint from
+dev), all systems on the same typed streams:
+
+| System (test, 8,658 tokens) | wrong | wrongly changed (typed-right 6,428) | of which out-of-lexicon | still wrong | top-3 | missed space recovered (191) |
+|---|---|---|---|---|---|---|
+| literal | 27.05 | 0 | 0 | 100 | 73.0 | 0 |
+| unigram (1.6 / 3) | 4.53 | 0.72 | 13.4 | 15.0 | 98.3 | 85.3 |
+| n-gram (1.6 / 1.5) | 3.33 | 0.62 | 15.7 | 10.4 | 98.4 | 86.9 |
+| **on-device model (1.3 / 3)** | **2.77** | **0.19** (12 tokens) | 6.0 | 8.9 | 98.6 | 88.0 |
+| on-device model (1.6 / 1.5) | 2.86 | 0.20 | 6.0 | 9.3 | 98.5 | 88.0 |
+
+(apostrophe margin 0 in all rows.) The on-device model gives the fewest false corrections by a factor of three and the lowest wrong rate, because it knows
+names, slang and contractions in context that the lexicon-bound n-gram calls unknown. The sample is small: 12 false corrections give a 95 % interval of
+roughly 0.1 to 0.35 %, and the wrong rate is good to about +-0.35 points; the n-gram here is in-domain, the model is not. Cost: about 60 ms per scoring call
+(14 candidates on average, 1.4 calls per token, 4 threads, a quiet-ish VM; about 110 ms at 8 processes in parallel), so about 85 ms per token on the VM
+against 0.2 ms for the search, which is therefore not the cost; on the phone expect more (the phone measurements of the `:llm` work apply, not repeated here). In a keyboard
+the model would score fewer candidates (the beam's top few), and only when the literal is not obviously fine.
+
+### 5.5 Speed of the search
+
+One thread, JVM 17, 100,000-word lexicon, after warm-up, 7,825 test tokens, quiet VM (n-gram language model, hidden-space hypothesis on):
+
+| Setting | ms per token | wrong |
+|---|---|---|
+| beam 96, at most 2 edits (default) | 0.26 | 3.16 |
+| beam 32 | 0.17 | 3.17 |
+| beam 16 | 0.14 | 3.22 |
+| beam 32, 1 edit | 0.09 | 3.23 |
+| beam 32, touch pruning 7 nats | 0.12 | 3.30 |
+| unigram, beam 96 | 0.30 | 4.55 |
+| plain corrector, edit distance 1 / 2 | 0.015 / 0.044 | 13.6 / 12.5 |
+
+The target was under 2 ms per token for a 100,000-word lexicon on the VM: met by a factor of seven; the unit test (100,000 random pseudo-words, a harder trie)
+measures about 1.6 ms. These are x86 server cores; the phone will be slower by a factor that this document cannot give.
+
+## 6. What simulation cannot show, and what the phone should log next
+
+Cannot show:
+1. **Real taps are not independent draws.** The touch model is static per key; the export also records the previous tap, the gap, the hand, the
+   touch ellipse and orientation (not used here). Correlated errors (a whole word drifting, one-handed typing, walking) are absent; the validation on
+   real taps (5.1) checks only the per-tap distribution, not word-level behaviour. The simulator is also calibrated to be a little noisier than the labelled
+   sample, which is biased toward correct taps.
+2. **The real error mix.** Missed doubled letters, spaces typed for letters and number-row slips have no or almost no data (0, none, 3 in 7,334 taps), so their
+   rates here are assumptions (section 3); spelling and word-choice errors (2.6 % of the labelled words: the export's `rejected` class) and slips that
+   happen to spell another real word are not simulated; the labelled words are a biased sample of all typing.
+3. **The text.** The sentences are lower-case English from assistant chats and Reddit comments with punctuation and digits removed: no capitals, no
+   numbers, URLs, emoji, code, other languages, names beyond the corpus; the user's messages and commands will differ. The n-gram is trained on text of the
+   same kind as the test sentences (optimistic) while the lexicon comes from subtitles (a domain mismatch, realistic); the on-device model is used as is.
+4. **Context and behaviour.** The user sees the strip, undoes false corrections, retypes and learns the keyboard; the committed context in real use differs from
+   the simulated one; nothing here measures how annoying a false correction is (it is weighted 3 times a miss in the operating-point rule, a guess).
+5. **The out-of-lexicon words.** Drawn from the train text's rare types by frequency; the user's real kept strings (names of people, abbreviations,
+   code words, dialect) may be less word-like and so easier or harder to protect.
+6. **Time.** Measured on x86 and JVM 17; the phone runs Kotlin on ART on ARM, with other work in the keyboard, and the real model costs about 60 ms
+   per scoring call on this VM (5.4), to be measured on the test phone.
+
+What the phone should log next (numbers only, no text, in the existing collect export):
+- **Shadow decoding** in the keyboard (the decoder runs, the stock corrector decides): per word, whether the decoder's output equals the committed word,
+  its rank among the top three, the score gap to the literal (to pick the margin on real text), the number of touches and whether the hidden-space gate
+  fired; whether the user undid or edited the word within the next two words. This gives the true wrong-after-correction and false-correction rates on
+  the user's own text, which no simulation can.
+- **Tap sequences in word order** (offset from the intended key, gap to the previous tap, side, no letters), kept with the final word's length and
+  class, so that the simulated typist can be replaced by replaying real words; today's sample is an unordered reservoir.
+- **Counters for the rare classes**: doubled letters missed, space taps that landed on a letter (with the position along the bar) and letter taps that
+  landed on the bar, digits pressed for letters, apostrophes typed against omitted (long-press or symbols page), extra taps by kind, rejected words by cause.
+- **The space bar**: confirm that `sample_space` is present in the next export (it was added after the export used here); the space cells are cut off at the
+  bar's top edge, so the vertical spread used here (0.15) is the documented truncation-corrected value, not a direct measurement.
+- **Decoder and model latency** on the test phone (histograms per token), and the share of kept out-of-dictionary words (with a few features: capitalised,
+  contains an apostrophe) to set the unknown-word term and the margin on real data.
+
+## 7. Unfinished
+
+- Nothing is in the app: no Android integration, no preference, no dictionary loading from the keyboard's own format, no case handling in a real input path.
+- The merge of a space pressed inside a word (section 3, not built); at most one hidden space per token; the beam keeps the best alignment, not the sum.
+- Touch timing, the previous-tap regression terms, speed bins and thumb inference from the touch ellipse are not used by the decoder.
+- The tuning grids are coarse and the operating point is one setting per language model; alpha and margin interact with the unknown-word term, which was
+  varied but not co-optimised. The n-gram is in-domain; the real-model numbers rest on a small sample (5.4).
+- The word list carries a share-alike licence and estimated contraction counts (section 2); a shipped dictionary needs its own source.
+- Case, punctuation, digits, emoji and other languages are not simulated.
+
+## 8. Shadow mode on the phone
+
+Setting `vb_decoder_shadow` (default on; a switch on the Vibeboard data screen). The decoder runs next to the keyboard for every committed token whose taps are
+known and logs numbers about what it would have done; nothing the user sees depends on it. The numbers are attached to the token's existing tuning-log
+event (schema 3, docs/vibeboard-collect-schema.md, section "tuning"); `scripts/vibeboard_decoder_shadow_analysis.py` on the maintainer's host reads them.
+
+**Where it hooks in.** InputLogic already calls `LlmGlue.onCommit` just before a word is committed, before the collector sees the commit. There the glue asks
+`DecoderShadow.capture` (main thread: copies the points of the composing word's taps, nothing else); the decoder and the log run on a daemon thread of
+minimum priority (`vb-decoder`); the lexicon is built on another (`vb-lexicon`), the touch model on the collection's thread. Every entry point swallows
+exceptions and counts failures in the timing log (`decoder_failed`, `decoder_skipped_taps`, `decoder_skipped_layout`, `decoder_lexicon_*`). With the setting
+off `capture` is never called, the lexicon is dropped and the glue behaves as before (unit test).
+
+**The taps.** Added to the collect package, read-only: `Collector.composingTaps(typed)` (and `VbCollect.composingTaps`), a copy of the composing word's taps
+in order, number-row taps and bottom-row letter taps included, or null unless every character came from a tap of a letter or digit key and the taps spell
+exactly the composing text. Words with an apostrophe or other character that is not a tap (a popup key), re-opened words, pasted text and layouts without
+the 26 letters are not decoded (counted). Also added: `TuningLog.begin(..., typed, words)`, `setCommitted`, `attachDecoder`, `attachDecoderLm`,
+`finish(id, outcome, finalWord)`; the collector passes the final word at each place it finishes an event (the committed word; for a re-opened word the word that
+replaced it; after a reverted autocorrection the typed string; unknown when the text was edited away). Strings are held in the open event only, to compare.
+
+**The lexicon.** Built once in the background from the main dictionary's native file, read through `BinaryDictionary.getNextWordProperty` on a second
+read-only handle (the iteration `DictIO` uses), plus the system personal dictionary (`UserDictionary.Words`, empty without the permission). Words are
+lower-cased and kept if they are a-z with at most one inner apostrophe, at most 24 letters, and not a single letter other than a and i. The dictionary's
+frequency (0..255, logarithmic) becomes a count `1e9 * exp(0.055 * (f - 255))` (the least frequent words about 1e-6 below the most frequent: the true slope is
+not known, alpha and the margin absorb part of an error); personal words have at least frequency 100. The main dictionary's words are cached in
+`filesDir/vibeboard/decoder-lexicon.bin` keyed by file name, dictionary id, version and size (a new dictionary or version rebuilds it; personal words are
+not cached, so no word of the user's is stored); every 3 minutes at most the keyboard checks the dictionary identity and a fingerprint of the personal words and
+rebuilds if they changed. Until the lexicon is ready the decoder does not run. At most 150,000 words (highest frequency first). Memory, measured in a JVM test
+with 100,000 words: 373,000 trie nodes, 15.4 MB, built in 0.24 s; 150,000 words are about 23 MB plus 1.2 MB of search arrays (ART will differ by object
+headers: the strings are the largest part). The one-time enumeration of the dictionary takes seconds on a background thread; later starts read the cache.
+
+**The touch model.** Rebuilt on the collection's thread when a keyboard is set (next to the hit regions' table, at most every 3 minutes per geometry) from
+a snapshot of the collector's live statistics: the same cell sums an export carries, taken from the stored profiles whose keys sit where the current ones
+do (the rule of the hit regions), fitted with the offline model (per key, shrunk to row and hand, tail 4 % at 3 times, space bar vertical values fixed).
+With fewer than 300 labelled letter taps, or before the first build, the printed-centre model with sd 0.30 key widths is used and `personal` is logged as 0.
+The move probabilities come from the live word-class counters like the offline ones.
+
+**What is decoded and logged.** The unigram decoder (alpha 1.6, beam 32; the decision itself is not made: the margin is applied offline) on the token's
+touches; the logged candidates are its five best words and the literal. The glue adds those strings to the request it already makes for HeliBoard's
+candidates (deduplicated: one model call per token); when a model is installed the model's whole-word log probability is attached to each. Per candidate: touch
+log-likelihood, unigram log probability, model log probability, letters, words (1 or 2), flags: literal, equals the typed string, equals what HeliBoard committed,
+equals one of HeliBoard's candidates (and which); per event: decoder ms, lexicon size, personal or default model, taps, whether a two-word hypothesis was
+generated, and, when the event is final, which candidate equals the final word and whether HeliBoard's commit and the typed string equal it.
+
+**Relation to the missed-space labels.** The collector labels a tap as aimed at the space bar (`words.missed_space`) after the fact, when the final text has a space
+where the taps have a letter; the decoder's hidden-space hypothesis is the same event seen before the commit. Nothing was changed in the Labeller or Collector for it:
+a two-word candidate equals the final word exactly when the collector sees a split, so the two agree by construction (a split that a later edit undoes is not a
+final word for either). One case differs: the collector's label needs the stray tap to be within 1.6 pitches of the bar; the decoder uses the touch model's density.
+
+**Tests.** `LexiconBuilderTest` (word rules, merge, frequency mapping, cache round trip and invalidation, memory), `ShadowTouchTest`, `DecoderLogTest` (flags and the
+final-word index with fake inputs, the schema round trip, schema 2 documents still load), `DecoderGlueTest` (one model call, deduplication, no model, hook not
+wanted), `DecoderInputLogicTest` (real InputLogic with synthetic coordinates: events carry decoder fields; the final index after a kept autocorrection, a
+reverted one and a retyped word; nothing runs with the setting off; words whose taps do not spell the text are not decoded).

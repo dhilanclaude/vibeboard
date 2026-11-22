@@ -48,7 +48,7 @@ object VbTouch {
             viewRef = WeakReference(view)
             appContext = view.context.applicationContext
             cachedKeyboard = null; cachedGeometry = null
-            (view as? helium314.keyboard.keyboard.KeyboardView)?.keyboard?.let { dev.vibeboard.engine.HitEngine.keyboardShown(it) }
+            (view as? helium314.keyboard.keyboard.KeyboardView)?.keyboard?.let { dev.vibeboard.engine.HitEngine.keyboardShown(it); dev.vibeboard.shadow.DecoderShadow.keyboardShown(it) }
         } catch (_: Throwable) {}
     }
 

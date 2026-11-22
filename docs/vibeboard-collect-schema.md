@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 2)
+# Vibeboard collected data: export schema (version 3)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 2, "kind": "vibeboard-collect",
+  "schema": 3, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
@@ -191,10 +191,37 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 `events`: ring of the last 5000 word-boundary events, oldest first. Row fields (`tuning.fields`): `day, field_class`
 (0 normal, 1 password, ... see `FieldClass`; only normal fields are logged), `typed_length`, `chosen_index` (index into
 `candidates` that was finally committed, -1 none, -2 the literal typed word, not among them), `commit_kind` (0 space,
-1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`
+1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`, `decoder`
 (at most 10). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
+
+**Shadow decoder** (schema 3, setting `vb_decoder_shadow`, default on). The event row has an eleventh element, `decoder` (named in `tuning.fields`),
+null when the decoder did not run for that word (setting off, lexicon not ready, the taps do not spell exactly the composing word, a layout without
+the 26 letters, the word has an apostrophe or other character that is not a tap, a re-opened word). Otherwise it is an array named by
+`tuning.decoder_fields`:
+
+`ms` (decoder time on the phone, ms), `lexicon_size` (words in the lexicon), `personal` (1: the touch model was fitted from the collected statistics,
+0: the printed-centre model with default spreads, used below 300 labelled letter taps), `taps` (taps in the token), `hidden_space` (1: a two-word
+hypothesis, a space hidden inside the token, was generated), `final_index` (index into its `candidates` of the candidate equal to the word that finally
+stood in the text after any undo or retype, -1 none, -2 the final word is not known: the word was edited away or the event ended unlabelled),
+`committed_is_final` (1/0/-1 unknown: the word HeliBoard committed is the final word), `final_is_typed` (1/0/-1: the typed, composing string is the final
+word), `candidates`: rows named by `tuning.decoder_candidate_fields`:
+
+`touch_ll` (log P(touches | candidate), nats, density per key-width squared), `uni_lp` (unigram log probability of the candidate: the keyboard's
+dictionary frequencies on a logarithmic scale, slope documented in `LexiconBuilder`; the literal string pays the unknown-word term), `lm_whole_word_logprob`
+(the on-device model's whole-word log probability, null if no model is installed or the result came after the event was closed), `letters` (a-z
+letters), `words` (1, or 2 for a two-word split), `is_literal` (the string of the keys under the taps), `equals_typed`, `equals_committed`, `hb_index`
+(index of the equal word among this event's `candidates`, -1 none). The rows are the decoder's five best words (not the literal) by its own score with
+the unigram model, then the literal, which appears once (as the last row, with `is_literal` 1 even if it is also a word of the dictionary).
+Strings are compared in memory (case-insensitively, apostrophes straightened) while the event is open and never stored: the export holds only the
+numbers and flags. `final_index` is set when the event is finished, that is when the collector knows the final word: two words later, when the field is
+left, the keyboard hidden, the cursor moved or after 30 s idle.
+
+Relation to the missed-space labels: the collector labels a tap as aimed at the space bar (`words.missed_space`) after the fact, from the final text
+containing a space where the taps have a letter. The decoder hypothesises the same thing before the commit (`hidden_space`, a candidate with `words` 2).
+They agree when the final word has a space: that two-word string is then the candidate `final_index` points to, and the Labeller labels the tap at the
+split as Space. The decoder does not change what the collector labels.
 
 ### timing
 

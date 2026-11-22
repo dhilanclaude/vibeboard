@@ -27,6 +27,19 @@ interface GlueSink {
     fun attachStage(eventId: Long, stage: String, ms: Float): Boolean
     fun timing(stage: String, ms: Float, n: Int)
     fun overlay(line: String)
+    /** The language model's score of candidate [index] of the shadow decoder (see [DecoderHook]); false if the event is closed. */
+    fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean = false
+}
+
+/**
+ * The shadow word decoder as the glue sees it. [capture] runs on the main thread just before a word is committed and copies what the decoder
+ * needs (null: it does not run for this word); [run] runs on the decoder thread, attaches its numbers to the tuning event and returns its candidate
+ * strings, which are scored by the language model in the same request as the keyboard's own candidates.
+ */
+interface DecoderHook {
+    fun wanted(): Boolean
+    fun capture(typed: String): Any?
+    fun run(eventId: Long, captured: Any, typed: String): List<String>
 }
 
 /**
@@ -47,9 +60,12 @@ class LlmGlueCore(
     private val sink: GlueSink,
     private val maxPending: Int = 3,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val hook: DecoderHook? = null,
+    private val offload: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
 ) {
     private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
-    private class Request(val id: Long, val context: String, val words: List<String>, val at: Long)
+    /** [words] = the keyboard's candidates ([hbCount] of them) followed by the decoder's strings that are not among them; [extra] = the decoder's strings in its own order. */
+    private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList())
 
     @Volatile private var seen: Seen? = null
 
@@ -65,7 +81,7 @@ class LlmGlueCore(
      */
     fun onSuggestions(eventId: Long, typed: String, words: () -> List<String>) {
         // the collect package drops its previous open event when a new one starts, so only the latest one can be attached to
-        seen = if (eventId != 0L && enabled()) Seen(eventId, typed, words) else null
+        seen = if (eventId != 0L && (enabled() || hook?.wanted() == true)) Seen(eventId, typed, words) else null
     }
 
     /**
@@ -75,16 +91,37 @@ class LlmGlueCore(
     fun onCommit(typed: String, source: TextSource) {
         val s = seen ?: return
         seen = null
-        if (s.typed != typed || s.id != currentEventId() || !enabled()) return   // not the live event of this word
+        if (s.typed != typed || s.id != currentEventId()) return   // not the live event of this word
+        val llm = enabled()
+        // the shadow decoder: copy the points of the taps now (main thread), run it on its own thread
+        val captured = if (typed.isNotEmpty() && hook?.wanted() == true) try { hook.capture(typed) } catch (_: Throwable) { null } else null
+        if (!llm && captured == null) return
         val words = s.words().take(MAX_CANDIDATES)
-        if (words.isEmpty()) return
-        val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null } ?: return
-        val context = when {
-            typed.isEmpty() -> raw
-            raw.endsWith(typed) -> raw.dropLast(typed.length)
-            else -> { sink.timing("llm_skipped_context", 0f, 1); return }
-        }.takeLast(READ_CHARS)
-        enqueue(Request(s.id, context, words, nowMs()))
+        if (captured == null && words.isEmpty()) return
+        // the text before the cursor, for the model (null: no model, or the text could not be read: then only the decoder runs)
+        val context: String? = if (!llm) null else {
+            val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null }
+            when {
+                raw == null -> null
+                typed.isEmpty() -> raw
+                raw.endsWith(typed) -> raw.dropLast(typed.length)
+                else -> { sink.timing("llm_skipped_context", 0f, 1); null }
+            }?.takeLast(READ_CHARS)
+        }
+        if (captured == null) {
+            if (context == null) return
+            enqueue(Request(s.id, context, words, nowMs()))
+            return
+        }
+        val id = s.id; val at = nowMs()
+        offload.execute {
+            val extra = try { hook!!.run(id, captured, typed) } catch (_: Throwable) { emptyList() }
+            if (context != null && (words.isNotEmpty() || extra.isNotEmpty())) {
+                val merged = ArrayList<String>(words)
+                for (e in extra) if (e !in merged) merged.add(e)
+                enqueue(Request(id, context, merged, at, words.size, extra))
+            }
+        }
     }
 
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
@@ -139,7 +176,9 @@ class LlmGlueCore(
         override fun onLlmResult(result: LlmResult) {
             try {
                 val id = result.eventId
-                val age = synchronized(lock) { inFlight?.takeIf { it.id == id }?.let { nowMs() - it.at } } ?: 0L
+                val req = synchronized(lock) { inFlight?.takeIf { it.id == id } }
+                val age = req?.let { nowMs() - it.at } ?: 0L
+                val hbCount = req?.hbCount ?: result.candidates.size
                 // Results can only be attached while the collect package keeps the event open. It closes (finishes or
                 // drops) an event when the word is final: at once for words without tracked taps, two committed words
                 // later, when the field or keyboard is left, the cursor moves, after 30 s idle, or on erase. Candidate 0
@@ -147,13 +186,19 @@ class LlmGlueCore(
                 var attached = 0
                 var refused = 0
                 for ((i, c) in result.candidates.withIndex()) {
-                    if (i >= MAX_CANDIDATES) break
+                    if (i >= MAX_CANDIDATES || i >= hbCount) break
                     val ok = sink.attachLm(id, i, c.firstTokenLogProb.takeIf { it.isFinite() }, c.wholeWordLogProb.takeIf { it.isFinite() },
                         c.tokenCount.takeIf { c.wholeWordLogProb.isFinite() })
                     if (ok) attached++ else refused++
                     if (i == 0 && !ok) break
                 }
-                if (attached == 0) {
+                // the decoder's strings, scored in the same call (a string that is also one of the keyboard's candidates shares its score)
+                var decoderAttached = 0
+                if (req != null) for ((j, w) in req.extra.withIndex()) {
+                    val c = result.candidates.getOrNull(req.words.indexOf(w)) ?: continue
+                    if (sink.attachDecoderLm(id, j, c.wholeWordLogProb.takeIf { it.isFinite() })) decoderAttached++
+                }
+                if (attached == 0 && decoderAttached == 0) {
                     if (result.candidates.isNotEmpty()) sink.timing("llm_late", age.toFloat(), 1)   // ms = how long after the commit
                 } else {
                     if (refused > 0) sink.timing("llm_unattached", 0f, refused)   // event open but candidate missing: a bug
@@ -209,6 +254,7 @@ object LlmGlue {
         override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) =
             VbCollect.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount)
         override fun attachStage(eventId: Long, stage: String, ms: Float) = VbCollect.attachStage(eventId, stage, ms)
+        override fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?) = VbCollect.attachDecoderLm(eventId, index, wholeWordLogprob)
         override fun timing(stage: String, ms: Float, n: Int) = Timing.record(stage, ms, n)
         override fun overlay(line: String) { if (VbCollect.overlayEnabled()) VbOverlay.scoreLine = line }
     }
@@ -217,7 +263,8 @@ object LlmGlue {
     private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1) }
 
     private val core by lazy {
-        LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink)
+        LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
+            hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor)
     }
 
     private fun engine(): LlmEngine {

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import java.util.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class DecoderTest {
+    private val geo = KeyboardGeometry.standard()
+    private val model = TouchModel.simple(geo, 0.25, tailWeight = 0.1)
+    private val lex = Lexicon.of(
+        "the" to 5000L, "of" to 3000L, "to" to 2800L, "and" to 2700L, "a" to 2600L, "in" to 2000L, "is" to 1900L, "it" to 1800L, "i" to 1700L,
+        "you" to 1600L, "that" to 1500L, "he" to 1200L, "was" to 1100L, "for" to 1000L, "on" to 900L, "are" to 800L, "with" to 700L,
+        "hello" to 400L, "help" to 380L, "hell" to 100L, "halo" to 20L, "don't" to 500L, "its" to 300L, "it's" to 600L,
+        "cat" to 300L, "cut" to 120L, "cot" to 40L, "car" to 250L, "ice" to 150L, "cream" to 120L, "this" to 650L, "hate" to 90L, "thing" to 200L)
+    private val chars = CharModel(lex.words)
+    private val uni = UnigramLm(lex, chars)
+    private fun decoder(p: DecoderParams = DecoderParams()) = Decoder(lex, model, uni, p)
+
+    private fun centre(c: Char): DoubleArray = geo.byCode[c.code]!!.let { doubleArrayOf(it.cx, it.cy) }
+    private fun touches(vararg pts: DoubleArray): Pair<DoubleArray, DoubleArray> = Pair(DoubleArray(pts.size) { pts[it][0] }, DoubleArray(pts.size) { pts[it][1] })
+    private fun type(word: String) = touches(*word.map { centre(it) }.toTypedArray())
+    private fun decode(t: Pair<DoubleArray, DoubleArray>, ctx: List<String> = emptyList(), p: DecoderParams = DecoderParams()) = decoder(p).decode(t.first, t.second, ctx)
+
+    @Test fun exactWordsAreKept() {
+        for (w in listOf("hello", "that", "cream")) { val r = decode(type(w)); assertEquals(w, r.output); assertEquals(w, r.literal) }
+    }
+
+    @Test fun neighbouringKeySubstitution() {
+        // "cat" with the a key replaced by the touch on s
+        val r = decode(type("cst"))
+        assertEquals("cst", r.literal); assertEquals("cat", r.output); assertTrue(r.changed)
+        assertEquals("cat", r.top(3)[0])
+    }
+
+    @Test fun numberRowSlip() {
+        // t aimed, the 5 key hit
+        val (x, y) = touches(centre('5'), centre('h'), centre('e'))
+        val r = decoder().decode(x, y, emptyList())
+        assertEquals("5he", r.literal); assertEquals("the", r.output)
+    }
+
+    @Test fun omittedDoubleLetter() {
+        val r = decode(type("helo"), p = DecoderParams(margin = 0.0, alpha = 0.7)); assertEquals("hello", r.output)
+    }
+
+    @Test fun extraTap() {
+        val r = decode(type("helllo"), p = DecoderParams(margin = 0.0, alpha = 0.7)); assertEquals("hello", r.output)
+        val r2 = decode(type("tthe"), p = DecoderParams(margin = 0.0, alpha = 0.7)); assertEquals("the", r2.output)
+    }
+
+    @Test fun swap() {
+        val r = decode(type("teh")); assertEquals("the", r.output)
+        val r2 = decode(type("hlelo")); assertEquals("hello", r2.output)
+    }
+
+    @Test fun apostropheIsFree() {
+        val r = decode(type("dont")); assertEquals("don't", r.output)
+        // apostrophe-only difference: the margin does not apply, the language model decides (context-free: it's is more frequent)
+        val r2 = decode(type("its"), emptyList(), DecoderParams(margin = 50.0)); assertEquals("it's", r2.output)
+    }
+
+    @Test fun contextDecidesBetweenApostropheForms() {
+        val lm = object : LanguageModel {
+            override val name = "ctx"
+            override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) {
+                val w = candidates[it]
+                when {
+                    w == "its" && context.lastOrNull() == "of" -> -2.0
+                    w == "it's" && context.lastOrNull() == "of" -> -9.0
+                    else -> uni.lp(w)
+                }
+            }
+        }
+        val d = Decoder(lex, model, lm, DecoderParams())
+        val (x, y) = type("its")
+        assertEquals("its", d.decode(x, y, listOf("of")).output)
+        assertEquals("it's", d.decode(x, y, listOf("we")).output)
+    }
+
+    @Test fun missedSpaceInsideToken() {
+        // "ice cream": the space touch landed just above the space bar, on the v key
+        val sp = doubleArrayOf(540.0, 568.0)
+        assertEquals("v", geo.printedKey(sp[0], sp[1]).code.toChar().toString())
+        val pts = "ice".map { centre(it) } + listOf(sp) + "cream".map { centre(it) }
+        val (x, y) = touches(*pts.toTypedArray())
+        val r = decode(Pair(x, y))
+        assertEquals("ice cream", r.output)
+        val off = decode(Pair(x, y), p = DecoderParams(allowHiddenSpace = false))
+        assertTrue(off.output != "ice cream")
+    }
+
+    @Test fun literalStringAlwaysCompetes() {
+        // an out-of-lexicon string typed exactly stays when the margin is large, and is always in the ranking
+        val r = decode(type("zyxq"), p = DecoderParams(margin = 5.0))
+        assertEquals("zyxq", r.output)
+        assertTrue(r.ranked.any { it.isLiteral })
+        val big = decode(type("cst"), p = DecoderParams(margin = 500.0))
+        assertEquals("cst", big.output)
+        assertEquals("cat", big.ranked.first { !it.isLiteral }.text)
+    }
+
+    @Test fun personalOffsetShiftsTheDecision() {
+        // a typist whose touches land 0.4 key above centre: a touch at the top edge of 'x' belongs to 'x', not to the row above
+        val shifted = TouchModel.simple(geo, 0.2, offsets = { k -> if (k.isLetter) doubleArrayOf(0.0, -0.4) else doubleArrayOf(0.0, 0.0) })
+        val k = geo.byCode['c'.code]!!
+        val px = k.cx; val py = k.cy - 0.4 * geo.pitch
+        val ll = shifted.logDensity('c'.code, px, py); val llOther = model.logDensity('c'.code, px, py)
+        assertTrue(ll > llOther)
+    }
+
+    @Test fun lexiconTrieBasics() {
+        assertTrue("hello" in lex); assertTrue("zzz" !in lex)
+        val n = lex.child(lex.child(0, Sym.of('h')), Sym.of('e'))
+        assertTrue(n > 0)
+        assertEquals(lex.lp[lex.indexOf("he")], lex.maxLp[n], 1e-9)
+    }
+
+    @Test fun hundredThousandWordLexiconIsFastEnough() {
+        // synthetic lexicon of 100k pseudo-words; the decoder must finish a 6-touch token in a few ms once warm
+        val rnd = Random(5)
+        val ws = LinkedHashSet<String>()
+        while (ws.size < 100_000) { val n = 3 + rnd.nextInt(7); ws += String(CharArray(n) { 'a' + rnd.nextInt(26) }) }
+        val l = Lexicon(ws.toTypedArray(), LongArray(ws.size) { (1_000_000L / (it + 10)) + 1 })
+        val d = Decoder(l, model, UnigramLm(l, CharModel(l.words)), DecoderParams())
+        val tp = type(ws.elementAt(500))
+        repeat(300) { d.decode(tp.first, tp.second, emptyList()) }
+        val t0 = System.nanoTime()
+        repeat(200) { d.decode(tp.first, tp.second, emptyList()) }
+        val ms = (System.nanoTime() - t0) / 1e6 / 200
+        println("decode time on 100k pseudo-words: %.3f ms/token".format(ms))
+        assertTrue(ms < 15.0, "too slow: $ms ms")
+        assertEquals(ws.elementAt(500), d.decode(tp.first, tp.second, emptyList()).output)
+    }
+}

@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import java.io.File
+import java.util.Random
+
+/**
+ * Evaluation runner. `EvalMain run key=value ...` simulates typing and scores systems; `EvalMain merge FILE...` adds up result lines of shards.
+ * Keys: data=DIR (lexicon.tsv, train.txt, dev.txt, test.txt), export=PATH (default: environment variable VB_EXPORT), split=test|dev,
+ * words=N, seed=S, systems=FILE (lines: `label kind key=value ...`; default set if absent), tail=W,SCALE (touch model tail), unk=0.02,
+ * lexicon=100000. System kinds: literal, hit, plain1, plain2, dec. Decoder keys: lm=uni|ngram|<extra>, alpha, margin, beam, prune, edits,
+ * topk, tk, moves (scale of the move probabilities), touch=personal|half|printed|group, tscale (covariance scale of the decoder's model),
+ * hidden=0|1, hsprior, pot, ooctx (1: true previous words as context instead of committed ones).
+ */
+fun main(args: Array<String>) {
+    when (args.firstOrNull()) {
+        "run" -> { runShard(args.drop(1), emptyMap()); System.out.flush(); System.err.flush(); Runtime.getRuntime().halt(0) }  // halt: the native model library crashes in its exit handlers
+        "merge" -> merge(args.drop(1))
+        "touchval" -> touchValidation(args.drop(1))
+        "selfcheck" -> selfConsistencyMain(args.drop(1))
+        else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
+    }
+}
+
+fun merge(files0: List<String>) {
+    val csv = files0.firstOrNull() == "--csv"
+    val files = if (csv) files0.drop(1) else files0
+    val ms = java.util.LinkedHashMap<String, Metrics>()
+    for (f in files) File(f).forEachLine { l ->
+        if (!l.startsWith("RESULT\t")) return@forEachLine
+        val t = l.split('\t'); val m = ms.getOrPut(t[1]) { Metrics() }
+        for (kv in t[2].split(';')) { val (k, v) = kv.split('='); m.add(k, v.toDouble()) }
+    }
+    if (csv) println("label\ttokens\twrong\twrong_ool\tchanged\tchanged_ool\tstill_wrong\ttop3\thidden_rec\tms\tcost3")
+    for ((label, m) in ms) println(if (csv) Eval.row(label, m) else Eval.table(label, m))
+}
+
+private fun kv(args: List<String>) = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+
+fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
+    val a = kv(args)
+    val dataDir = a["data"] ?: error("data=DIR needed")
+    val exportPath = a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path: export=PATH or VB_EXPORT")
+    val split = a["split"] ?: "test"
+    val words = (a["words"] ?: "20000").toInt()
+    val seed = (a["seed"] ?: "1").toLong()
+    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val unk = (a["unk"] ?: "0.02").toDouble()
+    val statusFile = System.getenv("JOB_STATUS")
+    fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
+
+    // touch models
+    val ex = ExportReader.read(exportPath)
+    val ref = ex.referenceProfile()
+    val geometry = ref.geometry()
+    val ids = ex.profilesLike(ref)
+    val sums = ex.modelSums(ref)
+    // the Gaussian fitted to the statistics cells is 6.1 wrong keys per 100 taps against 5.2 in the real tap sample: spread < 1 calibrates the simulated typist to the sample
+    val spread = (a["spread"] ?: "0.9").toDouble()
+    val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
+    val truth = TouchModel.fit(geometry, sums, fitOpt)
+    val models = HashMap<String, TouchModel>()
+    fun touchModel(name: String, covScale: Double): TouchModel = models.getOrPut("$name/$covScale") {
+        val o = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread * covScale)
+        when (name) {
+            "personal" -> if (covScale == 1.0) truth else TouchModel.fit(geometry, sums, o)
+            "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
+            "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
+            "printedL" -> {   // printed centres for the letters, the personal model for the space bar and everything else
+                val pr = TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
+                TouchModel(geometry, geometry.keys.map { k -> if (k.isLetter || k.isDigit) pr.param(k.code) else truth.param(k.code) }, 0.0, ts, 0.002)
+            }
+            "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tw, tailScale = ts, covScale = spread * covScale))
+            else -> error("touch=$name")
+        }
+    }
+
+    // language
+    status("loading")
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), unk)
+    val chars = CharModel(lex.words, (a["charw"] ?: "1.0").toDouble())
+    val lms = HashMap<String, LanguageModel>(); lms["uni"] = UnigramLm(lex, chars); lms.putAll(extraLms)
+    fun lm(name: String): LanguageModel = lms.getOrPut(name) {
+        when (name) {
+            "ngram" -> NgramLm(lex, chars).also { it.train("$dataDir/train.txt") }
+            "real" -> RealLm(System.getProperty("vb.llm.lib") ?: error("-Dvb.llm.lib=<libvb_llm.so>"), System.getProperty("vb.llm.model") ?: error("-Dvb.llm.model=<gguf>"), (System.getProperty("vb.llm.threads") ?: "4").toInt())
+            else -> error("lm=$name")
+        }
+    }
+    val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
+    val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
+    val rates = SimRates.fromCounters(ex::counter)
+    val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
+    val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
+    val sim = Simulator(geometry, truth, rates, lex)
+    val rnd = Random(seed * 7919 + 17)
+
+    // systems
+    val specs: List<List<String>> = (a["systems"]?.let { File(it).readLines() } ?: listOf(
+        "literal literal", "hit hit", "plain1 plain1", "plain2 plain2", "dec-uni dec lm=uni", "dec-ngram dec lm=ngram")
+    ).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.split(Regex("\\s+")) }
+    class Inst(val label: String, val sys: EvalSystem)
+    val insts = specs.map { s ->
+        val label = s[0]; val kind = s[1]; val o = s.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }
+        val sysObj: EvalSystem = when (kind) {
+            "literal" -> EvalSystem(label) { t, _ -> val l = Literal.printed(geometry, t.xs, t.ys); Pair(l, listOf(l)) }
+            "hit" -> { val hm = touchModel("personal", 1.0); EvalSystem(label) { t, _ -> val l = Literal.hitRegions(hm, t.xs, t.ys); Pair(l, listOf(l)) } }
+            "plain1", "plain2" -> {
+                val pc = PlainCorrector(lex, if (kind == "plain1") 1 else 2)
+                EvalSystem(label) { t, _ -> val l = Literal.printed(geometry, t.xs, t.ys); val c = pc.correct(l); Pair(c[0], (c + l).distinct().take(3)) }
+            }
+            "dec" -> {
+                val p = DecoderParams(
+                    alpha = (o["alpha"] ?: "1.0").toDouble(), margin = (o["margin"] ?: "3.0").toDouble(), beam = (o["beam"] ?: "96").toInt(),
+                    pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
+                    touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
+                    hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), allowHiddenSpace = (o["hidden"] ?: "1") == "1", apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
+                    moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val dec = Decoder(lex, tm, lm(o["lm"] ?: "uni"), p)
+                EvalSystem(label) { t, ctx -> val r = dec.decode(t.xs, t.ys, ctx); Pair(r.output, r.top(3)) }
+            }
+            else -> error("system kind $kind")
+        }
+        Inst(label, sysObj)
+    }
+    val metrics = insts.map { Metrics() }
+    val trueCtx = a["ooctx"] == "1"
+    val trueCtxLabels = specs.filter { s -> s.drop(2).contains("ooctx=1") }.map { it[0] }.toSet()
+    // run
+    var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = minOf(400, text.sentences.sumOf { it.size } / 6)
+    val total = text.sentences.sumOf { it.size }
+    var wordsDone = 0
+    for ((si, sent) in text.sentences.withIndex()) {
+        val toks = sim.type(sent, text.ool[si], rnd)
+        val ctxs = insts.map { ArrayList<String>() }
+        val trueCtxList = ArrayList<String>()
+        for (tok in toks) {
+            val lit = Literal.printed(geometry, tok.xs, tok.ys)
+            for ((k, inst) in insts.withIndex()) {
+                val t0 = System.nanoTime()
+                val (out, top3) = inst.sys.run(tok, if (trueCtx || inst.label in trueCtxLabels) trueCtxList else ctxs[k])
+                val dt = System.nanoTime() - t0
+                ctxs[k].addAll(out.split(' ').filter { it.isNotEmpty() })
+                Eval.score(metrics[k], tok, lit, out, top3, dt, tokensSeen >= warm)
+            }
+            trueCtxList.addAll(tok.intended)
+            tokensSeen++
+            wordsDone += tok.intended.size
+        }
+        done++
+        if (System.nanoTime() - lastStatus > 5e9) {
+            lastStatus = System.nanoTime()
+            status("sim words $wordsDone/$total sentences $done/${text.sentences.size} seed $seed")
+        }
+    }
+    println("INFO\tseed=$seed split=$split natural_ool=%.4f injected_ool=%.4f lexicon=${lex.size} moves_ins=%.5f omit_other=%.5f omit_double=%.4f swap=%.5f".format(
+        text.naturalOolShare, text.injectedShare, moves.pInsert, moves.pOmitOther, moves.pOmitDouble, moves.pSwap))
+    for ((k, inst) in insts.withIndex()) {
+        println("RESULT\t${inst.label}\t" + metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" })
+    }
+    (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
+    status("done words $wordsDone")
+}
+
+/** `EvalMain touchval export=PATH`: held-out likelihood of the touch model variants on the real tap sample. */
+fun touchValidation(args: List<String>) {
+    val a = kv(args)
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val ids = ex.profilesLike(ref)
+    println("INFO taps in sample (reference-geometry profiles, letters): ${ex.sample.count { it.profile in ids && it.target in 'a'.code..'z'.code }}")
+    for (r in TouchValidation.run(ex)) println(String.format("%-36s held-out log-lik per tap: all %6.3f  left thumb %6.3f  right thumb %6.3f  (n=%d)", r.variant, r.llAll, r.llLeft, r.llRight, r.n))
+    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val t = TouchValidation.keyDecision(ex, FitOptions(tailWeight = tw, tailScale = ts))
+    println(String.format("key decision, wrong per 1000 labelled taps (5-fold): nearest printed centre %.1f, nearest shifted centre %.1f, maximum likelihood %.1f", t.first, t.second, t.third))
+    // fitted offsets by row and hand, from the statistics cells
+    val geo = ref.geometry()
+    val m = TouchModel.fit(geo, ex.modelSums(ref), FitOptions(tailWeight = tw, tailScale = ts))
+    for (row in 1..3) for (hand in 0..1) {
+        val ks = geo.keys.filter { it.isLetter && geo.row(it) == row && geo.hand(it) == hand }
+        val ps = ks.map { m.param(it.code) }
+        val n = ps.sumOf { it.n }
+        println(String.format("offset row %d %s: dx %+.2f dy %+.2f sd_x %.2f sd_y %.2f (n=%.0f)", row, if (hand == 0) "L" else "R",
+            ps.sumOf { it.ox * it.n } / n, ps.sumOf { it.oy * it.n } / n, Math.sqrt(ps.sumOf { it.cov.a * it.n } / n), Math.sqrt(ps.sumOf { it.cov.d * it.n } / n), n))
+    }
+    val sp = m.param(32)
+    println(String.format("space: dx %+.2f dy %+.2f sd_x %.2f sd_y %.2f (n=%.0f)", sp.ox, sp.oy, Math.sqrt(sp.cov.a), Math.sqrt(sp.cov.d), sp.n))
+}
+
+fun selfConsistencyMain(args: List<String>) {
+    val a = kv(args)
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    for (t in listOf("0.04,3,1.0", "0.04,3,0.9", "0.04,3,0.85", "0.04,3,0.8", "0.04,3,0.75")) {
+        val (w, s, cs) = t.split(',').map { it.toDouble() }
+        val (real, sim) = selfConsistency(ex, FitOptions(tailWeight = w, tailScale = s, covScale = cs))
+        println(String.format("tail %s: wrong-key per 1000 taps, real labelled sample %.1f, taps drawn from the model fitted to the cells %.1f", t, real, sim))
+    }
+}
