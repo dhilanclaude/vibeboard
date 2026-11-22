@@ -1396,6 +1396,8 @@ New dictionary:
     <string name="vb_llm_use_anyway">Use anyway</string>
     <string name="vb_llm_shadow">Measure suggestions with the model</string>
     <string name="vb_llm_shadow_summary">Scores suggestions in the background for evaluation. Nothing you see or type changes.</string>
+    <string name="vb_llm_predictions">Next-word suggestions from the model</string>
+    <string name="vb_llm_predictions_summary">After a space, fills the three suggestions with the words the model finds most likely. Your own habits and the keyboard\'s word pairs still count. Only works with a model installed.</string>
     <string name="vb_llm_rerank">Use the model to order suggestions</string>
     <string name="vb_llm_rerank_summary">Not active yet</string>
     <string name="vb_llm_threads">Threads</string>

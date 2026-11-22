@@ -202,8 +202,32 @@ object RelativeScores {
     }
 }
 
+/**
+ * Schema 14: how much context the model had when it scored the words of an event (numbers only, all small buckets, see engine LogBuckets).
+ * [kind]: 1 shadow scoring of the keyboard's candidates, 2 cascade, 4 prediction of the next word. [tokens]: tokens of text in the model's context (without
+ * the priming prefix), 0 none, 1-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+ -> 0..7. [words]: words in the context window the model read: 0, 1, 2-3, 4-7, 8-15, 16+ -> 0..5.
+ * [warmth]: 0 warm (only the new tokens were run), 1 partly rebuilt (a window jump or a restored state), 2 rebuilt from scratch. [fieldPos]: words before the
+ * word in the field (same buckets, 6 = more than what was read). [sentencePos]: words before it in its sentence (same buckets).
+ */
+class ModelCtx(val kind: Int, val tokens: Int, val words: Int, val warmth: Int, val fieldPos: Int, val sentencePos: Int)
+
+/** One slot of the strip of next-word predictions: [source] 0 the user's history, 1 table (dictionary and bundled pairs), 2 model; [score] relative to the best shown, rounded, null when the model did not score it. */
+class PredSlot(val source: Int, val score: Float?)
+
+/**
+ * Schema 14: a next-word prediction event. [arrival]: 1 the model's result replaced the strip, 2 its result equalled what was shown (nothing changed), 3 it arrived
+ * too late and was dropped, 4 it was dropped because something was typed or touched since, 5 no result (superseded, model unavailable or failed). [ms]: time from the
+ * request to the result (0 when there was none), rounded to 5. [slots]: what the strip shows, left, middle, right (null = empty). [tappedSlot]: the slot the user
+ * tapped, -1 none.
+ */
+class PredEvent(val arrival: Int, val ms: Float, val slots: List<PredSlot?>, var tappedSlot: Int = -1)
+
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
-                  val decoder: DecoderEvent? = null)
+                  val decoder: DecoderEvent? = null,
+                  /** schema 14: how much context the model had, per kind of request that scored this event */
+                  val ctx: List<ModelCtx> = emptyList(),
+                  /** schema 14: the next-word prediction record (events of predictions only) */
+                  val pred: PredEvent? = null)
 
 /**
  * Ring of the last 5000 word-boundary events. An event is opened by [begin] when suggestions for a word are computed
@@ -218,6 +242,8 @@ class TuningLog(private val day: () -> Long) {
         var committed: String? = null
         var decoder: DecoderEvent? = null
         var decoderStrings: List<String> = emptyList()
+        val ctx = ArrayList<ModelCtx>(2)
+        var pred: PredEvent? = null
     }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
@@ -261,6 +287,30 @@ class TuningLog(private val day: () -> Long) {
         return open[eventId]?.stages?.add(stage to ms) ?: false
     }
 
+    /** Schema 14: how much context the model had for a request of [ModelCtx.kind] that scored this event (at most one row per kind). True if attached. */
+    @Synchronized fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean {
+        val o = open[eventId] ?: return false
+        o.ctx.removeAll { it.kind == ctx.kind }
+        o.ctx.add(ctx)
+        return true
+    }
+
+    /** Schema 14: the next-word prediction record of an event that is still open. True if attached. */
+    @Synchronized fun attachPred(eventId: Long, pred: PredEvent): Boolean {
+        val o = open[eventId] ?: return false
+        o.pred = pred
+        return true
+    }
+
+    /** The user tapped slot [slot] of the strip of an event that carries a prediction record. */
+    @Synchronized fun tapPred(eventId: Long, slot: Int): Boolean {
+        val p = open[eventId]?.pred ?: return false
+        p.tappedSlot = slot
+        return true
+    }
+
+    @Synchronized fun hasPred(eventId: Long): Boolean = open[eventId]?.pred != null
+
     /** Whether the event is still open, that is, results can still be attached to it. */
     @Synchronized fun isOpen(eventId: Long): Boolean = open.containsKey(eventId)
 
@@ -276,7 +326,7 @@ class TuningLog(private val day: () -> Long) {
         val d = o.decoder
         if (d != null) completeDecoder(o, d, finalWord)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
-        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d))
+        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred))
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {

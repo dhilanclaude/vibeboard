@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 12)
+# Vibeboard collected data: export schema (schema 14)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 12, "kind": "vibeboard-collect",
+  "schema": 14, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
@@ -234,7 +234,7 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 (0 normal, 1 password, ... see `FieldClass`; only normal fields are logged), `typed_length`, `chosen_index` (index into
 `candidates` that was finally committed, -1 none, -2 the literal typed word, not among them), `commit_kind` (0 space,
 1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`, `decoder`
-(at most 10). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
+(at most 10). Event rows end with `model_ctx` and `pred` (schema 14, below). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
 
@@ -264,6 +264,24 @@ Relation to the missed-space labels: the collector labels a tap as aimed at the 
 containing a space where the taps have a letter. The decoder hypothesises the same thing before the commit (`hidden_space`, a candidate with `words` 2).
 They agree when the final word has a space: that two-word string is then the candidate `final_index` points to, and the Labeller labels the tap at the
 split as Space. The decoder does not change what the collector labels.
+
+**Schema 14: how much context the model had, and next-word predictions.** An event row has two more elements after `decoder`, named in `tuning.fields`: `model_ctx` and `pred`. Numbers only, in small buckets; nothing about the words.
+
+`model_ctx` (an array of rows, empty when no model request scored the event; one row per kind of request): `[kind, tokens, words, warmth, field_pos, sentence_pos]`.
+* `kind`: 1 the shadow scoring of the keyboard's candidates, 2 the cascade's request, 4 the next-word prediction.
+* `tokens`: tokens of text the model had as context (its fixed priming text not counted): 0 none, 1 = 1-3, 2 = 4-7, 3 = 8-15, 4 = 16-31, 5 = 32-63, 6 = 64-127, 7 = 128 or more. The model reads at most the last 600 characters (a window that moves forward in steps of about 300).
+* `words`: words (word-start tokens) in the part of the text that was evaluated: 0 none, 1 = 1, 2 = 2-3, 3 = 4-7, 4 = 8-15, 5 = 16 or more.
+* `warmth`: 0 warm (only the new tokens were run through the model), 1 partly rebuilt (the window moved forward or a saved model state was restored), 2 rebuilt from scratch (after a load, in a new field, after a far edit).
+* `field_pos`: words in the field before the word, same buckets as `words`, 6 = more than the 900 characters that were read, 7 = not known.
+* `sentence_pos`: words since the last sentence end before the word, same buckets, 7 = not known.
+`words` is a count of word-start tokens in the evaluated window and can differ by a little from the count of words in the text.
+
+`pred` (null for events that are not next-word predictions, that is, suggestions with nothing typed): `[arrival, ms, slots, tapped]`.
+* `arrival`: 1 the model's result replaced the strip, 2 the result equalled what was shown (nothing changed), 3 it arrived later than 250 ms after the request and was dropped, 4 it was dropped because something was typed or touched since the request, 5 there was no result (superseded, model unavailable or failed). A strip shows HeliBoard's own predictions first; the result replaces it only if it arrives within 250 ms of the request (the target is 120 ms), nothing was typed, no touch went down since and no finger is down.
+* `ms`: time from the request to the result on the main thread, rounded to 5 ms; 0 when there was no result.
+* `slots`: what the strip showed in the end, left, middle, right (null = empty slot); each `[source, score]`: `source` 0 the user's history, 1 table (the keyboard's dictionary pairs and the bundled word pairs), 2 the model's own next-token candidates (the first of these a candidate came from); `score` is the model's whole-word log-probability relative to the best of the three shown, rounded to 0.25 nat (the best reads 0), null where the model did not score it (arrival 3, 4 and 5 show HeliBoard's own slots).
+* `tapped`: the slot (0 left, 1 middle, 2 right) the user tapped, -1 none. Predictions that were not picked are logged as well (an event whose outcome is `chosen_index` -1).
+The personal boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.
 *Live decisions* (the decoder switch on, the decoder decided; `live_decision` 1): `status` 0 the decoder was sure (the on-device model was not asked), 1 the model's answer was ready when the word was committed and its decision was used, 2 it was waited for (at most the wait budget, default 40 ms) and used, 3 timed out (the decoder's own decision stood; `wait_ms` is how long the commit waited), 4 unsure but no cascade possible (no model, model not loaded, the context not warm for the field, the cascade switch `vb_decoder_cascade` off, no answer); -1 where the cascade was not in play. `change` (status 1 and 2): 0 the model agreed with the decoder, 1 it chose another candidate, 2 it kept the typed string where the decoder replaced it; -1 otherwise. `wait_ms`: the wait at commit, null if there was none.

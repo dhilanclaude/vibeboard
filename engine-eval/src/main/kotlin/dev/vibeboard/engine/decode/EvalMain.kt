@@ -29,6 +29,7 @@ fun main(args: Array<String>) {
         "buildextra" -> buildExtra(args.drop(1))
         "touchcurve" -> touchCurve(args.drop(1))
         "buildchars" -> buildChars(args.drop(1))
+        "predict" -> predictEval(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }

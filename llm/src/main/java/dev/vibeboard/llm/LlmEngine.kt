@@ -19,6 +19,9 @@ sealed class LlmOutcome<out T> {
 
 class ScoreRequest(val textBeforeCursor: String, val candidates: List<String>, val eventId: Long = 0)
 class ScoreResult(val eventId: Long, val context: ContextInfo, val score: ScoreInfo)
+/** [msContext]: evaluating the text; [msTop]: reading the next tokens and gathering candidates; [msScore]: the whole-word scoring of [words] (aligned with [score].words). */
+class PredictResult(val context: ContextInfo, val topTokens: List<TokenScore>, val words: List<String>, val score: ScoreInfo,
+                    val msContext: Double, val msTop: Double, val msScore: Double)
 class NextWordsResult(val context: ContextInfo, val words: List<WordScore>, val ms: Double)
 
 /**
@@ -210,6 +213,33 @@ class LlmEngine(
             }
             override fun drop(outcome: String) =
                 deliver(callback, dropped(outcome))
+        })
+
+    /**
+     * Next-word prediction in ONE worker job: the context (the text before the cursor, ending where the next word starts) is evaluated, the best [topK]
+     * next word-start tokens are read, [gather] (runs on the worker, must be quick) turns them into the candidate words, and those are scored as whole words
+     * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
+     */
+    fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
+        submit(object : Job {
+            override fun run(): Boolean {
+                val t0 = System.nanoTime()
+                val ctx = backend.setContext(textBeforeCursor)
+                if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (ctx.status != LlmStatus.OK) { deliver(callback, LlmOutcome.Failed("context evaluation failed")); return false }
+                val t1 = System.nanoTime()
+                val top = backend.topTokens(topK, true)
+                if (top.isEmpty()) { deliver(callback, LlmOutcome.Failed("no next tokens")); return false }
+                val words = gather(top)
+                val t2 = System.nanoTime()
+                val s = if (words.isEmpty()) ScoreInfo(LlmStatus.OK) else backend.scoreWords(words)
+                if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (s.status != LlmStatus.OK || s.words.size != words.size) { deliver(callback, LlmOutcome.Failed("scoring failed")); return false }
+                val t3 = System.nanoTime()
+                deliver(callback, LlmOutcome.Done(PredictResult(ctx, top, words, s, (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6)))
+                return true
+            }
+            override fun drop(outcome: String) = deliver(callback, dropped(outcome))
         })
 
     /**

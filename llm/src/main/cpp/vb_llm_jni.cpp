@@ -139,7 +139,7 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEn
         vb::Status s = g_llm.set_context(to_utf8(env, text), &st);
         return doubles(env, {code(s), st.ms, st.ms_tokenize, (double)st.n_tokens, (double)st.n_evaluated,
                              (double)st.n_reused, st.restored ? 1.0 : 0.0, st.fresh ? 1.0 : 0.0,
-                             st.window_jump ? 1.0 : 0.0, st.window_reset ? 1.0 : 0.0});
+                             st.window_jump ? 1.0 : 0.0, st.window_reset ? 1.0 : 0.0, (double)st.n_prefix, (double)st.n_words});
     } catch (...) {
         return doubles(env, {2});
     }
@@ -274,6 +274,46 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_nextWordScores(J
         return doubles(env, out);
     } catch (...) {
         return doubles(env, {});
+    }
+}
+
+// [status, then (token id, log-prob) per token]: the k best next tokens (word starts only if asked), best first. Needs setContext first.
+JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_topTokens(JNIEnv *env, jclass, jint k, jboolean wordStartsOnly) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_llm.loaded()) return doubles(env, {2});
+        std::vector<vb::TokenLp> t;
+        vb::Status s = g_llm.top_tokens(k, wordStartsOnly != JNI_FALSE, t);
+        std::vector<double> out;
+        out.push_back(code(s));
+        for (const vb::TokenLp &x : t) { out.push_back(x.tok); out.push_back(x.lp); }
+        return doubles(env, out);
+    } catch (...) {
+        return doubles(env, {2});
+    }
+}
+
+// The first token of lead+word for each word (-1: cannot be tokenised). Independent of the context.
+JNIEXPORT jintArray JNICALL Java_dev_vibeboard_llm_NativeLlm_firstTokens(JNIEnv *env, jclass, jobjectArray words, jstring lead) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const jsize n = words ? env->GetArrayLength(words) : 0;
+        std::vector<jint> out((size_t)n, -1);
+        if (g_llm.loaded()) {
+            std::vector<std::string> w((size_t)n);
+            for (jsize i = 0; i < n; i++) {
+                jstring s = (jstring)env->GetObjectArrayElement(words, i);
+                w[(size_t)i] = to_utf8(env, s);
+                if (s) env->DeleteLocalRef(s);
+            }
+            std::vector<vb::Token> t = g_llm.first_tokens(w, to_utf8(env, lead));
+            for (jsize i = 0; i < n; i++) out[(size_t)i] = t[(size_t)i];
+        }
+        jintArray a = env->NewIntArray(n);
+        if (a && n > 0) env->SetIntArrayRegion(a, 0, n, out.data());
+        return a;
+    } catch (...) {
+        return env->NewIntArray(0);
     }
 }
 

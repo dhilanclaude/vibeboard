@@ -73,6 +73,8 @@ struct ContextStats {
     bool fresh = false;          // nothing reusable: evaluated from the priming prefix
     bool window_jump = false;    // the text window outgrew window_chars: its start moved forward
     bool window_reset = false;   // the previous window start was not found in the text (other field, far edit): started anew
+    int n_prefix = 0;            // tokens of the priming prefix (BOS and priming text) inside n_tokens
+    int n_words = 0;             // words of the text window that is evaluated (tokens that start a word)
 };
 
 struct WordScore {
@@ -91,6 +93,12 @@ struct NextWord {
     float lp = -INFINITY;        // exact whole-word log-probability (as score_words would give it)
     float first_lp = -INFINITY;
     int n_tokens = 0;
+};
+
+// One next token with its log-probability (see Llm::top_tokens).
+struct TokenLp {
+    Token tok = 0;
+    float lp = -INFINITY;
 };
 
 struct NextOptions {
@@ -152,6 +160,14 @@ public:
     // and NOT evaluated: candidates are always scored as whole words after the same context, so the
     // evaluated context stays identical while a word is typed and is reused as it grows.
     Status set_context(const std::string &text_before_cursor, ContextStats *stats);
+
+    // The k most probable next tokens after the current context, best first, with their log-probabilities (log-softmax of the logits).
+    // word_starts_only: only tokens that begin a word the way the context asks for (a leading space when the text ended in a space,
+    // else a plain word start): the first tokens of the continuations a keyboard can suggest. Needs set_context first.
+    Status top_tokens(int k, bool word_starts_only, std::vector<TokenLp> &out) const;
+    // First token of lead+word for each word (lead: " " or "" as Split::lead says), -1 where the word cannot be tokenised.
+    // Independent of the context (used to index a lexicon by first token).
+    std::vector<Token> first_tokens(const std::vector<std::string> &words, const std::string &lead) const;
 
     // Exact log P(word, then the word ends | context) for each word.
     Status score_words(const std::vector<std::string> &words, std::vector<WordScore> &out, ScoreStats *stats);

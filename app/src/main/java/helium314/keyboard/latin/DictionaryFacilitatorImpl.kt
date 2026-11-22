@@ -622,6 +622,9 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         return if (best >= 1) best else -1
     }
 
+    override fun vbIsPossiblyOffensive(word: String): Boolean =
+        dictionaryGroups.any { group -> try { group.getDict(Dictionary.TYPE_MAIN)?.getFrequency(word) == 0 } catch (_: Throwable) { false } }
+
     override fun forEachUserWord(blockOffensive: Boolean, sink: DictionaryFacilitator.UserWordSink) {
         for (group in dictionaryGroups) for (type in arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_USER_HISTORY, Dictionary.TYPE_CONTACTS)) {
             try {

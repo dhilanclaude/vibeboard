@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.predict
+
+import dev.vibeboard.collect.ModelCtx
+import dev.vibeboard.collect.PredEvent
+import dev.vibeboard.engine.decode.LanguageModel
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.predict.PredictConfig
+import dev.vibeboard.engine.predict.PredictIndex
+import dev.vibeboard.engine.predict.Predictor
+import dev.vibeboard.engine.predict.TokenLp
+import dev.vibeboard.llm.ContextInfo
+import dev.vibeboard.llm.LlmOutcome
+import dev.vibeboard.llm.LlmStatus
+import dev.vibeboard.llm.PredictResult
+import dev.vibeboard.llm.ScoreInfo
+import dev.vibeboard.llm.TokenScore
+import dev.vibeboard.llm.WordScore
+import helium314.keyboard.latin.InputStyle
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestedWords
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** The rule that decides what the strip shows (PredictController) with a fake model: nothing here touches native code. */
+@RunWith(RobolectricTestRunner::class)
+class PredictControllerTest {
+    private class Env : PredictEnv {
+        var now = 1000L
+        var ready = true
+        val posted = ArrayList<Runnable>()
+        class Job(val text: String, val gather: (List<TokenScore>) -> List<String>, val done: (LlmOutcome<PredictResult>) -> Unit, val callerThread: Thread)
+        val jobs = ArrayList<Job>()
+        lateinit var predictor: Predictor
+        override fun nowMs() = now
+        override fun postMain(r: Runnable) { posted.add(r) }
+        override fun modelReady() = ready
+        override fun predictor(lead: String, capitalize: Boolean): Predictor? = predictor
+        override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { jobs.add(Job(text, gather, done, Thread.currentThread())) }
+        fun runPosted() { val p = ArrayList(posted); posted.clear(); p.forEach { it.run() } }
+    }
+
+    private class Sink : PredictSink {
+        val preds = ArrayList<Pair<Long, PredEvent>>(); val ctxs = ArrayList<ModelCtx>(); val taps = ArrayList<Int>(); val timings = ArrayList<String>()
+        override fun attachPred(eventId: Long, pred: PredEvent): Boolean { preds.add(eventId to pred); return true }
+        override fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean { ctxs.add(ctx); return true }
+        override fun tapPred(slot: Int): Boolean { taps.add(slot); return true }
+        override fun timing(stage: String, ms: Float, n: Int) { timings.add(stage) }
+    }
+
+    private val flat = object : LanguageModel { override val name = "flat"; override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) { -5.0 } }
+    private val dict = Dictionary.PhonyDictionary("null")
+    private val hist = Dictionary.PhonyDictionary(Dictionary.TYPE_USER_HISTORY)
+    private lateinit var env: Env
+    private lateinit var sink: Sink
+    private lateinit var c: PredictController
+    private var shownSet: SuggestedWords? = null
+    private var current = true
+
+    private fun info(w: String, d: Dictionary = dict) = SuggestedWordInfo(w, "", 100, SuggestedWordInfo.KIND_PREDICTION, d, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+    private fun words(vararg w: String, style: InputStyle = InputStyle.PREDICTION) = SuggestedWords(ArrayList(w.map { info(it) }), null, null, false, false, false, style, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+
+    @BeforeTest fun setUp() {
+        env = Env(); sink = Sink(); c = PredictController(env, sink); shownSet = null; current = true
+        val lex = Lexicon.of("lol" to 500L, "lmao" to 400L, "haha" to 300L, "ok" to 200L, "yes" to 100L)
+        // all five words start with the model's token 3
+        env.predictor = Predictor(PredictIndex(lex, IntArray(lex.size) { 3 }), flat, null, PredictConfig())
+    }
+
+    private fun start(shown: SuggestedWords, text: String = "That was funny ", blocked: ((String) -> Boolean)? = null): Boolean =
+        c.onStripShown(StripRequest(shown, text, false, blocked, { current }, { shownSet = it }, 77L))
+
+    /** the model's answer: the worker runs the gather step and the scoring; [lp] gives each word's whole-word log-probability; the main thread gets it [ms] later */
+    private fun answer(lp: Map<String, Double>, ms: Long) {
+        val job = env.jobs.removeAt(0)
+        val ws = job.gather(listOf(TokenScore(3, -1f)))
+        val scores = ws.map { WordScore(it, -1f, (lp[it.lowercase()] ?: -9.0).toFloat(), 1) }
+        val res = PredictResult(ContextInfo(LlmStatus.OK, tokens = 20, tokensEvaluated = 3, prefixTokens = 6, words = 9), listOf(TokenScore(3, -1f)), ws, ScoreInfo(LlmStatus.OK, words = scores), 5.0, 1.0, 20.0)
+        job.done(LlmOutcome.Done(res))
+        env.now += ms
+        env.runPosted()
+    }
+
+    private fun slots(w: SuggestedWords?): List<String?> = PredictController.slotWords(assertNotNull(w))
+
+    @Test fun threeSlotsAreFilledAndTheBestIsInTheMiddleWhenTheStripHadNothingThere() {
+        assertTrue(start(words()))
+        answer(mapOf("haha" to -1.0, "lol" to -2.0, "lmao" to -3.0, "ok" to -4.0), 60)
+        assertEquals(listOf("lol", "haha", "lmao"), slots(shownSet))
+        assertEquals(1, sink.preds.last().second.arrival)
+        assertEquals(listOf(1, 1, 1).size, sink.preds.last().second.slots.size)
+        assertTrue(sink.preds.last().second.slots.all { it != null && it.source == 2 }, "all three come from the model's tokens")
+        assertEquals(0f, sink.preds.last().second.slots[1]!!.score, "the best reads 0 (relative scores)")
+    }
+
+    @Test fun aWordHeliBoardShowedKeepsItsSlot() {
+        // HeliBoard: "lmao" in the middle only. The model likes haha > lmao > lol: lmao stays in the middle, the others go left and right
+        start(words("lmao"))
+        answer(mapOf("haha" to -1.0, "lmao" to -2.0, "lol" to -3.0), 80)
+        assertEquals(listOf("haha", "lmao", "lol"), slots(shownSet))
+        assertEquals(3, shownSet!!.size)
+    }
+
+    @Test fun theBestTakesTheMiddleWhenTheMiddleWordIsGone() {
+        start(words("yes", "ok", "lol"))   // middle yes, left ok, right lol
+        answer(mapOf("haha" to -1.0, "lmao" to -2.0, "lol" to -3.0), 80)
+        // lol was on the right and stays there; the best (haha) takes the free middle; lmao goes left
+        assertEquals(listOf("lmao", "haha", "lol"), slots(shownSet))
+    }
+
+    @Test fun anAnswerThatEqualsTheStripChangesNothing() {
+        start(words("lol", "haha", "lmao"))   // middle lol, left haha, right lmao
+        answer(mapOf("lol" to -1.0, "haha" to -2.0, "lmao" to -3.0), 40)
+        assertEquals(null, shownSet, "no new strip, no flicker")
+        assertEquals(2, sink.preds.last().second.arrival)
+    }
+
+    @Test fun aLateAnswerIsDropped() {
+        start(words("lol"))
+        answer(mapOf("haha" to -1.0), 251)
+        assertEquals(null, shownSet)
+        val p = sink.preds.last().second
+        assertEquals(3, p.arrival)   // the arrival time is logged rounded to 5 ms
+        assertEquals(250f, p.ms)
+    }
+
+    @Test fun anAnswerInsideTheLimitIsShownAndItsTimeIsLogged() {
+        start(words("lol"))
+        answer(mapOf("haha" to -1.0, "lol" to -2.0), 249)
+        assertNotNull(shownSet)
+        assertEquals(250f, sink.preds.last().second.ms)   // 249 ms rounded to 5
+        assertEquals(1, sink.preds.last().second.arrival)
+    }
+
+    @Test fun nothingIsReplacedAfterAnythingWasTypedSince() {
+        start(words("lol"))
+        current = false   // a key was typed: the strip no longer is what the request started from
+        answer(mapOf("haha" to -1.0), 50)
+        assertEquals(null, shownSet)
+        assertEquals(4, sink.preds.last().second.arrival)
+    }
+
+    @Test fun aTouchDownSinceTheRequestVoidsItEvenAfterTheFingerWentUp() {
+        start(words("lol"))
+        c.onTouch(PredictController.ACTION_DOWN, 1)
+        c.onTouch(PredictController.ACTION_UP, 1)
+        answer(mapOf("haha" to -1.0), 50)
+        assertEquals(null, shownSet)
+        assertEquals(4, sink.preds.last().second.arrival)
+    }
+
+    @Test fun nothingIsReplacedWhileAPointerIsDownOnTheKeyboardOrTheStrip() {
+        c.onTouch(PredictController.ACTION_DOWN, 1)      // the finger is down before the request: the strip must not change under it
+        start(words("lol"))
+        answer(mapOf("haha" to -1.0), 50)
+        assertEquals(null, shownSet)
+        c.onTouch(PredictController.ACTION_UP, 1)
+        // a second finger: pointer 1 goes down while pointer 0 is still down, then 1 goes up: still one down
+        start(words("lol"))
+        c.onTouch(PredictController.ACTION_POINTER_DOWN, 2)
+        c.onTouch(PredictController.ACTION_POINTER_UP, 2)
+        answer(mapOf("haha" to -1.0), 50)
+        assertEquals(null, shownSet, "a touch-down since the request voided it")
+        // after everything is up, a fresh request works
+        c.onTouch(PredictController.ACTION_UP, 1)
+        start(words("lol"))
+        answer(mapOf("haha" to -1.0, "lol" to -2.0), 50)
+        assertNotNull(shownSet)
+    }
+
+    @Test fun aNewRequestVoidsTheOlderOne() {
+        start(words("lol")); start(words("ok"))
+        val first = env.jobs.removeAt(0)   // the older request answers late, after the newer one was made
+        val ws = first.gather(listOf(TokenScore(3, -1f)))
+        first.done(LlmOutcome.Done(PredictResult(ContextInfo(LlmStatus.OK, tokens = 9, prefixTokens = 6), emptyList(), ws,
+            ScoreInfo(LlmStatus.OK, words = ws.map { WordScore(it, -1f, -2f, 1) }), 1.0, 1.0, 1.0)))
+        env.runPosted()
+        assertEquals(null, shownSet)
+    }
+
+
+    @Test fun noModelWorkRunsOnTheCallingThread() {
+        var displayCalls = 0
+        val lex = Lexicon.of("lol" to 500L, "haha" to 300L)
+        env.predictor = Predictor(PredictIndex(lex, IntArray(lex.size) { 3 }), flat, null, PredictConfig()) { displayCalls++; it }
+        start(words("lol"))
+        // the request is only queued: the candidate gathering (which calls the display rule for every candidate) and the scoring run when the model's worker takes the job
+        assertEquals(1, env.jobs.size)
+        assertEquals(0, displayCalls, "no candidate work inside onStripShown")
+        assertTrue(sink.ctxs.isEmpty() && shownSet == null && sink.timings.isEmpty())
+        env.jobs[0].gather(listOf(TokenScore(3, -1f)))
+        assertTrue(displayCalls > 0, "the worker's gather step does the work")
+    }
+    @Test fun noRequestWithoutALoadedModelOrForOtherStrips() {
+        env.ready = false
+        assertFalse(start(words("lol")))
+        env.ready = true
+        assertFalse(start(words("lol", style = InputStyle.TYPING)), "only predictions (nothing composing) are replaced")
+        assertFalse(start(words("lol"), text = "That was fun"), "a word is open at the cursor")
+        assertTrue(env.jobs.isEmpty())
+    }
+
+    @Test fun offensiveWordsAreFiltered() {
+        start(words("lol"), blocked = { it == "haha" })
+        answer(mapOf("haha" to -0.1, "lol" to -2.0, "lmao" to -3.0, "ok" to -4.0), 50)
+        assertTrue(slots(shownSet).none { it == "haha" })
+    }
+
+    @Test fun historyWordsAreBoostedWithinTheBoundOnly() {
+        val shown = SuggestedWords(arrayListOf(info("ok", hist), info("yes")), null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        start(shown)
+        // the history word "ok" is 3 nats behind the model's favourite: the boost (up to 64x = 4.2 nats) puts it first, so it takes the middle
+        answer(mapOf("haha" to -1.0, "ok" to -4.0, "lol" to -2.0, "yes" to -6.0), 50)
+        assertEquals("ok", slots(shownSet)[1])
+        assertEquals(0, sink.preds.last().second.slots[1]!!.source)
+    }
+
+    @Test fun theLogCarriesSourceScoreArrivalTimeAndTheTappedSlot() {
+        start(words("lol"))
+        answer(mapOf("haha" to -1.0, "lol" to -2.0, "lmao" to -3.0), 60)
+        val shown = shownSet!!
+        c.onPick(shown, shown.getInfo(0))   // list entry 0 is the middle slot
+        assertEquals(listOf(1), sink.taps)
+        c.onPick(shown, shown.getInfo(1)); c.onPick(shown, shown.getInfo(2))
+        assertEquals(listOf(1, 0, 2), sink.taps)
+        assertEquals(1, sink.ctxs.size)
+        val m = sink.ctxs.first()
+        assertEquals(4, m.kind); assertEquals(3, m.tokens)     // 20 tokens - 6 prefix = 14 -> bucket 8-15
+        assertEquals(4, m.words); assertEquals(0, m.warmth); assertEquals(2, m.fieldPos); assertEquals(2, m.sentencePos)
+    }
+}

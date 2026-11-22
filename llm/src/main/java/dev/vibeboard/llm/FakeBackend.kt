@@ -66,7 +66,8 @@ class FakeBackend(
         val reused = text.commonPrefixWith(context).length / 4
         context = text
         return ContextInfo(LlmStatus.OK, ms = 1.0, tokens = text.length / 4 + 6, tokensEvaluated = text.length / 4 - reused,
-            tokensReused = reused + 6, fresh = reused == 0, windowJump = text.length > 600 && reused == 0)
+            tokensReused = reused + 6, fresh = reused == 0, windowJump = text.length > 600 && reused == 0,
+            prefixTokens = 6, words = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() })
     }
 
     override fun scoreWords(words: List<String>): ScoreInfo {
@@ -88,6 +89,20 @@ class FakeBackend(
     override fun probeDecode(reps: Int): DoubleArray = if (loaded) DoubleArray(reps) { 1.0 + it * 0.01 + (if (threadSetup?.pool == false) 5 else 0) } else DoubleArray(0)
     override fun setStrategy(strategy: Int) { calls += "setStrategy"; this.strategy = strategy }
     override fun stateOps(): Pair<Double, Double>? = if (loaded) 0.1 to 0.2 else null
+
+    /** tests: the next tokens the fake model proposes (id, log-prob); default none */
+    @Volatile var topTokenList: List<TokenScore> = emptyList()
+    @Volatile var firstTokenOf: ((String) -> Int)? = null
+    override fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> {
+        calls += "topTokens"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return emptyList() }
+        return topTokenList.take(k)
+    }
+    override fun firstTokens(words: List<String>, lead: String): IntArray {
+        calls += "firstTokens"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return IntArray(words.size) { -1 } }
+        return IntArray(words.size) { firstTokenOf?.invoke(words[it]) ?: -1 }
+    }
 
     override fun consistency(text: String, chunk: Int): Double? { calls += "consistency"; return if (loaded) 0.0 else null }
 

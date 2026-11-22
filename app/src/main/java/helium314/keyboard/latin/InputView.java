@@ -65,6 +65,13 @@ public final class InputView extends FrameLayout {
         return super.dispatchHoverEvent(event);
     }
 
+    // vibeboard: every touch on the keys and the strip, for the rule that the model's predictions never replace the strip under a finger
+    @Override
+    public boolean dispatchTouchEvent(final MotionEvent me) {
+        dev.vibeboard.predict.VbPredict.onTouch(me.getActionMasked(), me.getPointerCount());
+        return super.dispatchTouchEvent(me);
+    }
+
     @Override
     public boolean onInterceptTouchEvent(final MotionEvent me) {
         final Rect rect = mInputViewRect;

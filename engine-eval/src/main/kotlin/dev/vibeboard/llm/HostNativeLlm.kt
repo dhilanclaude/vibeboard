@@ -13,4 +13,6 @@ internal object NativeLlm {
     @JvmStatic external fun setContext(text: String): DoubleArray
     @JvmStatic external fun scoreWords(words: Array<String>): DoubleArray
     @JvmStatic external fun setStrategy(strategy: Int)
+    @JvmStatic external fun topTokens(k: Int, wordStartsOnly: Boolean): DoubleArray
+    @JvmStatic external fun firstTokens(words: Array<String>, lead: String): IntArray
 }
