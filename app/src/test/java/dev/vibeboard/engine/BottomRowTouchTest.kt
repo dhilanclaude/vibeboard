@@ -53,7 +53,7 @@ class BottomRowTouchTest {
         for (c in "qwertyuiopasdfghjklzxcvbnm") {
             val code = c.code; val row = g.rowOf(code); val left = g.centreX(code) < g.profile.widthPx / 2f
             val rowIndex = (row - g.rowOf('q'.code)).coerceIn(0, 2)
-            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, 0.2, 0.3)[rowIndex]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, -0.1, -0.2)[rowIndex]) * p
             feed(stats, g, code, ((if (left) 0.0 else -0.10) * p).toFloat(), dy.toFloat(), 40)
         }
         feed(stats, g, ','.code, -0.1f * p, 0.1f * p, 6); feed(stats, g, Keys.SYMBOLS, 0.1f * p, 0.05f * p, 3); feed(stats, g, Keys.SPACE, 0f, 0.1f * p, 12)
@@ -147,7 +147,7 @@ class BottomRowTouchTest {
         for (c in "qwertyuiopasdfghjklzxcvbnm") {
             val code = c.code; val row = g.rowOf(code); val left = g.centreX(code) < g.profile.widthPx / 2f
             val rowIndex = (row - g.rowOf('q'.code)).coerceIn(0, 2)
-            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, 0.2, 0.3)[rowIndex]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, -0.1, -0.2)[rowIndex]) * p
             feedNormal(stats, g, code, ((if (left) 0.0 else -0.10) * p).toFloat(), dy.toFloat(), 0.25f * p, 0.12f * p, 60, code.toLong())
         }
         val bar = g.keyTable().first { it.code == Keys.SPACE }
