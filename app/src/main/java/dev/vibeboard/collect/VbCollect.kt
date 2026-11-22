@@ -281,7 +281,12 @@ object VbCollect {
     @JvmStatic fun composingRestarted(word: CharSequence) = safe { it.collector.composingRestarted(word) }
     /** HeliBoard reverted the last commit (an autocorrection or a picked suggestion) because of backspace. */
     @JvmStatic fun commitReverted() = safe { it.collector.lastCommitReverted() }
+    /** Text with an unknown number of letters is being deleted (all pending words become invalid). */
     @JvmStatic fun committedTextDeleted() = safe { it.collector.committedTextDeleted() }
+    /** Text with [letters] letters is being deleted outside the composing word. */
+    @JvmStatic fun committedTextDeleted(letters: Int) = safe { it.collector.committedTextDeleted(letters) }
+    /** The composing word is being deleted together with its text (word deletion, held backspace); [letters] of it are still to be deleted one by one. */
+    @JvmStatic fun composingDeleted(letters: Int) = safe { it.collector.composingDeleted(letters) }
     @JvmStatic fun eventDone() = safe { it.collector.eventDone() }
 
     @JvmStatic fun userMovedCursor() = safe { r ->

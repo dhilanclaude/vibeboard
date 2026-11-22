@@ -179,6 +179,170 @@ class CollectInputLogicTest {
         assertEquals(8, letters(Tier.PLAIN))
     }
 
+
+    // ---- the current typing behaviour: word memory, automatic spaces, held Backspace
+
+    private val text get() = ShadowInputMethodService.text
+    private fun taps() = data.stats.hists.entries.filter { it.key.name == "duration_ms" }.sumOf { it.value.sum() }
+
+    /** the info of [word] in the strip the keyboard shows now (the remembered one after a resume), or a plain one */
+    private fun stripInfo(word: String): SuggestedWordInfo =
+        inputLogic().mSuggestedWords.suggestedWordInfoList.firstOrNull { it.word == word }
+            ?: SuggestedWordInfo(word, "", 0, 0, Dictionary.PhonyDictionary("null"), 0, 0)
+
+    private fun backspaceIntoWord() = functional(KeyCode.DELETE, tapKey = Keys.BACKSPACE)
+
+    private fun autocorrectedAndResumed(typed: String, corrected: String) {
+        for (c in typed) press(c)
+        autocorrect(corrected, typed)
+        press(' ')
+        assertEquals("$corrected ", text)
+        backspaceIntoWord()                                     // no revert any more: it deletes the space and resumes the word
+        assertEquals(corrected, text)
+        assertEquals(0L, counter(Counter.AC_UNDONE))
+    }
+
+    @Test fun tappingTheTypedStringOfAResumedAutocorrectionIsAnUndoneAutocorrectionWithGoldLabels() {
+        autocorrectedAndResumed("hrllo", "hello")
+        latinIME.pickSuggestionManually(stripInfo("hrllo")); handleMessages()
+        assertEquals("hrllo ", text)                            // and the space came with it
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.AC_FIRED)); assertEquals(1L, counter(Counter.AC_UNDONE))
+        assertEquals(5, letters(Tier.GOLD)); assertEquals(0, letters(Tier.AUTO)); assertEquals(0, letters(Tier.PICK))
+        assertEquals(0, data.stats.confusion.size)
+        assertEquals(0L, counter(Counter.AC_FIXED_RETYPE))
+    }
+
+    @Test fun spaceOnAResumedAutocorrectionKeepsTheStatisticsConsistentWithTheText() {
+        autocorrectedAndResumed("hrllo", "hello")
+        press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.AC_FIRED))              // never a second autocorrection
+        if (text == "hello ") { // the autocorrection stands
+            assertEquals(5, letters(Tier.AUTO)); assertEquals(0L, counter(Counter.AC_UNDONE)); assertEquals(1L, counter(Counter.wordClass(AlignClass.SUB1)))
+        } else { // Space commits the typed string of the remembered word (the typing package decides): that is an undone autocorrection
+            assertEquals("hrllo ", text)
+            assertEquals(5, letters(Tier.GOLD)); assertEquals(0, letters(Tier.AUTO)); assertEquals(1L, counter(Counter.AC_UNDONE)); assertEquals(0L, counter(Counter.AC_FIXED_RETYPE))
+        }
+    }
+
+    @Test fun aResumedAutocorrectionReplacedByAnotherCandidateFollowsTheRetypeRules() {
+        autocorrectedAndResumed("gat", "hat")
+        latinIME.pickSuggestionManually(stripInfo("fat")); handleMessages()
+        assertEquals("fat ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(3, letters(Tier.GOLD)); assertEquals(1L, counter(Counter.AC_FIXED_RETYPE)); assertEquals(0L, counter(Counter.AC_UNDONE))
+    }
+
+    @Test fun aTypedWordResumedAndReplacedFromTheRememberedStripIsAGoldFix() {
+        for (c in "wrod") press(c)
+        suggest("wrod", "word")
+        press(' ')
+        assertEquals("wrod ", text)
+        backspaceIntoWord()
+        assertEquals("wrod", text)
+        latinIME.pickSuggestionManually(stripInfo("word")); handleMessages()
+        assertEquals("word ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(4, letters(Tier.GOLD)); assertEquals(0, letters(Tier.PICK)); assertEquals(0, letters(Tier.PLAIN))
+        assertEquals(1L, counter(Counter.wordClass(AlignClass.TRANSPOSITION_CROSS)))
+    }
+
+    @Test fun theAutomaticSpaceAfterAPickIsNotATapAndDoesNotDisturbTheNextWord() {
+        for (c in "hel") press(c)
+        latinIME.pickSuggestionManually(suggest("hel", "hello")[1]); handleMessages()
+        assertEquals("hello ", text)                            // a real space at once
+        assertEquals(3L, taps())                                // only the three taps
+        for (c in "wo") press(c)
+        press(' ')
+        assertEquals("hello wo ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(3, letters(Tier.PICK)); assertEquals(2, letters(Tier.PLAIN))
+        assertEquals(6L, taps())                                // 3 + 2 letters + the typed space
+        assertEquals(1, data.stats.cells.keys.count { it.target == Keys.SPACE })
+        assertEquals(5L, counter(Counter.CHARS))
+    }
+
+    @Test fun aMarkAfterAWordGetsItsSpaceAtOnceWithoutATapAndTheNextWordIsUndisturbed() {
+        for (c in "hello") press(c)
+        press(',')
+        assertEquals("hello, ", text)
+        for (c in "wor") press(c)
+        press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(10L, taps())                               // hello , wor space: nothing for the automatic space
+        assertEquals(8, letters(Tier.PLAIN))
+        assertEquals(1, data.stats.cells.keys.count { it.target == Keys.COMMA }); assertEquals(1, data.stats.cells.keys.count { it.target == Keys.SPACE })
+    }
+
+    @Test fun aMarkThatReplacesTheAutomaticSpaceOfAPickCreatesNoExtraTap() {
+        for (c in "hel") press(c)
+        latinIME.pickSuggestionManually(suggest("hel", "hello")[1]); handleMessages()
+        assertEquals("hello ", text)
+        press('.')
+        assertTrue(text.startsWith("hello."), text)
+        for (c in "ok") press(c)
+        press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(3, letters(Tier.PICK)); assertEquals(2, letters(Tier.PLAIN))
+        assertEquals(3L + 1 + 2 + 1, taps())                    // hel . ok space: nothing for the automatic spaces
+    }
+
+    @Test fun heldBackspaceInvalidatesTheWordsItDeletesAndOnlyThose() {
+        for (w in listOf("alpha", "beta", "gamma")) typeWord(w)
+        assertEquals("alpha beta gamma ", text)
+        held(1)                                                 // one word step: "gamma "
+        assertEquals("alpha beta ", text)
+        inputLogic().onBackspaceReleased(Settings.getValues())
+        VbCollect.keyboardHidden()
+        assertEquals(9, letters(Tier.PLAIN))                    // alpha and beta; gamma's text is gone
+        assertEquals(1L, counter(Counter.WORDS_EDITED))
+    }
+
+    @Test fun heldBackspaceOverSeveralPendingWordsInvalidatesAllOfThemAndCountsNothingTwice() {
+        for (w in listOf("alpha", "beta", "gamma", "delta")) typeWord(w)
+        held(2)                                                 // "delta ", "gamma "
+        assertEquals("alpha beta ", text)
+        inputLogic().onBackspaceReleased(Settings.getValues())
+        VbCollect.keyboardHidden()
+        assertEquals(9, letters(Tier.PLAIN))
+        assertEquals(2L, counter(Counter.WORDS_EDITED))
+        assertEquals(4L, counter(Counter.wordClass(AlignClass.EXACT)) + counter(Counter.WORDS_EDITED))
+    }
+
+    @Test fun heldBackspaceThroughAResumedWordDropsItAndLeavesTheOlderWordValid() {
+        typeWord("alpha"); typeWord("beta")
+        backspaceIntoWord()                                     // the space goes, "beta" is composing again
+        assertEquals("alpha beta", text)
+        held(4)                                                 // one letter per repeat: "beta"
+        assertEquals("alpha ", text)
+        inputLogic().onBackspaceReleased(Settings.getValues())
+        VbCollect.keyboardHidden()
+        assertEquals(5, letters(Tier.PLAIN)); assertEquals(1L, counter(Counter.WORDS_EDITED))
+    }
+
+    @Test fun anOlderWordResumedOnReleaseIsLabelledOnce() {
+        typeWord("alpha"); typeWord("beta")
+        held(1)                                                 // "beta " is deleted
+        assertEquals("alpha ", text)
+        backspaceIntoWord()                                     // the space goes: "alpha" is composing again
+        assertEquals("alpha", text)
+        press(' ')
+        VbCollect.keyboardHidden()
+        assertEquals(5, letters(Tier.PLAIN)); assertEquals(1L, counter(Counter.WORDS_EDITED))
+        assertEquals(1L, counter(Counter.wordClass(AlignClass.EXACT)))
+    }
+
+    /** [steps] key repeats of a held Backspace, with time passing between them (word steps are paced) */
+    private fun held(steps: Int) {
+        repeat(steps) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(200))
+            t += 200
+            latinIME.onEvent(Event.createSoftwareKeypressEvent(Event.NOT_A_CODE_POINT, KeyCode.DELETE, 0, -1, -1, true))
+            handleMessages()
+        }
+    }
+
     @Test fun plainWordsBecomeStatisticsAfterTwoFurtherWordsWithTheRightOffsets() {
         for (w in listOf("hello", "world", "again")) typeWord(w, dxP = 0.1f)
         assertEquals("hello world again ", ShadowInputMethodService.text)
