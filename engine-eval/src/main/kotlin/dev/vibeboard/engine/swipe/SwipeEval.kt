@@ -59,7 +59,7 @@ class SwipeEval(val a: Map<String, String>) {
     val chars = CharModel(lex.words)
     val uni = UnigramLm(lex, chars)
     val threads = (a["threads"] ?: "1").toInt()
-    val statusFile: String? = System.getenv("JOB_STATUS")
+    val statusFile: String? = System.getenv("JOB_STATUS")?.takeIf { it.isNotEmpty() }
     fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
     private val assetBytes: ByteArray? by lazy { File(a["asset"] ?: "${System.getProperty("user.home")}/w/vibeboard/app/src/main/assets/ngram-en.bin").readBytes() }
     private var real: RealLm? = null
@@ -128,6 +128,14 @@ class SwipeEval(val a: Map<String, String>) {
                 val sl = dec.shortlist(item.trace)
                 val ll = if (sl == null) DoubleArray(0) else dec.rescore(sl)
                 val t1 = System.nanoTime()
+                if (sl != null && w !in sl.words) {
+                    // why the search missed the word: its path cannot be aligned at all, or it would have been the likeliest, or not
+                    val lt = dec.scorer.logLik(sl.trace, SwipeKeys.pathKeys(w)!!)
+                    val mx = ll.maxOrNull() ?: Double.NEGATIVE_INFINITY
+                    val lb = "search b=${betas[bi]}"
+                    acc.add(lb, "n")
+                    acc.add(lb, if (lt == Double.NEGATIVE_INFINITY) "miss_inf" else if (lt >= mx) "miss_best" else if (lt >= mx - 5) "miss_close" else "miss_low")
+                }
                 for ((lmName, lm) in lms) {
                     val lp = if (sl == null) DoubleArray(0) else lm.score(item.context, sl.words)
                     for (al in alphas) {
@@ -186,7 +194,7 @@ class SwipeEval(val a: Map<String, String>) {
                 val wk = Worker(p, lmNames); val local = Acc()
                 while (true) {
                     val i = next.getAndIncrement(); if (i >= items.size) break
-                    wk.run(items[i], local)
+                    try { wk.run(items[i], local) } catch (e: Exception) { local.add("errors", "n"); if (local.m["errors"]!!["n"] == 1.0) e.printStackTrace() }
                     val d = done.incrementAndGet()
                     if (d % 200 == 0) { val s = (System.currentTimeMillis() - t0) / 1000.0; status("$d/${items.size} items, ${"%.0f".format(d / s)}/s, eta ${"%.0f".format((items.size - d) / (d / s))} s") }
                 }
@@ -305,7 +313,12 @@ class SwipeEval(val a: Map<String, String>) {
      */
     fun hwsAdapt() {
         val pop = params()
-        val defaults = SwipeParams().also { it.alpha = pop.alpha; it.corr = pop.corr }
+        // the hand-set likelihood values of the first design (before any data), with the population's search settings
+        val defaults = pop.copy().also {
+            it.muX = 0.0; it.muY = 0.0; it.sbX = 0.2; it.sbY = 0.2; it.sX = 0.25; it.sY = 0.25; it.sStart = 0.35; it.startMuX = 0.0; it.startMuY = 0.0
+            it.endShift = 0.0; it.sAlong = 0.45; it.sPerp = 0.3; it.kappa = 0.25; it.trans = doubleArrayOf(0.15, 0.6, 0.15, 0.1)
+            it.keyDx = DoubleArray(26); it.keyDy = DoubleArray(26)
+        }
         val ks = list("ks", "5,10,20,40,80").map { it.toInt() }
         val minUser = (a["minuser"] ?: "30").toInt()
         val lmName = a["lm"] ?: "uni"
@@ -426,6 +439,7 @@ class SwipeEval(val a: Map<String, String>) {
                     if (m.containsKey("nll")) "%.3f".format(m["nll"]!! / n) else "-", e) +
                     tags.map { t -> val d = m["n_$t"] ?: 0.0; if (d > 0) pc("top1_$t", d) + " (" + "%.0f".format(d) + ")" else "-" }
                 println(row.joinToString("\t"))
+                if (l.startsWith("search")) println("  misses: " + listOf("miss_inf", "miss_best", "miss_close", "miss_low").joinToString(" ") { "$it=${(m[it] ?: 0.0).toInt()}" })
                 if (m.containsKey("users")) println("  users=${m["users"]!!.toInt()} mean per-user top1=${"%.3f".format(m["u_acc"]!! / m["users"]!!)}")
             }
         }

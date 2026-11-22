@@ -17,7 +17,7 @@ object SwipeFit {
     class Result(val params: SwipeParams, val used: Int, val meanLogLik: Double)
 
     fun fit(geometry: KeyboardGeometry, samples: List<KeptSwipe>, start: SwipeParams, prior: SwipeParams? = null, n0: Double = 20.0,
-            keyN0: Double = 15.0, rounds: Int = 3, kappaGrid: DoubleArray = doubleArrayOf(0.0, 0.1, 0.2, 0.3, 0.4, 0.5), fitKeys: Boolean = true): Result {
+            keyN0: Double = 15.0, rounds: Int = 3, minTrans: Double = 0.03, kappaGrid: DoubleArray = doubleArrayOf(0.0, 0.1, 0.2, 0.3, 0.4, 0.5), fitKeys: Boolean = true): Result {
         var p = start.copy()
         val pre = samples.mapNotNull { s ->
             val k = SwipeKeys.pathKeys(s.word) ?: return@mapNotNull null
@@ -78,7 +78,9 @@ object SwipeFit {
             q.sPerp = sqrt(shrink(maxOf(0.0025, sPe2 / n), sq(pr?.sPerp)))
             if (pr != null) q.kappa = shrink(bestK, pr.kappa)
             val tsum = tr.sum() + 4 * 2.0
-            val newT = DoubleArray(4) { (tr[it] + 2.0) / tsum }
+            // floored: hard EM drives rarely chosen moves toward zero, which would make the alignment rigid for other traces
+            val raw = DoubleArray(4) { maxOf(minTrans, (tr[it] + 2.0) / tsum) }
+            val newT = DoubleArray(4) { raw[it] / raw.sum() }
             q.trans = if (pr == null) newT else DoubleArray(4) { shrink(newT[it], pr.trans[it]) }
             if (fitKeys) for (s in 0 until 26) {
                 // posterior mean of the key's offset: current offset + mean residual, shrunk toward the prior's (or zero) by keyN0 observations

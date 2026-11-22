@@ -65,7 +65,7 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
     private var tokensTouched = 0L
 
     // per-step emission inputs
-    private var ex = 0.0; private var ey = 0.0; private var eh = 0.0
+    private var ex = 0.0; private var ey = 0.0; private var eh0 = 0.0; private var eW = 0.0; private var cap = 0.0; private var capOn = false
 
     private fun len(ti: TrieInfo, n: Int): Int { val a = ti.prev[n]; return if (ti.free[n] || a < 0) 0 else lenTab[a * 26 + ti.sym[n]] }
 
@@ -76,7 +76,8 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         if (l == 0 || q >= l) { x = keys.x[b]; y = keys.y[b] }
         else { val f = q.toDouble() / l; x = keys.x[a] + f * (keys.x[b] - keys.x[a]); y = keys.y[a] + f * (keys.y[b] - keys.y[a]) }
         val dx = ex - x; val dy = ey - y
-        return eh * (dx * dx + dy * dy)
+        val e = (dx * dx + dy * dy) * eh0
+        return eW * (if (capOn && e > cap) cap else e)
     }
 
     private fun put(t: Int, n: Int, q: Int, cost: Double) {
@@ -172,7 +173,7 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         val w = r.spacing / p.corr
         for (a in 0 until 26) for (b in 0 until 26) lenTab[a * 26 + b] = if (a == b) 0 else max(1, Math.round(keys.dist(a, b) / r.spacing).toInt()).coerceAtMost(1000)
         val tc = DoubleArray(4) { -w * kotlin.math.ln(p.trans[it]) }
-        eh = w / (2 * p.searchSigma * p.searchSigma)
+        eh0 = 1 / (2 * p.searchSigma * p.searchSigma); eW = w; cap = p.searchCap; capOn = p.searchCap > 0
         val laScale = p.lookahead / p.alpha
         tokensTouched = 0
         nn = 0; nUsed = 0
