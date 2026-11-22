@@ -141,4 +141,75 @@ class ModelStoreTest {
         }
         assertEquals(ModelCatalog.all.size, ModelCatalog.all.map { it.sha256 }.toSet().size)
     }
+
+    // ---- partial files of interrupted imports
+
+    /** a stream that hands out [first] and then waits until [release] is counted down (an import in progress) */
+    private class BlockingStream(val first: ByteArray, val reading: java.util.concurrent.CountDownLatch, val release: java.util.concurrent.CountDownLatch) : InputStream() {
+        private var pos = 0
+        private var released = false
+        override fun read(): Int = throw UnsupportedOperationException()
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (pos < first.size) { val n = minOf(len, first.size - pos); System.arraycopy(first, pos, b, off, n); pos += n; return n }
+            reading.countDown()
+            if (!released) { release.await(); released = true }
+            return -1
+        }
+    }
+
+    @Test fun stalePartialFilesAreRemovedWithoutOpeningTheScreen() {
+        File(dir, ".import-111").writeBytes(ByteArray(10_000))
+        File(dir, ".import-222").writeBytes(ByteArray(10))
+        File(dir, "model.gguf").writeBytes(gguf(10))
+        assertEquals(2, ModelStore.cleanStale(dir))
+        assertTrue(leftovers().isEmpty())
+        assertTrue(File(dir, "model.gguf").exists(), "only partial imports are removed")
+        assertEquals(0, ModelStore.cleanStale(dir))
+        assertEquals(0, ModelStore.cleanStale(File(dir, "does-not-exist")))
+    }
+
+    @Test fun backgroundCleanupStartsNoThreadWhenThereIsNothingToDelete() {
+        assertTrue(!ModelStore.cleanStaleInBackground(dir))
+        File(dir, ".import-5").writeBytes(ByteArray(100))
+        assertTrue(ModelStore.cleanStaleInBackground(dir))
+        val end = System.currentTimeMillis() + 5000
+        while (leftovers().isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue(leftovers().isEmpty())
+    }
+
+    @Test fun anImportInProgressIsNeverTouchedByTheCleanup() {
+        val data = gguf(50_000)
+        val store = ModelStore(dir, listOf(pinned(data)))
+        File(dir, ".import-1").writeBytes(ByteArray(10))          // left by a killed process
+        val reading = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var result: ImportResult? = null
+        val t = Thread { result = store.stage({ BlockingStream(data, reading, release) }, "m.gguf", data.size.toLong()) }
+        t.start()
+        assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, leftovers().size, "stale file and the file being written")
+        assertEquals(1, ModelStore.cleanStale(dir), "only the stale one goes")
+        store.cleanup()
+        store.delete()                      // deleting the model does not cancel an import either
+        assertEquals(1, leftovers().size)
+        release.countDown()
+        t.join(5000)
+        val r = result
+        assertIs<ImportResult.Verified>(r)
+        assertEquals(1, leftovers().size, "the staged file waits for install()")
+        assertNotNull(store.install(r.staged))
+        assertTrue(leftovers().isEmpty())
+        assertEquals(sha(data), store.installed()?.sha256)
+    }
+
+    @Test fun aStagedFileAwaitingConfirmationSurvivesCleanupUntilDiscarded() {
+        val data = gguf(3000)
+        val store = ModelStore(dir, listOf(pinned(gguf(9000))))
+        val r = store.stage({ ByteArrayInputStream(data) }, "x.gguf")
+        assertIs<ImportResult.Unknown>(r)
+        assertEquals(0, ModelStore.cleanStale(dir))
+        assertEquals(1, leftovers().size)
+        store.discard(r.staged)
+        assertTrue(leftovers().isEmpty())
+    }
 }

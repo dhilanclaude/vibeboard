@@ -119,16 +119,20 @@ class TuningLog(private val day: () -> Long) {
         return id
     }
 
-    /** Fills the LM fields of candidate [index] of an event that is still open; ignored otherwise. */
-    @Synchronized fun attachLm(eventId: Long, index: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) {
-        val c = open[eventId]?.candidates?.getOrNull(index) ?: return
+    /** Fills the LM fields of candidate [index] of an event that is still open; ignored otherwise. True if they were filled. */
+    @Synchronized fun attachLm(eventId: Long, index: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean {
+        val c = open[eventId]?.candidates?.getOrNull(index) ?: return false
         c.lmFirstTokenLogprob = firstTokenLogprob; c.lmWholeWordLogprob = wholeWordLogprob; c.lmTokenCount = tokenCount
+        return true
     }
 
-    /** Adds the time of a stage (for example a language model call) to an event that is still open; ignored otherwise. */
-    @Synchronized fun attachStage(eventId: Long, stage: String, ms: Float) {
-        open[eventId]?.stages?.add(stage to ms)
+    /** Adds the time of a stage (for example a language model call) to an event that is still open; ignored otherwise. True if added. */
+    @Synchronized fun attachStage(eventId: Long, stage: String, ms: Float): Boolean {
+        return open[eventId]?.stages?.add(stage to ms) ?: false
     }
+
+    /** Whether the event is still open, that is, results can still be attached to it. */
+    @Synchronized fun isOpen(eventId: Long): Boolean = open.containsKey(eventId)
 
     @Volatile var changes = 0L; private set
 

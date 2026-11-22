@@ -43,10 +43,8 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         cleanup()
     }
 
-    /** Removes temporary files of imports that were interrupted. */
-    fun cleanup() {
-        dir.listFiles()?.forEach { if (it.name.startsWith(TEMP_PREFIX)) it.delete() }
-    }
+    /** Removes temporary files of imports that were interrupted (never one that this process is writing or still holds staged). */
+    fun cleanup() { cleanStale(dir) }
 
     fun installed(): InstalledModel? {
         val f = modelFile
@@ -70,6 +68,8 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         isCancelled: () -> Boolean = { false },
     ): ImportResult {
         val tmp = File(dir, TEMP_PREFIX + System.nanoTime())
+        markLive(tmp)
+        var keep = false   // a staged file stays live until it is installed or discarded
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
@@ -116,8 +116,10 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
                     tmp.delete()
                     return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Download it again.")
                 }
+                keep = true
                 return ImportResult.Unknown(staged)
             }
+            keep = true
             return ImportResult.Verified(staged)
         } catch (e: IOException) {
             tmp.delete()
@@ -125,17 +127,20 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         } catch (e: SecurityException) {
             tmp.delete()
             return ImportResult.Failed("no permission to read the file")
+        } finally {
+            if (!keep) release(tmp)
         }
     }
 
     /** Moves a staged model into place, replacing the installed one. */
     fun install(staged: StagedModel): InstalledModel? {
         if (!staged.file.isFile || staged.file.length() != staged.sizeBytes) return null
+        val tmpInfo = File(dir, TEMP_PREFIX + "info")
+        markLive(tmpInfo)
         return try {
             infoFile.delete()   // never describe a model that is being replaced
             // rename(2) replaces an existing file atomically (java.nio.file is not available below API 26)
             if (!staged.file.renameTo(modelFile)) throw IOException("rename failed")
-            val tmpInfo = File(dir, TEMP_PREFIX + "info")
             tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n")
             if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
             installed()
@@ -144,10 +149,13 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             modelFile.delete()
             infoFile.delete()
             null
+        } finally {
+            release(tmpInfo)
+            release(staged.file)
         }
     }
 
-    fun discard(staged: StagedModel) { staged.file.delete() }
+    fun discard(staged: StagedModel) { staged.file.delete(); release(staged.file) }
 
     fun delete() {
         infoFile.delete()
@@ -159,6 +167,38 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         private const val MODEL_NAME = "model.gguf"
         private const val INFO_NAME = "model.info"
         private const val TEMP_PREFIX = ".import-"
+
+        private val live = HashSet<String>()
+        private fun markLive(f: File) = synchronized(live) { live.add(f.absolutePath) }
+        private fun release(f: File) = synchronized(live) { live.remove(f.absolutePath) }
+
+        /**
+         * Deletes the hidden partial files of imports that were interrupted (the app was killed mid-copy), which can be
+         * as large as the model. Files this process is still writing, or holds staged for confirmation, are skipped, so it
+         * is safe to call at any time. Returns the number of files removed. A directory listing when there is nothing to do.
+         */
+        fun cleanStale(dir: File): Int {
+            val names = dir.list() ?: return 0
+            var n = 0
+            for (name in names) {
+                if (!name.startsWith(TEMP_PREFIX)) continue
+                val f = File(dir, name)
+                if (synchronized(live) { f.absolutePath in live }) continue
+                if (f.delete()) n++
+            }
+            return n
+        }
+
+        /**
+         * [cleanStale] on a short-lived background thread, started only if there is something to delete (so a keyboard
+         * without leftovers pays one directory listing and no thread). Returns whether a thread was started.
+         */
+        fun cleanStaleInBackground(dir: File): Boolean {
+            val any = dir.list()?.any { it.startsWith(TEMP_PREFIX) } ?: false
+            if (!any) return false
+            Thread({ try { cleanStale(dir) } catch (_: Throwable) {} }, "vb-llm-clean").apply { isDaemon = true; start() }
+            return true
+        }
 
         /** Two stat calls, no object creation: for code that must stay free of cost while there is no model. */
         fun looksInstalled(dir: File): Boolean = File(dir, MODEL_NAME).isFile && File(dir, INFO_NAME).isFile

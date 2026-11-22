@@ -22,8 +22,9 @@ fun interface TextSource { fun textBeforeCursor(n: Int): CharSequence? }
 
 /** What the glue writes to: the collect package in the keyboard, a recording fake in tests. */
 interface GlueSink {
-    fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?)
-    fun attachStage(eventId: Long, stage: String, ms: Float)
+    /** The attach functions return whether the event was still open (and had the candidate). */
+    fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean
+    fun attachStage(eventId: Long, stage: String, ms: Float): Boolean
     fun timing(stage: String, ms: Float, n: Int)
     fun overlay(line: String)
 }
@@ -48,7 +49,7 @@ class LlmGlueCore(
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
-    private class Request(val id: Long, val context: String, val words: List<String>)
+    private class Request(val id: Long, val context: String, val words: List<String>, val at: Long)
 
     @Volatile private var seen: Seen? = null
 
@@ -83,7 +84,7 @@ class LlmGlueCore(
             raw.endsWith(typed) -> raw.dropLast(typed.length)
             else -> { sink.timing("llm_skipped_context", 0f, 1); return }
         }.takeLast(CONTEXT_CHARS)
-        enqueue(Request(s.id, context, words))
+        enqueue(Request(s.id, context, words, nowMs()))
     }
 
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
@@ -138,13 +139,27 @@ class LlmGlueCore(
         override fun onLlmResult(result: LlmResult) {
             try {
                 val id = result.eventId
+                val age = synchronized(lock) { inFlight?.takeIf { it.id == id }?.let { nowMs() - it.at } } ?: 0L
+                // Results can only be attached while the collect package keeps the event open. It closes (finishes or
+                // drops) an event when the word is final: at once for words without tracked taps, two committed words
+                // later, when the field or keyboard is left, the cursor moves, after 30 s idle, or on erase. Candidate 0
+                // exists in every event, so a refusal there means the event is closed ("late").
+                var attached = 0
+                var refused = 0
                 for ((i, c) in result.candidates.withIndex()) {
                     if (i >= MAX_CANDIDATES) break
-                    sink.attachLm(id, i, c.firstTokenLogProb.takeIf { it.isFinite() }, c.wholeWordLogProb.takeIf { it.isFinite() },
+                    val ok = sink.attachLm(id, i, c.firstTokenLogProb.takeIf { it.isFinite() }, c.wholeWordLogProb.takeIf { it.isFinite() },
                         c.tokenCount.takeIf { c.wholeWordLogProb.isFinite() })
+                    if (ok) attached++ else refused++
+                    if (i == 0 && !ok) break
                 }
-                sink.attachStage(id, "llm_context", result.contextMs.toFloat())
-                sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
+                if (attached == 0) {
+                    if (result.candidates.isNotEmpty()) sink.timing("llm_late", age.toFloat(), 1)   // ms = how long after the commit
+                } else {
+                    if (refused > 0) sink.timing("llm_unattached", 0f, refused)   // event open but candidate missing: a bug
+                    sink.attachStage(id, "llm_context", result.contextMs.toFloat())
+                    sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
+                }
                 sink.timing("llm_context", result.contextMs.toFloat(), result.tokensEvaluated)
                 sink.timing("llm_score", result.scoreMs.toFloat(), result.candidates.size)
                 sink.overlay(scoreLine(result))
