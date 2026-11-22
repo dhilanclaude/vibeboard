@@ -18,7 +18,8 @@ fun phoneLex(args: List<String>) {
         raw += t[0] to t[1].toInt()
     }
     val old = a["rules"] == "old"
-    val merged = PhoneLexicon.merge(raw, emptyList(), acronymRule = !old, chat = !old)
+    val extra = a["extra"]?.let { f -> File(f).readLines().mapNotNull { l -> val t = l.split('\t'); if (t.size >= 2) t[0] to t[1].toInt() else null } } ?: emptyList()
+    val merged = PhoneLexicon.merge(raw, emptyList(), acronymRule = !old, chat = !old, extra = extra)
     val dir = File(a["out"] ?: error("out=DIR")); dir.mkdirs()
     File(dir, "lexicon.tsv").bufferedWriter().use { w -> for ((word, f) in merged) w.write("$word\t${UserWords.countOf(f)}\n") }
     println("phone lexicon (${if (old) "old rules" else "new rules"}): ${merged.size} words from ${raw.size} dictionary entries")
@@ -37,7 +38,7 @@ fun abbrevEval(args: List<String>) {
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
     val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
-    val chars = CharModel(lex.words)
+    val chars = charModel(a, lex, dataDir)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
     val lm: LanguageModel = a["asset"]?.let { AssetLm(NgramAsset.read(File(it).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
@@ -72,4 +73,75 @@ fun abbrevEval(args: List<String>) {
         val (xs, ys) = sim.typeLetters(w, rnd, true)
         println("  %-11s -> %-11s | %-11s".format(w, dec.decode(xs, ys, emptyList()).output, dec.decode(xs, ys, listOf("a")).output))
     }
+}
+
+/** The tokens of the training text that are not lexicon words, with their counts (names, slang, product names, typos of the cleared corpora). */
+fun corpusTypes(trainPath: String, lex: Lexicon): Map<String, Int> {
+    val c = HashMap<String, Int>()
+    File(trainPath).useLines { ls -> for (l in ls) for (w in l.split(' ')) if (w.isNotEmpty() && lex.indexOf(w) < 0) c.merge(w, 1, Int::plus) }
+    return c
+}
+
+/** The character model of a run: key chars=lex (as before), lex4 (four-gram), lexcorp (also the corpus' out-of-lexicon types), lexcorp4; charw scales its log probability. */
+fun charModel(a: Map<String, String>, lex: Lexicon, dataDir: String): CharModel {
+    val v = a["chars"] ?: "lex"
+    val extra = if (v.startsWith("lexcorp")) corpusTypes("$dataDir/train.txt", lex).filter { (w, n) -> n >= (a["charmin"] ?: "1").toInt() && w.all { it in 'a'..'z' || it == '\'' } }.keys.map { it to 1.0 } else emptyList()
+    return CharModel(lex.words, (a["charw"] ?: "1.0").toDouble(), if (v.endsWith("4")) 4 else 3, extra)
+}
+
+/**
+ * `EvalMain buildextra data=DIR min=N out=FILE`: words that are frequent in the training text (the cleared corpora, never GoEmotions) and missing from DIR/lexicon.tsv:
+ * word TAB frequency on the dictionary's scale, f = 222 + ln(count / count of "the") / 0.055 (at least 60), a-z with one inner apostrophe at most, two letters or more.
+ */
+fun buildExtra(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dir = a["data"] ?: error("data=DIR")
+    val lex = Lexicon.load("$dir/lexicon.tsv", 150000, 0.02)
+    val c = HashMap<String, Int>(); var the = 1
+    File("$dir/train.txt").useLines { ls -> for (l in ls) for (w in l.split(' ')) if (w.isNotEmpty()) c.merge(w, 1, Int::plus) }
+    the = c["the"] ?: 1
+    val min = (a["min"] ?: "20").toInt()
+    val out = c.entries.filter { it.value >= min && lex.indexOf(it.key) < 0 && it.key.length >= 2 && PhoneLexicon.accept(it.key) == it.key }
+        .sortedByDescending { it.value }.map { it.key to maxOf(60, Math.round(222 + Math.log(it.value.toDouble() / the) / UserWords.SLOPE).toInt()) }
+    File(a["out"] ?: error("out=FILE")).bufferedWriter().use { w -> for ((k, f) in out) w.write("$k\t$f\n") }
+    println("extra words: ${out.size} (count >= $min, of ${c.size} types), frequency range ${out.minOfOrNull { it.second }}..${out.maxOfOrNull { it.second }}, file ${out.sumOf { it.first.length + 5 }} bytes")
+}
+
+/**
+ * `EvalMain touchcurve export=PATH`: how much the touch term prefers the key a tap was aimed at over its neighbour as the tap moves from the centre of the aimed key
+ * (shifted by the personal offset) toward the neighbour's centre: log density under the aimed key minus under the neighbour, in nats, for horizontal neighbours.
+ */
+fun touchCurve(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val geometry = ref.geometry()
+    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val pairs = listOf("s" to "d", "d" to "f", "f" to "g", "g" to "h", "h" to "j", "j" to "k", "e" to "r", "r" to "t", "u" to "i", "o" to "p", "n" to "m", "c" to "v")
+    val ds = listOf(0.0, 0.25, 0.5, 0.75, 1.0)
+    println("tap moved from the aimed key's (shifted) centre toward the neighbour, in key widths: " + ds.joinToString("  ") { "%.2f".format(it) } + "   (mean over %d horizontal pairs)".format(pairs.size))
+    val sums = DoubleArray(ds.size)
+    for ((p, q) in pairs) {
+        val ca = truth.shiftedCentre(p[0].code); val cb = truth.shiftedCentre(q[0].code)
+        val dist = Math.hypot(cb[0] - ca[0], cb[1] - ca[1])
+        for ((i, d) in ds.withIndex()) {
+            val x = ca[0] + (cb[0] - ca[0]) / dist * d * geometry.pitch
+            val y = ca[1] + (cb[1] - ca[1]) / dist * d * geometry.pitch
+            sums[i] += truth.logDensity(p[0].code, x, y) - truth.logDensity(q[0].code, x, y)
+        }
+    }
+    println("log density(aimed) - log density(neighbour), nats: " + sums.joinToString("  ") { "%+.2f".format(it / pairs.size) } + "   (the decoder multiplies by alpha 1.6; margin 3.5)")
+}
+
+/**
+ * `EvalMain buildchars data=DIR min=N out=FILE`: the strings the character model learns from besides the lexicon: tokens of the training text (the cleared corpora, never GoEmotions)
+ * with at least N occurrences that are not words of DIR/lexicon.tsv (names, slang, product names, jargon, frequent typos), a-z with one inner apostrophe at most, one per line.
+ */
+fun buildChars(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dir = a["data"] ?: error("data=DIR")
+    val lex = Lexicon.load("$dir/lexicon.tsv", 150000, 0.02)
+    val min = (a["min"] ?: "2").toInt()
+    val words = corpusTypes("$dir/train.txt", lex).filter { (w, n) -> n >= min && PhoneLexicon.accept(w) == w }.keys.sorted()
+    File(a["out"] ?: error("out=FILE")).writeText(words.joinToString("\n", postfix = "\n"))
+    println("character model extras: ${words.size} strings (count >= $min), ${words.sumOf { it.length + 1 }} bytes")
 }

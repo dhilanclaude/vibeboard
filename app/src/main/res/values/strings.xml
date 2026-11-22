@@ -1458,8 +1458,11 @@ New dictionary:
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <string name="vb_hit_title">Personal hit regions</string>
     <string name="vb_hit_summary">Decide which key you meant by where your thumbs actually land on each key (learned from your typing statistics), instead of by the printed key edges</string>
-    <string name="vb_hit_space_title">Wider space bar</string>
-    <string name="vb_hit_space_summary">Let the top edge of the space bar reach a little way up into the letter keys above it, as far as your own taps on the space bar and on those letters say (needs personal hit regions)</string>
+    <string name="vb_hit_space_title">Space bar edge</string>
+    <string name="vb_hit_space_summary">How far the top edge of the space bar may reach up into the letter keys above it, as your own taps say (needs personal hit regions). Bold (default) catches more spaces that land on the bottom letter row, but a few b / n taps near the bar may become spaces; Cautious reaches less.</string>
+    <string name="vb_hit_space_off">Off (printed bar)</string>
+    <string name="vb_hit_space_cautious">Cautious</string>
+    <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
     <string name="vb_collect_warnings_summary">Show a short message in the suggestion strip when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
     <string name="vb_data_saved_at">Saved automatically, last at %1$s</string>

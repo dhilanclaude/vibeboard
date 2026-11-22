@@ -26,6 +26,9 @@ fun main(args: Array<String>) {
         "spelleval" -> spellEval(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         "phonelex" -> phoneLex(args.drop(1))
+        "buildextra" -> buildExtra(args.drop(1))
+        "touchcurve" -> touchCurve(args.drop(1))
+        "buildchars" -> buildChars(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
@@ -87,7 +90,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     // language
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), unk)
-    val chars = CharModel(lex.words, (a["charw"] ?: "1.0").toDouble())
+    val chars = charModel(a, lex, dataDir)
     val lms = HashMap<String, LanguageModel>(); lms["uni"] = UnigramLm(lex, chars); lms.putAll(extraLms)
     fun lm(name: String): LanguageModel = lms.getOrPut(name) {
         when (name) {
@@ -109,6 +112,12 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val specs: List<List<String>> = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "literal literal", "hit hit", "plain1 plain1", "plain2 plain2", "dec-uni dec lm=uni", "dec-ngram dec lm=ngram")
     ).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.split(Regex("\\s+")) }
+    fun decParams(o: Map<String, String>): DecoderParams = DecoderParams(
+            alpha = (o["alpha"] ?: "1.0").toDouble(), margin = (o["margin"] ?: "3.0").toDouble(), beam = (o["beam"] ?: "96").toInt(),
+            pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
+            touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
+            hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
+            moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
     class Inst(val label: String, val sys: EvalSystem)
     val insts = specs.map { s ->
         val label = s[0]; val kind = s[1]; val o = s.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }
@@ -120,14 +129,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 EvalSystem(label) { t, _ -> val l = Literal.printed(geometry, t.xs, t.ys); val c = pc.correct(l); Pair(c[0], (c + l).distinct().take(3)) }
             }
             "dec" -> {
-                val p = DecoderParams(
-                    alpha = (o["alpha"] ?: "1.0").toDouble(), margin = (o["margin"] ?: "3.0").toDouble(), beam = (o["beam"] ?: "96").toInt(),
-                    pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
-                    touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
-                    hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
-                    moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
+                val p = decParams(o)
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
-                val dec = Decoder(lex, tm, lm(o["lm"] ?: "uni"), p)
+                val dec = Decoder(lex, tm, CountingLm(lm(o["lm"] ?: "uni"), label), p)
                 // the user's dictionaries: userf=F gives every out-of-lexicon word of the text (the words this typist keeps) the stored frequency F; usermode: both, lookup (the typed string is protected only), overlay (the words are candidates only)
                 val userF = (o["userf"] ?: "0").toInt(); val userMode = o["usermode"] ?: "both"
                 // userclean=1: only words that are no single typing mistake away from a lexicon word (names, slang, jargon; not the typos of the corpus)
@@ -140,9 +144,17 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     Pair(r.output, r.top(3))
                 }
             }
+            "casc" -> {   // cascade: the decoder with the cheap model decides; where it is unsure the real model rescores the top few (Cascade.kt)
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                val casc = Cascade(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["alpha2"] ?: "1.3").toDouble(), (o["margin2"] ?: "3.0").toDouble(),
+                    (o["apos2"] ?: "2.0").toDouble(), (o["t"] ?: "3").toDouble(), (o["k"] ?: "4").toInt(), (o["tu"] ?: o["t"] ?: "3").toDouble())
+                EvalSystem(label) { t, ctx -> casc.run(t, ctx) }
+            }
             else -> error("system kind $kind")
         }
-        Inst(label, sysObj)
+        Inst(label, LmCounts.counted(sysObj))
     }
     val metrics = insts.map { Metrics() }
     val trueCtx = a["ooctx"] == "1"
@@ -150,6 +162,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     // run
     var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = minOf(400, text.sentences.sumOf { it.size } / 6)
     val total = text.sentences.sumOf { it.size }
+    val oovDump = System.getenv("OOVDUMP")?.let { java.io.PrintWriter(java.io.FileWriter(it, true)) }
     var wordsDone = 0
     for ((si, sent) in text.sentences.withIndex()) {
         val toks = sim.type(sent, text.ool[si], rnd)
@@ -163,6 +176,11 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val dt = System.nanoTime() - t0
                 ctxs[k].addAll(out.split(' ').filter { it.isNotEmpty() })
                 Eval.score(metrics[k], tok, lit, out, top3, dt, tokensSeen >= warm)
+                if (oovDump != null && tok.oolWords > 0 && tok.intended.size == 1 && Eval.norm(lit) == Eval.norm(tok.text) && tok.text.all { it in 'a'..'z' }) {
+                    var md = 0.0
+                    for ((i, ch) in tok.text.withIndex()) { val c = truth.shiftedCentre(ch.code); md = maxOf(md, Math.hypot(tok.xs[i] - c[0], tok.ys[i] - c[1]) / geometry.pitch) }
+                    oovDump.println("${inst.label}\t${tok.text}\t${if (out == lit) "-" else out}\t%.2f".format(md))
+                }
             }
             trueCtxList.addAll(tok.intended)
             tokensSeen++
@@ -177,9 +195,10 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     println("INFO\tseed=$seed split=$split natural_ool=%.4f injected_ool=%.4f lexicon=${lex.size} moves_ins=%.5f omit_other=%.5f omit_double=%.4f swap=%.5f".format(
         text.naturalOolShare, text.injectedShare, moves.pInsert, moves.pOmitOther, moves.pOmitDouble, moves.pSwap))
     for ((k, inst) in insts.withIndex()) {
-        println("RESULT\t${inst.label}\t" + metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" })
+        println("RESULT\t${inst.label}\t" + (metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" }) + LmCounts.suffix(inst.label))
     }
     (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
+    oovDump?.close()
     status("done words $wordsDone")
 }
 
