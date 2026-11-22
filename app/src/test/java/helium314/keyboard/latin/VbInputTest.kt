@@ -254,7 +254,9 @@ class VbInputTest : VbInputHarness() {
             ShadowInputMethodService.text = ""
             setInputType(it)
             type("i i'm ")
-            assertEquals("i i'm ", text, "inputType $it")
+            // a URL field is a search once its text has a space: automatic I applies to the second one
+            val search = (it and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_URI
+            assertEquals(if (search) "i I'm " else "i i'm ", text, "inputType $it")
         }
     }
 

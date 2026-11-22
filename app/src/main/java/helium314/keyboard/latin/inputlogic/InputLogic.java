@@ -106,6 +106,7 @@ public final class InputLogic {
     private final dev.vibeboard.typing.HeldBackspace mVbHeldBackspace = new dev.vibeboard.typing.HeldBackspace(); // vibeboard
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is the automatic space of a suggestion pick
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
+    private int mVbAutoIEnd = -1; // vibeboard: where the word after the period of an automatic I starts
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private SingleDictionaryFacilitator mEmojiDictionaryFacilitator;
@@ -319,6 +320,7 @@ public final class InputLogic {
         }
 
         mVbAutoSpace.disarm(); // vibeboard
+        vbUpdateSearching(settingsValues); // vibeboard
         Event event = Event.createSuggestionPickedEvent(suggestionInfo);
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
             SystemClock.uptimeMillis(), mSpaceState, keyboardCapsMode);
@@ -405,6 +407,43 @@ public final class InputLogic {
 
     private boolean mVbKeepDomains() {
         return Settings.getValues().mVbTyping.getAutospaceKeepDomains();
+    }
+
+    // vibeboard: automatic I turns the i of "i.e." into I because of the period. When the next word, typed right behind that period,
+    // turns out to be a single letter, the lowercase i comes back ("i.e"). "so do i." stays "so do I.".
+    private void vbFixAutoI(final boolean wasComposingWord, final String typedWord, final int separator) {
+        final int wordStart = mVbAutoIEnd;
+        mVbAutoIEnd = -1;
+        final CharSequence committed = mLastComposedWord.mCommittedWord;
+        if (!wasComposingWord || committed == null) return;
+        if (typedWord.equals("i") && committed.toString().equals("I") && separator == Constants.CODE_PERIOD) {
+            mVbAutoIEnd = mConnection.getExpectedSelectionEnd(); // where the next word starts if it follows the period directly
+            return;
+        }
+        if (wordStart < 0 || typedWord.codePointCount(0, typedWord.length()) != 1 || !Character.isLetter(typedWord.codePointAt(0))) return;
+        final String wordAndSeparator = committed + new String(Character.toChars(separator));
+        if (mConnection.getExpectedSelectionEnd() - wordAndSeparator.length() != wordStart) return;
+        final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 2, 0);
+        if (before == null || !before.toString().equals("I." + wordAndSeparator)) return;
+        mConnection.deleteTextBeforeCursor(wordAndSeparator.length() + 2);
+        mConnection.commitText("i." + wordAndSeparator, 1);
+        mLastComposedWord.deactivate();
+    }
+
+    // vibeboard: a URL field (address bar) is a search as soon as its text contains a space. The text before the cursor comes from
+    // the cached copy of RichInputConnection (no editor access unless the text is longer than the cache).
+    private void vbUpdateSearching(final SettingsValues settingsValues) {
+        final dev.vibeboard.typing.VbTypingSettings vb = settingsValues.mVbTyping;
+        if (!vb.getSearchModeAvailable()) return;
+        final CharSequence before = mConnection.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
+        boolean space = false;
+        if (before != null) for (int i = 0; i < before.length() && !space; i++) space = Character.isWhitespace(before.charAt(i));
+        vb.setSearching(space);
+    }
+
+    // vibeboard: autocorrection as HeliBoard has it, and also in a URL field while it is a search
+    private boolean vbAutoCorrectEnabled(final SettingsValues settingsValues) {
+        return settingsValues.mAutoCorrectEnabled || (settingsValues.mVbTyping.getSearchActive() && settingsValues.mVbSearchAutoCorrect);
     }
 
     // vibeboard: a double quote typed after the automatic space closes a quotation (so the space goes), unless it opens one
@@ -564,6 +603,7 @@ public final class InputLogic {
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
         mVbAutoSpaceActive = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
+        vbUpdateSearching(settingsValues); // vibeboard
         // vibeboard: any other key ends held deletion (the release callback may not have arrived)
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
@@ -1244,7 +1284,7 @@ public final class InputLogic {
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
             // vibeboard: automatic I and text replacements are committed even where the normal autocorrection is off
-            if ((settingsValues.mAutoCorrectEnabled || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
+            if ((vbAutoCorrectEnabled(settingsValues) || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
                 commitCurrentAutoCorrection(settingsValues, separator, handler);
@@ -1363,6 +1403,7 @@ public final class InputLogic {
         }
 
         vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
+        vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues) && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
             mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
@@ -2699,6 +2740,7 @@ public final class InputLogic {
             searchForEmojiInline(sequenceNumber, callback);
             return;
         }
+        vbUpdateSearching(Settings.getValues()); // vibeboard
         // vibeboard: keep showing the remembered suggestions of a word resumed from the word memory until it is edited
         final SuggestedWords remembered = mVbWordMemory.suggestionsToKeep(mWordComposer);
         if (remembered != null) {
@@ -2722,7 +2764,7 @@ public final class InputLogic {
                         mWordComposer.isComposingWord() ? 2 : 1),
                     keyboard,
                     settingsValues.mSettingsValuesForSuggestion,
-                    settingsValues.mAutoCorrectEnabled,
+                    vbAutoCorrectEnabled(settingsValues), // vibeboard
                     inputStyle, sequenceNumber);
             final long vbEvent = VbCollect.onSuggestions(suggestedWords, vbTyped, (System.nanoTime() - vbStart) / 1e6f); // vibeboard
             dev.vibeboard.glue.LlmGlue.onSuggestions(vbEvent, suggestedWords, vbTyped); // vibeboard

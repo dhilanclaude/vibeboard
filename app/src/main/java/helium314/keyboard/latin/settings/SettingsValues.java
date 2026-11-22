@@ -150,6 +150,7 @@ public class SettingsValues {
     public final boolean mEmojiKeyFit;
     public final PunctuationSuggestions mPunctuationSuggestions;
     public final dev.vibeboard.typing.VbTypingSettings mVbTyping; // vibeboard
+    public final boolean mVbSearchAutoCorrect; // vibeboard: autocorrection would be on if this URL field were an ordinary text field
     public final boolean mIsFloatingKeyboard;
     public final int mFloatingWidth;
     public final int mFloatingHeight;
@@ -239,7 +240,10 @@ public class SettingsValues {
         mCenterSuggestionTextToEnter = prefs.getBoolean(Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER, Defaults.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER);
         float autoCorrectConfidence = prefs.getFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, Defaults.PREF_AUTO_CORRECT_CONFIDENCE);
         // confidence -> threshold and score limit are just some formulas that give something similar to the old values, so that confidence can be in a nice 0-1 range
-        mAutoCorrectionThreshold = mAutoCorrectEnabled
+        // vibeboard: the threshold also has to exist in a URL field that turns into a search (autocorrection is enabled by InputLogic then)
+        mVbSearchAutoCorrect = dev.vibeboard.typing.VbTypingSettings.isSearchField(prefs, inputAttributes)
+                && mAutoCorrectionEnabledPerUserSettings && prefs.getBoolean(Settings.PREF_MORE_AUTO_CORRECTION, Defaults.PREF_MORE_AUTO_CORRECTION);
+        mAutoCorrectionThreshold = (mAutoCorrectEnabled || mVbSearchAutoCorrect)
                 ? 0.5f - 0.5f * (float)Math.pow(autoCorrectConfidence, 0.33)
                 : Float.MAX_VALUE;
         mScoreLimitForAutocorrect = (int)((1.14 - 0.2 * Math.pow(autoCorrectConfidence + 0.47, 3.5)) * 900000);

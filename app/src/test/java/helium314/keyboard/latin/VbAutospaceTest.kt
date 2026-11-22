@@ -77,7 +77,7 @@ class VbAutospaceTest : VbInputHarness() {
     @Test fun `no space after a period that follows a single letter word`() {
         check(mapOf(
             "e.g." to "e.g.", "e.g. x" to "e.g. x", "J.R.R. Tolkien" to "J.R.R. Tolkien", "U.S.A." to "U.S.A.", "a.b.c" to "a.b.c",
-            "i.e. x" to "I.e. x", // automatic I turns the i into I
+            "i.e. x" to "i.e. x",
             "a.com " to "a.com ",
         ))
         // words of more than one letter still get the space

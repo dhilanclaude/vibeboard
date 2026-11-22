@@ -2,13 +2,27 @@
 package dev.vibeboard.typing
 
 import android.content.SharedPreferences
+import android.text.InputType
 import helium314.keyboard.latin.InputAttributes
+import helium314.keyboard.latin.utils.InputTypeUtils
 
 /**
  * The Vibeboard typing preferences, read once per input field together with the other settings values
  * (see SettingsValues.mVbTyping). Defaults are the Vibeboard defaults; turning a switch off restores stock behaviour.
  */
-class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttributes) {
+class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: InputAttributes) {
+    /** a URL field (address bar) in which text with a space is treated as a search, see [searching] */
+    val searchModeAvailable = isSearchField(prefs, inputAttributes)
+
+    /** set by InputLogic from the cached text before the cursor: the field contains a space (only if [searchModeAvailable]) */
+    @Volatile var searching = false
+
+    /** this URL field currently behaves like an ordinary text field */
+    val searchActive get() = searchModeAvailable && searching
+
+    /** whether the automatic spaces (after a pick, after punctuation) may be inserted: ordinary fields, and URL fields while they are a search */
+    fun treatsAsOrdinaryText(inputType: Int) = !InputTypeUtils.isUriOrEmailType(inputType) || searchActive
+
     /** standalone lowercase i, i'm, i'll, i've, i'd are committed as I, I'm, I'll, I've, I'd */
     val autoI = prefs.getBoolean(PREF_AUTO_I, DEFAULT_AUTO_I)
 
@@ -43,7 +57,7 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
      * Whether automatic I and text replacements may act in this field: ordinary text only, no passwords, URLs,
      * email addresses or fields that ask for no suggestions.
      */
-    private val fieldAllowsForcedCorrections = inputAttributes.mIsGeneralTextInput && inputAttributes.mShouldShowSuggestions
+    private val fieldAllowsForcedCorrections get() = (inputAttributes.mIsGeneralTextInput || searchActive) && inputAttributes.mShouldShowSuggestions
 
     val autoIActive get() = autoI && fieldAllowsForcedCorrections
     val expandShortcutsActive get() = expandShortcuts && fieldAllowsForcedCorrections
@@ -53,6 +67,13 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         (autoIActive && VbTyping.automaticIForm(typedWord) != null) || (expandShortcutsActive && TextReplacements.expansionFor(typedWord) != null)
 
     companion object {
+        const val PREF_URL_FIELD_SEARCH_MODE = "vb_url_field_search_mode"
+        const val DEFAULT_URL_FIELD_SEARCH_MODE = true
+
+        /** URL fields only: not email addresses, not passwords */
+        @JvmStatic fun isSearchField(prefs: SharedPreferences, inputAttributes: InputAttributes) =
+            prefs.getBoolean(PREF_URL_FIELD_SEARCH_MODE, DEFAULT_URL_FIELD_SEARCH_MODE)
+                && (inputAttributes.mInputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION)) == (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         const val PREF_AUTO_I = "vb_auto_i"
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"

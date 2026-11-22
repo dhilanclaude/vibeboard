@@ -2,7 +2,6 @@
 package dev.vibeboard.typing
 
 import helium314.keyboard.latin.settings.SettingsValues
-import helium314.keyboard.latin.utils.InputTypeUtils
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import java.util.Locale
 
@@ -38,7 +37,7 @@ class AutoSpace {
 
         /** emoji and URL and email fields keep HeliBoard's phantom space */
         fun usesRealSpace(sv: SettingsValues, picked: SuggestedWordInfo) =
-            sv.mVbTyping.spaceAfterPick && !picked.isEmoji && !InputTypeUtils.isUriOrEmailType(sv.mInputAttributes.mInputType)
+            sv.mVbTyping.spaceAfterPick && !picked.isEmoji && sv.mVbTyping.treatsAsOrdinaryText(sv.mInputAttributes.mInputType)
     }
 }
 
