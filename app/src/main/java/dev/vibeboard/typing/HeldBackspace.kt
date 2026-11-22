@@ -37,35 +37,68 @@ class HeldBackspace {
         /** time between two words: about 7 words per second */
         const val WORD_INTERVAL_MS = 140L
 
+        private enum class Kind { WORD, PUNCTUATION, EMOJI }
+
         private fun isPunctuation(cp: Int) = when (Character.getType(cp)) {
             Character.CONNECTOR_PUNCTUATION.toInt(), Character.DASH_PUNCTUATION.toInt(), Character.START_PUNCTUATION.toInt(),
             Character.END_PUNCTUATION.toInt(), Character.INITIAL_QUOTE_PUNCTUATION.toInt(), Character.FINAL_QUOTE_PUNCTUATION.toInt(),
             Character.OTHER_PUNCTUATION.toInt(), Character.MATH_SYMBOL.toInt(), Character.CURRENCY_SYMBOL.toInt() -> true
+            Character.MODIFIER_SYMBOL.toInt() -> cp !in 0x1F3FB..0x1F3FF // ^ and ` are punctuation, skin tones belong to an emoji
             else -> false
         }
 
-        /** whitespace and punctuation separate words; an apostrophe or hyphen between two letters belongs to the word; emoji are word characters */
-        private fun isSeparator(text: CharSequence, endIndex: Int): Boolean {
+        private fun isApostrophe(cp: Int) = cp == '\''.code || cp == 0x2019
+
+        /** the kind of the character that ends at [endIndex]: letters, digits, marks and an apostrophe between two letters are word characters */
+        private fun kindBefore(text: CharSequence, endIndex: Int): Kind {
             val cp = Character.codePointBefore(text, endIndex)
-            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) return true
-            if (!isPunctuation(cp)) return false
-            if (cp == '\''.code || cp == '’'.code || cp == '-'.code) {
+            if (Character.isLetterOrDigit(cp)) return Kind.WORD
+            when (Character.getType(cp)) {
+                Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt() -> return Kind.WORD
+            }
+            if (isApostrophe(cp)) {
                 val start = endIndex - Character.charCount(cp)
                 if (start > 0 && endIndex < text.length
-                    && Character.isLetterOrDigit(Character.codePointBefore(text, start))
-                    && Character.isLetterOrDigit(Character.codePointAt(text, endIndex))
-                ) return false
+                    && Character.isLetter(Character.codePointBefore(text, start)) && Character.isLetter(Character.codePointAt(text, endIndex))
+                ) return Kind.WORD
             }
-            return true
+            return if (isPunctuation(cp)) Kind.PUNCTUATION else Kind.EMOJI
         }
 
-        fun endsInWord(text: CharSequence) = text.isNotEmpty() && !isSeparator(text, text.length)
+        private fun isBlank(text: CharSequence, endIndex: Int): Boolean {
+            val cp = Character.codePointBefore(text, endIndex)
+            return Character.isWhitespace(cp) || Character.isSpaceChar(cp)
+        }
 
-        /** chars to delete for one word step: the word before the cursor and the whitespace and punctuation between it and the cursor */
+        fun endsInWord(text: CharSequence) = text.isNotEmpty() && !isBlank(text, text.length) && kindBefore(text, text.length) == Kind.WORD
+
+        /** start of the last grapheme cluster (an emoji with its skin tone, joiners and selectors is never cut) */
+        private fun clusterStart(text: CharSequence, endIndex: Int): Int {
+            val iterator = java.text.BreakIterator.getCharacterInstance()
+            iterator.setText(text.subSequence(0, endIndex).toString())
+            val start = iterator.preceding(endIndex)
+            return if (start in 0 until endIndex) start else endIndex - Character.charCount(Character.codePointBefore(text, endIndex))
+        }
+
+        /**
+         * Chars to delete for one word step: the blanks directly before the cursor and one unit before them. A unit is a run of word
+         * characters (letters, digits, an apostrophe between letters), or a run of punctuation and symbols, or one emoji. A step never
+         * crosses a line start: blanks up to a line start go alone, and so does a line break.
+         */
         fun wordLength(text: CharSequence): Int {
             var i = text.length
-            while (i > 0 && isSeparator(text, i)) i -= Character.charCount(Character.codePointBefore(text, i))
-            while (i > 0 && !isSeparator(text, i)) i -= Character.charCount(Character.codePointBefore(text, i))
+            while (i > 0 && text[i - 1] != '\n' && text[i - 1] != '\r' && isBlank(text, i)) i -= Character.charCount(Character.codePointBefore(text, i))
+            val blanks = text.length - i
+            if (i == 0) return blanks
+            if (text[i - 1] == '\n' || text[i - 1] == '\r') {
+                if (blanks > 0) return blanks
+                i--
+                if (i > 0 && text[i] == '\n' && text[i - 1] == '\r') i--
+                return text.length - i
+            }
+            val kind = kindBefore(text, i)
+            if (kind == Kind.EMOJI) return text.length - clusterStart(text, i)
+            while (i > 0 && !isBlank(text, i) && kindBefore(text, i) == kind) i -= Character.charCount(Character.codePointBefore(text, i))
             return text.length - i
         }
     }

@@ -98,6 +98,16 @@ class VbHeldBackspaceTest : VbInputHarness() {
         releaseBackspace()
     }
 
+    @Test fun `punctuation is a step of its own, with the whitespace before it`() {
+        setText("hello, world foo.bar/baz)")
+        backspace() // the press: ")" goes
+        assertEquals("hello, world foo.bar/baz", text)
+        val texts = (1..9).map { backspaceRepeat(150); text }
+        assertEquals(listOf("hello, world foo.bar/", "hello, world foo.bar", "hello, world foo.", "hello, world foo", "hello, world ", "hello, ",
+            "hello", "", ""), texts)
+        releaseBackspace()
+    }
+
     @Test fun `punctuation, newlines and emoji before the cursor`() {
         val original = "hi there!\nok 😀 done. 👍🏽"
         setText(original)

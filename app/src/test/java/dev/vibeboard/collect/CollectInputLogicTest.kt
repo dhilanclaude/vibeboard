@@ -321,6 +321,19 @@ class CollectInputLogicTest {
         assertEquals(5, letters(Tier.PLAIN)); assertEquals(1L, counter(Counter.WORDS_EDITED))
     }
 
+    @Test fun aHeldBackspaceStepOverPunctuationChargesNoLettersAndTheNextWordStepChargesItsOwn() {
+        typeWord("alpha"); typeWord("beta")
+        press('.')
+        assertEquals("alpha beta. ", text)
+        held(1)                                                 // " ." goes as one unit, no letters
+        assertEquals("alpha beta", text)
+        held(1)                                                 // "beta"
+        assertEquals("alpha ", text)
+        inputLogic().onBackspaceReleased(Settings.getValues())
+        VbCollect.keyboardHidden()
+        assertEquals(5, letters(Tier.PLAIN)); assertEquals(1L, counter(Counter.WORDS_EDITED))
+    }
+
     @Test fun anOlderWordResumedOnReleaseIsLabelledOnce() {
         typeWord("alpha"); typeWord("beta")
         held(1)                                                 // "beta " is deleted

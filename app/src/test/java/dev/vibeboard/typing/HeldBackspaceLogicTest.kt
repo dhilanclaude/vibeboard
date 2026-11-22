@@ -8,30 +8,61 @@ import kotlin.test.assertTrue
 class HeldBackspaceLogicTest {
     private fun deletedBy(text: String) = text.takeLast(HeldBackspace.wordLength(text))
 
-    @Test fun `a word step takes the word and what is between it and the cursor`() {
-        assertEquals("world", deletedBy("hello world"))
-        assertEquals("world ", deletedBy("hello world "))
-        assertEquals("world!", deletedBy("hello, world!"))
-        assertEquals("world... ", deletedBy("hello world... "))
-        assertEquals("two", deletedBy("line one\nline two"))
-        assertEquals("one\n", deletedBy("line one\n"))
-        assertEquals("one\n\n  ", deletedBy("line one\n\n  "))
-        assertEquals("don't", deletedBy("say don't"))
-        assertEquals("well-known ", deletedBy("a well-known "))
-        assertEquals("quoted'", deletedBy("said 'quoted'"))
-        assertEquals("x", deletedBy("x"))
-        assertEquals("   ", deletedBy("   "))
+    /** the texts after each word step, until the field is empty */
+    private fun steps(start: String): List<String> {
+        val out = ArrayList<String>()
+        var text = start
+        while (text.isNotEmpty()) {
+            val n = HeldBackspace.wordLength(text)
+            assertTrue(n in 1..text.length, "step of '$text' deletes $n")
+            text = text.dropLast(n)
+            out.add(text)
+        }
+        return out
+    }
+
+    @Test fun `punctuation is a word of its own, between the words`() {
+        assertEquals(listOf("hello, ", "hello", ""), steps("hello, world "))
+        assertEquals(listOf("foo.bar/baz", "foo.bar/", "foo.bar", "foo.", "foo", ""), steps("foo.bar/baz)"))
+        assertEquals(listOf("https://example.com/", "https://example.com", "https://example.", "https://example", "https://", "https", ""),
+            steps("https://example.com/a"))
+        assertEquals(listOf("well-", "well", ""), steps("well-known"))
+        assertEquals(listOf(""), steps("don't"))
+        assertEquals(listOf("wait", ""), steps("wait... "))
+        assertEquals(listOf("what", ""), steps("what?!"))
+        assertEquals(listOf("a ", ""), steps("a (("))
+        assertEquals(listOf(""), steps("x   "))
+        assertEquals(listOf("3.", "3", ""), steps("3.14"))
+        assertEquals(listOf("say 'hi", "say '", "say ", ""), steps("say 'hi'"))
+    }
+
+    @Test fun `an apostrophe needs a letter on both sides`() {
+        assertEquals(listOf("a ", ""), steps("a rock'n'roll"))
+        assertEquals(listOf("dogs", ""), steps("dogs'"))
+        assertEquals(listOf("5", ""), steps("5'"))
+        assertEquals(listOf(""), steps("'"))
+    }
+
+    @Test fun `a step never crosses a line start`() {
+        assertEquals(listOf("line one", "line ", ""), steps("line one\n"))
+        assertEquals(listOf("abc\n  ", "abc\n", "abc", ""), steps("abc\n  def"))
+        assertEquals(listOf("abc\n", "abc", ""), steps("abc\n\n"))
+        assertEquals(listOf("abc", ""), steps("abc\r\n"))
+        assertEquals(listOf("abc\n", "abc", ""), steps("abc\ndef"))
+        assertEquals(listOf(""), steps("   "))
+        assertEquals(listOf("a\n ", "a\n", "a", ""), steps("a\n b"))
         assertEquals(0, HeldBackspace.wordLength(""))
     }
 
-    @Test fun `emoji are words and are never cut in two`() {
+    @Test fun `emoji are units of their own and are never cut in two`() {
         assertEquals("😀", deletedBy("hi 😀"))
         assertEquals("😀 ", deletedBy("hi 😀 "))
         assertEquals("👍🏽", deletedBy("ok 👍🏽")) // thumbs up with skin tone
         assertEquals("👨‍👩‍👧", deletedBy("a 👨‍👩‍👧")) // family
-        assertEquals("café!", deletedBy("un café!"))
-        // text that cannot be cut at a word: the whole window
-        assertEquals(5, HeldBackspace.wordLength("abcde"))
+        assertEquals("😀", deletedBy("abc😀")) // the word before it is a step of its own
+        assertEquals(listOf("hi ", ""), steps("hi 😀"))
+        assertEquals("café", deletedBy("un café"))
+        assertEquals("!", deletedBy("un café!"))
     }
 
     @Test fun `unreadable text means character deletion`() {

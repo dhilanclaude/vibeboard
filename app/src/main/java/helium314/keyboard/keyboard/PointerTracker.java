@@ -174,6 +174,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean mKeySwipeAllowed = false;
     private boolean mVbSlideCandidate = false; // vibeboard: a slide may still open the popup, see SlideOpensPopup
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
+    private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
     private static boolean sInKeySwipe = false;
 
     // Touchpad mode for cursor control
@@ -714,6 +715,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
+        mVbBackspaceSent = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
@@ -752,6 +754,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, !sGestureEnabler.shouldHandleGesture() && !mKeySwipeAllowed); // vibeboard
         }
         VbTouch.downKey(mPointerId, key); // vibeboard
+        if (key != null && vbSendBackspaceAtPress(key, x, y, eventTime)) mVbBackspaceSent = true; // vibeboard
     }
 
     private void startKeySelectionByDraggingFinger(Key key) {
@@ -1145,6 +1148,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         if (currentKey != null && currentKey.isRepeatable()
                 && (currentKey.getCode() == currentRepeatingKeyCode) && !isInDraggingFinger) {
+            if (currentKey.getCode() == KeyCode.DELETE) callListenerOnRelease(currentKey, KeyCode.DELETE, false); // vibeboard: the held key goes up
             return;
         }
         detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
@@ -1342,6 +1346,16 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         return isShowingPopupKeysPanel();
     }
 
+    // vibeboard: Backspace goes at touch-down, so a tap feels immediate and a hold does not wait for the repeat delay. The press haptic
+    // is the one tick (onPressKey, as for any key); lifting before the repeat starts sends nothing more (detectAndSendKey), a held key
+    // goes on with the repeats as before, and a touch that turns into a delete swipe leaves the character deleted.
+    private boolean vbSendBackspaceAtPress(final Key key, final int x, final int y, final long eventTime) {
+        if (key.getCode() != KeyCode.DELETE || !key.isEnabled() || sInGesture || mIsTrackingForActionDisabled || mIsInDraggingFinger) return false;
+        if (!Settings.getValues().mVbTyping.getBackspaceOnPress()) return false;
+        callListenerOnCodeInput(key, KeyCode.DELETE, x, y, eventTime, false);
+        return true;
+    }
+
     private void detectAndSendKey(final Key key, final int x, final int y, final long eventTime) {
         if (key == null) {
             callListenerOnCancelInput();
@@ -1350,7 +1364,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
         final int code = key.getCode();
         VbTouch.keyUp(mPointerId, key, eventTime, mKeyboard); // vibeboard
-        callListenerOnCodeInput(key, code, x, y, eventTime, false);
+        if (!(mVbBackspaceSent && code == KeyCode.DELETE)) // vibeboard: already sent at touch-down
+            callListenerOnCodeInput(key, code, x, y, eventTime, false);
         callListenerOnRelease(key, code, false);
         if (key.isEnabled()) { // vibeboard: key-release haptic; not reached for repeats, popups, swipes or cancelled touches
             helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performReleaseHaptic();
