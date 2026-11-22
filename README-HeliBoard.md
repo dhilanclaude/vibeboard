@@ -1,3 +1,5 @@
+> **Note:** this is HeliBoard's upstream README, kept unchanged below for reference. It describes HeliBoard, not Vibeboard. Its links, badges, screenshots, store listings, donation and funding links, issue and translation pages all belong to HeliBoard and its authors; they do not apply to this fork. Vibeboard's own description is in [README.md](README.md), its privacy statement in [PRIVACY.md](PRIVACY.md).
+
 # HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
 Does not use internet permission, and thus is 100% offline.

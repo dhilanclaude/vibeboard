@@ -1,22 +1,109 @@
 # Vibeboard
 
-A personal Android keyboard that decides every tap, correction and swipe with one probabilistic engine: an
-on-device language model multiplied by a touch model learned from the user's own typing. Layout and behaviour
-follow SwiftKey.
+Vibeboard is an experimental Android keyboard. It is a personal project: it is built around one person's typing on one
+phone, it has no releases, no store listing and no support, and it can change or break at any time. Do not rely on it as
+your only keyboard.
 
-Status: phase 0 (HeliBoard rebranded; no engine changes yet).
+It is a fork of [HeliBoard](https://github.com/Helium314/HeliBoard) (GPL-3.0), which in turn derives from OpenBoard and the
+AOSP LatinIME keyboard. Everything that HeliBoard does, this keyboard still does; the additions are listed below. This
+project is not affiliated with or endorsed by HeliBoard or its authors, and problems with Vibeboard should not be reported
+to them.
 
-## Origins and licences
+## What is different from HeliBoard
 
-- Based on [HeliBoard](https://github.com/Helium314/HeliBoard) (GPL-3.0), itself derived from OpenBoard and the
-  AOSP LatinIME keyboard. The `upstream` branch tracks HeliBoard's `main`; its README is kept as
-  `README-HeliBoard.md`. This project is therefore GPL-3.0 as a whole (see `LICENSE`).
-- The on-device model layer will be adapted from [Lokey](https://github.com/Ninnix/lokey) (MIT) and uses
-  [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). Their notices are kept with the imported code.
-- The Java/Kotlin namespace stays `helium314.keyboard` to keep upstream merges simple; the application id is
-  `dev.vibeboard.keyboard`.
+- **A personal touch model.** The keyboard records, as numbers only, where your thumbs land relative to each key. From these
+  statistics it builds "personal hit regions" (which key a touch belongs to follows where you actually land) and a movable
+  top edge of the space bar. Both are on by default and can be switched off.
+- **A noisy-channel word decoder** (`engine/`). It scores words by how well the touches fit the keys of a word and how likely the
+  word is (dictionary, a small bundled n-gram, your own words). It runs in *shadow mode* by default: it logs numbers about
+  what it would have done and changes nothing you see. Letting it make the autocorrection decisions is a switch
+  (`vb_decoder_corrects`) that is **off by default**.
+- **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it is
+  used to score suggestions, and, with the decoder switch on, as a second opinion where the decoder is unsure. Without a
+  model nothing changes. See "The language model" below.
+- **A swipe (gesture) decoder library** (`engine/.../swipe`). Design, tests and offline measurements only; it is **not wired
+  into the app**. HeliBoard's own gesture typing still needs its closed-source library, as upstream.
+- **Typing details**: learned capitals (words you keep capitalising come out that way), word-wise held Backspace, SwiftKey-like
+  layout and theme details, keyboard haptics ported from Lokey, a new launcher icon, and other small settings. Most of them
+  have a switch in the settings.
+- **Collection of typing statistics on the device** (see [PRIVACY.md](PRIVACY.md)). It is on by default, stays on the device,
+  and leaves it only if you export a file by hand.
+
+## What works, and how well it is known to work
+
+- The base keyboard is HeliBoard with its settings, layouts and dictionaries.
+- The touch statistics, hit regions, space-bar edge, export and erase functions are implemented and covered by unit tests; they
+  have been used on one phone by the maintainer.
+- The word decoder was designed and measured **offline on simulated typing** (docs/engine-decoder.md). Nothing in sections 1 to 7 of
+  that document is a measurement of a phone. Its live correction path and the language-model cascade are new and have little
+  real-world use; that is why they are off by default.
+- The swipe decoder was evaluated offline on a public data set and on simulation (docs/engine-swipe.md), not on a device.
+- There is no INTERNET permission in the app's manifests (the app cannot connect to the network). The `READ_CONTACTS` and user
+  dictionary permissions are inherited from HeliBoard (suggestions of names and of your user dictionary).
 
 ## Building
 
-Release builds use the `nouserlib` variant (no loading of user-supplied gesture libraries):
-`./gradlew assembleNouserlib`, then sign the APK. JDK 17, Android SDK 37, NDK 28.0.13004108.
+You need JDK 17, the Android SDK (compile and target SDK 37, minSdk 21), the NDK versions pinned in the Gradle files
+(`app`: 28.0.13004108, `llm`: 28.2.13676358) and CMake 3.31.6 from the SDK manager. Put the SDK location in `local.properties`
+(`sdk.dir=...`, the file is ignored by git).
+
+```
+git clone --recurse-submodules <this repository>
+# or, in an existing clone:
+git submodule update --init third_party/llama.cpp
+
+./gradlew assembleDebug          # debug build, application id dev.vibeboard.keyboard.debug
+./gradlew assembleNouserlib      # release-like build without loading of user-supplied gesture libraries
+./gradlew :engine:test :engine-eval:test   # the pure JVM tests of the decoder libraries
+```
+
+- The `third_party/llama.cpp` submodule is a pinned fork (https://github.com/Loina-AI/llama.cpp, see `llm/NOTICE` for the commit).
+  The `:llm` module does not configure without it.
+- The `:llm` native library is built for `arm64-v8a` and `x86_64` only. On 32-bit devices the app works without the language model.
+- Release builds are **not signed** by this repository (there is no signing configuration, key or password in it). Sign the APK with
+  your own key if you install a release-like build.
+- The evaluation tools in `engine-eval/` need public data sets that are not in the repository; see docs/engine-decoder.md section 2
+  and `engine-eval/tools/eval-data.sh`.
+
+## The language model
+
+The model file is **not bundled**, and the app has no network permission, so it never downloads anything. To use one:
+
+1. Open Settings > Language model. The screen lists the pinned model files (LFM2.5 350M in three quantisations, from the
+   Hugging Face repository `LiquidAI/LFM2.5-350M-GGUF` at a fixed commit) and opens the download links in your **browser**.
+2. Download a file there (about 210 to 380 MB) and import it with "Import model file". The app copies it into its private
+   storage and checks it against the pinned size and SHA-256 hash.
+3. The model is excluded from backup and device transfer. Remove it with "Delete model" on the same screen.
+
+The model has its own licence, the **LFM Open License v1.0 (Liquid AI, Inc.)**: free for personal, research and non-commercial use and for
+commercial use by organisations with annual revenue below US$10 million; commercial use above that is not licensed. Read it before using
+the model: https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF (the app links the licence text on the same screen). The licence of this
+repository does not extend to the model.
+
+## Licence
+
+Vibeboard as a whole is licensed under the **GNU General Public License v3.0 only** (`LICENSE`), like HeliBoard. New source files carry
+`SPDX-License-Identifier: GPL-3.0-only`. Parts that come from the AOSP keyboard are Apache-2.0 (`LICENSE-Apache-2.0`); some HeliBoard
+resources are CC BY-SA 4.0 (`LICENSE-CC-BY-SA-4.0`). Third-party code and data that was added for Vibeboard, with their licences and
+attributions, are listed in [NOTICE](NOTICE), `llm/NOTICE` and `app/src/main/assets/ngram-en.NOTICE.txt`.
+
+## Credits
+
+- [HeliBoard](https://github.com/Helium314/HeliBoard) by Helium314 and its contributors, and everything it builds on: OpenBoard, the AOSP
+  keyboard (LatinIME), LineageOS, Simple Keyboard, Indic Keyboard, FlorisBoard. HeliBoard's own README is kept as
+  [README-HeliBoard.md](README-HeliBoard.md).
+- [Lokey](https://github.com/Ninnix/lokey) (MIT, Nicolo' D'Evangelista): the haptic effect tables and parts of the language-model scoring
+  core were ported from it.
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT, the ggml authors) runs the language model.
+- OpenAssistant oasst1 (Apache-2.0) and Anthropic hh-rlhf (MIT): the bundled word-pair counts and unknown-word list were derived from them.
+- "How We Swipe" (Leiva, Kim, Cui, Bi, Oulasvirta, MobileHCI 2021, MIT): the default swipe parameters were fitted on it.
+
+## Documents
+
+- [PRIVACY.md](PRIVACY.md): what the keyboard records, where it is stored, what an export contains, how to turn it off and erase it.
+- [NOTICE](NOTICE): third-party notices.
+- [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md): the exact format of the stored and exported data.
+- [docs/engine-decoder.md](docs/engine-decoder.md): design, simulator, measurements and limits of the word decoder and the language-model cascade.
+- [docs/engine-swipe.md](docs/engine-swipe.md): design, data and licences of the swipe decoder library.
+- [README-HeliBoard.md](README-HeliBoard.md), [CONTRIBUTING.md](CONTRIBUTING.md), [AI_USAGE.md](AI_USAGE.md): HeliBoard's documents, kept for
+  reference; they describe HeliBoard, not this project (see the note at the top of each).
