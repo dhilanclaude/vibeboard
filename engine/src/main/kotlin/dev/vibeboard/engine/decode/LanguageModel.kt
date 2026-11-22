@@ -59,6 +59,17 @@ class CharModel(words: Array<String>, /** weight of the string-shape log probabi
         }
         return scale * (lp + ln(if (order >= 4) p4(z, a, b, start) else p3(a, b, start)))
     }
+
+    /** ln P(the string is how a word begins): [logProb] without the end. */
+    fun prefixLogProb(w: String): Double {
+        var z = start; var a = start; var b = start; var lp = 0.0
+        for (ch in w) {
+            val s = Sym.of(ch)
+            if (s < 0) { lp += otherLp; continue }
+            lp += ln(if (order >= 4) p4(z, a, b, s) else p3(a, b, s)); z = a; a = b; b = s
+        }
+        return scale * lp
+    }
 }
 
 /** Unigram probabilities of the lexicon; strings outside it get the reserved mass times the character model. */

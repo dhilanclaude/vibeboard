@@ -337,6 +337,78 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
 
     private fun normAp(s: String) = s.replace("'", "")
 
+    private val priorNext = DoubleArray(KeyPrior.CODES.size)
+    private var userMass: UnigramMass? = null
+    private var userMassOf: Lexicon? = null
+
+    /**
+     * P(next key | the taps [xs], [ys] of the word so far, [context]): the beam search over the taps (the same search [decode] runs) leaves the
+     * prefix hypotheses (trie node, P(taps | prefix)); each spreads its weight over the letters that can follow it, by the language model's mass of
+     * the words below each child ([mass]), and over the end of the word by the mass of the word that ends there. The user words take part with their
+     * stored frequencies. A word outside the lexicon is one more hypothesis: P(unknown word with this prefix | context) times the taps' likelihood
+     * under the keys that were typed ([literalText], else the printed keys); it spreads its weight flat ([KeyPriorParams]), and its share is at least
+     * [KeyPriorParams.unknownFloor]. An earlier slip in the word does not distort the result: the slipped tap's hypotheses keep their weight.
+     */
+    fun keyPrior(xs: DoubleArray, ys: DoubleArray, context: List<String>, mass: SubtreeMass, kp: KeyPriorParams = KeyPriorParams(), literalText: String? = null): KeyPrior {
+        setMoves()
+        val m = xs.size
+        if (m > maxTouches) return KeyPrior.flat(kp, m)
+        mass.prepare(context)
+        java.util.Arrays.fill(priorNext, 0.0)
+        val given = literalText?.takeIf { it.length == m && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
+        val litLl = if (m == 0) 0.0 else (given?.let { literalTouchLlOf(it, xs, ys) } ?: literalTouchLl(xs, ys))
+        val literal = if (m == 0) "" else given ?: literalOf(xs, ys)
+        // a reference for exp(): the unknown hypothesis' log weight (always finite)
+        val logUnk = mass.unknownPrefixLog(literal) + litLl
+        var lexTotal = accumulate(lex, mass, xs, ys, m, logUnk, kp)
+        val uw = userWords
+        if (uw != null && uw.size > 0) {
+            val um = if (userMassOf === uw) userMass!! else UnigramMass(uw, null).also { userMass = it; userMassOf = uw }
+            if (bestByUser.size < uw.size) bestByUser = DoubleArray(uw.size) { Double.NEGATIVE_INFINITY }
+            lexTotal += accumulate(uw, um, xs, ys, m, logUnk, kp)
+        }
+        val share = if (lexTotal > 0) 1.0 / (1.0 + lexTotal) else 1.0   // the unknown hypothesis has weight exp(0) = 1 on this scale
+        return KeyPrior.mix(priorNext, lexTotal, max(share, kp.unknownFloor), kp, m)
+    }
+
+    /** adds the next-letter and end-of-word weights of the prefix hypotheses of [lx] to [priorNext] (scale: exp(score - [ref])); returns their total */
+    private fun accumulate(lx: Lexicon, mass: SubtreeMass, xs: DoubleArray, ys: DoubleArray, m: Int, ref: Double, kp: KeyPriorParams): Double {
+        val nodes: IntArray; val scores: DoubleArray; val n: Int
+        if (m == 0) { nodes = intArrayOf(0); scores = doubleArrayOf(0.0); n = 1 }
+        else {
+            search(lx, if (lx === lex) bestByWord else bestByUser, xs, ys, 0, m)
+            val s = sets[m]; n = s.n; nodes = s.node; scores = s.score
+        }
+        var best = Double.NEGATIVE_INFINITY
+        val w = DoubleArray(n)
+        for (k in 0 until n) { val mm = mass.mass(nodes[k]); w[k] = if (mm > 0) scores[k] + ln(mm) else Double.NEGATIVE_INFINITY; if (w[k] > best) best = w[k] }
+        if (best == Double.NEGATIVE_INFINITY) return 0.0
+        val floor = best - kp.dropNats
+        var total = 0.0
+        val end = KeyPrior.indexOf(KeyPrior.SPACE)
+        for (k in 0 until n) {
+            if (w[k] < floor) continue
+            val node = nodes[k]
+            val f = exp(scores[k] - ref)
+            if (f == 0.0) continue
+            val we = mass.word(node)
+            if (we > 0) { priorNext[end] += f * we; total += f * we }
+            for (c in lx.childStart[node] until lx.childStart[node + 1]) {
+                val sym = lx.childSym[c].toInt(); val child = lx.childNode[c]
+                if (sym == Sym.APOS) {   // the apostrophe has no key: the letter after it is the next tap
+                    for (c2 in lx.childStart[child] until lx.childStart[child + 1]) {
+                        val s2 = lx.childSym[c2].toInt(); if (s2 == Sym.APOS) continue
+                        val v = f * mass.mass(lx.childNode[c2]); priorNext[s2] += v; total += v
+                    }
+                    val wa = mass.word(child); if (wa > 0) { priorNext[end] += f * wa; total += f * wa }
+                    continue
+                }
+                val v = f * mass.mass(child); priorNext[sym] += v; total += v
+            }
+        }
+        return total
+    }
+
     /**
      * Decodes one token. [xs], [ys]: touch points in keyboard px, in order. [literalText]: the string the keyboard actually typed for these touches
      * (lower case, one letter or digit per touch: the key each touch was assigned to, which can differ from the printed key under it where the keyboard shifts
