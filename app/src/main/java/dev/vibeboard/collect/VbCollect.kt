@@ -7,7 +7,6 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.Toast
 import helium314.keyboard.latin.R
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -66,6 +65,7 @@ object VbCollect {
             }
         @Volatile var saveScheduled = false
         @Volatile var overlay = false
+        val warn: Runnable = Runnable { try { warnIfDue(this) } catch (_: Throwable) {} }
     }
 
     /**
@@ -130,7 +130,7 @@ object VbCollect {
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls)
-        maybeWarn(r, context, cls)
+        maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
@@ -166,29 +166,44 @@ object VbCollect {
     }
 
     /**
-     * Tells the user, with a toast when the keyboard is shown, if the collected data is not being saved or is saved without
-     * lock-screen protection (see [SaveWarningPolicy] for when). Never in password fields or on the lock screen; no permission,
-     * no dialog, nothing that takes focus, and posted after the keyboard has appeared.
+     * Tells the user, in the suggestion strip when the keyboard appears, if the collected data is not being saved or is saved
+     * without lock-screen protection (see [SaveWarningPolicy] for when; [StripNotice] for how it is shown). Never in password
+     * fields or on the lock screen; no toast (Android hides those for apps without notification permission), no permission, no
+     * focus. Looked at a moment after the field started, so the keyboard is never delayed.
      */
-    private fun maybeWarn(r: Rt, context: Context, cls: FieldClass) {
-        if (cls == FieldClass.PASSWORD || cls == FieldClass.LOCKED || cls == FieldClass.UNKNOWN) return
+    private fun maybeWarn(r: Rt, cls: FieldClass) {
+        StripNotice.startField()
+        r.main.removeCallbacks(r.warn)
+        if (excludedFromWarnings(cls)) return
+        r.main.postDelayed(r.warn, WARN_DELAY_MS)
+    }
+
+    private fun excludedFromWarnings(cls: FieldClass) = cls == FieldClass.PASSWORD || cls == FieldClass.LOCKED || cls == FieldClass.UNKNOWN
+
+    private fun warnIfDue(r: Rt) {
+        val sink = noticeSink ?: return
+        if (!StripNotice.canShow() || excludedFromWarnings(r.collector.fieldClass)) return
         val st = r.storeIfCreated() ?: return
-        val p = context.prefs()
+        val p = r.app.prefs()
         val state = SaveWarningPolicy.State(
             p.getString(CollectPrefs.WARN_STATE, null)?.let { n -> SaveHealth.values().firstOrNull { it.name == n } } ?: SaveHealth.UNKNOWN,
             p.getLong(CollectPrefs.WARN_LAST, 0L))
         val before = state.health to state.lastWarnedMs
-        val kind = SaveWarningPolicy.evaluate(state, SaveWarningPolicy.healthOf(st), System.currentTimeMillis(),
-            p.getBoolean(CollectPrefs.WARNINGS, CollectPrefs.DEF_WARNINGS))
+        SaveWarningPolicy.evaluateAndCommit(state, SaveWarningPolicy.healthOf(st), System.currentTimeMillis(),
+            p.getBoolean(CollectPrefs.WARNINGS, CollectPrefs.DEF_WARNINGS)) { kind ->
+            sink.show(when (kind) {
+                SaveWarningKind.NOT_SAVED -> r.app.getString(R.string.vb_warn_not_saved, SaveWarningPolicy.reasonOf(st))
+                SaveWarningKind.UNPROTECTED -> r.app.getString(R.string.vb_warn_no_lock)
+            })
+        }
         if (before != (state.health to state.lastWarnedMs))
             p.edit().putString(CollectPrefs.WARN_STATE, state.health.name).putLong(CollectPrefs.WARN_LAST, state.lastWarnedMs).apply()
-        val text = when (kind) {
-            SaveWarningKind.NOT_SAVED -> r.app.getString(R.string.vb_warn_not_saved, SaveWarningPolicy.reasonOf(st))
-            SaveWarningKind.UNPROTECTED -> r.app.getString(R.string.vb_warn_no_lock)
-            null -> return
-        }
-        r.main.postDelayed({ try { Toast.makeText(r.app, text, Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }, 1200)
     }
+
+    /** Where the notice is shown: set by the input method. */
+    @Volatile private var noticeSink: NoticeSink? = null
+    @JvmStatic fun setNoticeSink(sink: NoticeSink?) { noticeSink = sink }
+    private const val WARN_DELAY_MS = 1200L
 
     // ---- persistence (background thread)
 
@@ -287,7 +302,7 @@ object VbCollect {
     @JvmStatic fun committedTextDeleted(letters: Int) = safe { it.collector.committedTextDeleted(letters) }
     /** The composing word is being deleted together with its text (word deletion, held backspace); [letters] of it are still to be deleted one by one. */
     @JvmStatic fun composingDeleted(letters: Int) = safe { it.collector.composingDeleted(letters) }
-    @JvmStatic fun eventDone() = safe { it.collector.eventDone() }
+    @JvmStatic fun eventDone() { StripNotice.userInput(); safe { it.collector.eventDone() } }
 
     @JvmStatic fun userMovedCursor() = safe { r ->
         r.collector.userMovedCursor()

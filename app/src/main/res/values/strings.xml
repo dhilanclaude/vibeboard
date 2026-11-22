@@ -1415,13 +1415,13 @@ New dictionary:
     <string name="vb_data_erase_summary">Delete everything collected, on this device</string>
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
-    <string name="vb_collect_warnings_summary">Show a short message when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
+    <string name="vb_collect_warnings_summary">Show a short message in the suggestion strip when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
     <string name="vb_data_saved_at">Saved automatically, last at %1$s</string>
     <string name="vb_data_save_pending">Nothing saved yet; the data is saved automatically a minute after typing and when the keyboard closes</string>
     <string name="vb_data_save_failed">Not saved: %1$s. Trying again automatically.</string>
     <string name="vb_data_key_open">Saved without lock-screen protection because this phone has no screen lock. It is protected again automatically once you set one.</string>
-    <string name="vb_warn_not_saved">Vibeboard: typing data is not being saved (%1$s). See Vibeboard data in settings.</string>
-    <string name="vb_warn_no_lock">Vibeboard: typing data is saved without lock-screen protection because this phone has no screen lock.</string>
+    <string name="vb_warn_not_saved">Vibeboard: typing data is not being saved (%1$s). Tap to see why.</string>
+    <string name="vb_warn_no_lock">Vibeboard: typing data is saved without lock-screen protection because this phone has no screen lock. Tap for details.</string>
 
     <!-- vibeboard: haptics -->
     <string name="vb_haptic_style">Vibration style</string>
@@ -1431,6 +1431,20 @@ New dictionary:
     <string name="vb_haptic_profile">Key feel</string>
     <string name="vb_haptic_release">Vibrate on key release</string>
     <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
+
+    <!-- vibeboard: start suggestions and period flick -->
+    <string name="vb_start_title">Start suggestions</string>
+    <string name="vb_start_enabled">Start suggestions in empty text boxes</string>
+    <string name="vb_start_enabled_summary">Show your own three suggestions while the text box is empty</string>
+    <string name="vb_start_left">Left suggestion</string>
+    <string name="vb_start_middle">Middle suggestion</string>
+    <string name="vb_start_right">Right suggestion</string>
+    <string name="vb_start_not_set">Not set</string>
+    <string name="vb_start_dialog_info">A word or a short phrase, inserted exactly as written. Leave empty for none.</string>
+    <string name="vb_start_hint">Tap to set suggestions for empty messages</string>
+    <string name="vb_slide_popup">Slide to open the long-press menu</string>
+    <string name="vb_slide_popup_summary">Touch a key that has a long-press menu and slide: the menu opens at once, without holding</string>
+    <string name="vb_slide_popup_letters">Also for letter keys</string>
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>

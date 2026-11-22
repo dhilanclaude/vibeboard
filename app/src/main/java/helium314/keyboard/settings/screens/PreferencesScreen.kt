@@ -88,6 +88,8 @@ fun PreferencesScreen(
         Settings.PREF_REMOVE_REDUNDANT_POPUPS,
         R.string.vb_category_layout, // vibeboard
         Settings.PREF_VB_GREEK_POPUPS, // vibeboard
+        Settings.PREF_VB_SLIDE_POPUP, // vibeboard
+        if (prefs.getBoolean(Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP)) Settings.PREF_VB_SLIDE_POPUP_LETTERS else null, // vibeboard
         R.string.settings_category_clipboard_history,
         Settings.PREF_ENABLE_CLIPBOARD_HISTORY,
         if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME else null,
@@ -142,6 +144,12 @@ fun createPreferencesSettings(context: Context) = listOf(
         SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE)
     },
     // vibeboard
+    Setting(context, Settings.PREF_VB_SLIDE_POPUP, R.string.vb_slide_popup, R.string.vb_slide_popup_summary) {
+        SwitchPreference(it, Defaults.PREF_VB_SLIDE_POPUP)
+    },
+    Setting(context, Settings.PREF_VB_SLIDE_POPUP_LETTERS, R.string.vb_slide_popup_letters) {
+        SwitchPreference(it, Defaults.PREF_VB_SLIDE_POPUP_LETTERS)
+    },
     Setting(context, Settings.PREF_VB_GREEK_POPUPS, R.string.vb_greek_popups, R.string.vb_greek_popups_summary) {
         SwitchPreference(it, Defaults.PREF_VB_GREEK_POPUPS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
     },
