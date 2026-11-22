@@ -9,8 +9,15 @@ import helium314.keyboard.latin.utils.InputTypeUtils
 /**
  * The Vibeboard typing preferences, read once per input field together with the other settings values
  * (see SettingsValues.mVbTyping). Defaults are the Vibeboard defaults; turning a switch off restores stock behaviour.
+ * [overridden]: the app asked for no suggestions and the keyboard shows them anyway (SettingsValues.mSuggestionsOverridden). With
+ * vb_correct_in_overridden_fields off nothing here rewrites the user's text in such a field (no automatic I, shortcuts, learned capitals, decoder
+ * decision, cascade, digit fixes or automatic spacing); on, the field is typed in like any text field.
  */
-class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: InputAttributes) {
+class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: InputAttributes, private val overridden: Boolean = false) {
+    /** vb_correct_in_overridden_fields: an overridden field is typed in like a normal text field (off: nothing rewrites the text there) */
+    private val correctsInOverridden = !overridden || prefs.getBoolean(PREF_CORRECT_IN_OVERRIDDEN, DEFAULT_CORRECT_IN_OVERRIDDEN)
+    /** the field is typed in like a normal text field: the app allows suggestions, or it does not and the keyboard corrects there anyway */
+    private val normalLike = inputAttributes.mShouldShowSuggestions || (overridden && correctsInOverridden)
     /** a URL field (address bar) in which text with a space is treated as a search, see [searching] */
     val searchModeAvailable = isSearchField(prefs, inputAttributes)
 
@@ -39,19 +46,19 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val spaceAfterPick = prefs.getBoolean(PREF_SPACE_AFTER_PICK, DEFAULT_SPACE_AFTER_PICK)
 
     /** the automatic space after . , ; : ! ? is a real space inserted at once, not a phantom space that appears with the next letter */
-    val autospaceImmediate = prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
+    val autospaceImmediate = correctsInOverridden && prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
 
     /** . , ! ? typed after a word and one space take that space away, whoever typed it */
-    val punctEatsTypedSpace = prefs.getBoolean(PREF_PUNCT_EATS_TYPED_SPACE, DEFAULT_PUNCT_EATS_TYPED_SPACE)
+    val punctEatsTypedSpace = correctsInOverridden && prefs.getBoolean(PREF_PUNCT_EATS_TYPED_SPACE, DEFAULT_PUNCT_EATS_TYPED_SPACE)
 
     /** digits are word characters: a digit starts or continues the composing word like a letter does */
     val digitsInWords = prefs.getBoolean(PREF_DIGITS_IN_WORDS, DEFAULT_DIGITS_IN_WORDS)
 
     /** asked by SpacingAndPunctuation.isWordCodePoint: only where words are composed (not URL without a space, email, password, number fields) */
-    fun digitsAreWords() = digitsInWords && ((inputAttributes.mIsGeneralTextInput && inputAttributes.mShouldShowSuggestions) || searchActive)
+    fun digitsAreWords() = digitsInWords && ((inputAttributes.mIsGeneralTextInput && normalLike) || searchActive)
 
     /** a digit typed instead of the letter below it on the number row is corrected (see DigitSlips) */
-    val fixDigitSlips = prefs.getBoolean(PREF_FIX_DIGIT_SLIPS, DEFAULT_FIX_DIGIT_SLIPS)
+    val fixDigitSlips = correctsInOverridden && prefs.getBoolean(PREF_FIX_DIGIT_SLIPS, DEFAULT_FIX_DIGIT_SLIPS)
 
     /** not in URL, email and password fields */
     fun digitSlipsAllowed(inputType: Int) = fixDigitSlips && treatsAsOrdinaryText(inputType) && !inputAttributes.mIsPasswordField
@@ -60,7 +67,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val autospaceSkipSingleLetter = prefs.getBoolean(PREF_AUTOSPACE_SKIP_SINGLE_LETTER, DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
 
     /** the automatic space before com, org, net, edu, gov and io is removed again when the word is committed */
-    val autospaceKeepDomains = prefs.getBoolean(PREF_AUTOSPACE_KEEP_DOMAINS, DEFAULT_AUTOSPACE_KEEP_DOMAINS)
+    val autospaceKeepDomains = correctsInOverridden && prefs.getBoolean(PREF_AUTOSPACE_KEEP_DOMAINS, DEFAULT_AUTOSPACE_KEEP_DOMAINS)
 
     /** the word that is about to be autocorrected is marked by the autocorrection indicator (a span editors draw as an underline) */
     val autocorrectIndicator = prefs.getBoolean(PREF_AUTOCORRECT_INDICATOR, DEFAULT_AUTOCORRECT_INDICATOR)
@@ -81,14 +88,14 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val wordMemory = prefs.getBoolean(PREF_WORD_MEMORY, DEFAULT_WORD_MEMORY)
 
     /** experimental: the word decoder (see dev.vibeboard.shadow.LiveDecoder) makes the autocorrection decision instead of the keyboard's own */
-    val decoderCorrects = prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
+    val decoderCorrects = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
 
     /**
      * the cascade: with the decoder switch on and a model loaded, the on-device model rescores the decoder's best candidates where the decoder is unsure (see dev.vibeboard.shadow.CascadeLive);
      * it has no effect with the decoder switch off. Hidden preferences (no screen, set through adb or the debug tools): vb_cascade_threshold (nats, default 2.5) and vb_cascade_wait_ms
      * (the most that committing a word may wait for the model, default 40).
      */
-    val decoderCascade = prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
+    val decoderCascade = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
     val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
 
@@ -108,7 +115,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
      * Whether automatic I and text replacements may act in this field: ordinary text only, no passwords, URLs,
      * email addresses or fields that ask for no suggestions.
      */
-    private val fieldAllowsForcedCorrections get() = (inputAttributes.mIsGeneralTextInput || searchActive) && inputAttributes.mShouldShowSuggestions
+    private val fieldAllowsForcedCorrections get() = (inputAttributes.mIsGeneralTextInput || searchActive) && normalLike
 
     val autoIActive get() = autoI && fieldAllowsForcedCorrections
     val expandShortcutsActive get() = expandShortcuts && fieldAllowsForcedCorrections
@@ -126,6 +133,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
             || learnedFormFor(typedWord) != null
 
     companion object {
+        const val PREF_CORRECT_IN_OVERRIDDEN = "vb_correct_in_overridden_fields"
+        const val DEFAULT_CORRECT_IN_OVERRIDDEN = true
         const val PREF_URL_FIELD_SEARCH_MODE = "vb_url_field_search_mode"
         const val DEFAULT_URL_FIELD_SEARCH_MODE = true
 

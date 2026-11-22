@@ -25,6 +25,7 @@ are ever stored". That is stronger than the code: the learned-capitals store and
 Recording happens only while you type in an ordinary text field. **Nothing is recorded** (the words are only counted by field type, without
 their text) in password fields, fields that ask for no personalised learning, incognito mode (also the keyboard's "always incognito"
 setting), e-mail-address and web-address fields, the keyboard's own settings fields, and while the device is locked.
+In fields where an app asked for no suggestions the keyboard may show suggestions (the "Always show suggestions" setting, on by default) but learns and records nothing there.
 
 Defaults are on, except where stated. All of it is on the device; "Export logs" is the only way it is copied out.
 

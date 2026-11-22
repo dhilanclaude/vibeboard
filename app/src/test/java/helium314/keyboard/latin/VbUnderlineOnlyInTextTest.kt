@@ -11,6 +11,7 @@ import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.latin.FakeDictionary.whitelisted
 import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -83,10 +84,15 @@ class VbUnderlineOnlyInTextTest : VbInputHarness() {
         assertUnderlined("multiline")
     }
 
-    @Test fun `field with suggestions turned off, no underline`() {
+    @Test fun `field with suggestions turned off, underline when the keyboard suggests anyway`() {
         setInputType(T or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         typeAt("hello")
-        assertHidden("no suggestions", true)
+        assertUnderlined("no suggestions, overridden")
+        composing.clear()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, false) }
+        setInputType(T or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        typeAt("hello")
+        assertHidden("no suggestions, override off", true)
     }
 
     @Test fun `filter and visible password variations, no underline`() {

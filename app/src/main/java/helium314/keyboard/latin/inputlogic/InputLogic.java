@@ -2135,7 +2135,7 @@ public final class InputLogic {
 
     // vibeboard: Backspace reverting an autocorrection (Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, off by default in Vibeboard) restores the typed word too: learned at once, same gating
     private void vbRestoreLearning(final SettingsValues settingsValues, final String typedWord) {
-        if (!settingsValues.mVbTyping.getLearnOnRestore() || TextUtils.isEmpty(typedWord)) return;
+        if (!settingsValues.mVbTyping.getLearnOnRestore() || settingsValues.mSuggestionsOverridden || TextUtils.isEmpty(typedWord)) return; // overridden field: nothing is learned
         mVbRestoring = true;
         try {
             performAdditionToUserHistoryDictionary(settingsValues, typedWord,

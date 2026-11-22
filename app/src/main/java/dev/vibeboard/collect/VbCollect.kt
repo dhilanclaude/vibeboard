@@ -201,7 +201,8 @@ object VbCollect {
         if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
         if (ia.mIsPasswordField) return FieldClass.PASSWORD
         if (ia.mNoLearning) return FieldClass.NO_LEARNING
-        if (sv.mIncognitoModeEnabled) return FieldClass.INCOGNITO
+        if (sv.mIncognitoWithoutOverride) return FieldClass.INCOGNITO
+        if (sv.mSuggestionsOverridden) return FieldClass.NO_LEARNING // the app asked for no suggestions, the keyboard shows them anyway: nothing is recorded
         if (ei.packageName == context.packageName) return FieldClass.OWN_APP
         if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val variation = ei.inputType and InputType.TYPE_MASK_VARIATION

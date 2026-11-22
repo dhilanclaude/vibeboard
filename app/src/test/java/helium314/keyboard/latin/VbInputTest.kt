@@ -249,7 +249,6 @@ class VbInputTest : VbInputHarness() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
         ).forEach {
             ShadowInputMethodService.text = ""
             setInputType(it)
@@ -260,7 +259,7 @@ class VbInputTest : VbInputHarness() {
         }
     }
 
-    @Test fun `autocorrection is on by default in text fields and off in password, URL, email and no-suggestion fields`() {
+    @Test fun `autocorrection is on by default in text fields and off in password, URL and email fields`() {
         latinIME.prefs().edit { clear() } // the real defaults
         assertTrue(Settings.getValues().mAutoCorrectEnabled)
         FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000))
@@ -273,7 +272,6 @@ class VbInputTest : VbInputHarness() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
         ).forEach {
             ShadowInputMethodService.text = ""
             setInputType(it)
