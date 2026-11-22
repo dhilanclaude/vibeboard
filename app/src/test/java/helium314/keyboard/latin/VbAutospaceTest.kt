@@ -59,7 +59,7 @@ class VbAutospaceTest : VbInputHarness() {
     }
 
     @Test fun `no space is typed at the mark itself, and a typed space is not doubled`() {
-        check(mapOf("hello." to "hello.", "...)" to "...)", "hi) there" to "hi) there", "hello. world" to "hello. world", "hello .x" to "hello .x"))
+        check(mapOf("hello." to "hello.", "...)" to "...)", "hi) there" to "hi) there", "hello. world" to "hello. world", "hello .x" to "hello. x"))
     }
 
     @Test fun `numbers are left alone, because digits are not composed as a word`() {

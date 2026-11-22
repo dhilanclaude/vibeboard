@@ -404,14 +404,14 @@ class VbInputTest : VbInputHarness() {
         }
     }
 
-    @Test fun `a space typed by the user is left alone`() {
+    @Test fun `a space typed by the user does not stay before the mark`() {
         type("hello .")
-        assertEquals("hello .", text)
+        assertEquals("hello. ", text)
         latinIME.prefs().edit { putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) }
         setText("")
         FakeDictionary.defaultTyping = listOf(word("hello", 700000))
         type("helo .")
-        assertEquals("hello .", text)
+        assertEquals("hello. ", text)
     }
 
     @Test fun `next word after a picked suggestion gets its space`() {

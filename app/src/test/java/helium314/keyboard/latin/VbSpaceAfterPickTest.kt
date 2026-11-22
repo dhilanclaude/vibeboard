@@ -119,16 +119,16 @@ class VbSpaceAfterPickTest : VbInputHarness() {
         assertEquals("hello. ", text) // double space period
     }
 
-    @Test fun `a space the user typed is never removed by a mark`() {
+    @Test fun `a space the user typed is removed by a mark too`() {
         helo()
         typeAt("hello ,")
-        assertEquals("hello ,", text)
+        assertEquals("hello, ", text)
         setText("")
         typeAt("helo")
         pick("hello")
         type(" ") // counts as the typed space
         type(",")
-        assertEquals("hello ,", text)
+        assertEquals("hello, ", text)
     }
 
     @Test fun `no second space if a space follows the cursor`() {

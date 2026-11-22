@@ -446,6 +446,21 @@ public final class InputLogic {
         return settingsValues.mAutoCorrectEnabled || (settingsValues.mVbTyping.getSearchActive() && settingsValues.mVbSearchAutoCorrect);
     }
 
+    // vibeboard: the text before the cursor is a word character and exactly one space ("word |")
+    private boolean vbWordThenOneSpace() {
+        final CharSequence before = mConnection.getTextBeforeCursor(3, 0);
+        if (before == null || before.length() < 2 || before.charAt(before.length() - 1) != Constants.CODE_SPACE) return false;
+        if (!Character.isLetterOrDigit(Character.codePointBefore(before, before.length() - 1))) return false;
+        // a URL field: without another space the text would look like a URL once the space is gone, and get no space after the mark
+        if (InputTypeUtils.isUriOrEmailType(Settings.getValues().mInputAttributes.mInputType)) {
+            final CharSequence all = mConnection.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
+            if (all == null) return false;
+            for (int i = 0; i < all.length() - 1; i++) if (Character.isWhitespace(all.charAt(i))) return true;
+            return false;
+        }
+        return true;
+    }
+
     // vibeboard: a double quote typed after the automatic space closes a quotation (so the space goes), unless it opens one
     private boolean vbIsClosingQuote() {
         final CharSequence before = mConnection.getTextBeforeCursor(100, 0);
@@ -1308,6 +1323,16 @@ public final class InputLogic {
             } else if (codePoint == Constants.CODE_SPACE) {
                 vbAbsorbSpace = true;
             }
+        }
+
+        // vibeboard: . , ! ? typed after a word and one space take that space away, whoever typed it (not : and ; for emoticons)
+        if (!vbSwappedPickSpace && settingsValues.mVbTyping.getPunctEatsTypedSpace()
+                && (codePoint == '.' || codePoint == ',' || codePoint == '!' || codePoint == '?')
+                && !event.isSuggestionStripPress() && settingsValues.shouldInsertSpacesAutomatically()
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces && !isInlineEmojiSearchAction()
+                && vbWordThenOneSpace()) {
+            mConnection.deleteTextBeforeCursor(1);
+            vbSwappedPickSpace = true; // the mark now follows a word, the immediate space rule applies as usual
         }
 
         final boolean swapWeakSpace = tryStripSpaceAndReturnWhetherShouldSwapInstead(event, inputTransaction);

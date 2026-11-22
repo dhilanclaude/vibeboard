@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import android.text.InputType
+import androidx.core.content.edit
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.ShadowBinaryDictionaryUtils
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** . , ! ? typed after a word and exactly one space take that space away, whoever typed it (vb_punct_eats_typed_space). */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [
+    ShadowLocaleManagerCompat::class,
+    ShadowInputMethodManager2::class,
+    ShadowInputMethodService::class,
+    VbShadowKeyboardSwitcher::class,
+    VbShadowHandler::class,
+    VbShadowFacilitator::class,
+    ShadowBinaryDictionaryUtils::class,
+])
+class VbPunctEatsSpaceTest : VbInputHarness() {
+    /** [before] is the text in the field (not typed, so no state of the keyboard is involved), then [typed] is typed after it */
+    private fun after(before: String, typed: String, cursor: Int = before.length): String {
+        setText(before)
+        if (cursor != before.length) setCursorPosition(cursor)
+        type(typed)
+        return text
+    }
+
+    @Test fun `a typed space before one of the marks goes`() {
+        listOf("," to "word, ", "." to "word. ", "!" to "word! ", "?" to "word? ").forEach { (mark, result) ->
+            assertEquals(result, after("word ", mark), mark)
+        }
+        assertEquals("I have 3. ", after("I have 3 ", "."))
+    }
+
+    @Test fun `typed in one go, with an autocorrection`() {
+        FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
+        setText("")
+        typeAt("monady ,")
+        assertEquals("monday, ", text)
+        setText("")
+        type("word ,x")
+        assertEquals("word, x", text)
+    }
+
+    @Test fun `not for colon, semicolon, brackets and quotes`() {
+        listOf(":", ";", ")", "]", "}", "\"", "(").forEach { assertEquals("word $it", after("word ", it), it) }
+        assertEquals("word :)", after("word ", ":)"))
+        assertEquals("word ;)", after("word ", ";)"))
+    }
+
+    @Test fun `not after two spaces, at the start of a line or field, or behind another mark`() {
+        assertEquals("word  ,", after("word  ", ","))
+        assertEquals("a\n ,", after("a\n ", ","))
+        assertEquals(" ,", after(" ", ","))
+        assertEquals("a. .", after("a. ", "."))
+        assertEquals("a, ,", after("a, ", ","))
+        assertEquals("a 😀 ,", after("a 😀 ", ","))
+    }
+
+    @Test fun `in the middle of existing text`() {
+        assertEquals("foo, bar", after("foo bar", ",", 4))
+        assertEquals("foo. bar", after("foo bar", ".", 4))
+    }
+
+    @Test fun `backspace afterwards is as for any automatic space`() {
+        setText("word ")
+        type(",")
+        assertEquals("word, ", text)
+        backspace()
+        assertEquals("word,", text)
+        backspace()
+        assertEquals("word", text)
+    }
+
+    @Test fun `the automatic space cases still work`() {
+        FakeDictionary.typing["helo"] = listOf(word("hello", 10000), word("hell", 9000))
+        typeAt("helo")
+        pick("hello")
+        type(",")
+        assertEquals("hello, ", text)
+        setText("")
+        type("word,")
+        assertEquals("word, ", text)
+        type(".")
+        assertEquals("word,. ", text)
+    }
+
+    @Test fun `not in URL without a space, email and password fields, but in a search`() {
+        listOf(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        ).forEach {
+            ShadowInputMethodService.text = ""
+            setInputType(it)
+            assertEquals("word ,", after("word ", ","), "inputType $it")
+        }
+        ShadowInputMethodService.text = ""
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        assertEquals("word ,", after("word ", ",")) // one space only: without the space it would look like a URL
+        assertEquals("go word, ", after("go word ", ",")) // a search
+        assertEquals("example.com,", after("example.com", ","))
+    }
+
+    @Test fun `switched off the space stays`() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE, false) }
+        assertEquals("word ,", after("word ", ","))
+        assertEquals("word .", after("word ", "."))
+    }
+}

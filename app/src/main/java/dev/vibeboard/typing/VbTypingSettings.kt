@@ -38,6 +38,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the automatic space after . , ; : ! ? is a real space inserted at once, not a phantom space that appears with the next letter */
     val autospaceImmediate = prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
 
+    /** . , ! ? typed after a word and one space take that space away, whoever typed it */
+    val punctEatsTypedSpace = prefs.getBoolean(PREF_PUNCT_EATS_TYPED_SPACE, DEFAULT_PUNCT_EATS_TYPED_SPACE)
+
     /** no automatic space after a period that follows a single letter word ("e.g.", "J.R.R.") */
     val autospaceSkipSingleLetter = prefs.getBoolean(PREF_AUTOSPACE_SKIP_SINGLE_LETTER, DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
 
@@ -81,6 +84,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
+        const val PREF_PUNCT_EATS_TYPED_SPACE = "vb_punct_eats_typed_space"
         const val PREF_AUTOSPACE_IMMEDIATE = "vb_autospace_immediate"
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
@@ -93,6 +97,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_HOLD_BACKSPACE_WORDS = true
         const val DEFAULT_SPACE_AFTER_PICK = true
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
+        const val DEFAULT_PUNCT_EATS_TYPED_SPACE = true
         const val DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER = true
         const val DEFAULT_AUTOSPACE_KEEP_DOMAINS = true
     }
