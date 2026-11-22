@@ -153,6 +153,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_data_erase_summary),
                     onClick = { confirmErase = true },
                 )
+                BackupControls() // vibeboard: backup copy switch and passphrase file
                 // vibeboard: swipe typing: the number of kept swipes behind the personal fit
                 Text(
                     stringResource(R.string.vb_data_swipe_fit, swipeFit),
