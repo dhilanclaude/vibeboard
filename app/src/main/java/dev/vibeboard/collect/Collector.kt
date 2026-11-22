@@ -80,6 +80,7 @@ class Collector(
     private val linker = TapLinker()
     private var inbox: Tap? = null
     private var buf: Buf? = null
+        set(v) { field = v; publish() }
     private val pending = ArrayList<Pending>()
     private var lastActivity = 0L
     private var currentTuningId = 0L
@@ -98,6 +99,7 @@ class Collector(
     fun startField(cls: FieldClass) {
         flush()
         fieldClass = cls
+        publish()
         linker.reset(); inbox = null; buf = null
     }
 
@@ -159,7 +161,7 @@ class Collector(
     }
 
     /** Called when the keyboard has finished handling one key event, so a tap cannot be matched with a later event. */
-    fun eventDone() { inbox = null }
+    fun eventDone() { inbox = null; publish() }
 
     /** Counts something that is not a tap record (popup long-press, key repeat, swipe, tap outside the alphabet layout). */
     fun countOnly(name: String) {
@@ -181,6 +183,7 @@ class Collector(
         if (b.orig != null && !b.positionsKnown) {
             // re-opened word without usable positions: only keep new taps, nothing else is tracked
             if (t != null) { b.entries.add(t); b.typedLetters++ }
+        publish()
             return
         }
         if (t == null) b.tainted = true
@@ -191,6 +194,7 @@ class Collector(
             val di = b.deleted.indexOfLast { d -> d.second == index && b.replacements.none { it.deleted === d.first } }
             if (di >= 0) b.replacements.add(Replacement(b.deleted[di].first, t, index))
         }
+        publish()
     }
 
     /** The last character of the composing word was deleted. */
@@ -204,6 +208,7 @@ class Collector(
         val t = b.entries.removeAt(index)
         if (t != null && b.positionsKnown) b.deleted.add(t to index)
         if (b.entries.isEmpty() && b.orig == null) buf = null
+        publish()
     }
 
     /** The composing word was cleared without a commit (reset, cancelled). */
@@ -302,20 +307,38 @@ class Collector(
         composingLettersLeft = letters
     }
 
-    /**
-     * Read-only: the taps of the composing word [typed], in order, for the shadow decoder; null unless every character of the word came from a tap
-     * of a letter or digit key (number-row taps and taps on bottom-row letters included) and the taps spell exactly [typed] (apostrophes and other
-     * characters that are not taps, a re-opened word, text changed behind our back: null). The list is a copy; the taps are not modified.
-     */
-    fun composingTaps(typed: CharSequence): List<Tap>? {
-        if (!collectingTaps) return null
-        val b = buf ?: return null
-        if (b.orig != null || b.tainted || !b.positionsKnown || b.entries.isEmpty()) return null
-        val taps = ArrayList<Tap>(b.entries.size)
-        for (t in b.entries) { if (t == null || !Keys.isAlignable(t.code)) return null; taps.add(t) }
-        if (!taps.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))) return null
-        return taps
+    /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
+    private class Published(val taps: List<Tap>?, val why: Int)
+    @Volatile private var published = Published(null, TapsWhy.NO_TAPS)
+
+    private fun publish() {
+        val b = buf
+        published = when {
+            !collectingTaps || b == null || b.entries.isEmpty() && b.orig == null -> Published(null, TapsWhy.NO_TAPS)
+            b.orig != null -> Published(null, TapsWhy.RESUMED)
+            b.tainted || !b.positionsKnown -> Published(null, TapsWhy.NON_TAP)
+            else -> {
+                val taps = ArrayList<Tap>(b.entries.size)
+                var ok = true
+                for (t in b.entries) { if (t == null || !Keys.isAlignable(t.code)) { ok = false; break }; taps.add(t) }
+                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK) else Published(null, TapsWhy.NON_TAP)
+            }
+        }
     }
+
+    /**
+     * Read-only, from any thread (the suggestions of a word are computed on the keyboard's handler thread): the taps of the composing word [typed], in
+     * order, number-row taps and bottom-row letter taps included, with [TapsWhy.OK]; otherwise null and why not (no taps, a re-opened word, a character
+     * that is not a tap such as an apostrophe or popup letter, the taps do not spell [typed]: the snapshot is older or newer than the text).
+     */
+    fun composingTapsWhy(typed: CharSequence): Pair<List<Tap>?, Int> {
+        val p = published
+        val taps = p.taps ?: return null to p.why
+        if (!taps.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))) return null to TapsWhy.MISMATCH
+        return taps to TapsWhy.OK
+    }
+
+    fun composingTaps(typed: CharSequence): List<Tap>? = composingTapsWhy(typed).first
 
     // ---- commits
 

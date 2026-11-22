@@ -464,3 +464,9 @@ this document cannot give: if it is too slow the beam or the pruning (7 nats: 0.
 change is kept; an out-of-lexicon word typed cleanly is kept; a missed space becomes two words and is labelled; a number-row slip; tokens that cannot be decoded fall back
 to the keyboard's rules; undo by tapping the typed string before and after Space; Backspace then Space keeps the correction; automatic I wins; capitals; switch off never asks
 the decoder; the log flag.
+
+**Thread (fix after the first emulator run).** The keyboard computes the suggestions of a word on its handler thread, not on the thread that types; the first version refused to
+decide off the main thread and therefore never decided on a device (the tests ran on one thread). The collector now publishes an immutable snapshot of the composing word's taps
+after each change (`Collector.composingTapsWhy`, no locks on the key path), `LiveDecoder.decide` reads it from any thread (decisions are serialised among themselves), and
+`VbDecoderCorrectsTest.theDecisionIsMadeWhenTheSuggestionsAreComputedOnAnotherThread` runs the suggestion computation on a second thread. Schema 5 logs `live_reason`
+(why there was no live decision, 0 = there was) in the decoder element of every event the shadow decoder logs.

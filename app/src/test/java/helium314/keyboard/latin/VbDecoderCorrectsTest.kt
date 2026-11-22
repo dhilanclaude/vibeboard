@@ -219,6 +219,56 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals(0L, VbCollect.data()!!.timing.stages["decoder_live"]?.count ?: 0L)
     }
 
+
+    // ---- the suggestions of the real keyboard are computed on its handler thread, not on the thread that types
+
+    private val handlerThread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "test-handler") }
+
+    /** runs the pending messages (suggestion updates, commits) on another thread, as InputLogicHandler does on the device */
+    private fun drainOffThread() {
+        handlerThread.submit {
+            var rounds = 0
+            while (rounds++ < 1000) {
+                if (deliverEditorUpdates()) continue
+                val m = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else if (vbDelayedMessages.isNotEmpty()) vbDelayedMessages.removeAt(0) else break
+                latinIME.mHandler.handleMessage(m)
+            }
+        }.get()
+    }
+
+    private fun tapKeyOffThread(ch: Char, dxP: Float = 0f, dyP: Float = 0f) {
+        t += 180
+        VbCollect.onTap(TestKb.tap(ch.code, t, dxP, dyP))
+        latinIME.onEvent(helium314.keyboard.event.Event.createEventForCodePointFromUnknownSource(ch.code))
+        drainOffThread()
+    }
+
+    @Test fun theDecisionIsMadeWhenTheSuggestionsAreComputedOnAnotherThread() {
+        tapKeyOffThread('c'); tapKeyOffThread('s', dxP = -0.45f); tapKeyOffThread('t')
+        assertTrue(LiveDecoder.lastThread?.name == "test-handler", "decided on ${LiveDecoder.lastThread?.name}")
+        assertTrue(suggestedWords.willAutoCorrect)
+        assertEquals(listOf("cst", "cat", "cst"), strip.take(3))
+        latinIME.onEvent(helium314.keyboard.event.Event.createEventForCodePointFromUnknownSource(' '.code)); drainOffThread()
+        assertEquals("cat ", text)
+        VbCollect.keyboardHidden()
+        val d = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }.last().decoder!!
+        assertTrue(d.live, "live_decision")
+        assertEquals(0, d.liveReason)
+    }
+
+    @Test fun theReasonWhyTheDecoderDidNotDecideIsKnown() {
+        key('c'.code); key('s'.code); key('t'.code)                                    // letters without taps
+        assertEquals(dev.vibeboard.shadow.LiveWhy.NON_TAP, LiveDecoder.reasonFor("cst"))
+        setText("")
+        tapKey('c'); tapKey('s'); key('\''.code)
+        assertEquals(dev.vibeboard.shadow.LiveWhy.NON_TAP, LiveDecoder.reasonFor("cs'"))
+        setText("")
+        tapKey('c'); tapKey('s'); tapKey('t')
+        assertEquals(dev.vibeboard.shadow.LiveWhy.DECIDED, LiveDecoder.reasonFor("cst"))
+        assertEquals(dev.vibeboard.shadow.LiveWhy.NOT_ASKED, LiveDecoder.reasonFor("other"))
+        switchTo(false)
+        assertEquals(dev.vibeboard.shadow.LiveWhy.OFF, LiveDecoder.reasonFor("cst"))
+    }
     @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
         slippedCat(); type(" ")
         typeTaps("go"); type(" ")

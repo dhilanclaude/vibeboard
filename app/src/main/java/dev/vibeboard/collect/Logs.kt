@@ -130,6 +130,8 @@ class DecoderEvent(
     var finalIsTyped: Int = -1,
     /** the decoder made the live autocorrection decision for this word (vb_decoder_corrects was on and it could decode the token) */
     val live: Boolean = false,
+    /** why the decoder did not make the live decision (dev.vibeboard.shadow.LiveWhy; 0 = it did) */
+    val liveReason: Int = 12,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
