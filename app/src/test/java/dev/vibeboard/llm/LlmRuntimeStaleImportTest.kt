@@ -16,7 +16,7 @@ import org.robolectric.RuntimeEnvironment
 /**
  * The first "is a model installed?" question of a process (what the keyboard asks on the first suggestion) removes the
  * hidden partial file of an import that was cut off by the app being killed; it does not start an engine or touch an
- * import that is running in this process. (The question is asked once per process, hence one test.)
+ * import that is running in this process.
  */
 @RunWith(RobolectricTestRunner::class)
 class LlmRuntimeStaleImportTest {
@@ -43,6 +43,7 @@ class LlmRuntimeStaleImportTest {
         fun partials() = dir.listFiles()!!.filter { it.name.startsWith(".import-") }
         assertEquals(2, partials().size)
 
+        LlmRuntime.modelChanged(app)   // forget what an earlier test in this JVM cached
         assertFalse(LlmRuntime.modelInstalled(app), "no model")
         val end = System.currentTimeMillis() + 5000
         while (partials().size > 1 && System.currentTimeMillis() < end) Thread.sleep(5)

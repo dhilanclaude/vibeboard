@@ -5,7 +5,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Preference keys of the language model layer. Defaults: shadow on once a model is imported, rerank off. */
 object LlmPrefs {
@@ -50,7 +49,7 @@ object LlmRuntime {
 
     private fun dir(app: Context) = File(app.filesDir, "llm")
 
-    private val staleChecked = AtomicBoolean(false)
+    @Volatile private var staleCheckedDir: String? = null   // one directory per process in the keyboard; tests use several
 
     /**
      * Whether a model is imported, without creating the engine or the store. The first call in a process also removes
@@ -59,7 +58,7 @@ object LlmRuntime {
      */
     fun modelInstalled(context: Context): Boolean = installedCache ?: run {
         val d = dir(context.applicationContext)
-        if (staleChecked.compareAndSet(false, true)) ModelStore.cleanStaleInBackground(d)
+        if (staleCheckedDir != d.path) { staleCheckedDir = d.path; ModelStore.cleanStaleInBackground(d) }
         ModelStore.looksInstalled(d).also { installedCache = it }
     }
 
