@@ -143,7 +143,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             val same = arranged.map { it?.lowercase() } == before.map { it?.lowercase() }
             val slots = arranged.map { w -> if (w == null) null else ranked.firstOrNull { it.display == w } }
             val best = slots.filterNotNull().maxOfOrNull { it.modelLp }
-            val logSlots = slots.map { r -> r?.let { PredSlot(it.source, best?.let { b -> RelativeScores.round((it.modelLp - b).toFloat()) }) } }
+            val logSlots = slots.map { r -> r?.let { PredSlot(it.source, best?.let { b -> RelativeScores.round((it.modelLp - b).toFloat()) }, it.personalCode) } }
             if (same) { record(req, 2, rounded, logSlots); return }
             req.show(build(req.shown, arranged))
             record(req, 1, rounded, logSlots)

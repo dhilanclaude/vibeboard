@@ -8,6 +8,8 @@ import dev.vibeboard.engine.decode.NgramAsset
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
+import dev.vibeboard.engine.personal.PersonalModel
+import dev.vibeboard.engine.personal.PersonalWeigher
 
 /*
  * Next-word suggestions from the on-device language model: the pure part (no Android, no native code). The keyboard (dev.vibeboard.predict) and
@@ -28,8 +30,10 @@ object Source {
     const val HISTORY = 1
     const val TABLE = 2
     const val MODEL = 4
-    /** the log code: 0 history, 1 table, 2 model */
-    fun code(mask: Int): Int = if (mask and HISTORY != 0) 0 else if (mask and TABLE != 0) 1 else 2
+    /** a continuation from the personal store (dev.vibeboard.engine.personal) */
+    const val PERSONAL = 8
+    /** the log code: 0 history, 1 table, 2 model, 3 personal store */
+    fun code(mask: Int): Int = if (mask and HISTORY != 0) 0 else if (mask and PERSONAL != 0) 3 else if (mask and TABLE != 0) 1 else 2
 }
 
 class PredictConfig(
@@ -57,6 +61,8 @@ class PredictConfig(
      * little context the model has little to go on and the table knows more (see docs/engine-decoder.md section 17).
      */
     val assetBeta: DoubleArray = doubleArrayOf(2.0, 2.0, 1.0, 0.5, 0.25, 0.25),
+    /** continuations taken from the personal store (protected from the cheap cut like the history candidates) */
+    val personalCands: Int = 4,
 )
 
 /** A suggestion of the keyboard's own predictions: [history] = it came from a dictionary that learns from the user. */
@@ -72,9 +78,12 @@ class Cand(val key: String, val display: String) {
     var assetLp = 0.0
     /** rank among the history candidates (0 = the keyboard's first history prediction), -1 when not a history candidate */
     var historyRank = -1
+    /** ln of the personal weight (NaN: the personal store is not in use, the history boost applies) and its log code (PersonalWeights.logCode) */
+    var personalLn = Double.NaN
+    var personalCode = 0
 }
 
-class Ranked(val display: String, val source: Int, val modelLp: Double, val boostLn: Double, val score: Double, val historyRank: Int)
+class Ranked(val display: String, val source: Int, val modelLp: Double, val boostLn: Double, val score: Double, val historyRank: Int, val personalCode: Int = 0)
 
 /**
  * Lexicon indexed by first token. [first] is the first token of " " + display form of each lexicon word (-1 none); [extra] are words that are not in
@@ -147,7 +156,9 @@ class AssetFollowers(private val asset: NgramAsset) {
  * Stateless apart from its inputs; safe to call from the model's worker thread.
  */
 class Predictor(private val index: PredictIndex, private val lm: LanguageModel?, private val followers: AssetFollowers?,
-                private val cfg: PredictConfig = PredictConfig(), private val display: (String) -> String = { it }) {
+                private val cfg: PredictConfig = PredictConfig(),
+                /** the personal store to use now (null: switched off, locked or not loaded; then the history boost applies as before) */
+                private val personal: () -> PersonalModel? = { null }, private val display: (String) -> String = { it }) {
     /** candidates found by the last [gather] call before the cheap score cut them to [PredictConfig.keep] (for the timing tables) */
     @Volatile var lastGathered = 0; private set
 
@@ -168,6 +179,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             if (c.hbRank < 0) c.hbRank = rank
             if (h.history && c.historyRank < 0) c.historyRank = histRank++
         }
+        val pm = personal()
+        if (pm != null) for (w in pm.continuations(context, cfg.personalCands)) if (!blocked(w)) add(w, null, Source.PERSONAL)
         followers?.top(context, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
         for (t in top) for (w in index.wordsFor(t.id)) if (!blocked(w)) add(w, null, Source.MODEL)
         val all = map.values.toList()
@@ -176,14 +189,23 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         val tokLp = HashMap<Int, Double>(top.size * 2)
         for (t in top) tokLp[t.id] = t.lp.toDouble()
         val floor = (top.lastOrNull()?.lp?.toDouble() ?: -12.0) - 1.0
-        val asset = lm?.score(context, all.map { it.key })
+        val keys = all.map { it.key }
+        val asset = lm?.score(context, keys)
+        if (pm != null) {
+            for (c in all) c.personalLn = 0.0
+            val uni = DoubleArray(all.size) { index.lp(keys[it]) ?: OOV_LP }
+            PersonalWeigher.weigh(pm, context, keys, asset ?: uni, uni, index.lexicon)?.let { w ->
+                for ((i, c) in all.withIndex()) { c.personalLn = w.lnW[i]; c.personalCode = w.logCode(i); if (asset != null) asset[i] = w.bg[i] }
+            }
+        }
         for ((i, c) in all.withIndex()) {
             val tok = index.firstToken(c.key)
             val modelCheap = (if (tok >= 0) tokLp[tok] ?: floor else floor - 2.0) + (if (tok >= 0) index.shareLn(c.key, tok) else -6.0)
             c.assetLp = asset?.get(i) ?: 0.0
             c.cheap = if (asset != null) (1 - cfg.assetWeight) * modelCheap + cfg.assetWeight * asset[i] else modelCheap
+            if (!c.personalLn.isNaN()) c.cheap += c.personalLn
         }
-        val protectedHist = all.filter { it.historyRank in 0 until cfg.protectHistory }
+        val protectedHist = all.filter { it.historyRank in 0 until cfg.protectHistory || it.sources and Source.PERSONAL != 0 }
         val rest = all.filter { it !in protectedHist }.sortedByDescending { it.cheap }
         return (protectedHist + rest.take(maxOf(0, cfg.keep - protectedHist.size))).sortedByDescending { it.cheap }
     }
@@ -194,8 +216,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
-            val boost = boostLn(c)
-            out.add(Ranked(c.display, Source.code(c.sources), l, boost, l + boost + assetBeta * c.assetLp, c.historyRank))
+            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)   // the personal weight replaces the rank-based history boost
+            out.add(Ranked(c.display, Source.code(c.sources), l, boost, l + boost + assetBeta * c.assetLp, c.historyRank, c.personalCode))
         }
         out.sortByDescending { it.score }
         return out.take(n)
@@ -314,3 +336,6 @@ object ContextWords {
 
 /** The weight of the n-gram's log-probability for a word that follows [wordsInSentence] words. */
 fun PredictConfig.betaFor(wordsInSentence: Int): Double = assetBeta[LogBuckets.words(wordsInSentence).coerceIn(0, assetBeta.size - 1)]
+
+/** ln unigram probability given to a candidate the lexicon does not know when the personal weight needs one */
+private const val OOV_LP = -20.0

@@ -57,6 +57,7 @@ object PredictIndexStore {
             }
             return null
         }
+        lastEngine = engine; lastUser = user
         val key = "$lead|$capitalize"
         s.ready[key]?.let { return it }
         if (s.building.add(key)) builder.execute { try { start(engine, s, key, lead, capitalize, parts, user) } catch (_: Throwable) { s.building.remove(key) } }
@@ -65,7 +66,7 @@ object PredictIndexStore {
 
     private fun start(engine: LlmEngine, s: State, key: String, lead: String, capitalize: Boolean, parts: DecoderShadow.LexiconParts, user: UserDict?) {
         val t0 = System.nanoTime()
-        val extras = try { user?.let { DecoderShadow.userWords(parts.lexicon, it) } } catch (_: Throwable) { null }
+        val extras = try { user?.let { DecoderShadow.userWords(parts.lexicon, it, personal = true) } } catch (_: Throwable) { null }   // the index serves normal fields only
         val lex = parts.lexicon
         val shown = ArrayList<String>(lex.size + (extras?.size ?: 0))
         for (w in lex.words) shown.add(display(w, capitalize))
@@ -77,7 +78,8 @@ object PredictIndexStore {
                     try {
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
-                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig()) { w -> display(w, capitalize) }
+                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() }) { w -> display(w, capitalize) }
+                        s.building.remove(key)   // (a rebuild: the next idle rebuild may start again)
                         builds++
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
                     } catch (_: Throwable) {
@@ -96,5 +98,32 @@ object PredictIndexStore {
         step(0)
     }
 
-    fun reset() { state = null; builds = 0 }
+    /** A word became known to the personal store: the indexes are rebuilt at the next idle moment ([idleRebuild]), not before. Any thread. */
+    @JvmStatic fun markStale() { stale = true }
+
+    /**
+     * An idle moment (DecoderShadow has just rebuilt its trie of user words, which happens only with no key pressed for a while): stale indexes are rebuilt in the
+     * background, at most every [REBUILD_MS]; the old ones serve until the new ones are ready.
+     */
+    @JvmStatic fun idleRebuild(now: Long) {
+        if (!stale) return
+        val s = state ?: return
+        val engine = lastEngine ?: return
+        if (lastRebuildMs != 0L && now - lastRebuildMs < REBUILD_MS) return
+        val parts = DecoderShadow.lexiconParts() ?: return
+        if (s.lexicon !== parts.lexicon) return
+        stale = false; lastRebuildMs = now
+        for (key in s.ready.keys.toList()) if (s.building.add(key)) {
+            val lead = key.substringBeforeLast('|'); val cap = key.substringAfterLast('|').toBoolean()
+            builder.execute { try { start(engine, s, key, lead, cap, parts, lastUser) } catch (_: Throwable) { s.building.remove(key) } }
+        }
+    }
+
+    @Volatile private var stale = false
+    @Volatile private var lastRebuildMs = 0L
+    @Volatile private var lastEngine: LlmEngine? = null
+    @Volatile private var lastUser: UserDict? = null
+    const val REBUILD_MS = 5 * 60 * 1000L
+
+    fun reset() { state = null; builds = 0; stale = false; lastRebuildMs = 0L; lastEngine = null; lastUser = null }
 }

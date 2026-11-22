@@ -113,6 +113,7 @@ object VbCollect {
         if (key == LearnedBackup.PREF) safe { r -> // vibeboard: the backup copy is written or deleted at once
             r.executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} }
             dev.vibeboard.typing.CapsStore.backupPrefChanged()
+            dev.vibeboard.personal.VbPersonal.backupPrefChanged() // vibeboard: the personal store's copy (its tables only)
         }
     }
 
@@ -294,6 +295,7 @@ object VbCollect {
             if (st.load() != SecureStore.State.READY) return null to BackupResult.NOT_READY
             st.transportBytes()?.let { parts[BackupTransport.Part.STATS] = it }
             dev.vibeboard.typing.CapsStore.transportBytes()?.let { parts[BackupTransport.Part.CAPS] = it }
+            dev.vibeboard.personal.VbPersonal.transportBytes()?.let { parts[BackupTransport.Part.PERSONAL] = it } // vibeboard
             return BackupFile.encode(passphrase, parts, iterations) to BackupResult.OK
         } catch (_: Throwable) { return null to BackupResult.FAILED }
     }
@@ -311,6 +313,8 @@ object VbCollect {
             if (st.load() != SecureStore.State.READY) return BackupResult.NOT_READY
             val caps = parts[BackupTransport.Part.CAPS]
             if (caps != null && !dev.vibeboard.typing.CapsStore.canImport()) return BackupResult.NOT_READY
+            val personal = parts[BackupTransport.Part.PERSONAL] // vibeboard
+            if (personal != null && !dev.vibeboard.personal.VbPersonal.canImport()) return BackupResult.NOT_READY
             val stats = parts[BackupTransport.Part.STATS]
             if (stats != null) when (st.importOlder(stats)) {
                 SecureStore.ImportResult.INVALID -> return BackupResult.DAMAGED
@@ -318,6 +322,7 @@ object VbCollect {
                 else -> { dev.vibeboard.engine.HitEngine.invalidate(); dev.vibeboard.shadow.DecoderShadow.invalidate() }
             }
             if (caps != null && dev.vibeboard.typing.CapsStore.importOlder(caps) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED
+            if (personal != null && dev.vibeboard.personal.VbPersonal.importOlder(personal) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
             return BackupResult.OK
         } catch (_: Throwable) { return BackupResult.FAILED }
     }
@@ -362,6 +367,7 @@ object VbCollect {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
             r.executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
+            try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
         }
     }
 

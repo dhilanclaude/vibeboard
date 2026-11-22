@@ -154,6 +154,8 @@ class DecoderEvent(
     val liveIndex: Int = -1,
     /** schema 12: the cascade (the on-device model as a second opinion where the decoder is unsure); null where nothing about it was recorded */
     var cascade: CascadeLog? = null,
+    /** schema 15: the personal store for the output: -1 not in use, 0 no entry contributed, else round(log2 of its capped weight) + 10 (numbers only, never the word) */
+    var personalStore: Int = -1,
 )
 
 /**
@@ -211,8 +213,8 @@ object RelativeScores {
  */
 class ModelCtx(val kind: Int, val tokens: Int, val words: Int, val warmth: Int, val fieldPos: Int, val sentencePos: Int)
 
-/** One slot of the strip of next-word predictions: [source] 0 the user's history, 1 table (dictionary and bundled pairs), 2 model; [score] relative to the best shown, rounded, null when the model did not score it. */
-class PredSlot(val source: Int, val score: Float?)
+/** One slot of the strip of next-word predictions: [source] 0 the user's history, 1 table (dictionary and bundled pairs), 2 model, 3 the personal store's continuations (schema 15); [score] relative to the best shown, rounded, null when the model did not score it. */
+class PredSlot(val source: Int, val score: Float?, /** schema 15: the personal store's weight of the word: 0 none contributed (or the store is off), else round(log2 of the capped weight) + 10 */ val personal: Int = 0)
 
 /**
  * Schema 14: a next-word prediction event. [arrival]: 1 the model's result replaced the strip, 2 its result equalled what was shown (nothing changed), 3 it arrived

@@ -15,6 +15,7 @@ import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.SpellingModel
 import dev.vibeboard.engine.decode.UnigramLm
 import dev.vibeboard.engine.decode.UserWords
+import dev.vibeboard.engine.personal.PersonalLm
 
 /**
  * What the word decoder decided for the composing token: [keep] the typed string, or replace it by [word] (one word, or two with a space when it
@@ -215,7 +216,10 @@ object LiveDecoder {
 
     /** The decoder as the live decision builds it (the shadow decoder builds the same one): the operating point is part of it, so the shadow scores as the live rule would. */
     fun newDecoder(lexicon: Lexicon, chars: CharModel, touch: ShadowTouchModel, asset: NgramAsset?): Decoder {
-        val lm: LanguageModel = asset?.let { AssetLm(it, lexicon, chars) } ?: UnigramLm(lexicon, chars)
+        val base: LanguageModel = asset?.let { AssetLm(it, lexicon, chars) } ?: UnigramLm(lexicon, chars)
+        // vibeboard: the personal weight on top (the store of dev.vibeboard.personal; with it switched off, not loaded or not allowed here the scores are the base model's exactly)
+        val uni = UnigramLm(lexicon, chars)
+        val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
                 shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN))
@@ -231,6 +235,8 @@ object LiveDecoder {
         val lit = typed.lowercase()
         if (lexicon.indexOf(lit) < 0) {
             knownF = user.frequency(typed)
+            // the personal store knows a word as soon as it was kept once (HeliBoard's history needs a second use)
+            if (knownF < 1) dev.vibeboard.personal.VbPersonal.modelForUse()?.userF(lit)?.let { if (it >= 1) knownF = it }
             if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.markUserStale(lexicon)
             // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision
             if (knownF < 1 && uw != null && uw.indexOf(lit) >= 0) uw = null
