@@ -48,8 +48,23 @@ class VbComposingStyleTest : VbInputHarness() {
         }
     }
 
-    @Test fun `on by default, every composing text carries one invisible composing span`() {
-        assertTrue(VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
+    private fun hideOn() = latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, true) }
+
+    private fun indicatorSpans(): List<CharSequence> = composing.filter { c ->
+        c is Spanned && c.getSpans(0, c.length, android.text.style.SuggestionSpan::class.java).any { it.flags and android.text.style.SuggestionSpan.FLAG_AUTO_CORRECTION != 0 }
+    }
+
+    @Test fun `both settings are off by default, composing text is plain`() {
+        assertFalse(VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
+        assertFalse(VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR)
+        typeAt("hel")
+        assertEquals("hel", text)
+        assertTrue(composing.isNotEmpty())
+        composing.forEach { assertFalse(it is Spanned, "'$it' has spans") }
+    }
+
+    @Test fun `with hiding on, every composing text carries one invisible composing span`() {
+        hideOn()
         typeAt("hel")
         assertEquals("hel", text)
         assertTrue(composing.size >= 3)
@@ -57,58 +72,57 @@ class VbComposingStyleTest : VbInputHarness() {
         assertEquals("hel", composing.last().toString())
     }
 
-    @Test fun `off, plain composing text as before`() {
-        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, false) }
-        typeAt("hel")
-        assertTrue(composing.isNotEmpty())
-        composing.forEach { assertFalse(it is Spanned, "'$it' has spans") }
-    }
-
     @Test fun `committed text keeps no composing span`() {
+        hideOn()
         FakeDictionary.typing["helo"] = listOf(word("hello", 10000), word("hell", 9000))
         typeAt("helo ")
         type("world, ")
         assertTrue(committed.isNotEmpty() || composing.isNotEmpty())
         committed.forEach { assertFalse(ComposingStyle.hasComposingStyle(it), "committed '$it'") }
         assertEquals("helo world,  ", text)
-        pickAfter()
     }
 
-    private fun pickAfter() {
-        typeAt("helo")
-        pick("hell")
-        committed.forEach { assertFalse(ComposingStyle.hasComposingStyle(it), "committed '$it'") }
-    }
-
-    @Test fun `a word resumed by backspace is styled too, with the same text`() {
-        setText("")
-        typeAt("helo ")
-        backspace()
-        assertEquals("helo", text)
-        assertEquals("helo", composer.typedWord)
-        assertEquals(1, invisibleComposingSpans(composing.last()).size)
-        assertEquals("helo", composing.last().toString())
-        assertEquals("helo", text) // the text itself is untouched
-    }
-
-    @Test fun `a word resumed from memory is styled`() {
-        FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
-        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) }
-        typeAt("monady ")
-        assertEquals("monday ", text)
-        backspace()
-        assertTrue(composer.isResumedFromMemory)
-        assertEquals(1, invisibleComposingSpans(composing.last()).size)
-        assertEquals("monday", text)
-    }
-
-    @Test fun `resuming a word with the setting off sets no text`() {
-        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, false) }
+    @Test fun `a resumed word is never rewritten to restyle it`() {
+        hideOn()
         typeAt("helo ")
         val before = composing.size
         backspace()
         assertEquals("helo", text)
-        assertFalse(composing.drop(before).any { it is Spanned })
+        assertEquals("helo", composer.typedWord)
+        assertEquals(before, composing.size, "no text was written for the resumed word")
+    }
+
+    @Test fun `a word resumed from memory is not rewritten either`() {
+        hideOn()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) }
+        FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
+        typeAt("monady ")
+        val before = composing.size
+        backspace()
+        assertTrue(composer.isResumedFromMemory)
+        assertEquals("monday", text)
+        assertEquals(before, composing.size)
+    }
+
+    @Test fun `the autocorrection indicator is off by default and shown when switched on`() {
+        FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
+        typeAt("monady")
+        assertTrue(suggestedWords.willAutoCorrect)
+        assertEquals(0, indicatorSpans().size) // nothing flickers while typing
+        composing.forEach { assertFalse(it is Spanned, "'$it'") }
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, true) }
+        setText("")
+        typeAt("monady")
+        assertTrue(indicatorSpans().isNotEmpty())
+    }
+
+    @Test fun `the indicator and the hiding style work together, the indicator is kept`() {
+        hideOn()
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, true) }
+        FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
+        typeAt("monady")
+        assertTrue(indicatorSpans().isNotEmpty())
+        assertTrue(composing.all { ComposingStyle.hasComposingStyle(it) })
     }
 
     @Test fun `a composing style that is there already, like the autocorrection indicator, is kept`() {

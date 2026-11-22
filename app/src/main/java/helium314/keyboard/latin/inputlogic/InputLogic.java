@@ -550,6 +550,12 @@ public final class InputLogic {
         VbCollect.userMovedCursor(); // vibeboard
 
         mVbWordMemory.onCursorJump(); // vibeboard
+        if (newSelStart == 0 && newSelEnd == 0) { // vibeboard: the field is empty or the cursor is at its start: nothing of earlier text may act on what comes next
+            mVbWordMemory.clear();
+            mVbAutoSpace.disarm();
+            mVbAutoSpaceWordStart = -1;
+            mVbAutoIEnd = -1;
+        }
 
         // if all text is gone, we treat it like onStartInput
         if (GestureDataGatheringKt.useBackgroundGathering && newSelStart == 0 && newSelEnd == 0 && !mConnection.hasTextAfterCursor())
@@ -797,7 +803,8 @@ public final class InputLogic {
             mWordComposer.setAutoCorrection(suggestedWordInfo);
         }
         mSuggestedWords = suggestedWords;
-        final boolean newAutoCorrectionIndicator = suggestedWords.getWillAutoCorrect();
+        // vibeboard: the indicator (a suggestion span flagged as autocorrection, drawn by editors as an underline that comes and goes) is optional
+        final boolean newAutoCorrectionIndicator = suggestedWords.getWillAutoCorrect() && Settings.getValues().mVbTyping.getAutocorrectIndicator();
 
         // Put a blue underline to a word in TextView which will be auto-corrected.
         if (mIsAutoCorrectionIndicatorOn != newAutoCorrectionIndicator && mWordComposer.isComposingWord()) {
@@ -1712,6 +1719,11 @@ public final class InputLogic {
         if (!mVbHeldBackspace.getActive()) return;
         mVbHeldBackspace.end();
         mConnection.resetCachesUponCursorMoveAndReturnSuccess(mConnection.getExpectedSelectionStart(), mConnection.getExpectedSelectionEnd(), false);
+        if (mConnection.getExpectedSelectionStart() <= 0) { // vibeboard: everything is deleted, nothing to resume
+            mVbWordMemory.clear();
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            return;
+        }
         if (settingsValues.needsToLookupSuggestions() && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator)
             restartSuggestionsOnWordTouchedByCursor(settingsValues);
         else mSuggestionStripViewAccessor.setNeutralSuggestionStrip();

@@ -1007,8 +1007,10 @@ New dictionary:
     <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
     <string name="vb_word_memory">Remember suggestions of recent words</string>
     <string name="vb_word_memory_summary">When you go back to one of the last words you typed, the suggestion strip offers the same corrections the word had when you typed it. Kept in memory only, and forgotten when the field changes or the keyboard closes.</string>
+    <string name="vb_autocorrect_indicator">Mark the word about to be corrected</string>
+    <string name="vb_autocorrect_indicator_summary">Some apps underline a word while the keyboard is about to autocorrect it, and the underline comes and goes while typing. Off: no such mark.</string>
     <string name="vb_hide_composing_underline">No underline while typing</string>
-    <string name="vb_hide_composing_underline_summary">Some apps underline the word being typed. The keyboard tells them not to. Apps that ignore this may still show it.</string>
+    <string name="vb_hide_composing_underline_summary">Some apps underline the word being typed. The keyboard tells them not to. Apps that ignore this may still show it. The word being typed may then also be shown without the underline some apps add.</string>
     <string name="vb_backspace_on_press">Backspace deletes on touch</string>
     <string name="vb_backspace_on_press_summary">A character is deleted the moment the finger touches Backspace, not when it lifts. Keep holding and it goes on by words (or by characters if holding for words is off). Off: the first character goes when the finger lifts.</string>
     <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
