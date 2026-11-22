@@ -37,8 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    /** 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
-    const val SCHEMA = 12
+    /** 13: touch.swipe_fit (the personal swipe statistics, 25 sums per profile and week, whole batches of kept swipes); 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 13
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -116,6 +116,7 @@ object CollectCodec {
             val race = s.race.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.gapBin }, { it.key.cross }, { it.key.rollover }, { it.key.travelBin }, { it.key.swapped }))
             val counters = s.counters.entries.sortedWith(compareBy({ it.key.week }, { it.key.name }))
             val edgeRows = s.edge.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.mode }, { it.key.side }, { it.key.xBucket }, { it.key.distBucket }, { it.key.key }))
+            val swipeRows = s.swipeSums.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }))
             val hists = s.hists.entries.sortedWith(compareBy({ it.key.name }, { it.key.profile }, { it.key.side }))
             for (c in cells) keyCodes.add(c.key.target)
             for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
@@ -165,6 +166,11 @@ object CollectCodec {
             raw(","); name("rows"); list(edgeRows) { (k, a) ->
                 raw("["); i(k.profile); raw(","); i(k.week); raw(","); i(k.mode); raw(","); i(k.side); raw(","); i(k.xBucket); raw(","); i(k.distBucket); raw(","); i(k.key)
                 raw(","); l(a[0]); raw(","); l(a[1]); raw("]")
+            }
+            raw("}")
+            raw(","); name("swipe_fit"); raw("{"); name("fields"); strs(dev.vibeboard.engine.swipe.SwipeSums.FIELDS)
+            raw(","); name("rows"); list(swipeRows) { (k, a) ->
+                raw("["); i(k.profile); raw(","); i(k.week); for (v in a) { raw(","); d(v) }; raw("]")
             }
             raw("}")
             raw(","); name("counters"); list(counters) { (k, n) -> raw("["); i(k.week); raw(","); str(k.name); raw(","); l(n); raw("]") }
@@ -327,6 +333,14 @@ object CollectCodec {
                     if (n == "rows") p.array {
                         p.array { k -> if (k < 9) row[k] = p.double() else p.skip() }
                         stats.edge[EdgeKey(row[0].toInt(), row[1].toInt(), row[2].toInt(), row[3].toInt(), row[4].toInt(), row[5].toInt(), row[6].toInt())] = longArrayOf(row[7].toLong(), row[8].toLong())
+                    } else p.skip()
+                }
+                "swipe_fit" -> p.obj { n ->
+                    if (n == "rows") p.array {
+                        val v = ArrayList<Double>()
+                        p.array { _ -> v += p.double() }
+                        if (v.size == 2 + dev.vibeboard.engine.swipe.SwipeSums.SIZE)
+                            stats.swipeSums[SwipeSumKey(v[0].toInt(), v[1].toInt())] = DoubleArray(dev.vibeboard.engine.swipe.SwipeSums.SIZE) { v[2 + it] }
                     } else p.skip()
                 }
                 "counters" -> p.array {

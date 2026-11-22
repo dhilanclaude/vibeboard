@@ -48,6 +48,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmErase by remember { mutableStateOf(false) }
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     remember { dev.vibeboard.typing.CapsStore.init(ctx) } // vibeboard: the learned capitals are read in the background
+    val swipeFit by produceState(dev.vibeboard.swipe.SwipeTyping.personalSwipes) {
+        while (true) { value = dev.vibeboard.swipe.SwipeTyping.personalSwipes; delay(2000) }
+    }
     val capsCount by produceState(dev.vibeboard.typing.LearnedCapitals.learnedCount()) {
         while (true) { value = dev.vibeboard.typing.LearnedCapitals.learnedCount(); delay(2000) }
     }
@@ -151,6 +154,12 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     onClick = { confirmErase = true },
                 )
                 BackupControls() // vibeboard: backup copy switch and passphrase file
+                // vibeboard: swipe typing: the number of kept swipes behind the personal fit
+                Text(
+                    stringResource(R.string.vb_data_swipe_fit, swipeFit),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 // vibeboard: learned capitals: only the number is shown, never the words
                 Text(
                     stringResource(R.string.vb_data_caps_count, capsCount),
