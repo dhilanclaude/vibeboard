@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Vibeboard: sym_keyboard_shift_lxx (SPDX-FileCopyrightText: Material Design Authors / Google LLC, Apache-2.0) with the outline
+    thinned from 80 to 40 viewport units (2 dp to 1 dp at 24 dp); same outer shape and size.
+    SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path android:fillColor="#FFF"
+        android:pathData="M320,840L320,520L120,520L480,80L840,520L640,520L640,840L320,840ZM360,800L600,800L600,480L755.6,480L480,143.2L204.4,480L360,480L360,800Z"/>
+</vector>
