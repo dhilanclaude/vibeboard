@@ -207,4 +207,7 @@ object Defaults {
     const val PREF_VB_HAPTIC_STRENGTH = 60 // Cherry MX Brown at 60: TICK 0.84 + LOW_TICK 0.48 on the test phone
     const val PREF_VB_HAPTIC_PROFILE = "cherry_brown"
     const val PREF_VB_HAPTIC_RELEASE = false
+    const val PREF_VB_START_ENABLED = true
+    const val PREF_VB_SLIDE_POPUP = true
+    const val PREF_VB_SLIDE_POPUP_LETTERS = true
 }

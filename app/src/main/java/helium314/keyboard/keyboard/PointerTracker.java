@@ -18,6 +18,7 @@ import androidx.annotation.Nullable;
 
 import dev.vibeboard.collect.Counter; // vibeboard
 import dev.vibeboard.collect.VbTouch; // vibeboard
+import dev.vibeboard.start.SlideOpensPopup; // vibeboard
 import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter.BatchInputArbiterListener;
@@ -171,6 +172,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean mIsAllowedDraggingFinger;
     // true if a keyswipe gesture is enabled and warranted.
     private boolean mKeySwipeAllowed = false;
+    private boolean mVbSlideCandidate = false; // vibeboard: a slide may still open the popup, see SlideOpensPopup
+    private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private static boolean sInKeySwipe = false;
 
     // Touchpad mode for cursor control
@@ -726,6 +729,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mKeyboardLayoutHasBeenChanged = false;
         mIsTrackingForActionDisabled = false;
         resetKeySelectionByDraggingFinger();
+        mVbSlideCandidate = false; // vibeboard
         if (key != null) {
             // This onPress call may have changed keyboard layout. Those cases are detected at
             // {@link #setKeyboard}. In those cases, we should update key according to the new
@@ -744,6 +748,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartX = x;
             mStartY = y;
             mStartTime = SystemClock.elapsedRealtime();
+            mVbSlideKey = key; // vibeboard
+            mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, !sGestureEnabler.shouldHandleGesture() && !mKeySwipeAllowed); // vibeboard
         }
         VbTouch.downKey(mPointerId, key); // vibeboard
     }
@@ -999,6 +1005,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onMoveEventInternal(final int x, final int y, final long eventTime) {
+        if (mVbSlideCandidate && vbSlideMove(x, y)) return; // vibeboard
         final Key oldKey = mCurrentKey;
 
         // todo (later): move key swipe stuff to KeyboardActionListener (and finally extend it)
@@ -1317,6 +1324,22 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // less than 15% of width from edge
         return x > key.getX() + key.getWidth() * 0.15 && x < key.getX() + key.getWidth() * 0.85
                 && y > key.getY() + key.getHeight() * 0.15 && y < key.getY() + key.getHeight() * 0.85;
+    }
+
+    // vibeboard: slide opens popup (see SlideOpensPopup). Opens the popup keys panel as if the long-press timer had fired at
+    // the finger's position. The counter and haptic of a long press are those of onLongPressed, so the data collection sees a
+    // popup use and no key tap (the panel's release path never reaches VbTouch.keyUp). Returns true if the move was consumed.
+    private boolean vbSlideMove(final int x, final int y) {
+        final Key key = mCurrentKey;
+        if (key == null || key != mVbSlideKey || isShowingPopupKeysPanel() || mIsTrackingForActionDisabled) {
+            mVbSlideCandidate = false; // the finger already left the key, or the popup is open
+            return false;
+        }
+        if (!SlideOpensPopup.movedFarEnough(x - mStartX, y - mStartY, key.getWidth())) return false;
+        mVbSlideCandidate = false;
+        onMoveKey(x, y); // updates mLastX / mLastY, which the panel is positioned at
+        onLongPressed();
+        return isShowingPopupKeysPanel();
     }
 
     private void detectAndSendKey(final Key key, final int x, final int y, final long eventTime) {

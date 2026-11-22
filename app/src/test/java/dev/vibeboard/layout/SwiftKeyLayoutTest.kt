@@ -125,8 +125,8 @@ class SwiftKeyLayoutTest {
         assertEquals(' '.code, r[4][2].mCode)
         assertEquals('\n'.code, r[4][4].mCode)
         assertTrue(r[4].none { it.mCode == KeyCode.EMOJI || it.mCode == KeyCode.LANGUAGE_SWITCH })
-        // period: , ! ? first, then the other punctuation
-        assertEquals(listOf(",", "!", "?"), r[4][3].popups().take(3))
+        // period: , ? ! first, then the other punctuation
+        assertEquals(listOf(",", "?", "!"), r[4][3].popups().take(3))
         assertTrue(r[4][3].popups().containsAll(listOf("#", "@", "&")))
         // enter reaches emoji
         assertTrue(r[4][4].mPopupKeys!!.any { it.mCode == KeyCode.EMOJI })

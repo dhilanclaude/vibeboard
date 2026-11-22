@@ -109,6 +109,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.Advanced) {
             AdvancedSettingsScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.StartSuggestions) { // vibeboard
+            dev.vibeboard.start.StartSuggestionsScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.LanguageModel) { // vibeboard
             LanguageModelScreen(onClickBack = ::goBack)
         }
@@ -164,6 +167,7 @@ object SettingsDestination {
     const val Advanced = "advanced"
     const val Debug = "debug"
     const val LanguageModel = "language_model" // vibeboard
+    const val StartSuggestions = "start_suggestions" // vibeboard
     const val Appearance = "appearance"
     const val Colors = "colors/"
     const val ColorsNight = "colors_night/"

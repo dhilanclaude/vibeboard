@@ -1426,6 +1426,20 @@ New dictionary:
     <string name="vb_haptic_release">Vibrate on key release</string>
     <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
 
+    <!-- vibeboard: start suggestions and period flick -->
+    <string name="vb_start_title">Start suggestions</string>
+    <string name="vb_start_enabled">Start suggestions in empty text boxes</string>
+    <string name="vb_start_enabled_summary">Show your own three suggestions while the text box is empty</string>
+    <string name="vb_start_left">Left suggestion</string>
+    <string name="vb_start_middle">Middle suggestion</string>
+    <string name="vb_start_right">Right suggestion</string>
+    <string name="vb_start_not_set">Not set</string>
+    <string name="vb_start_dialog_info">A word or a short phrase, inserted exactly as written. Leave empty for none.</string>
+    <string name="vb_start_hint">Tap to set suggestions for empty messages</string>
+    <string name="vb_slide_popup">Slide to open the long-press menu</string>
+    <string name="vb_slide_popup_summary">Touch a key that has a long-press menu and slide: the menu opens at once, without holding</string>
+    <string name="vb_slide_popup_letters">Also for letter keys</string>
+
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>
     <string name="vb_greek_popups">Greek letters in long-press menus</string>
