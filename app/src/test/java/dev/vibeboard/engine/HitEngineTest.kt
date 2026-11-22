@@ -101,6 +101,18 @@ class HitEngineTest {
         assertSame(g, d.detectHitKey(g.hitBox.centerX() + 10, y))
     }
 
+    /** the rebuild that every keyboard set starts runs on the collection thread: it must never replace a table that was installed after it began */
+    @Test fun aRebuildThatWasStartedEarlierDoesNotOverwriteALaterTable() {
+        HitEngine.reset()
+        HitEngine.keyboardShown(kb)                                 // queues a build from the (empty) statistics
+        val mine = table('f' to (20f to 0f))
+        HitEngine.install(mine)
+        val done = java.util.concurrent.CountDownLatch(1)
+        VbCollect.background { done.countDown() }                    // the executor runs its jobs in order: the build is finished when this runs
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertSame(mine, HitEngine.tableFor(signature()))
+    }
+
     @Test fun theSwitchOffGivesTheStockDetectionByteForByte() {
         HitEngine.install(table('f' to (20f to 0f), 'g' to (-20f to 10f)))
         val d = detector()
@@ -126,13 +138,14 @@ class HitEngineTest {
         assertSame(g, d.detectHitKey(x, y))
     }
 
-    @Test fun hysteresisUsesTheMovedEdgeOfTheCurrentKey() {
+    @Test fun hysteresisUsesTheMovedEdgeBetweenLettersAndTheStockEdgeNextToFunctionKeys() {
         HitEngine.install(table('f' to (20f to 0f)))
         val d = detector()
         val f = key('f')
         val inStock = f.x + f.width + 5                             // outside f's printed edge, inside its moved one
-        assertEquals(0, d.vbSquaredDistanceToEdge(f, inStock, f.y + 5))
-        assertTrue(d.vbSquaredDistanceToEdge(key('a'), inStock, key('a').y + 5) > 0)
+        assertEquals(0, d.vbSquaredDistanceToEdge(f, key('g'), inStock, f.y + 5))        // f to g: the moved edge
+        assertEquals(f.squaredDistanceToEdge(inStock, f.y + 5), d.vbSquaredDistanceToEdge(f, key(','), inStock, f.y + 5)) // f to a function key: stock
+        assertEquals(f.squaredDistanceToEdge(inStock, f.y + 5), d.vbSquaredDistanceToEdge(key(','), f, inStock, f.y + 5).let { f.squaredDistanceToEdge(inStock, f.y + 5) })
     }
 
     @Test fun aRealTouchPressesAndReleasesTheKeyTheRegionsChoseAndIsCounted() {
