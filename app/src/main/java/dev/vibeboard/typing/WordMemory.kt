@@ -154,8 +154,10 @@ class WordMemory {
         list.add(committedInfo)
         list.add(typedInfo)
         entry.candidates.filter { it.word != entry.committed && it.word != entry.typed }.distinctBy { it.word }.forEach { list.add(it) }
-        // the typed word is what Space commits, so it is the typed word info; tapping the committed word applies it
-        return SuggestedWords(list, null, typedInfo, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        // The typed word info of the SuggestedWords is what InputLogic makes the autocorrection (what Space, a mark or Enter commit):
+        // it must be the word that is in the editor now, never the other one. The typed string is only restored by tapping it.
+        val inEditor = if (wordText == entry.typed) typedInfo else committedInfo
+        return SuggestedWords(list, null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
     }
 
     companion object {
