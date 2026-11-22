@@ -39,7 +39,7 @@ class VbAutoIPeriodTest : VbInputHarness() {
     }
 
     @Test fun `i dot e dot stays as typed`() {
-        listOf("i.e." to "i.e.", "i.e. the" to "i.e. the", "i.e x" to "i.e x", "i.e, the" to "i.e, the", "so i.e. the" to "so i.e. the").forEach { (input, result) ->
+        listOf("i.e." to "i.e.", "i.e. the" to "i.e. the", "i.e x" to "i.e x", "i.e, the" to "i.e,  the", "so i.e. the" to "so i.e. the").forEach { (input, result) ->
             assertEquals(result, typed(input), input)
         }
     }

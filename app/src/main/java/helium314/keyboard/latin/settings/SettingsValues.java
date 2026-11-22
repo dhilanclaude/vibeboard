@@ -355,6 +355,7 @@ public class SettingsValues {
         mEmojiKeyFit = prefs.getBoolean(Settings.PREF_EMOJI_KEY_FIT, Defaults.PREF_EMOJI_KEY_FIT);
         mPunctuationSuggestions = Settings.readPunctuationSuggestions(context);
         mVbTyping = new dev.vibeboard.typing.VbTypingSettings(prefs, inputAttributes); // vibeboard
+        mSpacingAndPunctuations.mVbDigitsAreWords = mVbTyping::digitsAreWords; // vibeboard
     }
 
     public boolean needsToLookupSuggestions() {

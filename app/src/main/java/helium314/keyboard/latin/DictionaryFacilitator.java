@@ -135,6 +135,9 @@ public interface DictionaryFacilitator {
 
     boolean isValidSuggestionWord(final String word);
 
+    /** vibeboard: how frequent the word is in the dictionaries (-1 if it is in none), for choosing between corrections */
+    default int getFrequency(final String word) { return isValidSpellingWord(word) ? 1 : -1; }
+
     void clearUserHistoryDictionary(final Context context);
 
     @NonNull List<DictionaryStats> getDictionaryStats(final Context context);

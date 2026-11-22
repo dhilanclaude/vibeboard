@@ -243,12 +243,13 @@ private class SpacingAndPunctuationsWordIterator(val spacingAndPunctuations: Spa
     }
 
     private val Int.isLetter get() =
-        (!spacingAndPunctuations.isWordSeparator(this) && ScriptUtils.isLetterPartOfScript(this, spacingAndPunctuations.mScript))
+        (spacingAndPunctuations.isVbDigitWord(this) || (!spacingAndPunctuations.isWordSeparator(this) && ScriptUtils.isLetterPartOfScript(this, spacingAndPunctuations.mScript))) // vibeboard
             || this in combiningRange
 
     // need to be more careful here, because a wordConnector at the start should not be part of composition
     private fun isPartOfCompositionForScript(codePoint: Int, spacingAndPunctuations: SpacingAndPunctuations) =
         spacingAndPunctuations.isWordConnector(codePoint) // We always consider word connectors part of compositions.
+            || spacingAndPunctuations.isVbDigitWord(codePoint) // vibeboard: digits compose words (vb_digits_in_words)
             // Otherwise, it's part of composition if it's part of script and not a separator.
             || (!spacingAndPunctuations.isWordSeparator(codePoint) && ScriptUtils.isLetterPartOfScript(codePoint, spacingAndPunctuations.mScript))
 }

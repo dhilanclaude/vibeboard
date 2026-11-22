@@ -41,6 +41,18 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** . , ! ? typed after a word and one space take that space away, whoever typed it */
     val punctEatsTypedSpace = prefs.getBoolean(PREF_PUNCT_EATS_TYPED_SPACE, DEFAULT_PUNCT_EATS_TYPED_SPACE)
 
+    /** digits are word characters: a digit starts or continues the composing word like a letter does */
+    val digitsInWords = prefs.getBoolean(PREF_DIGITS_IN_WORDS, DEFAULT_DIGITS_IN_WORDS)
+
+    /** asked by SpacingAndPunctuation.isWordCodePoint: only where words are composed (not URL without a space, email, password, number fields) */
+    fun digitsAreWords() = digitsInWords && ((inputAttributes.mIsGeneralTextInput && inputAttributes.mShouldShowSuggestions) || searchActive)
+
+    /** a digit typed instead of the letter below it on the number row is corrected (see DigitSlips) */
+    val fixDigitSlips = prefs.getBoolean(PREF_FIX_DIGIT_SLIPS, DEFAULT_FIX_DIGIT_SLIPS)
+
+    /** not in URL, email and password fields */
+    fun digitSlipsAllowed(inputType: Int) = fixDigitSlips && treatsAsOrdinaryText(inputType) && !inputAttributes.mIsPasswordField
+
     /** no automatic space after a period that follows a single letter word ("e.g.", "J.R.R.") */
     val autospaceSkipSingleLetter = prefs.getBoolean(PREF_AUTOSPACE_SKIP_SINGLE_LETTER, DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
 
@@ -85,6 +97,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
         const val PREF_PUNCT_EATS_TYPED_SPACE = "vb_punct_eats_typed_space"
+        const val PREF_DIGITS_IN_WORDS = "vb_digits_in_words"
+        const val PREF_FIX_DIGIT_SLIPS = "vb_fix_digit_slips"
         const val PREF_AUTOSPACE_IMMEDIATE = "vb_autospace_immediate"
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
@@ -97,6 +111,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_HOLD_BACKSPACE_WORDS = true
         const val DEFAULT_SPACE_AFTER_PICK = true
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
+        const val DEFAULT_FIX_DIGIT_SLIPS = true
+        const val DEFAULT_DIGITS_IN_WORDS = true
         const val DEFAULT_PUNCT_EATS_TYPED_SPACE = true
         const val DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER = true
         const val DEFAULT_AUTOSPACE_KEEP_DOMAINS = true

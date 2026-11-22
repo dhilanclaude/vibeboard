@@ -581,6 +581,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     override fun isValidSpellingWord(word: String): Boolean =
         dictionaryGroups.any { isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
 
+    // vibeboard
+    override fun getFrequency(word: String): Int = dictionaryGroups.maxOfOrNull { group ->
+        DictionaryFacilitator.ALL_DICTIONARY_TYPES.maxOfOrNull { group.getDict(it)?.getFrequency(word) ?: -1 } ?: -1
+    } ?: -1
+
     // this is unused, so leave it for now (redirecting to isValidWord seems to defeat the purpose...)
     override fun isValidSuggestionWord(word: String): Boolean {
         return isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroups[0])

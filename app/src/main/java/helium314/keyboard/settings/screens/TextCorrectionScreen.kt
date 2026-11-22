@@ -108,6 +108,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
         VbTypingSettings.PREF_SPACE_AFTER_PICK,
         VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE,
+        VbTypingSettings.PREF_DIGITS_IN_WORDS,
+        VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
         VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE,
         VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
@@ -346,6 +348,16 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_punct_eats_typed_space, R.string.vb_punct_eats_typed_space_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_PUNCT_EATS_TYPED_SPACE)
+    },
+    Setting(context, VbTypingSettings.PREF_DIGITS_IN_WORDS,
+        R.string.vb_digits_in_words, R.string.vb_digits_in_words_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_DIGITS_IN_WORDS)
+    },
+    Setting(context, VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
+        R.string.vb_fix_digit_slips, R.string.vb_fix_digit_slips_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS)
     },
     Setting(context, VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE,
         R.string.vb_autospace_immediate, R.string.vb_autospace_immediate_summary

@@ -1015,6 +1015,10 @@ New dictionary:
     <string name="vb_space_after_pick_summary">Tapping a suggestion adds a space right away, and Backspace deletes just that space. A punctuation mark typed next replaces the space.</string>
     <string name="vb_punct_eats_typed_space">Punctuation takes a typed space away</string>
     <string name="vb_punct_eats_typed_space_summary">A period, comma, exclamation mark or question mark typed after a word and a space moves against the word, so a space you typed before it does not stay in front of it.</string>
+    <string name="vb_digits_in_words">Digits are part of words</string>
+    <string name="vb_digits_in_words_summary">A digit starts or continues a word like a letter does, so a digit typed by mistake is part of the word it is in. Numbers are left as typed.</string>
+    <string name="vb_fix_digit_slips">Fix digits typed by mistake</string>
+    <string name="vb_fix_digit_slips_summary">A digit typed instead of the letter below it on the number row is replaced when the word is committed: 5he becomes the, wha5 becomes what. Tap the typed word to undo. Needs the number row.</string>
     <string name="vb_autospace_immediate">Insert the space after punctuation at once</string>
     <string name="vb_autospace_immediate_summary">After a word, . , ; : ! ? add their space right away instead of with the next letter. Typing another mark, or Enter, takes the space away again; Backspace deletes just the space. Needs the autospace after punctuation setting.</string>
     <string name="vb_autospace_skip_single_letter">No autospace after single letters</string>

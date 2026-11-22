@@ -5,6 +5,7 @@
  */
 package helium314.keyboard.latin.suggestions
 
+import dev.vibeboard.typing.DigitSlips
 import dev.vibeboard.typing.VbTyping
 import android.text.TextUtils
 import com.android.inputmethod.latin.utils.BinaryDictionaryUtils
@@ -85,6 +86,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // when the user asked for no capital, so what the strip shows and what gets committed cannot disagree
         val vb = Settings.getValues().mVbTyping
         val keepLowercase = vb.keepLowercase && VbTyping.mustKeepLowercase(typedWordString, capsMode)
+        // vibeboard: a token of digits only is a number: it may get suggestions, but is never autocorrected, forced or learned
+        val isNumber = vb.digitsInWords && !resultsArePredictions && typedWordString.isNotEmpty() && typedWordString.all { it.isDigit() }
         val suggestionResults = (if (typedWordString.isEmpty())
                 getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion)
             else mDictionaryFacilitator.getSuggestionResults(wordComposer.composedDataSnapshot, ngramContext, keyboard,
@@ -122,7 +125,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val firstOccurrenceOfTypedWordInSuggestions = SuggestedWordInfo.removeDupsAndTypedWord(capitalizedTypedWord, suggestionsContainer)
         makeFirstTwoSuggestionsNonEmoji(suggestionsContainer)
 
-        val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
+        val (allowsToBeAutoCorrected, vbHasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
             capitalizedTypedWord,
             suggestionsContainer.firstOrNull(),
@@ -139,6 +142,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             firstOccurrenceOfTypedWordInSuggestions,
             typedWordFirstOccurrenceWordInfo
         )
+        val hasAutoCorrection = vbHasAutoCorrection && !isNumber // vibeboard
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
             SuggestedWordInfo.NOT_AN_INDEX , SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -180,17 +184,26 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
-        val forcedCorrection = if (resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+        val forcedCorrection = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en")
-        if (forcedCorrection != null) {
+        // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
+        val digitSlip = if (isNumber || forcedCorrection != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
+                || wordComposer.isCursorFrontOrMiddleOfComposingWord || typedWordString.none { it.isDigit() }
+                || !vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) || !Settings.getValues().mShowsNumberRow) null
+            else DigitSlips.fix(typedWordString, { mDictionaryFacilitator.isValidSpellingWord(it) }, { mDictionaryFacilitator.getFrequency(it) })
+        val forced = forcedCorrection ?: digitSlip?.let {
+            SuggestedWordInfo(it.word, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        }
+        if (forced != null) {
             val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                 SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
-            VbTyping.putAutoCorrection(suggestionsList, forcedCorrection, typedWordAsSuggestion)
+            VbTyping.putAutoCorrection(suggestionsList, forced, typedWordAsSuggestion)
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
-            isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord || forcedCorrection != null, false, inputStyle, sequenceNumber)
+            isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord || forced != null, false, inputStyle, sequenceNumber)
     }
 
     // returns [allowsToBeAutoCorrected, hasAutoCorrection]

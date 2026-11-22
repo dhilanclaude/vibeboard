@@ -93,8 +93,15 @@ public final class SpacingAndPunctuations {
         return false;
     }
 
+    // vibeboard: digits are word characters where words are composed (set by SettingsValues, see VbTypingSettings.digitsAreWords)
+    public java.util.function.BooleanSupplier mVbDigitsAreWords = null;
+
+    public boolean isVbDigitWord(final int code) { // vibeboard
+        return Character.isDigit(code) && mVbDigitsAreWords != null && mVbDigitsAreWords.getAsBoolean();
+    }
+
     public boolean isWordCodePoint(final int code) {
-        return Character.isLetter(code) || isWordConnector(code) || Character.COMBINING_SPACING_MARK == Character.getType(code);
+        return Character.isLetter(code) || isVbDigitWord(code) || isWordConnector(code) || Character.COMBINING_SPACING_MARK == Character.getType(code);
     }
 
     public boolean isUsuallyPrecededBySpace(final int code) {

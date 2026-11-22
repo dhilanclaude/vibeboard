@@ -30,12 +30,16 @@ object FakeDictionary {
     var nextWord: List<SuggestedWordInfo> = emptyList()
     var glide: List<SuggestedWordInfo> = emptyList()
 
+    /** words the dictionaries know (lower case) and their frequency, for isValidSpellingWord and getFrequency */
+    val valid = HashMap<String, Int>()
+
     fun reset() {
         locale = Locale.ENGLISH
         typing.clear()
         defaultTyping = emptyList()
         nextWord = emptyList()
         glide = emptyList()
+        valid.clear()
     }
 
     // typical scores: IntMax for whitelisted, 1.5M for exact match, 600k for close match
@@ -68,6 +72,10 @@ class VbShadowFacilitator {
     fun getMainLocale(): Locale = FakeDictionary.locale
     @Implementation
     fun hasAtLeastOneInitializedMainDictionary() = true // otherwise no autocorrect
+    @Implementation
+    fun isValidSpellingWord(word: String) = FakeDictionary.valid.containsKey(word.lowercase())
+    @Implementation
+    fun getFrequency(word: String): Int = FakeDictionary.valid[word.lowercase()] ?: -1
     @Implementation
     fun getSuggestionResults(composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
                              settingsValuesForSuggestion: SettingsValuesForSuggestion, sessionId: Int, inputStyle: InputStyle

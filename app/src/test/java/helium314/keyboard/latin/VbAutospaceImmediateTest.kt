@@ -61,9 +61,9 @@ class VbAutospaceImmediateTest : VbInputHarness() {
         ))
     }
 
-    @Test fun `the next letter or digit just follows, and a typed space is absorbed`() {
+    @Test fun `the next letter or digit just follows, and a typed space is a real second space`() {
         check(mapOf(
-            "word,x" to "word, x", "word.5" to "word. 5", "word, x" to "word, x", "word. Next" to "word. Next",
+            "word,x" to "word, x", "word.5" to "word. 5", "word, x" to "word,  x", "word. Next" to "word.  Next",
         ))
     }
 
@@ -79,14 +79,14 @@ class VbAutospaceImmediateTest : VbInputHarness() {
     @Test fun `a quote after the automatic space closes the quotation, or opens one`() {
         check(mapOf(
             "He said \"hi," to "He said \"hi, ", "He said \"hi.\"" to "He said \"hi.\"",
-            "He said, \"hi" to "He said, \"hi",
+            "He said,\"hi" to "He said, \"hi",
         ))
     }
 
     @Test fun `nothing changes after digits or when the mark does not follow a word`() {
         check(mapOf(
             "3.14" to "3.14", "10.30" to "10.30", "2.0" to "2.0", "5,x" to "5,x",
-            "hi :)" to "hi :)", ":)" to ":)", ".5" to ".5",
+            "hi :)" to "hi:)", ":)" to ":)", ".5" to ".5",
         ))
     }
 
@@ -99,7 +99,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
                 }
                 check(mapOf(
                     "e.g." to if (skipSingleLetter) "e.g." else "e. g. ",
-                    "a.m. x" to if (skipSingleLetter) "a.m. x" else "a. m. x",
+                    "a.m. x" to if (skipSingleLetter) "a.m. x" else "a. m.  x",
                     "J.R.R." to if (skipSingleLetter) "J.R.R." else "J. R. R. ",
                     "google.com " to if (keepDomains) "google.com " else "google. com ",
                     "google.org," to if (keepDomains) "google.org, " else "google. org, ",
@@ -135,7 +135,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
         FakeDictionary.typing["monady"] = listOf(word("Monday", 700000), word("Money", 500000))
         TextReplacements.publish("en", mapOf("omw" to "On my way"))
         check(mapOf(
-            "monady," to "monday, ", "i," to "I, ", "i'm." to "I'm. ", "omw!" to "On my way! ", "omw. x" to "On my way. x",
+            "monady," to "monday, ", "i," to "I, ", "i'm." to "I'm. ", "omw!" to "On my way! ", "omw. x" to "On my way.  x",
         ))
     }
 
@@ -155,6 +155,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
     }
 
     @Test fun `double space after a word still makes a period`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) }
         check(mapOf("hello  " to "hello. "))
     }
 

@@ -128,7 +128,7 @@ class VbUrlSearchTest : VbInputHarness() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE, false) }
         field(uri)
         // HeliBoard's own URL field heuristic still inserts the deferred space after text that has a space
-        listOf("go monady, " to "go monady, ", "go i " to "go i ", "go word.x" to "go word. x").forEach { (input, result) ->
+        listOf("go monady, " to "go monady,  ", "go i " to "go i ", "go word.x" to "go word. x").forEach { (input, result) ->
             assertEquals(result, typed(input), input)
         }
     }

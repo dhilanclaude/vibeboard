@@ -12,19 +12,28 @@ import java.util.Locale
  * that a typed space is never mistaken for it.
  */
 class AutoSpace {
-    private var armed = false
+    private var armed = NONE
 
-    fun arm() { armed = true }
-    fun disarm() { armed = false }
+    /** the space was inserted after a tapped suggestion */
+    fun armPick() { armed = PICK }
 
-    /** true if the space in front of the cursor is the automatic space of a pick; forgets the pick either way */
-    fun consume(spaceStateIsWeak: Boolean): Boolean {
-        val active = armed && spaceStateIsWeak
-        armed = false
-        return active
+    /** the space was inserted after a punctuation mark */
+    fun armMark() { armed = MARK }
+
+    fun disarm() { armed = NONE }
+
+    /** PICK or MARK if the space in front of the cursor is an automatic one (and nothing else happened since), else NONE; forgets it either way */
+    fun consume(spaceStateIsWeak: Boolean): Int {
+        val kind = if (spaceStateIsWeak) armed else NONE
+        armed = NONE
+        return kind
     }
 
     companion object {
+        const val NONE = 0
+        const val PICK = 1
+        const val MARK = 2
+
         /** marks that replace the automatic space (the mark goes against the word) */
         private const val REMOVING_MARKS = ".,;:!?)]}"
 

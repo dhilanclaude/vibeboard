@@ -53,19 +53,69 @@ class VbPunctEatsSpaceTest : VbInputHarness() {
         assertEquals("word, x", text)
     }
 
-    @Test fun `not for colon, semicolon, brackets and quotes`() {
-        listOf(":", ";", ")", "]", "}", "\"", "(").forEach { assertEquals("word $it", after("word ", it), it) }
-        assertEquals("word :)", after("word ", ":)"))
-        assertEquals("word ;)", after("word ", ";)"))
+    @Test fun `colon, semicolon and closing brackets and quotes also pull back`() {
+        assertEquals("word: ", after("word ", ":"))
+        assertEquals("word; ", after("word ", ";"))
+        listOf(")", "]", "}").forEach { assertEquals("word$it", after("word ", it), it) }
+        assertEquals("word:)", after("word ", ":)"))
+        assertEquals("word;)", after("word ", ";)"))
+        assertEquals("word (", after("word ", "(")) // opening ones stay
+        assertEquals("word \"", after("word ", "\"")) // an opening quote stays
+        assertEquals("say \"hi\"", after("say \"hi ", "\"")) // a closing one pulls back
+        assertEquals("say \"hi\"", after("say \"hi", "\""))
     }
 
-    @Test fun `not after two spaces, at the start of a line or field, or behind another mark`() {
-        assertEquals("word  ,", after("word  ", ","))
+    @Test fun `exactly two spaces become one with the mark behind it and no automatic space`() {
+        listOf(",", ".", "!", "?", ":", ";", ")").forEach { assertEquals("word $it", after("word  ", it), it) }
+        assertEquals("word   ,", after("word   ", ",")) // three or more are left alone
+        assertEquals("word     ,", after("word     ", ","))
+    }
+
+    @Test fun `not at the start of a line or field, after a mark or an emoji`() {
         assertEquals("a\n ,", after("a\n ", ","))
         assertEquals(" ,", after(" ", ","))
         assertEquals("a. .", after("a. ", "."))
         assertEquals("a, ,", after("a, ", ","))
         assertEquals("a 😀 ,", after("a 😀 ", ","))
+    }
+
+    @Test fun `a typed space after the automatic space after a mark is a real second space`() {
+        setText("")
+        type("word,")
+        assertEquals("word, ", text)
+        type(" ")
+        assertEquals("word,  ", text)
+        type("x")
+        assertEquals("word,  x", text)
+        setText("")
+        type("word, ")
+        type("x")
+        assertEquals("word,  x", text)
+    }
+
+    @Test fun `the sequence of a mark, a space and a mark`() {
+        setText("")
+        type("word. .")
+        assertEquals("word. .", text) // two spaces before a mark become one
+        setText("")
+        type("word.  ")
+        assertEquals("word.   ", text)
+    }
+
+    @Test fun `with double space period on, never after the automatic space of a mark`() {
+        latinIME.prefs().edit { putBoolean(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) }
+        setText("")
+        type("word,")
+        type(" ")
+        assertEquals("word,  ", text)
+        setText("")
+        type("word. ")
+        assertEquals("word.  ", text)
+        setText("")
+        type("word.")
+        type(" ")
+        type(" ")
+        assertEquals("word.   ", text)
     }
 
     @Test fun `in the middle of existing text`() {

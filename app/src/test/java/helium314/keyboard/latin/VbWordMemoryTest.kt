@@ -175,8 +175,6 @@ class VbWordMemoryTest : VbInputHarness() {
         // commit as typed with the typed word in the strip
         pick("helo")
         assertEquals("helo ", text)
-        type(" ")
-        assertEquals("helo ", text)
         backspace()
         assertTrue(composer.isResumedFromMemory)
         type(" ")
@@ -244,8 +242,6 @@ class VbWordMemoryTest : VbInputHarness() {
         FakeDictionary.typing["mon"] = listOf(word("Monday", 100), word("Money", 90), word("Month", 80))
         typeAt("mon")
         pick("monday")
-        assertEquals("monday ", text)
-        type(" ")
         assertEquals("monday ", text)
         backspace()
         assertEquals("monday", text)

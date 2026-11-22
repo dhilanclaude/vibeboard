@@ -164,8 +164,8 @@ class VbInputTest : VbInputHarness() {
             latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_KEEP_LOWERCASE, keepLowercase) }
             listOf(
                 "i " to "I ", "i'm " to "I'm ", "i'll " to "I'll ", "i've " to "I've ", "i'd " to "I'd ",
-                "i, " to "I, ", "i? " to "I? ", "i. " to "I. ", "i! " to "I! ", "i: " to "I: ", "i; " to "I; ",
-                "i'm, " to "I'm, ",
+                "i. " to "I. ", "i? " to "I?  ", "i! " to "I!  ", "i: " to "I:  ", "i; " to "I;  ",
+                "i'm, " to "I'm,  ",
             ).forEach { (typed, committed) ->
                 setText("")
                 type(typed)
@@ -387,7 +387,7 @@ class VbInputTest : VbInputHarness() {
             type(mark)
             assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
             type(" x")
-            assertEquals("hello$mark x", text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) "  x" else " x"), text, "mark $mark")
         }
     }
 

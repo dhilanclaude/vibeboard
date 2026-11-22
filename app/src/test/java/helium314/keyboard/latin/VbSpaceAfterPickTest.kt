@@ -109,14 +109,34 @@ class VbSpaceAfterPickTest : VbInputHarness() {
         assertEquals("hello (", text)
     }
 
-    @Test fun `a space typed after a pick is not doubled, and a second one makes a period`() {
+    @Test fun `a space typed after a pick is a real second space`() {
         helo()
         typeAt("helo")
         pick("hello")
         type(" ")
-        assertEquals("hello ", text)
+        assertEquals("hello  ", text)
         type(" ")
-        assertEquals("hello. ", text) // double space period
+        assertEquals("hello   ", text)
+        type("x")
+        assertEquals("hello   x", text)
+    }
+
+    @Test fun `with double space period on, a space typed after a pick makes the period`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) }
+        helo()
+        typeAt("helo")
+        pick("hello")
+        type(" ")
+        assertEquals("hello. ", text)
+        type(" ")
+        assertEquals("hello.  ", text)
+    }
+
+    @Test fun `double space period is off by default`() {
+        assertEquals(false, helium314.keyboard.latin.settings.Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD)
+        setText("")
+        type("word  ")
+        assertEquals("word  ", text)
     }
 
     @Test fun `a space the user typed is removed by a mark too`() {
@@ -126,9 +146,9 @@ class VbSpaceAfterPickTest : VbInputHarness() {
         setText("")
         typeAt("helo")
         pick("hello")
-        type(" ") // counts as the typed space
+        type(" ") // a real second space
         type(",")
-        assertEquals("hello, ", text)
+        assertEquals("hello ,", text)
     }
 
     @Test fun `no second space if a space follows the cursor`() {
