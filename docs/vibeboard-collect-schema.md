@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 11)
+# Vibeboard collected data: export schema (schema 12)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 10, "kind": "vibeboard-collect",
+  "schema": 12, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}

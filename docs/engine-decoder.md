@@ -4,7 +4,8 @@ Branch `p2-decoder`. Two Gradle modules: `:engine` (package `dev.vibeboard.engin
 beam decoder; pure JVM, Java 17 bytecode, nothing the keyboard's minSdk 21 lacks; the app depends on it and runs it in shadow mode, section 8) and
 `:engine-eval` (simulator, evaluation runner, baselines, n-gram model, export reader, host adapter of the on-device model; tools for the dev VM that the
 app does not include). Sections 1 to 7 were measured offline on a dev VM against simulated typing. Nothing in them is a measurement of the phone, and
-the simulated typist is the user's measured touch statistics plus assumptions that are listed below.
+the simulated typist is one typist's touch statistics (the maintainer's, not published here) plus assumptions that are listed below. Wherever this
+document says "the user" or "the export" in sections 1 to 7 it means that one export.
 
 Contents: 1 what exists and how to rerun it; 2 data; 3 the model and every judgement call; 4 the simulator; 5 results; 6 limits of
 simulation and what the phone should log; 7 unfinished; 8 shadow mode on the phone.
@@ -43,8 +44,7 @@ java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt merge --csv shard*.res   #
 `alpha`, `margin`, `beam`, `prune`, `edits`, `topk`, `tk`, `moves`, `touch=personal|half|group|printed|printedL`, `tscale`, `hidden`, `hsprior`, `pot`,
 `ooctx`); global keys `tail=W,S`, `spread`, `unk`, `charw`, `ool`, `lexicon`. The real model needs
 `-Dvb.llm.lib=<libvb_llm.so> -Dvb.llm.model=<gguf>`. Shards with different `seed=` are independent and run in parallel (one JVM each).
-The seeds used for tuning (dev text) and for the final table (test text) are disjoint. On the maintainer's setup the wrappers are
-`scripts/vbdec`, `scripts/vbdec-bg`, `scripts/vbdec-sweep` (not in this repository).
+The seeds used for tuning (dev text) and for the final table (test text) are disjoint.
 
 ## 2. Data (downloaded on the VM at run time, never committed)
 
@@ -71,10 +71,10 @@ is a sum over alignments (here the best alignment) of the touches with the lette
 
 **Touch model** (`TouchModel.kt`). Per key a two-scale Gaussian mixture in key-width units plus a uniform share over the keyboard: 96 %
 a core Gaussian, 4 % a wide Gaussian (3 times the covariance), 0.2 % uniform; the mean is the key centre plus a learned offset, the covariance
-`Sigma` is fitted from the export's statistics cells (all tiers, all profiles with the same letter geometry; 7.3 k labelled letter taps) and then shrunk
+`Sigma` is fitted from the export's statistics cells (all tiers, all profiles with the same letter geometry) and then shrunk
 toward the key's row-and-hand group (10 pseudo-taps for the mean, 15 for the covariance) and the groups toward the pooled letters (30). Keys without
-data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at the documented truncation-corrected values
-(-0.37 and 0.15 key widths), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
+data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at truncation-corrected values
+estimated from the export (not published), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
 scaled by 0.9 (section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
 printed centres. Digits are keys like any other, so "5 for t" is an ordinary touch whose density under `t` is small but not negligible
 (the wide component and the uniform share provide the tail).
@@ -96,14 +96,16 @@ hypothesis (the better of the two touch scores). The reserved mass `u` barely ma
 
 **Moves of the beam search** (`Decoder.kt`; trie search with per-touch pruning to keys within 9 nats of the touch's best key, beam 96, at most 2 edits).
 The substitution by a neighbouring key and the number-row slip are not moves: they fall out of the touch model. The other moves have per-letter
-probabilities set from the export's counters of labelled words (1,699 words: 24 with an extra tap, 11 with a missed letter, 4 transposed; none with a missed doubled letter):
+probabilities set from the export's counters of labelled words (a small number of extra taps, missed letters and transpositions among about
+1.7 thousand labelled words; none with a missed doubled letter; the counts and the resulting rates are the typist's own and are not published here;
+`MoveModel.fromCounters` computes them from any export):
 
 | Move | Probability | How set |
 |---|---|---|
-| spurious touch (insertion), before any intended letter | 0.0029 per letter | 24 / 1,699 words / 4.8 letters; the touch's density is a mixture: repeat of the previous key 4 %, neighbour of it 11 %, anywhere 85 % (counters 0 / 2 / 22, add-one smoothed) |
-| omitted letter, not a repeat of the previous letter | 0.0014 per letter | 11 / 1,699 words / 4.8 letters |
-| omitted letter that repeats the previous one (doubled letter) | 0.011 per doubled letter | 8 times the other: the spec says doubled letters are likelier, the export has no example, so the factor is an assumption |
-| two adjacent letters touched in swapped order | 0.0006 per adjacent pair | 4 / 1,699 words / 3.8 pairs |
+| spurious touch (insertion), before any intended letter | per letter, from the counters | extra-tap words / labelled words / average letters per word; the touch's density is a mixture of a repeat of the previous key, a neighbour of it and anywhere, with shares from the counters, add-one smoothed |
+| omitted letter, not a repeat of the previous letter | per letter, from the counters | missed-letter words / labelled words / average letters per word |
+| omitted letter that repeats the previous one (doubled letter) | per doubled letter | 8 times the other: the spec says doubled letters are likelier, the export has no example, so the factor is an assumption |
+| two adjacent letters touched in swapped order | per adjacent pair, from the counters | transposed words / labelled words / average pairs per word |
 | apostrophe | free (cost 0) | the keyboard has no apostrophe on the letter layer: `dont` = `don't`; the lexicon decides |
 | space bar touch that landed on a letter (a space hidden inside the token) | no extra cost; the touch's density under the space key is the cost | splits the token into two lexicon words; one hidden space per token |
 
@@ -120,7 +122,7 @@ the replacement the typed case pattern (`CaseUtil.apply`: `Teh` gives `The`, `TE
 by the margin and the unknown-word term.
 
 **Not built.** The mirror case (a space pressed inside a word, two tokens to merge): the decoder needs nothing new for it (decode the concatenated touches
-as one token), but the user's export shows none (`space_for_letter` is absent) and the simulator never produces it, so the caller-side merge rule is
+as one token), but the export used shows none (`space_for_letter` is absent) and the simulator never produces it, so the caller-side merge rule is
 untested.
 
 ## 4. The simulator
@@ -129,13 +131,13 @@ untested.
 seed sets of the two are disjoint). For each word:
 
 - one touch per letter, drawn from the user's fitted touch model (section 3) for the key aimed at; apostrophes are never touched (the layout has none);
-- the mistakes the touch model does not produce, at the user's measured per-word rates (export counters of 1,699 labelled words): an extra touch
-  1.4 % of words (a repeat of the previous key, a neighbour of it, or any letter, by the measured shares), a missed letter 0.65 % (a doubled letter 8
-  times as likely: assumption), two adjacent letters swapped 0.25 %;
+- the mistakes the touch model does not produce, at the per-word rates of the export (counters of its labelled words, not published here): an extra touch
+  (a repeat of the previous key, a neighbour of it, or any letter, by the measured shares), a missed letter (a doubled letter 8
+  times as likely: assumption), two adjacent letters swapped;
 - substitutions by a neighbouring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
   literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
 - between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
-  (a missed space: 2.8 % of tokens, matching the user's "at least 3 % of spaces land on the letter row"); a space that lands on any other
+  (a missed space: 2.8 % of tokens, an assumption informed by the export); a space that lands on any other
   key is drawn again;
 - words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
   of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
@@ -143,10 +145,9 @@ seed sets of the two are disjoint). For each word:
 - the language model sees the words committed so far in the sentence by the system under test (its own mistakes included); `ctx-true` in section 5.3
   uses the true words instead.
 
-**Calibration.** Drawn from the fitted model (covariance as fitted) the nearest printed key is wrong for 6.1 taps in 100, against 5.2 in 100 in the real
-tap sample (7,334 letter taps). The simulated typist therefore uses the covariance scaled by 0.9 (`spread=0.9`: 5.0 in 100 for the key weights of the
-sample); with it the simulated text has 5.7 wrong keys in 100 taps and 19 % of words with exactly one substituted letter (the user's labelled words:
-4.4 % and 17 %). It is a little noisier than the labelled sample, which is biased toward correct taps (plain tier). The decoder gets the same model.
+**Calibration.** Drawn from the fitted model (covariance as fitted) the simulated typist's nearest-printed-key error rate came out higher than in the real
+tap sample of the export, so the simulated typist uses the covariance scaled by 0.9 (`spread=0.9`); with it the simulated text is a little noisier
+than the labelled sample, which is biased toward correct taps (plain tier). The rates of the sample itself are not published here (section 5.1). The decoder gets the same model.
 
 ## 5. Results
 
@@ -156,32 +157,25 @@ changed* = tokens that were typed right (the keys under the touches spell the wo
 nor the intended one, as a share of the typed-right tokens (second figure: among the out-of-lexicon words); *still wrong* = share of the typed-wrong
 tokens (a letter slip, extra, missing or swapped letter; missed-space tokens are counted separately) whose output is not the intended string;
 *top-3* = intended string among the three best hypotheses (the literal included); *missed space* = share of the tokens that hide one space
-(1,902 of them, 2.0 % of tokens: a little under the user's "at least 3 %" because the space spread is scaled with the rest) that come out as the two
-intended words. Time = decoder milliseconds per token, JVM 17 on the 30-core VM, after warm-up.
+(1,902 of them, 2.0 % of tokens: a little under the intended share because the space spread is scaled with the rest) that come out as the two
+intended words. Time = decoder milliseconds per token, JVM 17 on a 30-core x86 server, after warm-up.
 
 ### 5.1 The touch model against the real tap sample
 
-The real sample is the export's uniform reservoir of labelled taps (7,334 letter taps on the reference geometry), five folds, each fold fitted
-from the other four (the statistics cells contain the sample's taps and are not used here). Held-out log-likelihood per tap (nats, density per
-key-width squared; higher is better):
+The touch model was validated against the uniform reservoir of labelled taps in one typist's export (the maintainer's, taken on one phone and one key
+geometry): five folds, each fold fitted from the other four (the statistics cells contain the sample's taps and are not used here); held-out log-likelihood
+per tap, split by thumb. The variants compared were: an isotropic Gaussian at the printed key centres; the row-and-hand group only (mean and covariance);
+per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 % at 3 times the covariance), which is the model used; and
+heavier tails (10 % and 20 % at 5 times). The personal model beat the printed isotropic one clearly; most of the gain was already in the row-and-hand
+group, the per-key part added a little, and the heavier tails were worse. The key decision on the same folds was also compared (nearest printed
+centre, nearest shifted centre as in the personal hit-region rule, most likely key under the model): the shifted centre and the model both made
+clearly fewer wrong decisions than the printed centre.
 
-| Variant | all | left thumb | right thumb |
-|---|---|---|---|
-| isotropic Gaussian at the printed key centres | -0.32 | -0.28 | -0.37 |
-| row-and-hand group only (mean and covariance) | +0.12 | +0.28 | -0.09 |
-| per key, no shrinkage | +0.21 | +0.31 | +0.07 |
-| per key shrunk toward its group (3, 10, 30 pseudo-taps) | +0.21 | +0.31 | +0.08 |
-| per key shrunk (10) + tail (4 % at 3 times the covariance), the model used | +0.22 | +0.32 | +0.08 |
-| the same with a heavier tail (10 % at 5 times; 20 % at 5 times) | +0.14; -0.54 | | |
+The numbers of this validation, the fitted offsets per hand and row, the space bar's offset and spread, and the counts of the sample are the typist's
+personal touch statistics and are **not published in this repository**. They can be reproduced from an export of one's own phone
+(`EvalMain touchval`, see section 1). The sample has almost no number-row taps, so number-row slips are not measured here; they enter only through
+the model's wide component.
 
-So the per-key personal model is 0.53 nats per tap better than the printed isotropic one; most of it (0.44) is already in the row-and-hand
-group, the per-key part adds 0.09, shrinkage and the tail add a little. Key decision on the same folds (wrong per 1,000 labelled taps): nearest
-printed centre 52, nearest shifted centre 35 (the personal hit-region rule: -34 %), most likely key under the model 36. Fitted offsets (key
-widths, from the statistics cells; dy < 0 above the centre; row 1 = QWERTY row): left thumb dy -0.13 / -0.33 / -0.39 on rows 1 / 2 / 3 with sd about
-0.20, right thumb dy +0.21 / +0.02 / -0.16 with sd_y 0.28 and the keys landing 0.05 to 0.12 to the left; space bar dy -0.37 (sd 0.15), taps land 1.4 to
-the right of the bar's centre (sd_x 0.3), which makes the missed spaces land on b and n.
-The tap sample has almost no number-row targets or presses (3 and 3 of 7,334): the number-row slips ("5 for t") that the user reports are not measured
-here; they enter only through the model's wide component.
 
 ### 5.2 Main table (test text, simulated typing, 96,193 tokens, 14 independent shards)
 
@@ -232,7 +226,7 @@ picks the minimum of "wrong + 2 x false corrections as a share of all tokens" (a
 
 The curve is flat near its minimum: from margin 0 to 4 the total wrong tokens move by 0.7 point while the false corrections halve (0.74 to 0.42 %) and the
 missed corrections grow by half (8.3 to 12.0 % of typed-wrong). Beyond margin 6 everything gets worse: missed corrections grow without any more protection,
-because the false corrections that remain are mostly the apostrophe pairs (`its` / `it's`, `ill` / `i'll`, `were` / `we're`) and the user's names: at margin 12 34 of 37 false
+because the false corrections that remain are mostly the apostrophe pairs (`its` / `it's`, `ill` / `i'll`, `were` / `we're`) and proper names: at margin 12 34 of 37 false
 corrections (per 11,666 typed-right tokens) are apostrophe-only, whose margin is waived (below); at the operating point 35 of 62. Recommended operating point: **n-gram, alpha 1.6,
 margin 1.5 nats, apostrophe margin 2 nats** (the real model: alpha 1.3, margin 3, section 5.4), with the move probabilities of section 3; a "cautious" setting
 (margin 4: 0.42 % false corrections, 12 % of typed-wrong words not fixed) if false corrections are felt as much worse than the 3 times assumed here; an "eager" one
@@ -263,7 +257,7 @@ test table were run with 0 and are kept as they were; the apostrophe margin is t
 The personal letter model is worth 0.7 point of wrong tokens and 0.1 point of false corrections (typed-wrong words left unfixed:
 12.3 against 9.7 %: a fifth fewer), most of it already in the row-and-hand group; the personal space bar is worth much more, because the missed spaces land
 on b and n in a narrow band and the printed bar model does not know it (18 % recovered against 90 %), but that is a statement about this simulation's 2 %
-missed spaces. Estimation error: a model fitted from half of the tap sample (3,300 taps) leaves 3.32 against 3.12 on dev (missed spaces 82 against 90 %,
+missed spaces. Estimation error: a model fitted from half of the tap sample (half the taps) leaves 3.32 against 3.12 on dev (missed spaces 82 against 90 %,
 because the sample has few space taps); a decoder that assumes a covariance 0.7 or 2.0 times the true one: 3.24 / 3.14 against 3.12 (0.85: 3.17; 1.2 and 1.5: 3.10).
 
 **Moves, space hypothesis, search** (dev, n-gram, alpha 1.6, margin 2; base row: 3.12 wrong, 0.51 % false corrections, 10.0 % still wrong, 0.35 ms):
@@ -337,8 +331,8 @@ Cannot show:
    touch ellipse and orientation (not used here). Correlated errors (a whole word drifting, one-handed typing, walking) are absent; the validation on
    real taps (5.1) checks only the per-tap distribution, not word-level behaviour. The simulator is also calibrated to be a little noisier than the labelled
    sample, which is biased toward correct taps.
-2. **The real error mix.** Missed doubled letters, spaces typed for letters and number-row slips have no or almost no data (0, none, 3 in 7,334 taps), so their
-   rates here are assumptions (section 3); spelling and word-choice errors (2.6 % of the labelled words: the export's `rejected` class) and slips that
+2. **The real error mix.** Missed doubled letters, spaces typed for letters and number-row slips have no or almost no data (none, none, almost none), so their
+   rates here are assumptions (section 3); spelling and word-choice errors (the export's `rejected` class) and slips that
    happen to spell another real word are not simulated; the labelled words are a biased sample of all typing.
 3. **The text.** The sentences are lower-case English from assistant chats and Reddit comments with punctuation and digits removed: no capitals, no
    numbers, URLs, emoji, code, other languages, names beyond the corpus; the user's messages and commands will differ. The n-gram is trained on text of the
@@ -348,7 +342,7 @@ Cannot show:
 5. **The out-of-lexicon words.** Drawn from the train text's rare types by frequency; the user's real kept strings (names of people, abbreviations,
    code words, dialect) may be less word-like and so easier or harder to protect.
 6. **Time.** Measured on x86 and JVM 17; the phone runs Kotlin on ART on ARM, with other work in the keyboard, and the real model costs about 60 ms
-   per scoring call on this VM (5.4), to be measured on the test phone.
+   per scoring call on this VM (5.4), to be measured on a phone.
 
 What the phone should log next (numbers only, no text, in the existing collect export):
 - **Shadow decoding** in the keyboard (the decoder runs, the stock corrector decides): per word, whether the decoder's output equals the committed word,
@@ -360,8 +354,8 @@ What the phone should log next (numbers only, no text, in the existing collect e
 - **Counters for the rare classes**: doubled letters missed, space taps that landed on a letter (with the position along the bar) and letter taps that
   landed on the bar, digits pressed for letters, apostrophes typed against omitted (long-press or symbols page), extra taps by kind, rejected words by cause.
 - **The space bar**: confirm that `sample_space` is present in the next export (it was added after the export used here); the space cells are cut off at the
-  bar's top edge, so the vertical spread used here (0.15) is the documented truncation-corrected value, not a direct measurement.
-- **Decoder and model latency** on the test phone (histograms per token), and the share of kept out-of-dictionary words (with a few features: capitalised,
+  bar's top edge, so the vertical spread used here is a truncation-corrected value, not a direct measurement.
+- **Decoder and model latency** on the phone (histograms per token), and the share of kept out-of-dictionary words (with a few features: capitalised,
   contains an apostrophe) to set the unknown-word term and the margin on real data.
 
 ## 7. Unfinished
@@ -378,7 +372,7 @@ What the phone should log next (numbers only, no text, in the existing collect e
 
 Setting `vb_decoder_shadow` (default on; a switch on the Vibeboard data screen). The decoder runs next to the keyboard for every committed token whose taps are
 known and logs numbers about what it would have done; nothing the user sees depends on it. The numbers are attached to the token's existing tuning-log
-event (schema 3, docs/vibeboard-collect-schema.md, section "tuning"); `scripts/vibeboard_decoder_shadow_analysis.py` on the maintainer's host reads them.
+event (schema 3, docs/vibeboard-collect-schema.md, section "tuning"); an offline analysis script (not in this repository) reads them.
 
 **Where it hooks in.** InputLogic already calls `LlmGlue.onCommit` just before a word is committed, before the collector sees the commit. There the glue asks
 `DecoderShadow.capture` (main thread: copies the points of the composing word's taps, nothing else); the decoder and the log run on a daemon thread of
@@ -449,7 +443,7 @@ not there already, then the keyboard's own suggestions (a correction the keyboar
 predictions are the keyboard's.
 
 **Log.** Shadow logging continues unchanged (it has its own setting); the decoder element has a new field `live_decision` (schema 4): 1 when the decoder made the live
-decision for the word, so that exports can compare periods with the switch on and off (`vibeboard_decoder_shadow_analysis.py` splits by it). The lexicon and
+decision for the word, so that exports can compare periods with the switch on and off (the offline analysis splits by it). The lexicon and
 touch model are built when either switch is on.
 
 **Missed-space labelling.** A two-word result is committed as "hello world" followed by the usual separator, exactly what the keyboard's own split correction produces.
@@ -525,11 +519,11 @@ the misspellings of the emulator lines, the lines that keep their words (lokey, 
 ## 11. Context for the live decoder: the bundled background n-gram
 
 **Licence decision.** The asset ships inside the APK of a GPL-3.0 repository, so only corpora whose licence plainly allows redistributing derived counts: **OpenAssistant oasst1** (English messages; Apache-2.0, one-way compatible with GPL-3.0)
-and **Anthropic hh-rlhf** (the human turns of the "chosen" transcripts, helpful-base and harmless-base; MIT). Excluded: GoEmotions (the dataset is Apache-2.0 but the text is Reddit comments whose rights are not clear), OpenSubtitles
+and **Anthropic hh-rlhf** (the human turns of the "chosen" transcripts, helpful-base only; MIT). Excluded: GoEmotions (the dataset is Apache-2.0 but the text is Reddit comments whose rights are not clear), OpenSubtitles
 (the word list of the evaluation, CC BY-SA with unclear rights in the subtitles), anything NC or ND, scraped forums. Attribution is in `app/src/main/assets/ngram-en.NOTICE.txt` and here; URLs: https://huggingface.co/datasets/OpenAssistant/oasst1 and
 https://huggingface.co/datasets/Anthropic/hh-rlhf. The asset holds counts of word pairs and triples (no sentences). The clean choice is less conversational than the corpus of the simulation's trigram (which also had Reddit
 comments): assistant prompts and crowd-worker questions, about 3.25 M tokens of training text against 3.6 M. Loss against the simulation trigram trained on all three sources, on the same typed streams: see the table (the chosen asset is as good: 3.19 against 3.12 wrong,
-0.57 against 0.51 false corrections). Open: a clean, more conversational source (public-domain fiction dialogue) was not tried. The harmless-base human turns contain offensive topics; with the pruning used, only pairs and triples that occur at least 2 and 3 times are in the file.
+0.57 against 0.51 false corrections). Open: a clean, more conversational source (public-domain fiction dialogue) was not tried. The harmless-base split (red-team conversations) is not used at all (see the filters in the build description below).
 
 **Format** (`NgramAsset.kt`, :engine, no Android classes). One little-endian file: header, the vocabulary (words by descending frequency, at most 65,534), a bigram table (row per word and for the sentence start: first entry, context total, distinct followers), bigram entries
 (follower id u16 + quantised count u8), a trigram table (context pair, first entry, total, distinct), trigram entries. Counts are quantised in 7.5 % steps; the totals and distinct counts are those of the full corpus, so pruned entries still leave the
@@ -600,7 +594,7 @@ enough; the gap is in the data, not in the size (the asset is on the flat part o
 | alpha 1.6, margin 3 (live) | 2.97 | 0.56 | 19.4 % | 40.1 % | 50.2 % |
 | alpha 2.0, margin 2 (cautious) | 3.15 | 0.39 | 13.1 % | 33.5 % | 45.0 % |
 
-The cautious point trades 0.17 points of false corrections and 6 points of corrected misspellings for 0.18 points of words wrong; the live point is kept. The choice between them belongs to the human's real logs (`late_change`, `committed_is_final` and the shadow log of the two decisions).
+The cautious point trades 0.17 points of false corrections and 6 points of corrected misspellings for 0.18 points of words wrong; the live point is kept. The choice between them belongs to the maintainer's real logs (`late_change`, `committed_is_final` and the shadow log of the two decisions).
 
 ### 11.2 Why context corrected fewer misspellings, and the fix
 
@@ -652,7 +646,7 @@ Reading it: the gain is large and comes with the second use; what it costs is a 
 
 ## 13. The shadow decoder scores as the live one would (task H, schema 9)
 
-**Why.** The human will mostly type with `vb_decoder_corrects` off. Until now the shadow element then held the unigram scores at a margin of 1.5 and nothing about the trigram or the user words, so the real decoder could not be judged on that typing. The shadow decoder now builds the same decoder as the live decision (`LiveDecoder.newDecoder`: alpha 1.6, margin 3.5 with the n-gram and 3 with the unigram fallback, apostrophe margin 2, spelling 0.03, beam 32), with the n-gram language model, the previous words, the user-dictionary lookups and the small trie of user words of section 12, whatever the switch says.
+**Why.** The maintainer will mostly type with `vb_decoder_corrects` off. Until now the shadow element then held the unigram scores at a margin of 1.5 and nothing about the trigram or the user words, so the real decoder could not be judged on that typing. The shadow decoder now builds the same decoder as the live decision (`LiveDecoder.newDecoder`: alpha 1.6, margin 3.5 with the n-gram and 3 with the unigram fallback, apostrophe margin 2, spelling 0.03, beam 32), with the n-gram language model, the previous words, the user-dictionary lookups and the small trie of user words of section 12, whatever the switch says.
 
 **Where it runs.** `capture` (main thread, at the commit of a word whose tuning-log event is open) copies the taps and picks up references that Suggest left for the word (`LiveDecoder.ShadowNote`: the NgramContext, the user-dictionary adapter, the keyboard's own autocorrection) and, the first time, asks the builder thread to load the asset; it decodes nothing and reads no dictionary (measured 0.02 ms per word in the unit test, and the timing log has the stage `decoder_capture` for the device). `run` is on the `vb-decoder` thread (single, minimum priority, the glue's offload executor): previous words from the NgramContext, the dictionary lookup, the decode, the log. The asset is read on the `vb-lexicon` thread. Suggest's note is a few references written once per suggestion computation, only while the shadow is wanted and not in an incognito, no-learning or password field.
 
@@ -672,7 +666,7 @@ Branch `p2-decoder3`. Three pieces of work, each with its measurement. Simulatio
 
 ### 14.1 What the first real export said (schema 10)
 
-(Numbers from the user's export are not recorded in this repository; the maintainer's reports have them.) The analysis report of the first export with shadow-decoder data contradicted itself: section 2 counted the decoder's output as "same as HeliBoard" for almost every word the user typed and kept, while section 3 said the decoder would change about a third of them and the replay of section 7 agreed with section 3. **Section 2 was right; sections 3 and 7 counted something that changes no text.**
+(Numbers from the maintainer's export are not recorded in this repository.) The analysis report of the first export with shadow-decoder data contradicted itself: section 2 counted the decoder's output as "same as HeliBoard" for almost every word the user typed and kept, while section 3 said the decoder would change about a third of them and the replay of section 7 agreed with section 3. **Section 2 was right; sections 3 and 7 counted something that changes no text.**
 
 Cause. The decoder's *literal* (the hypothesis a replacement has to beat) was the string of the **printed** key under each tap (`Decoder.literalOf`), while the text the keyboard typed comes from the key each tap was **assigned** to (`Tap.code`), which differs wherever the personal hit regions shift a border tap to another key; in the export this was a large minority of the words (more than a quarter). For those words the typed string came back as an ordinary lexicon row with a better touch term than the literal row, as it should (the touches really were aimed at it), won by the margin, and was logged as `would_kind` 1, "replace the literal". In every such case the chosen row had `equals_typed` 1 and `equals_committed` 1: the same letters as what the keyboard typed and committed, so the text did not change. On the phone with the switch on `LiveDecoder.decide` would have returned `LiveDecision(keep=false, word=typed)`: no change of text, but the word counted as an autocorrection in the strip and in the commit and undo logic.
 
@@ -762,7 +756,7 @@ Rebuild: `eval-data.sh` (section 14), then `EvalMain buildchars data=~/data/phon
 
 ## 16. The cascade in the app: the on-device model as a second opinion (`vb_decoder_cascade`, default on, only with `vb_decoder_corrects` on)
 
-Offline result (experiment of 2026-11-22, branch p2-lmexp, `runs/vibeboard/lm-experiments-2026-11-22.md`): letting the model rescore the decoder's best candidates only where the decoder is unsure gets the whole gain of always asking the model (words wrong 2.97 to 2.34 % on the motor-slip set, 3.80 to 3.18 % on casual text, correct out-of-lexicon words changed on casual text 28 to 17.5 %) for 4 to 6 % of the words (4 to 7 model calls per 100 words). This section is how it is built; nothing here has been measured on a device.
+Offline result (experiment of 2026-11-22, branch p2-lmexp; the report is not in this repository): letting the model rescore the decoder's best candidates only where the decoder is unsure gets the whole gain of always asking the model (words wrong 2.97 to 2.34 % on the motor-slip set, 3.80 to 3.18 % on casual text, correct out-of-lexicon words changed on casual text 28 to 17.5 %) for 4 to 6 % of the words (4 to 7 model calls per 100 words). This section is how it is built; nothing here has been measured on a device.
 
 **The rule** (`CascadeRule` in `:engine`, tested in `DecoderTest`). *Unsure*: the best hypothesis is less than T nats above the runner-up (hypotheses of the decoder's ranking, the literal included), or the best non-literal hypothesis is within T nats of the margin that decides about the literal, on either side (the decoder's own margin: 3.5 with the n-gram, 3 with the unigram; apostrophe-only forms 2). T = 2.5 (hidden preference `vb_cascade_threshold`, string, 0 to 20). *Asked*: the best 4 hypotheses plus the literal, as whole words (two-word hypotheses as one string), in one batch. *Decision*: model log probability of the whole word + 1.3 x touch log-likelihood; the best non-literal replaces the literal if better by 3.0 nats (apostrophe-only forms 2.0); a literal the model cannot score leaves the decoder's decision standing, a candidate it cannot score is no candidate. These are the experiment's values (alpha 1.3, margin 3, apostrophe margin 2, top 4, T knee 2 to 3); they were not re-tuned for the app, and the model's strings are lower case as in the shadow's late look.
 
@@ -778,4 +772,4 @@ Offline result (experiment of 2026-11-22, branch p2-lmexp, `runs/vibeboard/lm-ex
 
 **Tests** (fake model, through the real InputLogic, Suggest, glue and engine): `VbCascadeTest` (a sure decision never asks; an unsure one asks and the model's choice is applied; a model that agrees changes nothing; an answer that is late is waited for within the budget and then the decoder stands; one that arrives within the budget is used; a cold context means no cascade; the switch off changes nothing and the shadow logs the would-be decision; the cascade preference off gives the decoder's own output; password and incognito: nothing; no model call on the main thread), `CascadeGlueTest` (warm rule, the cascade goes before queued shadow requests and is answered on the worker, a newer request replaces a waiting one), `DecoderTest` (the rule), `DecoderLogTest` (schema round trip, the would-be decision).
 
-**Limits.** Measured offline on simulated typing with the model on a host CPU; the 28 ms per call and 25 ms per context append on the test phone are the brief's figures. The first two words of a field are never cascaded (cold). The request goes out 60 ms after the last key: a word typed in less than the model's time per call plus that delay (about 60 + 55 ms) is waited for up to the budget and then falls back to the decoder, which the log counts as timed out.
+**Limits.** Measured offline on simulated typing with the model on a host CPU; the 28 ms per call and 25 ms per context append on the target phone are planning figures, not measured for this document. The first two words of a field are never cascaded (cold). The request goes out 60 ms after the last key: a word typed in less than the model's time per call plus that delay (about 60 + 55 ms) is waited for up to the budget and then falls back to the decoder, which the log counts as timed out.

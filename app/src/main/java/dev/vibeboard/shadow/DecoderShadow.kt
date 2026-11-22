@@ -54,6 +54,8 @@ object DecoderShadow : DecoderHook {
     @Volatile @JvmField var enabled = DEFAULT
     /** the experimental switch vb_decoder_corrects: the live decision needs the lexicon and the touch model too */
     @Volatile @JvmField var liveCorrects = false
+    /** swipe typing (vb_swipe_typing) uses the lexicon, the n-gram asset and the trie of user words too */
+    @Volatile @JvmField var swipeOn = false
 
     private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long) {
         @Volatile var asset: NgramAsset? = null
@@ -97,14 +99,14 @@ object DecoderShadow : DecoderHook {
     @Volatile private var lastAttemptMs = 0L
 
     /** The setting was read (every field start): switching off frees the lexicon, switching on (or a lexicon that is missing) starts a build, at most every [REBUILD_MS]. */
-    @JvmStatic fun applyPref(shadow: Boolean, corrects: Boolean = false) {
-        enabled = shadow; liveCorrects = corrects
-        if (!shadow && !corrects) { if (lex != null || touchModels.isNotEmpty()) reset(); return }
+    @JvmStatic fun applyPref(shadow: Boolean, corrects: Boolean = false, swipe: Boolean = false) {
+        enabled = shadow; liveCorrects = corrects; swipeOn = swipe
+        if (!shadow && !corrects && !swipe) { if (lex != null || touchModels.isNotEmpty()) reset(); return }
         val now = SystemClock.uptimeMillis()
         if (lex == null && app != null && !building && now - lastAttemptMs > REBUILD_MS) { lastAttemptMs = now; scheduleLexicon() }
         val ls = lex
         val ctx = app
-        if (corrects && ls != null && ctx != null && ls.ngramStatus == NgramStatus.NOT_REQUESTED) {
+        if ((corrects || swipe) && ls != null && ctx != null && ls.ngramStatus == NgramStatus.NOT_REQUESTED) {
             ls.ngramStatus = NgramStatus.LOADING
             try { builder.execute { try { loadNgram(ctx, ls, currentLocale()) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.FAILED } } } catch (_: Throwable) { ls.ngramStatus = NgramStatus.NOT_REQUESTED }
         }
@@ -115,7 +117,7 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun start(context: Context) {
         try { app = context.applicationContext } catch (_: Throwable) { return }
         startMs = now(); lastRetryMs.set(startMs)   // the retries (no lexicon) count from this first attempt
-        if (enabled || liveCorrects) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
+        if (enabled || liveCorrects || swipeOn) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
     }
 
     private fun scheduleLexicon(retryNo: Int = 0) {
@@ -212,7 +214,7 @@ object DecoderShadow : DecoderHook {
         // the file again; another language drops the asset (English only: status 3) and a return to English loads it again at the next need
         state.lang = locale.language
         adoptNgram(lex, state)
-        if (liveCorrects && state.ngramStatus == NgramStatus.NOT_REQUESTED) loadNgram(ctx, state, locale)
+        if ((liveCorrects || swipeOn) && state.ngramStatus == NgramStatus.NOT_REQUESTED) loadNgram(ctx, state, locale)
         lex = state
         Timing.record("decoder_lexicon_build", (System.nanoTime() - t0) / 1e6f, lexicon.size)
     }
@@ -547,6 +549,10 @@ object DecoderShadow : DecoderHook {
 
     @JvmStatic fun setAppForTest(context: Context?) { app = context?.applicationContext }
     @JvmStatic fun setNgramStatusForTest(status: Int) { lex?.let { it.asset = null; it.ngramStatus = status } }
+
+    /** What swipe typing decodes with: the lexicon, its character model, the n-gram asset (null while not loaded). */
+    class LexiconParts(val lexicon: Lexicon, val chars: CharModel, val asset: NgramAsset?)
+    @JvmStatic fun lexiconParts(): LexiconParts? = lex?.let { LexiconParts(it.lexicon, it.chars, it.asset) }
 
     @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L).also { it.lang = "en" } }
 

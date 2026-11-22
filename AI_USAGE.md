@@ -1,3 +1,5 @@
+> **Note:** this is HeliBoard's upstream policy on AI use, kept unchanged below for reference. It describes HeliBoard, not Vibeboard. Its links, badges, screenshots, store listings, donation and funding links, issue and translation pages all belong to HeliBoard and its authors; they do not apply to this fork. Vibeboard's own description is in [README.md](README.md), its privacy statement in [PRIVACY.md](PRIVACY.md).
+
 # AI / LLM Usage
 
 AI / LLM usage for code and communication is not completely prohibited, but please don't.

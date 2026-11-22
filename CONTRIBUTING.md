@@ -1,3 +1,5 @@
+> **Note:** this is HeliBoard's upstream contribution guide, kept unchanged below for reference. It describes HeliBoard, not Vibeboard. Its links, badges, screenshots, store listings, donation and funding links, issue and translation pages all belong to HeliBoard and its authors; they do not apply to this fork. Vibeboard's own description is in [README.md](README.md), its privacy statement in [PRIVACY.md](PRIVACY.md).
+
 # NOTICE
 
 **Currently it's not possible to open PRs. This is because I want to deal with existing PRs before migrating to Codeberg (https://github.com/HeliBorg/HeliBoard/issues/378), and this doesn't work for me while new PRs are coming in.**

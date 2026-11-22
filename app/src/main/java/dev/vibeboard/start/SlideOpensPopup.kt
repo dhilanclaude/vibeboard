@@ -47,6 +47,14 @@ object SlideOpensPopup {
         )
     }
 
+    /**
+     * No other input mode owns a slide that starts on the key [code]: not a key swipe (space bar, Backspace), and not a letter key while
+     * gestures are handled (swipe typing); the period and the other keys keep their popup on slide.
+     */
+    @JvmStatic
+    fun inputModeFree(code: Int, gesturesHandled: Boolean, keySwipeAllowed: Boolean): Boolean =
+        !keySwipeAllowed && !(gesturesHandled && code > 0 && Character.isLetter(code))
+
     /** the finger is ([dx], [dy]) pixels from where it went down, on a key [keyWidth] pixels wide */
     @JvmStatic
     fun movedFarEnough(dx: Int, dy: Int, keyWidth: Int): Boolean {

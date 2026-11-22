@@ -1,9 +1,62 @@
-Third-party code ported into Vibeboard (besides HeliBoard and its own dependencies, see README and LICENSE files)
+Vibeboard third-party notices
 
-Lokey (https://github.com/Ninnix/lokey, path app/src/main/java/org/lokey/app/Feedback.kt)
-  Copyright (c) 2026 Nicolo' D'Evangelista
-  MIT License
-  Used in: app/src/main/java/dev/vibeboard/feedback/ (key haptics: effect choice per device capability and strength)
+Vibeboard as a whole is GPL-3.0-only (LICENSE). It is a fork of HeliBoard; everything below is in addition to HeliBoard's own notices
+(README-HeliBoard.md, LICENSE, LICENSE-Apache-2.0, LICENSE-CC-BY-SA-4.0). The module notices are also in llm/NOTICE and
+app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to the items marked MIT is at the end of this file.
+
+1. Upstream
+   HeliBoard (https://github.com/Helium314/HeliBoard), GPL-3.0, Copyright by Helium314 and the HeliBoard contributors.
+   OpenBoard (https://github.com/openboard-team/openboard), GPL-3.0.
+   AOSP Keyboard / LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), Apache-2.0, Copyright The Android
+   Open Source Project. Files that come from it keep their Apache-2.0 headers; the licence text is LICENSE-Apache-2.0.
+   Other projects that HeliBoard credits (LineageOS, Simple Keyboard, Indic Keyboard, FlorisBoard): see README-HeliBoard.md.
+   Application icon, store screenshots and feature graphic under fastlane/ are HeliBoard's and are licensed CC BY-SA 4.0 (LICENSE-CC-BY-SA-4.0).
+   Dictionaries: the app/src/main/assets/dicts/main_*.dict word lists and dictionaries_in_dict_repo.txt are HeliBoard's, which took them from
+   AOSP LatinIME, OpenBoard and https://codeberg.org/Helium314/aosp-dictionaries. Their sources and licences are those given there.
+
+2. Lokey, MIT
+   https://github.com/Ninnix/lokey (app/src/main/java/org/lokey/app/Feedback.kt, Switches.kt, app/src/main/c/lokey.c)
+   Copyright (c) 2026 Nicolo' D'Evangelista
+   Used in: app/src/main/java/dev/vibeboard/feedback/ (key haptics: effect tables and effect choice per device capability and strength) and
+   llm/src/main/cpp/vb_llm.cpp (whole-model state snapshots to roll a hybrid model back, word-boundary token classification, best-first
+   word search; ported).
+
+3. llama.cpp, MIT
+   Pinned as the submodule third_party/llama.cpp (https://github.com/Loina-AI/llama.cpp, a fork of https://github.com/ggml-org/llama.cpp;
+   the commit is given in llm/NOTICE). Copyright (c) 2023-2026 The ggml authors. Its own LICENSE file is in the submodule.
+   Compiled into the :llm native library; the CPU-only build is used.
+
+4. Bundled language data (app/src/main/assets/ngram-en.bin, chars-extra-en.txt)
+   Counts of word pairs and triples (no sentences, no text) and a list of strings that occur at least twice (names, slang, product names,
+   jargon, frequent typos; no sentences), derived from:
+   - OpenAssistant Conversations (oasst1), English messages, https://huggingface.co/datasets/OpenAssistant/oasst1, Apache License 2.0,
+     Copyright the Open-Assistant contributors, LAION. Messages that are deleted, synthetic or rejected in review, or whose crowd labels or
+     detoxify scores are 0.5 or more for spam, toxicity, hate speech, violence, sexual content or not-appropriate, were left out.
+     The data was modified: only derived counts and strings are included. Licence: https://www.apache.org/licenses/LICENSE-2.0
+   - Anthropic hh-rlhf, the helpful-base split only, human turns of the "chosen" transcripts,
+     https://huggingface.co/datasets/Anthropic/hh-rlhf, MIT License (as stated by the dataset). The harmless-base split is not used.
+   Details and the filters: app/src/main/assets/ngram-en.NOTICE.txt and docs/engine-decoder.md (sections 11 and 14).
+
+5. Swipe decoder defaults
+   The default parameters of the swipe likelihood (engine/.../swipe/SwipeParams.kt) are a population fit to the "How We Swipe" shape-writing
+   data set (L. A. Leiva, S. Kim, W. Cui, X. Bi, A. Oulasvirta, MobileHCI 2021, https://osf.io/sj67f/), MIT License, Copyright (c) 2021 the
+   authors. The data set is not included; only fitted parameters (numbers) are. Details: docs/engine-swipe.md, section 2.
+
+6. Statistics derived from Wikipedia
+   The shares of spelling-mistake kinds used by the experimental decoder (engine/.../decode/Spelling.kt) were computed from Wikipedia's
+   "Lists of common misspellings / For machines" (CC BY-SA, https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings). No text of
+   the list is included. Details: docs/engine-decoder.md.
+
+7. Language model (not bundled)
+   LFM2.5 350M (https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF), LFM Open License v1.0, Liquid AI, Inc. The model file is not part of this
+   repository or of the app; the user downloads it in a browser and imports it. The licence applies to the file and to its use; it allows
+   commercial use only below US$10 million annual revenue. The app links the licence text on its Language model screen.
+
+8. Build tools and libraries
+   The app uses AndroidX, Jetpack Compose and other libraries under their own licences (mostly Apache-2.0), as declared in the Gradle files.
+   Unicode emoji data used by tools/make-emoji-keys is under the Unicode licence.
+
+MIT License (applies to items 2, 3, 4 (hh-rlhf) and 5, with the copyright lines given there)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
