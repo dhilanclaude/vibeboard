@@ -18,7 +18,7 @@ Booleans are 0/1.
 * **week**: ISO 8601 week as `year*100 + week` (e.g. 202647), from the device's local date at the time of the word.
 * **day**: days since 1970-01-01 (local).
 * **key codes**: letters are the lower-case Unicode code point, number-row keys their digit's code point (`48`..`57`); `32` space, `39` apostrophe, `44` comma, `46` period;
-  `-1` backspace, `-2` enter, `-3` shift, `-4` symbols (123), `-9` other key. The top-level `keys` object maps every code
+  `-1` backspace, `-2` enter (also the Shift+Enter key that the action key becomes on the manually shifted page of a multi-line field: same key, same cell), `-3` shift, `-4` symbols (123), `-9` other key. The top-level `keys` object maps every code
   that occurs to its name.
 * **tier** (index): 0 `plain`, 1 `auto`, 2 `pick`, 3 `gold`. How trustworthy the label (the key the user was aiming at) is:
   * `plain`: the word in the text equals what was typed (ignoring case): label = pressed key. Also all non-letter keys.

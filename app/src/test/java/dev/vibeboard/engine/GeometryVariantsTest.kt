@@ -4,8 +4,6 @@ package dev.vibeboard.engine
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodSubtype
-import dev.vibeboard.collect.GeometrySignature
-import dev.vibeboard.collect.KeyCell
 import dev.vibeboard.collect.VbTouch
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowProximityInfo
@@ -26,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** Which keyboards of one typing session have the same key table (and so share a profile)? */
 @RunWith(RobolectricTestRunner::class)
@@ -41,36 +40,42 @@ class GeometryVariantsTest {
             .setSubtypeMode("keyboard").setSubtypeExtraValue(extra).build()
     }
 
-    private fun keyboard(element: KeyboardElement, mode: KeyboardMode, ime: Int, width: Int = 1080, height: Int = 737): Keyboard {
+    private fun keyboard(element: KeyboardElement, mode: KeyboardMode, ime: Int, multiLine: Boolean = false, width: Int = 1080, height: Int = 737): Keyboard {
         val layoutParams = KeyboardLayoutSet.Params()
         fun set(name: String, value: Any) = KeyboardLayoutSet.Params::class.java.getDeclaredField(name).apply { isAccessible = true }.set(layoutParams, value)
-        set("editorInfo", EditorInfo().also { it.imeOptions = ime }); set("mode", mode); set("subtype", RichInputMethodSubtype.get(subtype()))
+        set("editorInfo", EditorInfo().also { it.imeOptions = ime; it.inputType = android.text.InputType.TYPE_CLASS_TEXT or (if (multiLine) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0) }); set("mode", mode); set("subtype", RichInputMethodSubtype.get(subtype()))
         set("keyboardWidth", width); set("keyboardHeight", height); set("settingsValues", Settings.getValues())
         val builder = KeyboardBuilder(latinIME, KeyboardParams(UniqueKeysCache.NO_CACHE))
         builder.load(KeyboardId(element, layoutParams))
         return builder.build()
     }
 
-    @Test fun whichKeyboardsShareAKeyTable() {
+    private val actions = listOf(EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND,
+        EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_UNSPECIFIED)
+    private val alphabets = KeyboardElement.values().filter { it.isAlphabet }
+
+    private fun geometry(element: KeyboardElement, mode: KeyboardMode, ime: Int, multiLine: Boolean) = VbTouch.geometryFor(keyboard(element, mode, ime, multiLine))!!
+
+    /** All the keyboards of one text field have the same key table, so one profile: the shifted pages, every action key and the multi-line Shift+Enter key. */
+    @Test fun oneTextFieldIsOneProfile() {
         VbTouch.onKeyboardSet(View(latinIME))
-        val base = VbTouch.geometryFor(keyboard(KeyboardElement.ALPHABET, KeyboardMode.TEXT, EditorInfo.IME_ACTION_NONE))!!
-        val baseTable = base.keyTable().associateBy { it.code }
-        println("GEOM base ${base.profile.signature} keys=${baseTable.size}")
-        val seen = HashMap<String, String>()
-        val alphabets = KeyboardElement.values().filter { it.isAlphabet }
-        val actions = listOf("none" to EditorInfo.IME_ACTION_NONE, "go" to EditorInfo.IME_ACTION_GO, "search" to EditorInfo.IME_ACTION_SEARCH,
-            "send" to EditorInfo.IME_ACTION_SEND, "next" to EditorInfo.IME_ACTION_NEXT, "done" to EditorInfo.IME_ACTION_DONE, "unspecified" to EditorInfo.IME_ACTION_UNSPECIFIED)
-        for (element in alphabets) for (mode in listOf(KeyboardMode.TEXT, KeyboardMode.URL, KeyboardMode.EMAIL, KeyboardMode.IM)) for ((name, action) in actions) {
-            val g = VbTouch.geometryFor(keyboard(element, mode, action)) ?: run { println("GEOM $element $mode $name: no geometry"); continue }
-            val sig = g.profile.signature
-            val label = "$element/$mode/$name"
-            if (sig == base.profile.signature) { continue }
-            val diff = g.keyTable().filter { k -> baseTable[k.code]?.let { b -> b.cx != k.cx || b.cy != k.cy || b.width != k.width || b.height != k.height } ?: true }
-                .joinToString(" ") { k -> "${k.code}:${baseTable[k.code]?.let { b -> "(${b.cx},${b.cy},${b.width}x${b.height})" } ?: "-"}->(${k.cx},${k.cy},${k.width}x${k.height})" }
-            val missing = baseTable.keys.filter { c -> g.keyTable().none { it.code == c } }
-            println("GEOM $label differs ($sig): $diff missing=$missing")
-            seen[sig] = label
+        val base = geometry(KeyboardElement.ALPHABET, KeyboardMode.TEXT, EditorInfo.IME_ACTION_NONE, false)
+        for (element in alphabets) for (mode in listOf(KeyboardMode.TEXT, KeyboardMode.IM)) for (multi in listOf(false, true)) for (action in actions) {
+            val g = geometry(element, mode, action, multi)
+            assertEquals(base.profile.signature, g.profile.signature, "$element $mode multiLine=$multi action=$action: " +
+                (base.keyTable().map { it.code } .toSet() - g.keyTable().map { it.code }.toSet()).let { "missing key codes $it" })
+            assertEquals(base.profile, g.profile)
         }
-        println("GEOM distinct other signatures: ${seen.size}")
+    }
+
+    /** URL and email fields put another key where the comma is: that is a different keyboard, the other keys stay where they are. */
+    @Test fun urlAndEmailFieldsDifferOnlyByTheKeyAtTheCommaPlace() {
+        VbTouch.onKeyboardSet(View(latinIME))
+        val base = geometry(KeyboardElement.ALPHABET, KeyboardMode.TEXT, EditorInfo.IME_ACTION_NONE, false).keyTable().associateBy { it.code }
+        for (mode in listOf(KeyboardMode.URL, KeyboardMode.EMAIL)) {
+            val t = geometry(KeyboardElement.ALPHABET, mode, EditorInfo.IME_ACTION_NONE, false).keyTable().associateBy { it.code }
+            assertEquals(setOf(','.code), base.keys - t.keys, "$mode")
+            for ((code, k) in t) assertEquals(base[code]?.let { listOf(it.cx, it.cy, it.width, it.height) }, listOf(k.cx, k.cy, k.width, k.height), "$mode key $code")
+        }
     }
 }
