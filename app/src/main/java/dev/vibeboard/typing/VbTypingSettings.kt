@@ -30,6 +30,9 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
     /** the automatic space before com, org, net, edu, gov and io is removed again when the word is committed */
     val autospaceKeepDomains = prefs.getBoolean(PREF_AUTOSPACE_KEEP_DOMAINS, DEFAULT_AUTOSPACE_KEEP_DOMAINS)
 
+    /** holding Backspace deletes whole words after the first characters */
+    val holdBackspaceWords = prefs.getBoolean(PREF_HOLD_BACKSPACE_WORDS, DEFAULT_HOLD_BACKSPACE_WORDS)
+
     /** going back to a word shows the suggestions it had when it was typed (see WordMemory) */
     val wordMemory = prefs.getBoolean(PREF_WORD_MEMORY, DEFAULT_WORD_MEMORY)
 
@@ -54,6 +57,7 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
+        const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
         const val PREF_AUTOSPACE_IMMEDIATE = "vb_autospace_immediate"
@@ -65,6 +69,7 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val DEFAULT_BEST_IN_MIDDLE = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true
+        const val DEFAULT_HOLD_BACKSPACE_WORDS = true
         const val DEFAULT_SPACE_AFTER_PICK = true
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER = true

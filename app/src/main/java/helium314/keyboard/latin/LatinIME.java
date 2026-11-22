@@ -1526,6 +1526,11 @@ public class LatinIME extends InputMethodService implements
     //  boolean onKeyLongPress(final int keyCode, final KeyEvent event);
     //  boolean onKeyMultiple(final int keyCode, final int count, final KeyEvent event);
 
+    // vibeboard: the Backspace key was released (ends held deletion, see InputLogic)
+    public void vbOnBackspaceReleased() {
+        mInputLogic.onBackspaceReleased(mSettings.getCurrent());
+    }
+
     public ClipboardHistoryManager getClipboardHistoryManager() {
         return mClipboardHistoryManager;
     }

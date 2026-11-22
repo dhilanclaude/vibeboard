@@ -104,6 +104,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_BEST_IN_MIDDLE,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
+        VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
         VbTypingSettings.PREF_SPACE_AFTER_PICK,
         VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE,
         VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
@@ -323,6 +324,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_word_memory, R.string.vb_word_memory_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_WORD_MEMORY)
+    },
+    Setting(context, VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
+        R.string.vb_hold_backspace_words, R.string.vb_hold_backspace_words_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_HOLD_BACKSPACE_WORDS)
     },
     Setting(context, VbTypingSettings.PREF_SPACE_AFTER_PICK,
         R.string.vb_space_after_pick, R.string.vb_space_after_pick_summary

@@ -736,6 +736,8 @@ class InputLogicTest {
             clear()
             putBoolean(Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION, false) // vibeboard: these tests describe HeliBoard's default
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_AFTER_PICK, false) // vibeboard: phantom space after a pick
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, false) // vibeboard: deferred space after punctuation
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // vibeboard: HeliBoard default
         }
 
         setText("") // (re)sets selection and composing word

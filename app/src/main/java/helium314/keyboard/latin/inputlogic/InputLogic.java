@@ -103,6 +103,7 @@ public final class InputLogic {
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
     private final dev.vibeboard.typing.WordMemory mVbWordMemory = new dev.vibeboard.typing.WordMemory(); // vibeboard
     private final dev.vibeboard.typing.AutoSpace mVbAutoSpace = new dev.vibeboard.typing.AutoSpace(); // vibeboard
+    private final dev.vibeboard.typing.HeldBackspace mVbHeldBackspace = new dev.vibeboard.typing.HeldBackspace(); // vibeboard
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is the automatic space of a suggestion pick
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -176,6 +177,7 @@ public final class InputLogic {
         mWordComposer.restartCombining(combiningSpec);
         resetComposingState(true /* alsoResetLastComposedWord */);
         mVbWordMemory.clear(); // vibeboard: new field
+        mVbHeldBackspace.end(); // vibeboard
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
         mRecapitalizeStatus.disable(); // Do not perform recapitalize until the cursor is moved once
@@ -229,6 +231,7 @@ public final class InputLogic {
         resetComposingState(true);
         mInputLogicHandler.reset();
         mVbWordMemory.clear(); // vibeboard: keyboard hides
+        mVbHeldBackspace.end(); // vibeboard
         mSpaceState = SpaceState.NONE;
     }
 
@@ -561,6 +564,9 @@ public final class InputLogic {
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
         mVbAutoSpaceActive = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
+        // vibeboard: any other key ends held deletion (the release callback may not have arrived)
+        if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
+            onBackspaceReleased(settingsValues);
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -1384,6 +1390,9 @@ public final class InputLogic {
                 : InputTransaction.SHIFT_UPDATE_NOW;
         inputTransaction.requireShiftUpdate(shiftUpdateKind);
 
+        // vibeboard: from the first key repeat to the release only plain deletion calls are used
+        if (!deleteWord && event.isKeyRepeat() && vbHeldBackspace(inputTransaction)) return;
+
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
             // If we are in the middle of a recorrection, we need to commit the recorrection
             // first so that we can remove the character at the current cursor position.
@@ -1544,6 +1553,56 @@ public final class InputLogic {
             unlearnWordBeingDeleted(inputTransaction.getSettingsValues());
         }
         restartSuggestionsAfterDelete(inputTransaction);
+    }
+
+    // vibeboard: one key repeat of a held Backspace. No composing region and no suggestions until the key is released, so an
+    // editor that re-applies its own text and drops composing spans cannot get out of sync with us. Returns false if the stock
+    // code has to handle it (selection, TYPE_NULL fields, cursor position unknown, nothing before the cursor).
+    private boolean vbHeldBackspace(final InputTransaction inputTransaction) {
+        final SettingsValues sv = inputTransaction.getSettingsValues();
+        if (mConnection.hasSelection() || sv.mInputAttributes.isTypeNull()
+                || Constants.NOT_A_CURSOR_POSITION == mConnection.getExpectedSelectionEnd()) return false;
+        if (mConnection.getCodePointBeforeCursor() == Constants.NOT_A_CODE) return mVbHeldBackspace.getActive(); // start of the field: nothing more to delete
+        if (!mVbHeldBackspace.getActive()) {
+            mVbHeldBackspace.begin();
+            if (mWordComposer.isComposingWord()) {
+                // the one time the composing text is left: it is the word being deleted
+                mConnection.finishComposingText();
+                resetComposingState(true);
+                VbCollect.composingCleared();
+            }
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+        }
+        final boolean wordMode = sv.mVbTyping.getHoldBackspaceWords();
+        final CharSequence before = wordMode ? mConnection.getTextBeforeCursor(HELD_BACKSPACE_WINDOW, 0) : null;
+        final int length = mVbHeldBackspace.next(inputTransaction.getTimestamp(), wordMode, before, mConnection.getGraphemeLengthBeforeCursor());
+        if (length <= 0) return true; // paced: nothing to delete at this repeat
+        final boolean wordStep = before != null && length > 1;
+        if (wordStep) unlearnWordBeingDeleted(sv);
+        final boolean letterDeleted = Character.isLetter(mConnection.getCodePointBeforeCursor());
+        mConnection.deleteTextBeforeCursor(length);
+        int deleted = length;
+        if (!wordMode && mDeleteCount > Constants.DELETE_ACCELERATE_AT
+                && mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE) {
+            final int again = mConnection.getGraphemeLengthBeforeCursor();
+            mConnection.deleteTextBeforeCursor(again);
+            deleted += again;
+        }
+        if (letterDeleted) VbCollect.committedTextDeleted();
+        StatsUtils.onBackspacePressed(deleted);
+        return true;
+    }
+
+    private static final int HELD_BACKSPACE_WINDOW = 120; // vibeboard: chars before the cursor that word steps look at
+
+    /** vibeboard: Backspace was released (or something else happened): the word at the cursor is resumed once. */
+    public void onBackspaceReleased(final SettingsValues settingsValues) {
+        if (!mVbHeldBackspace.getActive()) return;
+        mVbHeldBackspace.end();
+        mConnection.resetCachesUponCursorMoveAndReturnSuccess(mConnection.getExpectedSelectionStart(), mConnection.getExpectedSelectionEnd(), false);
+        if (settingsValues.needsToLookupSuggestions() && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator)
+            restartSuggestionsOnWordTouchedByCursor(settingsValues);
+        else mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
     }
 
     private void restartSuggestionsAfterDelete(InputTransaction inputTransaction) {

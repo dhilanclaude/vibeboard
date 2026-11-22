@@ -134,6 +134,8 @@ class ShadowInputMethodService {
         var composingEnd = -1
         var currentInputType = InputType.TYPE_CLASS_TEXT
         var currentImeOptions = 0 // vibeboard
+        /** the composing and deleting calls the keyboard made, in order (vibeboard) */
+        val callLog = mutableListOf<String>()
 
         // convenience for access
         val textBeforeCursor get() = text.substring(0, selectionStart)
@@ -154,6 +156,7 @@ class ShadowInputMethodService {
             composingEnd = -1
             currentInputType = InputType.TYPE_CLASS_TEXT
             currentImeOptions = 0
+            callLog.clear()
         }
     }
 
@@ -182,6 +185,7 @@ class ShadowInputMethodService {
         // this REPLACES currently composing text (even if at a different position)
         // moves the cursor: positive means relative to composing text start, negative means relative to start
         override fun setComposingText(newText: CharSequence, cursor: Int): Boolean {
+            callLog.add("setComposingText")
             // first remove the composing text if any
             if (composingStart != -1 && composingEnd != -1)
                 text = text.substring(0, composingStart) + text.substring(composingEnd)
@@ -209,6 +213,7 @@ class ShadowInputMethodService {
             return true
         }
         override fun setComposingRegion(p0: Int, p1: Int): Boolean {
+            callLog.add("setComposingRegion")
             println("setComposingRegion, $p0, $p1")
             composingStart = p0
             composingEnd = p1
@@ -216,12 +221,14 @@ class ShadowInputMethodService {
         }
         // sets composing text empty, but doesn't change actual text
         override fun finishComposingText(): Boolean {
+            callLog.add("finishComposingText")
             composingStart = -1
             composingEnd = -1
             return true // always true
         }
         // as per documentation: "This behaves like calling setComposingText(text, newCursorPosition) then finishComposingText()"
         override fun commitText(p0: CharSequence, p1: Int): Boolean {
+            callLog.add("commitText")
             setComposingText(p0, p1)
             finishComposingText()
             return true // whether we added the text
@@ -255,6 +262,7 @@ class ShadowInputMethodService {
         // chars, not codepoints or glyphs
         // todo: may delete only one half of a surrogate pair, but this should be avoided by RichInputConnection (maybe throw error)
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            callLog.add("deleteSurroundingText:$beforeLength")
             // delete only before or after selection
             text = textBeforeCursor.substring(0, textBeforeCursor.length - beforeLength) +
                 text.substring(selectionStart, selectionEnd) +

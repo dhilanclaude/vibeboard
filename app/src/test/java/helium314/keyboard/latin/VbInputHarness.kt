@@ -74,6 +74,7 @@ abstract class VbInputHarness {
         latinIME.prefs().edit {
             clear()
             putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) // autocorrection on in every field, unless a test says otherwise
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // HeliBoard behaviour; VbBackspaceAutocorrectTest and VbHeldBackspaceTest use Vibeboard's default (off)
         }
         setText("")
     }
@@ -106,6 +107,19 @@ abstract class VbInputHarness {
 
     protected fun backspace() {
         latinIME.onEvent(Event.createSoftwareKeypressEvent(Event.NOT_A_CODE_POINT, KeyCode.DELETE, 0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
+        handleMessages()
+    }
+
+    /** one key repeat of the held Backspace key, [afterMs] after the previous event */
+    protected fun backspaceRepeat(afterMs: Long = 50) {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(afterMs))
+        latinIME.onEvent(Event.createSoftwareKeypressEvent(Event.NOT_A_CODE_POINT, KeyCode.DELETE, 0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, true))
+        handleMessages()
+    }
+
+    /** the Backspace key goes up, as KeyboardActionListenerImpl.onReleaseKey reports it */
+    protected fun releaseBackspace() {
+        latinIME.vbOnBackspaceReleased()
         handleMessages()
     }
 

@@ -194,6 +194,7 @@ class CollectInputLogicTest {
     }
 
     @Test fun autocorrectedWordIsAutoAndRevertingItGivesGoldLabels() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) } // vibeboard: HeliBoard default, this test reverts
         for (c in "hrllo") press(c)
         autocorrect("hello", "hrllo")
         press(' ')

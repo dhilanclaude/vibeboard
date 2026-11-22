@@ -1007,6 +1007,8 @@ New dictionary:
     <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
     <string name="vb_word_memory">Remember suggestions of recent words</string>
     <string name="vb_word_memory_summary">When you go back to one of the last words you typed, the suggestion strip offers the same corrections the word had when you typed it. Kept in memory only, and forgotten when the field changes or the keyboard closes.</string>
+    <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
+    <string name="vb_hold_backspace_words_summary">While Backspace is held, the first few characters go one by one, then one word at a time, about seven words per second.</string>
     <string name="vb_space_after_pick">Real space after a tapped suggestion</string>
     <string name="vb_space_after_pick_summary">Tapping a suggestion adds a space right away, and Backspace deletes just that space. A punctuation mark typed next replaces the space.</string>
     <string name="vb_autospace_immediate">Insert the space after punctuation at once</string>
