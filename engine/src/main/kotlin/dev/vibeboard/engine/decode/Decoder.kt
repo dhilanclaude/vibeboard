@@ -61,6 +61,8 @@ class DecoderParams(
     var spaceGateNats: Double = 7.0,
     var moves: MoveModel = MoveModel(),
     var allowHiddenSpace: Boolean = true,
+    /** margin for a replacement that differs from the literal only by apostrophes (dont / don't, its / it's): the touches are identical, so 0 lets the language model decide */
+    var apostropheMargin: Double = 0.0,
 )
 
 class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int)
@@ -313,7 +315,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val bestOther = hyps.firstOrNull { !it.isLiteral && it.text != literal }
         if (bestOther != null) {
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
-            val need = if (onlyApostrophes) 0.0 else p.margin
+            val need = if (onlyApostrophes) p.apostropheMargin else p.margin
             if (bestOther.score - lit.score > need) out = bestOther.text
         }
         return DecodeResult(literal, hyps, out)

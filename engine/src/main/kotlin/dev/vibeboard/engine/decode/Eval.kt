@@ -31,7 +31,10 @@ object Eval {
         if (wrong) { m.add("wrong"); if (ool) m.add("wrong_ool"); if (hidden) m.add("wrong_hidden") }
         if (typedCorrect) {
             m.add("typed_correct"); if (ool) m.add("typed_correct_ool")
-            if (output != literal && output != intended) { m.add("wrong_changed"); if (ool) m.add("wrong_changed_ool") }
+            if (output != literal && output != intended) {
+                m.add("wrong_changed"); if (ool) m.add("wrong_changed_ool")
+                if (norm(output) == norm(literal)) m.add("wrong_changed_apos")   // only the apostrophes differ: the margin is waived
+            }
         } else if (!hidden) {
             m.add("typed_wrong")
             if (output == intended) m.add("fixed")
