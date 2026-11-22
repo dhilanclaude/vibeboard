@@ -126,13 +126,14 @@ class HitEngineTest {
         assertSame(g, d.detectHitKey(x, y))
     }
 
-    @Test fun hysteresisUsesTheMovedEdgeOfTheCurrentKey() {
+    @Test fun hysteresisUsesTheMovedEdgeBetweenLettersAndTheStockEdgeNextToFunctionKeys() {
         HitEngine.install(table('f' to (20f to 0f)))
         val d = detector()
         val f = key('f')
         val inStock = f.x + f.width + 5                             // outside f's printed edge, inside its moved one
-        assertEquals(0, d.vbSquaredDistanceToEdge(f, inStock, f.y + 5))
-        assertTrue(d.vbSquaredDistanceToEdge(key('a'), inStock, key('a').y + 5) > 0)
+        assertEquals(0, d.vbSquaredDistanceToEdge(f, key('g'), inStock, f.y + 5))        // f to g: the moved edge
+        assertEquals(f.squaredDistanceToEdge(inStock, f.y + 5), d.vbSquaredDistanceToEdge(f, key(','), inStock, f.y + 5)) // f to a function key: stock
+        assertEquals(f.squaredDistanceToEdge(inStock, f.y + 5), d.vbSquaredDistanceToEdge(key(','), f, inStock, f.y + 5).let { f.squaredDistanceToEdge(inStock, f.y + 5) })
     }
 
     @Test fun aRealTouchPressesAndReleasesTheKeyTheRegionsChoseAndIsCounted() {
