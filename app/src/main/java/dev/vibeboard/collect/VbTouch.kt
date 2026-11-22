@@ -133,16 +133,19 @@ object VbTouch {
         val rowH = median(letters.map { (it.height + kb.mVerticalGap).toFloat() })
         val centres = HashMap<Int, FloatArray>()
         for (k in keys) {
-            val code = mapKey(k.code)
+            // number-row keys are in the table under their digit (they are no tap codes or targets, but the analysis needs where they are)
+            val code = if (k.code in '0'.code..'9'.code) k.code else mapKey(k.code)
             if (code == Keys.OTHER) continue
             // key x is the left edge of the visible key, the gap is split evenly; key y is the top of the cell
-            centres.putIfAbsent(code, floatArrayOf(k.x + k.width / 2f, k.y + (k.height + kb.mVerticalGap) / 2f))
+            centres.putIfAbsent(code, floatArrayOf(k.x + k.width / 2f, k.y + (k.height + kb.mVerticalGap) / 2f,
+                (k.width + k.horizontalGap).toFloat(), (k.height + kb.mVerticalGap).toFloat()))
         }
+        val signature = GeometrySignature.of(centres.map { (code, c) -> KeyCell(code, c[0], c[1], c[2], c[3]) })
         val ctx = appContext
         val landscape = ctx?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
         val floating = try { ctx != null && isFloatingKeyboardEnabled(ctx) } catch (_: Throwable) { false }
         val profile = Profile.of(landscape, kb.mOccupiedWidth, kb.mOccupiedHeight, pitch, rowH, kb.mId.subtype.mainLayoutName,
-            if (kb.mId.oneHandedModeEnabled) 1 else 0, kb.mId.isSplitLayout, floating, kb.mId.numberRowEnabled)
+            if (kb.mId.oneHandedModeEnabled) 1 else 0, kb.mId.isSplitLayout, floating, kb.mId.numberRowEnabled, signature)
         return KeyGeometry(profile, centres)
     }
 }

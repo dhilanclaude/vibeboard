@@ -37,7 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    const val SCHEMA = 1
+    /** 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 2
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -47,6 +48,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates")
+    val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
         "lm_first_token_logprob", "lm_whole_word_logprob", "lm_token_count")
 
@@ -113,6 +115,7 @@ object CollectCodec {
             val hists = s.hists.entries.sortedWith(compareBy({ it.key.name }, { it.key.profile }, { it.key.side }))
             for (c in cells) keyCodes.add(c.key.target)
             for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
+            for (table in s.keyTables.values) for (k in table) keyCodes.add(k.code)
             for (t in s.sample) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
 
             raw("{"); name("schema"); i(SCHEMA)
@@ -128,6 +131,9 @@ object CollectCodec {
                 raw(","); name("pitch_px"); f(p.pitch); raw(","); name("row_height_px"); f(p.rowHeight)
                 raw(","); name("layout"); str(p.layout); raw(","); name("one_handed"); i(p.oneHanded)
                 raw(","); name("split"); b(p.split); raw(","); name("floating"); b(p.floating); raw(","); name("number_row"); b(p.numberRow)
+                raw(","); name("signature"); str(p.signature)
+                raw(","); name("key_fields"); strs(KEY_FIELDS)
+                raw(","); name("key_table"); list(s.keyTables[id] ?: emptyList()) { k -> raw("["); i(k.code); raw(","); f(k.cx); raw(","); f(k.cy); raw(","); f(k.width); raw(","); f(k.height); raw("]") }
                 raw("}")
             }
 
@@ -228,6 +234,7 @@ object CollectCodec {
 
     private fun readProfile(p: Pull, stats: StatsStore) {
         var landscape = 0; var w = 0; var h = 0; var pitch = 0f; var rowH = 0f; var layout = ""; var one = 0; var split = 0; var floating = 0; var number = 0
+        var signature = ""; val table = ArrayList<KeyCell>()
         p.obj { n ->
             when (n) {
                 "landscape" -> landscape = p.int()
@@ -240,10 +247,17 @@ object CollectCodec {
                 "split" -> split = p.int()
                 "floating" -> floating = p.int()
                 "number_row" -> number = p.int()
+                "signature" -> signature = p.string()
+                "key_table" -> p.array {
+                    val v = FloatArray(5)
+                    p.array { k -> if (k < 5) v[k] = p.float() else p.skip() }
+                    table.add(KeyCell(v[0].toInt(), v[1], v[2], v[3], v[4]))
+                }
                 else -> p.skip()
             }
         }
-        stats.profileId(Profile(landscape == 1, w, h, pitch, rowH, layout, one, split == 1, floating == 1, number == 1))
+        val id = stats.profileId(Profile(landscape == 1, w, h, pitch, rowH, layout, one, split == 1, floating == 1, number == 1, signature))
+        if (table.isNotEmpty()) stats.keyTables[id] = table
     }
 
     private fun readTouch(p: Pull, stats: StatsStore) {

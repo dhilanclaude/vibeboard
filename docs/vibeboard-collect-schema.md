@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 1)
+# Vibeboard collected data: export schema (version 2)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 1, "kind": "vibeboard-collect",
+  "schema": 2, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
@@ -52,6 +52,19 @@ Booleans are 0/1.
 One object per geometry the statistics were gathered under; `id` is its index and is used as `profile` in all rows.
 `landscape`, `width_px`, `height_px`, `pitch_px` (P), `row_height_px`, `layout` (layout name), `one_handed` (0 off, 1 left,
 2 right), `split`, `floating`, `number_row` (number row shown).
+
+**A profile is the actual key geometry** (schema 2). `signature` is a hash of the key table: FNV-1a (64 bit, 16 hex digits) over the
+keys in code order of (code, cell centre x, cell centre y, cell width, cell height), each number rounded to whole pixels, so any
+change of key positions or sizes of one pixel or more is another profile (statistics of different geometries are never mixed in
+a cell), while sub-pixel noise is not. `key_fields` = `["code", "cx", "cy", "cell_width", "cell_height"]`; `key_table` has one row
+per key of the layout, in px of the keyboard view: the centre of the key's full cell (the frame all offsets are measured in) and
+the size of that cell (key width + horizontal gap, key height + vertical gap). Keys are the letters (lower-case code point), space
+(32), apostrophe (39), comma (44), period (46), backspace (-1), enter (-2), shift (-3), symbols (-4) and the digits of the number row
+(48..57, if shown; digits are in the table but are not tap codes or targets of the statistics). The keys other than letters/digits that
+have no code of their own (emoji, language key, ...) are not in the table.
+Profiles of data stored before schema 2 (version 1 documents, and files written by earlier builds) have `signature` "" and an empty
+`key_table`; they keep their ids. After the update the same layout gets a new profile with a signature (the old one is not merged
+into it, its geometry was not recorded).
 
 ### touch.cells
 
