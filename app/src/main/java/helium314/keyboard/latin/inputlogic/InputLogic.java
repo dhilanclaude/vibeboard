@@ -894,6 +894,18 @@ public final class InputLogic {
         else mVbCascadeHandler.postDelayed(mVbCascadeSubmit, dev.vibeboard.shadow.CascadeLive.debounceMs);
     }
 
+    private void vbRecomputeAtCommit(final SettingsValues settingsValues) {
+        final long t0 = System.nanoTime();
+        final String typed = mWordComposer.getTypedWord();
+        try {
+            getSuggestedWords(InputStyle.TYPING, mConnection.getTextAtCursor(), SuggestedWords.NOT_A_SEQUENCE_NUMBER, suggestedWords -> {
+                if (!suggestedWords.isEmpty() && typed.equals(mWordComposer.getTypedWord())) mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
+            });
+        } catch (Throwable ignored) { /* the committed word is then what the keyboard had */ }
+        dev.vibeboard.shadow.LiveDecoder.INSTANCE.noteCommitRecompute((System.nanoTime() - t0) / 1e6f,
+                dev.vibeboard.shadow.LiveDecoder.INSTANCE.staleFor(mWordComposer.getTypedWord()));
+    }
+
     private void vbCascadeSubmit() {
         if (!mWordComposer.isComposingWord()) return;
         final String typed = mWordComposer.getTypedWord();
@@ -2824,6 +2836,13 @@ public final class InputLogic {
             // so we don't come here either. Hence, the input style is necessarily
             // INPUT_STYLE_TYPING.
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+        }
+        // vibeboard: with the word decoder deciding, the word that is committed must be its decision for the complete typed word, however soon this key follows the last letter. The
+        // suggestions of the last letters are computed after a delay, on another thread, and the synchronous update above waits for them at most GET_SUGGESTED_WORDS_TIMEOUT; if there is no
+        // decision for exactly this word and its taps (pending update dropped, timed out, a tap linked late) it is computed here, now (a few ms), never taken from an older word.
+        if (settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+                && dev.vibeboard.shadow.LiveDecoder.INSTANCE.staleFor(mWordComposer.getTypedWord())) {
+            vbRecomputeAtCommit(settingsValues);
         }
         // vibeboard: the cascade. The model's answer for this word is used if it is there, or waited for, at most the budget (default 40 ms, the one place where typing waits for the model);
         // then the decoder's own decision stands. The suggestions are computed again only if an answer has come that no decision used yet.

@@ -91,6 +91,28 @@ object LiveDecoder {
     fun decidedFor(typed: String): Boolean = DecoderShadow.liveCorrects && last?.let { it.typed == typed && it.why == LiveWhy.DECIDED } == true
 
     /** the reason for [typed], as logged at the commit */
+    /** the snapshot of the composing word's taps that the latest decision was made from (null: none usable); see [staleFor] */
+    @Volatile private var lastTapsRef: Any? = null
+
+    /**
+     * Is the latest decoder decision not one for the complete typed word [typed] with all its taps? True if no decision was made for this string (the suggestion computation for the
+     * last letter was still pending, timed out or never ran) or if the taps of the word have changed since (a letter's tap was linked after the decision). The keyboard asks this when
+     * the word is committed with the decoder switch on, and computes the decision again, on the spot, if it is true: a commit never rests on the result for an older word.
+     */
+    fun staleFor(typed: String): Boolean {
+        val l = last ?: return true
+        if (l.typed != typed) return true
+        if (l.why != LiveWhy.DECIDED && l.why != LiveWhy.NO_TAPS && l.why != LiveWhy.MISMATCH) return false
+        return lastTapsRef !== VbCollect.composingTapsWhy(typed).first
+    }
+
+    /** The decision was computed again at the commit (numbers only: how often and how long). */
+    @Volatile var commitRecomputes = 0L; private set
+    fun noteCommitRecompute(ms: Float, stillStale: Boolean) {
+        commitRecomputes++
+        Timing.record(if (stillStale) "decoder_commit_stale" else "decoder_commit_recompute", ms, 1)
+    }
+
     fun reasonFor(typed: String): Int =
         if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
 
@@ -153,6 +175,7 @@ object LiveDecoder {
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
             val (taps, why) = VbCollect.composingTapsWhy(typed)
+            lastTapsRef = taps
             if (taps == null) return note(typed, when (why) {
                 TapsWhy.RESUMED -> LiveWhy.RESUMED; TapsWhy.NON_TAP -> LiveWhy.NON_TAP; TapsWhy.MISMATCH -> LiveWhy.MISMATCH; else -> LiveWhy.NO_TAPS })
             if (taps.size < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
