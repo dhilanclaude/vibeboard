@@ -49,6 +49,7 @@ object CollectCodec {
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
+    val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n")
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
         "lm_first_token_logprob", "lm_whole_word_logprob", "lm_token_count")
 
@@ -116,6 +117,7 @@ object CollectCodec {
             for (c in cells) keyCodes.add(c.key.target)
             for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
             for (table in s.keyTables.values) for (k in table) keyCodes.add(k.code)
+            for (rows in s.hitOffsets.values) for (h in rows) keyCodes.add(h.code)
             for (t in s.sample) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
 
             raw("{"); name("schema"); i(SCHEMA)
@@ -134,6 +136,8 @@ object CollectCodec {
                 raw(","); name("signature"); str(p.signature)
                 raw(","); name("key_fields"); strs(KEY_FIELDS)
                 raw(","); name("key_table"); list(s.keyTables[id] ?: emptyList()) { k -> raw("["); i(k.code); raw(","); f(k.cx); raw(","); f(k.cy); raw(","); f(k.width); raw(","); f(k.height); raw("]") }
+                raw(","); name("hit_fields"); strs(HIT_FIELDS)
+                raw(","); name("hit_offsets"); list(s.hitOffsets[id] ?: emptyList()) { h -> raw("["); i(h.code); raw(","); f(h.offsetX); raw(","); f(h.offsetY); raw(","); i(h.n); raw("]") }
                 raw("}")
             }
 
@@ -235,6 +239,7 @@ object CollectCodec {
     private fun readProfile(p: Pull, stats: StatsStore) {
         var landscape = 0; var w = 0; var h = 0; var pitch = 0f; var rowH = 0f; var layout = ""; var one = 0; var split = 0; var floating = 0; var number = 0
         var signature = ""; val table = ArrayList<KeyCell>()
+        val hit = ArrayList<HitOffsetRow>()
         p.obj { n ->
             when (n) {
                 "landscape" -> landscape = p.int()
@@ -248,6 +253,11 @@ object CollectCodec {
                 "floating" -> floating = p.int()
                 "number_row" -> number = p.int()
                 "signature" -> signature = p.string()
+                "hit_offsets" -> p.array {
+                    val v = FloatArray(4)
+                    p.array { k -> if (k < 4) v[k] = p.float() else p.skip() }
+                    hit.add(HitOffsetRow(v[0].toInt(), v[1], v[2], v[3].toInt()))
+                }
                 "key_table" -> p.array {
                     val v = FloatArray(5)
                     p.array { k -> if (k < 5) v[k] = p.float() else p.skip() }
@@ -258,6 +268,7 @@ object CollectCodec {
         }
         val id = stats.profileId(Profile(landscape == 1, w, h, pitch, rowH, layout, one, split == 1, floating == 1, number == 1, signature))
         if (table.isNotEmpty()) stats.keyTables[id] = table
+        if (hit.isNotEmpty()) stats.hitOffsets[id] = hit
     }
 
     private fun readTouch(p: Pull, stats: StatsStore) {

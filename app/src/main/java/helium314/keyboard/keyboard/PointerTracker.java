@@ -647,6 +647,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         switch (action) {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 VbTouch.down(mPointerId, me, index); // vibeboard
+                if (action == MotionEvent.ACTION_DOWN) keyDetector.vbRefresh(); // vibeboard: the first finger: take over a rebuilt table
                 onDownEvent(x, y, eventTime, keyDetector);
             }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);
@@ -753,7 +754,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mVbSlideKey = key; // vibeboard
             mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, !sGestureEnabler.shouldHandleGesture() && !mKeySwipeAllowed); // vibeboard
         }
-        VbTouch.downKey(mPointerId, key); // vibeboard
+        VbTouch.downKey(mPointerId, key, mKeyDetector.vbStockKey(x, y)); // vibeboard
         if (key != null && vbSendBackspaceAtPress(key, x, y, eventTime)) mVbBackspaceSent = true; // vibeboard
     }
 
@@ -1255,7 +1256,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         // Here curKey points to the different key from newKey.
         final int keyHysteresisDistanceSquared = mKeyDetector.getKeyHysteresisDistanceSquared(mIsInSlidingKeyInput);
-        final int distanceFromKeyEdgeSquared = curKey.squaredDistanceToEdge(x, y);
+        final int distanceFromKeyEdgeSquared = mKeyDetector.vbSquaredDistanceToEdge(curKey, x, y); // vibeboard: the edge of the key as the hit regions see it
         if (distanceFromKeyEdgeSquared >= keyHysteresisDistanceSquared) {
             if (DEBUG_MODE) {
                 final float distanceToEdgeRatio = (float)Math.sqrt(distanceFromKeyEdgeSquared) / mKeyboard.mMostCommonKeyWidth;

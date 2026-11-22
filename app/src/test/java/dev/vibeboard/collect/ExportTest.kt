@@ -73,6 +73,25 @@ class ExportTest {
         assertEquals(216f, back.stats.keyTables[0]!!.first { it.code == '.'.code }.width)
     }
 
+    @Test fun theHitOffsetsInUseAreExportedWithTheProfileAndRoundTrip() {
+        val table = listOf(KeyCell('a'.code, 108f, 210f, 108f, 140f), KeyCell('f'.code, 432f, 210f, 108f, 140f))
+        val g = KeyGeometry(Profile.of(false, 1080, 560, 108f, 140f, "qwerty", signature = GeometrySignature.of(table)),
+            table.associate { it.code to floatArrayOf(it.cx, it.cy, it.width, it.height) })
+        val stats = StatsStore(); val id = stats.profileId(g)
+        stats.setHitOffsets(id, listOf(HitOffsetRow('a'.code, 3.5f, -12.25f, 40), HitOffsetRow('f'.code, 0f, 0f, 0)))
+        val d = CollectData(stats, TimingLog { 20779L }, TuningLog { 20779L })
+        val text = CollectCodec.toText(d)
+        val p = Json.parseToJsonElement(text).jsonObject["profiles"]!!.jsonArray[0].jsonObject
+        assertEquals(listOf("code", "offset_x_px", "offset_y_px", "n"), p["hit_fields"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(2, p["hit_offsets"]!!.jsonArray.size)
+        val back = CollectCodec.fromText(text, { 20779L })
+        assertEquals(text, CollectCodec.toText(back))
+        assertEquals(HitOffsetRow('a'.code, 3.5f, -12.25f, 40), back.stats.hitOffsets[0]!![0])
+        // merging keeps the offsets of the profile they belong to
+        val other = StatsStore(); other.profileId(Profile.of(true, 2000, 800, 200f, 150f, "qwerty")); other.merge(back.stats)
+        assertEquals(40, other.hitOffsets[1]!![0].n)
+    }
+
     @Test fun documentsOfVersion1LoadWithoutSignatureAndKeepTheirProfileIds() {
         val old = "{\"schema\":1,\"kind\":\"vibeboard-collect\",\"keys\":{},\"profiles\":[{\"id\":0,\"landscape\":0,\"width_px\":1080,\"height_px\":560,\"pitch_px\":108.0," +
             "\"row_height_px\":140.0,\"layout\":\"qwerty\",\"one_handed\":0,\"split\":0,\"floating\":0,\"number_row\":0}]," +

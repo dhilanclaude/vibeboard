@@ -24,6 +24,9 @@ import java.lang.ref.WeakReference
 object VbTouch {
     private class Slot {
         var valid = false
+        /** the personal hit regions decided this touch (the stock key is known) and whether their key differs from the stock one */
+        var engineActive = false
+        var engineDiffers = false
         var x = 0f; var y = 0f
         var major = 0f; var minor = 0f; var orientation = 0f; var pressure = 0f
         var downMs = 0L
@@ -45,6 +48,7 @@ object VbTouch {
             viewRef = WeakReference(view)
             appContext = view.context.applicationContext
             cachedKeyboard = null; cachedGeometry = null
+            (view as? helium314.keyboard.keyboard.KeyboardView)?.keyboard?.let { dev.vibeboard.engine.HitEngine.keyboardShown(it) }
         } catch (_: Throwable) {}
     }
 
@@ -52,7 +56,7 @@ object VbTouch {
     @JvmStatic fun down(pointerId: Int, me: MotionEvent, index: Int) {
         if (pointerId !in 0 until MAX_POINTERS) return
         val s = slots[pointerId]
-        s.valid = false
+        s.valid = false; s.engineActive = false
         try {
             if (!VbCollect.collectingTaps()) return
             s.x = me.getX(index) - padLeft; s.y = me.getY(index) - padTop
@@ -65,12 +69,15 @@ object VbTouch {
     }
 
     /** The key the finger went down on has been determined (null: none). */
-    @JvmStatic fun downKey(pointerId: Int, key: Key?) {
+    /** [stockKey] is what the stock hit detection would have chosen at the touch point, null if the personal hit regions are not in use. */
+    @JvmStatic fun downKey(pointerId: Int, key: Key?, stockKey: Key?) {
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
             if (!s.valid) return
             if (key == null) s.valid = false else s.downCode = key.code
+            s.engineActive = key != null && stockKey != null
+            s.engineDiffers = s.engineActive && stockKey!!.code != key!!.code
         } catch (_: Throwable) {}
     }
 
@@ -95,6 +102,13 @@ object VbTouch {
             tap.upMs = upMs
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
+            if (s.engineActive) {
+                val row = geometry.rowOf(tap.code)
+                if (row >= 0) {
+                    VbCollect.countOnly(Counter.engineTaps(row))
+                    if (s.engineDiffers) VbCollect.countOnly(Counter.engineDiffers(row))
+                }
+            }
             VbCollect.onTap(tap)
         } catch (_: Throwable) {}
     }
@@ -102,7 +116,7 @@ object VbTouch {
     /** Counts events that are not tap records: popup long-press, key repeat, space/backspace swipe. */
     @JvmStatic fun counted(name: String) { try { VbCollect.countOnly(name) } catch (_: Throwable) {} }
 
-    private fun mapKey(code: Int): Int = when {
+    @JvmStatic fun mapKey(code: Int): Int = when {
         code > 0 && Character.isLetter(code) -> Character.toLowerCase(code)
         Keys.isDigit(code) -> code // number-row keys are taps like letters, with the digit as code
         code == ' '.code -> Keys.SPACE
@@ -116,7 +130,7 @@ object VbTouch {
         else -> Keys.OTHER
     }
 
-    private fun geometryFor(kb: Keyboard): KeyGeometry? {
+    @JvmStatic fun geometryFor(kb: Keyboard): KeyGeometry? {
         if (kb === cachedKeyboard) return cachedGeometry
         val g = buildGeometry(kb)
         cachedKeyboard = kb; cachedGeometry = g

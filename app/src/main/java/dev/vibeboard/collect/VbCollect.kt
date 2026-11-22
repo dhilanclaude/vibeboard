@@ -113,6 +113,7 @@ object VbCollect {
         r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
         Timing.enabled = p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
+        dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
     }
 
     private fun scheduleLoad(r: Rt) {
@@ -121,6 +122,7 @@ object VbCollect {
                 val t0 = System.nanoTime()
                 r.store().load()
                 Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)
+                dev.vibeboard.engine.HitEngine.invalidate() // the statistics are in memory now: the hit regions can use them
             } catch (_: Throwable) {}
         }
     }
@@ -281,6 +283,12 @@ object VbCollect {
     @JvmStatic fun data(): CollectData? = rt?.data
 
     // ---- touch capture
+
+    /** Runs [block] on the low-priority thread of the collection (for work that needs the statistics but not the main thread). */
+    @JvmStatic fun background(block: Runnable) {
+        val r = rt ?: return
+        try { r.executor.execute { try { block.run() } catch (_: Throwable) {} } } catch (_: Throwable) {}
+    }
 
     @JvmStatic fun collectingTaps(): Boolean = rt?.collector?.collectingTaps == true
 
