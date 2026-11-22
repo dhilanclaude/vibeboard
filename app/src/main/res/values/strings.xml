@@ -1018,6 +1018,8 @@ New dictionary:
     <string name="vb_debug_editor_trace_clear">Clear editor trace</string>
     <string name="vb_hide_composing_underline">No underline while typing</string>
     <string name="vb_hide_composing_underline_summary">Some apps underline the word being typed. The keyboard tells them not to. Apps that ignore this may still show it. The word being typed may then also be shown without the underline some apps add.</string>
+    <string name="vb_underline_only_in_text">Underline only in text fields</string>
+    <string name="vb_underline_only_in_text_summary">No underline on the word being typed in address bars, e-mail, number and filter fields, and fields where the app turned suggestions off. Switch off to underline everywhere.</string>
     <string name="vb_backspace_on_press">Backspace deletes on touch</string>
     <string name="vb_backspace_on_press_summary">A character is deleted the moment the finger touches Backspace, not when it lifts. Keep holding and it goes on by words (or by characters if holding for words is off). Off: the first character goes when the finger lifts.</string>
     <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
