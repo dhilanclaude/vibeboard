@@ -37,6 +37,8 @@ object VbTouch {
     private val slots = Array(MAX_POINTERS) { Slot() }
     private var padLeft = 0
     private var padTop = 0
+    /** the keyboard view's padding (left, top): touch coordinates minus it are keyboard coordinates */
+    @JvmStatic fun viewPadding() = intArrayOf(padLeft, padTop)
     private var appContext: Context? = null
     private var viewRef: WeakReference<View>? = null
     private var cachedKeyboard: Keyboard? = null

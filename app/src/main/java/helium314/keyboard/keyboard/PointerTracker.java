@@ -752,7 +752,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartY = y;
             mStartTime = SystemClock.elapsedRealtime();
             mVbSlideKey = key; // vibeboard
-            mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, !sGestureEnabler.shouldHandleGesture() && !mKeySwipeAllowed); // vibeboard
+            mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, SlideOpensPopup.inputModeFree(key.getCode(), sGestureEnabler.shouldHandleGesture(), mKeySwipeAllowed)); // vibeboard
         }
         VbTouch.downKey(mPointerId, key, mKeyDetector.vbStockKey(x, y)); // vibeboard
         if (key != null && vbSendBackspaceAtPress(key, x, y, eventTime)) mVbBackspaceSent = true; // vibeboard

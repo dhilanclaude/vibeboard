@@ -92,6 +92,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
     val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
 
+    /** swipe typing with the Vibeboard decoder (see dev.vibeboard.swipe.SwipeTyping) */
+    val swipeTyping = prefs.getBoolean(PREF_SWIPE_TYPING, DEFAULT_SWIPE_TYPING)
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 
@@ -150,7 +153,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"
         const val DEFAULT_CASCADE_WAIT_MS = 40L
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
+        const val PREF_SWIPE_TYPING = "vb_swipe_typing"
         const val DEFAULT_LEARN_ON_RESTORE = true
+        const val DEFAULT_SWIPE_TYPING = false
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true

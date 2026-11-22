@@ -307,7 +307,7 @@ the search. Also: the shortlist rank of the committed word and its posterior (ca
 the user word trie produced the committed word. Aggregates that need no trace: swipes per day, share of words typed by swipe, rate of
 first-choice acceptance. Section 4.5 says how many kept swipes the personal fit needs.
 
-## 7. Plan for wiring it into the app (not done in this task)
+## 7. Plan for wiring it into the app (the plan before version 1; section 8 says what was built)
 
 - **Turning gestures on.** HeliBoard decides whether a finger movement starts a gesture in `PointerTracker` (`sGestureEnabler.shouldHandleGesture()`,
   `mBatchInputArbiter.mayStartBatchInput`); `GestureEnabler` requires the main dictionary and the user's setting, and the settings screens show
@@ -336,3 +336,71 @@ first-choice acceptance. Section 4.5 says how many kept swipes the personal fit 
   must say so (the two cannot share the same movement).
 - **Learning.** Log kept swipes (section 6) and refit `SwipeParams` at idle moments with `SwipeFit.fit(..., prior = defaults)` once 20 or more
   kept swipes exist; store the parameters as text (`SwipeParams.toText`).
+
+## 8. In the app, version 1 (setting `vb_swipe_typing`, off by default)
+
+With the setting off nothing changes: every hook below is behind it, and without HeliBoard's gesture library the gesture path stays shut as before.
+
+- **Opening the gesture path.** Upstream gates gesture typing in `SettingsValues` (`mGestureInputEnabled = JniUtils.sHaveGestureLib && PREF_GESTURE_INPUT`),
+  which `LatinIME` hands to `MainKeyboardView.setGestureHandlingEnabledByUser` and from there to `PointerTracker`'s `GestureEnabler` (which also
+  requires a main dictionary, a non-password field and no touch exploration). The hook ORs `vb_swipe_typing` into that one value; nothing
+  else of the library is enabled (its background data gathering still requires the library, so it stays off). The gesture trail uses upstream's
+  trail setting (on by default). A movement that never leaves its first key stays a tap: upstream's batch arbiter starts a gesture only after
+  the finger has moved enough, and the decoder rejects traces shorter than 0.6 key.
+- **Decoding.** `Suggest.getSuggestedWordsForBatchInput` hands the batch to `dev.vibeboard.swipe.SwipeTyping` when the setting is on. It runs on
+  InputLogicHandler's non-UI thread, never on the main thread, and only for the finished gesture (TAIL_BATCH); the updates while the finger moves
+  get no words, so the strip and the floating preview stay empty during the gesture. Points: the aggregated `InputPointers` (x, y, time) minus the
+  keyboard view's padding. Geometry: the shown keyboard's key cells (`VbTouch.geometryFor`, as the tap decoder). Lexicon, n-gram asset and user
+  trie: those of the tap decoder (`DecoderShadow`, which now also builds them when this setting is on); the user trie is the snapshot rebuilt at
+  idle moments, never a dictionary read during typing. Parameters: the defaults of section 3 with beam 400. Context: the previous two words for the
+  n-gram. Time: the timing stage `swipe_decode` (numbers only).
+- **Committing, spacing, Backspace, strip.** The first word is committed at once and a real automatic space follows it (Vibeboard's `AutoSpace`,
+  new kind SWIPE next to PICK and MARK; HeliBoard would keep the word composing with a phantom space). Before the word, upstream's
+  "autospace before gesture" rule applies (a phantom space after a letter or a sentence mark). Backspace right after the swipe removes the word and
+  its space in one press (as upstream's Backspace removes a composing gesture word) and unlearns it (upstream's rejection); after anything else
+  Backspace is ordinary. The strip shows the three words; tapping the second or third right after the swipe replaces the word (it and its space go,
+  the pick commits the new word with its space, the swiped word is unlearned). Because the space is a Vibeboard automatic space, a sentence mark
+  typed next swaps with it ("hello." with the space after the mark), and a typed space counts for double-space-period as after a pick. Fields
+  that take no automatic space (URL, email, or upstream's "autospace after gesture" off) keep upstream's composing word and phantom space.
+- **Capitals.** Shift, caps lock and automatic capitals as upstream applies them to gesture words; otherwise the word's learned capital form
+  (`LearnedCapitals`), the automatic I forms (`i'm` becomes `I'm`), else lower case.
+- **Word memory and learning.** A swiped word is not put in the word memory (`WordMemory` keeps the touch points of a word, and a trace must not be
+  kept), so going back to it gives the ordinary suggestions. Learned capitals do not learn from swiped words (no typed capitals to learn from;
+  the observer skips batch input as before). "Restore teaches the word" needs a typed string, which a swipe does not have; its counterpart here
+  is the strip pick, which unlearns the swiped word and learns the picked one like any pick.
+- **Popups on slide.** While gestures are handled, a slide that starts on a LETTER key belongs to the gesture and no longer opens the key's
+  popup (`SlideOpensPopup.inputModeFree`); the period, comma, digits and other keys keep their popup on slide; long press is unchanged.
+- **Not in password fields:** upstream's gate (`GestureEnabler.setPasswordMode`), and `SwipeTyping` returns nothing there as well.
+- **Recorded (privacy).** No trace, no resampled path and no per-word residual is stored, exported or logged; the points live only during the
+  decode call. Counters only: `swipe.made`, `swipe.kept.first` / `.second` / `.third` / `.none`, `swipe.deleted` (Backspace right after),
+  `swipe.no_result`; and the timing stage `swipe_decode`.
+- **Tests.** `VbSwipeTypingTest` (InputLogic level, synthetic traces along the key centres with 4 px noise): a swiped word is committed with a
+  space, twice in a row; Backspace right after removes the whole word, later Backspace is ordinary; a strip pick replaces the word; lower case,
+  Shift, automatic I; the switch opens the gesture value and off leaves the decoder untouched; popups on slide suspended only on letters and only
+  while gestures are handled; nothing in a password field; a 10-letter word under 250 ms per swipe through the whole app path.
+  `SwipeSpeedTest` (engine): a 10-letter word against 60,000 words at beam 400 under 100 ms per decode.
+
+### 8.1 Personal parameters from kept swipes: proposed statistics (design only, not built; for decision)
+
+`SwipeFit` needs only sums. Per kept swipe (the first word stayed, or the strip's second or third replaced it), align the trace to the kept
+word with the current parameters, add these numbers to an accumulator of the current keyboard geometry, and drop the trace:
+
+| Statistic | Numbers |
+|---|---|
+| count n, sum of 1/W | 2 |
+| sums of the global offset (x, y) and of its squares | 4 |
+| sums of the weighted squared deviations around the offset (x, y) and of the weights W | 3 |
+| sums of the touch-down deviation (x, y) and of its squared norm | 3 |
+| sums of the lift-off deviation along the motion, its square, and the squared deviation across | 3 |
+| counts of the four alignment moves | 4 |
+| sum of the log-likelihood for each corner-cut grid value | 6 |
+
+These 25 numbers are exactly what one round of `SwipeFit` uses (the per-key offsets are left out). **Privacy argument.** Every number is a
+sum over swipes of a quantity that is invariant to which keys the path visits: offsets and spreads are averages over the whole trace, the
+move counts only say how long the path was, the end terms are distances from whatever the first and last keys were. A single swipe's
+contribution therefore says at most how long the path was and how sloppily it was drawn, which many words share; the path, its order of
+keys and the word cannot be recovered. To keep even that out of reach, the accumulator would take swipes in batches of at least 10, held in
+memory until then (so no stored or exported difference ever isolates one swipe), and would be part of the existing weekly statistics export
+(numbers only). Per-key via offsets are deliberately NOT proposed: per-key sums and counts would tell which keys a word used (its letters up
+to order); they could only be added with the same batching and a decision that this is acceptable. Fitting would then run at idle moments with
+the population values as prior (section 4.5: helps from about 20 kept swipes).
