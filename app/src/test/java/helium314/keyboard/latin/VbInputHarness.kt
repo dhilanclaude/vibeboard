@@ -70,6 +70,7 @@ abstract class VbInputHarness {
         FakeDictionary.reset()
         VbShadowFacilitator.learnedWords.clear(); VbShadowFacilitator.restoredWords.clear()
         TextReplacements.clear()
+        dev.vibeboard.personal.VbPersonal.resetForTest() // the personal store is not in use in these tests (VbPersonalStoreTest switches it on): a word typed once would be known at once
         FakeKeyboard.element = KeyboardElement.ALPHABET
         latinIME.prefs().edit {
             clear()
