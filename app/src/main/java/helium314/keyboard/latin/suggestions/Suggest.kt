@@ -6,7 +6,9 @@
 package helium314.keyboard.latin.suggestions
 
 import dev.vibeboard.typing.DigitSlips
+import dev.vibeboard.typing.VbDecoderStrip
 import dev.vibeboard.typing.VbTyping
+import dev.vibeboard.shadow.LiveDecoder
 import android.text.TextUtils
 import com.android.inputmethod.latin.utils.BinaryDictionaryUtils
 import helium314.keyboard.compat.CompatBreakIterator
@@ -187,12 +189,22 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val forcedCorrection = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en")
+        // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
+        // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
+        val decoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
+                || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
+                || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) null
+            else LiveDecoder.decide(typedWordString)
         // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
-        val digitSlip = if (isNumber || forcedCorrection != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
+        val digitSlip = if (isNumber || forcedCorrection != null || decoderDecision != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || typedWordString.none { it.isDigit() }
                 || !vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) || !Settings.getValues().mShowsNumberRow) null
             else DigitSlips.fix(typedWordString, { mDictionaryFacilitator.isValidSpellingWord(it) }, { mDictionaryFacilitator.getFrequency(it) })
-        val forced = forcedCorrection ?: digitSlip?.let {
+        val decoderWord = decoderDecision?.word?.let { w ->
+            val cased = VbDecoderStrip.decoderWord(capitalize(w, capsMode, mDictionaryFacilitator.mainLocale), vb.autoIActive && mDictionaryFacilitator.mainLocale.language == "en")
+            VbDecoderStrip.correction(cased)
+        }
+        val forced = forcedCorrection ?: decoderWord ?: digitSlip?.let {
             SuggestedWordInfo(it.word, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
                 Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
         }
@@ -200,10 +212,19 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                 SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             VbTyping.putAutoCorrection(suggestionsList, forced, typedWordAsSuggestion)
+            if (decoderDecision != null) VbDecoderStrip.putAlternatives(suggestionsList, decoderDecision.alternatives, 3)
+        } else if (decoderDecision != null) {
+            // the decoder keeps the typed string: it is what Space inserts, in the middle; the keyboard's own words follow
+            val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
+                SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            VbDecoderStrip.putKeptLiteral(suggestionsList, typedWordAsSuggestion)
+            VbDecoderStrip.putAlternatives(suggestionsList, decoderDecision.alternatives, 2)
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
-            isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord || forced != null, false, inputStyle, sequenceNumber)
+            isTypedWordValid,
+            if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null,
+            false, inputStyle, sequenceNumber)
     }
 
     // returns [allowsToBeAutoCorrected, hasAutoCorrection]

@@ -128,6 +128,8 @@ class DecoderEvent(
     var finalIndex: Int = -2,
     var committedIsFinal: Int = -1,
     var finalIsTyped: Int = -1,
+    /** the decoder made the live autocorrection decision for this word (vb_decoder_corrects was on and it could decode the token) */
+    val live: Boolean = false,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,

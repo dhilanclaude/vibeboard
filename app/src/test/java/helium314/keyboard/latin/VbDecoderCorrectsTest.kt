@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import androidx.core.content.edit
+import dev.vibeboard.collect.Counter
+import dev.vibeboard.collect.IsoWeek
+import dev.vibeboard.collect.Keys
+import dev.vibeboard.collect.Tier
+import dev.vibeboard.collect.TestKb
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.shadow.DecoderShadow
+import dev.vibeboard.shadow.LiveDecoder
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.ShadowBinaryDictionaryUtils
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * The word decoder as the autocorrect decision (vb_decoder_corrects) through the real Suggest and InputLogic, with synthetic touch coordinates
+ * handed to the collection where PointerTracker hands over a tap, and a small fake lexicon for the decoder and the fake dictionary for the keyboard.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [
+    ShadowLocaleManagerCompat::class,
+    ShadowInputMethodManager2::class,
+    ShadowInputMethodService::class,
+    VbShadowKeyboardSwitcher::class,
+    VbShadowHandler::class,
+    VbShadowFacilitator::class,
+    ShadowBinaryDictionaryUtils::class,
+])
+class VbDecoderCorrectsTest : VbInputHarness() {
+    private var t = 100_000L
+    private val lexicon = Lexicon.of(
+        "the" to 100000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "cat" to 8000L, "hat" to 5000L, "from" to 30000L, "form" to 6000L,
+        "which" to 20000L, "blur" to 600L, "that" to 40000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "wat" to 10L)
+    private val week get() = IsoWeek.of((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())) / 86_400_000L)
+
+    @BeforeTest fun decoderOn() {
+        FakeDictionary.valid["the"] = 5000; FakeDictionary.valid["what"] = 4000
+        latinIME.prefs().edit {
+            putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true)
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)   // the Vibeboard default: the word comes back with its strip
+            putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        }
+        DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset()
+        DecoderShadow.installLexiconForTest(lexicon)
+        VbCollect.data()?.clear()
+        setText("")                                                     // the switches are read when a field starts
+    }
+
+    @AfterTest fun decoderOff() { DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset() }
+
+    /** a key press with a tap at an offset (in P) from the centre of the key that the keyboard registered */
+    private fun tapKey(ch: Char, dxP: Float = 0f, dyP: Float = 0f) {
+        t += 180
+        VbCollect.onTap(TestKb.tap(ch.code, t, dxP, dyP))
+        key(ch.code)
+    }
+
+    private fun typeTaps(word: String) = word.forEach { tapKey(it) }
+
+    private fun switchTo(on: Boolean) {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, on) }
+        setText("")
+    }
+
+    /** "cat" with the a tap landing 0.55 key widths to the right of its centre: on the s key, nearer to s than to a */
+    private fun slippedCat() { tapKey('c'); tapKey('s', dxP = -0.45f); tapKey('t') }
+
+    @Test fun aNeighbouringKeySlipThatTheStockCorrectorLeavesAloneIsCorrected() {
+        switchTo(false)
+        slippedCat(); type(" ")
+        assertEquals("cst ", text, "stock: no dictionary word for cst")
+        setText("")
+        switchTo(true)
+        slippedCat()
+        assertTrue(suggestedWords.willAutoCorrect)
+        assertEquals(listOf("cst", "cat", "cst"), strip.take(3))          // middle: what Space will do; left: the typed string
+        type(" ")
+        assertEquals("cat ", text)
+    }
+
+    @Test fun aCorrectWordThatTheStockCorrectorWouldChangeIsKept() {
+        FakeDictionary.typing["form"] = listOf(word("from", 20000000))
+        switchTo(false)
+        typeTaps("form"); type(" ")
+        assertEquals("from ", text, "stock corrects form to from")
+        setText("")
+        switchTo(true)
+        typeTaps("form")
+        assertTrue(!suggestedWords.willAutoCorrect)
+        assertEquals("form", strip[1], "the middle slot is the typed string")
+        assertTrue("from" in strip, "the keyboard's own correction stays in the strip: $strip")
+        type(" ")
+        assertEquals("form ", text)
+    }
+
+    @Test fun anOutOfLexiconWordTypedCleanlyIsKept() {
+        FakeDictionary.typing["blorf"] = listOf(word("blur", 20000000))
+        switchTo(false)
+        typeTaps("blorf"); type(" ")
+        assertEquals("blur ", text, "stock corrects blorf to blur")
+        setText("")
+        switchTo(true)
+        typeTaps("blorf"); type(" ")
+        assertEquals("blorf ", text)
+    }
+
+    @Test fun aMissedSpaceBecomesTwoWordsAndIsLabelledAsASpace() {
+        typeTaps("hello")
+        tapKey('b', dyP = 0.46f)                                          // the stray tap: bottom of the b key, just above the space bar
+        typeTaps("world")
+        assertTrue(suggestedWords.willAutoCorrect)
+        assertEquals("hello world", strip[1])
+        type(" ")
+        assertEquals("hello world ", text)
+        VbCollect.keyboardHidden()
+        val d = assertNotNull(VbCollect.data())
+        assertEquals(1L, d.stats.counter(week, Counter.MISSED_SPACE))     // as for a split the keyboard's own corrector made
+        assertEquals(1, d.stats.cells.filter { it.key.target == Keys.SPACE && it.key.tier == Tier.AUTO }.values.sumOf { it.n + it.far }.toInt())
+        assertEquals(1, d.stats.confusion.entries.count { it.key.tier == Tier.AUTO && it.key.target == Keys.SPACE && it.key.pressed == 'b'.code })
+        assertEquals(10, d.stats.cells.filter { Keys.isLetter(it.key.target) && it.key.tier == Tier.AUTO }.values.sumOf { it.n + it.far }.toInt())
+    }
+
+    @Test fun aNumberRowSlipIsCorrectedAndTheDecoderDecidedIt() {
+        val before = LiveDecoder.decisions
+        tapKey('5', dyP = 0.3f); tapKey('h'); tapKey('e')                 // the 5 key pressed low, towards the t below it
+        assertTrue(LiveDecoder.decisions > before)
+        assertEquals(listOf("5he", "the", "5he"), strip.take(3))
+        type(" ")
+        assertEquals("the ", text)
+    }
+
+    @Test fun whenTheTokenCannotBeDecodedTheKeyboardsOwnRulesApply() {
+        // no taps (a popup key, pasted text): the digit slip rule of the keyboard fixes 5he, and cst is left alone
+        val before = LiveDecoder.decisions
+        type("5he "); assertEquals("the ", text)
+        setText("")
+        type("cst "); assertEquals("cst ", text)
+        assertEquals(before, LiveDecoder.decisions)
+        // a token with an apostrophe has a letter that is not a tap
+        setText("")
+        tapKey('c'); tapKey('s'); key('\''.code)
+        val atApostrophe = LiveDecoder.decisions            // "cs" was decoded while it was only taps
+        tapKey('t')
+        assertEquals(atApostrophe, LiveDecoder.decisions)
+    }
+
+    @Test fun tappingTheTypedStringUndoesTheCorrectionBeforeAndAfterSpace() {
+        slippedCat()
+        pick("cst")                                                      // before Space: the token on the left
+        assertEquals("cst ", text)
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals("cat ", text)
+        backspace()
+        assertEquals("cat", text)
+        assertTrue(composer.isResumedFromMemory)
+        assertEquals(listOf("cat", "cst"), strip.take(2))
+        pick("cst")
+        assertEquals("cst ", text)
+    }
+
+    @Test fun backspaceThenSpaceKeepsTheCorrection() {
+        slippedCat(); type(" ")
+        backspace()
+        assertEquals("cat", text)
+        type(" ")
+        assertEquals("cat ", text)
+    }
+
+    @Test fun textReplacementsAndAutomaticIStillWin() {
+        tapKey('i'); tapKey('m')
+        type(" ")                                                        // not an I form: the decoder decides (im is not a word of the fake lexicon)
+        setText("")
+        tapKey('i'); tapKey('s')
+        type(" ")
+        assertEquals("is ", text)
+        setText("")
+        FakeDictionary.typing["i"] = emptyList()
+        key('i'.code); key('\''.code); key('m'.code); type(" ")
+        assertEquals("I'm ", text)
+    }
+
+    @Test fun capitalsFollowTheUsualRules() {
+        type("go ")
+        slippedCat(); type(" ")
+        assertEquals("go cat ", text, "no capital the user did not ask for")
+        setText("")
+        FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET_MANUAL_SHIFTED
+        t += 180; VbCollect.onTap(TestKb.tap('c'.code, t)); key('C'.code); FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET
+        tapKey('s', dxP = -0.45f); tapKey('t')
+        type(" ")
+        assertEquals("Cat ", text, "a typed capital means the usual behaviour")
+    }
+
+    @Test fun withTheSwitchOffTheDecoderIsNeverAsked() {
+        switchTo(false)
+        val before = LiveDecoder.decisions
+        slippedCat(); typeTaps("form"); tapKey('5')
+        type(" ")
+        assertEquals(before, LiveDecoder.decisions)
+        assertTrue(!suggestedWords.willAutoCorrect)
+        assertEquals(0L, VbCollect.data()!!.timing.stages["decoder_live"]?.count ?: 0L)
+    }
+
+    @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
+        slippedCat(); type(" ")
+        typeTaps("go"); type(" ")
+        VbCollect.keyboardHidden()
+        // the shadow decoder (setting on by default) logs both words; the first was decided live, then the keyboard's own rules were not asked
+        val events = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
+        assertTrue(events.isNotEmpty())
+        assertTrue(events.any { it.decoder!!.live })
+    }
+}
