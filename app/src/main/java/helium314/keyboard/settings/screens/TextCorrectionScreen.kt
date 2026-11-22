@@ -119,6 +119,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_LEARN_ON_RESTORE,
+        VbTypingSettings.PREF_SWIPE_TYPING,
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -404,6 +405,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CORRECTS)
+    },
+    Setting(context, VbTypingSettings.PREF_SWIPE_TYPING,
+        R.string.vb_swipe_typing, R.string.vb_swipe_typing_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SWIPE_TYPING)
     },
     Setting(context, VbTypingSettings.PREF_LEARN_ON_RESTORE,
         R.string.vb_learn_on_restore, R.string.vb_learn_on_restore_summary

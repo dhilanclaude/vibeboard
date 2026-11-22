@@ -1433,6 +1433,8 @@ New dictionary:
     <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labelled taps in random order, without timestamps</string>
     <string name="vb_decoder_shadow_title">Word decoder, shadow mode</string>
     <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
+    <string name="vb_swipe_typing">Swipe typing (experimental)</string>
+    <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does).</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
     <string name="vb_learn_on_restore">A restored word is learned at once</string>

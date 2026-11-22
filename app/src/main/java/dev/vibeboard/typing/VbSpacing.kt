@@ -16,6 +16,9 @@ class AutoSpace {
 
     /** the space was inserted after a tapped suggestion */
     fun armPick() { armed = PICK }
+    /** the space was inserted after a swiped word: Backspace right after removes the word as well */
+    fun armSwipe() { armed = SWIPE }
+    val isSwipe get() = armed == SWIPE
 
     /** the space was inserted after a punctuation mark */
     fun armMark() { armed = MARK }
@@ -33,6 +36,7 @@ class AutoSpace {
         const val NONE = 0
         const val PICK = 1
         const val MARK = 2
+        const val SWIPE = 3
 
         /** marks that replace the automatic space (the mark goes against the word) */
         private const val REMOVING_MARKS = ".,;:!?)]}"

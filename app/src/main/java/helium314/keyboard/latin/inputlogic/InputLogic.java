@@ -106,6 +106,7 @@ public final class InputLogic {
     private final dev.vibeboard.typing.HeldBackspace mVbHeldBackspace = new dev.vibeboard.typing.HeldBackspace(); // vibeboard
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
+    private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     private int mVbAutoIEnd = -1; // vibeboard: where the word after the period of an automatic I starts
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -322,6 +323,7 @@ public final class InputLogic {
                 BackgroundGatheringCache.INSTANCE.onPickSuggestion(suggestionInfo, mWordComposer.getTypedWord());
         }
 
+        vbSwipeReplace(settingsValues, suggestionInfo); // vibeboard: a pick right after a swipe replaces the swiped word
         mVbAutoSpace.disarm(); // vibeboard
         vbUpdateSearching(settingsValues); // vibeboard
         Event event = Event.createSuggestionPickedEvent(suggestionInfo);
@@ -504,6 +506,74 @@ public final class InputLogic {
             mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
     }
 
+    // vibeboard: swipe typing (vb_swipe_typing, see dev.vibeboard.swipe.SwipeTyping). The first word is committed at once with a real automatic
+    // space after it; Backspace right after removes both (vbUndoSwipe), a pick from the strip replaces them (vbSwipeReplace). Where the field takes
+    // no automatic space (URL, email, the setting off) this returns false and HeliBoard's path runs: a composing gesture word with a phantom space.
+    private boolean vbCommitSwipe(final SettingsValues sv, final SuggestedWords suggestedWords, final KeyboardSwitcher keyboardSwitcher) {
+        final String word = suggestedWords.isEmpty() ? null : suggestedWords.getWord(0);
+        if (TextUtils.isEmpty(word) || !sv.mAutospaceAfterGestureTyping || !sv.mVbTyping.treatsAsOrdinaryText(sv.mInputAttributes.mInputType)) return false;
+        mConnection.beginBatchEdit();
+        if (SpaceState.PHANTOM == mSpaceState) insertAutomaticSpaceIfOptionsAndTextAllow(sv);
+        mSpaceState = SpaceState.NONE;
+        mWordComposer.setBatchInputWord(word);
+        commitChosenWord(sv, word, suggestedWords.getInfo(0), LastComposedWord.COMMIT_TYPE_DECIDED_WORD, LastComposedWord.NOT_A_SEPARATOR);
+        final boolean spaced = vbInsertAutoSpace(sv, true);
+        mConnection.endBatchEdit();
+        mLatinIME.mHandler.setSuggestions(suggestedWords); // the strip was set before the commit, when an empty field showed the start suggestions
+        dev.vibeboard.swipe.SwipeTyping.committed();
+        if (spaced) {
+            mVbAutoSpace.armSwipe();
+            mVbSwipeWord = word;
+        } else {
+            mSpaceState = SpaceState.PHANTOM;
+            dev.vibeboard.swipe.SwipeTyping.kept(1);
+        }
+        keyboardSwitcher.updateShiftState(getCurrentAutoCapsState(sv), getCurrentRecapitalizeState());
+        return true;
+    }
+
+    // vibeboard: the swiped word stays (anything but Backspace or a strip pick came next)
+    private void vbSwipeSettled() {
+        if (mVbSwipeWord == null) return;
+        mVbSwipeWord = null;
+        dev.vibeboard.swipe.SwipeTyping.kept(1);
+    }
+
+    // vibeboard: Backspace right after a swipe removes the swiped word with its automatic space (as HeliBoard's Backspace removes a gesture word)
+    private boolean vbUndoSwipe(final InputTransaction inputTransaction) {
+        final String word = mVbSwipeWord;
+        mVbSwipeWord = null;
+        final CharSequence before = mConnection.getTextBeforeCursor(word.length() + 1, 0);
+        if (before == null || !TextUtils.equals(before, word + " ")) {
+            dev.vibeboard.swipe.SwipeTyping.kept(1);
+            return false;
+        }
+        mConnection.deleteTextBeforeCursor(word.length() + 1);
+        unlearnWord(word, inputTransaction.getSettingsValues(), DictionaryFacilitator.UnlearnEvent.REJECTION);
+        dev.vibeboard.swipe.SwipeTyping.deleted();
+        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        return true;
+    }
+
+    // vibeboard: a pick from the strip right after a swipe replaces the swiped word: it and its automatic space go, the pick commits the new word
+    private void vbSwipeReplace(final SettingsValues sv, final SuggestedWordInfo picked) {
+        final String word = mVbSwipeWord;
+        if (word == null) return;
+        mVbSwipeWord = null;
+        int slot = 0;
+        for (int i = 0; i < mSuggestedWords.size() && i < dev.vibeboard.swipe.SwipeTyping.SUGGESTIONS; i++)
+            if (mSuggestedWords.getWord(i).equals(picked.getWord())) { slot = i + 1; break; }
+        final CharSequence before = mConnection.getTextBeforeCursor(word.length() + 1, 0);
+        if (!mVbAutoSpace.isSwipe() || slot == 0 || before == null || !TextUtils.equals(before, word + " ")) {
+            dev.vibeboard.swipe.SwipeTyping.kept(1);
+            return;
+        }
+        dev.vibeboard.swipe.SwipeTyping.kept(slot);
+        mConnection.deleteTextBeforeCursor(word.length() + 1);
+        if (slot != 1) unlearnWord(word, sv, DictionaryFacilitator.UnlearnEvent.REVERT);
+        mSpaceState = SpaceState.NONE;
+    }
+
     // vibeboard: inserts a real automatic space (after a pick or a mark) where the phantom space would have been inserted later,
     // and puts the input in the WEAK space state. Returns false if no space was inserted.
     private boolean vbInsertAutoSpace(final SettingsValues settingsValues, final boolean fromPick) {
@@ -563,6 +633,7 @@ public final class InputLogic {
         VbCollect.userMovedCursor(); // vibeboard
 
         mVbWordMemory.onCursorJump(); // vibeboard
+        mVbSwipeWord = null; // vibeboard
         if (newSelStart == 0 && newSelEnd == 0) { // vibeboard: the field is empty or the cursor is at its start: nothing of earlier text may act on what comes next
             mVbWordMemory.clear();
             mVbAutoSpace.disarm();
@@ -656,6 +727,7 @@ public final class InputLogic {
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
         mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
+        if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled(); // vibeboard
         vbUpdateSearching(settingsValues); // vibeboard
         // vibeboard: any other key ends held deletion (the release callback may not have arrived)
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
@@ -711,6 +783,7 @@ public final class InputLogic {
 
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
         mInputLogicHandler.onStartBatchInput();
+        vbSwipeSettled(); // vibeboard
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
         handler.cancelUpdateSuggestionStrip();
         ++mAutoCommitSequenceNumber;
@@ -1484,6 +1557,7 @@ public final class InputLogic {
     private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {
         mSpaceState = SpaceState.NONE;
         mDeleteCount++;
+        if (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && mVbSwipeWord != null && vbUndoSwipe(inputTransaction)) return; // vibeboard
         SettingsValues sv = inputTransaction.getSettingsValues();
 
         // In many cases after backspace, we need to update the shift state. Normally we need
@@ -2646,6 +2720,7 @@ public final class InputLogic {
      */
     public void onUpdateTailBatchInputCompleted(final SettingsValues settingsValues,
             final SuggestedWords suggestedWords, final KeyboardSwitcher keyboardSwitcher) {
+        if (settingsValues.mVbTyping.getSwipeTyping() && vbCommitSwipe(settingsValues, suggestedWords, keyboardSwitcher)) return; // vibeboard
         final String batchInputText = suggestedWords.isEmpty() ? null : suggestedWords.getWord(0);
         if (TextUtils.isEmpty(batchInputText)) {
             return;

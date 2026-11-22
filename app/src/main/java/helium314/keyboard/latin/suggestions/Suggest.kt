@@ -362,6 +362,10 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // For transforming words that don't come from a dictionary, because it's our best bet
         val locale = mDictionaryFacilitator.mainLocale
         val capsMode = getCapsModeForGesture(wordComposer, keyboard)
+        // vibeboard: swipe typing with the Vibeboard decoder (vb_swipe_typing) instead of the gesture library
+        if (Settings.getValues().mVbTyping.swipeTyping)
+            return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
+                FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
         // vibeboard: no capitals the user did not ask for (see getSuggestedWordsForNonBatchInput)
         val keepLowercase = Settings.getValues().mVbTyping.keepLowercase && capsMode == CapsMode.OFF
         val suggestionResults = mDictionaryFacilitator.getSuggestionResults(
