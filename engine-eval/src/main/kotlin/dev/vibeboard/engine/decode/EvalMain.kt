@@ -18,6 +18,8 @@ fun main(args: Array<String>) {
         "merge" -> merge(args.drop(1))
         "touchval" -> touchValidation(args.drop(1))
         "tapscript" -> tapScript(args.drop(1))
+        "buildasset" -> buildAsset(args.drop(1))
+        "assetbench" -> assetBench(args.drop(1))
         "spellfit" -> spellFit(args.drop(1))
         "spelleval" -> spellEval(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
@@ -87,7 +89,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         when (name) {
             "ngram" -> NgramLm(lex, chars).also { it.train("$dataDir/train.txt") }
             "real" -> RealLm(System.getProperty("vb.llm.lib") ?: error("-Dvb.llm.lib=<libvb_llm.so>"), System.getProperty("vb.llm.model") ?: error("-Dvb.llm.model=<gguf>"), (System.getProperty("vb.llm.threads") ?: "4").toInt())
-            else -> error("lm=$name")
+            else -> if (name.startsWith("asset:")) AssetLm(NgramAsset.read(File(name.substring(6)).readBytes()), lex, chars) else error("lm=$name")
         }
     }
     val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)

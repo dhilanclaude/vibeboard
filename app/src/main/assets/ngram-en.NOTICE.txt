@@ -1,0 +1,9 @@
+ngram-en.bin: counts of word pairs and word triples (no sentences, no text) derived from two public datasets:
+
+1. OpenAssistant Conversations (oasst1), English messages. Apache License 2.0.
+   https://huggingface.co/datasets/OpenAssistant/oasst1  (Copyright the Open-Assistant contributors, LAION)
+2. Anthropic hh-rlhf, the human turns of the "chosen" transcripts (helpful-base and harmless-base). MIT License.
+   https://huggingface.co/datasets/Anthropic/hh-rlhf
+
+Both licences allow redistribution of derived data, also in a GPL-3.0 application, with this attribution. The asset is built by
+engine-eval/tools/ngram-asset.sh (see docs/engine-decoder.md, section 11). It is used only by the experimental word decoder (vb_decoder_corrects).

@@ -521,3 +521,49 @@ dump are not in the app); the table makes the result independent of it. Tests (`
 the misspellings of the emulator lines, the lines that keep their words (lokey, heliboard, gguf, llama, brb, tbh, idk).
 
 **The late look of the on-device model (task C).** Nothing changes in the typed text. When the model's scores for the decoder's candidates have been attached (about 100 ms after the commit) and the event is finished, `TuningLog` applies the live rule (model whole-word log probability + 1.6 x touch log-likelihood, margin 3) to the candidates; `late_change` says the model would have overturned the committed word by more than the margin, `late_gain` how much better its pick scored (schema 6). Unit-tested with fake scores (`DecoderLogTest`); the scores themselves exist only where a model is installed.
+
+## 11. Context for the live decoder: the bundled background n-gram
+
+**Licence decision.** The asset ships inside the APK of a GPL-3.0 repository, so only corpora whose licence plainly allows redistributing derived counts: **OpenAssistant oasst1** (English messages; Apache-2.0, one-way compatible with GPL-3.0)
+and **Anthropic hh-rlhf** (the human turns of the "chosen" transcripts, helpful-base and harmless-base; MIT). Excluded: GoEmotions (the dataset is Apache-2.0 but the text is Reddit comments whose rights are not clear), OpenSubtitles
+(the word list of the evaluation, CC BY-SA with unclear rights in the subtitles), anything NC or ND, scraped forums. Attribution is in `app/src/main/assets/ngram-en.NOTICE.txt` and here; URLs: https://huggingface.co/datasets/OpenAssistant/oasst1 and
+https://huggingface.co/datasets/Anthropic/hh-rlhf. The asset holds counts of word pairs and triples (no sentences). The clean choice is less conversational than the corpus of the simulation's trigram (which also had Reddit
+comments): assistant prompts and crowd-worker questions, about 3.25 M tokens of training text against 3.6 M. Loss against the simulation trigram trained on all three sources, on the same typed streams: see the table (the chosen asset is as good: 3.19 against 3.12 wrong,
+0.57 against 0.51 false corrections). Open: a clean, more conversational source (public-domain fiction dialogue) was not tried. The harmless-base human turns contain offensive topics; with the pruning used, only pairs and triples that occur at least 2 and 3 times are in the file.
+
+**Format** (`NgramAsset.kt`, :engine, no Android classes). One little-endian file: header, the vocabulary (words by descending frequency, at most 65,534), a bigram table (row per word and for the sentence start: first entry, context total, distinct followers), bigram entries
+(follower id u16 + quantised count u8), a trigram table (context pair, first entry, total, distinct), trigram entries. Counts are quantised in 7.5 % steps; the totals and distinct counts are those of the full corpus, so pruned entries still leave the
+right back-off weight. Reading is one pass; lookups are binary searches in the byte array. `AssetLm` matches the words to the lexicon **by string** at load time (the phone's lexicon is the native dictionary's, not the asset's), uses interpolated absolute discounting (D = 0.75)
+backing off to the lexicon's unigram, a lexicon word without counts gets the back-off weight times its unigram, and a string outside the lexicon is the unknown word times the character model (as in the offline trigram).
+
+**Size against accuracy** (test text, 96,193 tokens, the same typed streams as section 5.2; unigram = no context; alpha 1.6, margin 3, apostrophe margin 2, spelling rate 0.03, beam 32). Held-out misspellings (part B, 1,853, typed in the context of a test sentence containing the right word, true previous words; apostrophe margin 3 in these runs):
+
+| Language model | asset | wrong after correction | false corrections (all correct words) | of the correct out-of-lexicon words | top-3 | load | heap | lookup per token | misspellings corrected, clean taps / motor noise |
+|---|---|---|---|---|---|---|---|---|---|
+| unigram (the live decoder before) | - | 4.14 | 0.74 | 21.2 % | 98.43 | - | - | - | 47.5 / 56.1 % |
+| simulation trigram (3 sources, 20 MB of text) | - | 3.12 | 0.51 | 16.8 % | 98.64 | - | - | - | 38.1 / 48.1 % |
+| bigram, 8k words | 0.46 MB | 3.62 | 0.45 | 13.4 % | 98.65 | 13 ms | 0.5 MB | 0.005 ms | |
+| bigram, 30k words | 1.31 MB | 3.27 | 0.58 | 20.1 % | 98.57 | 21 ms | 1.3 MB | 0.006 ms | |
+| bigram, all (34.7k words) | 2.76 MB | 3.22 | 0.60 | 21.6 % | 98.56 | 24 ms | 4 MB | 0.006 ms | 48.6 / 57.1 % |
+| trigram | 1.04 MB | 3.41 | 0.48 | 14.4 % | 98.62 | 18 ms | 1 MB | 0.007 ms | |
+| **trigram** | **2.56 MB** | **3.19** | **0.57** | **18.9 %** | **98.59** | **22 ms** | **4 MB** | **0.007 ms** | 37.1 / 47.5 % |
+| trigram | 4.03 MB | 3.17 | 0.60 | 20.0 % | 98.58 | 23 ms | 4 MB | 0.007 ms | |
+| trigram | 5.39 MB | 3.12 | 0.60 | 20.6 % | 98.58 | 27 ms | 8 MB | 0.0075 ms | 41.2 / 51.2 % |
+| trigram, everything (all pairs and triples seen) | 16.8 MB | 3.10 | 0.60 | 20.5 % | 98.59 | 29 ms | 17 MB | 0.008 ms | 43.1 / 52.3 % |
+
+(The corpus has 3.25 M tokens: even every triple is 16.8 MB, so the 10 and 20 MB points do not exist for it. Heap: JVM measurement of the asset bytes plus the lexicon matching.) The curve is flat above about 2.5 MB: from 2.56 to 16.8 MB the words wrong fall by 0.09
+points (3 %); a bigram of 2.8 MB is as good on the motor set as a 4 MB trigram but costs more false corrections of names. Lookup time is negligible next to the search (0.007 against about 0.4 ms). **Recommended asset: the 2.56 MB trigram** (30,000 words, bigrams seen at least twice, trigrams at least three times): committed as
+`app/src/main/assets/ngram-en.bin`. What context does and does not do: wrong after correction falls from 4.14 to 3.19 (the unigram's 4.14 is with the spelling channel); the false corrections fall from 0.74 to 0.57 but not below the 0.53 of the unigram without the channel,
+and the corrected share of real misspellings falls (47.5 to 37.1 % with clean taps): in context the unknown word, which a misspelling is, is not rare after the words that precede it, so it keeps more of them.
+
+**Retuning with context** (dev text, the 5.4 MB trigram; same trends with the chosen one): alpha 1.6, margin 3 stays (wrong 2.81, false corrections 0.54); a more cautious point, alpha 2.0, margin 2, gets 2.97 wrong and 0.35 false corrections (out-of-lexicon 13 %) at
+the price of the corrected misspellings (clean 37 against 43.5 %, part A); the spelling rate: 0.01 gives 2.86 / 0.40, 0.03 gives 2.81 / 0.54, 0.1 gives 2.82 / 0.76: the cost-weighted optimum has moved to about 0.01 to 0.03, so **0.03 is still defensible** (the real
+misspellings are the reason for it), 0.01 is the cheaper choice. Apostrophe margin 2 beats 0 and 5 (wrong 2.70, false 0.55). Chosen live operating point: alpha 1.6, margin 3, apostrophe margin 2, spelling rate 0.03, beam 32 (`LiveDecoder`), with the "cautious" alternative above.
+
+**In the app.** `DecoderShadow` loads `assets/ngram-en.bin` when the live decision is on (not otherwise: the switch off changes nothing, not even memory) and the main locale is English; a missing or damaged file leaves the unigram model and the status is logged
+(`ngram_status`: 0 loaded, 1 missing, 2 failed, 3 not English, 4 not requested, 5 loading). `LiveDecoder.decide` takes the previous words as HeliBoard's `NgramContext` gives them (`extractPrevWordsContextArray`: at most two, lower case, cut at a sentence start `<S>` and at
+anything that is not a word: digits, punctuation). Schema 7 adds to the decoder element `lm_kind` (0 unigram, 1 n-gram for the live decision) and `ngram_status`, and to each candidate `ngram_lp` (the n-gram's log probability given the context, where the live decision had one).
+The interface stays open for personal counts: a `LanguageModel` over the same lexicon; nothing that stores the user's words or word sequences was built.
+
+**Build.** `engine-eval/tools/ngram-asset.sh` (on the VM: downloads the two corpora into `~/data/ngram`, `clean_corpus.py` cleans and splits them by source document, `EvalMain buildasset` counts and writes). Tests: `NgramAssetTest` (round trip, backoff, matching by string, probabilities summing to about one, damaged files),
+`VbDecoderCorrectsTest` (context flips a decision the unigram does not make and never takes one away; strong touch evidence is not overridden; missing asset; the context as HeliBoard gives it).

@@ -112,6 +112,8 @@ class DecoderCandidate(
     var equalsCommitted: Boolean = false,
     /** index of the equal word among the keyboard's own candidates, -1 none */
     var hbIndex: Int = -1,
+    /** the bundled n-gram's log probability of the candidate given the previous words (null: no n-gram or no context) */
+    var ngramLp: Float? = null,
 )
 
 /**
@@ -136,6 +138,10 @@ class DecoderEvent(
     var lateChange: Boolean = false,
     /** how much better (nats, model score + alpha * touch) the model's pick is than what was committed; null if the model's scores or the committed word are missing */
     var lateGain: Float? = null,
+    /** the language model the live decision used: 0 unigram, 1 bundled n-gram */
+    val lmKind: Int = 0,
+    /** state of the bundled n-gram (dev.vibeboard.shadow.NgramStatus) */
+    val ngramStatus: Int = -1,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,

@@ -4,7 +4,10 @@ package dev.vibeboard.shadow
 import dev.vibeboard.collect.TapsWhy
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.CaseUtil
+import dev.vibeboard.engine.decode.LanguageModel
+import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.Decoder
 import dev.vibeboard.engine.decode.DecoderParams
 import dev.vibeboard.engine.decode.Lexicon
@@ -16,6 +19,16 @@ import dev.vibeboard.engine.decode.UnigramLm
  * hypothesises a hidden space); [alternatives] are its next-best words for the strip.
  */
 class LiveDecision(val keep: Boolean, val word: String?, val alternatives: List<String>)
+
+/** State of the bundled n-gram (logged as `ngram_status`). */
+object NgramStatus {
+    const val LOADED = 0
+    const val MISSING = 1           // no asset in the app
+    const val FAILED = 2            // the asset could not be read
+    const val NOT_ENGLISH = 3       // another language: unigram only
+    const val NOT_REQUESTED = 4     // the live decision is off, nothing was loaded
+    const val LOADING = 5
+}
 
 /** Why the decoder did not make the live decision for a token (logged as `live_reason`); 0 means it did. */
 object LiveWhy {
@@ -45,7 +58,7 @@ object LiveWhy {
 object LiveDecoder {
     const val ALPHA = 1.6
     const val MARGIN = 3.0
-    const val APOSTROPHE_MARGIN = 3.0
+    const val APOSTROPHE_MARGIN = 2.0
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -56,8 +69,10 @@ object LiveDecoder {
     private var decoder: Decoder? = null
     private var decoderLex: Lexicon? = null
     private var decoderTouch: ShadowTouchModel? = null
+    private var decoderAsset: NgramAsset? = null
+    private var decoderChars: Any? = null
 
-    private class Last(val typed: String, val why: Int)
+    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -79,7 +94,24 @@ object LiveDecoder {
     fun skipped(typed: String, switchOn: Boolean, resumed: Boolean): LiveDecision? =
         if (!switchOn) null else note(typed, if (resumed) LiveWhy.RESUMED else LiveWhy.NOT_ELIGIBLE)
 
-    fun decide(typed: String): LiveDecision? {
+    /** the previous words of a decision as HeliBoard's NgramContext gives them (oldest first, "<S>" a sentence start): at most two, lower case, cut at a sentence start or at anything that is not a word (digits, punctuation) */
+    fun contextFrom(prev: Array<String>): List<String> {
+        val out = ArrayList<String>(2)
+        for (i in prev.indices.reversed()) {
+            val w = prev[i].lowercase().replace('\u2019', '\'')
+            if (w == "<s>" || !WORD.matches(w)) break
+            out.add(0, w)
+            if (out.size == 2) break
+        }
+        return out
+    }
+    private val WORD = Regex("^[a-z]+('[a-z]+)?\$")
+
+    /** the context and the language model of the latest decision for [typed] (read at the commit, for the log) */
+    fun contextFor(typed: String): List<String>? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.context
+    fun lmKindFor(typed: String): Int = last?.takeIf { it.typed == typed }?.lm ?: 0
+
+    fun decide(typed: String, context: List<String> = emptyList()): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -93,17 +125,18 @@ object LiveDecoder {
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
             val r = synchronized(lock) {
                 var d = decoder
-                if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch) {
-                    d = Decoder(st.lexicon, st.touch.model, UnigramLm(st.lexicon, st.chars),
+                if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
+                    val lm: LanguageModel = st.asset?.let { AssetLm(it, st.lexicon, st.chars) } ?: UnigramLm(st.lexicon, st.chars)
+                    d = Decoder(st.lexicon, st.touch.model, lm,
                         DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
-                    decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch
+                    decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
                 }
                 val t0 = System.nanoTime()
-                d.decode(xs, ys, emptyList()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                d.decode(xs, ys, if (st.asset != null) context else emptyList()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
-            last = Last(typed, LiveWhy.DECIDED)
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0)
             val others = r.ranked.filter { !it.isLiteral && it.text != r.output }.map { it.text }.take(ALTERNATIVES)
             if (r.output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, r.output), others.map { CaseUtil.apply(typed, it) })

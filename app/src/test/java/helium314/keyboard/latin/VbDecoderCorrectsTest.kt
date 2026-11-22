@@ -258,6 +258,53 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals("on monday. ", typedWithTaps("on monday."))
     }
 
+    private fun tinyAsset() = dev.vibeboard.engine.decode.NgramAsset.read(dev.vibeboard.engine.decode.NgramAssetFromCounts.build(
+        listOf("the", "cat", "hat", "go"),
+        mapOf(("<s>" to "the") to 50, ("the" to "cat") to 800, ("the" to "hat") to 10, ("the" to "<unk>") to 20, ("<s>" to "go") to 20)))
+
+    @Test fun contextFlipsADecisionTheUnigramAloneDoesNotMake() {
+        // slip the s tap further and further from the a: the unigram stops correcting first, the context carries on a little longer
+        val uni = ArrayList<Boolean>(); val ctx = ArrayList<Boolean>()
+        for (dx in listOf(-0.1f, 0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f)) {
+            DecoderShadow.installNgramForTest(null); uni.add(typedWithTapsAt("the cst ", 's', dx) == "the cat ")
+            DecoderShadow.installNgramForTest(tinyAsset()); ctx.add(typedWithTapsAt("the cst ", 's', dx) == "the cat ")
+        }
+        assertTrue(uni.indices.any { ctx[it] && !uni[it] }, "context flips a decision to a correction: unigram , with context ")
+        assertTrue(uni.indices.none { uni[it] && !ctx[it] }, "and never takes one away here: unigram , with context ")
+        VbCollect.keyboardHidden()
+        val d = VbCollect.data()!!.tuning.ring.toList().last { it.decoder != null }.decoder!!
+        assertEquals(1, d.lmKind); assertEquals(0, d.ngramStatus); assertTrue(d.candidates.any { it.ngramLp != null })
+    }
+
+    @Test fun contextDoesNotOverrideStrongTouchEvidence() {
+        DecoderShadow.installNgramForTest(tinyAsset())
+        assertEquals("the hat ", typedWithTaps("the hat "), "the h key is far from c: the context cannot turn hat into cat")
+    }
+
+    @Test fun withoutTheAssetTheUnigramDecidesAndTheLogSaysWhy() {
+        DecoderShadow.installNgramForTest(null)
+        assertEquals("cat ", typedWithTaps("cat "))
+        slippedCat(); type(" ")
+        VbCollect.keyboardHidden()
+        val d = VbCollect.data()!!.tuning.ring.toList().last { it.decoder != null }.decoder!!
+        assertEquals(0, d.lmKind); assertEquals(dev.vibeboard.shadow.NgramStatus.MISSING, d.ngramStatus); assertTrue(d.live)
+        assertEquals("cat ", text.takeLast(4))
+    }
+
+    @Test fun theContextIsTakenAsHeliBoardGivesItCutAtSentenceStartsAndNonWords() {
+        fun c(vararg w: String) = LiveDecoder.contextFrom(arrayOf(*w))
+        assertEquals(emptyList(), c("<S>")); assertEquals(emptyList(), c())
+        assertEquals(listOf("the", "cat"), c("the", "cat")); assertEquals(listOf("cat", "sat"), c("the", "cat", "sat"))
+        assertEquals(listOf("cat"), c("<S>", "cat")); assertEquals(listOf("cat"), c("12", "cat")); assertEquals(emptyList(), c("cat", "a1"))
+        assertEquals(listOf("don't"), c("Don\u2019t")); assertEquals(listOf("hello"), c("x", "<S>", "Hello"))
+    }
+
+    private fun typedWithTapsAt(input: String, letter: Char, dxP: Float): String {
+        setText("")
+        for (c in input) if (c == letter) tapKey(c, dxP = dxP) else if (c.isLetter() || c.isDigit()) tapKey(c) else key(c.code)
+        return text
+    }
+
     @Test fun withTheSwitchOffTheDecoderIsNeverAsked() {
         switchTo(false)
         val before = LiveDecoder.decisions

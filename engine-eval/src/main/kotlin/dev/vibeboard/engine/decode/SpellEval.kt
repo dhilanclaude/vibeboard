@@ -79,17 +79,29 @@ fun spellEval(args: List<String>) {
     val pairs = all.filterIndexed { i, _ -> i % 2 == partIdx }.filter { (t, r) -> r in lex && t !in lex }.distinct()
     val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
     val rnd = Random((a["seed"] ?: "5").toLong())
-    class Sys(val label: String, val run: (DoubleArray, DoubleArray) -> String)
+    class Sys(val label: String, val run: (DoubleArray, DoubleArray, List<String>) -> String)
     val plain1 = PlainCorrector(lex, 1); val plain2 = PlainCorrector(lex, 2)
     val systems = ArrayList<Sys>()
-    systems += Sys("plain edit distance 1") { x, y -> plain1.correct(Literal.printed(geometry, x, y))[0] }
-    systems += Sys("plain edit distance 2") { x, y -> plain2.correct(Literal.printed(geometry, x, y))[0] }
+    systems += Sys("plain edit distance 1") { x, y, _ -> plain1.correct(Literal.printed(geometry, x, y))[0] }
+    systems += Sys("plain edit distance 2") { x, y, _ -> plain2.correct(Literal.printed(geometry, x, y))[0] }
     val rates = (a["rates"] ?: "0,0.01,0.03,0.1").split(',').map { it.toDouble() }
-    for (rate in rates) {
-        val d = Decoder(lex, truth, UnigramLm(lex, chars), DecoderParams(alpha = 1.6, margin = 3.0, apostropheMargin = 3.0, beam = 32, moves = moves,
+    val lmNames = (a["lm"] ?: "uni").split(',')
+    val train = a["train"] ?: "$dataDir/train.txt"
+    for (lmName in lmNames) for (rate in rates) {
+        val lm: LanguageModel = when {
+            lmName == "uni" -> UnigramLm(lex, chars)
+            lmName == "sim" -> NgramLm(lex, chars).also { it.train(train) }
+            lmName.startsWith("asset:") -> AssetLm(NgramAsset.read(File(lmName.substring(6)).readBytes()), lex, chars)
+            else -> error("lm=$lmName")
+        }
+        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves,
             spelling = if (rate > 0) SpellingModel.default(rate) else null))
-        systems += Sys("decoder, unigram, spelling rate %.2f".format(rate)) { x, y -> d.decode(x, y, emptyList()).output }
+        systems += Sys("decoder %s, spelling rate %.2f".format(lmName.substringAfterLast('/'), rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
     }
+    // the context of each misspelling: the words before the right word in a sentence of the held-out text that contains it (none: a sentence start)
+    val byWord = HashMap<String, MutableList<List<String>>>()
+    File("$dataDir/${a["split"] ?: "test"}.txt").useLines { ls -> for (l in ls) { val ws = l.split(' '); if (ws.size in 4..14) for ((k, w) in ws.withIndex()) { val lst = byWord.getOrPut(w) { ArrayList() }; if (lst.size < 5) lst.add(ws.subList(maxOf(0, k - 2), k)) } } }
+    val contexts = pairs.map { (_, r) -> byWord[r]?.let { it[rnd.nextInt(it.size)] } ?: emptyList() }
     println("held-out misspellings: ${pairs.size} (part ${a["part"] ?: "B"}); right word in the lexicon, misspelling not")
     for (clean in listOf(true, false)) {
         val taps = pairs.map { (t, _) -> sim.typeLetters(t, rnd, clean) }
@@ -97,7 +109,7 @@ fun spellEval(args: List<String>) {
         for (s in systems) {
             var fixed = 0; var kept = 0
             val t0 = System.nanoTime()
-            for ((i, p) in pairs.withIndex()) { val out = s.run(taps[i].first, taps[i].second); if (out == p.second) fixed++ else if (out == p.first) kept++ }
+            for ((i, p) in pairs.withIndex()) { val out = s.run(taps[i].first, taps[i].second, contexts[i]); if (out == p.second) fixed++ else if (out == p.first) kept++ }
             val ms = (System.nanoTime() - t0) / 1e6 / pairs.size
             println("%-36s corrected to the right word %5.1f%%   kept as typed %5.1f%%   other %5.1f%%   %.3f ms".format(
                 s.label, 100.0 * fixed / pairs.size, 100.0 * kept / pairs.size, 100.0 * (pairs.size - fixed - kept) / pairs.size, ms))
