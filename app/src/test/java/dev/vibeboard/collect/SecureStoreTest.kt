@@ -2,6 +2,7 @@
 package dev.vibeboard.collect
 
 import java.io.File
+import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -13,27 +14,54 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** AES-GCM like the production cipher, with a switch that simulates a locked device, a lost key or damaged data. */
+/**
+ * AES-GCM like the production cipher, with one key per [KeyKind] and switches that simulate a locked device, a lost key,
+ * a phone without lock screen (the LOCKED key cannot be created then, as in the Keystore) or any failure to encrypt.
+ */
 class FakeCipher : BlobCipher {
     var mode = DecryptMode.NORMAL
-    enum class DecryptMode { NORMAL, LOCKED, KEY_LOST }
-    private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+    enum class DecryptMode { NORMAL, LOCKED, KEY_LOST, FAILED }
+    /** the phone has a secure lock screen */
+    var secure = true
+    /** keys that exist in the fake keystore */
+    val keys = mutableSetOf<KeyKind>()
+    /** every encrypt with the LOCKED key fails (a lock screen reported but the key unusable) */
+    var lockedUnusable = false
+    var failEncrypt: Exception? = null
     private val rnd = SecureRandom()
     var encrypts = 0
 
-    override fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray {
+    private fun key(kind: KeyKind) = SecretKeySpec(ByteArray(32) { (it + 7 * kind.ordinal).toByte() }, "AES")
+    override fun isDeviceSecure() = secure
+    override fun deleteKey(kind: KeyKind) { keys.remove(kind) }
+
+    override fun encrypt(plain: ByteArray, aad: ByteArray, kind: KeyKind): ByteArray {
+        failEncrypt?.let { throw it }
+        if (kind == KeyKind.LOCKED && lockedUnusable) throw GeneralSecurityException("locked key unusable")
+        if (kind !in keys) {
+            if (kind == KeyKind.LOCKED && !secure) throw GeneralSecurityException("User ECDH key missing") // what the Keystore says
+            keys.add(kind)
+        }
         encrypts++
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
-        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv)); c.updateAAD(aad)
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key(kind), GCMParameterSpec(128, iv)); c.updateAAD(aad)
         return iv + c.doFinal(plain)
     }
 
-    override fun decrypt(blob: ByteArray, aad: ByteArray): DecryptResult {
-        when (mode) { DecryptMode.LOCKED -> return DecryptResult.Locked; DecryptMode.KEY_LOST -> return DecryptResult.KeyLost; else -> {} }
+    override fun decrypt(blob: ByteArray, aad: ByteArray, kind: KeyKind): DecryptResult {
+        if (blob.size <= 12 + 16) return DecryptResult.Failed // like the real cipher: too short to be anything
+        when (mode) {
+            DecryptMode.LOCKED -> return DecryptResult.Locked
+            DecryptMode.KEY_LOST -> return DecryptResult.KeyLost
+            DecryptMode.FAILED -> return DecryptResult.Failed
+            else -> {}
+        }
+        if (kind !in keys) return DecryptResult.KeyLost
         return try {
-            val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, blob, 0, 12)); c.updateAAD(aad)
+            val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(kind), GCMParameterSpec(128, blob, 0, 12)); c.updateAAD(aad)
             DecryptResult.Ok(c.doFinal(blob, 12, blob.size - 12))
         } catch (e: Exception) { DecryptResult.Failed }
     }
@@ -66,13 +94,13 @@ class SecureStoreTest {
         val d = newData(); fill(d, 500)
         val s = store(d); s.load(); s.save()
         val a = file.readBytes()
-        assertContentEquals(SecureStore.HEADER, a.copyOfRange(0, 4))
-        assertEquals(1, a[3].toInt())
+        assertContentEquals(SecureStore.header(KeyKind.LOCKED), a.copyOfRange(0, 5))
+        assertEquals(2, a[3].toInt()); assertEquals(0, a[4].toInt())
         assertFalse(String(a, Charsets.ISO_8859_1).contains("vibeboard-collect"))
         d.stats.count(week, "chars_typed")
         assertTrue(s.save(force = true))
         val b = file.readBytes()
-        assertNotEquals(a.copyOfRange(4, 16).toList(), b.copyOfRange(4, 16).toList()) // IV
+        assertNotEquals(a.copyOfRange(5, 17).toList(), b.copyOfRange(5, 17).toList()) // IV
         assertEquals(2, cipher.encrypts)
     }
 
@@ -154,7 +182,7 @@ class SecureStoreTest {
         file.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7))
         assertEquals(SecureStore.State.UNREADABLE, store().load())
         assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7), file.readBytes())
-        file.writeBytes(SecureStore.HEADER + ByteArray(5))
+        file.writeBytes(SecureStore.header(KeyKind.LOCKED) + ByteArray(5))
         assertEquals(SecureStore.State.UNREADABLE, store().load())
     }
 
@@ -196,5 +224,128 @@ class SecureStoreTest {
         val d = newData(); d.tuning.finish(d.tuning.begin(0, 2, emptyList()), TuningOutcome(-1, 0, false))
         store(d).load()
         assertEquals(listOf(1, 2), d.tuning.ring.toList().map { it.typedLength })
+    }
+
+    // ---- which key: the lock screen decides
+
+    private fun keyByte(f: File = file) = f.readBytes()[4].toInt()
+
+    @Test fun noScreenLockSavesWithTheFallbackKeyAndLoadsAgain() {
+        cipher.secure = false
+        val d = newData(); fill(d, 800)
+        val s = store(d); s.load()
+        assertTrue(s.save())                                     // the LOCKED key cannot even be created here
+        assertEquals(KeyKind.OPEN, s.keyKind); assertEquals(1, keyByte()); assertEquals(setOf(KeyKind.OPEN), cipher.keys)
+        assertNull(s.lastError); assertTrue(s.lastSavedWallMs > 0); assertEquals(0L, s.saveFailures)
+        val d2 = newData(); val s2 = store(d2)
+        assertEquals(SecureStore.State.READY, s2.load()); assertEquals(KeyKind.OPEN, s2.keyKind)
+        assertEquals(CollectCodec.toText(d), CollectCodec.toText(d2))
+    }
+
+    @Test fun lockAddedReEncryptsWithTheLockedKeyAndDeletesTheOpenKey() {
+        cipher.secure = false
+        val d = newData(); fill(d, 600)
+        val s = store(d); s.load(); assertTrue(s.save()); assertEquals(1, keyByte())
+        cipher.secure = true
+        d.stats.count(week, "x"); clock += 61_000
+        assertTrue(s.save())
+        assertEquals(KeyKind.LOCKED, s.keyKind); assertEquals(0, keyByte()); assertEquals(setOf(KeyKind.LOCKED), cipher.keys)
+        val d2 = newData(); assertEquals(SecureStore.State.READY, store(d2).load())
+        assertEquals(CollectCodec.toText(d), CollectCodec.toText(d2))
+    }
+
+    @Test fun lockAddedReEncryptsEvenWhenNothingElseChanged() {
+        cipher.secure = false
+        val d = newData(); fill(d, 300)
+        val s = store(d); s.load(); s.save()
+        cipher.secure = true; clock += 61_000
+        assertTrue(s.save()); assertEquals(0, keyByte()); assertEquals(setOf(KeyKind.LOCKED), cipher.keys)
+        clock += 61_000
+        assertFalse(s.save()) // nothing left to do
+    }
+
+    @Test fun lockRemovedKeepsTheOldFileAsideAndSavesNewDataWithTheOtherKey() {
+        val d0 = newData(); fill(d0, 500)
+        val s0 = store(d0); s0.load(); s0.save()
+        val onDisk = file.readBytes()
+        cipher.secure = false; cipher.keys.remove(KeyKind.LOCKED) // the system drops the key when the lock screen is removed
+        val d = newData(); val s = store(d)
+        assertEquals(SecureStore.State.READY, s.load())
+        val aside = assertNotNull(s.keyLostFile); assertContentEquals(onDisk, aside.readBytes()); assertFalse(file.exists())
+        d.stats.count(week, "x")
+        assertTrue(s.save(force = true))
+        assertEquals(KeyKind.OPEN, s.keyKind); assertEquals(1, keyByte())
+        val d2 = newData(); store(d2).load()
+        assertEquals(1L, d2.stats.counter(week, "x")); assertEquals(0.0, letters(d2))
+        assertContentEquals(onDisk, aside.readBytes())
+    }
+
+    @Test fun lockedKeyThatFailsWithoutLockScreenCountsAsLostButWithOneItIsLeftAlone() {
+        val d0 = newData(); fill(d0, 400)
+        val s0 = store(d0); s0.load(); s0.save()
+        val onDisk = file.readBytes()
+        cipher.mode = FakeCipher.DecryptMode.FAILED
+        // lock screen still there: unknown failure, the file is untouched
+        assertEquals(SecureStore.State.UNREADABLE, store().load()); assertContentEquals(onDisk, file.readBytes())
+        // no lock screen any more: the locked key cannot come back
+        cipher.secure = false
+        val s = store(); assertEquals(SecureStore.State.READY, s.load())
+        assertContentEquals(onDisk, assertNotNull(s.keyLostFile).readBytes())
+    }
+
+    @Test fun version1FilesStillLoadAsLockedAndAreRewrittenInTheNewFormat() {
+        val d0 = newData(); fill(d0, 400)
+        cipher.keys.add(KeyKind.LOCKED)
+        file.parentFile.mkdirs()
+        file.writeBytes(SecureStore.HEADER_V1 + cipher.encrypt(CollectCodec.toGzip(d0), SecureStore.HEADER_V1, KeyKind.LOCKED))
+        val d = newData(); val s = store(d)
+        assertEquals(SecureStore.State.READY, s.load()); assertEquals(KeyKind.LOCKED, s.keyKind)
+        assertEquals(CollectCodec.toText(d0), CollectCodec.toText(d))
+        d.stats.count(week, "x"); assertTrue(s.save(force = true))
+        assertContentEquals(SecureStore.header(KeyKind.LOCKED), file.readBytes().copyOfRange(0, 5))
+    }
+
+    // ---- failures are visible
+
+    @Test fun aFailedSaveIsVisibleCountedAndRetried() {
+        val d = newData(); fill(d, 300)
+        val s = store(d); s.load()
+        val reasons = ArrayList<String>(); s.onSaveFailed = { reasons.add(it) }
+        cipher.failEncrypt = GeneralSecurityException("boom")
+        assertFalse(s.save())
+        assertEquals("encryption key unavailable", s.lastError); assertEquals(1L, s.saveFailures); assertEquals(listOf("encryption key unavailable"), reasons)
+        assertFalse(file.exists()); assertFalse(File(file.path + ".tmp").exists()); assertEquals(0L, s.lastSavedWallMs)
+        cipher.failEncrypt = null
+        assertTrue(s.save())                                       // nothing changed, but the failure makes the retry due
+        assertNull(s.lastError); assertTrue(s.lastSavedWallMs > 0); assertTrue(file.exists())
+    }
+
+    @Test fun aFailedLockedKeyIsRetriedWithTheFallbackWhenTheLockScreenIsGone() {
+        cipher.lockedUnusable = true
+        val d = newData(); fill(d, 300)
+        val s = store(d); s.load()
+        assertFalse(s.save()); assertNotNull(s.lastError); assertFalse(file.exists())
+        cipher.secure = false                                      // the lock screen was removed meanwhile
+        assertTrue(s.save())
+        assertEquals(KeyKind.OPEN, s.keyKind); assertNull(s.lastError)
+        assertEquals(1L, s.saveFailures)
+    }
+
+    @Test fun anIoFailureIsReportedWithAReason() {
+        val d = newData(); fill(d, 100)
+        val s = store(d); s.load()
+        File(file.parentFile, "collect.bin.tmp").mkdirs()          // a directory where the temporary file should go
+        assertFalse(s.save()); assertEquals("file could not be written", s.lastError)
+    }
+
+    @Test fun healthFollowsTheStoreForTheWarnings() {
+        val s = store(newData()); s.load()
+        assertEquals(SaveHealth.UNKNOWN, SaveWarningPolicy.healthOf(s))
+        cipher.secure = false; s.data.stats.count(week, "x"); s.save()
+        assertEquals(SaveHealth.SAVED_UNPROTECTED, SaveWarningPolicy.healthOf(s))
+        cipher.secure = true; s.data.stats.count(week, "x"); clock += 61_000; s.save()
+        assertEquals(SaveHealth.SAVED_PROTECTED, SaveWarningPolicy.healthOf(s))
+        cipher.failEncrypt = GeneralSecurityException("x"); s.data.stats.count(week, "x"); clock += 61_000; s.save()
+        assertEquals(SaveHealth.NOT_SAVED, SaveWarningPolicy.healthOf(s)); assertEquals("encryption key unavailable", SaveWarningPolicy.reasonOf(s))
     }
 }

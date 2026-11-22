@@ -169,3 +169,10 @@ model score was attached).
 `files/vibeboard/collect.bin` in the credential-protected storage of the app (`/data/user/N/...`, not the device-protected
 default), AES-256-GCM with a Keystore key that needs an unlocked device; excluded from backup and device transfer. Nothing
 leaves the device except through "Export logs".
+
+File header (version 2): `"VBC"`, `0x02`, key kind (0 = LOCKED, 1 = OPEN); the header is the GCM AAD. Version 1 files (`"VBC" 0x01`) were always LOCKED.
+The LOCKED key (Keystore, unlocked-device-required) is used while the phone has a secure lock screen; without one the Keystore
+refuses that key, so the OPEN key (same AES-256-GCM, no unlocked-device requirement) is used. When the situation changes, the next save
+re-encrypts with the right key and deletes the other. A save that fails is shown in the data screen ("Not saved: reason"), counted as
+timing stage `store_save_failed`, and retried at the next save interval. The keyboard also shows a toast when it appears if data is not
+being saved (at most every 24 h) or is saved without lock-screen protection (once); `vb_collect_warnings` switches that off.

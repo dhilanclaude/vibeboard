@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.vibeboard.collect.CollectPrefs
+import dev.vibeboard.collect.KeyKind
 import dev.vibeboard.collect.SecureStore
 import dev.vibeboard.collect.VbCollect
 import helium314.keyboard.latin.R
@@ -75,6 +76,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_collect_timing_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tap_sample_title), key = CollectPrefs.TAP_SAMPLE, default = CollectPrefs.DEF_TAP_SAMPLE,
                     description = stringResource(R.string.vb_collect_tap_sample_summary))
+                SwitchPreference(stringResource(R.string.vb_collect_warnings_title), key = CollectPrefs.WARNINGS, default = CollectPrefs.DEF_WARNINGS,
+                    description = stringResource(R.string.vb_collect_warnings_summary))
                 SwitchPreference(stringResource(R.string.vb_debug_overlay_title), key = CollectPrefs.DEBUG_OVERLAY, default = CollectPrefs.DEF_DEBUG_OVERLAY,
                     description = stringResource(R.string.vb_debug_overlay_summary))
 
@@ -93,6 +96,18 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                             SecureStore.State.LOCKED -> stringResource(R.string.vb_data_state_locked)
                             SecureStore.State.UNREADABLE -> stringResource(R.string.vb_data_state_unreadable)
                         } + if (s.keyLostFile) "\n" + stringResource(R.string.vb_data_key_lost) else "",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    // the save status: never a silent failure
+                    val err = s.saveError
+                    Text(
+                        when {
+                            err != null -> stringResource(R.string.vb_data_save_failed, err)
+                            s.lastSavedMs > 0 -> stringResource(R.string.vb_data_saved_at, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(s.lastSavedMs)))
+                            s.state == SecureStore.State.READY -> stringResource(R.string.vb_data_save_pending)
+                            else -> ""
+                        } + if (s.keyKind == KeyKind.OPEN) "\n" + stringResource(R.string.vb_data_key_open) else "",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
