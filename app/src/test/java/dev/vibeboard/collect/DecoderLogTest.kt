@@ -75,6 +75,26 @@ class DecoderLogTest {
         assertEquals(0, d.finalIndex); assertEquals(1, d.committedIsFinal); assertEquals(1, d.candidates[0].hbIndex); assertTrue(d.hiddenSpace)
     }
 
+    @Test fun theLateLookOfTheModelIsLoggedWithoutChangingAnything() {
+        val log = TuningLog { 20779L }
+        fun event(live: Boolean, lmLit: Float?, lmWord: Float?): DecoderEvent {
+            val id = open(log, "cst", listOf("cst", "cat"))
+            val lit = DecoderCandidate(-1.0f, -12f, 3, 1, true, lmLit); val word = DecoderCandidate(-3.0f, -5f, 3, 1, false, lmWord)
+            log.attachDecoder(id, DecoderEvent(0.2f, 10, true, 3, false, listOf(word, lit), live = live), listOf("cat", "cst"))
+            log.setCommitted(id, "cst")                                   // the live decision kept the typed string
+            log.finish(id, outcome, finalWord = "cst")
+            return log.ring.toList().last().decoder!!
+        }
+        // the model finds cat 9 nats likelier than cst: far more than the touch evidence costs (1.6 * 2): it would have corrected
+        val a = event(true, -20f, -6f)
+        assertTrue(a.lateChange); assertTrue(a.lateGain!! > 3f)
+        // the model agrees with the keyboard's decision: nothing
+        val b = event(true, -6f, -20f); assertFalse(b.lateChange)
+        // not a live decision, or no model scores: nothing is logged
+        val c = event(false, -20f, -6f); assertFalse(c.lateChange); assertNull(c.lateGain)
+        val d = event(true, null, -6f); assertFalse(d.lateChange); assertNull(d.lateGain)
+    }
+
     @Test fun schemaRoundTripKeepsTheDecoderNumbersAndOldDocumentsStillLoad() {
         val tuning = TuningLog { 20779L }
         val id = open(tuning, "hello", listOf("hello", "help"))
@@ -84,7 +104,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":5") || text.contains("\"schema\": 5"))
+        assertTrue(text.contains("\"schema\":6") || text.contains("\"schema\": 6"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -97,7 +117,7 @@ class DecoderLogTest {
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":5", "\"schema\":2").replace("\"schema\": 5", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":6", "\"schema\":2").replace("\"schema\": 6", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
     }

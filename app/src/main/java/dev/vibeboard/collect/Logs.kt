@@ -132,6 +132,10 @@ class DecoderEvent(
     val live: Boolean = false,
     /** why the decoder did not make the live decision (dev.vibeboard.shadow.LiveWhy; 0 = it did) */
     val liveReason: Int = 12,
+    /** the on-device model's scores, which arrive after the commit, would have overturned the live decision by more than the margin (the text was not changed) */
+    var lateChange: Boolean = false,
+    /** how much better (nats, model score + alpha * touch) the model's pick is than what was committed; null if the model's scores or the committed word are missing */
+    var lateGain: Float? = null,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
@@ -224,6 +228,23 @@ class TuningLog(private val day: () -> Long) {
         d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
         d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
+        if (d.live) lateLook(d)
+    }
+
+    /** What the language model would have changed in a live decision: the same rule as the live one, with the model's whole-word scores instead of the unigram's. */
+    private fun lateLook(d: DecoderEvent) {
+        val lit = d.candidates.indexOfFirst { it.isLiteral }
+        val com = d.candidates.indexOfFirst { it.equalsCommitted }
+        if (lit < 0 || com < 0) return
+        fun score(c: DecoderCandidate): Double? = c.lmWholeWordLogprob?.let { it + LATE_ALPHA * c.touchLl }
+        val litScore = score(d.candidates[lit]) ?: return
+        val comScore = score(d.candidates[com]) ?: return
+        var best = -1; var bestScore = Double.NEGATIVE_INFINITY
+        for ((j, c) in d.candidates.withIndex()) { if (c.isLiteral) continue; val s = score(c) ?: continue; if (s > bestScore) { best = j; bestScore = s } }
+        val pick = if (best >= 0 && bestScore - litScore > LATE_MARGIN) best else lit
+        val pickScore = if (pick == lit) litScore else bestScore
+        d.lateGain = (pickScore - comScore).toFloat()
+        d.lateChange = pick != com && pickScore - comScore > LATE_MARGIN
     }
 
     private fun norm(s: String) = s.lowercase().replace('’', '\'')
@@ -241,6 +262,8 @@ class TuningLog(private val day: () -> Long) {
 
     companion object {
         const val RING_CAPACITY = 5000
+        private const val LATE_ALPHA = 1.6
+        private const val LATE_MARGIN = 3.0
         const val MAX_CANDIDATES = 10
         private const val MAX_OPEN = 64
     }
