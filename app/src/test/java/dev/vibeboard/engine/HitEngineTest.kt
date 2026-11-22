@@ -101,6 +101,18 @@ class HitEngineTest {
         assertSame(g, d.detectHitKey(g.hitBox.centerX() + 10, y))
     }
 
+    /** the rebuild that every keyboard set starts runs on the collection thread: it must never replace a table that was installed after it began */
+    @Test fun aRebuildThatWasStartedEarlierDoesNotOverwriteALaterTable() {
+        HitEngine.reset()
+        HitEngine.keyboardShown(kb)                                 // queues a build from the (empty) statistics
+        val mine = table('f' to (20f to 0f))
+        HitEngine.install(mine)
+        val done = java.util.concurrent.CountDownLatch(1)
+        VbCollect.background { done.countDown() }                    // the executor runs its jobs in order: the build is finished when this runs
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertSame(mine, HitEngine.tableFor(signature()))
+    }
+
     @Test fun theSwitchOffGivesTheStockDetectionByteForByte() {
         HitEngine.install(table('f' to (20f to 0f), 'g' to (-20f to 10f)))
         val d = detector()
