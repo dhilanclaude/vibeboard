@@ -86,4 +86,23 @@ class EnginePredictTest {
         assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("first-lost", "second"), order.toList())
     }
+
+    @Test fun aRequestThatArrivesWhileTheModelLoadsDoesNotAbortTheLoad() {
+        // the real load evaluates the priming text with the cancel flag: a cancel meanwhile made it fail ("priming evaluation failed") and the model stayed unavailable for minutes
+        val b = FakeBackend().apply { topTokenList = listOf(TokenScore(1, -1f)); loadDelayMs = 300 }
+        val e = engine(b); e.setModel(model.path)
+        val first = CountDownLatch(1)
+        e.score(ScoreRequest("hello ", listOf("a"), 1)) { first.countDown() }      // the first request starts the load
+        Thread.sleep(80)                                                           // the model is loading now
+        e.predict("hello there ", 50, { listOf("a") }) { }                          // a prediction arrives
+        e.preload { _, _ -> }                                                      // a control task arrives
+        e.setThreads(2)
+        e.score(ScoreRequest("hello there ", listOf("a"), 2)) { }                  // and the next word
+        val until = System.currentTimeMillis() + 5000
+        while (e.state != LlmEngine.State.Ready && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertEquals(LlmEngine.State.Ready, e.state, "the model loaded (last error: ${e.lastError})")
+        assertEquals(1, b.loadCount.get())
+        assertEquals("", e.lastError)
+        assertTrue(first.await(5, TimeUnit.SECONDS))
+    }
 }
