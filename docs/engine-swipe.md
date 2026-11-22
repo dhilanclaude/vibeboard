@@ -28,4 +28,311 @@ Keys: `lexicon=TSV` (default `~/data/phone/lexicon.tsv`), `data=DIR` (simulation
 default the app's `ngram-en.bin`), `lms=uni,asset,real` (the real model needs `-Dvb.llm.lib=... -Dvb.llm.model=...` as in the tap decoder),
 `alphas`, `beams`, `glide=lambda,...` (baseline), `noise`, `set.NAME=VALUE` for any parameter of `SwipeParams`.
 
-PLACEHOLDER-BODY
+## 1. Design
+
+### 1.1 Generative model of a trace given a word
+
+All lengths are in key pitches (the width of one letter key; 108 px on the reference layout), x to the right, y down.
+
+1. **Keys of the word.** Apostrophes are dropped and repeated letters collapsed (`too` and `to` both give t-o, `we'll` and `well` both w-e-l): neither
+   can be drawn, so the decoder treats them as free and the language model chooses. A word needs at least two distinct keys; a trace that never
+   leaves its first key (shorter than 0.6 pitch) is a tap, not a swipe.
+2. **Via-points.** Key centre plus a per-key offset (learned per user, default 0). Interior via-points are pulled a fraction kappa of the way toward
+   the chord of their neighbours (corner cutting). The expected finger path is the polyline through them.
+3. **Location.** The whole trace is displaced by one per-swipe offset b ~ N(mu, diag(sbX², sbY²)): people swipe consistently a little high or low.
+4. **Shape.** Around the displaced path, local deviations e ~ N(0, diag(sX², sY²)).
+5. **End points.** The touch-down point deviates from the first via-point (beyond b) by N(startMu, sStart²), like a tap. The lift-off point
+   deviates along the last direction of motion by N(endShift, sAlong²) (overshoot > 0, undershoot < 0) and across it by N(0, sPerp²).
+6. **Speed.** Not modelled as error: see the alignment.
+
+### 1.2 Likelihood P(trace | word)
+
+- **Resampling.** The trace is resampled at equal arc length (0.25 pitch; 6 to 96 points, the spacing grows for very long traces), after
+  dropping points within 0.04 pitch of the previous one (sensor jitter). The word's path is discretised at the same spacing. Equal arc-length
+  sampling removes the speed profile, so slowing down at corners and speeding along straight runs costs nothing.
+- **Alignment (time warping).** A monotone alignment of trace points to path states (Viterbi; per trace point the alignment stays, or advances
+  1, 2 or 3 states, with learned move probabilities), first point tied to the first state and last point to the last. Skips absorb corner cuts,
+  stays absorb overshoot and wiggles. Cost O(N x M) for N trace points and M path states (both about 4 per key pitch of length).
+- **Score on the alignment.** With residuals r_i = trace_i - path(a(i)), per axis, the exact Gaussian density with the global offset b integrated
+  out: `shape = -SS/(2 s²) - (W/2) ln(2 pi s²)` (SS = weighted squared deviations from their weighted mean r̄) and
+  `location = ½ ln(2 pi s²/W) + ln N(r̄; mu, sb² + s²/W)`, plus the move probabilities, plus the touch-down and lift-off terms.
+  The shape term is translation-free; the location term says where the trace actually is. A shift along the path direction is absorbed by
+  the alignment (a straight run can slide along itself); it shows up in the touch-down term instead, which is why that term has its own mean.
+- **Calibration.** Neighbouring resampled points are strongly correlated, so treating them as independent would make the likelihood
+  sharper the finer the sampling. Each point's terms are weighted spacing / corr (corr = 1 pitch): the effective number of observations is
+  the trace length in pitches, independent of the sampling rate and of the resampling step. Every word explains the *same* resampled points,
+  so the densities of words of different lengths compare. alpha then measures the remaining over- or under-confidence; the measured
+  calibration (expected calibration error of the top word's posterior, section 4) checks it. One pass aligns with the offset at its prior
+  mean; a second pass (`iters=2`) realigns around the estimated offset; on real data the second pass changed top-1 by less than 0.1 point,
+  so the default is one pass.
+
+### 1.3 Search
+
+- **Stage 1, token passing over the lexicon trie** (as in speech recognition with a lexical tree). A token is (trie node, state on the
+  straight segment from the previous key to the node's key, cost). All live tokens are advanced one trace point at a time with the same moves
+  as the alignment (stay, +1, +2, +3), so every token has explained the same prefix of the trace and their costs compare directly. A token that
+  passes its key's via-point continues into the node's children; doubled letters and apostrophes are children with no segment (they share
+  the parent's position), so `too`, `we'll` and `don't` are found wherever `to`, `wel`, `dont` are. Emission: an isotropic Gaussian around
+  the path displaced by mu, wider than the rescoring model (searchSigma 0.6). Pruning after every trace point: within `prune` (12 nats) of
+  the best and at most `beam` (600) tokens, ranked by cost minus the language look-ahead `lookahead x maxLp(subtree) / alpha` (the best unigram
+  probability below the node). Words end at their last key's via-point after the last trace point (plus the lift-off term). The touch-down
+  point is scored against every first key, so no hard first-letter filter.
+- **User words.** A second, small trie of the user's own words (history, personal dictionary, contacts; built by `UserWords.build` exactly as
+  for the tap decoder, at most 5,000 words on the main lexicon's probability scale) is searched in the same pass (`SwipeDecoder.userLex`,
+  replaceable at idle moments). A word found there gets at least its user-lexicon unigram probability, so names and slang the user typed
+  before are reachable. Cost measured in section 4.6.
+- **Stage 2, rescoring.** The best 32 words by search cost plus the best 32 by search cost and unigram (usually overlapping, about 40 words)
+  get the full likelihood of 1.2, then the language model: `score = log P_lm(w | context) + alpha x log P(trace | w)`, posteriors normalised
+  over the list. The language model is any `LanguageModel` of the tap decoder: unigram, the trigram asset (`ngram-en.bin`), the on-device model.
+- **Complexity.** Search O(N x B x c): N <= 96 trace points, B = beam, c = moves and child expansions (a few). Rescoring O(K x N x M) for K
+  shortlisted words. Measured times in section 4.6.
+
+### 1.4 Parameters learned per user
+
+`SwipeParams`: mu (2), sb (2), s (2), sStart and startMu (3), endShift, sAlong, sPerp, kappa, the four move probabilities and 52 per-key
+via offsets. `SwipeFit.fit(geometry, keptSwipes, start, prior, n0)` is hard EM: align every kept swipe with the current parameters, closed-form
+Gaussian updates, kappa on a grid, three rounds; with a prior (the population values) every estimate is shrunk toward it by n0 = 20
+pseudo-swipes and each key offset by 15 observations of that key; move probabilities are floored at 0.03 (hard EM otherwise drives rare moves
+to zero and makes the alignment rigid). The search settings, corr and alpha are not fitted from kept swipes; alpha is tuned from logs
+(top-1 of committed words), as for the tap decoder.
+
+### 1.5 Interface for the app
+
+```kotlin
+val dec = SwipeDecoder(lexicon, geometry, params)          // geometry: KeyboardGeometry from the keyboard's key rectangles (px of the view)
+dec.userLex = UserWords.build(lexicon, userEntries)          // refreshed at idle moments; null for none
+val words = dec.decode(SwipeTrace(xs, ys, times), contextWords, languageModel, 3)   // InputPointers' int arrays as they are
+// or, when the caller scores the language model itself (the on-device model, batched):
+val sl = dec.shortlist(trace); val ll = dec.rescore(sl); val ranked = dec.rank(sl, ll, context, lm)
+```
+
+`SwipeCandidate(word, logLik, logLm, score, posterior, user)`. One decoder per thread; the lexicons are shared read-only.
+
+## 2. Data and licences (downloaded at run time on the build machine, never committed)
+
+| Use | Source | Licence as stated by the source |
+|---|---|---|
+| Real swipe traces with word labels: evaluation, and the population fit that the default parameters come from | "How We Swipe" shape-writing data set (Leiva, Kim, Cui, Bi, Oulasvirta, MobileHCI 2021), OSF project https://osf.io/sj67f/ : `swipelogs.zip` (raw touch logs), `metadata.tsv` | MIT (see below) |
+| Keyboard layout of that data set (to map its coordinates) | the authors' typing-test code, https://github.com/luileito/swipetest (`js/keyboard-impl.js`, `js/main.js`) | read only, nothing copied; the repository states no licence |
+| Lexicon | the keyboard's own bundled English dictionary through `PhoneLexicon` (engine-decoder.md), 150,000 words | as the app's dictionary |
+| Simulation text (test and dev sentences), the n-gram of `lms=ngram` | as in engine-decoder.md section 2 (oasst1 Apache-2.0, hh-rlhf MIT) | |
+| Trigram language model | the app's `ngram-en.bin` asset (engine-decoder.md, n-gram asset section) | shipped with the app |
+
+**Licence of How We Swipe**, as found on its own page on 2026-11-22 (https://osf.io/sj67f/, licence field of the project, read through
+https://api.osf.io/v2/nodes/sj67f/): *"License: MIT License"* (http://opensource.org/licenses/MIT), *"Copyright Holders: L. A. Leiva, S. Kim,
+W. Cui, X. Bi, A. Oulasvirta"*, *"Year: 2021"*. Use here: evaluation, and choosing default parameters. Nothing from the data set is in this
+repository except **the rounded scalar defaults of `SwipeParams`** (offset mean and spreads, shape spreads, touch-down and lift-off spreads,
+overshoot, corner cut, move probabilities: 17 numbers fitted to 19,867 swipes of the "fit" users, section 3), which are the result of a
+fit, not a copy or a substantial portion of the data; the MIT licence permits this use without conditions beyond keeping the notice with copies
+of the data, which this repository does not contain. The fitted per-key offsets were used in the evaluation but are not in the defaults.
+This document credits the source above.
+
+**Format and mapping.** One `.log` per participant (1,338), space-separated rows `sentence timestamp keyb_width keyb_height event x y
+x_radius y_radius angle word is_err`, events touchstart / touchmove / touchend in CSS px of a canvas keyboard. The layout (from the authors' code)
+is 10 columns of key width W/10, letter rows of height H/3.7 (the canvas has three letter rows and a 0.7-high bottom row), rows offset 0, 0.5
+and 1.5 keys; checked on the data: touch-down points of words starting on each row lie at y/H = 0.144 / 0.431 / 0.697 against row centres
+0.135 / 0.405 / 0.676 (slightly low, as the fitted mu says), and at x within 0.03 key of the column centres. Coordinates are mapped to key units
+of the reference layout (x / (W/10) x 108 px, row centre to row centre). Only strokes with `is_err = 0` whose word is in the lexicon and has at
+least two keys are used (strokes marked as errors 25%, pseudo-words and words outside the lexicon 7%, one-key words 2% are dropped).
+Users are split by a hash of their id: 20% test (17,057 swipes, used only for the final tables), 10% dev (6,761 swipes, every tuning decision),
+70% fit (53,170 swipes; 19,867 drawn for the population fit).
+
+## 3. Parameters: hand-set, population fit
+
+| | mu (x, y) | sb (x, y) | s (x, y) | sStart | endShift, sAlong, sPerp | kappa | moves stay/+1/+2/+3 |
+|---|---|---|---|---|---|---|---|
+| hand-set (first design) | 0, 0 | 0.20, 0.20 | 0.25, 0.25 | 0.35 | 0, 0.45, 0.30 | 0.25 | .15/.60/.15/.10 |
+| population fit (How We Swipe) | 0.02, 0.13 | 0.12, 0.16 | 0.32, 0.29 | 0.34 | 0.28, 0.46, 0.33 | 0.0 | .18/.77/.03/.03 |
+
+Real swipers land 0.13 key below the key centres, overshoot the last key by 0.28 key on average, and stray 0.3 key around the path; the fit
+finds no corner cutting beyond what the alignment's skips absorb (kappa 0 on every round). The search settings were chosen on the dev users:
+search sd 0.6, prune 12, beam 600, look-ahead 1.0, one alignment pass, alpha 0.5 (sections 4.3, 4.4). These are the repository defaults.
+
+## 4. Results
+
+Top-1 / top-3: share of swipes whose intended word is first / in the first three. "in list": the intended word is in the rescored shortlist
+(the search's recall; the ceiling for top-k). ECE: expected calibration error of the first word's posterior (10 bins). Glide baseline: the
+method of the Lokey keyboard's `Glide.kt` as described to us (about 90 lines; not copied), re-implemented in `SwipeBaseline.kt`: words whose
+first and last keys are within one key of the trace ends, trace and key-centre path both resampled to 32 points, score = -(mean point distance)
++ lambda x ln P_unigram, lambda = 0.1 (the best of 0.05 / 0.1 / 0.15 on dev users; 0.2 was worse on the first dev run). A geometric distance
+with a hand-tuned bonus, not a probability.
+
+### 4.1 Real swipes: How We Swipe, test users (17,057 swipes of 20% of the participants)
+
+| System | top-1 | top-3 | in list | ECE |
+|---|---|---|---|---|
+| Glide baseline (unigram bonus) | 70.3 | 81.6 | 89.4 | - |
+| Decoder, hand-set parameters, trigram asset, alpha 0.5 | 66.4 | 80.7 | 88.6 | 0.228 |
+| Decoder, population fit, unigram, alpha 0.5 | 76.6 | 86.1 | 89.3 | 0.097 |
+| Decoder, population fit, unigram, alpha 0.3 | 76.2 | 86.3 | 89.3 | **0.045** |
+| **Decoder, population fit, trigram asset, alpha 0.5** | **77.6** | **86.3** | 89.3 | 0.121 |
+| Decoder, population fit, trigram asset, alpha 0.8 | 77.7 | 86.3 | 89.3 | 0.142 |
+
+Real model (LFM2.5-350M through the host library), random 500 of the test swipes (standard error about 1.8 points):
+
+| LM (alpha) | uni (0.5) | asset (0.5) | real (0.3) | real (0.5) | real (0.8) |
+|---|---|---|---|---|---|
+| top-1 | 79.2 | 79.4 | 79.4 | 81.6 | 82.4 |
+| top-3 | 87.6 | 87.2 | 86.8 | 87.8 | 88.2 |
+
+By word length (letters), test users, trigram asset, alpha 0.5, against the baseline:
+
+| letters | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9+ |
+|---|---|---|---|---|---|---|---|---|
+| swipes | 2,106 | 2,850 | 3,254 | 2,198 | 1,950 | 1,559 | 1,158 | 1,850 |
+| decoder top-1 | 88.3 | 79.0 | 78.7 | 75.2 | 73.1 | 75.5 | 76.9 | 76.3 |
+| glide top-1 | 79.2 | 73.5 | 72.0 | 68.6 | 66.4 | 67.0 | 69.3 | 67.0 |
+
+Hard cases: words with a same-path twin in the lexicon (to/too, well/we'll, its/it's...: 4,037 swipes) 73.7 top-1 (glide 67.4): the
+likelihoods of the twins are identical by construction and only the language model separates them. On these prompted sentences the trigram
+does not help there (unigram 74.9, asset 73.7); on simulated conversational text, where the context is real, it gains 2 points on twins (4.2).
+
+### 4.2 Simulated swipes (test sentences, 20,000 words; simulator at noise 1.0)
+
+| System | top-1 | top-3 | in list | ECE |
+|---|---|---|---|---|
+| Glide baseline | 82.4 | 91.4 | 96.0 | - |
+| Decoder, unigram, alpha 0.5 | 90.5 | 96.2 | 97.1 | 0.004 |
+| **Decoder, trigram asset, alpha 0.5** | **92.9** | **96.5** | 97.1 | 0.022 |
+| Decoder, trigram asset, alpha 0.8 | 93.4 | 96.6 | 97.1 | 0.032 |
+| Decoder, real model, alpha 0.5 (500 words) | 93.6 | 96.8 | 97.6 | - |
+| Decoder, trigram asset, alpha 0.5, same 500 words | 94.0 | 97.6 | 97.6 | - |
+
+By length (asset, alpha 0.5): 2 letters 96.9, 3: 96.4, 4: 93.5, 5: 88.1, 6: 88.9, 7: 89.9, 8: 91.2, 9+: 90.4 (glide 89.8, 89.4, 82.3, 76.8,
+72.7, 77.5, 77.3, 76.3). Same-path twins (6,034 words): 94.1 (unigram 92.2).
+
+### 4.3 Sensitivity
+
+Noise level of the simulator (every noise magnitude scaled; 5,000 words each; asset, alpha 0.5):
+
+| noise | 0.5 | 1.0 | 1.5 | 2.0 |
+|---|---|---|---|---|
+| decoder top-1 / in list | 96.6 / 99.2 | 92.2 / 96.5 | 80.3 / 86.9 | 65.5 / 74.3 |
+| glide top-1 | 91.5 | 81.0 | 63.5 | 42.9 |
+
+Alpha (dev users, population fit, beam 600): asset 0.3 / 0.4 / 0.5 / 0.6 / 0.8 = 76.4 / 76.9 / 77.4 / 77.5 / 77.0 top-1; unigram 76.8 / 77.1 /
+76.8 / 76.2 / 75.3. ECE grows with alpha (unigram 0.036 at 0.3, 0.132 at 0.8): the tempered likelihood is still somewhat overconfident on
+real traces, so alpha below 1 is right, and the best-calibrated alpha (0.3) is close to the most accurate one.
+
+Beam (test users and simulation, asset, alpha 0.5; time = mean per swipe with 30 threads sharing the machine, single-thread times in 4.6):
+
+| beam | 100 | 200 | 400 | 600 | 1000 |
+|---|---|---|---|---|---|
+| real top-1 / in list | 66.6 / 72.2 | 73.8 / 82.2 | 76.9 / 87.6 | 77.6 / 89.3 | 77.7 / 90.4 |
+| simulated top-1 / in list | 82.0 / 84.0 | 88.8 / 91.5 | 92.0 / 95.4 | 92.9 / 96.8 | 93.5 / 97.7 |
+
+Search settings on dev users (population fit, beam 400 unless stated, asset alpha 0.5): search sd 0.45, prune 8: 74.5 top-1, 84.3 in list;
+sd 0.6: 75.7 / 86.8; prune 12: 75.2 / 85.5; sd 0.6 + prune 12 + beam 600: 76.7 / 89.0; plus look-ahead 1.0 (instead of 0.5): 77.4 / 90.7;
+look-ahead 0.25: 74.3 / 84.2; a capped (robust) search emission: no gain; shortlist 64 instead of 32: no change; second alignment pass: +0.1.
+
+**Where the errors are** (test users, beam 600): of the 10.7% of swipes whose word is not in the shortlist, 0.7 points are words whose path
+cannot be aligned at all (the trace is far shorter than the path), 2.9 points are words the full likelihood would have ranked first
+(search errors), 0.6 points are within 5 nats of the best, 5.8 points are words the model itself finds unlikely (sloppy or partial traces),
+and the rest are traces too short to be a swipe. Of the 89.3% in the list, 77.6 are
+ranked first. So the next gains are in the search (a two-pass search that estimates the swipe's offset first, or fewer alignment states per
+trie node) and in the shape model of sloppy swipes (heavier tails than a Gaussian).
+
+### 4.5 Personal adaptation on real users (the evidence for the "personal" part)
+
+`hwsadapt`: every test user with at least 30 usable swipes (197 users); in the order they swiped, the first half is the pool of kept swipes,
+the second half is decoded (8,181 swipes). Personal = `SwipeFit.fit` on the user's first k swipes with the population values as prior
+(n0 = 20 pseudo-swipes, per-key offsets shrunk by 15 observations), two rounds. Every row compares on the same users and the same test
+swipes (users need k swipes in their first half). Trigram asset, alpha 0.5, beam 600.
+
+| kept swipes k | users | hand-set top-1 | population top-1 | personal top-1 | gain over population | users better / same / worse |
+|---|---|---|---|---|---|---|
+| 5 | 197 | 66.1 | 77.7 | 78.1 | +0.4 | 40 / 142 / 15 |
+| 10 | 197 | 66.1 | 77.7 | 78.0 | +0.3 | 52 / 113 / 32 |
+| 20 | 186 | 66.4 | 77.8 | 78.6 | +0.8 | 64 / 85 / 37 |
+| 40 | 50 | 64.4 | 76.2 | 77.4 | +1.2 | 25 / 15 / 10 |
+
+With weaker shrinkage (n0 = 5) the gains are the same (+0.5, +0.4, +0.9, +1.2) with more users made worse (35, 53, 50, 13), so n0 = 20 stays.
+
+Reading: the large step is from hand-set values to parameters fitted on real swipes (+11.6 points): the *form* of the model is right but its
+numbers must come from data. Personal fitting on top of a good population prior adds about +0.4 point from 5 swipes, +0.8 from 20 and +1.2
+from 40; the gain is consistent (at k = 20, 64 users better against 37 worse, sign test p < 0.01) but small, because the population is already
+a mix of the same kinds of swipers and the users here have at most 40 kept swipes to fit. **A user needs about 20 kept swipes before the
+personal fit helps measurably**; under 10 it is harmless (shrinkage) and nearly useless. For this user the first fit should still be worth more
+than these numbers say: the population comes from a different keyboard (web canvas, smaller keys, other key aspect), and the first fit
+corrects that systematic difference (offset, spreads, overshoot) for every later swipe; that part cannot be measured until the phone logs
+kept swipes (section 6).
+
+### 4.6 Speed and the user lexicon
+
+One thread on the build VM (c2d-standard-32, JDK 21), 2,000 simulated swipes, after 300 warm-up decodes; search + rescoring + language model:
+
+| beam | median ms | p90 | p99 | tokens per swipe | simulated top-1 |
+|---|---|---|---|---|---|
+| 200 | 1.9 | 3.4 | 4.2 | 25,000 | 87.8 |
+| 400 | 3.3 | 5.9 | 7.5 | 41,000 | 91.7 |
+| 600 (default) | 4.3 | 8.3 | 10.3 | 52,000 | 92.6 |
+| 1000 | 5.3 | 11.7 | 15.1 | 68,000 | 93.0 |
+
+The unigram and the trigram asset cost the same (one call for about 40 words); the on-device model costs one scoring call per gesture (60 to
+120 ms on the VM per call, engine-decoder.md), so with the real model the language model, not the search, is the cost. The time target of the
+design note (3 ms on the VM, 15-25 ms on the phone) is met at beam 400, not at 600. The tap decoder runs 0.3 to 0.6 ms on this VM and 6 ms
+median on the test phone inside the app; if that ratio holds, beam 600 is 40 to 80 ms per gesture on the phone, beam 400 30 to 60 ms. A gesture
+is decoded once, after lift-off, so this is tolerable but must be measured on the device first; beam 400 loses 0.7 point of top-1 on real
+swipes (4.3).
+
+**User lexicon** (`userwords=5000`: the 5,000 commonest corpus words outside the lexicon, at the stored frequency 120 of a learned word, built
+by `UserWords.build`): swipes of those words (451 words whose path is not also the path of a lexicon word) are found first 83.8% of the time
+(top-3 89.1%) with the user trie and never without it. Cost: no measurable time (median 4.35 against 4.37 ms, the user trie is small next to
+the 150,000-word main trie), and 1.2 points of top-1 on ordinary words (92.6 to 91.4) because 5,000 extra words compete; a real user's list is
+shorter and cleaner (names and slang the user actually kept) than this corpus list, so this is an upper bound on the cost.
+
+## 5. What simulation (and this real data set) cannot show
+
+- The simulator is a model of swiping written for this document; the decoder wins on it partly because both assume smooth, roughly centred
+  traces. On real traces (How-We-Swipe) every system is 15 points worse, and the ranking of design choices was decided on real data
+  (dev users), not on the simulator.
+- How-We-Swipe was recorded on a web page with a 10-column canvas keyboard on many phones, with words from prompted sentences (many of them
+  unusual) and pseudo-words; people knew they were being tested and saw their trail. The user's own keyboard (the test phone, 1080 px, letter keys
+  108 x 142 px, two thumbs) differs in key aspect ratio, in size, and in that the user has never swiped: first swipes of a new user are slower
+  and more careful, later ones sloppier. Nothing here measures that drift.
+- Context: the prompted sentences are not the user's texts, so the language-model gain measured here (about 1 point from the trigram) is not
+  the gain in chat, where the tap decoder found context matters much more.
+- Two-thumb and one-thumb swiping, swiping while walking, and gestures that begin on a non-letter key are not in either source.
+- The decision between a swipe and a tap, and between swiping and the slide-to-popup behaviour, is a property of the app's touch handling;
+  the library only rejects traces shorter than 0.6 pitch.
+
+## 6. What the phone must log to fit the personal parameters
+
+Per gesture that produced a committed word (numbers only, as for the tap logs; nothing leaves the phone without the user's export):
+the resampled trace or the raw points (x, y, t relative to the touch-down, in keyboard px), the keyboard geometry id (layout, width, key
+rectangles, as the tap logs already record), the word that was finally committed for it, and how it was committed: first choice accepted,
+picked from the strip (which rank), corrected afterwards (backspace + retype or a later edit of that word), or deleted. Only swipes whose word
+was kept (accepted, picked, or not edited within the next few words) feed `SwipeFit`; corrected ones are the error log for tuning alpha and
+the search. Also: the shortlist rank of the committed word and its posterior (calibration), decode time, the number of tokens, and whether
+the user word trie produced the committed word. Aggregates that need no trace: swipes per day, share of words typed by swipe, rate of
+first-choice acceptance. Section 4.5 says how many kept swipes the personal fit needs.
+
+## 7. Plan for wiring it into the app (not done in this task)
+
+- **Turning gestures on.** HeliBoard decides whether a finger movement starts a gesture in `PointerTracker` (`sGestureEnabler.shouldHandleGesture()`,
+  `mBatchInputArbiter.mayStartBatchInput`); `GestureEnabler` requires the main dictionary and the user's setting, and the settings screens show
+  gesture typing only when `JniUtils.sHaveGestureLib` is true. Vibeboard needs its own switch (setting "Swipe typing", default off at first)
+  that sets the user preference and makes the settings visible without the closed-source library.
+- **Input.** Batch input already flows `PointerTracker` -> `BatchInputArbiter` (aggregated `InputPointers`: int x, y, time, pointer id per point,
+  in keyboard-view coordinates) -> `LatinIME.onUpdateBatchInput` / `onEndBatchInput` -> `InputLogic` -> `Suggest.getSuggestedWords(...)` ->
+  `getSuggestedWordsForBatchInput`, which today asks `DictionaryFacilitator.getSuggestionResults` (the native gesture path). Replace that call,
+  when the swipe decoder is enabled, by `SwipeDecoder.decode(SwipeTrace(xs, ys, times), contextWords, lm, 3)` on
+  `wordComposer.composedDataSnapshot`'s pointers, with the geometry built from the current `Keyboard`'s key rectangles (the same conversion the
+  tap decoder's live adapter uses), context words from `ngramContext`, the language model and lexicon of the live tap decoder (`LiveDecoder`),
+  and the user trie from `FacilitatorUserDict` / `UserWords.build`. Keep HeliBoard's post-processing (capitalisation for the gesture's caps mode,
+  `keepLowercase`, rejected-suggestion handling) on the returned words.
+- **Timing.** Decode on `onEndBatchInput` only (one decode per gesture; about 10-15 ms expected on the test phone from section 4.6), on the
+  suggestion thread HeliBoard already uses for batch input; `onUpdateBatchInput` previews (word under the finger while swiping) can run a
+  cheaper decode (beam 200) on the trace so far, or show nothing at first.
+- **Suggestion strip.** First word committed with a trailing space as HeliBoard does for gestures; the other two in the strip, a tap on one
+  replaces the committed word (HeliBoard's batch-input replace path). Words whose posterior is close to the first (to / too) are the natural
+  strip alternatives. The gesture trail drawing (`GestureStrokeDrawingPoints`, `showGestureTrail`) is already there.
+- **Coexistence with tap typing.** A gesture starts only after the finger leaves the first key (HeliBoard's batch arbiter thresholds); a tap
+  goes to the tap decoder as now. The previous word committed by swipe is context for the next tap word and vice versa (both use the same
+  context words). The tap decoder's corrections must not re-correct a swiped word (it is a lexicon word chosen with full knowledge of the trace).
+- **Popup on slide.** The keyboard currently opens a key's popup when the finger slides off a letter key (`SlideOpensPopup`, eligible only while
+  `!sGestureEnabler.shouldHandleGesture()`), because swiping did not exist. With swipe typing on, a slide off a letter key must start a gesture
+  instead; the popup stays on long press only. The existing eligibility test already switches it off when gestures are handled; the setting
+  must say so (the two cannot share the same movement).
+- **Learning.** Log kept swipes (section 6) and refit `SwipeParams` at idle moments with `SwipeFit.fit(..., prior = defaults)` once 20 or more
+  kept swipes exist; store the parameters as text (`SwipeParams.toText`).

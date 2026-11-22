@@ -344,19 +344,29 @@ class SwipeEval(val a: Map<String, String>) {
                         val f = SwipeFit.fit(geo, train.take(k).map { KeptSwipe(it.trace, it.word) }, pop, prior = pop, n0 = n0, rounds = 2)
                         variants += "personal k=$k" to f.params
                     }
+                    val correct = HashMap<String, Int>()
                     for ((name, p) in variants) {
                         val dec = SwipeDecoder(lex, geo, p)
-                        val label = "$name"
-                        var c1 = 0
+                        var c1 = 0; var c3 = 0
                         for (t in test) {
                             val sl = dec.shortlist(t.trace) ?: continue
                             val ll = dec.rescore(sl); val lp = lm.score(t.context, sl.words)
                             val order = sl.words.indices.filter { ll[it] > Double.NEGATIVE_INFINITY }.sortedByDescending { lp[it] + p.alpha * ll[it] }
                             val rank = order.indexOfFirst { sl.words[it] == t.word }
-                            local.add(label, "n"); if (rank == 0) { local.add(label, "top1"); c1++ }; if (rank in 0..2) local.add(label, "top3")
+                            if (rank == 0) c1++; if (rank in 0..2) c3++
                         }
-                        local.add(label, "users")
-                        local.add(label, "u_acc", c1.toDouble() / test.size)
+                        correct[name] = c1
+                        // every variant is reported on the users that have k fitting swipes, next to the population and defaults on the same users
+                        val groups = if (name.startsWith("personal")) listOf(name.substringAfter("personal ")) else ks.filter { it <= train.size }.map { "k=$it" } + "all"
+                        for (g in groups) {
+                            val label = "$g ${name.substringBefore(" k=")}"
+                            local.add(label, "n", test.size.toDouble()); local.add(label, "top1", c1.toDouble()); local.add(label, "top3", c3.toDouble())
+                            local.add(label, "users"); local.add(label, "u_acc", c1.toDouble() / test.size)
+                        }
+                    }
+                    for (k in ks) {
+                        val c = correct["personal k=$k"] ?: continue; val pc = correct["population"]!!
+                        local.add("k=$k personal", if (c > pc) "u_better" else if (c < pc) "u_worse" else "u_same")
                     }
                     // users for whom each personal variant beats the population parameters
                     status("user ${ui + 1}/${users.size}")
@@ -382,10 +392,11 @@ class SwipeEval(val a: Map<String, String>) {
             val data = a["data"] ?: "${System.getProperty("user.home")}/data/decoder"
             File("$data/train.txt").useLines { ls -> for (l in ls) for (w in l.lowercase().split(Regex("[^a-z']+"))) if (w.length >= 2 && lex.indexOf(w) < 0) counts[w] = (counts[w] ?: 0) + 1 }
             val top = counts.entries.sortedByDescending { it.value }.take(userWords)
-            userLex = Lexicon(Array(top.size) { top[it].key }, LongArray(top.size) { 1000L + top[it].value }, lex.unkMass, lex.total)
+            // as the keyboard builds it: stored frequency 120 (mid-range of a learned word), on the main lexicon's scale
+            userLex = dev.vibeboard.engine.decode.UserWords.build(lex, top.map { it.key to 120 })
             // accuracy on swipes of the user words themselves (with and without the user lexicon)
             val rnd = Random(3); val sw = SimSwiper()
-            val uItems = top.shuffled(rnd).take(500).mapNotNull { e -> val ks = SwipeKeys.pathKeys(e.key); if (ks == null || ks.size < 2) null else sw.swipe(e.key, geo, rnd)?.let { Item(it, e.key, emptyList()) } }
+            val uItems = top.shuffled(rnd).take(500).mapNotNull { e -> val ks = SwipeKeys.pathKeys(e.key); if (ks == null || ks.size < 2 || sigCount.containsKey(ks.joinToString(","))) null else sw.swipe(e.key, geo, rnd)?.let { Item(it, e.key, emptyList()) } }
             val d = SwipeDecoder(lex, geo, p)
             for (withUser in listOf(false, true)) {
                 d.userLex = if (withUser) userLex else null
@@ -440,7 +451,8 @@ class SwipeEval(val a: Map<String, String>) {
                     tags.map { t -> val d = m["n_$t"] ?: 0.0; if (d > 0) pc("top1_$t", d) + " (" + "%.0f".format(d) + ")" else "-" }
                 println(row.joinToString("\t"))
                 if (l.startsWith("search")) println("  misses: " + listOf("miss_inf", "miss_best", "miss_close", "miss_low").joinToString(" ") { "$it=${(m[it] ?: 0.0).toInt()}" })
-                if (m.containsKey("users")) println("  users=${m["users"]!!.toInt()} mean per-user top1=${"%.3f".format(m["u_acc"]!! / m["users"]!!)}")
+                if (m.containsKey("users")) println("  users=${m["users"]!!.toInt()} mean per-user top1=${"%.3f".format(m["u_acc"]!! / m["users"]!!)}" +
+                    if (m.containsKey("u_better") || m.containsKey("u_worse")) " better/same/worse than population: ${(m["u_better"] ?: 0.0).toInt()}/${(m["u_same"] ?: 0.0).toInt()}/${(m["u_worse"] ?: 0.0).toInt()}" else "")
             }
         }
     }
