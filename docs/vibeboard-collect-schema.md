@@ -47,6 +47,13 @@ Booleans are 0/1.
 }
 ```
 
+**Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n"]` and `hit_offsets` hold, per profile, the table of landing
+offsets the engine last built for that geometry and used to decide which key a touch belongs to: for each key the offset (px, x to the right,
+y down) of where this user's thumbs land relative to the centre of the key's cell, shrunk toward the key's row/half-keyboard group, and
+the number of taps behind it. Empty if the engine never built a table for the profile (switched off, no statistics, old data). Counters
+`engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
+decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
+
 **Digits** (since the build that follows schema 2): number-row keys are taps like letters and the ten digits are target keys with cells
 of their own. Digits in a word are aligned like letters: a word typed and committed with digits (`h2o`, `2023`, `abc123`) is exact (tier
 plain, each digit tap labelled with its own key). A digit slip that is corrected to a letter (`5he` to `the`) or the reverse is an ordinary

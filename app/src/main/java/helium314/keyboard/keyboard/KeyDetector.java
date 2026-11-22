@@ -6,6 +6,9 @@
 
 package helium314.keyboard.keyboard;
 
+import dev.vibeboard.engine.HitEngine; // vibeboard
+import dev.vibeboard.engine.KeyHit; // vibeboard
+
 /**
  * This class handles key detection.
  */
@@ -16,6 +19,7 @@ public class KeyDetector {
     private Keyboard mKeyboard;
     private int mCorrectionX;
     private int mCorrectionY;
+    private KeyHit mVbHit; // vibeboard: personal hit regions for this keyboard, null for the stock detection
 
     public KeyDetector() {
         this(0.0f /* keyHysteresisDistance */, 0.0f /* keyHysteresisDistanceForSlidingModifier */);
@@ -44,6 +48,24 @@ public class KeyDetector {
         mCorrectionX = (int)correctionX;
         mCorrectionY = (int)correctionY;
         mKeyboard = keyboard;
+        mVbHit = HitEngine.keyHitFor(keyboard); // vibeboard
+    }
+
+    // vibeboard: called when a touch begins with no other finger down; a table that was rebuilt meanwhile is taken over here and
+    // kept for the whole touch, so that press, move and release agree
+    public void vbRefresh() {
+        mVbHit = mKeyboard == null ? null : HitEngine.keyHitFor(mKeyboard);
+    }
+
+    // vibeboard: the stock decision at a touch point if the personal hit regions are in use (null otherwise), to see where they differ
+    public Key vbStockKey(final int x, final int y) {
+        return mVbHit == null ? null : detectStockHitKey(x, y);
+    }
+
+    // vibeboard: the distance to the edge of a key as the hit regions see it (the stock one if they are not in use)
+    public int vbSquaredDistanceToEdge(final Key key, final int x, final int y) {
+        final KeyHit hit = mVbHit;
+        return hit == null ? key.squaredDistanceToEdge(x, y) : hit.squaredDistanceToEdge(key, x, y);
     }
 
     public int getKeyHysteresisDistanceSquared(final boolean isSlidingFromModifier) {
@@ -76,6 +98,14 @@ public class KeyDetector {
      * @return the key that the touch point hits.
      */
     public Key detectHitKey(final int x, final int y) {
+        final Key stock = detectStockHitKey(x, y);
+        final KeyHit hit = mVbHit; // vibeboard
+        if (hit == null || stock == null) return stock; // vibeboard
+        return hit.detect(getTouchX(x), getTouchY(y), stock); // vibeboard
+    }
+
+    /** The stock detection: the key whose hitbox the touch point is in. */
+    public Key detectStockHitKey(final int x, final int y) {
         if (mKeyboard == null) {
             return null;
         }

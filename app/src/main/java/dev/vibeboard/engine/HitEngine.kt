@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.os.SystemClock
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.collect.VbTouch
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.PopupKeysKeyboard
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Personal hit regions: which key a touch is assigned to follows where this user's thumbs land (see [OffsetBuilder]), not the
+ * printed cells. HeliBoard's [helium314.keyboard.keyboard.KeyDetector] asks [keyHitFor] when a keyboard is set and when a new
+ * touch begins with no other finger down, and keeps what it got for the whole touch, so press, move and release agree.
+ *
+ * The offsets are built off the main thread from a snapshot of the collector's statistics when a keyboard is shown, at most every
+ * [REBUILD_MS] per geometry (and again once the stored statistics have been loaded). Until a table exists, with the setting off,
+ * in popups and in layouts that are not an alphabet, the stock detection is used unchanged.
+ */
+object HitEngine {
+    const val PREF = "vb_personal_hit_regions"
+    const val DEFAULT = true
+    const val REBUILD_MS = 3 * 60 * 1000L
+
+    /** the setting; read from the preferences at the start of a field */
+    @Volatile @JvmField var enabled = DEFAULT
+
+    private class Entry(val table: OffsetTable)
+
+    private val tables = ConcurrentHashMap<String, Entry>()
+    private val requested = ConcurrentHashMap<String, Long>()
+
+    // main thread only
+    private var cacheKeyboard: Keyboard? = null
+    private var cacheTable: OffsetTable? = null
+    private var cacheHit: KeyHit? = null
+
+    /** A keyboard was set on the main keyboard view: schedules the rebuild of the offsets for its geometry if due. */
+    @JvmStatic fun keyboardShown(keyboard: Keyboard) {
+        if (!enabled || !applicable(keyboard)) return
+        val geometry = VbTouch.geometryFor(keyboard) ?: return
+        val signature = geometry.profile.signature
+        val now = SystemClock.uptimeMillis()
+        val last = requested[signature]
+        if (last != null && now - last < REBUILD_MS) return
+        requested[signature] = now
+        VbCollect.background {
+            val data = VbCollect.data() ?: return@background
+            val table = OffsetBuilder.build(data.stats.snapshot(), geometry)
+            tables[signature] = Entry(table)
+            data.stats.setHitOffsets(data.stats.profileId(geometry), table.rows())
+        }
+    }
+
+    /** The statistics changed a lot (loaded from disk): rebuild at the next opportunity. */
+    @JvmStatic fun invalidate() { requested.clear() }
+
+    /** Installs a table (tests, and the builder's result for other geometries). */
+    @JvmStatic fun install(table: OffsetTable) { tables[table.signature] = Entry(table) }
+
+    @JvmStatic fun reset() { tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null }
+
+    private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
+
+    /** The regions to use for [keyboard] now (main thread), null for the stock detection. Allocation-free when the table did not change. */
+    @JvmStatic fun keyHitFor(keyboard: Keyboard): KeyHit? {
+        if (!enabled || !applicable(keyboard)) return null
+        val geometry = VbTouch.geometryFor(keyboard) ?: return null
+        val table = tables[geometry.profile.signature]?.table ?: return null
+        if (keyboard === cacheKeyboard && table === cacheTable) return cacheHit
+        val hit = try { KeyHit.build(keyboard, table, VbTouch::mapKey) } catch (_: Throwable) { null }
+        cacheKeyboard = keyboard; cacheTable = table; cacheHit = hit
+        return hit
+    }
+
+    /** The table in use for a geometry, for tests and the export. */
+    @JvmStatic fun tableFor(signature: String): OffsetTable? = tables[signature]?.table
+}

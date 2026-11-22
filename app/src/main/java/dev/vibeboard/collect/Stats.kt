@@ -39,6 +39,9 @@ class TouchCell {
     }
 }
 
+/** One key of a personal hit offsets table: the landing offset in px and the number of taps behind it. */
+data class HitOffsetRow(val code: Int, val offsetX: Float, val offsetY: Float, val n: Int)
+
 data class CellKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val ctx: Ctx, val speed: Int)
 data class ConfusionKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val pressed: Int)
 /** gapBin: see [StatsStore.raceGapBin] (negative: the key meant second went down first); travel 0 <-0.5, 1 middle, 2 >0.5, 3 unknown; all in the order the keys were meant */
@@ -93,6 +96,9 @@ object Counter {
     const val OTHER_KEY_TAPS = "taps_other_keys"
     const val INVERTED_TAPS = "taps_inverted_order"
     const val LABELS_NO_KEY = "labels_without_key_centre"
+    /** taps whose key was decided by the personal hit regions (per row, 0 = top) and those where that differed from the stock decision */
+    fun engineTaps(row: Int) = "engine_taps.row" + row.coerceIn(0, 9)
+    fun engineDiffers(row: Int) = "engine_differs.row" + row.coerceIn(0, 9)
 }
 
 /** One labelled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */
@@ -122,6 +128,11 @@ class StatsStore(private val random: Random = Random()) {
 
     /** key tables of the profiles (profile id -> table), kept for the export; profiles of data stored earlier have none */
     val keyTables = HashMap<Int, List<KeyCell>>()
+
+    /** the personal hit offsets in use per profile (profile id -> rows), for the export */
+    val hitOffsets = HashMap<Int, List<HitOffsetRow>>()
+
+    @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { changes++; hitOffsets[profile] = rows }
 
     /** the id of the profile of [g], which is new when any key moved or changed size; remembers the key table of a new profile */
     @Synchronized fun profileId(g: KeyGeometry): Int {
@@ -296,6 +307,7 @@ class StatsStore(private val random: Random = Random()) {
             changes++
             val map = IntArray(o.profiles.size) { profileId(o.profiles[it]) }
             for ((id, table) in o.keyTables) if (!keyTables.containsKey(map[id])) keyTables[map[id]] = table
+            for ((id, rows) in o.hitOffsets) if (!hitOffsets.containsKey(map[id])) hitOffsets[map[id]] = rows
             for ((k, c) in o.cells) cells.getOrPut(k.copy(profile = map[k.profile])) { TouchCell() }.add(c)
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
@@ -332,6 +344,7 @@ class StatsStore(private val random: Random = Random()) {
         val s = StatsStore(random)
         s.profiles.addAll(profiles)
         s.keyTables.putAll(keyTables)
+        s.hitOffsets.putAll(hitOffsets)
         for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
         s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
         for ((k, h) in hists) s.hists[k] = h.clone()
@@ -342,7 +355,7 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
     }
 
     @Synchronized fun isEmpty() = cells.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty()

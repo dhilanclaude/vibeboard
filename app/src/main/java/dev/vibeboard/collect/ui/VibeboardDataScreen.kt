@@ -68,6 +68,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                SwitchPreference(stringResource(R.string.vb_hit_title), key = dev.vibeboard.engine.HitEngine.PREF, default = dev.vibeboard.engine.HitEngine.DEFAULT,
+                    description = stringResource(R.string.vb_hit_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_touch_title), key = CollectPrefs.TOUCH, default = CollectPrefs.DEF_TOUCH,
                     description = stringResource(R.string.vb_collect_touch_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tuning_title), key = CollectPrefs.TUNING, default = CollectPrefs.DEF_TUNING,

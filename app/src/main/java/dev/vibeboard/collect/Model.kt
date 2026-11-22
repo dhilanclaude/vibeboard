@@ -116,6 +116,22 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
 
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
     fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
+
+    private val rowMap: Map<Int, Int> by lazy {
+        val t = keyTable().filter { it.cy.isFinite() }.sortedBy { it.cy }
+        val heights = t.map { it.height }.filter { it > 0f }.sorted()
+        val rowHeight = if (heights.isEmpty()) profile.rowHeight.coerceAtLeast(1f) else heights[heights.size / 2]
+        val map = HashMap<Int, Int>()
+        var row = -1; var rowCy = Float.NEGATIVE_INFINITY
+        for (k in t) {
+            if (row < 0 || k.cy - rowCy > 0.5f * rowHeight) { row++; rowCy = k.cy }
+            map[k.code] = row
+        }
+        map
+    }
+
+    /** Row of a key, 0 for the top row (the number row if shown), -1 if the layout has no such key: keys whose centres are less than half a row apart share a row. */
+    fun rowOf(code: Int): Int = rowMap[code] ?: -1
 }
 
 /**
