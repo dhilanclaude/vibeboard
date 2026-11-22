@@ -47,6 +47,13 @@ class WordMemory {
 
     val size get() = entries.size
 
+    /** Text was deleted: an entry whose word (with the characters in front of it) is no longer in [remaining], the whole text before the cursor, is dropped. */
+    fun dropDeleted(remaining: CharSequence) {
+        val text = remaining.toString()
+        entries.removeAll { !text.contains(it.contextBefore + it.committed) && !text.contains(it.contextBefore + it.typed) }
+        if (resumedEntry != null && resumedEntry !in entries) { resumedEntry = null; resumedText = null; resumedSuggestions = null }
+    }
+
     fun clear() {
         entries.clear()
         resumedEntry = null

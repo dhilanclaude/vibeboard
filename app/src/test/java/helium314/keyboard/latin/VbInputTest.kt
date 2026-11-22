@@ -385,9 +385,9 @@ class VbInputTest : VbInputHarness() {
             type("hel")
             pick("hello")
             type(mark)
-            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?)".contains(mark)) " " else ""), text, "mark $mark")
             type(" x")
-            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) "  x" else " x"), text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?)".contains(mark)) "  x" else " x"), text, "mark $mark")
         }
     }
 
@@ -400,7 +400,7 @@ class VbInputTest : VbInputHarness() {
             handleMessages()
             assertEquals("hello", text)
             type(mark)
-            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?)".contains(mark)) " " else ""), text, "mark $mark")
         }
     }
 

@@ -105,6 +105,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_BACKSPACE_ON_PRESS = "vb_backspace_on_press"
         const val PREF_HIDE_COMPOSING_UNDERLINE = "vb_hide_composing_underline"
+        const val PREF_DEBUG_EDITOR_TRACE = "vb_debug_editor_trace"
         const val PREF_AUTOCORRECT_INDICATOR = "vb_autocorrect_indicator"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"

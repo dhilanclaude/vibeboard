@@ -64,7 +64,7 @@ class VbResumedSeparatorTest : VbInputHarness() {
     @Test fun `a mark keeps an autocorrected word`() { resumedAutocorrected(); type(","); assertEquals("the, ", text) }
     @Test fun `a mark keeps a picked word`() { resumedPicked(); type("."); assertEquals("hello. ", text) }
     @Test fun `a mark keeps the word after backspacing over mark and space`() { resumedAfterMark(); type("!"); assertEquals("the! ", text) }
-    @Test fun `a closing bracket keeps an autocorrected word`() { resumedAutocorrected(); type(")"); assertEquals("the)", text) }
+    @Test fun `a closing bracket keeps an autocorrected word`() { resumedAutocorrected(); type(")"); assertEquals("the) ", text) }
 
     // ---- Enter
 
