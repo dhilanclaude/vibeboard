@@ -614,7 +614,9 @@ public final class InputLogic {
         // The cursor has been moved : we now accept to perform recapitalization
         mRecapitalizeStatus.enable();
         // We moved the cursor. If we are touching a word, we need to resume suggestion.
-        mLatinIME.mHandler.postResumeSuggestions(true /* shouldDelay */);
+        // vibeboard: while Backspace is held nothing is resumed, whatever the source (the word is resumed once, at the release)
+        if (mVbHeldBackspace.getActive()) mLatinIME.mHandler.cancelResumeSuggestions();
+        else mLatinIME.mHandler.postResumeSuggestions(true /* shouldDelay */);
         // Stop the last recapitalization, if started.
         mRecapitalizeStatus.stop();
         return true;
@@ -1267,6 +1269,7 @@ public final class InputLogic {
         enterInlineEmojiSearchIfNeeded(codePoint, settingsValues);
 
         if (isComposingWord) {
+            vbCheckComposerConsistent(); // vibeboard
             mWordComposer.applyProcessedEvent(event);
             VbCollect.letterTyped(codePoint); // vibeboard
             // If it's the first letter, make note of auto-caps state
@@ -1666,17 +1669,20 @@ public final class InputLogic {
         boolean vbBatch = false; // vibeboard: leaving the composing text and the first deletion reach the editor as one batch, never as two calls with a gap
         if (!mVbHeldBackspace.getActive()) {
             mVbHeldBackspace.begin();
-            if (mWordComposer.isComposingWord()) {
-                mConnection.beginBatchEdit();
-                vbBatch = true;
-                // the one time the composing text is left: it is the word being deleted
-                VbCollect.composingDeleted(vbLetterCount(mWordComposer.getTypedWord())); // vibeboard
-                mConnection.finishComposingText();
-                resetComposingState(true);
-                VbCollect.composingCleared();
-            }
+            mLatinIME.mHandler.cancelResumeSuggestions();
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         }
+        // vibeboard: a composing word, whatever its source, is finished before anything is deleted: the composer never holds text that is about to go.
+        // Leaving it and the deletion reach the editor as one batch.
+        if (mWordComposer.isComposingWord()) {
+            VbCollect.composingDeleted(vbLetterCount(mWordComposer.getTypedWord()));
+            mConnection.beginBatchEdit();
+            vbBatch = true;
+            mConnection.finishComposingText();
+            resetComposingState(true);
+            VbCollect.composingCleared();
+        }
+        mLatinIME.mHandler.cancelResumeSuggestions();
         final boolean wordMode = sv.mVbTyping.getHoldBackspaceWords();
         final CharSequence before = wordMode ? mConnection.getTextBeforeCursor(HELD_BACKSPACE_WINDOW, 0) : null;
         final int length = mVbHeldBackspace.next(inputTransaction.getTimestamp(), wordMode, before, mConnection.getGraphemeLengthBeforeCursor());
@@ -1703,6 +1709,20 @@ public final class InputLogic {
 
     private static boolean vbHasLetter(final CharSequence text) { // vibeboard
         return vbLetterCount(text) > 0;
+    }
+
+    // vibeboard: safety net, checked before every letter goes into the composing text. A composing word cannot be longer than the text in front of
+    // the cursor (so none exists in an empty field): if it is, the composer holds text that is not in the editor any more, and it is dropped
+    // together with the word memory instead of being written again. Violations show in the editor trace (call "invariant").
+    private void vbCheckComposerConsistent() {
+        if (!mWordComposer.isComposingWord() || mWordComposer.isCursorFrontOrMiddleOfComposingWord()) return;
+        final int cursor = mConnection.getExpectedSelectionStart();
+        final int cached = mConnection.vbCachedLength(); // what we believe is in front of the cursor, not just its position
+        if (mWordComposer.getTypedWord().length() <= cached) return;
+        dev.vibeboard.typing.EditorTrace.callback("invariant", "composer=" + mWordComposer.getTypedWord().length() + " cursor=" + cursor + " cached=" + cached);
+        mConnection.finishComposingText(); // whatever the editor marks as composing stays as it is, the next letter starts a new word
+        resetComposingState(true);
+        mVbWordMemory.clear();
     }
 
     // vibeboard: how many letters and digits the text has that is about to be deleted (the pending words of the statistics are measured by it)
@@ -2092,6 +2112,10 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     public void restartSuggestionsOnWordTouchedByCursor(SettingsValues settingsValues) {
+        // vibeboard: no resume of any kind while Backspace is held, and none inside a batch that holds edits of ours (an editor that applies
+        // a batch at its end answers reads with the old text): it is posted again and runs after the batch
+        if (mVbHeldBackspace.getActive()) { mLatinIME.mHandler.cancelResumeSuggestions(); return; }
+        if (mConnection.vbEditedInBatch()) { mLatinIME.mHandler.postResumeSuggestions(false); return; }
         // HACK: We may want to special-case some apps that exhibit bad behavior in case of
         // recorrection. This is a temporary, stopgap measure that will be removed later.
         // TODO: remove this.
