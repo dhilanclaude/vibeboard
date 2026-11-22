@@ -80,6 +80,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** experimental: the word decoder (see dev.vibeboard.shadow.LiveDecoder) makes the autocorrection decision instead of the keyboard's own */
     val decoderCorrects = prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
 
+    /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
+    val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 
@@ -131,6 +134,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
         const val PREF_DECODER_CORRECTS = "vb_decoder_corrects"
+        const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
+        const val DEFAULT_LEARN_ON_RESTORE = true
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true

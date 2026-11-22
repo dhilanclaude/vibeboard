@@ -291,6 +291,16 @@ object DecoderShadow : DecoderHook {
         scheduleIdleCheck(USER_IDLE_MS)
     }
 
+    /**
+     * A word was just learned into the user dictionaries by the user's own explicit act (a restored autocorrection): the trie of user words is read again at the next
+     * idle moment, whatever the 60 second rule says, so that slips on the word are corrected to it soon. Any thread; a no-op before the first decision.
+     */
+    @JvmStatic fun userWordLearned() {
+        val m = userMain ?: lex?.lexicon ?: return
+        lastWalkStartMs = 0L
+        markUserStale(m)
+    }
+
     private fun scheduleIdleCheck(delayMs: Long) {
         if (!idlePosted.compareAndSet(false, true)) return
         try { mainHandler.postDelayed({ idlePosted.set(false); idleCheck(now()) }, maxOf(delayMs, 50L)) } catch (_: Throwable) { idlePosted.set(false) }
@@ -469,7 +479,7 @@ object DecoderShadow : DecoderHook {
             val knownUser = uc.knownF >= 1
             val context = if (asset != null && note?.ngram != null) LiveDecoder.contextFrom(note.ngram.extractPrevWordsContextArray()) else emptyList()
             val t0 = System.nanoTime()
-            val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null)
+            val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase())
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
             val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)

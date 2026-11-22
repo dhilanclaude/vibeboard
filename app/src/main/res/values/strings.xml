@@ -1435,6 +1435,8 @@ New dictionary:
     <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
+    <string name="vb_learn_on_restore">A restored word is learned at once</string>
+    <string name="vb_learn_on_restore_summary">When you undo an autocorrection by tapping the word you typed, that word is added to the keyboard\'s history right away, so it stops being corrected without having to be typed twice. Nothing is learned in password, incognito or no-suggestion fields.</string>
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>

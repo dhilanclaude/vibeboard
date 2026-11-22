@@ -2,6 +2,7 @@
 package dev.vibeboard.shadow
 
 import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.decode.PhoneLexicon
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -26,40 +27,11 @@ object LexiconBuilder {
     /** a word the user added to the personal dictionary is at least this frequent: they put it there on purpose */
     const val PERSONAL_MIN_F = 100
 
-    /**
-     * Spellings of contractions without the apostrophe, which the dictionary may list as words of their own ("im", "dont", "thats"): the decoder must not
-     * let the typo win because it is also an entry. Where the apostrophe form is in the dictionary the typo form is dropped; where it is not, it is added with
-     * the typo's frequency. Real words that are also contractions without the apostrophe (its, ill, id, well, were, hell) are not in the table and stay.
-     */
-    private val CONTRACTIONS = listOf("im" to "i'm", "dont" to "don't", "thats" to "that's", "whats" to "what's", "isnt" to "isn't", "wasnt" to "wasn't", "didnt" to "didn't",
-        "doesnt" to "doesn't", "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't", "youre" to "you're", "theyre" to "they're", "ive" to "i've",
-        "havent" to "haven't", "arent" to "aren't", "werent" to "weren't", "hasnt" to "hasn't", "hadnt" to "hadn't", "theyve" to "they've", "youve" to "you've",
-        "weve" to "we've", "youll" to "you'll", "theyll" to "they'll", "wouldve" to "would've", "couldve" to "could've", "shouldve" to "should've",
-        "cant" to "can't", "wont" to "won't")
+    /** see [dev.vibeboard.engine.decode.PhoneLexicon]: the rules are shared with the evaluation tools */
+    fun accept(word: String): String? = PhoneLexicon.accept(word)
 
-    private val shape = Regex("^[a-z]+('[a-z]+)?$")
-
-    /** The decoder's form of a dictionary word: lower case, curly apostrophe straightened; null if it is not a-z with at most one inner apostrophe, is too long, or a single letter other than a / i. */
-    fun accept(word: String): String? {
-        val w = word.lowercase().replace('’', '\'')
-        if (w.length > MAX_LETTERS || !shape.matches(w)) return null
-        if (w.length == 1 && w != "a" && w != "i") return null
-        return w
-    }
-
-    /** One entry per accepted word (the highest frequency of its case variants), most frequent first, at most [MAX_WORDS]. */
-    fun merge(main: Iterable<Pair<String, Int>>, personal: Iterable<Pair<String, Int>> = emptyList()): List<Pair<String, Int>> {
-        val best = HashMap<String, Int>(main.count() * 2)
-        for ((w, f) in main) { val a = accept(w) ?: continue; val ff = f.coerceIn(0, 255); if (ff > (best[a] ?: -1)) best[a] = ff }
-        for ((w, f) in personal) { val a = accept(w) ?: continue; val ff = maxOf(f.coerceIn(0, 255), PERSONAL_MIN_F); if (ff > (best[a] ?: -1)) best[a] = ff }
-        for ((typo, apos) in CONTRACTIONS) {
-            val ft = best[typo] ?: continue
-            best.remove(typo)
-            best[apos] = maxOf(best[apos] ?: 0, ft)
-        }
-        return best.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length }.thenBy { it.key })
-            .take(MAX_WORDS).map { it.key to it.value }
-    }
+    /** One entry per accepted word (the highest frequency of its case variants, acronym-only entries and chat abbreviations as [PhoneLexicon] says), most frequent first, at most [MAX_WORDS]. [main] may be raw dictionary words. */
+    fun merge(main: Iterable<Pair<String, Int>>, personal: Iterable<Pair<String, Int>> = emptyList()): List<Pair<String, Int>> = PhoneLexicon.merge(main, personal)
 
     fun toLexicon(entries: List<Pair<String, Int>>): Lexicon =
         Lexicon(Array(entries.size) { entries[it].first }, LongArray(entries.size) { countOf(entries[it].second) })

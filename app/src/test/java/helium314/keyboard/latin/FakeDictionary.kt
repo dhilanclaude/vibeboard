@@ -101,7 +101,19 @@ class VbShadowFacilitator {
         learnedWords.add(suggestion)
     }
 
+    /** what the real facilitator does for a restored word: the history dictionary has it as a valid word at once (frequency about 111) */
+    @Implementation
+    fun learnRestoredWord(word: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
+                          timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean) {
+        restoredWords.add(word)
+        FakeDictionary.user[word.lowercase()] = 111
+        FakeDictionary.valid[word.lowercase()] = 111
+        // and the keyboard's own suggestions then list the typed word first, which is why the stock corrector leaves a valid word alone
+        FakeDictionary.typing[word.lowercase()] = listOf(FakeDictionary.word(word, 20000000)) + (FakeDictionary.typing[word.lowercase()] ?: emptyList()).filter { it.word != word }
+    }
+
     companion object {
         val learnedWords = ArrayList<String>()
+        val restoredWords = ArrayList<String>()
     }
 }

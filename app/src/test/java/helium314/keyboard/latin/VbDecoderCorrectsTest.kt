@@ -171,6 +171,8 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         slippedCat()
         pick("cst")                                                      // before Space: the token on the left
         assertEquals("cst ", text)
+        // that was a restore: the word is learned at once and protected (VbLearnOnRestoreTest); forget it to test the undo after Space
+        FakeDictionary.user.clear(); FakeDictionary.valid.remove("cst"); FakeDictionary.typing.remove("cst")
         setText("")
         slippedCat(); type(" ")
         assertEquals("cat ", text)
@@ -673,5 +675,31 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         val events = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
         assertTrue(events.isNotEmpty())
         assertTrue(events.any { it.decoder!!.live })
+    }
+
+    // ---- round 3: the literal is what the keyboard typed; chat abbreviations and acronym-only entries
+
+    @Test fun aTapTheKeyboardGaveToAnotherKeyThanTheOneUnderItIsNotACorrection() {
+        // the middle tap lands on the printed s key (0.6 key widths right of the a key), but the keyboard assigned it to a (a shifted hit region) and typed "cat"
+        tapKey('c'); tapKey('a', dxP = 0.6f); tapKey('t')
+        assertEquals("cat", composer.typedWord)
+        assertTrue(!suggestedWords.willAutoCorrect, "the typed word is a word and nothing beats it: no correction to the very same text")
+        type(" ")
+        assertEquals("cat ", text)
+        val d = lastDecoder()
+        assertEquals(0, d.wouldKind, "the logged would-be decision is a keep, not a replacement by the same word")
+    }
+
+    private fun phoneLexicon(acronymRule: Boolean, chat: Boolean) = dev.vibeboard.shadow.LexiconBuilder.toLexicon(dev.vibeboard.engine.decode.PhoneLexicon.merge(
+        listOf("the" to 222, "it" to 200, "is" to 200, "if" to 190, "id" to 120, "IFK" to 87, "IDL" to 66, "weird" to 96, "wired" to 99, "to" to 210, "i" to 220),
+        acronymRule = acronymRule, chat = chat))
+
+    @Test fun chatAbbreviationsAreKeptAndAnAcronymOnlyEntryIsNoTarget() {
+        // (the defect itself, idk to ifk through a rare acronym entry, needs the real dictionary's size and frequencies; the measurement is in docs/engine-decoder.md section 14)
+        DecoderShadow.installLexiconForTest(phoneLexicon(acronymRule = true, chat = true))
+        for (w in listOf("idk", "tbh", "brb", "omg", "lol", "imo", "btw")) { setText(""); typeTaps(w); type(" "); assertEquals("$w ", text, "$w is a word") }
+        setText("")
+        tapKey('i'); tapKey('f'); tapKey('k'); type(" ")
+        assertEquals("ifk ", text, "typed on purpose it stays (kept like any string): the acronym is only no longer a target of other strings")
     }
 }

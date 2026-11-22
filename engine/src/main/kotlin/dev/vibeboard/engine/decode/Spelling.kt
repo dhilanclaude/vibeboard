@@ -15,6 +15,8 @@ class SpellingModel(
     val pOmit: Double, val pOmitDouble: Double,
     val pInsert: Double, val pInsertDouble: Double,
     val pSwap: Double,
+    /** factor on the swap probability for the pair i/e ("recieve", "wierd", "freind"): see [DEFAULT_IE_EI] */
+    val ieEiFactor: Double = 1.0,
 ) {
     companion object {
         /** the operations of [SpellingModel.fromShares], in the order of the shares */
@@ -29,11 +31,17 @@ class SpellingModel(
         /** opportunities per word of ordinary English (4.3 letters): vowels, consonants, doubled letters, other letters, letters that can be doubled, places for an extra letter, adjacent pairs */
         private val OPPORTUNITIES = doubleArrayOf(1.7, 2.6, 0.3, 4.0, 4.3, 5.3, 3.3)
 
-        fun fromShares(rate: Double, shares: DoubleArray = DEFAULT_SHARES): SpellingModel {
+        /**
+         * Swaps of i and e are far likelier than other swaps: in the Wikipedia list they are 13.6 % of the swaps (part A; 13.8 % in part B) but only 0.94 % (0.80 %) of
+         * the adjacent letter pairs of the right words, so per opportunity a swap of i and e is 14.5 (17.2 in part B) times likelier than the average swap; part A's value is used.
+         */
+        const val DEFAULT_IE_EI = 14.5
+
+        fun fromShares(rate: Double, shares: DoubleArray = DEFAULT_SHARES, ieEi: Double = DEFAULT_IE_EI): SpellingModel {
             fun p(i: Int) = rate * shares[i] / OPPORTUNITIES[i]
-            return SpellingModel(p(0), p(1), p(3), p(2), p(5), p(4), p(6))
+            return SpellingModel(p(0), p(1), p(3), p(2), p(5), p(4), p(6), ieEi)
         }
 
-        fun default(rate: Double = 0.03) = fromShares(rate)
+        fun default(rate: Double = 0.03, ieEi: Double = DEFAULT_IE_EI) = fromShares(rate, DEFAULT_SHARES, ieEi)
     }
 }

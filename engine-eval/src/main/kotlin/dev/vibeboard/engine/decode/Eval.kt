@@ -29,6 +29,10 @@ object Eval {
         m.add("words", tok.intended.size.toDouble())
         val wrong = output != intended
         if (wrong) { m.add("wrong"); if (ool) m.add("wrong_ool"); if (hidden) m.add("wrong_hidden") }
+        if (typedCorrect && ool && !hidden && tok.intended.size == 1) {   // by length: out-of-lexicon words typed correctly, and how many were changed
+            val l = minOf(tok.text.length, 9)
+            m.add("oollen_$l"); if (output != literal && output != intended) m.add("oollen_${l}_changed")
+        }
         if (typedCorrect) {
             m.add("typed_correct"); if (ool) m.add("typed_correct_ool")
             if (output != literal && output != intended) {
