@@ -29,6 +29,8 @@ fun main(args: Array<String>) {
         "buildextra" -> buildExtra(args.drop(1))
         "touchcurve" -> touchCurve(args.drop(1))
         "buildchars" -> buildChars(args.drop(1))
+        "keyprior" -> { keyPriorEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
+        "keyprior-merge" -> keyPriorMerge(args.drop(1))
         "predict" -> predictEval(args.drop(1))
         "personal" -> personalEval(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }

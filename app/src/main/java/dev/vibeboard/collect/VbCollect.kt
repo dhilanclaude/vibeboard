@@ -143,6 +143,7 @@ object VbCollect {
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
+        dev.vibeboard.engine.KeyPriors.enabled = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT)
         dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING))
@@ -163,6 +164,7 @@ object VbCollect {
 
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
+        dev.vibeboard.engine.KeyPriors.invalidate()
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls)
@@ -175,6 +177,7 @@ object VbCollect {
     }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        dev.vibeboard.engine.KeyPriors.invalidate()
         r.collector.endField()
         latest = null
         forgetWordState()
@@ -184,6 +187,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
+        dev.vibeboard.engine.KeyPriors.invalidate()
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()
@@ -362,6 +366,7 @@ object VbCollect {
         val r = rt ?: return
         try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
+        try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -403,7 +408,7 @@ object VbCollect {
     @JvmStatic fun letterTyped(codePoint: Int) = safe { it.collector.letterTyped(codePoint) }
     @JvmStatic fun backspaceComposing() = safe { it.collector.backspaceComposing() }
     @JvmStatic fun composingCleared() = safe { it.collector.composingCleared() }
-    @JvmStatic fun composingRestarted(word: CharSequence) = safe { it.collector.composingRestarted(word) }
+    @JvmStatic fun composingRestarted(word: CharSequence) = safe { dev.vibeboard.engine.KeyPriors.invalidate(); it.collector.composingRestarted(word) }
     /** HeliBoard reverted the last commit (an autocorrection or a picked suggestion) because of backspace. */
     @JvmStatic fun commitReverted() = safe { it.collector.lastCommitReverted() }
     /** Text with an unknown number of letters is being deleted (all pending words become invalid). */
@@ -415,6 +420,7 @@ object VbCollect {
     @JvmStatic fun eventDone() { StripNotice.userInput(); safe { it.collector.eventDone() } }
 
     @JvmStatic fun userMovedCursor() = safe { r ->
+        dev.vibeboard.engine.KeyPriors.invalidate()
         r.collector.userMovedCursor()
         latest = null
     }

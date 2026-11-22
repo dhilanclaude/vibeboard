@@ -81,6 +81,20 @@ class NgramAsset private constructor(private val buf: ByteBuffer, val order: Int
         }
     }
 
+    /** Every follower of [w1] with its count ([visit] gets id, count); [out] gets the row's totals (found false: no row). */
+    fun forEachBigram(w1: Int, out: Counts, visit: (Int, Long) -> Unit) {
+        val row = biRowsAt + w1 * BI_ROW
+        out.total = u32(row + 4); out.distinct = u16(row + 8); out.found = out.total > 0; out.count = 0
+        forEachBigramFollower(w1, visit)
+    }
+
+    /** Every follower of the pair (w1, w2) with its count; [out] gets the row's totals (found false: an unseen pair, nothing visited). */
+    fun forEachTrigram(w1: Int, w2: Int, out: Counts, visit: (Int, Long) -> Unit) {
+        trigram(w1, w2, 0, out)
+        out.count = 0
+        if (out.found) forEachTrigramFollower(w1, w2, visit)
+    }
+
     /**
      * The words seen after [w1] (a word id or [bos]): [sink] gets (follower id, count) for each entry of the bigram row. Ids are those of [words] plus one
      * (id 0 is the unknown word). For the predictions: which words are worth scoring after the previous word.
@@ -244,6 +258,82 @@ class AssetLm(private val asset: NgramAsset, private val lex: Lexicon, private v
                 if (li < 0) cls + ln(exp(lex.unkLp) / classMass) + chars.logProb(w) else cls + lex.lp[li] - ln(classMass)
             }
         }
+    }
+
+    // unigram mass of the subtree of each trie node: words with asset counts, and the members of the unknown class (see [classMass])
+    private val uIn: DoubleArray by lazy { subtreeSums { li -> idOfLex[li] > 0 } }
+    private val uOut: DoubleArray by lazy { subtreeSums { li -> idOfLex[li] <= 0 } }
+    private val nodeOfWord: IntArray by lazy { IntArray(lex.size).also { a -> for (n in 0 until lex.nodeCount) if (lex.wordOf[n] >= 0) a[lex.wordOf[n]] = n } }
+    private val lexOfId: IntArray by lazy { IntArray(asset.vocab) { -1 }.also { a -> for (li in 0 until lex.size) if (idOfLex[li] > 0) a[idOfLex[li]] = li } }
+
+    private fun subtreeSums(take: (Int) -> Boolean): DoubleArray {
+        val s = DoubleArray(lex.nodeCount)
+        for (k in lex.nodeCount - 1 downTo 0) {
+            val w = lex.wordOf[k]
+            if (w >= 0 && take(w)) s[k] += exp(lex.lp[w])
+            if (k > 0) s[lex.parent[k]] += s[k]
+        }
+        return s
+    }
+
+    /**
+     * The model's probability summed over the lexicon words below each trie node, in one context: exact for this estimator, because interpolated
+     * absolute discounting is a discounted part (nonzero only for the context's followers, a few thousand at most) plus back-off weights times the
+     * unigram, whose subtree sums are fixed. [SubtreeMass.prepare] costs one pass over the followers of the context; the lookups are O(1). One instance per thread.
+     */
+    fun subtreeMass(): SubtreeMass = AssetMass()
+
+    private inner class AssetMass : SubtreeMass {
+        private val extra = DoubleArray(lex.nodeCount)
+        private val touched = IntList()
+        private val wordExtra = HashMap<Int, Double>()
+        private var g = 1.0          // multiplier of the unigram for words with counts
+        private var rCls = 1.0       // probability of the unknown class divided by its unigram mass
+        private var prepared: List<String>? = null
+        private val cb = NgramAsset.Counts(); private val ct = NgramAsset.Counts()
+
+        override fun prepare(context: List<String>) {
+            if (context == prepared) return
+            for (i in 0 until touched.n) extra[touched.a[i]] = 0.0
+            touched.clear(); wordExtra.clear()
+            val n = context.size
+            val b = if (n >= 1) idOf(context[n - 1]) else asset.bos
+            val a = if (n >= 2) idOf(context[n - 2]) else asset.bos
+            val d = asset.discount
+            val dis = HashMap<Int, Double>()      // asset id -> discounted part
+            var g2 = 1.0; var g3 = 1.0
+            if (b >= 0) {
+                asset.forEachBigram(b, cb) { id, c -> if (c > d) dis[id] = (c - d) / cb.total.toDouble() }
+                if (cb.found) g2 = d * cb.distinct / cb.total else dis.clear()
+            }
+            if (asset.order >= 3 && a >= 0 && b >= 0) {
+                val three = HashMap<Int, Double>()
+                asset.forEachTrigram(a, b, ct) { id, c -> if (c > d) three[id] = (c - d) / ct.total.toDouble() }
+                if (ct.found) {
+                    g3 = d * ct.distinct / ct.total
+                    for (e in dis.entries) e.setValue(e.value * g3)
+                    for ((id, v) in three) dis[id] = (dis[id] ?: 0.0) + v
+                }
+            }
+            g = g3 * g2
+            rCls = ((dis[0] ?: 0.0) + g * classMass) / classMass
+            for ((id, v) in dis) {
+                if (id <= 0 || id >= lexOfId.size) continue
+                val li = lexOfId[id]; if (li < 0) continue
+                wordExtra[li] = v
+                var node = nodeOfWord[li]
+                while (node >= 0) { if (extra[node] == 0.0) touched.add(node); extra[node] += v; node = if (node == 0) -1 else lex.parent[node] }
+            }
+            prepared = ArrayList(context)
+        }
+
+        override fun mass(node: Int): Double = extra[node] + g * uIn[node] + rCls * uOut[node]
+        override fun word(node: Int): Double {
+            val li = lex.wordOf[node]
+            if (li < 0) return 0.0
+            return if (idOfLex[li] > 0) (wordExtra[li] ?: 0.0) + g * exp(lex.lp[li]) else rCls * exp(lex.lp[li])
+        }
+        override fun unknownPrefixLog(prefix: String): Double = ln(rCls * exp(lex.unkLp)) + chars.prefixLogProb(prefix)
     }
 }
 

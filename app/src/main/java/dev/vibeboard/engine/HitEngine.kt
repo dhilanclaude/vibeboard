@@ -119,5 +119,15 @@ object HitGuard {
     @JvmStatic fun squaredDistanceToEdge(hit: KeyHit, key: helium314.keyboard.keyboard.Key, newKey: helium314.keyboard.keyboard.Key?, x: Int, y: Int): Int =
         try { hit.squaredDistanceToEdge(key, newKey, x, y) } catch (_: Throwable) { failed(); key.squaredDistanceToEdge(x, y) }
 
+    // the key prior (KeyPriors): an exception means no prior for that touch, the decision as it was without it
+    @JvmStatic fun keyboardSet(keyboard: helium314.keyboard.keyboard.Keyboard?) =
+        try { KeyPriors.keyboardSet(keyboard) } catch (_: Throwable) { failed() }
+
+    @JvmStatic fun priorBegin(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?) =
+        try { touch.begin(keyboard) } catch (_: Throwable) { failed(); touch.otherFinger() }
+
+    @JvmStatic fun prior(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
+        try { if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock) } catch (_: Throwable) { failed(); decided }
+
     @PublishedApi internal fun failed() { try { dev.vibeboard.collect.VbTouch.counted(dev.vibeboard.collect.Counter.HIT_FAILED) } catch (_: Throwable) {} }
 }

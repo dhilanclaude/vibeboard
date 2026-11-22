@@ -31,6 +31,8 @@ object VbTouch {
         var major = 0f; var minor = 0f; var orientation = 0f; var pressure = 0f
         var downMs = 0L
         var downCode = Int.MIN_VALUE
+        /** what the key prior did for this touch (KeyPriors.takeDownState) */
+        var priorState = 0
     }
 
     private const val MAX_POINTERS = 16
@@ -73,11 +75,13 @@ object VbTouch {
     /** The key the finger went down on has been determined (null: none). */
     /** [stockKey] is what the stock hit detection would have chosen at the touch point, null if the personal hit regions are not in use. */
     @JvmStatic fun downKey(pointerId: Int, key: Key?, stockKey: Key?) {
+        val prior = try { dev.vibeboard.engine.KeyPriors.takeDownState() } catch (_: Throwable) { 0 }
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
             if (!s.valid) return
             if (key == null) s.valid = false else s.downCode = key.code
+            s.priorState = prior
             s.engineActive = key != null && stockKey != null
             s.engineDiffers = s.engineActive && stockKey!!.code != key!!.code
         } catch (_: Throwable) {}
@@ -102,6 +106,7 @@ object VbTouch {
             val geometry = geometryFor(keyboard) ?: return
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
+            tap.priorState = s.priorState
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
             if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {

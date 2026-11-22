@@ -648,6 +648,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 VbTouch.down(mPointerId, me, index); // vibeboard
                 if (action == MotionEvent.ACTION_DOWN) keyDetector.vbRefresh(); // vibeboard: the first finger: take over a rebuilt table
+                else keyDetector.vbOtherFinger(); // vibeboard: no key prior for a second finger
                 onDownEvent(x, y, eventTime, keyDetector);
             }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);

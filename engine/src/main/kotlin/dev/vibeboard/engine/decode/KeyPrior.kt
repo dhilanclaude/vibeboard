@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+
+/**
+ * The language model's probability summed over the lexicon words below a trie node, in a given context: what the key prior needs to turn the
+ * decoder's prefix hypotheses into a distribution of the next letter. One instance per thread.
+ */
+interface SubtreeMass {
+    /** sets the previous words (lower case, oldest first); cheap when they did not change */
+    fun prepare(context: List<String>)
+    /** sum of P(w | context) over the words of the subtree of [node] */
+    fun mass(node: Int): Double
+    /** P(w | context) of the word that ends at [node], 0 if none does */
+    fun word(node: Int): Double
+    /** ln P(a word outside the lexicon that begins with [prefix] | context) */
+    fun unknownPrefixLog(prefix: String): Double
+
+    companion object {
+        /** the exact sums for the bundled n-gram and the unigram, the personal weight on top of either; any other model is treated as its unigram (lexicon counts) */
+        fun of(lm: LanguageModel, lex: Lexicon, chars: CharModel): SubtreeMass = when (lm) {
+            is AssetLm -> lm.subtreeMass()
+            is dev.vibeboard.engine.personal.PersonalLm -> dev.vibeboard.engine.personal.PersonalMass(of(lm.base, lex, chars), lm, lex)
+            else -> UnigramMass(lex, chars)
+        }
+    }
+}
+
+/** Sums of a fixed unigram (the lexicon's counts, or a user-word trie's stored frequencies): the context is ignored. */
+class UnigramMass(private val lex: Lexicon, private val chars: CharModel?) : SubtreeMass {
+    private val sums = DoubleArray(lex.nodeCount).also { s ->
+        for (k in lex.nodeCount - 1 downTo 0) {
+            val w = lex.wordOf[k]
+            if (w >= 0) s[k] += exp(lex.lp[w])
+            if (k > 0) s[lex.parent[k]] += s[k]
+        }
+    }
+    override fun prepare(context: List<String>) {}
+    override fun mass(node: Int) = sums[node]
+    override fun word(node: Int) = lex.wordOf[node].let { if (it < 0) 0.0 else exp(lex.lp[it]) }
+    override fun unknownPrefixLog(prefix: String) = lex.unkLp + (chars?.prefixLogProb(prefix) ?: Double.NEGATIVE_INFINITY)
+}
+
+/**
+ * Shape of the key prior. The defaults are generic round values: they are not fitted to anyone's typing.
+ */
+class KeyPriorParams(
+    /** the share of the flat component never goes below this: a word outside every dictionary stays typable letter by letter */
+    val unknownFloor: Double = 0.05,
+    /** within the flat component: the share of the end of the word (space and punctuation) and of the ten digits together */
+    val flatEnd: Double = 0.15,
+    val flatDigits: Double = 0.02,
+    /** the end of a word, split between the space and the common punctuation (period, comma, question mark, exclamation mark) */
+    val endSpace: Double = 0.88, val endPeriod: Double = 0.06, val endComma: Double = 0.04, val endQuestion: Double = 0.01, val endExclaim: Double = 0.01,
+    /** prefix hypotheses weaker than the best one by more than this many nats are left out (they add nothing measurable) */
+    val dropNats: Double = 14.0,
+)
+
+/**
+ * P(next key | the taps of the word so far, the previous words): a distribution over [CODES] (letters, digits, space, common punctuation).
+ * Immutable. [unknownShare] is the weight of the flat component (the word is none the decoder knows); [touches] the taps it was computed from.
+ */
+class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches: Int) {
+    fun prob(code: Int): Double { val i = indexOf(code); return if (i < 0) 0.0 else p[i] }
+    fun logProb(code: Int): Double = ln(prob(code))
+    fun sum(): Double = p.sum()
+    /** the most likely code and its probability */
+    fun best(): Int { var b = 0; for (i in p.indices) if (p[i] > p[b]) b = i; return CODES[b] }
+
+    companion object {
+        val CODES: IntArray = (('a'..'z').map { it.code } + ('0'..'9').map { it.code } + listOf(32, '.'.code, ','.code, '?'.code, '!'.code)).toIntArray()
+        private val INDEX = IntArray(128) { -1 }.also { a -> CODES.forEachIndexed { i, c -> a[c] = i } }
+        const val SPACE = 32
+        fun indexOf(code: Int): Int = if (code in 0..127) INDEX[code] else -1
+        private const val LETTERS = 26
+        private const val END = 36   // index of the space; the punctuation follows
+
+        /** the flat component: letters alike, digits alike, the end of a word split as [KeyPriorParams] says */
+        fun flat(kp: KeyPriorParams, touches: Int = 0): KeyPrior = mix(DoubleArray(CODES.size), 0.0, 1.0, kp, touches)
+
+        /**
+         * [lexNext]: unnormalised weights of the next letters (indices 0..25) and of the end of the word (index [END]) from the lexicon hypotheses;
+         * [lexTotal] their sum; [unknown] the share of the flat component (already floored).
+         */
+        internal fun mix(lexNext: DoubleArray, lexTotal: Double, unknown: Double, kp: KeyPriorParams, touches: Int): KeyPrior {
+            val u = if (lexTotal > 0 && lexTotal.isFinite()) unknown.coerceIn(0.0, 1.0) else 1.0
+            val out = DoubleArray(CODES.size)
+            val endShares = doubleArrayOf(kp.endSpace, kp.endPeriod, kp.endComma, kp.endQuestion, kp.endExclaim)
+            val es = endShares.sum()
+            val flatLetter = (1 - kp.flatEnd - kp.flatDigits) / LETTERS
+            for (i in 0 until LETTERS) out[i] = u * flatLetter + (if (u < 1) (1 - u) * lexNext[i] / lexTotal else 0.0)
+            for (i in LETTERS until END) out[i] = u * kp.flatDigits / 10
+            val end = u * kp.flatEnd + (if (u < 1) (1 - u) * lexNext[END] / lexTotal else 0.0)
+            for (j in endShares.indices) out[END + j] = end * endShares[j] / es
+            return KeyPrior(out, u, touches)
+        }
+    }
+}
+
+/**
+ * The tap decision with a key prior. [gamma] weighs the prior; [capNats] bounds what it can contribute (a key is penalised by at most this many
+ * nats against the most likely one, so only keys whose touch likelihood is within [capNats] of the best can ever win); [core] is the fraction of
+ * a printed cell's half width and half height inside which a tap always keeps the static decision.
+ */
+class PriorRuleParams(val gamma: Double = 1.0, val capNats: Double = 3.0, val core: Double = 0.5)
+
+object PriorRule {
+    /**
+     * The key for a tap at ([x], [y]) (keyboard px). [static] is what the keyboard decides without a prior (the personal hit regions); [printed] the
+     * printed key under the tap; [cands] the codes the prior may choose between (letters, digits, the space bar: never a function or punctuation key).
+     * The prior only acts where it changes the touch model's own choice: with a flat prior, or where the prior and the touch model agree, the
+     * static decision stands, so the rule composes with whatever the static regions are. Returns [static] for any tap outside [cands] or in a core.
+     */
+    fun decide(x: Double, y: Double, static: Int, printed: Key, prior: KeyPrior, touch: TouchModel, cands: IntArray, p: PriorRuleParams): Int {
+        if (indexIn(cands, printed.code) < 0 || indexIn(cands, static) < 0) return static
+        if (Math.abs(x - printed.cx) <= p.core * printed.w / 2 && Math.abs(y - printed.cy) <= p.core * printed.h / 2) return static
+        var maxLp = Double.NEGATIVE_INFINITY
+        for (c in cands) maxLp = max(maxLp, prior.logProb(c))
+        if (maxLp == Double.NEGATIVE_INFINITY) return static
+        var k0 = -1; var b0 = Double.NEGATIVE_INFINITY; var k1 = -1; var b1 = Double.NEGATIVE_INFINITY
+        for (c in cands) {
+            val l = touch.logDensity(c, x, y)
+            if (l > b0) { b0 = l; k0 = c }
+            val s = l + max(p.gamma * (prior.logProb(c) - maxLp), -p.capNats)
+            if (s > b1) { b1 = s; k1 = c }
+        }
+        return if (k1 == k0 || k1 < 0) static else k1
+    }
+
+    private fun indexIn(a: IntArray, v: Int): Int { for (i in a.indices) if (a[i] == v) return i; return -1 }
+}

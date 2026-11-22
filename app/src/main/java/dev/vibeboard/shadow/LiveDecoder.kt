@@ -15,6 +15,9 @@ import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.SpellingModel
 import dev.vibeboard.engine.decode.UnigramLm
 import dev.vibeboard.engine.decode.UserWords
+import dev.vibeboard.engine.decode.KeyPrior
+import dev.vibeboard.engine.decode.KeyPriorParams
+import dev.vibeboard.engine.decode.SubtreeMass
 import dev.vibeboard.engine.personal.PersonalLm
 
 /**
@@ -190,14 +193,18 @@ object LiveDecoder {
             val uw = uc.words; val knownF = uc.knownF
             val userKnown = knownF >= 1
             val r = synchronized(lock) {
-                var d = decoder
-                if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
-                    d = newDecoder(st.lexicon, st.chars, st.touch, st.asset)
-                    decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
+                val d = decoderFor(st)
+                val ctx = if (st.asset != null) context else emptyList()
+                val c = cached
+                // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
+                if (c != null && !userKnown && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
+                    cacheHits++
+                    c.result
+                } else {
+                    val t0 = System.nanoTime()
+                    d.userWords = uw
+                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
                 }
-                val t0 = System.nanoTime()
-                d.userWords = uw
-                d.decode(xs, ys, if (st.asset != null) context else emptyList(), if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
@@ -211,6 +218,49 @@ object LiveDecoder {
         } catch (_: Throwable) {
             Timing.record("decoder_live_failed", 0f, 1)
             return note(typed, LiveWhy.OTHER)
+        }
+    }
+
+    /** the live decoder for [st] (call with [lock] held): rebuilt when the lexicon, touch model or asset changed */
+    private fun decoderFor(st: LiveState): Decoder {
+        var d = decoder
+        if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
+            d = newDecoder(st.lexicon, st.chars, st.touch, st.asset)
+            decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
+            decoderMass = SubtreeMass.of(d.lm, st.lexicon, st.chars); cached = null
+        }
+        return d
+    }
+    private var decoderMass: SubtreeMass? = null
+
+    /** A decode the key prior's job made for the composing word (see [priorFor]), reused by [decide] when it asks for the same word: the work is not done twice. Memory only. */
+    private class Cached(val decoder: Decoder, val typed: String, val taps: List<dev.vibeboard.collect.Tap>, val context: List<String>, val userWords: Lexicon?, val result: dev.vibeboard.engine.decode.DecodeResult)
+    @Volatile private var cached: Cached? = null
+    /** decisions that took the key prior's decode (tests) */
+    @Volatile var cacheHits = 0L; private set
+
+    /**
+     * The key prior for the tap after [taps] (the composing word [typed]; none at a word start), on the live decoder (same lexicon, touch model, n-gram,
+     * user words and operating point as the live decision). With the live decision on and enough taps, the word is decoded with the prior read from the
+     * same search, and the decode is kept for [decide]. Any thread; serialised with [decide].
+     */
+    fun priorFor(st: LiveState, typed: String, taps: List<dev.vibeboard.collect.Tap>, context: List<String>, kp: KeyPriorParams): KeyPrior {
+        val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+        val ctx = if (st.asset != null) context else emptyList()
+        val lit = typed.lowercase()
+        val user = shadowNote?.user
+        synchronized(lock) {
+            val d = decoderFor(st)
+            val mass = decoderMass!!
+            val uw = if (user != null) (try { DecoderShadow.userWords(st.lexicon, user) } catch (_: Throwable) { null }) else null
+            d.userWords = uw
+            if (DecoderShadow.liveCorrects && taps.size >= MIN_TAPS && lit.isNotEmpty()) {
+                val req = Decoder.PriorRequest(mass, kp)
+                val r = d.decode(xs, ys, ctx, null, lit, req)
+                cached = Cached(d, lit, taps, ctx, uw, r)
+                req.result?.let { return it }
+            }
+            return d.keyPrior(xs, ys, ctx, mass, kp, if (lit.isEmpty()) null else lit)
         }
     }
 
@@ -244,5 +294,5 @@ object LiveDecoder {
         return UserContext(uw, knownF)
     }
 
-    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null }; last = null; shadowNote = null }
+    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null; cached = null }; last = null; shadowNote = null }
 }

@@ -20,6 +20,7 @@ public class KeyDetector {
     private int mCorrectionX;
     private int mCorrectionY;
     private KeyHit mVbHit; // vibeboard: personal hit regions for this keyboard, null for the stock detection
+    private final dev.vibeboard.engine.PriorTouch mVbPrior = new dev.vibeboard.engine.PriorTouch(); // vibeboard: the key prior of the current touch (vb_key_priors)
 
     public KeyDetector() {
         this(0.0f /* keyHysteresisDistance */, 0.0f /* keyHysteresisDistanceForSlidingModifier */);
@@ -49,17 +50,24 @@ public class KeyDetector {
         mCorrectionY = (int)correctionY;
         mKeyboard = keyboard;
         mVbHit = dev.vibeboard.engine.HitGuard.keyHitFor(keyboard); // vibeboard (an exception there means the stock detection)
+        dev.vibeboard.engine.HitGuard.keyboardSet(keyboard); // vibeboard: the key prior needs the shown geometry at a word start
     }
 
     // vibeboard: called when a touch begins with no other finger down; a table that was rebuilt meanwhile is taken over here and
     // kept for the whole touch, so that press, move and release agree
     public void vbRefresh() {
         mVbHit = mKeyboard == null ? null : dev.vibeboard.engine.HitGuard.keyHitFor(mKeyboard);
+        dev.vibeboard.engine.HitGuard.priorBegin(mVbPrior, mKeyboard); // vibeboard: the key prior is taken here, for this touch only
+    }
+
+    // vibeboard: another finger went down: the key prior is not used for it (the state it was computed for is about to change)
+    public void vbOtherFinger() {
+        mVbPrior.otherFinger();
     }
 
     // vibeboard: the stock decision at a touch point if the personal hit regions are in use (null otherwise), to see where they differ
     public Key vbStockKey(final int x, final int y) {
-        return mVbHit == null ? null : detectStockHitKey(x, y);
+        return (mVbHit == null && !mVbPrior.getActive()) ? null : detectStockHitKey(x, y);
     }
 
     // vibeboard: the distance to the edge of a key for the hysteresis of a move from [key] to [newKey], as the hit regions see it
@@ -101,8 +109,9 @@ public class KeyDetector {
     public Key detectHitKey(final int x, final int y) {
         final Key stock = detectStockHitKey(x, y);
         final KeyHit hit = mVbHit; // vibeboard
-        if (hit == null || stock == null) return stock; // vibeboard
-        return dev.vibeboard.engine.HitGuard.detect(hit, getTouchX(x), getTouchY(y), stock); // vibeboard
+        if (stock == null) return null; // vibeboard
+        final Key decided = hit == null ? stock : dev.vibeboard.engine.HitGuard.detect(hit, getTouchX(x), getTouchY(y), stock); // vibeboard
+        return dev.vibeboard.engine.HitGuard.prior(mVbPrior, mKeyboard, getTouchX(x), getTouchY(y), decided, stock); // vibeboard: the key prior (vb_key_priors) or the decision as it is
     }
 
     /** The stock detection: the key whose hitbox the touch point is in. */

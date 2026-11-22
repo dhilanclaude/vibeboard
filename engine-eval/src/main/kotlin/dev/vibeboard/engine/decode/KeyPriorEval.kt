@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import java.io.File
+import java.util.Random
+import kotlin.math.ln
+import kotlin.math.sqrt
+
+/**
+ * `EvalMain keyprior key=value ...`: simulated typing, tap by tap, under several key decision rules; with a key prior the decision of each tap
+ * uses P(next key) computed from the taps of the word so far (docs/engine-decoder.md section 20). Keys: data=DIR (lexicon.tsv and the texts),
+ * export=PATH (the typist's touch model; default: VB_EXPORT), asset=PATH (the bundled n-gram; absent: unigram), split=dev|test, words=N, seed=S,
+ * systems=FILE (lines `label base=printed|static|edge|bayes [gamma=G cap=C core=F]`; the prior is used when gamma is given; default set if absent).
+ * Output: RESULT lines (summed counts) for `EvalMain keyprior-merge FILE...`, which prints rates with standard errors over the shards.
+ */
+fun keyPriorEval(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dataDir = a["data"] ?: error("data=DIR")
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export=PATH"))
+    val split = a["split"] ?: "dev"
+    val words = (a["words"] ?: "3000").toInt()
+    val seed = (a["seed"] ?: "1").toLong()
+    val statusFile = System.getenv("JOB_STATUS")
+    fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
+
+    val ref = ex.referenceProfile()
+    val geometry = ref.geometry()
+    val sums = ex.modelSums(ref)
+    val spread = (a["spread"] ?: "0.9").toDouble()
+    val tm = TouchModel.fit(geometry, sums, FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = spread))
+    status("loading")
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", Int.MAX_VALUE, 0.02)
+    val chars = CharModel(lex.words, 1.0, 3)
+    val lm: LanguageModel = a["asset"]?.let { AssetLm(NgramAsset.read(File(it).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
+    val mass = SubtreeMass.of(lm, lex, chars)
+    val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
+    val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
+    val rates = SimRates.fromCounters(ex::counter)
+    // the live decoder's operating point (app LiveDecoder: alpha 1.6, margin 3.5 with the n-gram, apostrophe margin 2, beam 32, spelling 0.03, short unknown bonus 2.5 up to 3 letters)
+    val dec = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
+        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3))
+    val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
+    val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
+    val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
+    val rnd = Random(seed * 7919 + 17)
+
+    val cands = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
+    val alnum = geometry.keys.filter { it.isLetter || it.isDigit }
+    val shifted = alnum.map { tm.shiftedCentre(it.code) }
+    val bar = geometry.byCode[32]!!
+    val barTop = bar.cy - bar.h / 2
+    // letters directly above the bar (the columns where the bar's top edge can move)
+    val aboveBar = geometry.keys.filter { it.isLetter && Math.abs(it.cy + it.h / 2 - barTop) < 0.15 * it.h && it.cx + it.w / 2 > bar.cx - bar.w / 2 && it.cx - it.w / 2 < bar.cx + bar.w / 2 }.map { it.code }.toSet()
+    // how often each letter and the space are typed (the lexicon's counts, generic): for the approximate space edge
+    val letterFreq = DoubleArray(26).also { f -> for (i in 0 until lex.size) for (c in lex.words[i]) if (c in 'a'..'z') f[c - 'a'] += lex.counts[i].toDouble() }
+    val lfSum = letterFreq.sum()
+    val spaceShare = 1.0 / (1 + avgLetters)
+
+    fun printedOf(x: Double, y: Double): Key = geometry.printedKey(x, y)
+    fun staticOf(x: Double, y: Double, base: String): Int {
+        val pk = printedOf(x, y)
+        when (base) {
+            "printed" -> return pk.code
+            "bayes" -> { var b = -1; var bl = Double.NEGATIVE_INFINITY; for (c in cands) { val l = tm.logDensity(c, x, y); if (l > bl) { bl = l; b = c } }; return b }
+        }
+        if (pk.code == 32) return 32
+        if (base == "edge" && pk.code in aboveBar && y > barTop - 0.30 * geometry.pitch) {
+            val ls = ln(spaceShare) + tm.logDensity(32, x, y)
+            val ll = ln((1 - spaceShare) * letterFreq[pk.code - 'a'.code] / lfSum) + tm.logDensity(pk.code, x, y)
+            if (ls > ll) return 32
+        }
+        if (!(pk.isLetter || pk.isDigit)) return pk.code
+        var bi = 0; var bd = Double.MAX_VALUE
+        for (i in alnum.indices) { val dx = shifted[i][0] - x; val dy = shifted[i][1] - y; val d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i } }
+        return alnum[bi].code
+    }
+
+    class Sys(val label: String, val base: String, val rule: PriorRuleParams?)
+    val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
+        "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
+        "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
+        "g1c5 base=edge gamma=1 cap=5 core=0.5", "g1.5c3 base=edge gamma=1.5 cap=3 core=0.5", "g1c3k0 base=edge gamma=1 cap=3 core=0",
+        "g1c3k.7 base=edge gamma=1 cap=3 core=0.7", "full base=edge gamma=1 cap=99 core=0"))
+        .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+    val systems = specs.map { l ->
+        val t = l.split(Regex("\\s+")); val o = t.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
+        Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble()) })
+    }
+    val metrics = systems.map { Metrics() }
+    val times = ArrayList<Long>()
+    val adjacent: Map<Int, IntArray> = ('a'..'z').associate { c ->
+        val ka = geometry.byCode[c.code]!!
+        c.code to ('a'..'z').filter { b -> b != c && geometry.byCode[b.code]!!.let { kb -> Math.abs(kb.cx - ka.cx) < 1.6 * geometry.pitch && Math.abs(kb.cy - ka.cy) < 1.2 * ka.h } }.map { it.code }.toIntArray()
+    }
+
+    fun draw(code: Int): DoubleArray {
+        var p = tm.sample(code, rnd)
+        for (r in 0 until 3) { val k = printedOf(p[0], p[1]); if (k.isLetter || k.isDigit || k.code == 32) return p; p = tm.sample(code, rnd) }
+        return p
+    }
+    fun aims(word: String): IntArray {   // the simulator's mistakes (Simulator.aims)
+        val letters = word.filter { it in 'a'..'z' }.map { it.code }.toMutableList()
+        if (letters.size >= 2 && rnd.nextDouble() < rates.swapWord) {
+            val c = (0 until letters.size - 1).filter { letters[it] != letters[it + 1] }
+            if (c.isNotEmpty()) { val i = c[rnd.nextInt(c.size)]; val t = letters[i]; letters[i] = letters[i + 1]; letters[i + 1] = t }
+        }
+        if (letters.size >= 2 && rnd.nextDouble() < rates.missedWord) {
+            val w = DoubleArray(letters.size) { if (it > 0 && letters[it] == letters[it - 1]) rates.doubleFactor else 1.0 }
+            var u = rnd.nextDouble() * w.sum(); var r = 0
+            while (r < w.size - 1 && u >= w[r]) { u -= w[r]; r++ }
+            letters.removeAt(r)
+        }
+        if (letters.isNotEmpty() && rnd.nextDouble() < rates.extraWord) {
+            val pos = rnd.nextInt(letters.size + 1); val prev = if (pos > 0) letters[pos - 1] else letters[0]
+            val u = rnd.nextDouble() * (rates.extraRepeat + rates.extraAdjacent + rates.extraOther)
+            letters.add(pos, when { u < rates.extraRepeat -> prev; u < rates.extraRepeat + rates.extraAdjacent -> adjacent[prev]!!.let { it[rnd.nextInt(it.size)] }; else -> 'a'.code + rnd.nextInt(26) })
+        }
+        return letters.toIntArray()
+    }
+
+    var wordsDone = 0; var lastStatus = System.nanoTime(); var priorCalls = 0L
+    for ((si, sent) in text.sentences.withIndex()) {
+        // the finger's touches: (aimed code, x, y, word index or -1 for a space)
+        val tr = ArrayList<DoubleArray>()
+        for ((wi, w) in sent.withIndex()) {
+            for (c in aims(w)) { val p = draw(c); tr += doubleArrayOf(c.toDouble(), p[0], p[1], wi.toDouble()) }
+            if (wi < sent.size - 1) { val p = draw(32); tr += doubleArrayOf(32.0, p[0], p[1], -1.0) }
+        }
+        val ool = text.ool[si]
+        val cache = HashMap<String, KeyPrior>()
+        for ((s, sys) in systems.withIndex()) {
+            val m = metrics[s]
+            val out = ArrayList<String>(); val lit = ArrayList<String>()
+            val tx = ArrayList<Double>(); val ty = ArrayList<Double>(); val ts = StringBuilder(); var start = 0
+            val wordOk = BooleanArray(sent.size) { true }
+            fun flush() {
+                if (ts.isEmpty()) return
+                val r = dec.decode(tx.toDoubleArray(), ty.toDoubleArray(), out.takeLast(2), null, ts.toString())
+                out.addAll(r.output.split(' ').filter { it.isNotEmpty() }); lit.add(ts.toString())
+                tx.clear(); ty.clear(); ts.setLength(0)
+            }
+            for ((i, t) in tr.withIndex()) {
+                val aim = t[0].toInt(); val x = t[1]; val y = t[2]; val wi = t[3].toInt()
+                if (ts.isEmpty()) start = i
+                val st = staticOf(x, y, sys.base)
+                var k = st
+                if (sys.rule != null) {
+                    val ctx = out.takeLast(2)
+                    val key = "$start|${ts.length}|$ts|${ctx.joinToString(" ")}"
+                    val prior = cache.getOrPut(key) {
+                        val t0 = System.nanoTime()
+                        val p = dec.keyPrior(tx.toDoubleArray(), ty.toDoubleArray(), ctx, mass, kp, ts.toString())
+                        val dt = System.nanoTime() - t0
+                        priorCalls++
+                        if (priorCalls > 300 && times.size < 200000) times.add(dt)
+                        m.add("prior_len_${minOf(ts.length, 8)}"); m.add("prior_ns_${minOf(ts.length, 8)}", dt.toDouble())
+                        p
+                    }
+                    k = PriorRule.decide(x, y, st, printedOf(x, y), prior, tm, cands, sys.rule)
+                }
+                val isOol = wi >= 0 && ool[wi]
+                val sfx = if (wi < 0) "" else if (isOol) "_ool" else "_lex"
+                if (aim == 32) {
+                    m.add("taps_space")
+                    if (k != 32) m.add("space_lost")
+                    if (k != st) { m.add("flips"); if (st == 32) m.add("flip_bad_space") else if (k == 32) m.add("flip_good_space") }
+                } else {
+                    m.add("taps$sfx")
+                    if (k != aim) { m.add("wrong$sfx"); wordOk[wi] = false }
+                    if (k == 32) m.add("to_space$sfx")
+                    if (k != st) { m.add("flips"); if (st == aim) m.add("flip_bad$sfx") else if (k == aim) m.add("flip_good$sfx") }
+                    if (ts.isEmpty() && k != st) m.add("flips_first")
+                }
+                if (k == 32) flush() else if (k in 'a'.code..'z'.code || k in '0'.code..'9'.code) { tx += x; ty += y; ts.append(k.toChar()) }
+            }
+            flush()
+            // words: end to end (the decoder's output) and literal (the keys as decided), aligned to the intended words
+            val okE = alignOk(sent, out); val okL = alignOk(sent, lit)
+            for (w in sent.indices) {
+                val sx = if (ool[w]) "_ool" else "_lex"
+                m.add("words$sx")
+                if (!okE[w]) m.add("e2e_wrong$sx")
+                if (!okL[w]) m.add("lit_wrong$sx")
+                if (!wordOk[w]) m.add("word_tap_wrong$sx")
+            }
+        }
+        wordsDone += sent.size
+        if (System.nanoTime() - lastStatus > 5e9) { lastStatus = System.nanoTime(); status("keyprior words $wordsDone/${text.sentences.sumOf { it.size }} seed $seed") }
+    }
+    times.sort()
+    if (times.isNotEmpty()) println("TIME\tcalls=${times.size}\tmean_us=%.1f\tp50_us=%.1f\tp95_us=%.1f\tp99_us=%.1f".format(times.average() / 1e3, times[times.size / 2] / 1e3, times[times.size * 95 / 100] / 1e3, times[times.size * 99 / 100] / 1e3))
+    for ((s, sys) in systems.withIndex()) println("RESULT\t${sys.label}\t" + metrics[s].v.entries.joinToString(";") { "${it.key}=${it.value}" })
+}
+
+/** Which intended words come out exactly, under a word-level edit-distance alignment of [got] to [want]. */
+fun alignOk(want: List<String>, got: List<String>): BooleanArray {
+    val n = want.size; val m = got.size
+    val d = Array(n + 1) { IntArray(m + 1) }
+    for (i in 0..n) d[i][0] = i
+    for (j in 0..m) d[0][j] = j
+    for (i in 1..n) for (j in 1..m) d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + if (want[i - 1] == got[j - 1]) 0 else 1)
+    val ok = BooleanArray(n)
+    var i = n; var j = m
+    while (i > 0 && j > 0) {
+        if (want[i - 1] == got[j - 1] && d[i][j] == d[i - 1][j - 1]) { ok[i - 1] = true; i--; j-- }
+        else if (d[i][j] == d[i - 1][j - 1] + 1) { i--; j-- }
+        else if (d[i][j] == d[i - 1][j] + 1) i-- else j--
+    }
+    return ok
+}
+
+/**
+ * `EvalMain keyprior-merge [base=LABEL] FILE...`: per system, rates per 1000 taps / per 100 words as the mean over the shard files, with the
+ * standard error over shards; the difference to [base] (default "edge") with its paired standard error (same taps in every system).
+ */
+fun keyPriorMerge(args: List<String>) {
+    val base = args.firstOrNull { it.startsWith("base=") }?.substringAfter('=') ?: "edge"
+    val files = args.filter { !it.startsWith("base=") }
+    val shards = files.map { f ->
+        val m = LinkedHashMap<String, Metrics>()
+        File(f).forEachLine { l -> if (l.startsWith("RESULT\t")) { val t = l.split('\t'); val mm = Metrics(); for (kv in t[2].split(';')) { val (k, v) = kv.split('='); mm.add(k, v.toDouble()) }; m[t[1]] = mm } }
+        m
+    }.filter { it.isNotEmpty() }
+    if (shards.isEmpty()) return
+    val labels = shards[0].keys.toList()
+    // name, numerator, denominator(s), scale
+    val rates = listOf(
+        Triple("wrong/1000 lex", "wrong_lex", listOf("taps_lex")), Triple("wrong/1000 ool", "wrong_ool", listOf("taps_ool")),
+        Triple("flipbad/1000", "flip_bad_lex+flip_bad_ool", listOf("taps_lex", "taps_ool")), Triple("flipbad/1000 ool", "flip_bad_ool", listOf("taps_ool")),
+        Triple("flipgood/1000", "flip_good_lex+flip_good_ool", listOf("taps_lex", "taps_ool")),
+        Triple("spacelost/1000sp", "space_lost", listOf("taps_space")), Triple("tospace/1000", "to_space_lex+to_space_ool", listOf("taps_lex", "taps_ool")),
+        Triple("wrong/100w", "wrong_lex+wrong_ool", listOf("words_lex", "words_ool")),
+        Triple("oolword_tap_wrong%", "word_tap_wrong_ool", listOf("words_ool")),
+        Triple("lit_wrong% lex", "lit_wrong_lex", listOf("words_lex")), Triple("lit_wrong% ool", "lit_wrong_ool", listOf("words_ool")),
+        Triple("e2e_wrong% lex", "e2e_wrong_lex", listOf("words_lex")), Triple("e2e_wrong% ool", "e2e_wrong_ool", listOf("words_ool")),
+        Triple("e2e_wrong% all", "e2e_wrong_lex+e2e_wrong_ool", listOf("words_lex", "words_ool")))
+    fun value(m: Metrics, num: String, den: List<String>, name: String): Double {
+        val n = num.split('+').sumOf { m[it] }; val d = den.sumOf { m[it] }
+        val sc = if (name.contains("/1000")) 1000.0 else 100.0
+        return if (d > 0) sc * n / d else Double.NaN
+    }
+    fun meanSe(xs: List<Double>): Pair<Double, Double> {
+        val v = xs.filter { !it.isNaN() }; if (v.isEmpty()) return Double.NaN to Double.NaN
+        val mu = v.average(); val sd = if (v.size > 1) sqrt(v.sumOf { (it - mu) * (it - mu) } / (v.size - 1)) else Double.NaN
+        return mu to sd / sqrt(v.size.toDouble())
+    }
+    println("shards=${shards.size} taps/shard~%.0f words/shard~%.0f".format(shards.map { (it[labels[0]]!!["taps_lex"] + it[labels[0]]!!["taps_ool"]) }.average(), shards.map { it[labels[0]]!!["words_lex"] + it[labels[0]]!!["words_ool"] }.average()))
+    println("system\t" + rates.joinToString("\t") { it.first })
+    for (lab in labels) {
+        val cells = rates.map { (name, num, den) ->
+            val (mu, se) = meanSe(shards.map { value(it[lab]!!, num, den, name) })
+            val dd = if (lab != base && shards.all { it.containsKey(base) }) meanSe(shards.map { value(it[lab]!!, num, den, name) - value(it[base]!!, num, den, name) }) else null
+            "%.2f±%.2f".format(mu, se) + (dd?.let { " (%+.2f±%.2f)".format(it.first, it.second) } ?: "")
+        }
+        println(lab + "\t" + cells.joinToString("\t"))
+    }
+    // cost of the prior by taps so far (first system with a prior)
+    val withPrior = labels.firstOrNull { l -> shards[0][l]!!.v.keys.any { it.startsWith("prior_len_") } }
+    if (withPrior != null) println("prior_us_by_len\t" + (0..8).joinToString(" ") { k -> val n = shards.sumOf { it[withPrior]!!["prior_len_$k"] }; val t = shards.sumOf { it[withPrior]!!["prior_ns_$k"] }; "$k:%.0f".format(if (n > 0) t / n / 1e3 else Double.NaN) })
+}

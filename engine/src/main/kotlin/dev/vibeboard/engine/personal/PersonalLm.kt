@@ -60,4 +60,15 @@ class PersonalLm(val base: LanguageModel, private val unigram: (String) -> Doubl
 
     /** the log code ([PersonalWeights.logCode]) of [word] in the latest call; 0 if it was not scored or nothing contributed */
     fun logCodeOf(word: String): Int { val w = last ?: return 0; return w.logCode(lastCands.indexOf(word)) }
+
+    /** the words the user continued [context] with most (the store's [PersonalModel.continuations]; none with the store off): for the key prior */
+    fun continuations(context: List<String>, n: Int): List<String> = source()?.continuations(context, n) ?: emptyList()
+
+    /** [score] without touching what the log reads ([last]): for the key prior, which asks between decisions */
+    fun scoreQuiet(context: List<String>, candidates: List<String>): DoubleArray {
+        val s = base.score(context, candidates)
+        val m = source() ?: return s
+        val w = PersonalWeigher.weigh(m, context, candidates, s, DoubleArray(candidates.size) { unigram(candidates[it]) }, lexicon) ?: return s
+        return DoubleArray(s.size) { w.bg[it] + w.lnW[it] }
+    }
 }

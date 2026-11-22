@@ -181,6 +181,9 @@ class Tap(
      */
     var engineGained = false
 
+    /** what the key prior did for this press ([dev.vibeboard.engine.KeyPriors]: NOT_IN_PLAY, NOT_READY, READY_SAME, READY_CHANGED); memory only, counted, never stored per tap */
+    var priorState = 0
+
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs
 

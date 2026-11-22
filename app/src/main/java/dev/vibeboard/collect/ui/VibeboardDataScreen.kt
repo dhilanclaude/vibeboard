@@ -94,6 +94,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 ListPreference(spaceEdgeSetting,
                     listOf(stringResource(R.string.vb_hit_space_off) to "off", stringResource(R.string.vb_hit_space_cautious) to "cautious", stringResource(R.string.vb_hit_space_bold) to "bold"),
                     dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
+                SwitchPreference(stringResource(R.string.vb_key_priors_title), key = dev.vibeboard.engine.KeyPriors.PREF, default = dev.vibeboard.engine.KeyPriors.DEFAULT,
+                    description = stringResource(R.string.vb_key_priors_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_touch_title), key = CollectPrefs.TOUCH, default = CollectPrefs.DEF_TOUCH,
                     description = stringResource(R.string.vb_collect_touch_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tuning_title), key = CollectPrefs.TUNING, default = CollectPrefs.DEF_TUNING,
