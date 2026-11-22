@@ -1380,7 +1380,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // Don't start key repeat when we are in the dragging finger mode.
         if (mIsInDraggingFinger) return;
         final int startRepeatCount = 1;
-        startKeyRepeatTimer(startRepeatCount);
+        // vibeboard: held Backspace turns to words after the key long-press delay (the setting that opens the popups), not the repeat start delay
+        final boolean vbWords = key.getCode() == KeyCode.DELETE && Settings.getValues().mVbTyping.getHoldBackspaceWords();
+        startKeyRepeatTimer(startRepeatCount, vbWords && Settings.getValues().mKeyLongpressTimeout > 0 ? Settings.getValues().mKeyLongpressTimeout : sParams.mKeyRepeatStartTimeout);
     }
 
     public void onKeyRepeat(final int code, final int repeatCount) {
@@ -1396,14 +1398,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         mIsDetectingGesture = false;
         final int nextRepeatCount = repeatCount + 1;
-        startKeyRepeatTimer(nextRepeatCount);
+        startKeyRepeatTimer(nextRepeatCount, sParams.mKeyRepeatStartTimeout);
         callListenerOnPressAndCheckKeyboardLayoutChange(key, repeatCount);
         VbTouch.counted(Counter.KEY_REPEAT); // vibeboard
         callListenerOnCodeInput(key, code, mKeyX, mKeyY, SystemClock.uptimeMillis(), true);
     }
 
-    private void startKeyRepeatTimer(final int repeatCount) {
-        final int delay = (repeatCount == 1) ? sParams.mKeyRepeatStartTimeout : sParams.mKeyRepeatInterval;
+    private void startKeyRepeatTimer(final int repeatCount, final int startDelay) {
+        final int delay = (repeatCount == 1) ? startDelay : sParams.mKeyRepeatInterval;
         sTimerProxy.startKeyRepeatTimerOf(this, repeatCount, delay);
     }
 
