@@ -1,21 +1,22 @@
 plugins {
     kotlin("jvm")
-    application
 }
 
-// Pure JVM library of the phase-2 word decoder (no Android classes). Runner: see docs/engine-decoder.md.
-application {
-    mainClass.set("dev.vibeboard.engine.decode.EvalMainKt")
+// Library of the phase-2 word decoder: pure JVM, no Android classes, nothing JVM-only that the app would not have (Java 17 bytecode,
+// the keyboard's minSdk 21 APIs only). The evaluation tools live in :engine-eval, which the app does not include.
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit")
-}
-
-tasks.test {
-    // optional real-data tests: -Dvb.export=<export file> (read from the path, never copied)
-    System.getenv("VB_EXPORT")?.let { environment("VB_EXPORT", it) }
 }

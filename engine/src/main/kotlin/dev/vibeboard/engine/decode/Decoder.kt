@@ -74,6 +74,8 @@ class DecodeResult(
     val ranked: List<Hypothesis>,
     /** what to commit */
     val output: String,
+    /** a two-word hypothesis (a space hidden inside the token) was generated */
+    val hiddenSpaceTried: Boolean = false,
 ) {
     val changed get() = output != literal
     fun top(k: Int): List<String> = ranked.take(k).map { it.text }
@@ -318,7 +320,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             val need = if (onlyApostrophes) p.apostropheMargin else p.margin
             if (bestOther.score - lit.score > need) out = bestOther.text
         }
-        return DecodeResult(literal, hyps, out)
+        return DecodeResult(literal, hyps, out, pairs.isNotEmpty())
     }
 }
 

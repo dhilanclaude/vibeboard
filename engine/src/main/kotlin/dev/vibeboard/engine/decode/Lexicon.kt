@@ -2,7 +2,6 @@
 package dev.vibeboard.engine.decode
 
 import java.io.File
-import java.util.TreeMap
 import kotlin.math.ln
 
 /** Symbols of the trie: 0..25 = a..z, 26 = apostrophe. */
@@ -16,13 +15,13 @@ object Sym {
 /**
  * Words with counts in a trie (compact arrays; node 0 is the root, children of a node have consecutive ids, sorted by symbol).
  * [lp] is the unigram log probability of each word; [unkMass] of the probability mass is reserved for strings that are not in the lexicon.
+ * Words must be unique and made of a-z and apostrophes. Memory: about 35 bytes per trie node (about 2.3 nodes per word) plus the words.
  */
 class Lexicon(val words: Array<String>, val counts: LongArray, val unkMass: Double = 0.02) {
     val size = words.size
     private val total = counts.sum().toDouble()
     val lp = DoubleArray(size) { ln((1 - unkMass) * counts[it] / total) }
     val unkLp = ln(unkMass)
-    private val index = HashMap<String, Int>(size * 2).also { m -> words.forEachIndexed { i, w -> m[w] = i } }
 
     val nodeCount: Int
     val childStart: IntArray
@@ -35,52 +34,62 @@ class Lexicon(val words: Array<String>, val counts: LongArray, val unkMass: Doub
     val wordOf: IntArray           // word index if a word ends here, else -1
     val maxLp: DoubleArray         // best unigram log probability of any word in the subtree
 
-    private class TNode(val id: Int) { val kids = TreeMap<Int, TNode>(); var word = -1 }
+    private class Ints(cap: Int) { var a = IntArray(cap); var n = 0
+        fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+        operator fun get(i: Int) = a[i] }
 
     init {
-        val root = TNode(0)
-        for ((wi, w) in words.withIndex()) {
-            var n = root
-            for (c in w) { val s = Sym.of(c); require(s >= 0) { "bad lexicon symbol" }; n = n.kids.getOrPut(s) { TNode(-1) } }
-            n.word = wi
-        }
-        // number nodes breadth first so that children are consecutive
-        val order = ArrayList<TNode>(); val par = ArrayList<Int>(); val eg = ArrayList<Int>()
-        val ids = java.util.IdentityHashMap<TNode, Int>()
-        order += root; par += -1; eg += -1; ids[root] = 0
+        // words in sorted order; every trie node is a range of them that share a prefix. Nodes are numbered breadth first.
+        val order = words.indices.sortedWith { x, y -> words[x].compareTo(words[y]) }.toIntArray()
+        val lo = Ints(1 shl 16); val hi = Ints(1 shl 16); val par = Ints(1 shl 16); val eg = Ints(1 shl 16); val dp = Ints(1 shl 16); val wd = Ints(1 shl 16)
+        val cStart = Ints(1 shl 16); val cSym = Ints(1 shl 16); val cNode = Ints(1 shl 16)
+        lo.add(0); hi.add(order.size); par.add(-1); eg.add(-1); dp.add(0); wd.add(-1)
         var q = 0
-        while (q < order.size) {
-            val n = order[q]
-            for ((s, k) in n.kids) { ids[k] = order.size; order += k; par += q; eg += s }
+        val groups = ArrayList<IntArray>()   // (sym, lo, hi)
+        while (q < lo.n) {
+            val l = lo[q]; val h = hi[q]; val d = dp[q]
+            var start = l
+            if (words[order[l]].length == d) { wd.a[q] = order[l]; start = l + 1 }
+            groups.clear()
+            var i = start
+            while (i < h) {
+                val c = words[order[i]][d]
+                var j = i + 1
+                while (j < h && words[order[j]][d] == c) j++
+                val s = Sym.of(c); require(s >= 0) { "bad lexicon symbol" }
+                groups.add(intArrayOf(s, i, j))
+                i = j
+            }
+            groups.sortBy { it[0] }              // the apostrophe sorts before the letters as a character, after them as a symbol
+            cStart.add(cSym.n)
+            for (g in groups) {
+                cSym.add(g[0]); cNode.add(lo.n)
+                lo.add(g[1]); hi.add(g[2]); par.add(q); eg.add(g[0]); dp.add(d + 1); wd.add(-1)
+            }
             q++
         }
-        nodeCount = order.size
-        childStart = IntArray(nodeCount + 1); parent = IntArray(nodeCount) { par[it] }
-        edge = ByteArray(nodeCount) { eg[it].toByte() }
-        val cs = ArrayList<Byte>(nodeCount); val cn = IntArray(nodeCount - 1); var pos = 0
-        childSym = ByteArray(nodeCount - 1)
-        for ((i, n) in order.withIndex()) {
-            childStart[i] = pos
-            for ((s, k) in n.kids) { childSym[pos] = s.toByte(); cn[pos] = ids[k]!!; pos++ }
-        }
-        childStart[nodeCount] = pos
-        childNode = cn
-        wordOf = IntArray(nodeCount) { order[it].word }
-        depth = IntArray(nodeCount); lastLetter = IntArray(nodeCount)
-        lastLetter[0] = -1
-        for (i in 1 until nodeCount) {
-            depth[i] = depth[parent[i]] + 1
-            lastLetter[i] = if (edge[i].toInt() == Sym.APOS) lastLetter[parent[i]] else edge[i].toInt()
-        }
+        nodeCount = lo.n
+        childStart = IntArray(nodeCount + 1); for (k in 0 until nodeCount) childStart[k] = cStart[k]; childStart[nodeCount] = cSym.n
+        childSym = ByteArray(cSym.n) { cSym[it].toByte() }
+        childNode = cNode.a.copyOf(cSym.n)
+        parent = par.a.copyOf(nodeCount); edge = ByteArray(nodeCount) { eg[it].toByte() }
+        depth = dp.a.copyOf(nodeCount); wordOf = wd.a.copyOf(nodeCount)
+        lastLetter = IntArray(nodeCount); lastLetter[0] = -1
+        for (k in 1 until nodeCount) lastLetter[k] = if (edge[k].toInt() == Sym.APOS) lastLetter[parent[k]] else edge[k].toInt()
         maxLp = DoubleArray(nodeCount) { Double.NEGATIVE_INFINITY }
-        for (i in nodeCount - 1 downTo 0) {
-            if (wordOf[i] >= 0) maxLp[i] = maxOf(maxLp[i], lp[wordOf[i]])
-            if (i > 0) maxLp[parent[i]] = maxOf(maxLp[parent[i]], maxLp[i])
+        for (k in nodeCount - 1 downTo 0) {
+            if (wordOf[k] >= 0) maxLp[k] = maxOf(maxLp[k], lp[wordOf[k]])
+            if (k > 0) maxLp[parent[k]] = maxOf(maxLp[parent[k]], maxLp[k])
         }
     }
 
-    fun indexOf(word: String): Int = index[word] ?: -1
-    operator fun contains(word: String) = index.containsKey(word)
+    /** Index of [word] in [words], -1 if it is not a lexicon word (walks the trie). */
+    fun indexOf(word: String): Int {
+        var n = 0
+        for (c in word) { val s = Sym.of(c); if (s < 0) return -1; n = child(n, s); if (n < 0) return -1 }
+        return wordOf[n]
+    }
+    operator fun contains(word: String) = indexOf(word) >= 0
 
     fun child(node: Int, sym: Int): Int {
         var a = childStart[node]; var b = childStart[node + 1] - 1
