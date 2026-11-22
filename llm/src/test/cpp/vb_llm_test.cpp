@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Host test binary for the Vibeboard LLM core (x86-64 Linux, real model file).
 //   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--strategy 0|1|2] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|probe|all]
 // acc   : batched score_words == naive one-word-at-a-time scoring from a fresh sequence (>= 200 contexts)

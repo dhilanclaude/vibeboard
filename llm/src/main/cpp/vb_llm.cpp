@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Portions derived from Lokey (MIT), Copyright (c) 2026 Nicolo' D'Evangelista; see NOTICE.
 // Vibeboard on-device language model core. See vb_llm.h and NOTICE (Lokey, MIT).
 #include "vb_llm.h"
 

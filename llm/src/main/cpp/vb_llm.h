@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Vibeboard on-device language model core: exact whole-word scoring on top of llama.cpp.
 // Plain C++ (no JNI types) so it also builds as a host test binary.
 //

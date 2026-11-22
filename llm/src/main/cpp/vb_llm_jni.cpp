@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // JNI bridge for dev.vibeboard.llm.NativeLlm. One model per process; the Kotlin worker thread is the only
 // caller except cancel(). Every entry is guarded: no C++ exception may cross into the JVM and no call touches
 // the model when it is not loaded.
