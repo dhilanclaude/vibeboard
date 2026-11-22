@@ -56,6 +56,8 @@ object DecoderShadow : DecoderHook {
     private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long) {
         @Volatile var asset: NgramAsset? = null
         @Volatile var ngramStatus = NgramStatus.NOT_REQUESTED
+        /** the language of the dictionary this lexicon was built from: the n-gram asset is English only and follows it */
+        @Volatile var lang = ""
     }
 
     @Volatile private var app: Context? = null
@@ -143,11 +145,19 @@ object DecoderShadow : DecoderHook {
         val personal = DictionarySources.personal(ctx, locale)
         val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
         val state = LexState(lexicon, CharModel(lexicon.words), key, LexiconBuilder.fingerprint(personal))
-        // the n-gram asset does not depend on the lexicon: a rebuilt lexicon keeps what was loaded (or found missing) instead of reading the file again
-        lex?.let { old -> if (old.ngramStatus != NgramStatus.LOADING && old.ngramStatus != NgramStatus.NOT_REQUESTED) { state.asset = old.asset; state.ngramStatus = old.ngramStatus } }
+        // the n-gram asset follows the language of the lexicon: a rebuilt lexicon of the same language keeps what was loaded (or found missing) instead of reading
+        // the file again; another language drops the asset (English only: status 3) and a return to English loads it again at the next need
+        state.lang = locale.language
+        adoptNgram(lex, state)
         if (liveCorrects && state.ngramStatus == NgramStatus.NOT_REQUESTED) loadNgram(ctx, state, locale)
         lex = state
         Timing.record("decoder_lexicon_build", (System.nanoTime() - t0) / 1e6f, lexicon.size)
+    }
+
+    /** The n-gram asset of a rebuilt lexicon: kept for the same language, dropped for another (English only: status 3), loaded again at the next need after a return to English. */
+    private fun adoptNgram(old: LexState?, state: LexState) {
+        if (state.lang != "en") { state.ngramStatus = NgramStatus.NOT_ENGLISH; return }
+        if (old != null && old.lang == state.lang && old.ngramStatus != NgramStatus.LOADING && old.ngramStatus != NgramStatus.NOT_REQUESTED) { state.asset = old.asset; state.ngramStatus = old.ngramStatus }
     }
 
     /** The bundled background n-gram (assets/ngram-en.bin), only for the live decision and only for English; a missing or damaged file leaves the unigram model and says why. */
@@ -190,32 +200,92 @@ object DecoderShadow : DecoderHook {
     private class UserLex(val main: Lexicon, val words: Lexicon?)
     @Volatile private var userLex: UserLex? = null
     @Volatile private var userBuilding = false
-    @Volatile private var userRequestedMs = 0L
-    /** the user dictionaries are read again at most this often while typing ... */
+    /** start of the latest walk of the user dictionaries, 0 = none yet */
+    @Volatile private var lastWalkStartMs = 0L
+    /** the trie is out of date (missing, built for another lexicon, older than [USER_REFRESH_MS], or a typed word turned out to be known but is not in it) and waits for an idle moment */
+    @Volatile private var userStale = false
+    @Volatile private var userMain: Lexicon? = null
+    @Volatile private var userSource: UserDict? = null
+    @Volatile private var lastKeyMs = 0L
+    private val idlePosted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    /** tests: the clock */
+    @Volatile @JvmField var nowForTest: (() -> Long)? = null
+    private fun now(): Long = nowForTest?.invoke() ?: SystemClock.uptimeMillis()
+    /** the walk of the user dictionaries never starts less than this long after the last key press (it holds the dictionaries' read lock) ... */
+    const val USER_IDLE_MS = 3 * 1000L
+    /** ... and at most this often */
     const val USER_REFRESH_MS = 60 * 1000L
-    /** ... or this often when a typed word turns out to be known to a user dictionary but is not in the small trie yet (a word learned a moment ago) */
-    const val USER_URGENT_MS = 15 * 1000L
     /** at most this many words are read from the dictionaries (they hold a few thousand at most) */
     private const val USER_ENUM_MAX = 60_000
 
+    /** A key was pressed (main thread, from the tap hook): one volatile write. */
+    @JvmStatic fun keyPressed() { lastKeyMs = now() }
+
     /**
-     * The user words for [main], null while there are none or they were built for another lexicon (a rebuilt lexicon needs them filtered again). Cheap:
-     * a field read; when the words are older than [USER_REFRESH_MS], or missing, a re-read of the dictionaries is requested on the builder thread.
-     * Nothing here runs on the thread that types beyond that, and the 150,000-word trie is never rebuilt for it.
+     * The user words for [main], null while there are none or they were built for another lexicon (a rebuilt lexicon needs them filtered again).
+     * A field read. If the trie is missing, built for another lexicon or older than [USER_REFRESH_MS] it is only marked stale: the walk of the dictionaries
+     * happens at the next idle moment ([USER_IDLE_MS] without a key, the keyboard hidden or the field ended), never from inside a decision.
      */
     fun userWords(main: Lexicon, src: UserDict): Lexicon? {
         val u = userLex
         val fresh = u != null && u.main === main
-        val age = SystemClock.uptimeMillis() - userRequestedMs
-        if (userRequestedMs == 0L || !fresh && age >= USER_URGENT_MS || fresh && age >= USER_REFRESH_MS) requestUserWords(main, src, urgent = false)
+        userSource = src
+        if (!fresh || now() - lastWalkStartMs >= USER_REFRESH_MS) markUserStale(main)
         return if (fresh) u!!.words else null
     }
 
-    /** Re-reads the user dictionaries in the background (debounced: [USER_URGENT_MS] when [urgent], else [USER_REFRESH_MS]); a no-op while a read is running. */
+    /** Marks the trie stale (a typed word is known to a user dictionary but not in it, or it is old); the walk waits for an idle moment. Any thread. */
+    @JvmStatic fun markUserStale(main: Lexicon) {
+        userMain = main
+        userStale = true
+        scheduleIdleCheck(USER_IDLE_MS)
+    }
+
+    private fun scheduleIdleCheck(delayMs: Long) {
+        if (!idlePosted.compareAndSet(false, true)) return
+        try { mainHandler.postDelayed({ idlePosted.set(false); idleCheck(now()) }, maxOf(delayMs, 50L)) } catch (_: Throwable) { idlePosted.set(false) }
+    }
+
+    /** The field started or ended, or the keyboard was hidden (main thread): a stale trie is read now, there is no typing to disturb. */
+    @JvmStatic fun idleMoment() { try { walkIfDue(now(), requireIdle = false) } catch (_: Throwable) {} }
+
+    /** The field started: a trie that was never built is marked stale (the first use after start), then as [idleMoment]. */
+    @JvmStatic fun fieldStarted() {
+        try {
+            val ls = lex
+            if (ls != null && userSource != null && lastWalkStartMs == 0L) { userMain = ls.lexicon; userStale = true }
+            walkIfDue(now(), requireIdle = false)
+        } catch (_: Throwable) {}
+    }
+
+    /** tests: the idle check at time [t] */
+    @JvmStatic fun idleCheckForTest(t: Long) = idleCheck(t)
+
+    private fun idleCheck(t: Long) {
+        try {
+            if (!userStale) return
+            val sinceKey = t - lastKeyMs
+            if (sinceKey < USER_IDLE_MS) { scheduleIdleCheck(USER_IDLE_MS - sinceKey + 50); return }
+            walkIfDue(t, requireIdle = true)
+        } catch (_: Throwable) {}
+    }
+
+    private fun walkIfDue(t: Long, requireIdle: Boolean) {
+        if (!userStale || userBuilding || !VbCollect.collecting()) return
+        val m = userMain ?: return
+        val src = userSource ?: return
+        if (requireIdle && t - lastKeyMs < USER_IDLE_MS) return
+        val sinceWalk = t - lastWalkStartMs
+        if (lastWalkStartMs != 0L && sinceWalk < USER_REFRESH_MS) { scheduleIdleCheck(USER_REFRESH_MS - sinceWalk + 50); return }
+        userStale = false
+        requestUserWords(m, src, urgent = false)
+    }
+
+    /** Walks the user dictionaries in the background and builds the trie (tests call it directly); a no-op while a walk is running. Its duration is the timing stage decoder_user_words. */
     @JvmStatic fun requestUserWords(main: Lexicon, src: UserDict, urgent: Boolean) {
-        val now = SystemClock.uptimeMillis()
-        if (userBuilding || now - userRequestedMs < (if (urgent) USER_URGENT_MS else 0L)) return
-        userBuilding = true; userRequestedMs = now
+        if (userBuilding) return
+        userBuilding = true; lastWalkStartMs = now()
         val job = Runnable {
             try {
                 val t0 = System.nanoTime()
@@ -379,7 +449,7 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        userLex = null; userRequestedMs = 0L; lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
+        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
     }
 
@@ -390,7 +460,15 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun setAppForTest(context: Context?) { app = context?.applicationContext }
     @JvmStatic fun setNgramStatusForTest(status: Int) { lex?.let { it.asset = null; it.ngramStatus = status } }
 
-    @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L) }
+    @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L).also { it.lang = "en" } }
+
+    /** tests: the lexicon was rebuilt for the language [lang] (the same adoption of the n-gram asset as after a real rebuild) */
+    @JvmStatic fun rebuildLexiconForTest(lexicon: Lexicon, lang: String) {
+        val s = LexState(lexicon, CharModel(lexicon.words), "test", 0L); s.lang = lang
+        adoptNgram(lex, s); lex = s
+    }
+    @JvmStatic fun ngramStatusForTest(): Int = lex?.ngramStatus ?: -1
+    @JvmStatic fun hasAssetForTest(): Boolean = lex?.asset != null
 }
 
 /** What the live decision needs: the lexicon, the touch model of the geometry (the default one until the personal one is built) and the engine's geometry. */

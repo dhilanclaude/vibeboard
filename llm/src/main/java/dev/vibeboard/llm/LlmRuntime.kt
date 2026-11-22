@@ -73,15 +73,21 @@ object LlmRuntime {
         instance ?: create(context.applicationContext, prefs).also { instance = it }
     }
 
+    /** the app version, for the unfinished-load count (a count written by another version does not count) */
+    private fun appVersion(app: Context): String = try {
+        val pi = app.packageManager.getPackageInfo(app.packageName, 0)
+        pi.versionName + "/" + (if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong())
+    } catch (_: Throwable) { "" }
+
     private fun create(app: Context, prefs: SharedPreferences?): Instance {
         val store = ModelStore(dir(app))
         val p = prefs ?: app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
         val engine = LlmEngine(
             NativeBackend(),
             app.applicationInfo.nativeLibraryDir ?: "",
-            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = ThreadSetup.PRESETS[LlmPrefs.threadPreset(p)]),
+            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = ThreadSetup.PRESETS[LlmPrefs.threadPreset(p)], appVersion = appVersion(app)),
         )
-        engine.setModel(store.installed()?.file?.path)
+        engine.setModel(store.installed()?.file?.path, store.installed()?.known != null)
         return Instance(engine, store)
     }
 
@@ -112,6 +118,6 @@ object LlmRuntime {
     fun modelChanged(context: Context) {
         installedCache = null
         val i = instance ?: return   // no engine yet: it will see the new model when it is created
-        i.engine.setModel(i.store.installed()?.file?.path)
+        i.engine.setModel(i.store.installed()?.file?.path, i.store.installed()?.known != null)
     }
 }

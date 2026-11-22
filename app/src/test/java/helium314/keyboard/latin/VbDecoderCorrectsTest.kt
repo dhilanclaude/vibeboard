@@ -387,7 +387,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         val ev = events()
         assertTrue(!ev.first().decoder!!.knownViaUser && ev.first().decoder!!.live, "the corrected word: no flag")
         assertTrue(ev.last().decoder!!.knownViaUser && ev.last().decoder!!.live, "the kept word: known through a user dictionary")
-        assertEquals(1, FakeDictionary.userReads, "one background read of the dictionaries (the next one is due later)")
+        assertEquals(1, FakeDictionary.userReads, "one walk, at the field start in between (an idle moment), none inside a decision")
     }
 
     @Test fun aWordLearnedAMomentAgoCountsAtOnce() {
@@ -597,6 +597,73 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals("fine", dev.vibeboard.engine.HitGuard.safely("stock") { "fine" })
         assertEquals(before + 1, stats.counterTotal(Counter.HIT_FAILED))
         assertEquals(null, dev.vibeboard.engine.HitGuard.keyHitFor(null))
+    }
+
+    // ---- task K: the walk of the user dictionaries never overlaps typing
+
+    @Test fun theUserDictionariesAreWalkedOnlyAtAnIdleMomentAndNotMoreOftenThanEverySixtySeconds() {
+        var t = 100_000L
+        DecoderShadow.nowForTest = { t }
+        try {
+            FakeDictionary.user["zebra"] = 111
+            zebraSlip(); type(" ")                                   // keys now; the decision has no user words, and only marks the trie stale
+            assertEquals("zrbra ", text); assertEquals(0, FakeDictionary.userReads)
+            t += 1_000; DecoderShadow.idleCheckForTest(t)
+            assertEquals(0, FakeDictionary.userReads, "keys were pressed within the last 3 s: no walk")
+            t += 2_500; DecoderShadow.idleCheckForTest(t)
+            assertEquals(1, FakeDictionary.userReads, "idle for more than 3 s: one walk")
+            DecoderShadow.idleCheckForTest(t + 10_000)
+            assertEquals(1, FakeDictionary.userReads, "nothing stale: no second walk")
+            t += 10_000
+            setText(""); zebraSlip(); type(" ")
+            assertEquals("zebra ", text, "the walk found the word: the slip is corrected to it")
+            // a stale mark (a known word that is not in the trie) waits for the idle moment, and for the 60 s
+            DecoderShadow.markUserStale(lexicon)
+            t += 20_000; DecoderShadow.idleCheckForTest(t)
+            assertEquals(1, FakeDictionary.userReads, "less than 60 s since the last walk")
+            t += 45_000; DecoderShadow.idleCheckForTest(t)
+            assertEquals(2, FakeDictionary.userReads)
+        } finally { DecoderShadow.nowForTest = null }
+    }
+
+    @Test fun theFirstWalkAfterStartHappensAtFieldStart() {
+        var t = 100_000L
+        DecoderShadow.nowForTest = { t }
+        try {
+            FakeDictionary.user["zebra"] = 111
+            zebraSlip(); type(" ")
+            assertEquals("zrbra ", text, "a decision before the walk has no user-word candidates"); assertEquals(0, FakeDictionary.userReads)
+            t += 100
+            setText("")                                              // the next field starts: nobody is typing
+            assertEquals(1, FakeDictionary.userReads)
+            zebraSlip(); type(" ")
+            assertEquals("zebra ", text)
+            // the keyboard hidden is an idle moment too
+            DecoderShadow.markUserStale(lexicon); t += 61_000
+            VbCollect.keyboardHidden()
+            assertEquals(2, FakeDictionary.userReads)
+        } finally { DecoderShadow.nowForTest = null }
+    }
+
+    @Test fun theNgramAssetFollowsTheLexiconsLanguage() {
+        val s = dev.vibeboard.shadow.NgramStatus
+        DecoderShadow.installNgramForTest(tinyAsset())
+        assertTrue(DecoderShadow.hasAssetForTest()); assertEquals(s.LOADED, DecoderShadow.ngramStatusForTest())
+        DecoderShadow.rebuildLexiconForTest(lexicon, "en")
+        assertTrue(DecoderShadow.hasAssetForTest(), "a rebuild for the same language keeps the asset"); assertEquals(s.LOADED, DecoderShadow.ngramStatusForTest())
+        DecoderShadow.rebuildLexiconForTest(lexicon, "de")
+        assertTrue(!DecoderShadow.hasAssetForTest(), "a lexicon of another language drops the asset"); assertEquals(s.NOT_ENGLISH, DecoderShadow.ngramStatusForTest())
+        DecoderShadow.rebuildLexiconForTest(lexicon, "de")
+        assertEquals(s.NOT_ENGLISH, DecoderShadow.ngramStatusForTest())
+        DecoderShadow.rebuildLexiconForTest(lexicon, "en")
+        assertTrue(!DecoderShadow.hasAssetForTest()); assertEquals(s.NOT_REQUESTED, DecoderShadow.ngramStatusForTest(), "back to English: not carried over from German")
+        // the next need loads it again
+        switchTo(false)
+        DecoderShadow.setAppForTest(latinIME.applicationContext)
+        slippedCat(); type(" ")
+        assertEquals(1, DecoderShadow.ngramLoadRequests)
+        val st = DecoderShadow.ngramStatusForTest()
+        assertTrue(st != s.NOT_REQUESTED && st != s.LOADING && st != s.NOT_ENGLISH, "loaded (or found missing) after the return to English: $st")
     }
     @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
         slippedCat(); type(" ")

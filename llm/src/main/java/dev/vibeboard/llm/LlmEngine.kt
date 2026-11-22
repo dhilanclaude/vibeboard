@@ -45,6 +45,8 @@ class LlmEngine(
         /** after a failed load or repeated errors, wait this long before trying again */
         val retryAfterFailureMs: Long = 5 * 60_000L,
         val maxConsecutiveFailures: Int = 3,
+        /** the app version: an unfinished-load count written by another version does not count */
+        val appVersion: String = "",
     )
 
     enum class State { NoModel, Unloaded, Ready, Unavailable }
@@ -68,7 +70,14 @@ class LlmEngine(
     @Volatile var loadInterrupted = false
         private set
     @Volatile private var loadingNow = false
-    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && modelPath?.let { File(it + LOAD_MARKER).exists() } == true)
+    @Volatile private var modelPinned = false
+    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && !modelPinned && modelPath?.let { unfinishedLoads(File(it + LOAD_MARKER)) >= REFUSE_AFTER } == true)
+
+    /** consecutive loads that started and never finished, from the marker file; 0 if there is none, or it was written by another app version */
+    private fun unfinishedLoads(marker: File): Int = try {
+        val lines = marker.readLines()
+        if (lines.size >= 2 && lines[1] == settings.appVersion) lines[0].toIntOrNull() ?: 0 else 0
+    } catch (_: Throwable) { 0 }
 
     private interface Job {
         fun run(): Boolean          // false: the model must be considered broken
@@ -100,7 +109,8 @@ class LlmEngine(
     // ---- public API ----
 
     /** Use the model file at [path] (null: none). Replaces and unloads the current one. */
-    fun setModel(path: String?) = control {
+    fun setModel(path: String?, pinned: Boolean = false) = control {
+        modelPinned = pinned   // a hash-verified known model never gets a marker and is never refused
         markerChecked = false; loadInterrupted = false   // a model that was just imported is a new chance, whatever happened to the last one
         if (path != modelPath) {
             unloadModel("model_change")
@@ -324,7 +334,11 @@ class LlmEngine(
         if (loaded) return true
         val path = modelPath ?: return false
         val marker = File(path + LOAD_MARKER)
-        if (!markerChecked) { markerChecked = true; if (marker.exists()) loadInterrupted = true }
+        if (!markerChecked) {
+            markerChecked = true
+            if (modelPinned) { try { marker.delete() } catch (_: Throwable) {} }   // a stale marker of a pinned model says nothing
+            else if (unfinishedLoads(marker) >= REFUSE_AFTER) loadInterrupted = true
+        }
         if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
         if (!File(path).isFile) return fail("model file missing")
@@ -338,7 +352,8 @@ class LlmEngine(
         guarded { backend.setWorkerPriority(settings.thread.priority) }
         val t0 = System.nanoTime()
         loadingNow = true
-        try { marker.writeText("loading") } catch (_: Throwable) {}
+        // an unknown model only: the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more)
+        if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n") } catch (_: Throwable) {}
         val err = try { guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error" } finally {
             try { marker.delete() } catch (_: Throwable) {}
             loadingNow = false
@@ -382,5 +397,7 @@ class LlmEngine(
     companion object {
         /** appended to the model path: the file that says a load is (or was, if the process died) in progress */
         const val LOAD_MARKER = ".loading"
+        /** an unknown model is refused when this many loads in a row have started and not finished */
+        const val REFUSE_AFTER = 2
     }
 }
