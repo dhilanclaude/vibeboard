@@ -43,7 +43,11 @@ class VbWordMemoryTest : VbInputHarness() {
     private val memoryReader = InputLogic::class.java.getDeclaredField("mVbWordMemory").apply { isAccessible = true }
     private val memory get() = memoryReader.get(inputLogic) as WordMemory
 
-    private fun memoryOff() = latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_WORD_MEMORY, false) }
+    // HeliBoard behaviour: no word memory and the phantom space after a pick
+    private fun memoryOff() = latinIME.prefs().edit {
+        putBoolean(VbTypingSettings.PREF_WORD_MEMORY, false)
+        putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, false)
+    }
 
     private fun helo(vararg others: String) {
         // typo that is not autocorrected: low scores
@@ -158,7 +162,7 @@ class VbWordMemoryTest : VbInputHarness() {
         typeAt("helo ")
         backspace()
         pick("hello")
-        assertEquals("hello", text) // the space after the word is gone, a space is added before the next word
+        assertEquals("hello ", text) // the space after the tapped word is a real one
         type("x")
         assertEquals("hello x", text)
     }
@@ -170,7 +174,7 @@ class VbWordMemoryTest : VbInputHarness() {
         assertTrue(suggestedWords.willAutoCorrect)
         // commit as typed with the typed word in the strip
         pick("helo")
-        assertEquals("helo", text)
+        assertEquals("helo ", text)
         type(" ")
         assertEquals("helo ", text)
         backspace()
@@ -209,7 +213,7 @@ class VbWordMemoryTest : VbInputHarness() {
         assertFalse(suggestedWords.willAutoCorrect)
         // tapping the correction applies it
         pick("monday")
-        assertEquals("monday", text)
+        assertEquals("monday ", text)
     }
 
     @Test fun `(b) autocorrected wrong, backspace, pick the typed string restores it`() {
@@ -217,7 +221,7 @@ class VbWordMemoryTest : VbInputHarness() {
         typeAt("monady ")
         backspace()
         pick("monady")
-        assertEquals("monady", text)
+        assertEquals("monady ", text)
         type("x")
         assertEquals("monady x", text)
     }
@@ -240,7 +244,7 @@ class VbWordMemoryTest : VbInputHarness() {
         FakeDictionary.typing["mon"] = listOf(word("Monday", 100), word("Money", 90), word("Month", 80))
         typeAt("mon")
         pick("monday")
-        assertEquals("monday", text)
+        assertEquals("monday ", text)
         type(" ")
         assertEquals("monday ", text)
         backspace()
@@ -248,7 +252,7 @@ class VbWordMemoryTest : VbInputHarness() {
         assertTrue(composer.isResumedFromMemory)
         assertEquals(listOf("monday", "mon", "money", "month"), strip)
         pick("mon")
-        assertEquals("mon", text)
+        assertEquals("mon ", text)
     }
 
     @Test fun `(d) backspacing back two words shows the original list of the first word`() {

@@ -7,6 +7,7 @@ import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
+import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
@@ -37,7 +38,7 @@ class VbAutospaceTest : VbInputHarness() {
         return text
     }
 
-    private fun check(expected: Map<String, String>) = expected.forEach { (input, result) -> assertEquals(result, typed(input), "typed '$input'") }
+    private fun check(expected: Map<String, String>, message: String = "") = expected.forEach { (input, result) -> assertEquals(result, typed(input), "$message typed '$input'") }
 
     @Test fun `on by default`() {
         latinIME.prefs().edit { clear() }
@@ -60,11 +61,59 @@ class VbAutospaceTest : VbInputHarness() {
         check(mapOf("3.14" to "3.14", "10.30" to "10.30", "5.x" to "5.x", "5,x" to "5,x"))
     }
 
-    @Test fun `abbreviations and domains typed in an ordinary text field get spaces`() {
-        // this is the stock behaviour and the main cost of the setting
-        check(mapOf("e.g." to "e. g.", "e.g. x" to "e. g. x", "google.com" to "google. com", "a.b.c" to "a. b. c"))
+    @Test fun `stock behaviour without the exceptions splits abbreviations and domains`() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER, false) }
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS, false) }
+        check(mapOf("e.g." to "e. g.", "e.g. x" to "e. g. x", "google.com " to "google. com ", "a.b.c" to "a. b. c", "J.R.R." to "J. R. R."))
         // an email address is not split in a text field because of the @
         check(mapOf("x@y.com" to "x@y.com"))
+    }
+
+    @Test fun `no space after a period that follows a single letter word`() {
+        check(mapOf(
+            "e.g." to "e.g.", "e.g. x" to "e.g. x", "J.R.R. Tolkien" to "J.R.R. Tolkien", "U.S.A." to "U.S.A.", "a.b.c" to "a.b.c",
+            "i.e. x" to "I.e. x", // automatic I turns the i into I
+            "a.com " to "a.com ",
+        ))
+        // words of more than one letter still get the space
+        check(mapOf("hello.world" to "hello. world", "ab.c" to "ab. c"))
+    }
+
+    @Test fun `a domain ending after the automatic space after a period is joined again`() {
+        check(mapOf(
+            "google.com " to "google.com ", "google.org x" to "google.org x", "google.net," to "google.net,", "google.edu/" to "google.edu/",
+            "google.gov " to "google.gov ", "google.io " to "google.io ", "Google.COM " to "Google.COM ", "google.Com " to "google.Com ",
+            "google.com." to "google.com.", "my-site.com " to "my-site.com ",
+        ))
+        // after the period of a word followed by "x": the next word starts normally
+        check(mapOf("google.com x" to "google.com x", "google.com,x" to "google.com, x"))
+    }
+
+    @Test fun `the two exceptions work independently, all four combinations`() {
+        listOf(true, false).forEach { skipSingleLetter ->
+            listOf(true, false).forEach { keepDomains ->
+                latinIME.prefs().edit {
+                    putBoolean(VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER, skipSingleLetter)
+                    putBoolean(VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS, keepDomains)
+                }
+                check(mapOf(
+                    "e.g. x" to if (skipSingleLetter) "e.g. x" else "e. g. x",
+                    "J.R.R. x" to if (skipSingleLetter) "J.R.R. x" else "J. R. R. x",
+                    "google.com " to if (keepDomains) "google.com " else "google. com ",
+                    "google.io," to if (keepDomains) "google.io," else "google. io,",
+                    "hello.world " to "hello. world ", // never affected
+                ), "skipSingleLetter=$skipSingleLetter keepDomains=$keepDomains")
+            }
+        }
+    }
+
+    @Test fun `nothing else is joined`() {
+        check(mapOf(
+            "file.txt " to "file. txt ", "hello.world " to "hello. world ", "google.comx " to "google. comx ", "google.co " to "google. co ",
+            "www.google.com " to "www.google.com ", // no space is inserted after www. because that looks like a URL
+            "end. com " to "end. com ", // a space typed by hand is not automatic
+            "google.com" to "google. com", // joined when the word is committed
+        ))
     }
 
     @Test fun `after a closing quote`() {

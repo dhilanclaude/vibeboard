@@ -18,6 +18,15 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
     /** the word that Space will insert is the middle suggestion */
     val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
 
+    /** tapping a suggestion inserts a real space (backspace deletes it) instead of the phantom space */
+    val spaceAfterPick = prefs.getBoolean(PREF_SPACE_AFTER_PICK, DEFAULT_SPACE_AFTER_PICK)
+
+    /** no automatic space after a period that follows a single letter word ("e.g.", "J.R.R.") */
+    val autospaceSkipSingleLetter = prefs.getBoolean(PREF_AUTOSPACE_SKIP_SINGLE_LETTER, DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
+
+    /** the automatic space before com, org, net, edu, gov and io is removed again when the word is committed */
+    val autospaceKeepDomains = prefs.getBoolean(PREF_AUTOSPACE_KEEP_DOMAINS, DEFAULT_AUTOSPACE_KEEP_DOMAINS)
+
     /** going back to a word shows the suggestions it had when it was typed (see WordMemory) */
     val wordMemory = prefs.getBoolean(PREF_WORD_MEMORY, DEFAULT_WORD_MEMORY)
 
@@ -43,11 +52,17 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_WORD_MEMORY = "vb_word_memory"
+        const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
+        const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
+        const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true
         const val DEFAULT_BEST_IN_MIDDLE = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true
+        const val DEFAULT_SPACE_AFTER_PICK = true
+        const val DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER = true
+        const val DEFAULT_AUTOSPACE_KEEP_DOMAINS = true
     }
 }

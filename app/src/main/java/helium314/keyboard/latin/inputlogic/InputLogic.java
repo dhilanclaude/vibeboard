@@ -102,6 +102,9 @@ public final class InputLogic {
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
     private final dev.vibeboard.typing.WordMemory mVbWordMemory = new dev.vibeboard.typing.WordMemory(); // vibeboard
+    private final dev.vibeboard.typing.SpaceAfterPick mVbSpaceAfterPick = new dev.vibeboard.typing.SpaceAfterPick(); // vibeboard
+    private boolean mVbPickSpaceActive; // vibeboard: the space in front of the cursor is the automatic space of a suggestion pick
+    private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private SingleDictionaryFacilitator mEmojiDictionaryFacilitator;
@@ -312,6 +315,7 @@ public final class InputLogic {
                 BackgroundGatheringCache.INSTANCE.onPickSuggestion(suggestionInfo, mWordComposer.getTypedWord());
         }
 
+        mVbSpaceAfterPick.disarm(); // vibeboard
         Event event = Event.createSuggestionPickedEvent(suggestionInfo);
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
             SystemClock.uptimeMillis(), mSpaceState, keyboardCapsMode);
@@ -358,8 +362,13 @@ public final class InputLogic {
         }
 
         // Space state must be updated before calling updateShiftState
-        if (settingsValues.mAutospaceAfterSuggestion)
-            mSpaceState = SpaceState.PHANTOM;
+        if (settingsValues.mAutospaceAfterSuggestion) {
+            // vibeboard: a real space (WEAK space state) instead of the phantom space
+            if (dev.vibeboard.typing.SpaceAfterPick.Companion.usesRealSpace(settingsValues, suggestionInfo))
+                vbInsertSpaceAfterPick(settingsValues);
+            else
+                mSpaceState = SpaceState.PHANTOM;
+        }
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
         setInlineEmojiSearchAction(false);
 
@@ -370,6 +379,48 @@ public final class InputLogic {
         StatsUtils.onPickSuggestionManually(mSuggestedWords, suggestionInfo, mDictionaryFacilitator);
         StatsUtils.onWordCommitSuggestionPickedManually(suggestionInfo.getWord(), mWordComposer.isBatchMode());
         return inputTransaction;
+    }
+
+    // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
+    private void vbRejoinDomain(final boolean wasComposingWord, final String typedWord, final int separator) {
+        final int wordStart = mVbAutoSpaceWordStart;
+        mVbAutoSpaceWordStart = -1;
+        if (wordStart < 0 || !wasComposingWord || !mVbKeepDomains()
+                || !dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isDomainEnding(typedWord)) return;
+        final CharSequence committed = mLastComposedWord.mCommittedWord;
+        if (committed == null || !typedWord.equalsIgnoreCase(committed.toString())) return;
+        final String wordAndSeparator = committed + new String(Character.toChars(separator));
+        final int cursor = mConnection.getExpectedSelectionEnd();
+        if (cursor - wordAndSeparator.length() != wordStart) return; // not the word that followed the automatic space
+        final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 3, 0);
+        if (before == null) return;
+        final String again = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.rejoined(before.toString(), wordAndSeparator);
+        if (again == null) return;
+        mConnection.deleteTextBeforeCursor(again.length() + 1);
+        mConnection.commitText(again, 1);
+    }
+
+    private boolean mVbKeepDomains() {
+        return Settings.getValues().mVbTyping.getAutospaceKeepDomains();
+    }
+
+    // vibeboard: inserts the automatic space after a tapped suggestion where the phantom space would have been inserted later
+    private void vbInsertSpaceAfterPick(final SettingsValues settingsValues) {
+        final CharSequence after = mConnection.getTextAfterCursor(1, 0);
+        if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) {
+            mSpaceState = SpaceState.NONE; // there is a space after the cursor already
+            return;
+        }
+        final int cursorBefore = mConnection.getExpectedSelectionEnd();
+        mConnection.beginBatchEdit();
+        insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+        mConnection.endBatchEdit();
+        if (mConnection.getExpectedSelectionEnd() > cursorBefore) {
+            mSpaceState = SpaceState.WEAK;
+            mVbSpaceAfterPick.arm();
+        } else {
+            mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
+        }
     }
 
     /** indicates that the next selection update is expected to be a cursor move (though not needed for arrow keys) */
@@ -495,6 +546,7 @@ public final class InputLogic {
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
+        mVbPickSpaceActive = mVbSpaceAfterPick.consume(mSpaceState == SpaceState.WEAK); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -1053,7 +1105,12 @@ public final class InputLogic {
                 // Sanity check
                 throw new RuntimeException("Should not be composing here");
             }
+            final boolean vbAfterPeriod = mConnection.getCodePointBeforeCursor() == Constants.CODE_PERIOD; // vibeboard
+            final int vbCursorBefore = mConnection.getExpectedSelectionEnd(); // vibeboard
             insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            // vibeboard: remember where the word starts that follows the automatic space after a period
+            mVbAutoSpaceWordStart = settingsValues.mVbTyping.getAutospaceKeepDomains() && vbAfterPeriod && mConnection.getExpectedSelectionEnd() > vbCursorBefore
+                    ? mConnection.getExpectedSelectionEnd() : -1;
         }
 
         if (mWordComposer.isCursorInFrontOfComposingWord()) {
@@ -1147,6 +1204,7 @@ public final class InputLogic {
         final int codePoint = event.getCodePoint();
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
         final boolean wasComposingWord = mWordComposer.isComposingWord();
+        final String vbTypedWord = mWordComposer.getTypedWord(); // vibeboard
         // We avoid sending spaces in languages without spaces if we were composing.
         final boolean shouldAvoidSendingCode = Constants.CODE_SPACE == codePoint
                 && !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
@@ -1170,6 +1228,20 @@ public final class InputLogic {
                 inputTransaction.setDidAutoCorrect();
             } else {
                 commitTyped(settingsValues, StringUtils.newSingleCodePointString(codePoint));
+            }
+        }
+
+        // vibeboard: right after the automatic space of a suggestion pick, a mark replaces that space, and a typed space
+        // counts as the space that is already there. A space the user typed is never removed.
+        boolean vbSwappedPickSpace = false;
+        boolean vbAbsorbSpace = false;
+        if (mVbPickSpaceActive && !wasComposingWord && !event.isSuggestionStripPress()
+                && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE) {
+            if (dev.vibeboard.typing.SpaceAfterPick.Companion.isSwapMark(codePoint)) {
+                mConnection.deleteTextBeforeCursor(1);
+                vbSwappedPickSpace = true;
+            } else if (codePoint == Constants.CODE_SPACE) {
+                vbAbsorbSpace = true;
             }
         }
 
@@ -1214,7 +1286,7 @@ public final class InputLogic {
                 inputTransaction.setRequiresUpdateSuggestions();
             }
 
-            if (!shouldAvoidSendingCode) {
+            if (!shouldAvoidSendingCode && !vbAbsorbSpace) { // vibeboard: vbAbsorbSpace
                 mConnection.commitCodePoint(codePoint);
             }
         } else {
@@ -1239,7 +1311,8 @@ public final class InputLogic {
                 // setting phantom space state after ending a sentence with a non-word.
                 // A double quote behaves like it's usually followed by space if we're inside
                 // a double quote.
-                if (wasComposingWord
+                if ((wasComposingWord || vbSwappedPickSpace) // vibeboard: vbSwappedPickSpace
+                        && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                         && settingsValues.mAutospaceAfterPunctuation
                         && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
                     mSpaceState = SpaceState.PHANTOM;
@@ -1259,6 +1332,7 @@ public final class InputLogic {
             }
         }
 
+        vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 

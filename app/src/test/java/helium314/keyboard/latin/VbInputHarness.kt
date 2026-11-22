@@ -63,6 +63,8 @@ abstract class VbInputHarness {
     }
 
     @BeforeTest fun resetHarness() {
+        // the double space period countdown starts at 0, which counts as running while the clock is young
+        android.os.SystemClock.setCurrentTimeMillis(3_600_000L)
         vbCurrentScript = ScriptUtils.SCRIPT_LATIN
         ShadowInputMethodService.reset()
         FakeDictionary.reset()

@@ -104,6 +104,9 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_BEST_IN_MIDDLE,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
+        VbTypingSettings.PREF_SPACE_AFTER_PICK,
+        VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
+        VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -319,6 +322,21 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_word_memory, R.string.vb_word_memory_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_WORD_MEMORY)
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_AFTER_PICK,
+        R.string.vb_space_after_pick, R.string.vb_space_after_pick_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK)
+    },
+    Setting(context, VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
+        R.string.vb_autospace_skip_single_letter, R.string.vb_autospace_skip_single_letter_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER)
+    },
+    Setting(context, VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
+        R.string.vb_autospace_keep_domains, R.string.vb_autospace_keep_domains_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_AUTOSPACE_KEEP_DOMAINS)
     },
 )
 

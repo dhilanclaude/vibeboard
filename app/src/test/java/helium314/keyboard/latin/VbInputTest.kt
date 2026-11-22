@@ -98,7 +98,7 @@ class VbInputTest : VbInputHarness() {
         type("mon")
         assertEquals(listOf("mon", "mon", "monday", "money"), strip)
         pick("monday")
-        assertEquals("monday", text)
+        assertEquals("monday ", text)
         type("x")
         assertEquals("monday x", text)
     }
@@ -350,7 +350,7 @@ class VbInputTest : VbInputHarness() {
         TextReplacements.publish("en", mapOf("omw" to "On my way"))
         type("omw")
         pick("On my way")
-        assertEquals("On my way", text)
+        assertEquals("On my way ", text)
         type("!")
         assertEquals("On my way!", text)
     }
