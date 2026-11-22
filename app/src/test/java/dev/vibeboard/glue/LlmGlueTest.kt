@@ -90,6 +90,18 @@ class LlmGlueTest {
 
     // ---- tests
 
+    @Test fun theContextTransformIsAppliedToTheTextTheModelReads() {
+        val seen = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        core = LlmGlueCore({ enabled }, { live }, { l -> ShadowScorer(engine, l) }, sink, maxPending = 3,
+            contextTransform = { t, whole -> seen += t to whole; t.uppercase() })
+        val id = suggest("the", listOf("the", "then"))
+        commit("the", "i am going to the")
+        waitIdle()
+        assertEquals(listOf("I AM GOING TO "), backend.contexts.toList())
+        assertEquals(listOf("i am going to " to true), seen.toList()) // shorter than the window: the text starts at the field's start
+        finish(id)
+    }
+
     @Test fun typingAWordAndCommittingItScoresOnceWithTheRightContextAndCandidates() {
         val text = "I am going to "
         for (typed in listOf("t", "th", "the")) {
