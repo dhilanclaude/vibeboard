@@ -27,7 +27,8 @@ struct Config {
     int max_ctx_tokens = 256;    // longest context (priming prefix included) that is evaluated
     int n_threads = 4;
     int max_group = 48;          // candidates scored in one trie pass (one sequence per live node)
-    std::string priming = "English text:\n";   // evaluated once after BOS; "" for none
+    // evaluated once after BOS; "" for none. Chosen by the "prime" host test: best mean log-prob, top-1 and MRR of 10 tried
+    std::string priming = "Casual text messages:\n\n";
     bool snapshots = true;       // test switch: keep state snapshots for rollback
     int eval_chunk = 0;          // test switch: decode contexts in chunks of this many tokens (0 = n_batch)
 };

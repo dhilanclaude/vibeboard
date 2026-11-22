@@ -18,6 +18,25 @@ import kotlin.test.assertTrue
 class NativeBackendHostTest {
     private val model = System.getProperty("vb.llm.model")?.takeIf { it.isNotEmpty() && File(it).isFile }
 
+    @Test fun benchmarkMeasuresAboutSixtyFourTokens() {
+        assumeTrue("no host model configured", model != null)
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))
+        try {
+            engine.setModel(model)
+            val done = CountDownLatch(1)
+            val ref = AtomicReference<BenchmarkResult>()
+            Benchmark.run(engine) { ref.set(it); done.countDown() }
+            assertTrue(done.await(180, TimeUnit.SECONDS), "benchmark did not finish")
+            val r = ref.get()
+            assertTrue(r.error == null, r.error ?: "")
+            assertTrue(r.evalTokens in 56..80, "evaluated ${r.evalTokens} tokens")
+            assertTrue(r.msPerToken > 0 && r.scoreMs > 0 && r.candidates == 20 && (r.loadMs ?: 0.0) > 0)
+            assertTrue(r.format().contains("ms/token"))
+        } finally {
+            engine.shutdown()
+        }
+    }
+
     @Test fun scoresThroughJniWithUnicodeText() {
         assumeTrue("no host model configured", model != null)
         val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))

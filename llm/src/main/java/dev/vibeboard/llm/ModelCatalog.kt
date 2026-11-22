@@ -34,7 +34,7 @@ object ModelCatalog {
         sizeBytes = 229_312_224L,
         sha256 = "7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4",
         downloadUrl = url("LFM2.5-350M-Q4_K_M.gguf"),
-        note = "219 MB. The default choice.",
+        note = "219 MB. The pinned default. Its scores shift a little with how the text is batched (about 0.03 nats for likely words); Q8_0 does not.",
     )
     val Q4_0 = PinnedModel(
         id = "lfm2.5-350m-q4_0",
@@ -43,7 +43,7 @@ object ModelCatalog {
         sizeBytes = 219_309_792L,
         sha256 = "85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50",
         downloadUrl = url("LFM2.5-350M-Q4_0.gguf"),
-        note = "209 MB. Scores depend less on how the text is batched.",
+        note = "209 MB. Scores do not depend on batching, but it predicts noticeably worse than Q4_K_M and Q8_0.",
     )
     val Q8_0 = PinnedModel(
         id = "lfm2.5-350m-q8_0",
@@ -52,7 +52,7 @@ object ModelCatalog {
         sizeBytes = 379_217_632L,
         sha256 = "be036a757295e550098b85e13f6af2735d0fa73b41e1156a40c7d8e8e32a5766",
         downloadUrl = url("LFM2.5-350M-Q8_0.gguf"),
-        note = "362 MB. Steadiest numbers, slower.",
+        note = "362 MB. Predicts as well as Q4_K_M and gives exactly repeatable scores; larger and slower.",
     )
 
     val all = listOf(Q4_K_M, Q4_0, Q8_0)

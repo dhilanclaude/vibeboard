@@ -42,11 +42,11 @@ class BenchmarkResult(
 object Benchmark {
     private val SAMPLES = listOf(
         "Thanks for sending the report. I will go through it this afternoon and get back to you by Friday, " +
-            "but please remember that the meeting on Wednesday has been moved to the small room upstairs, and",
+            "but please remember that the meeting on Wednesday has been moved to the small room upstairs, and nobody from the other office has confirmed yet whether they can join us, so",
         "Honestly, I think we should just order takeout instead of cooking tonight because everyone is tired, " +
-            "the kids have homework, and the fridge is almost empty after the long weekend away. Could you please",
+            "the kids have homework, and the fridge is almost empty after the long weekend away. Could you please stop by the shop on your way back and pick up whatever you think we need, and also",
         "The package should arrive between Tuesday and Thursday according to the tracking page, so if nobody is " +
-            "home the neighbours can sign for it. Let me know whether you want me to ask them about the",
+            "home the neighbours can sign for it. Let me know whether you want me to ask them about the parcel before they leave for their holiday on Friday, because otherwise it will sit in the depot until the",
     )
     val CANDIDATES = listOf(
         "the", "a", "to", "and", "you", "it", "that", "we", "they", "be", "my", "your", "morning", "meeting",
