@@ -144,6 +144,18 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
+            var preset by remember { mutableStateOf(ThreadSetup.PRESETS.indexOf(runtime.engine.threadSetup()).coerceAtLeast(0)) }
+            Preference(
+                name = stringResource(R.string.vb_llm_thread_setup),
+                description = stringResource(R.string.vb_llm_thread_setup_summary, ThreadSetup.PRESET_NAMES[preset]),
+                onClick = {
+                    val next = (preset + 1) % ThreadSetup.PRESETS.size
+                    preset = next
+                    prefs.edit { putInt(LlmPrefs.THREAD_PRESET, next) }
+                    runtime.engine.setThreadSetup(ThreadSetup.PRESETS[next])
+                },
+            )
+
             PreferenceCategory(stringResource(R.string.vb_llm_category_benchmark))
             Preference(
                 name = stringResource(R.string.vb_llm_benchmark),

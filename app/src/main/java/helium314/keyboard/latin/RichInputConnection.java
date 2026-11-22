@@ -129,6 +129,14 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     private final InputMethodService mParent;
     private InputConnection mIC;
     private int mNestLevel;
+    // vibeboard: this batch contains edits of ours. An editor that applies a batch only at its end (Compose text fields) answers every read
+    // inside it with the text from before our edits, so no read may "verify" or "correct" our belief until the batch is over.
+    private boolean mVbEditedInBatch = false;
+
+    public boolean vbEditedInBatch() { return mVbEditedInBatch; }
+
+    /** how much text in front of the cursor the keyboard believes it has cached (all of it in a short field) */
+    public int vbCachedLength() { return mCommittedTextBeforeComposingText.length() + mComposingText.length(); }
 
     /**
      * The timestamp of the last slow InputConnection operation
@@ -198,6 +206,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
 
     public void beginBatchEdit() {
         if (++mNestLevel == 1) {
+            mVbEditedInBatch = false; // vibeboard
             mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
             if (isConnected()) {
                 mIC.beginBatchEdit();
@@ -217,6 +226,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (--mNestLevel == 0 && isConnected()) {
             mIC.endBatchEdit();
         }
+        if (mNestLevel <= 0) mVbEditedInBatch = false; // vibeboard
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
     }
 
@@ -307,6 +317,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void finishComposingText() {
+        if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         // TODO: this is not correct! The cursor is not necessarily after the composing text.
@@ -369,6 +380,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * @param newCursorPosition The new cursor position around the text.
      */
     public void commitText(final CharSequence text, final int newCursorPosition) {
+        if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         if (DebugFlags.DEBUG_ENABLED)
@@ -527,7 +539,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         detectLaggyConnection(operation, timeout, startTime);
 
         // only do the consistency check if we actually have text (i.e. we're not coming from some reload / reset)
-        if ((mCommittedTextBeforeComposingText.length() > 0 || mComposingText.length() > 0)
+        if (!mVbEditedInBatch && (mCommittedTextBeforeComposingText.length() > 0 || mComposingText.length() > 0)
                 && result != null && !checkTextBeforeCursorConsistency(result)) {
             // inconsistent state can occur for (at least) two reasons
             // 1. the app actively changes text field content, e.g. joplin when deleting list markers like "2."
@@ -619,6 +631,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void deleteTextBeforeCursor(final int beforeLength) {
+        if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         // TODO: the following is incorrect if the cursor is not immediately after the composition.
         //  Right now we never come here in this case because we reset the composing state before we
@@ -715,6 +728,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void setComposingRegion(final int start, final int end) {
+        if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         final int moveBy = mExpectedSelStart - start; // determine now, as mExpectedSelStart may change in getTextBeforeCursor
@@ -748,6 +762,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // return whether the text was (probably) set correctly
     // unfortunately this is necessary in some cases
     public boolean setComposingText(final CharSequence text, final int newCursorPosition) {
+        if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         mExpectedSelStart += text.length() - mComposingText.length();

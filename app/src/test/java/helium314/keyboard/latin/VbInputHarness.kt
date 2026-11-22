@@ -158,10 +158,19 @@ abstract class VbInputHarness {
         handleMessages()
     }
 
+    /** an editor that applies batches late tells about the changes afterwards; delivers one pending onUpdateSelection, true if there was one */
+    protected fun deliverEditorUpdates(): Boolean {
+        val u = ShadowInputMethodService.pendingUpdates.firstOrNull() ?: return false
+        ShadowInputMethodService.pendingUpdates.removeAt(0)
+        latinIME.onUpdateSelection(u[0], u[1], u[2], u[3], u[4], u[5])
+        return true
+    }
+
     protected fun handleMessages() {
         var rounds = 0
-        while ((vbMessages.isNotEmpty() || vbDelayedMessages.isNotEmpty()) && rounds++ < 1000) {
-            val msg = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else vbDelayedMessages.removeAt(0)
+        while (rounds++ < 1000) {
+            if (deliverEditorUpdates()) continue
+            val msg = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else if (vbDelayedMessages.isNotEmpty()) vbDelayedMessages.removeAt(0) else break
             latinIME.mHandler.handleMessage(msg)
         }
     }

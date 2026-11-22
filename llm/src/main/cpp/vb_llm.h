@@ -15,6 +15,7 @@
 #include <vector>
 
 struct llama_model;
+struct llama_batch;
 struct llama_context;
 struct llama_vocab;
 
@@ -29,6 +30,15 @@ typedef int32_t Token;
 //              on which other candidates are scored (K-quant models are not batch-size stable).
 //  Auto:       Sequential for small tries (at most auto_nodes nodes), else Batched.
 enum class Strategy { Auto = 0, Batched = 1, Sequential = 2 };
+
+// How the compute threads of the model are organised (see Llm::configure_threads).
+struct ThreadConfig {
+    bool pool = true;          // one persistent ggml thread pool for the life of the model; false: ggml makes and joins threads in every decode
+    int batch_threads = 0;     // threads for decodes of several tokens (0: Config::n_threads)
+    int single_threads = 0;    // threads for decodes of one token (0: same); only without a pool, a pool always uses all of its threads
+    int poll = 50;             // 0..100: how long the pool's threads spin for the next graph before they sleep
+    uint64_t cpu_mask = 0;     // bit i = cpu i: the worker thread and the threads it creates are confined to these cpus; 0 = no restriction
+};
 
 struct Config {
     int n_ctx = 512;             // KV cells in total (context + scoring branches + snapshots)
@@ -45,6 +55,7 @@ struct Config {
     int window_chars = 600;
     int window_keep = 300;
     Strategy strategy = Strategy::Batched;
+    ThreadConfig thread;
     int auto_nodes = 4;          // Strategy::Auto: tries up to this many nodes are walked sequentially (as fast as batched, and exact)
 };
 
@@ -122,6 +133,12 @@ public:
     // Benchmark: average time of copying the context state to a spare sequence (save) and back (restore), in ms.
     Status time_state_ops(int reps, double &save_ms, double &restore_ms);
     int threads() const { return threads_; }
+    // Persistent pool, thread counts per decode kind, spin level and cpu confinement. The threads are created by the calling
+    // thread and inherit its priority and cpu mask, so set those first. `note` receives what the system refused.
+    Status configure_threads(const ThreadConfig &c, std::string *note);
+    const ThreadConfig &thread_config() const { return cfg_.thread; }
+    // Benchmark: `reps` decodes of one token each, back to back in a spare sequence; the milliseconds of each.
+    Status probe_decode(int reps, std::vector<double> &ms);
     int window_chars() const { return cfg_.window_chars; }
     int window_keep() const { return cfg_.window_keep; }
 
@@ -241,6 +258,13 @@ private:
     uint64_t anchor_ = 0;            // hash of the first chars of the current text window (no text is kept)
     bool has_anchor_ = false;
     std::string apply_window(std::string body, ContextStats *st);
+    void drop_pool();
+    void free_retired();
+    int decode_call(llama_batch b);
+    std::vector<void *> retired_;    // dropped thread pools the backend may still point to
+    void *pool_ = nullptr;           // ggml_threadpool_t
+    bool affinity_saved_ = false;
+    std::vector<char> affinity_orig_;
     std::vector<Snapshot> snaps_;
     uint64_t stamp_ = 0;
     std::vector<int> free_seqs_;

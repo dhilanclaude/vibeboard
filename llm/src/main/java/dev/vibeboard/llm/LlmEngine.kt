@@ -39,6 +39,8 @@ class LlmEngine(
         @Volatile var threads: Int = 4,
         /** one of [LlmStrategy]: how candidates are decoded */
         @Volatile var strategy: Int = LlmStrategy.DEFAULT,
+        /** pool, priority, cpu confinement of the compute threads */
+        @Volatile var thread: ThreadSetup = ThreadSetup(),
         val idleUnloadMs: Long = 10 * 60_000L,
         /** after a failed load or repeated errors, wait this long before trying again */
         val retryAfterFailureMs: Long = 5 * 60_000L,
@@ -127,6 +129,16 @@ class LlmEngine(
     }
 
     fun strategy(): Int = settings.strategy
+
+    fun setThreadSetup(setup: ThreadSetup) = control {
+        settings.thread = setup
+        if (loaded) {
+            guarded { backend.setWorkerPriority(setup.priority) }
+            guarded { backend.configureThreads(setup, settings.threads) }
+        }
+    }
+
+    fun threadSetup(): ThreadSetup = settings.thread
 
     fun unloadNow(reason: String = "trim") = control { unloadModel(reason) }
 
@@ -295,11 +307,15 @@ class LlmEngine(
             features = f
             backendReady = true
         }
+        // the threads the model creates inherit the priority of this one
+        guarded { backend.setWorkerPriority(settings.thread.priority) }
         val t0 = System.nanoTime()
         val err = guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error"
         if (err.isNotEmpty()) return fail(err.take(200))
         emit("llm_load", (System.nanoTime() - t0) / 1e6f)
         guarded { backend.setStrategy(settings.strategy) }
+        if (settings.thread.affinity || settings.thread.singleThreads > 0 || settings.thread.poll != 50 || !settings.thread.pool)
+            guarded { backend.configureThreads(settings.thread, settings.threads) }
         loaded = true
         lastUse = nowMs()
         lastError = ""

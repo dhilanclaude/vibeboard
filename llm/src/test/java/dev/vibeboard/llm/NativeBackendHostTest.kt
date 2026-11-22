@@ -18,15 +18,17 @@ import kotlin.test.assertTrue
 class NativeBackendHostTest {
     private val model = System.getProperty("vb.llm.model")?.takeIf { it.isNotEmpty() && File(it).isFile }
 
+    // ggml's threads spin at barriers and crawl when more threads are runnable than cores (a busy shared build machine):
+    // two threads keep these tests quick there
     @Test fun benchmarkMeasuresAboutSixtyFourTokens() {
         assumeTrue("no host model configured", model != null)
-        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 2))
         try {
             engine.setModel(model)
             val done = CountDownLatch(1)
             val ref = AtomicReference<BenchmarkResult>()
             Benchmark.run(engine) { ref.set(it); done.countDown() }
-            assertTrue(done.await(180, TimeUnit.SECONDS), "benchmark did not finish")
+            assertTrue(done.await(600, TimeUnit.SECONDS), "benchmark did not finish")
             val r = ref.get()
             assertTrue(r.error == null, r.error ?: "")
             assertTrue(r.evalTokens in 56..80, "evaluated ${r.evalTokens} tokens")
@@ -39,13 +41,13 @@ class NativeBackendHostTest {
 
     @Test fun sequentialAndBatchedScoringAgreeAndStateOpsAreMeasured() {
         assumeTrue("no host model configured", model != null)
-        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 4))
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 2))
         try {
             engine.setModel(model)
             val done = CountDownLatch(1)
             val ref = AtomicReference<BenchmarkResult>()
             Benchmark.run(engine) { ref.set(it); done.countDown() }
-            assertTrue(done.await(240, TimeUnit.SECONDS), "benchmark did not finish")
+            assertTrue(done.await(600, TimeUnit.SECONDS), "benchmark did not finish")
             val r = ref.get()
             assertTrue(r.error == null, r.error ?: "")
             println("BENCHMARK-OUTPUT\n" + r.format())
@@ -55,7 +57,7 @@ class NativeBackendHostTest {
             assertTrue(s.batchedDecodes < s.sequentialDecodes, "batched needs fewer decodes")
             assertTrue((r.strategyDiff ?: 99.0) < 0.5, "strategies differ by ${r.strategyDiff}")
             assertTrue(r.appendMs != null && r.saveMs != null && r.restoreMs != null && r.consistencyOneByOne != null)
-            assertTrue(r.format().lines().size <= 8)
+            assertTrue(r.format().lines().size <= 16 && r.probes.size >= 5)
             assertEquals(LlmStrategy.DEFAULT, engine.strategy())
         } finally {
             engine.shutdown()
