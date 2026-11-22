@@ -80,16 +80,36 @@ class VbBackspaceOnPressTest {
     @Test fun `a hold goes on by words once the repeat starts, and the lift deletes nothing more`() {
         down()
         assertEquals("hello worl", text)
-        idle(300)
-        assertEquals("hello worl", text) // before the repeat delay nothing more goes
-        idle(160)
-        assertEquals("hello ", text) // the first repeat: the word under the cursor
+        idle(280)
+        assertEquals("hello worl", text) // before the long-press delay (300 ms) nothing more goes
+        idle(40)
+        assertEquals("hello ", text) // at 300 ms: the word under the cursor
         idle(150)
         assertEquals("", text) // a word per 140 ms or more
         up()
         assertEquals("", text)
         idle(1000)
         assertEquals("", text)
+    }
+
+    @Test fun `word deletion starts when the key long-press delay elapses, whatever it is set to`() {
+        latinIME.prefs().edit { putInt(helium314.keyboard.latin.settings.Settings.PREF_KEY_LONGPRESS_TIMEOUT, 600) }
+        down()
+        idle(550)
+        assertEquals("hello worl", text) // not at the stock repeat delay of 400 ms, nor before 600
+        idle(70)
+        assertEquals("hello ", text)
+        up()
+    }
+
+    @Test fun `with words off the stock repeat delay stays`() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS, false) }
+        down()
+        idle(380)
+        assertEquals("hello worl", text)
+        idle(60)
+        assertTrue(text.length < 10, text)
+        up()
     }
 
     @Test fun `a hold with words off goes on by characters`() {
@@ -148,7 +168,7 @@ class VbBackspaceOnPressTest {
         up()
         assertEquals("hello worl", text)
         down()
-        idle(460)
+        idle(320)
         assertEquals("hello ", text) // held on the symbols layout: words as well
         up()
     }

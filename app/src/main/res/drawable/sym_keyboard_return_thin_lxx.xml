@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Vibeboard: sym_keyboard_return_lxx (SPDX-FileCopyrightText: Material Design Authors / Google LLC, Apache-2.0) redrawn with a
+    1 dp line instead of 2 dp, same outer size and shape.
+    SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFF"
+        android:pathData="M20,7V11.5H3.91L8.71,6.71L8,6L2,12L8,18L8.71,17.29L3.91,12.5H21V7z"/>
+</vector>

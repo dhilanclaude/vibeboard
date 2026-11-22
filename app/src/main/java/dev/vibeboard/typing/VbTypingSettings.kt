@@ -59,6 +59,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the automatic space before com, org, net, edu, gov and io is removed again when the word is committed */
     val autospaceKeepDomains = prefs.getBoolean(PREF_AUTOSPACE_KEEP_DOMAINS, DEFAULT_AUTOSPACE_KEEP_DOMAINS)
 
+    /** composing text carries an invisible style, so editors do not underline the word being typed */
+    val hideComposingUnderline = prefs.getBoolean(PREF_HIDE_COMPOSING_UNDERLINE, DEFAULT_HIDE_COMPOSING_UNDERLINE)
+
     /** Backspace deletes one character the moment the finger touches it, not when it lifts (a held key then goes on by words) */
     val backspaceOnPress = prefs.getBoolean(PREF_BACKSPACE_ON_PRESS, DEFAULT_BACKSPACE_ON_PRESS)
 
@@ -98,6 +101,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_BACKSPACE_ON_PRESS = "vb_backspace_on_press"
+        const val PREF_HIDE_COMPOSING_UNDERLINE = "vb_hide_composing_underline"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
         const val PREF_PUNCT_EATS_TYPED_SPACE = "vb_punct_eats_typed_space"
@@ -114,6 +118,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_WORD_MEMORY = true
         const val DEFAULT_HOLD_BACKSPACE_WORDS = true
         const val DEFAULT_BACKSPACE_ON_PRESS = true
+        const val DEFAULT_HIDE_COMPOSING_UNDERLINE = true
         const val DEFAULT_SPACE_AFTER_PICK = true
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_FIX_DIGIT_SLIPS = true
