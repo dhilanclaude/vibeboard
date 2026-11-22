@@ -1,3 +1,4 @@
 include ':app'
 include ':llm'
+include ':engine'
 include ':tools:make-emoji-keys'

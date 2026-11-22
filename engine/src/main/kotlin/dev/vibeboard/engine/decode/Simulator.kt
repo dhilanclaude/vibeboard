@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import java.util.Random
+
+/** What the typist meant by one run of touches that the keyboard sees as one token (one word, or two when a space bar tap landed on a letter). */
+class SimToken(
+    val intended: List<String>,
+    val xs: DoubleArray,
+    val ys: DoubleArray,
+    val hiddenSpaces: Int,
+    val oolWords: Int,
+) {
+    val text get() = intended.joinToString(" ")
+}
+
+/** Rates of the typing mistakes that the touch model does not produce by itself (per word), after the user's measured counts. */
+class SimRates(
+    val extraWord: Double = 0.014, val extraRepeat: Double = 0.1, val extraAdjacent: Double = 0.1, val extraOther: Double = 0.8,
+    val missedWord: Double = 0.0065, val doubleFactor: Double = 8.0,
+    val swapWord: Double = 0.0025,
+) {
+    companion object {
+        fun fromCounters(c: (String) -> Double): SimRates {
+            val words = listOf("exact", "sub1", "several", "missed_double", "missed_other", "extra_repeat", "extra_adjacent", "extra_other",
+                "transposition_same", "transposition_cross").sumOf { c("words.$it") }
+            if (words < 50) return SimRates()
+            val er = c("words.extra_repeat") + 1; val ea = c("words.extra_adjacent") + 1; val eo = c("words.extra_other") + 1
+            val et = er + ea + eo
+            return SimRates((er + ea + eo - 3) / words, er / et, ea / et, eo / et,
+                (c("words.missed_double") + c("words.missed_other")) / words, 8.0,
+                (c("words.transposition_same") + c("words.transposition_cross")) / words)
+        }
+    }
+}
+
+/**
+ * Generates the touches of a typist for given sentences: a touch for every letter drawn from [truth] (the fitted personal touch model),
+ * a touch for every space between words (which sometimes lands on a letter key: a missed space), and the mistakes of [rates].
+ * A touch that lands on a key that is neither a letter, a digit nor (for an intended space) the space bar is drawn again
+ * (up to three times), as the typist would notice a shift, backspace or symbols press.
+ */
+class Simulator(private val geometry: KeyboardGeometry, private val truth: TouchModel, private val rates: SimRates, private val lex: Lexicon) {
+    private val adjacent: Map<Int, IntArray> = ('a'..'z').associate { a ->
+        val ka = geometry.byCode[a.code]!!
+        a.code to ('a'..'z').filter { b -> b != a && geometry.byCode[b.code]!!.let { kb ->
+            Math.abs(kb.cx - ka.cx) < 1.6 * geometry.pitch && Math.abs(kb.cy - ka.cy) < 1.2 * ka.h } }.map { it.code }.toIntArray()
+    }
+
+    private fun draw(code: Int, rnd: Random, acceptSpace: Boolean): DoubleArray {
+        var p = truth.sample(code, rnd)
+        for (r in 0 until 3) {
+            val k = geometry.printedKey(p[0], p[1])
+            if (k.isLetter || k.isDigit || (acceptSpace && k.code == 32)) return p
+            p = truth.sample(code, rnd)
+        }
+        return p
+    }
+
+    /** Aimed keys (letter codes) of one word with the mistakes applied. */
+    private fun aims(word: String, rnd: Random): IntArray {
+        val letters = word.filter { it in 'a'..'z' }.map { it.code }.toMutableList()
+        if (letters.size >= 2 && rnd.nextDouble() < rates.swapWord) {
+            val cand = (0 until letters.size - 1).filter { letters[it] != letters[it + 1] }
+            if (cand.isNotEmpty()) { val i = cand[rnd.nextInt(cand.size)]; val t = letters[i]; letters[i] = letters[i + 1]; letters[i + 1] = t }
+        }
+        if (letters.size >= 2 && rnd.nextDouble() < rates.missedWord) {
+            val w = DoubleArray(letters.size) { if (it > 0 && letters[it] == letters[it - 1]) rates.doubleFactor else 1.0 }
+            var u = rnd.nextDouble() * w.sum(); var r = 0
+            while (r < w.size - 1 && u >= w[r]) { u -= w[r]; r++ }
+            letters.removeAt(r)
+        }
+        if (letters.isNotEmpty() && rnd.nextDouble() < rates.extraWord) {
+            val pos = rnd.nextInt(letters.size + 1)
+            val prev = if (pos > 0) letters[pos - 1] else letters[0]
+            val u = rnd.nextDouble() * (rates.extraRepeat + rates.extraAdjacent + rates.extraOther)
+            val code = when {
+                u < rates.extraRepeat -> prev
+                u < rates.extraRepeat + rates.extraAdjacent -> adjacent[prev]!!.let { it[rnd.nextInt(it.size)] }
+                else -> 'a'.code + rnd.nextInt(26)
+            }
+            letters.add(pos, code)
+        }
+        return letters.toIntArray()
+    }
+
+    /** [words]: the sentence; [oolFlags]: which of them are out of the lexicon. */
+    fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random): List<SimToken> {
+        val out = ArrayList<SimToken>()
+        var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0
+        for ((wi, w) in words.withIndex()) {
+            for (a in aims(w, rnd)) { val p = draw(a, rnd, false); curX += p[0]; curY += p[1] }
+            curW += w; if (oolFlags[wi]) ool++
+            if (wi == words.size - 1) break
+            val sp = draw(32, rnd, true)
+            val k = geometry.printedKey(sp[0], sp[1])
+            if (k.code == 32 || !(k.isLetter || k.isDigit)) {
+                out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool)
+                curX = ArrayList(); curY = ArrayList(); curW = ArrayList(); hidden = 0; ool = 0
+            } else { curX += sp[0]; curY += sp[1]; hidden++ }
+        }
+        if (curW.isNotEmpty()) out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool)
+        return out.filter { it.xs.isNotEmpty() }
+    }
+}

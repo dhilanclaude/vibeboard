@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+
+/** Per-character probabilities of the typing mistakes the channel allows besides a touch landing on the wrong key (which the touch model covers). */
+class MoveModel(
+    /** a spurious touch before any intended letter */
+    val pInsert: Double = 0.003,
+    /** shares of spurious touches: a second tap of the previous key, a tap on a neighbour of it, anywhere else */
+    val insRepeat: Double = 0.2, val insAdjacent: Double = 0.2, val insOther: Double = 0.6,
+    /** an intended letter with no touch: when it repeats the previous letter, otherwise */
+    val pOmitDouble: Double = 0.02, val pOmitOther: Double = 0.0015,
+    /** two adjacent letters touched in swapped order */
+    val pSwap: Double = 0.0007,
+) {
+    fun scaled(f: Double) = MoveModel(pInsert * f, insRepeat, insAdjacent, insOther, pOmitDouble * f, pOmitOther * f, pSwap * f)
+
+    companion object {
+        /**
+         * Sets the rates from the export's word-class counters: spurious touches, missed letters and transpositions per labelled
+         * word, converted to per-letter rates with the average word length [avgLetters] and the average number of doubled-letter
+         * positions per word [avgDoubles] of ordinary text. The export has too few missed letters to measure the doubled-letter
+         * effect (none of them doubled); a doubled letter is assumed [doubleFactor] times as likely to be missed as another letter.
+         */
+        fun fromCounters(c: (String) -> Double, avgLetters: Double, avgDoubles: Double, doubleFactor: Double = 8.0): MoveModel {
+            val words = listOf("exact", "sub1", "several", "missed_double", "missed_other", "extra_repeat", "extra_adjacent", "extra_other",
+                "transposition_same", "transposition_cross").sumOf { c("words.$it") }
+            if (words < 50) return MoveModel()
+            val extra = c("words.extra_repeat") + c("words.extra_adjacent") + c("words.extra_other")
+            val miss = c("words.missed_double") + c("words.missed_other")
+            val swap = c("words.transposition_same") + c("words.transposition_cross")
+            val pIns = extra / words / avgLetters
+            val pOther = miss / words / (avgLetters - avgDoubles)
+            // shares of spurious touches with add-one smoothing (the export has 0 / 2 / 22)
+            val sr = c("words.extra_repeat") + 1; val sa = c("words.extra_adjacent") + 1; val so = c("words.extra_other") + 1
+            val st = sr + sa + so
+            return MoveModel(pIns, sr / st, sa / st, so / st, minOf(0.2, pOther * doubleFactor), pOther, maxOf(swap / words / (avgLetters - 1), 3e-4))
+        }
+    }
+}
+
+class DecoderParams(
+    /** combined score = log P_LM + alpha * log P(touches | w) */
+    var alpha: Double = 1.0,
+    /** a word replaces the literal string only if its score is better by this many nats */
+    var margin: Double = 3.0,
+    var beam: Int = 96,
+    /** a letter is considered for a touch only within this many nats of the touch's best key */
+    var pruneNats: Double = 9.0,
+    var maxEdits: Int = 2,
+    /** candidates handed to the language model: this many by touch + unigram, and the best few by touch alone */
+    var topK: Int = 20, var touchTopK: Int = 8,
+    /** weight of the best unigram log probability below a node in the beam ordering */
+    var potentialWeight: Double = 1.0,
+    /** nats added for a hypothesis that hides a space inside the token */
+    var hiddenSpacePrior: Double = 0.0,
+    /** only touches whose space density is within this many nats of their best letter are tried as a hidden space */
+    var spaceGateNats: Double = 7.0,
+    var moves: MoveModel = MoveModel(),
+    var allowHiddenSpace: Boolean = true,
+)
+
+class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int)
+
+class DecodeResult(
+    /** what the keyboard would type: the key under each touch */
+    val literal: String,
+    /** every hypothesis, best score first (the literal among them) */
+    val ranked: List<Hypothesis>,
+    /** what to commit */
+    val output: String,
+) {
+    val changed get() = output != literal
+    fun top(k: Int): List<String> = ranked.take(k).map { it.text }
+}
+
+/**
+ * Noisy-channel word decoder: ranks lexicon words (and one two-word split) by log P_LM(w | context) + alpha * log P(touches | w), with
+ * P(touches | w) from a beam search over the lexicon trie. One instance per thread.
+ */
+class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, val params: DecoderParams = DecoderParams()) {
+    private val pitch = touch.geometry.pitch
+    private val letterIdx = IntArray(26) { touch.indexOf('a'.code + it) }
+    private val spaceIdx = touch.indexOf(32)
+    private val maxTouches = 24
+    private val maxDepth = 40
+    private val sets = Array(maxTouches + 3) { StateSet() }
+    private val ll = DoubleArray(maxTouches * 26)
+    private val best = DoubleArray(maxTouches)
+    private val avg = DoubleArray(maxTouches)
+    private val adjMemo = DoubleArray(maxTouches * 26)
+    private val buckets = Array(maxDepth + 2) { IntList() }
+    private val adj: Array<IntArray> = Array(26) { a ->
+        val ka = touch.geometry.byCode['a'.code + a]!!
+        (0 until 26).filter { b -> b != a && touch.geometry.byCode['a'.code + b]!!.let { kb ->
+            Math.abs(kb.cx - ka.cx) < 1.6 * pitch && Math.abs(kb.cy - ka.cy) < 1.2 * ka.h } }.toIntArray()
+    }
+    private val bestByWord = DoubleArray(lex.size) { Double.NEGATIVE_INFINITY }
+    private val touched = IntList()
+    // search output
+    private var candWords = IntArray(64); private var candLl = DoubleArray(64); private var candN = 0
+
+    private var lMatchOther = 0.0; private var lMatchDouble = 0.0; private var lIns = 0.0; private var lOmitOther = 0.0; private var lOmitDouble = 0.0; private var lSwap = 0.0
+    private var lInsRepeat = 0.0; private var lInsAdj = 0.0; private var lInsOther = 0.0
+
+    private fun setMoves() {
+        val m = params.moves
+        lMatchOther = ln(1 - m.pOmitOther) + ln(1 - m.pInsert)
+        lMatchDouble = ln(1 - m.pOmitDouble) + ln(1 - m.pInsert)
+        lIns = ln(m.pInsert); lOmitOther = ln(m.pOmitOther); lOmitDouble = ln(m.pOmitDouble); lSwap = ln(m.pSwap)
+        lInsRepeat = ln(m.insRepeat); lInsAdj = ln(m.insAdjacent); lInsOther = ln(m.insOther)
+    }
+
+    private fun lse(a: Double, b: Double): Double { val m = max(a, b); return if (m == Double.NEGATIVE_INFINITY) m else m + ln(exp(a - m) + exp(b - m)) }
+
+    /** log density of a spurious touch at touch t given the previous letter (symbol or -1). */
+    private fun insDensity(t: Int, prev: Int): Double {
+        var r = lInsOther + avg[t]
+        if (prev >= 0) {
+            r = lse(r, lInsRepeat + ll[t * 26 + prev])
+            val key = t * 26 + prev
+            var a = adjMemo[key]
+            if (a.isNaN()) {
+                val ns = adj[prev]
+                var s = Double.NEGATIVE_INFINITY
+                for (x in ns) s = lse(s, ll[t * 26 + x])
+                a = s - ln(ns.size.toDouble()); adjMemo[key] = a
+            }
+            r = lse(r, lInsAdj + a)
+        }
+        return r
+    }
+
+    /** Beam search over touches [from, to): leaves candidates (word index, log P(touches | word)) in candWords/candLl, unsorted. */
+    private fun search(xs: DoubleArray, ys: DoubleArray, from: Int, to: Int) {
+        candN = 0
+        val m = to - from
+        if (m <= 0 || m > maxTouches) return
+        val p = params
+        for (t in 0 until m) {
+            val xp = xs[from + t] / pitch; val yp = ys[from + t] / pitch
+            var b = Double.NEGATIVE_INFINITY; var s = Double.NEGATIVE_INFINITY
+            for (k in 0 until 26) {
+                val v = touch.logDensityIdx(letterIdx[k], xp, yp)
+                ll[t * 26 + k] = v; adjMemo[t * 26 + k] = Double.NaN
+                if (v > b) b = v
+                s = lse(s, v)
+            }
+            best[t] = b; avg[t] = s - ln(26.0)
+        }
+        for (i in 0..m + 1) sets[i].clear()
+        sets[0].add(0, 0, 0.0)
+        val e0 = p.maxEdits
+        val beta = p.potentialWeight
+        for (i in 0..m) {
+            val s = sets[i]
+            // beam: keep the best states by score + optimistic unigram bound
+            var thr = Double.NEGATIVE_INFINITY
+            var bestPot = Double.NEGATIVE_INFINITY
+            val n0 = s.n
+            val pot = DoubleArray(n0)
+            for (k in 0 until n0) { pot[k] = s.score[k] + beta * lex.maxLp[s.node[k]]; if (pot[k] > bestPot) bestPot = pot[k] }
+            if (n0 > p.beam) { val sorted = pot.copyOf(); sorted.sort(); thr = sorted[n0 - p.beam] }
+            val omitThr = bestPot - 14.0
+            for (b in buckets) b.clear()
+            for (k in 0 until n0) if (pot[k] >= thr) buckets[lex.depth[s.node[k]].coerceAtMost(maxDepth)].add(k)
+            var d = 0
+            while (d <= maxDepth) {
+                val bk = buckets[d]; var q = 0
+                while (q < bk.n) {
+                    val k = bk.a[q++]
+                    val node = s.node[k]; val e = s.e[k]; val sc = s.score[k]
+                    val last = lex.lastLetter[node]
+                    val cs = lex.childStart[node]; val ce = lex.childStart[node + 1]
+                    // apostrophes cost nothing: the keyboard has no apostrophe key on the letter layer
+                    for (c in cs until ce) {
+                        val sym = lex.childSym[c].toInt()
+                        val child = lex.childNode[c]
+                        if (sym == Sym.APOS) {
+                            val before = s.n
+                            val idx = s.add(child, e, sc)
+                            if (idx >= before && d + 1 <= maxDepth) buckets[d + 1].add(idx)
+                            continue
+                        }
+                        // omission: an intended letter with no touch
+                        if (e < e0) {
+                            val cost = if (sym == last) lOmitDouble else lOmitOther
+                            if (sc + cost + beta * lex.maxLp[child] >= omitThr) {
+                                val before = s.n
+                                val idx = s.add(child, e + 1, sc + cost)
+                                if (idx >= before && d + 1 <= maxDepth) buckets[d + 1].add(idx)
+                            }
+                        }
+                        if (i < m) {
+                            val v = ll[i * 26 + sym]
+                            if (v >= best[i] - p.pruneNats) {
+                                sets[i + 1].add(child, e, sc + (if (sym == last) lMatchDouble else lMatchOther) + v)
+                            }
+                            // swap: touch i aimed at the second letter, touch i+1 at the first
+                            if (e < e0 && i + 1 < m && ll[(i + 1) * 26 + sym] >= best[i + 1] - p.pruneNats) {
+                                for (c2 in lex.childStart[child] until lex.childStart[child + 1]) {
+                                    val s2 = lex.childSym[c2].toInt()
+                                    if (s2 == Sym.APOS || s2 == sym) continue
+                                    val v2 = ll[i * 26 + s2]
+                                    if (v2 < best[i] - p.pruneNats) continue
+                                    sets[i + 2].add(lex.childNode[c2], e + 1, sc + lSwap + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
+                                }
+                            }
+                        }
+                    }
+                    if (i < m && e < e0) {
+                        sets[i + 1].add(node, e + 1, sc + lIns + insDensity(i, last).let { it - ln(1.0) })
+                    }
+                }
+                d++
+            }
+        }
+        // collect words that end at the last layer
+        val fin = sets[m]
+        touched.clear()
+        for (k in 0 until fin.n) {
+            val w = lex.wordOf[fin.node[k]]
+            if (w < 0) continue
+            if (bestByWord[w] == Double.NEGATIVE_INFINITY) touched.add(w)
+            if (fin.score[k] > bestByWord[w]) bestByWord[w] = fin.score[k]
+        }
+        if (candWords.size < touched.n) { candWords = IntArray(touched.n * 2); candLl = DoubleArray(touched.n * 2) }
+        for (k in 0 until touched.n) { candWords[k] = touched.a[k]; candLl[k] = bestByWord[touched.a[k]]; bestByWord[touched.a[k]] = Double.NEGATIVE_INFINITY }
+        candN = touched.n
+    }
+
+    /** Top candidates of the last search: by touch + unigram, plus the best few by touch alone. */
+    private fun shortlist(k1: Int, k2: Int): List<Pair<Int, Double>> {
+        if (candN == 0) return emptyList()
+        val idx = (0 until candN).toList()
+        val a = idx.sortedByDescending { candLl[it] + lex.lp[candWords[it]] }.take(k1)
+        val b = idx.sortedByDescending { candLl[it] }.take(k2)
+        return (a + b).distinct().map { Pair(candWords[it], candLl[it]) }
+    }
+
+    /** Key under each touch, restricted to letters and digits (what a plain keyboard would type). */
+    fun literalOf(xs: DoubleArray, ys: DoubleArray): String {
+        val sb = StringBuilder()
+        for (t in xs.indices) sb.append(touch.geometry.printedAlnum(xs[t], ys[t]).code.toChar())
+        return sb.toString()
+    }
+
+    private fun literalTouchLl(xs: DoubleArray, ys: DoubleArray): Double {
+        val m = params.moves
+        var s = 0.0
+        for (t in xs.indices) {
+            val key = touch.geometry.printedAlnum(xs[t], ys[t])
+            val prev = if (t > 0) touch.geometry.printedAlnum(xs[t - 1], ys[t - 1]).code else -1
+            s += touch.logDensity(key.code, xs[t], ys[t]) + (if (key.code == prev) lMatchDouble else lMatchOther)
+        }
+        return s
+    }
+
+    private fun normAp(s: String) = s.replace("'", "")
+
+    /** Decodes one token. [xs], [ys]: touch points in keyboard px, in order. */
+    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>): DecodeResult {
+        setMoves()
+        val m = xs.size
+        val p = params
+        val literal = literalOf(xs, ys)
+        if (m == 0) return DecodeResult("", emptyList(), "")
+        val litLl = literalTouchLl(xs, ys)
+        // candidate strings and their touch log-likelihoods
+        val texts = ArrayList<String>(); val tl = ArrayList<Double>(); val nw = ArrayList<Int>()
+        search(xs, ys, 0, m)
+        for ((w, v) in shortlist(p.topK, p.touchTopK)) { texts += lex.words[w]; tl += v; nw += 1 }
+        val li = texts.indexOf(literal)
+        if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
+        val literalIdx = texts.indexOf(literal)
+        // a space hidden inside the token: touch j was aimed at the space bar
+        val pairs = ArrayList<Triple<String, String, Double>>()
+        if (p.allowHiddenSpace && m >= 3 && spaceIdx >= 0 && m <= maxTouches) {
+            val gate = ArrayList<Int>()
+            for (j in 1 until m - 1) {
+                val xp = xs[j] / pitch; val yp = ys[j] / pitch
+                var bl = Double.NEGATIVE_INFINITY
+                for (k in 0 until 26) bl = max(bl, touch.logDensityIdx(letterIdx[k], xp, yp))
+                if (touch.logDensityIdx(spaceIdx, xp, yp) >= bl - p.spaceGateNats) gate += j
+            }
+            for (j in gate) {
+                val sp = touch.logDensity(32, xs[j], ys[j]) + p.hiddenSpacePrior
+                search(xs, ys, 0, j); val a = shortlist(4, 2)
+                search(xs, ys, j + 1, m); val b = shortlist(4, 2)
+                for ((wa, la) in a) for ((wb, lb) in b) pairs += Triple(lex.words[wa], lex.words[wb], la + lb + sp)
+            }
+        }
+        // language model scores
+        val lmOne = lm.score(context, texts)
+        val hyps = ArrayList<Hypothesis>()
+        for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i])
+        if (pairs.isNotEmpty()) {
+            val top = pairs.sortedByDescending { it.third }.take(12)
+            val lmA = lm.score(context, top.map { it.first })
+            val lmB = top.mapIndexed { i, t -> lm.score(context + t.first, listOf(t.second))[0] }
+            for ((i, t) in top.withIndex()) {
+                val lmp = lmA[i] + lmB[i]
+                hyps += Hypothesis(t.first + " " + t.second, t.third, lmp, lmp + p.alpha * t.third, false, 2)
+            }
+        }
+        hyps.sortByDescending { it.score }
+        // decision
+        val lit = hyps.first { it.isLiteral }
+        var out = literal
+        val bestOther = hyps.firstOrNull { !it.isLiteral && it.text != literal }
+        if (bestOther != null) {
+            val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
+            val need = if (onlyApostrophes) 0.0 else p.margin
+            if (bestOther.score - lit.score > need) out = bestOther.text
+        }
+        return DecodeResult(literal, hyps, out)
+    }
+}
+
+fun KeyboardGeometry.printedAlnum(x: Double, y: Double): Key {
+    val k = printedKey(x, y)
+    return if (k.isLetter || k.isDigit) k else nearest(x, y) { it.isLetter || it.isDigit }
+}
+
+class IntList { var a = IntArray(64); var n = 0
+    fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+    fun clear() { n = 0 } }
+
+/** Hash set of beam states (trie node, edits used) with the best score per state. */
+class StateSet(cap: Int = 1024) {
+    var n = 0
+    var node = IntArray(cap); var e = IntArray(cap); var score = DoubleArray(cap)
+    private var table = IntArray(cap * 2)
+    fun clear() { if (n > 0) java.util.Arrays.fill(table, 0); n = 0 }
+    private fun hash(nd: Int, ee: Int) = ((nd * 4 + ee) * -1640531535) ushr 7
+    /** Adds the state or keeps the better score; returns the state's index (a value >= the previous n means it is new). */
+    fun add(nd: Int, ee: Int, sc: Double): Int {
+        val mask = table.size - 1
+        var h = hash(nd, ee) and mask
+        while (true) {
+            val t = table[h]
+            if (t == 0) break
+            val i = t - 1
+            if (node[i] == nd && e[i] == ee) { if (sc > score[i]) score[i] = sc; return i }
+            h = (h + 1) and mask
+        }
+        if (n == node.size) {
+            node = node.copyOf(n * 2); e = e.copyOf(n * 2); score = score.copyOf(n * 2)
+        }
+        node[n] = nd; e[n] = ee; score[n] = sc; table[h] = n + 1; n++
+        if (n * 2 > table.size) rehash()
+        return n - 1
+    }
+    private fun rehash() {
+        table = IntArray(table.size * 2)
+        val mask = table.size - 1
+        for (i in 0 until n) { var h = hash(node[i], e[i]) and mask; while (table[h] != 0) h = (h + 1) and mask; table[h] = i + 1 }
+    }
+}
