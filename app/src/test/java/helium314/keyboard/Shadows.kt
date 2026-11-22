@@ -139,6 +139,24 @@ class ShadowInputMethodService {
         /** an editor that answers reads with old text for a while (vibeboard): the text it had, and how many reads still get it */
         var staleText: String? = null
         var staleReadsLeft = 0
+        /** an editor that applies the edits of a batch only at its end, like a Compose text field (vibeboard): reads in the batch answer with the text from before it */
+        var asyncBatch = System.getenv("VB_ASYNC_BATCH") == "1"
+        private val pendingOps = mutableListOf<() -> Unit>()
+        /** onUpdateSelection arguments (old start/end, new start/end, composing start/end) the editor still has to deliver */
+        val pendingUpdates = mutableListOf<IntArray>()
+        private var applying = false
+        fun queueIfBatch(op: () -> Unit): Boolean {
+            if (!asyncBatch || batchEdit <= 0 || applying) return false
+            pendingOps.add(op)
+            return true
+        }
+        private fun applyPending() {
+            val os = selectionStart; val oe = selectionEnd
+            applying = true
+            try { pendingOps.forEach { it() } } finally { applying = false }
+            pendingOps.clear()
+            pendingUpdates.add(intArrayOf(os, oe, selectionStart, selectionEnd, composingStart, composingEnd))
+        }
         /** the CharSequences handed to setComposingText and to commitText, with their spans (vibeboard) */
         val composingTexts = mutableListOf<CharSequence>()
         val committedTexts = mutableListOf<CharSequence>()
@@ -167,6 +185,8 @@ class ShadowInputMethodService {
             composingTexts.clear()
             staleText = null
             staleReadsLeft = 0
+            pendingOps.clear()
+            pendingUpdates.clear()
             committedTexts.clear()
         }
     }
@@ -197,6 +217,8 @@ class ShadowInputMethodService {
         // this REPLACES currently composing text (even if at a different position)
         // moves the cursor: positive means relative to composing text start, negative means relative to start
         override fun setComposingText(newText: CharSequence, cursor: Int): Boolean {
+            val copy: CharSequence = if (newText is android.text.Spanned) android.text.SpannableString(newText) else newText.toString() // the keyboard reuses its text objects; a late editor has to keep a copy
+            if (!applying && asyncBatch && batchEdit > 0) { pendingOps.add { setComposingText(copy, cursor) }; return true }
             callLog.add("setComposingText")
             if (!inCommit) composingTexts.add(newText)
             // first remove the composing text if any
@@ -226,6 +248,7 @@ class ShadowInputMethodService {
             return true
         }
         override fun setComposingRegion(p0: Int, p1: Int): Boolean {
+            if (queueIfBatch { setComposingRegion(p0, p1) }) return true
             callLog.add("setComposingRegion")
             println("setComposingRegion, $p0, $p1")
             composingStart = p0
@@ -234,6 +257,7 @@ class ShadowInputMethodService {
         }
         // sets composing text empty, but doesn't change actual text
         override fun finishComposingText(): Boolean {
+            if (queueIfBatch { finishComposingText() }) return true
             callLog.add("finishComposingText")
             composingStart = -1
             composingEnd = -1
@@ -241,6 +265,8 @@ class ShadowInputMethodService {
         }
         // as per documentation: "This behaves like calling setComposingText(text, newCursorPosition) then finishComposingText()"
         override fun commitText(p0: CharSequence, p1: Int): Boolean {
+            val copy: CharSequence = if (p0 is android.text.Spanned) android.text.SpannableString(p0) else p0.toString()
+            if (!applying && asyncBatch && batchEdit > 0) { pendingOps.add { commitText(copy, p1) }; return true }
             callLog.add("commitText")
             committedTexts.add(p0)
             inCommit = true
@@ -257,8 +283,11 @@ class ShadowInputMethodService {
         }
         // end a batch edit, but maybe there are multiple batch edits happening
         override fun endBatchEdit(): Boolean {
-            if (batchEdit > 0)
-                return --batchEdit == 0
+            if (batchEdit > 0) {
+                val zero = --batchEdit == 0
+                if (zero && asyncBatch) applyPending()
+                return zero
+            }
             return false // returns true if there is still a batch edit ongoing
         }
         // should notify about cursor info containing composing text, selection, ...
@@ -269,6 +298,7 @@ class ShadowInputMethodService {
             return false
         }
         override fun setSelection(p0: Int, p1: Int): Boolean {
+            if (queueIfBatch { setSelection(p0, p1) }) return true
             selectionStart = p0
             selectionEnd = p1
             // todo: call InputMethodService.onUpdateSelection(int, int, int, int, int, int), but only after batch edit is done!
@@ -278,6 +308,7 @@ class ShadowInputMethodService {
         // chars, not codepoints or glyphs
         // todo: may delete only one half of a surrogate pair, but this should be avoided by RichInputConnection (maybe throw error)
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            if (queueIfBatch { deleteSurroundingText(beforeLength, afterLength) }) return true
             callLog.add("deleteSurroundingText:$beforeLength")
             // delete only before or after selection
             text = textBeforeCursor.substring(0, textBeforeCursor.length - beforeLength) +
@@ -303,6 +334,7 @@ class ShadowInputMethodService {
             return true
         }
         override fun sendKeyEvent(p0: KeyEvent): Boolean {
+            if (queueIfBatch { sendKeyEvent(p0) }) return true
             if (p0.action != KeyEvent.ACTION_DOWN) return true // only change the text on key down, like RichInputConnection does
             if (p0.keyCode == KeyEvent.KEYCODE_DEL) {
                 if (selectionEnd == 0) return true // nothing to delete
