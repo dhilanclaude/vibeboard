@@ -64,7 +64,8 @@ class NativeBackendHostTest {
             assertTrue(again.await(60, TimeUnit.SECONDS))
             val s2 = (second.get() as LlmOutcome.Done<ScoreResult>).value
             assertEquals(0, s2.context.tokensEvaluated)
-            assertEquals(w[0].logProb, s2.score.words[0].logProb, 1e-5f)
+            // same word, scored alone instead of with five others: K-quant models depend slightly on the batch shape
+            assertEquals(w[0].logProb, s2.score.words[0].logProb, 0.05f)
             // next words
             val nw = CountDownLatch(1)
             val nwRef = AtomicReference<LlmOutcome<NextWordsResult>>()
