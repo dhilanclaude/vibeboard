@@ -150,6 +150,7 @@ public class SettingsValues {
     public final boolean mEmojiKeyFit;
     public final PunctuationSuggestions mPunctuationSuggestions;
     public final dev.vibeboard.typing.VbTypingSettings mVbTyping; // vibeboard
+    public final dev.vibeboard.start.VbStartSettings mVbStart; // vibeboard
     public final boolean mVbSearchAutoCorrect; // vibeboard: autocorrection would be on if this URL field were an ordinary text field
     public final boolean mIsFloatingKeyboard;
     public final int mFloatingWidth;
@@ -355,6 +356,7 @@ public class SettingsValues {
         mEmojiKeyFit = prefs.getBoolean(Settings.PREF_EMOJI_KEY_FIT, Defaults.PREF_EMOJI_KEY_FIT);
         mPunctuationSuggestions = Settings.readPunctuationSuggestions(context);
         mVbTyping = new dev.vibeboard.typing.VbTypingSettings(prefs, inputAttributes); // vibeboard
+        mVbStart = new dev.vibeboard.start.VbStartSettings(prefs); // vibeboard
     }
 
     public boolean needsToLookupSuggestions() {

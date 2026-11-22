@@ -1322,6 +1322,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void setSuggestedWords(SuggestedWords suggestedWords) {
+        suggestedWords = dev.vibeboard.start.VbStart.apply(this, suggestedWords, mSettings.getCurrent(), mInputLogic.mConnection); // vibeboard
         SettingsValues currentSettingsValues = mSettings.getCurrent();
         mInputLogic.setSuggestedWords(suggestedWords);
         // TODO: Modify this when we support suggestions with hard keyboard
@@ -1376,6 +1377,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(
                 mSettings.getCurrent(), suggestionInfo, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
         updateStateAfterInputTransaction(completeInputTransaction);

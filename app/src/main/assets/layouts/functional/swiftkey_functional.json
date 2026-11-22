@@ -31,7 +31,7 @@
     { "$": "keyboard_state_selector",
       "alphabet": { "$": "variation_selector",
         "default":  { "label": "period", "labelFlags": 1073741824, "groupId": -1, "popup": { "relevant": [
-          { "label": "!autoColumnOrder!8" }, { "label": "\\," }, { "label": "!" }, { "label": "?" }, { "label": "#" },
+          { "label": "!autoColumnOrder!8" }, { "label": "\\," }, { "label": "?" }, { "label": "!" }, { "label": "#" },
           { "label": ")" }, { "label": "(" }, { "label": "/" }, { "label": ";" }, { "label": "'" }, { "label": "@" },
           { "label": ":" }, { "label": "-" }, { "label": "\"" }, { "label": "+" }, { "label": "%" }, { "label": "&" }
         ] } },
