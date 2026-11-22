@@ -190,7 +190,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
         val forcedCorrection = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
-            else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en")
+            else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
         val rawDecoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
@@ -230,6 +230,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             VbDecoderStrip.putAlternatives(suggestionsList, decoderDecision.alternatives, 2)
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
+        // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words
+        if (keepLowercase && vb.learnedCapitals) VbTyping.showLearnedForms(suggestionsList, typedWordString)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
             if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null,

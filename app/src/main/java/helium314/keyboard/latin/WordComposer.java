@@ -410,6 +410,9 @@ public final class WordComposer {
         }
     }
 
+    // vibeboard: the shift state at the start of the word (learned capitals)
+    public CapsMode getCapitalizedMode() { return mCapitalizedMode; }
+
     /**
      * Returns whether the word was automatically capitalized.
      * @return whether the word was automatically capitalized

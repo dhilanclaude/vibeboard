@@ -72,7 +72,7 @@ object VbCollect {
      * The app's default storage is device protected (android:defaultToDeviceProtectedStorage, readable before the first unlock);
      * the collected data belongs in credential-encrypted storage, which is only available while the user is unlocked.
      */
-    private fun credentialFilesDir(c: Context): File {
+    fun credentialFilesDir(c: Context): File {
         val default = c.filesDir
         // the credential-protected twin of /data/user_de/N/pkg/files is /data/user/N/pkg/files (there is no public API for it)
         return if (android.os.Build.VERSION.SDK_INT >= 24 && c.isDeviceProtectedStorage && default.path.contains("/user_de/"))
@@ -306,6 +306,7 @@ object VbCollect {
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
             r.executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+            try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
         }
     }
 

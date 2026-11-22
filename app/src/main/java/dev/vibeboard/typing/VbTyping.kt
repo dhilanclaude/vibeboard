@@ -51,8 +51,24 @@ object VbTyping {
         return lowered
     }
 
+    /**
+     * Puts the learned capital form (see [LearnedCapitals]) on the lower-case words of the finished [suggestions], so what the strip
+     * shows and what is committed come out in the user's form. The typed word itself ([typedWord], also where it is offered again
+     * next to an autocorrection) stays as typed: that is what one tap restores. Ranking and autocorrection decisions are made before,
+     * on lower-case words.
+     */
+    fun showLearnedForms(suggestions: MutableList<SuggestedWordInfo>, typedWord: String) {
+        for (i in suggestions.indices) {
+            val info = suggestions[i]
+            if (info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
+                || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED) || info.word == typedWord) continue
+            val form = LearnedCapitals.formFor(info.word)?.takeIf { it != info.word && info.word.none { c -> c.isUpperCase() } } ?: continue
+            suggestions[i] = info.copy(word = form)
+        }
+    }
+
     /** the correction that has to be committed for [typedWord] whatever the dictionary says, or null */
-    fun forcedCorrection(typedWord: String, settings: VbTypingSettings, isEnglish: Boolean): SuggestedWordInfo? {
+    fun forcedCorrection(typedWord: String, settings: VbTypingSettings, isEnglish: Boolean, capsOff: Boolean = true): SuggestedWordInfo? {
         if (settings.expandShortcutsActive) {
             val expansion = TextReplacements.expansionFor(typedWord)
             if (expansion != null && expansion != typedWord)
@@ -65,6 +81,11 @@ object VbTyping {
                 return SuggestedWordInfo(iForm, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
                     Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
         }
+        // a word typed in lower case that the user has learned to capitalise (see LearnedCapitals)
+        val learned = if (capsOff) settings.learnedFormFor(typedWord) else null
+        if (learned != null)
+            return SuggestedWordInfo(learned, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
         return null
     }
 

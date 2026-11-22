@@ -284,3 +284,28 @@ being saved (at most every 24 h) or is saved without lock-screen protection (onc
 Tuning events of words without tracked taps (a tapped prediction, a word typed while touch collection is off, an untracked word) stay open
 for the same window as any other word (two further committed words, field left, keyboard hidden, 30 s idle), so that language-model
 fields attached late (`attachLm`, `attachStage`, which return false once the event is closed) still end up in the logged event.
+
+## Learned capitals (stored on the device, never exported)
+
+`vb_learned_capitals` (default on) lets a word that the user keeps typing with capitals (GPU, NASA, iPhone, a name) come out in that
+form when it is typed in lower case. The words behind it are **stored on the device, never exported**: they are not part of the export
+document, not in the logs, not in logcat and not in the editor trace.
+
+- File: `files/vibeboard/caps.bin`, next to `collect.bin` (so inside the folder that is excluded from backup and device transfer),
+  written by the same `SecureStore` (AES-256-GCM, same file layout, own Keystore keys `vb_caps_v1` and `vb_caps_open_v1`).
+- Content: for each word that has been typed with a capital at least once, the case-folded word and its last 12 observations (the
+  form typed, or "~" for lower case). At most 3000 words; the least recently used are dropped. No other word is stored: a word that
+  was only ever typed in lower case has no entry.
+- What is observed: a word the user typed and committed (space, punctuation or a tap on the typed word in the strip) in an ordinary
+  text field, only where the keyboard's own learning is on. Nothing is observed in password fields, fields that ask for no suggestions
+  or no personalised learning, in incognito mode, with "personalised suggestions" off, for gestures, or for a word that was committed
+  only because the user left it. A word the keyboard corrected or the user picked from the strip is no evidence either way.
+- Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock or in an all-caps field), a capital
+  inside the word (iPhone), or a first-letter capital in the middle of a sentence. A first-letter capital at the start of a sentence
+  (field, line, after . ! ? or an opening quote) or put there by automatic capitalisation is neutral. A lower-case use counts against the
+  capital forms, but only for words that already have an entry: lower-case uses before the first capital are not counted.
+- Rule: a form is learned when it is among the last 12 observations at least 3 times and its weight (1 for the newest observation, 0.8
+  times less for each older one) is more than half of all weights. One tap on the typed word after a correction does not unlearn a form,
+  two do.
+- Settings > Vibeboard data shows the number of learned words (never the words) and "Forget learned capitals"; "Erase collected data"
+  clears them as well.
