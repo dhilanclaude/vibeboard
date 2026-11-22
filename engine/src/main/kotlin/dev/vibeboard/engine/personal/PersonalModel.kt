@@ -24,6 +24,9 @@ class PersonalParams(
     val floor: Double = 0.5,
     /** multiplier of Witten-Bell's weight of the lower level (1 = Witten-Bell as it is; more = more trust in the background) */
     val prior: Double = 1.0,
+    /** pseudo-counts added to the weight of the lower level: [pseudoWords] at the word level (in words), [pseudoContext] at the pair and triple levels; they keep the weight near 1 until the user has typed enough */
+    val pseudoWords: Double = 0.0,
+    val pseudoContext: Double = 0.0,
     /** a pair or triple used once is dropped at compaction when its last use is older than this */
     val oneOffDays: Int = 7,
     /** entries whose faded count fell below these are dropped at compaction */
@@ -152,7 +155,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         if (total <= 0.0 || cands.isEmpty()) return@read null
         val p = params
         val s = scale(); val k = p.prior
-        val n0 = total / s; val t0 = nWords.toDouble()
+        val n0 = total / s; val t0 = nWords.toDouble(); val l0 = k * t0 + p.pseudoWords
         val v = context.lastOrNull()?.let { ids[it] }
         val u = if (v != null && context.size >= 2) ids[context[context.size - 2]] else null
         var cv = 0.0; var tv = 0.0; var cuv = 0.0; var tuv = 0.0
@@ -166,9 +169,9 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             val id = ids[cands[i]]
             val c0 = if (id != null) cntOf(wordKey(id)) / s else 0.0
             contributed?.set(i, c0 > 0.0)
-            var pr = pb[i] * ((c0 + k * t0 * pb0) / (n0 + k * t0)) / pb0
-            if (v != null && tv > 0) { val c1 = if (id != null) cntOf(pairKey(v, id)) / s else 0.0; pr = (c1 + k * tv * pr) / (cv + k * tv) }
-            if (u != null && v != null && tuv > 0) { val c2 = if (id != null) cntOf(tripleKey(u, v, id)) / s else 0.0; pr = (c2 + k * tuv * pr) / (cuv + k * tuv) }
+            var pr = pb[i] * ((c0 + l0 * pb0) / (n0 + l0)) / pb0
+            if (v != null && tv > 0) { val c1 = if (id != null) cntOf(pairKey(v, id)) / s else 0.0; val l1 = k * tv + p.pseudoContext; pr = (c1 + l1 * pr) / (cv + l1) }
+            if (u != null && v != null && tuv > 0) { val c2 = if (id != null) cntOf(tripleKey(u, v, id)) / s else 0.0; val l2 = k * tuv + p.pseudoContext; pr = (c2 + l2 * pr) / (cuv + l2) }
             w[i] = (pr / pb[i]).coerceIn(p.floor, p.cap)
         }
         var sb = 0.0; var sw = 0.0

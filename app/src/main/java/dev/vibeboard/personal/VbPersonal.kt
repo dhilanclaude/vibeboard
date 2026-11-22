@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.personal
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.SystemClock
+import android.text.InputType
+import dev.vibeboard.collect.BackupTransport
+import dev.vibeboard.collect.KeystoreCipher
+import dev.vibeboard.collect.LearnedBackup
+import dev.vibeboard.collect.SecureStore
+import dev.vibeboard.collect.StorePayload
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.personal.PersonalFilter
+import dev.vibeboard.engine.personal.PersonalModel
+import dev.vibeboard.engine.personal.PersonalRecorder
+import helium314.keyboard.latin.NgramContext
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.SettingsValues
+import helium314.keyboard.latin.utils.prefs
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/** The preference of the personal language store. */
+object PersonalPrefs {
+    const val PREF = "vb_personal_store"
+    const val DEFAULT = true
+}
+
+/** The store's content for [SecureStore]: the file holds the tables and the hourly delta buckets; the backup copy and file hold the tables only. */
+class PersonalPayload(val model: PersonalModel) : StorePayload {
+    override fun changeCount() = model.changeCount()
+    override fun clear() { model.clear() }
+    override fun encode(): ByteArray = model.encode(withBuckets = true)
+    override fun mergeOlder(bytes: ByteArray): Boolean = model.mergeOlder(bytes)
+    override fun encodeForTransport(): ByteArray = model.encode(withBuckets = false)
+}
+
+/**
+ * The personal language store in the keyboard (see dev.vibeboard.engine.personal and PRIVACY.md): the words and word sequences the user keeps, on the device
+ * only, encrypted in files/vibeboard/personal.bin (inside the folder excluded from backup) with its own Keystore keys that work only while the phone is unlocked.
+ *
+ * Recording: InputLogic's learning hook ([onLearn], the same place and gating as HeliBoard's history dictionary) and its unlearning hook ([onUnlearn]) feed a
+ * [PersonalRecorder] on the main thread; a word is kept when the next word comes or the field ends ([endField]). Nothing is recorded with the switch off, with
+ * HeliBoard's learning off, in password, no-learning, incognito, e-mail or address fields, in the app's own fields, or while the device is locked. Kept words
+ * go to the store's own thread, which counts them and saves the store (a snapshot of the counts) at most every [SAVE_DELAY_S] seconds and when the keyboard
+ * hides. Readers ([modelForUse]) never block. Nothing of the store's content is ever logged or exported.
+ */
+object VbPersonal {
+    val model = PersonalModel()
+
+    private class Rt(val app: Context, val prefs: SharedPreferences) {
+        private var storeObj: SecureStore? = null
+        @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(VbCollect.credentialFilesDir(app), "vibeboard/personal.bin"),
+            KeystoreCipher(app, "vb_personal_v1", "vb_personal_open_v1"), PersonalPayload(model), { SystemClock.uptimeMillis() },
+            { !isLockedNow(app) }).also { storeObj = it }
+        @Synchronized fun storeIfCreated(): SecureStore? = storeObj
+        @Volatile var saveScheduled = false
+    }
+
+    @Volatile private var rt: Rt? = null
+    /** the store file has been read (or is known to be absent): counting and use are allowed */
+    @Volatile private var loaded = false
+    /** kept words that arrived before the file was read (store thread only) */
+    private val waiting = ArrayList<Array<Any?>>()
+    @Volatile private var lockedField = false
+    @Volatile private var enabledCache: Boolean? = null
+    private val recorder = PersonalRecorder { w, c1, c2 -> kept(w, c1, c2) }
+
+    private val executor: ScheduledExecutorService by lazy {
+        Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-personal").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
+    }
+
+    // ---- tests
+    @Volatile @JvmField var lockedForTest: Boolean? = null
+    @Volatile @JvmField var nowHourForTest: Long? = null
+    /** tests: run the store's work on the calling thread */
+    @Volatile @JvmField var inlineForTest = false
+
+    private fun run(job: () -> Unit) { val r = Runnable { try { job() } catch (_: Throwable) {} }; if (inlineForTest) r.run() else executor.execute(r) }
+    private fun nowHour(): Long = nowHourForTest ?: (System.currentTimeMillis() / 3_600_000L)
+    private fun isLockedNow(app: Context): Boolean = lockedForTest ?: KeystoreCipher.isDeviceLocked(app)
+    private fun keyguardLocked(app: Context): Boolean = lockedForTest ?: try {
+        (app.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.let { it.isKeyguardLocked || it.isDeviceLocked } ?: false
+    } catch (_: Throwable) { false }
+
+    /** From LatinIME.onCreate and the data screen: the store is read in the background. */
+    @JvmStatic fun init(context: Context) {
+        val app = context.applicationContext
+        if (rt?.app === app) return
+        val r = Rt(app, app.prefs())
+        rt = r
+        enabledCache = null
+        run { load(r) }
+    }
+
+    private fun load(r: Rt) {
+        val st = r.store()
+        if (st.load() != SecureStore.State.READY) return
+        loaded = true
+        try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
+        if (waiting.isNotEmpty()) {
+            for (e in waiting) model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long)
+            waiting.clear()
+            scheduleSave(r)
+        }
+    }
+
+    /** The switch (default on). */
+    @JvmStatic fun enabled(): Boolean = enabledCache ?: (rt?.prefs?.getBoolean(PersonalPrefs.PREF, PersonalPrefs.DEFAULT) ?: false).also { enabledCache = it }
+
+    /** The switch changed (settings screen). Off: nothing is recorded or used from now on (the pending word is dropped); what is stored stays until the user deletes it. */
+    @JvmStatic fun prefChanged(on: Boolean) {
+        enabledCache = on
+        if (!on) recorder.reset()
+        dev.vibeboard.shadow.DecoderShadow.userWordLearned()
+    }
+
+    /** Whether words typed with [sv] may be recorded and the store used: switch, HeliBoard's learning, the field and the lock. */
+    @JvmStatic fun allowed(sv: SettingsValues?): Boolean {
+        if (sv == null || !enabled() || rt == null || lockedField) return false
+        if (!sv.mUsePersonalizedDicts || sv.mIncognitoModeEnabled) return false
+        val ia = sv.mInputAttributes
+        if (ia.mIsPasswordField || ia.mNoLearning) return false
+        val r = rt
+        if (r != null && ia.mTargetApplicationPackageName == r.app.packageName) return false
+        if (ia.mInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
+            val v = ia.mInputType and InputType.TYPE_MASK_VARIATION
+            if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI
+                || v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return false
+        }
+        return true
+    }
+
+    /** The store for the suggestion pipeline and the decoder right now, or null (switched off, not loaded, empty, locked, or a field where nothing is used). Any thread, never blocks. */
+    @JvmStatic fun modelForUse(): PersonalModel? = if (loaded && allowed(Settings.getValues())) model else null
+
+    /** The store's words with their user-dictionary frequency, for the decoder's trie of user words (background thread; nothing with the switch off or before the file was read). */
+    @JvmStatic fun forEachTrieWord(sink: (String, Int) -> Unit) { if (enabled() && loaded) model.forEachWord(sink) }
+
+    // ---- hooks (main thread)
+
+    /** A field starts (InputLogic.startInput): the previous field's pending word is kept; the lock state is read once for the field. */
+    @JvmStatic fun startField() {
+        try {
+            recorder.endOfField()
+            lockedField = rt?.let { keyguardLocked(it.app) } ?: false
+            if (lockedField) recorder.reset()
+        } catch (_: Throwable) {}
+    }
+
+    /** The field ends or the keyboard hides: the pending word is kept and the store is saved soon. */
+    @JvmStatic fun endField() {
+        try {
+            recorder.endOfField()
+            val r = rt ?: return
+            run { save(r, force = false, minIntervalMs = 15_000) }
+        } catch (_: Throwable) {}
+    }
+
+    /** InputLogic learns [word] (after HeliBoard's own gating) with [ngram] as its previous words. */
+    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?) {
+        try {
+            if (!allowed(sv)) { recorder.reset(); return }
+            val prev = if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString()
+            recorder.onLearn(word, prev)
+        } catch (_: Throwable) {}
+    }
+
+    /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
+    @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }
+
+    private fun kept(w: String, c1: String?, c2: String?) {
+        val r = rt ?: return
+        val hour = nowHour()
+        run {
+            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour)); return@run }
+            val fresh = model.observe(w, c1, c2, hour)
+            if (fresh) dev.vibeboard.shadow.DecoderShadow.userWordLearned()   // a new word: the decoder's trie of user words is read again at the next idle moment
+            scheduleSave(r)
+        }
+    }
+
+    private fun scheduleSave(r: Rt) {
+        if (inlineForTest || r.saveScheduled) return   // tests save explicitly
+        r.saveScheduled = true
+        val job = Runnable { r.saveScheduled = false; try { save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {} }
+        executor.schedule(job, SAVE_DELAY_S, TimeUnit.SECONDS)
+    }
+
+    /** store thread: compaction, then the encrypted snapshot (only while unlocked: SecureStore checks), then the backup copy if it is switched on */
+    private fun save(r: Rt, force: Boolean, minIntervalMs: Long) {
+        if (!loaded) { load(r); if (!loaded) return }
+        model.compact(nowHour())
+        val st = r.store()
+        if (st.save(force, minIntervalMs)) try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
+    }
+
+    /** tests: save now on the calling thread */
+    @JvmStatic fun saveNowForTest() { val r = rt ?: return; save(r, force = true, minIntervalMs = 0) }
+
+    // ---- what the user can do (settings screen, any thread)
+
+    class Counts(val words: Int, val pairs: Int, val triples: Int)
+    @JvmStatic fun counts(): Counts = model.counts().let { Counts(it.words, it.pairs, it.triples) }
+    @JvmStatic fun hasData(): Boolean = !model.isEmpty() || (rt?.storeIfCreated()?.fileBytes ?: 0L) > 0L
+
+    /** "Forget everything I typed" (and "Erase collected data"): memory, file and backup copy, at once. */
+    @JvmStatic fun forgetAll() {
+        val r = rt
+        try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
+        model.clear()
+        if (r == null) return
+        run {
+            model.clear(); waiting.clear()
+            r.store().erase()
+            try { LearnedBackup.of(r.app).delete(BackupTransport.Part.PERSONAL) } catch (_: Throwable) {}
+            dev.vibeboard.shadow.DecoderShadow.userWordLearned()
+        }
+    }
+
+    /** "Forget the last hour / day": [hours] 1 subtracts the current and the previous clock hour (about the last hour), 24 all the kept hourly buckets. */
+    @JvmStatic fun forgetRecent(hours: Int) {
+        val r = rt ?: return
+        try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
+        run {
+            waiting.clear()
+            model.forgetSince(nowHour() - hours)
+            rewrite(r)
+        }
+    }
+
+    /** HeliBoard's "remove suggestion" (DictionaryFacilitatorImpl.removeWord): the word and every pair and triple with it go. */
+    @JvmStatic fun removeWord(word: String) {
+        val r = rt ?: return
+        val f = PersonalFilter.fold(word)
+        run { if (model.removeWord(f)) rewrite(r) }
+    }
+
+    /** after a forget: the file and (if switched on) the backup copy are rewritten at once */
+    private fun rewrite(r: Rt) {
+        if (!loaded) return
+        val st = r.store()
+        if (st.save(force = true, minIntervalMs = 0)) try { LearnedBackup.of(r.app).sync(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
+        dev.vibeboard.shadow.DecoderShadow.userWordLearned()
+    }
+
+    // ---- backup copy and backup file
+
+    @JvmStatic fun backupPrefChanged() { val r = rt ?: return; run { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.PERSONAL, r.store()) } catch (_: Throwable) {} } }
+
+    /** The tables for the backup file (null while the store cannot be read, so the file never holds a partial store). Background thread. */
+    @JvmStatic fun transportBytes(): ByteArray? = try { rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.transportBytes() } else null } } catch (_: Throwable) { null }
+
+    @JvmStatic fun canImport(): Boolean = try { rt?.store()?.load() == SecureStore.State.READY } catch (_: Throwable) { false }
+
+    @JvmStatic fun importOlder(bytes: ByteArray): SecureStore.ImportResult = try {
+        rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.importOlder(bytes) } else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
+    } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
+
+    /** tests: forget the runtime (the model is cleared too) */
+    @JvmStatic fun resetForTest() { rt = null; loaded = false; waiting.clear(); recorder.reset(); model.clear(); enabledCache = null; lockedField = false }
+
+    /** tests: the pending word of the recorder */
+    @JvmStatic fun pendingForTest(): String? = recorder.pendingWord
+
+    private const val SAVE_DELAY_S = 120L
+}

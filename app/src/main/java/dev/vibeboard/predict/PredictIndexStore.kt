@@ -77,7 +77,7 @@ object PredictIndexStore {
                     try {
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
-                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig()) { w -> display(w, capitalize) }
+                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() }) { w -> display(w, capitalize) }
                         builds++
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
                     } catch (_: Throwable) {

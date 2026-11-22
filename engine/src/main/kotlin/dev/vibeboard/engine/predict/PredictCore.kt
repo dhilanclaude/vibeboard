@@ -156,9 +156,9 @@ class AssetFollowers(private val asset: NgramAsset) {
  * Stateless apart from its inputs; safe to call from the model's worker thread.
  */
 class Predictor(private val index: PredictIndex, private val lm: LanguageModel?, private val followers: AssetFollowers?,
-                private val cfg: PredictConfig = PredictConfig(), private val display: (String) -> String = { it },
+                private val cfg: PredictConfig = PredictConfig(),
                 /** the personal store to use now (null: switched off, locked or not loaded; then the history boost applies as before) */
-                private val personal: () -> PersonalModel? = { null }) {
+                private val personal: () -> PersonalModel? = { null }, private val display: (String) -> String = { it }) {
     /** candidates found by the last [gather] call before the cheap score cut them to [PredictConfig.keep] (for the timing tables) */
     @Volatile var lastGathered = 0; private set
 
