@@ -27,6 +27,7 @@ import android.text.style.CharacterStyle;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -38,6 +39,7 @@ import androidx.annotation.Nullable;
 
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.keyboard.KeyboardTypeface;
+import dev.vibeboard.strip.TextFit;
 import helium314.keyboard.latin.InputStyle;
 import helium314.keyboard.latin.R;
 import helium314.keyboard.latin.common.ColorType;
@@ -54,7 +56,6 @@ final class SuggestionStripLayoutHelper {
     private static final float DEFAULT_CENTER_SUGGESTION_PERCENTILE = 0.40f;
     private static final int DEFAULT_MAX_MORE_SUGGESTIONS_ROW = 2;
     private static final int PUNCTUATIONS_IN_STRIP = 5;
-    private static final float MIN_TEXT_XSCALE = 0.70f;
 
     public final int mPadding;
     public final int mDividerWidth;
@@ -65,6 +66,7 @@ final class SuggestionStripLayoutHelper {
     public final float mMinMoreSuggestionsWidth;
     public final int mMoreSuggestionsBottomGap;
     private boolean mMoreSuggestionsAvailable;
+    private final float mNormalTextSize; // vibeboard
 
     // The index of these {@link ArrayList} is the position in the suggestion strip. The indices
     // increase towards the right for LTR scripts and the left for RTL scripts, starting with 0.
@@ -102,6 +104,7 @@ final class SuggestionStripLayoutHelper {
         mDebugInfoViews = debugInfoViews;
 
         final TextView wordView = wordViews.get(0);
+        mNormalTextSize = wordView.getTextSize(); // vibeboard: the size every suggestion is shown at if it fits
         final View dividerView = dividerViews.get(0);
         mPadding = wordView.getCompoundPaddingLeft() + wordView.getCompoundPaddingRight();
         dividerView.measure(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -327,9 +330,7 @@ final class SuggestionStripLayoutHelper {
                 suggestedWords, mSuggestionsCountInStrip);
         final TextView centerWordView = mWordViews.get(mCenterPositionInStrip);
         final int stripWidth = stripView.getWidth();
-        final int centerWidth = getSuggestionWidth(mCenterPositionInStrip, stripWidth);
-        if (wordCountToShow == 1 || getTextScaleX(centerWordView.getText(), centerWidth,
-                centerWordView.getPaint()) < MIN_TEXT_XSCALE) {
+        if (wordCountToShow == 1) { // vibeboard: a long text no longer collapses the strip, it is shrunk or cut in its slot
             // Layout only the most relevant suggested word at the center of the suggestion strip
             // by consolidating all slots in the strip.
             final int countInStrip = 1;
@@ -401,11 +402,7 @@ final class SuggestionStripLayoutHelper {
                 TextUtils.isEmpty(word)
                     ? context.getResources().getString(R.string.spoken_empty_suggestion)
                     : word.toString());
-        final CharSequence text = getEllipsizedTextWithSettingScaleX(
-                word, width, wordView.getPaint());
-        final float scaleX = wordView.getTextScaleX();
-        wordView.setText(text); // TextView.setText() resets text scale x to 1.0.
-        wordView.setTextScaleX(scaleX);
+        wordView.setText(fitText(wordView, word, width)); // vibeboard: smaller text, then an ellipsis, never squeezed
         // A <code>wordView</code> should be disabled when <code>word</code> is empty in order to
         // make it unclickable.
         // With accessibility touch exploration on, <code>wordView</code> should be enabled even
@@ -514,34 +511,30 @@ final class SuggestionStripLayoutHelper {
         }
     }
 
-    private static float getTextScaleX(@Nullable final CharSequence text, final int maxWidth, final TextPaint paint) {
-        paint.setTextScaleX(1.0f);
-        final int width = getTextWidth(text, paint);
-        if (width <= maxWidth || maxWidth <= 0) {
-            return 1.0f;
-        }
-        return maxWidth / (float) width;
-    }
-
+    /**
+     * vibeboard: sets the size of [wordView] so that [text] fits [maxWidth]: the normal size if it fits, otherwise smaller (see
+     * {@link TextFit}), and returns the text, cut with an ellipsis at the end if it does not fit at the smallest size.
+     */
     @Nullable
-    private static CharSequence getEllipsizedTextWithSettingScaleX(
-            @Nullable final CharSequence text, final int maxWidth, @NonNull final TextPaint paint) {
-        if (text == null) {
-            return null;
-        }
-        final float scaleX = getTextScaleX(text, maxWidth, paint);
-        if (scaleX >= MIN_TEXT_XSCALE) {
-            paint.setTextScaleX(scaleX);
+    private CharSequence fitText(@NonNull final TextView wordView, @Nullable final CharSequence text, final int maxWidth) {
+        wordView.setTextScaleX(1.0f);
+        final TextPaint paint = wordView.getPaint();
+        if (text == null || mNormalTextSize <= 0) {
             return text;
         }
-
-        // <code>text</code> must be ellipsized with minimum text scale x.
-        paint.setTextScaleX(MIN_TEXT_XSCALE);
+        final TextFit.Result fit = TextFit.fit(mNormalTextSize, maxWidth, size -> {
+            paint.setTextSize(size);
+            return (float) getTextWidth(text, paint);
+        });
+        wordView.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit.getSize());
+        if (!fit.getEllipsize()) {
+            return text;
+        }
         final boolean hasBoldStyle = hasStyleSpan(text, BOLD_SPAN);
         final boolean hasUnderlineStyle = hasStyleSpan(text, UNDERLINE_SPAN);
         // TextUtils.ellipsize erases any span object existed after ellipsized point.
         // We have to restore these spans afterward.
-        final CharSequence ellipsizedText = TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.MIDDLE);
+        final CharSequence ellipsizedText = TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END);
         if (!hasBoldStyle && !hasUnderlineStyle) {
             return ellipsizedText;
         }
