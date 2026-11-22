@@ -204,7 +204,7 @@ object Defaults {
     // vibeboard
     const val PREF_VB_GREEK_POPUPS = true
     const val PREF_VB_HAPTIC_STYLE = "vibeboard" // or "classic" (HeliBoard duration-based vibration)
-    const val PREF_VB_HAPTIC_STRENGTH = 60 // Cherry MX Brown at 60: TICK 0.84 + LOW_TICK 0.48 on the test phone
+    const val PREF_VB_HAPTIC_STRENGTH = 60 // Cherry MX Brown at 60: TICK 0.84 + LOW_TICK 0.48 on a phone whose vibration motor has distinct tick effects
     const val PREF_VB_HAPTIC_PROFILE = "cherry_brown"
     const val PREF_VB_HAPTIC_RELEASE = false
     const val PREF_VB_START_ENABLED = true

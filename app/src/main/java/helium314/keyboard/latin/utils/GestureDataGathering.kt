@@ -216,7 +216,6 @@ class WordData(
     private val timestamp = System.currentTimeMillis()
 
     fun save(context: Context) {
-        GestureDataGatheringSettings.onTrySaveData(context.prefs())
         if (!isSavingOk(context))
             return
         val dao = GestureDataDao.getInstance(context) ?: return
@@ -267,8 +266,6 @@ class WordData(
             null
         )
         scope.launch { dao.add(data, topWord, timestamp) }
-        if (!activeMode)
-            scope.launch(Dispatchers.Main) { GestureDataGatheringSettings.informAboutTooManyBackgroundModeWords(context, dao) }
     }
 
     fun filterSuggestions(blockedWords: Collection<String>): List<SuggestedWordInfo> {
