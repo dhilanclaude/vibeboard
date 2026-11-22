@@ -85,3 +85,34 @@ object VbTyping {
         suggestions.addAll(rest)
     }
 }
+
+/** The strip arrangements of the word decoder's decision (see dev.vibeboard.shadow.LiveDecoder). */
+object VbDecoderStrip {
+    /** The decoder's word as it is committed: the automatic I forms, if that is on (a decoder word is lower case, apart from what the caps mode asked for). */
+    fun decoderWord(word: String, autoI: Boolean): String =
+        if (autoI) word.split(" ").joinToString(" ") { VbTyping.automaticIForm(it.lowercase()) ?: it } else word
+
+    /** The decoder keeps the typed string: it is the middle suggestion (what Space inserts); the keyboard's own words follow, a correction it would have made among them. */
+    fun putKeptLiteral(suggestions: MutableList<SuggestedWordInfo>, typedWord: SuggestedWordInfo) {
+        if (suggestions.isEmpty()) return
+        val head = suggestions[0]
+        val rest = suggestions.drop(1).filter { it.word != typedWord.word }
+        suggestions.clear()
+        suggestions.add(head)
+        suggestions.add(typedWord)
+        suggestions.addAll(rest)
+    }
+
+    /** The decoder's next words go ahead of the keyboard's, from index [from] on, unless they are in the list already (whatever the case). */
+    fun putAlternatives(suggestions: MutableList<SuggestedWordInfo>, words: List<String>, from: Int) {
+        var at = from.coerceAtMost(suggestions.size)
+        for ((i, w) in words.withIndex()) {
+            if (suggestions.any { it.word.equals(w, ignoreCase = true) }) continue
+            suggestions.add(at++, SuggestedWordInfo(w, "", SuggestedWordInfo.MAX_SCORE - 1 - i, SuggestedWordInfo.KIND_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
+        }
+    }
+
+    fun correction(word: String) = SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
+        Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+}

@@ -115,7 +115,8 @@ object VbCollect {
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.spaceEnabled = p.getBoolean(dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.SPACE_DEFAULT)
-        dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT))
+        dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
+            p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS))
     }
 
     private fun scheduleLoad(r: Rt) {

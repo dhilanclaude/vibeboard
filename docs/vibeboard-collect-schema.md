@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 3)
+# Vibeboard collected data: export schema (version 4)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -40,7 +40,7 @@ Booleans are 0/1.
 
 ```
 {
-  "schema": 3, "kind": "vibeboard-collect",
+  "schema": 4, "kind": "vibeboard-collect",
   "app_version": "...", "device": "...", "exported_day": N,        // export only
   "keys": {"97": "a", "-1": "backspace", ...},
   "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
@@ -196,7 +196,7 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
 
-**Shadow decoder** (schema 3, setting `vb_decoder_shadow`, default on). The event row has an eleventh element, `decoder` (named in `tuning.fields`),
+**Shadow decoder** (schema 3; schema 4 added `live_decision`; setting `vb_decoder_shadow`, default on). The event row has an eleventh element, `decoder` (named in `tuning.fields`),
 null when the decoder did not run for that word (setting off, lexicon not ready, the taps do not spell exactly the composing word, a layout without
 the 26 letters, the word has an apostrophe or other character that is not a tap, a re-opened word). Otherwise it is an array named by
 `tuning.decoder_fields`:
@@ -206,7 +206,7 @@ the 26 letters, the word has an apostrophe or other character that is not a tap,
 hypothesis, a space hidden inside the token, was generated), `final_index` (index into its `candidates` of the candidate equal to the word that finally
 stood in the text after any undo or retype, -1 none, -2 the final word is not known: the word was edited away or the event ended unlabelled),
 `committed_is_final` (1/0/-1 unknown: the word HeliBoard committed is the final word), `final_is_typed` (1/0/-1: the typed, composing string is the final
-word), `candidates`: rows named by `tuning.decoder_candidate_fields`:
+word), `candidates`: rows named by `tuning.decoder_candidate_fields`, and (schema 4) `live_decision` (1: the decoder made the live autocorrection decision for this word, because `vb_decoder_corrects` was on and it could decode the token; 0: the keyboard's own rules decided). The candidate rows:
 
 `touch_ll` (log P(touches | candidate), nats, density per key-width squared), `uni_lp` (unigram log probability of the candidate: the keyboard's
 dictionary frequencies on a logarithmic scale, slope documented in `LexiconBuilder`; the literal string pays the unknown-word term), `lm_whole_word_logprob`

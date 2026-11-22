@@ -37,8 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    /** 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
-    const val SCHEMA = 3
+    /** 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 4
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -48,7 +48,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -207,7 +207,7 @@ object CollectCodec {
                         raw("["); f(c.touchLl); raw(","); f(c.uniLp); raw(","); f(c.lmWholeWordLogprob); raw(","); i(c.letters); raw(","); i(c.words)
                         raw(","); b(c.isLiteral); raw(","); b(c.equalsTyped); raw(","); b(c.equalsCommitted); raw(","); i(c.hbIndex); raw("]")
                     }
-                    raw("]")
+                    raw(","); b(dec.live); raw("]")
                 }
                 raw("]")
             }
@@ -399,7 +399,7 @@ object CollectCodec {
                             cands.add(TuningCandidate(v[0], v[1], v[2], v[3], v[4], v[5] == 1, first, whole, tokens))
                         }
                         10 -> if (!p.isNull()) {
-                            var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1
+                            var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false
                             val dc = ArrayList<DecoderCandidate>()
                             p.array { j ->
                                 when (j) {
@@ -429,10 +429,11 @@ object CollectCodec {
                                         }
                                         dc.add(DecoderCandidate(touch, uni, letters, wc, lit, lm, et, ec, hb))
                                     }
+                                    9 -> live = p.int() == 1
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit)
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live)
                         }
                         else -> p.skip()
                     }

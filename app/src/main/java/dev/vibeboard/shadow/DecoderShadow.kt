@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
-class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry)
+class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -44,6 +44,8 @@ object DecoderShadow : DecoderHook {
     const val TOP_WORDS = 5
 
     @Volatile @JvmField var enabled = DEFAULT
+    /** the experimental switch vb_decoder_corrects: the live decision needs the lexicon and the touch model too */
+    @Volatile @JvmField var liveCorrects = false
 
     private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long)
 
@@ -80,9 +82,9 @@ object DecoderShadow : DecoderHook {
     @Volatile private var lastAttemptMs = 0L
 
     /** The setting was read (every field start): switching off frees the lexicon, switching on (or a lexicon that is missing) starts a build, at most every [REBUILD_MS]. */
-    @JvmStatic fun applyPref(on: Boolean) {
-        enabled = on
-        if (!on) { if (lex != null || touchModels.isNotEmpty()) reset(); return }
+    @JvmStatic fun applyPref(shadow: Boolean, corrects: Boolean = false) {
+        enabled = shadow; liveCorrects = corrects
+        if (!shadow && !corrects) { if (lex != null || touchModels.isNotEmpty()) reset(); return }
         val now = SystemClock.uptimeMillis()
         if (lex == null && app != null && !building && now - lastAttemptMs > REBUILD_MS) { lastAttemptMs = now; scheduleLexicon() }
     }
@@ -91,7 +93,7 @@ object DecoderShadow : DecoderHook {
     /** From the collection's start (a few seconds after the service is created). Builds the lexicon in the background if the setting is on. */
     @JvmStatic fun start(context: Context) {
         try { app = context.applicationContext } catch (_: Throwable) { return }
-        if (enabled) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
+        if (enabled || liveCorrects) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
     }
 
     private fun scheduleLexicon() {
@@ -153,7 +155,7 @@ object DecoderShadow : DecoderHook {
 
     /** A keyboard was set on the main keyboard view: schedules the rebuild of the touch model for its geometry if due (at most every [REBUILD_MS]). */
     @JvmStatic fun keyboardShown(keyboard: Keyboard) {
-        if (!enabled) return
+        if (!enabled && !liveCorrects) return
         try {
             val g = dev.vibeboard.collect.VbTouch.geometryFor(keyboard) ?: return
             requestTouchModel(g)
@@ -179,6 +181,16 @@ object DecoderShadow : DecoderHook {
     private fun usableGeometry(g: KeyGeometry): KeyboardGeometry? =
         usable.getOrPut(g.profile.signature) { ShadowTouch.keyboardGeometry(g).takeIf { ShadowTouch.usable(it) } }
 
+
+    /** For the live decision (main thread): null while there is no lexicon or the layout is not usable. */
+    fun liveState(g: KeyGeometry): LiveState? {
+        val ls = lex ?: return null
+        val kg = usableGeometry(g) ?: return null
+        val sig = g.profile.signature
+        requestTouchModel(g)
+        val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
+        return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null)
+    }
     // ---- DecoderHook
 
     override fun wanted(): Boolean = enabled && lex != null
@@ -191,7 +203,7 @@ object DecoderShadow : DecoderHook {
             if (taps.any { it.geometry.profile != g.profile }) { Timing.record("decoder_skipped_taps", 0f, 1); return null }
             refreshLexiconIfDue(SystemClock.uptimeMillis())
             requestTouchModel(g)
-            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g)
+            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed))
         } catch (_: Throwable) { return null }
     }
 
@@ -217,7 +229,7 @@ object DecoderShadow : DecoderHook {
             val cands = picked.map { h ->
                 DecoderCandidate(h.touchLogLik.toFloat(), h.lmLogProb.toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral)
             }
-            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands)
+            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live)
             val strings = picked.map { it.text }
             if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
             return strings
@@ -236,3 +248,6 @@ object DecoderShadow : DecoderHook {
     /** Installs a ready lexicon (tests). */
     @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L) }
 }
+
+/** What the live decision needs: the lexicon, the touch model of the geometry (the default one until the personal one is built) and the engine's geometry. */
+class LiveState(val lexicon: Lexicon, val chars: CharModel, val touch: ShadowTouchModel)

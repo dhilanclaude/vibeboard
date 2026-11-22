@@ -1429,6 +1429,8 @@ New dictionary:
     <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labelled taps in random order, without timestamps</string>
     <string name="vb_decoder_shadow_title">Word decoder, shadow mode</string>
     <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
+    <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
+    <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>
