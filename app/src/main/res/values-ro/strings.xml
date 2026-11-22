@@ -104,7 +104,7 @@
     <string name="label_search_key">Caută</string>
     <string name="label_pause_key">"Pauză"</string>
     <string name="label_wait_key">Așteaptă</string>
-    <string name="ime_settings">Setări HeliBoard</string>
+    <string name="ime_settings">Setări Vibeboard</string>
     <string name="settings_category_additional_keys">Chei suplimentare</string>
     <string name="settings_category_correction">Corectări</string>
     <string name="settings_category_suggestions">Sugestii</string>
@@ -122,8 +122,8 @@
     <string name="auto_correction_confidence">Încrederea în corecție automată</string>
     <string name="clipboard_history_retention_time">Timpul de păstrare a istoricului</string>
     <string name="settings_category_input">Introducere</string>
-    <string name="spell_checker_service_name">Verificator ortografic HeliBoard</string>
-    <string name="android_spell_checker_settings">Setări pentru verificarea ortografică HeliBoard</string>
+    <string name="spell_checker_service_name">Verificator ortografic Vibeboard</string>
+    <string name="android_spell_checker_settings">Setări pentru verificarea ortografică Vibeboard</string>
     <string name="settings_category_clipboard_history">Istoric clipboard</string>
     <string name="enable_clipboard_history">Activează istoricul clipboardului</string>
     <string name="disable_personalized_dicts_message">Avertisment: dezactivarea acestei setări va șterge datele învățate</string>
@@ -424,8 +424,6 @@
     <string name="toolbar_mode_suggestion_strip">Doar sugestii</string>
     <string name="toolbar_mode_hidden">Ascuns</string>
     <string name="toolbar_hiding_global">Ascunde și barele de instrumente pentru clipboard și emoji-uri</string>
-    <string name="about_wiki_link">Mergi la Wiki</string>
-    <string name="about_wiki_link_description">Wiki-ul poate fi îmbunătățit de orice utilizator GitHub!</string>
     <string name="landscape">Peisaj</string>
     <string name="label_zwnj_key" tools:keep="@string/label_zwnj_key">Separare fără spațiu</string>
     <string name="inline_emoji_search_summary">Sugerează emojiuri doar când un cuvânt este precedat de două puncte</string>
@@ -451,8 +449,6 @@
     <string name="layout_functional_keys_khipro" tools:keep="@string/layout_functional_keys">Taste funcționale (Khipro)</string>
     <string name="layout_emoji_bottom_row_with_action" tools:keep="@string/layout_emoji_bottom_row_with_action">Rând de jos emoji cu tastă de acțiune</string>
     <string name="prefs_enable_hardware_keyboard">Compatibilitate cu tastatură fizică</string>
-    <string name="about_community_links">Linkuri către comunitate</string>
-    <string name="about_community_links_description">Teme, editor aspecte, discuții, …</string>
     <string name="hidden_features_message">► Apăsarea lungă a tastelor fixe de pe bara de instrumente rezultă în funcționalități suplimentare: &lt;br&gt; \n\t• clipboard &amp;#65515; lipire &lt;br&gt; \n\t• mutare stânga/dreapta &amp;#65515; cuvânt stânga/dreapta &lt;br&gt; \n\t• mutare sus/jos &amp;#65515; pagină sus/jos &lt;br&gt; \n\t• cuvânt stânga/dreaptă &amp;#65515; început/sfârșit rând &lt;br&gt; \n\t• pagină sus/jos &amp;#65515; început/sfârșit pagină &lt;br&gt; \n\t• copiere &amp;#65515; tăiere &lt;br&gt; \n\t• selectare cuvânt &amp;#8596; selectare tot &lt;br&gt; \n\t• înapoi &amp;#8596; refacere &lt;br&gt; &lt;br&gt; \n► Apăsarea lungă a tastelor din bara de instrumente a benzii de sugestii le fixează pe banda de sugestii. &lt;br&gt; &lt;br&gt; \n► Apăsați lung tasta virgulă pentru a accesa Blocul clipboard, Blocul emoji, Modul pentru o singură mână, Setările sau Schimbarea de limbă: &lt;br&gt; \n\t• Blocul Emoji și Schimbarea de Limbă vor dispărea dacă aveți tastele corespunzătoare active; &lt;br&gt; \n\t• Pentru unele aranjamente nu se folosește tasta virgulă, ci tasta din aceeași poziție (de exemplu „q” în aranjamentul Dvorak). &lt;br&gt; &lt;br&gt; \n► În modul incognito nu vor fi reținute cuvinte și nu se vor adăuga emojiuri la recente. &lt;br&gt; &lt;br&gt; \n► Apăsați pictograma Incognito pentru a accesa bara de instrumente. &lt;br&gt; &lt;br&gt; \n► Introducere prin taste glisante: Glisați de la Shift la altă tastă pentru a tasta o singură majusculă: &lt;br&gt; \n\t• Funcționează și cu tasta \'?123\' pentru a tasta un singur simbol din tastatura pentru simboluri și taste conexe. &lt;br&gt; &lt;br&gt; \n► Țineți apăsat Shift sau o tastă simbol, apăsați una sau mai multe taste, iar apoi dați drumul tastei Shift/tastei simbol pentru a vă întoarce la tastatura precedentă. &lt;br&gt; &lt;br&gt; \n► Apăsați lung o sugestie din banda de sugestii pentru a arăta mai multe și butonul ștergere pentru a înlătura sugestia. &lt;br&gt; &lt;br&gt; \n► Glisați în sus dinspre o sugestie pentru a deschide mai multe sugestii și dați drumul sugestiei pentru a o selecta. &lt;br&gt; &lt;br&gt; \n► Apăsați lung un articol din istoricul clipboardului pentru a îl fixa (păstrare în clipboard până la înlăturare). &lt;br&gt; &lt;br&gt; \n► Glisați stânga în blocul clipboard pentru a șterge un articol (mai puțin atunci când este fixat) &lt;br&gt; &lt;br&gt; \n► Selectați text și apăsați Shift pentru a comuta între text cu majuscule, cu minuscule și cu inițiale majuscule. &lt;br&gt; &lt;br&gt; \n► Puteți adăuga dicționare deschizându-le într-un manager de fișiere: &lt;br&gt; \n\t• Această metodă funcționează doar cu &lt;i&gt;content-uris&lt;/i&gt;, nu cu &lt;i&gt;file-uris&lt;/i&gt;, ceea ce înseamnă că se poate ca unii manageri de fișiere să nu funcționeze. &lt;br&gt; &lt;br&gt; \n► Pentru utilizatorii ce fac copii de rezervă cu acces de administrator: &lt;br&gt; \n\t• Începând cu Android 7, fișierul pentru preferințe comune nu se află în locația implicită, deoarece aplicația folosește %s. Acest lucru este necesar pentru ca setările să poată fi citite înaintea deblocării dispozitivului, de exemplu, la inițializare; &lt;br&gt; \n\t• Fișierul se află în /data/user_de/0/package_id/shared_prefs/ deși depinde de dispozitiv și versiunea de Android. &lt;br&gt; &lt;br&gt; \n&lt;i&gt;&lt;b&gt;Modul Debug / debug APK&lt;/b&gt;&lt;/i&gt; &lt;br&gt; &lt;br&gt; \n► Apăsați lung o sugestie pentru a afișa dicționarul sursă. &lt;br&gt; &lt;br&gt; \n► La folosirea debug APK, setările Debug pot fi găsite în Preferințe Avansate, deși utilitatea lor este limitată cu excepția adăugării dicționarelor în jurnal. &lt;br&gt; \n\t• Pentru un APK lansare, trebuie să apăsați pe versiunea din &lt;i&gt;Despre&lt;/i&gt; de mai multe ori, după care puteți găsi setările de debug în &lt;i&gt;Preferințe Avansate&lt;/i&gt;. &lt;br&gt; \n\t• Când &lt;i&gt;Arată detalii sugestie&lt;/i&gt; este activă, sugestiile vor avea numere mici deasupra indicând un scor intern și dicționarul sursă. &lt;br&gt; &lt;br&gt; \n► În cazul căderii aplicației, veți fi întrebat/ă dacă doriți jurnalul evenimentului când deschideți Setările. &lt;br&gt; &lt;br&gt; \n► La folosirea tastării multilingve, tasta Pauză va arăta un interval de certitudine folosit în determinarea limbii folosite în acel moment. &lt;br&gt; &lt;br&gt; \n► Sugestiile vor avea numere mici deasupra indicând un scor intern și dicționarul sursă (pot fi dezactivate).</string>
     <string name="space_swipe_touchpad_mode_entry">Mod touchpad</string>
     <string name="touchpad_sensitivity">Sensibilitate touchpad</string>
@@ -476,5 +472,4 @@
     <string name="layout_dpad" tools:keep="@string/layout_dpad">Tastatură în cruce</string>
     <string name="accent_shifted_icon">Accentuare tastă majuscule</string>
     <string name="space_swipe_toggle_dpad_entry">Activează tastatură în cruce</string>
-    <string name="gesture_data_screen">Colectare date despre gesturi</string>
 </resources>

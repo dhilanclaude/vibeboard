@@ -506,6 +506,7 @@ public class LatinIME extends InputMethodService implements
         dev.vibeboard.typing.CapsStore.init(this); // vibeboard
         VbCollect.setNoticeSink(text -> vbShowStripNotice(text)); // vibeboard
         dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
+        dev.vibeboard.predict.VbPredict.init(this); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         mReceiver.register(this);
@@ -1390,6 +1391,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
         if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(
                 mSettings.getCurrent(), suggestionInfo, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
@@ -1697,7 +1699,6 @@ public class LatinIME extends InputMethodService implements
             if (!restarting || !GestureDataGatheringSettings.INSTANCE.isDiscardByDefault(this))
                 BackgroundGatheringCache.saveOrClear(this);
         }
-        GestureDataGatheringSettings.INSTANCE.showEndNotificationIfNecessary(this); // will do nothing for a long time
         mInputLogic.setFacilitator(mDictionaryFacilitator);
     }
 }

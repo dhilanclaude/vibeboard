@@ -42,4 +42,6 @@ internal object NativeLlm {
     @JvmStatic external fun probeDecode(reps: Int): DoubleArray
     @JvmStatic external fun nextWords(k: Int, prefix: String): Array<String>
     @JvmStatic external fun nextWordScores(): DoubleArray
+    @JvmStatic external fun topTokens(k: Int, wordStartsOnly: Boolean): DoubleArray
+    @JvmStatic external fun firstTokens(words: Array<String>, lead: String): IntArray
 }

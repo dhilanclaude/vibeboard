@@ -10,6 +10,8 @@ import java.io.File
 object LlmPrefs {
     const val SHADOW = "vb_llm_shadow"
     const val RERANK = "vb_llm_rerank"
+    /** next-word suggestions from the model on the strip (default on; only has an effect when a model is installed and loaded) */
+    const val PREDICTIONS = "vb_llm_predictions"
     /** 0 = automatic */
     const val THREADS = "vb_llm_threads"
     /** 0 auto, 1 batched, 2 sequential: how candidates are decoded (see [LlmStrategy]) */
@@ -20,6 +22,7 @@ object LlmPrefs {
 
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)
+    fun predictionsEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREDICTIONS, true)
     fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, 2)
     fun threadPreset(prefs: SharedPreferences) = prefs.getInt(THREAD_PRESET, 0).coerceIn(0, ThreadSetup.PRESETS.size - 1)
     fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) autoThreads() else it.coerceAtMost(16) }

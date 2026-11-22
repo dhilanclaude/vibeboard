@@ -31,7 +31,7 @@ Defaults are on, except where stated. All of it is on the device; "Export logs" 
 |---|---|---|
 | Touch statistics (`vb_collect_touch`) | Sums and counts per key: the offset of each tap from the key centre, tap timing and gaps, touch size and pressure as the screen reports them, which keys were confused, key races, counters (words typed by class, backspaces, autocorrections fired and undone, suggestion picks by slot, ...). Grouped by keyboard geometry (screen size, layout, key table) and by ISO week. | on |
 | Tap sample (`vb_collect_tap_sample`) | A random sample of up to 20,000 labelled taps (and up to 4,000 space-bar taps): target key, key pressed, offset, intervals to the previous tap, touch size. In random order, no timestamps. | on |
-| Suggestion log (`vb_collect_tuning`) | The last 5,000 word boundaries: for each, the day number, word length, the candidates' scores relative to the typed word, which one won, whether it was undone or fixed later. No letters. | on |
+| Suggestion log (`vb_collect_tuning`) | The last 5,000 word boundaries: for each, the day number, word length, the candidates' scores relative to the typed word, which one won, whether it was undone or fixed later. Since schema 14 also, as small buckets: how much text the model had as context (tokens and words), whether that context was warm, where the word stood in the field and sentence, and for next-word predictions which of the three shown words came from your history, the keyboard's word pairs or the model, their relative scores, how fast the model answered and which of the three you tapped. No letters. | on |
 | Timing log (`vb_collect_timing`) | The last 2,000 timings of keyboard stages (suggestion computation, keyboard start, decoder, language-model reads), with the day number. | on |
 | Word decoder, shadow mode (`vb_decoder_shadow`) | Runs the experimental decoder next to the keyboard and adds numbers about what it would have done to the suggestion log. Changes nothing you see. Words are compared in memory while the event is open and are not stored. | on |
 | Learned capitals (`vb_learned_capitals`) | **Words.** For every word you have typed with a capital at least once (GPU, NASA, iPhone, a name): the lower-case word and its last 12 observations (the form typed, or "~" for lower case). At most 3,000 words, least recently used dropped. A word that was only ever typed in lower case is not stored. | on |
@@ -88,11 +88,12 @@ passphrase or a damaged file changes nothing). Importing the same file twice cou
 
 ## Inherited HeliBoard features
 
-Vibeboard still contains HeliBoard's own features, and they are not changed by the statements above. Two matter for privacy:
-the keyboard's normal learning (history dictionary, personal words, clipboard history), and HeliBoard's **gesture data gathering** (an
-upstream research feature; text in its screens refers to HeliBoard and its project). Gesture data gathering is off by default. If you turn
-it on, it stores the **words** you swipe together with the gesture traces and timestamps in the app database (not in the encrypted
-Vibeboard store), and offers to save or e-mail an archive; nothing is sent unless you do that. Leave it off unless you have read its screens.
+Vibeboard still contains HeliBoard's own features, and they are not changed by the statements above. One matters for privacy:
+the keyboard's normal learning (history dictionary, personal words, clipboard history).
+
+HeliBoard's **gesture data gathering** (an upstream research feature that stored swiped words with their traces in the app database and offered
+to share them) is removed from this fork: it has no screens or strings, nothing can switch it on, and the database upgrade deletes its table
+(see `GestureDataGatheringSettings.AVAILABLE` and `VbNoGestureDataTest`). Vibeboard's own swipe typing is a different thing and does not store traces.
 
 ## What leaves the device
 
