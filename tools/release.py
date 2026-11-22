@@ -1,4 +1,6 @@
 #!/bin/python
+# Upstream (HeliBoard) release script, kept for reference: it reads HeliBoard fastlane changelogs, which are not part of this repository
+# any more. Not used by Vibeboard.
 
 import os
 import subprocess
