@@ -117,6 +117,13 @@ class VbSwipeTypingTest : VbInputHarness() {
         assertEquals(listOf(SwipeTyping.keptCounter(1)), SwipeTyping.outcomesForTest)
     }
 
+    @Test fun aSentenceMarkAfterASwipeGoesAgainstTheWord() {
+        swipe("hello")
+        type(".")
+        assertEquals("hello. ", text)
+        assertEquals(listOf(SwipeTyping.keptCounter(1)), SwipeTyping.outcomesForTest)
+    }
+
     @Test fun aStripPickReplacesTheSwipedWord() {
         swipe("hello")
         val s = strip
