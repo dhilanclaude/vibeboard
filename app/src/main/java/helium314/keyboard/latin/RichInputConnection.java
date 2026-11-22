@@ -722,8 +722,23 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                     textBeforeCursor.subSequence(0, indexOfStartOfComposingText));
         }
         if (isConnected()) {
+            // vibeboard: a resumed word gets the editor's default underline from setComposingRegion; with the cursor at its end the same text is set again, styled
+            final CharSequence vbActual = Settings.getValues().mVbTyping.getHideComposingUnderline() && mExpectedSelStart == mExpectedSelEnd
+                    && moveBy == end - start && mComposingText.length() == end - start && end > start
+                    ? mIC.getTextBeforeCursor(end - start, 0) : null; // the editor's own text, never ours from the cache
+            final boolean vbRestyle = vbActual != null && TextUtils.equals(vbActual, mComposingText);
+            if (vbRestyle) mIC.beginBatchEdit();
             mIC.setComposingRegion(start, end);
+            if (vbRestyle) {
+                mIC.setComposingText(dev.vibeboard.typing.ComposingStyle.style(vbActual.toString()), 1);
+                mIC.endBatchEdit();
+            }
         }
+    }
+
+    // vibeboard: composing text with an invisible style (vb_hide_composing_underline); the editor then adds no underline of its own
+    private static CharSequence vbStyled(final CharSequence text) {
+        return Settings.getValues().mVbTyping.getHideComposingUnderline() ? dev.vibeboard.typing.ComposingStyle.style(text) : text;
     }
 
     // return whether the text was (probably) set correctly
@@ -740,7 +755,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (isConnected()) {
             if (DebugFlags.DEBUG_ENABLED)
                 Log.d(TAG, "setting composing text of length "+text.length()); // don't log actual text
-            mIC.setComposingText(text, newCursorPosition);
+            mIC.setComposingText(vbStyled(text), newCursorPosition); // vibeboard: invisible composing style, no default underline
             if (!Settings.getValues().mInputAttributes.mShouldShowSuggestions && text.length() > 0) {
                 // We have a field that disables suggestions, but still committed text is set.
                 // This might lead to weird bugs (e.g. https://github.com/HeliBorg/HeliBoard/issues/225), so better do
