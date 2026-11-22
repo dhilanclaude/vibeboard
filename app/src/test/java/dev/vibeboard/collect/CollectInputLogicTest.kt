@@ -314,7 +314,7 @@ class CollectInputLogicTest {
         typeWord("alpha"); typeWord("beta")
         backspaceIntoWord()                                     // the space goes, "beta" is composing again
         assertEquals("alpha beta", text)
-        held(4)                                                 // one letter per repeat: "beta"
+        held(1)                                                 // the first repeat deletes the word under the cursor: "beta" (vibeboard: no character phase)
         assertEquals("alpha ", text)
         inputLogic().onBackspaceReleased(Settings.getValues())
         VbCollect.keyboardHidden()

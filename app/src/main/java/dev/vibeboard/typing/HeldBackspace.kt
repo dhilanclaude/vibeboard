@@ -4,18 +4,16 @@ package dev.vibeboard.typing
 /**
  * Holding Backspace. From the first key repeat to the release InputLogic uses plain deletion calls only (no composing text, no
  * resumed words, no suggestions), so editors that re-apply their text asynchronously and drop composing spans cannot get out
- * of sync with us. With the word setting on, after the first few characters every step deletes a whole word, paced by time:
+ * of sync with us. With the word setting on, the press deletes one character (as a tap) and the key repeats that follow delete one whole word per step, paced by time:
  * the key repeat of HeliBoard (every 50 ms) is far too fast for that.
  */
 class HeldBackspace {
     var active = false
         private set
-    private var charsDeleted = 0
     private var lastWordStep: Long? = null
 
     fun begin() {
         active = true
-        charsDeleted = 0
         lastWordStep = null
     }
 
@@ -29,10 +27,6 @@ class HeldBackspace {
      */
     fun next(now: Long, wordMode: Boolean, textBefore: CharSequence?, graphemeLength: Int): Int {
         if (!wordMode || textBefore.isNullOrEmpty()) return graphemeLength
-        if (charsDeleted < CHARS_BEFORE_WORDS && endsInWord(textBefore)) {
-            charsDeleted++
-            return graphemeLength
-        }
         val last = lastWordStep
         if (last != null && now - last < WORD_INTERVAL_MS) return 0
         lastWordStep = now
@@ -40,9 +34,6 @@ class HeldBackspace {
     }
 
     companion object {
-        /** characters deleted one by one before whole words go (or until the start of the word the cursor was in) */
-        const val CHARS_BEFORE_WORDS = 6
-
         /** time between two words: about 7 words per second */
         const val WORD_INTERVAL_MS = 140L
 

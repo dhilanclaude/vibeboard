@@ -65,22 +65,20 @@ class HeldBackspaceLogicTest {
         return texts
     }
 
-    @Test fun `characters first, up to the word start or six characters, then words`() {
-        val texts = hold("alpha beta gamma delta", 14)
-        // five characters of "delta", then the word steps at 140 ms or more apart, one repeat in between each
-        assertEquals(listOf("alpha beta gamma delt", "alpha beta gamma del", "alpha beta gamma de", "alpha beta gamma d", "alpha beta gamma "),
-            texts.take(5))
-        assertEquals("alpha beta ", texts[5]) // the first word step at once ("gamma ")
-        assertEquals("alpha beta ", texts[6])
-        assertEquals("alpha beta ", texts[7])
-        assertEquals("alpha ", texts[8]) // 150 ms later
+    @Test fun `no character phase, the first repeat deletes a word and then one word every 140 ms or more`() {
+        val texts = hold("alpha beta gamma delta", 12)
+        assertEquals("alpha beta gamma ", texts[0]) // the word under the cursor at once
+        assertEquals("alpha beta gamma ", texts[1])
+        assertEquals("alpha beta gamma ", texts[2])
+        assertEquals("alpha beta ", texts[3]) // 150 ms later
+        assertEquals("alpha beta ", texts[5])
+        assertEquals("alpha ", texts[6])
+        assertEquals("", texts[9])
         assertEquals("", texts[11])
     }
 
-    @Test fun `a long word goes six characters at a time before the word steps`() {
-        val texts = hold("one extraordinarily", 8)
-        assertEquals("one extraordi", texts[5]) // six single characters
-        assertEquals("one ", texts[6]) // then the rest of the word
+    @Test fun `a long word is deleted in one step`() {
+        assertEquals("one ", hold("one extraordinarily", 1)[0])
     }
 
     @Test fun `about seven words per second at the key repeat rate of HeliBoard`() {

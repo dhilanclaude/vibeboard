@@ -1483,6 +1483,9 @@ public class LatinIME extends InputMethodService implements
             // No need to feedback while finger is dragging.
             return;
         }
+        if (code == KeyCode.DELETE) { // vibeboard: a deletion has its feedback from the deletion itself (vbDeletionFeedback), not from key repeats
+            if (repeatCount > 0 || !mInputLogic.mConnection.canDeleteCharacters()) return;
+        }
         if (repeatCount > 0) {
             // No need to feedback when repeat delete/cursor keys will have no effect.
             switch (code) {
@@ -1525,6 +1528,15 @@ public class LatinIME extends InputMethodService implements
     //  related to handling of hardware key events that we may want to implement in the future:
     //  boolean onKeyLongPress(final int keyCode, final KeyEvent event);
     //  boolean onKeyMultiple(final int keyCode, final int count, final KeyEvent event);
+
+    // vibeboard: the feedback of a key press for a deletion step (the initial press has it from onPressKey, key repeats have none)
+    public void vbDeletionFeedback() {
+        final MainKeyboardView keyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        if (keyboardView != null && keyboardView.isInDraggingFinger()) return;
+        final AudioAndHapticFeedbackManager feedbackManager = AudioAndHapticFeedbackManager.getInstance();
+        feedbackManager.performHapticFeedback(keyboardView, HapticEvent.KEY_PRESS);
+        feedbackManager.performAudioFeedback(KeyCode.DELETE, HapticEvent.KEY_PRESS);
+    }
 
     // vibeboard: the Backspace key was released (ends held deletion, see InputLogic)
     public void vbOnBackspaceReleased() {

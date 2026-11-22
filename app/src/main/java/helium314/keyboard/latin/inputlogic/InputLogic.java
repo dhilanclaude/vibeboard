@@ -1605,7 +1605,10 @@ public final class InputLogic {
     private boolean vbHeldBackspace(final InputTransaction inputTransaction) {
         final SettingsValues sv = inputTransaction.getSettingsValues();
         if (mConnection.hasSelection() || sv.mInputAttributes.isTypeNull()
-                || Constants.NOT_A_CURSOR_POSITION == mConnection.getExpectedSelectionEnd()) return false;
+                || Constants.NOT_A_CURSOR_POSITION == mConnection.getExpectedSelectionEnd()) {
+            if (mConnection.canDeleteCharacters()) mLatinIME.vbDeletionFeedback(); // the stock code deletes, the raw key repeat is silent
+            return false;
+        }
         if (mConnection.getCodePointBeforeCursor() == Constants.NOT_A_CODE) return mVbHeldBackspace.getActive(); // start of the field: nothing more to delete
         if (!mVbHeldBackspace.getActive()) {
             mVbHeldBackspace.begin();
@@ -1634,6 +1637,7 @@ public final class InputLogic {
             mConnection.deleteTextBeforeCursor(again);
             deleted += again;
         }
+        mLatinIME.vbDeletionFeedback(); // vibeboard: the feedback of a key press for every step that deletes
         StatsUtils.onBackspacePressed(deleted);
         return true;
     }

@@ -82,18 +82,17 @@ class VbHeldBackspaceTest : VbInputHarness() {
         assertEquals(original.dropLast(11), text)
     }
 
-    @Test fun `character phase, then one word per step at a steady pace, one deletion call per step`() {
+    @Test fun `the press deletes a character, the held key then one word per step at a steady pace, one deletion call per step`() {
         typeAt("alpha beta gamma delta ")
-        backspace() // "alpha beta gamma delta"
+        backspace() // the press: a single tap, "alpha beta gamma delta"
         log.clear()
-        val texts = (1..12).map { backspaceRepeat(); text }
-        assertEquals("alpha beta gamma delt", texts[0])
-        assertEquals("alpha beta gamma ", texts[4]) // "delta" went one by one, the cursor is at the start of the word
-        assertEquals("alpha beta ", texts[5]) // first word step: "gamma "
-        assertEquals("alpha beta ", texts[7]) // key repeats 50 ms apart: a word every third repeat
-        assertEquals("alpha ", texts[8])
-        assertEquals("", texts[11])
-        assertEquals(5 + 3, log.count { it.startsWith("deleteSurroundingText") }, log.toString())
+        val texts = (1..10).map { backspaceRepeat(); text }
+        assertEquals("alpha beta gamma ", texts[0]) // the first repeat takes the word under the cursor, no character phase
+        assertEquals("alpha beta gamma ", texts[2]) // key repeats 50 ms apart: a word every third repeat
+        assertEquals("alpha beta ", texts[3])
+        assertEquals("alpha ", texts[6])
+        assertEquals("", texts[9])
+        assertEquals(4, log.count { it.startsWith("deleteSurroundingText") }, log.toString())
         assertEquals(1, log.count { it == "finishComposingText" })
         assertFalse("setComposingText" in log || "setComposingRegion" in log)
         releaseBackspace()
@@ -125,7 +124,7 @@ class VbHeldBackspaceTest : VbInputHarness() {
         dictionary()
         typeAt("helo wrold")
         backspace()
-        repeat(4) { backspaceRepeat() }
+        repeat(2) { backspaceRepeat() }
         assertEquals("helo ", text)
         releaseBackspace()
         backspace() // a single tap: the space goes and the word comes back through the memory
