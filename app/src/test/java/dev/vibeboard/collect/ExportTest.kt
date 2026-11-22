@@ -78,15 +78,16 @@ class ExportTest {
         val g = KeyGeometry(Profile.of(false, 1080, 560, 108f, 140f, "qwerty", signature = GeometrySignature.of(table)),
             table.associate { it.code to floatArrayOf(it.cx, it.cy, it.width, it.height) })
         val stats = StatsStore(); val id = stats.profileId(g)
-        stats.setHitOffsets(id, listOf(HitOffsetRow('a'.code, 3.5f, -12.25f, 40), HitOffsetRow('f'.code, 0f, 0f, 0)))
+        stats.setHitOffsets(id, listOf(HitOffsetRow('a'.code, 3.5f, -12.25f, 40, 9.5f), HitOffsetRow('f'.code, 0f, 0f, 0)))
         val d = CollectData(stats, TimingLog { 20779L }, TuningLog { 20779L })
         val text = CollectCodec.toText(d)
         val p = Json.parseToJsonElement(text).jsonObject["profiles"]!!.jsonArray[0].jsonObject
-        assertEquals(listOf("code", "offset_x_px", "offset_y_px", "n"), p["hit_fields"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px"), p["hit_fields"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(2, p["hit_offsets"]!!.jsonArray.size)
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(text, CollectCodec.toText(back))
-        assertEquals(HitOffsetRow('a'.code, 3.5f, -12.25f, 40), back.stats.hitOffsets[0]!![0])
+        assertEquals(HitOffsetRow('a'.code, 3.5f, -12.25f, 40, 9.5f), back.stats.hitOffsets[0]!![0])
+        assertEquals(0f, back.stats.hitOffsets[0]!![1].spaceEdge)
         // merging keeps the offsets of the profile they belong to
         val other = StatsStore(); other.profileId(Profile.of(true, 2000, 800, 200f, 150f, "qwerty")); other.merge(back.stats)
         assertEquals(40, other.hitOffsets[1]!![0].n)

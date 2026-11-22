@@ -235,4 +235,124 @@ class ReplayExportTest {
         for ((k, v) in pairs.entries.sortedByDescending { it.value.fixed + it.value.broken + it.value.other }.take(10))
             println("REPLAY   ${k.padEnd(16)} fixed ${f1(v.fixed.toDouble() / repeats)} broken ${f1(v.broken.toDouble() / repeats)} other ${f1(v.other.toDouble() / repeats)}")
     }
+
+    /**
+     * The movable top edge of the space bar on a real export: the shift each column above the bar would get, and what it costs, measured
+     * on the labelled taps that were aimed at the letters above the bar (those the stock detection gave to the letter). Prints aggregates only.
+     * The benefit (missed spaces recovered) cannot be measured here: the export has no label for a tap that was aimed at the bar and landed on a
+     * letter before the build that labels them.
+     */
+    @Test fun replaySpaceEdgeOnTheRealExport() {
+        assumeTrue("no export given (VB_REPLAY_EXPORT)", path != null)
+        val data = CollectCodec.fromGzip(File(path!!).readBytes(), { 0L })
+        val exported = data.stats
+        val perProfile = HashMap<Int, Double>()
+        for ((k, c) in exported.cells) perProfile.merge(k.profile, c.n, Double::plus)
+        val pid = perProfile.maxByOrNull { it.value }!!.key
+        val p = exported.profiles[pid]
+        println("SPACE profile: ${p.widthPx}x${p.heightPx} pitch=${p.pitch} row=${p.rowHeight} signature='${p.signature}' labelled taps=${perProfile[pid]!!.toInt()} keyTable=${exported.keyTables[pid]?.size}")
+        var height = p.heightPx
+        var kb = buildKeyboard(p.widthPx, height)
+        repeat(6) {
+            val rh = rowHeightOf(kb)
+            if (abs(rh - p.rowHeight) > 0.6f) { height = (height * p.rowHeight / rh).toInt(); kb = buildKeyboard(p.widthPx, height) }
+        }
+        VbTouch.onKeyboardSet(View(latinIME))
+        val real = VbTouch.geometryFor(kb)!!
+        val cur = KeyGeometry(Profile.of(p.landscape, p.widthPx, p.heightPx, p.pitch, p.rowHeight, p.layout, p.oneHanded, p.split, p.floating, p.numberRow, real.profile.signature),
+            real.keyTable().associate { it.code to floatArrayOf(it.cx, it.cy, it.width, it.height) })
+        val pitch = p.pitch.toDouble()
+        val bar = cur.keyTable().first { it.code == Keys.SPACE }
+        println("SPACE built keyboard ${kb.mOccupiedWidth}x${kb.mOccupiedHeight}; bar cell x ${(bar.cx - bar.width / 2).toInt()}..${(bar.cx + bar.width / 2).toInt()} y ${(bar.cy - bar.height / 2).toInt()}..${(bar.cy + bar.height / 2).toInt()} (height ${f1(bar.height / pitch)} P)")
+
+        // what the export says about the Space taps that registered as Space (all in units of P, relative to the bar's cell centre)
+        var n = 0.0; var sx = 0.0; var sxx = 0.0; var sy = 0.0; var syy = 0.0; var far = 0.0
+        for ((k, c) in exported.cells) if (k.profile == pid && k.target == Keys.SPACE && k.tier == dev.vibeboard.collect.Tier.PLAIN) { n += c.n; sx += c.v[dev.vibeboard.collect.TouchCell.SDX]; sxx += c.v[dev.vibeboard.collect.TouchCell.SDXX]; sy += c.v[dev.vibeboard.collect.TouchCell.SDY]; syy += c.v[dev.vibeboard.collect.TouchCell.SDYY]; far += c.far }
+        val mY = sy / n; val sdY = sqrt(syy / n - mY * mY); val mX = sx / n; val sdX = sqrt(sxx / n - mX * mX)
+        println("SPACE registered space taps n=${n.toInt()} (far ${far.toInt()}): landing x ${"%.3f".format(mX)} P (sd ${"%.3f".format(sdX)}), y ${"%.3f".format(mY)} P (sd ${"%.3f".format(sdY)}); bar top edge at ${"%.3f".format(-bar.height / 2 / pitch)} P")
+        val fit = SpaceEdge.fitCutOff(-mY, sdY * sdY, bar.height / 2 / pitch)
+        println("SPACE cut-off fit of y: mean ${"%.3f".format(-fit.first)} P sd ${"%.3f".format(fit.second)} P (share of intended spaces above the edge, model: ${"%.1f".format(100 * (1 - SpaceEdge.cdf((bar.height / 2 / pitch - fit.first) / fit.second)))}%)")
+
+        // columns from the export's own statistics
+        val columns = HashMap<Int, SpaceColumn>()
+        val table = OffsetBuilder.build(exported, cur, columnsOut = columns)
+        println("SPACE table: profiles used ${table.profilesUsed} (export profile $pid), letters with data ${table.offsets.count { it.n > 0 && Keys.isAlignable(it.code) }}")
+        for (c in columns.values.sortedBy { cur.centreX(it.code) }) println("SPACE column ${Keys.name(c.code)}: shift ${f1(c.shiftPx.toDouble())} px = ${"%.3f".format(c.shiftPx / pitch)} P (unclamped ${"%.3f".format(c.rawShiftPx / pitch)} P); space landing ${"%.3f".format(c.spaceMeanPx / pitch)} P sd ${"%.3f".format(c.spaceSigmaPx / pitch)}; letter landing ${"%.3f".format(c.letterMeanPx / pitch)} P sd ${"%.3f".format(c.letterSigmaPx / pitch)}; letter taps ${c.letterTaps.toInt()}, Space taps in column (model) ${c.spaceTapsInColumn.toInt()}")
+
+        // the labelled taps as touch points
+        val detector = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        class Pt(val target: Int, val x: Float, val y: Float, val pressed: Int)
+        val pts = exported.sample.filter { it.profile == pid && cur.hasKey(it.target) }.map {
+            Pt(it.target, (cur.centreX(it.target) + it.dx100 / 100.0 * pitch).toFloat(), (cur.centreY(it.target) + it.dy100 / 100.0 * pitch).toFloat(), it.pressed)
+        }
+        fun codeOf(key: helium314.keyboard.keyboard.Key?) = if (key == null) -1 else VbTouch.mapKey(key.code)
+        val stockCodes = IntArray(pts.size) { codeOf(detector.detectStockHitKey(pts[it].x.toInt(), pts[it].y.toInt())) }
+        fun decide(t: OffsetTable): IntArray {
+            val hit = KeyHit.build(kb, t, VbTouch::mapKey, forceEngine = true) ?: return stockCodes
+            return IntArray(pts.size) { i -> val s = detector.detectStockHitKey(pts[i].x.toInt(), pts[i].y.toInt()); if (s == null) -1 else codeOf(hit.detect(pts[i].x.toInt(), pts[i].y.toInt(), s)) }
+        }
+        val above = "cvbnm".map { it.code }.toSet()
+        val bottom = "zxcvbnm".map { it.code }.toSet()
+        val rowIdx = pts.indices.filter { pts[it].target in above && stockCodes[it] != Keys.SPACE }
+        val bottomIdx = pts.indices.filter { pts[it].target in bottom && stockCodes[it] != Keys.SPACE }
+        val allLetters = pts.indices.filter { Keys.isAlignable(pts[it].target) && stockCodes[it] != Keys.SPACE }
+        println("SPACE labelled sample taps aimed at c v b n m: ${pts.count { it.target in above }} (${rowIdx.size} that the stock detection gives to a letter), at z..m ${bottomIdx.size}, at any letter ${allLetters.size}; aimed at one of c v b n m but registered as Space by stock: ${pts.indices.count { pts[it].target in above && stockCodes[it] == Keys.SPACE }}")
+        fun cost(codes: IntArray, idx: List<Int>) = idx.count { codes[it] == Keys.SPACE }
+        fun per1000(w: Int, m: Int) = if (m == 0) 0.0 else 1000.0 * w / m
+
+        // the cost of a setting, in sample and on the honest split (letters from a random half of the sample, Space from the export)
+        fun statsOf(idx: List<Int>): StatsStore {
+            val s = StatsStore()
+            for (i in idx) {
+                val pt = pts[i]
+                val tap = Tap(pt.target, pt.x, pt.y, 1000L + i * 1000L, cur); tap.upMs = tap.downMs + 60
+                s.addLabelled(listOf(TapLabel(tap, pt.target, PosClass.INNER, 3, false)), Tier.PLAIN, 202647, false)
+            }
+            val id = s.profileId(cur)
+            for ((k, c) in exported.cells) if (k.profile == pid && k.target == Keys.SPACE && k.tier == dev.vibeboard.collect.Tier.PLAIN)
+                s.cells.getOrPut(dev.vibeboard.collect.CellKey(id, k.week, k.tier, k.target, k.ctx, k.speed)) { dev.vibeboard.collect.TouchCell() }.add(c)
+            return s
+        }
+        class Setting(val name: String, val params: SpaceParams)
+        val settings = listOf(
+            Setting("shipped: guard 4.5, columns with >= 5 Space taps", SpaceParams()),
+            Setting("no tail guard (the plain decision)", SpaceParams(tailK = 0.0)),
+            Setting("tail guard 3.0 spreads", SpaceParams(tailK = 3.0)),
+            Setting("tail guard 3.5 spreads", SpaceParams(tailK = 3.5)),
+            Setting("tail guard 4.0 spreads", SpaceParams(tailK = 4.0)),
+            Setting("tail guard 4.5 spreads", SpaceParams(tailK = 4.5)),
+            Setting("tail guard 5.0 spreads", SpaceParams(tailK = 5.0)),
+            Setting("no guard, clamp 0.10 P", SpaceParams(tailK = 0.0, maxShiftP = 0.10)),
+            Setting("no guard, clamp 0.05 P", SpaceParams(tailK = 0.0, maxShiftP = 0.05)),
+            Setting("no guard, Space weight x0.1", SpaceParams(tailK = 0.0, priorScale = 0.1)),
+            Setting("no guard, Space weight x0.01", SpaceParams(tailK = 0.0, priorScale = 0.01)),
+        )
+        println("SPACE cost = labelled taps aimed at c v b n m that the stock detection gives to a letter and the engine turns into Space, per 1000 such taps (and per 1000 at z..m, at any letter):")
+        for (st in settings) {
+            val cols = HashMap<Int, SpaceColumn>()
+            val t = OffsetBuilder.build(exported, cur, OffsetBuilder.Params(space = st.params), cols)
+            val codes = decide(t)
+            val shifts = "cvbnm".toList().joinToString(" ") { c -> "${c}=${f1((cols[c.code]?.shiftPx ?: 0f).toDouble())}" }
+            val inS = per1000(cost(codes, rowIdx), rowIdx.size)
+            // what the model says it gains: intended spaces that landed above the stock edge and now land below the moved boundary, in the whole export
+            val uEdge = bar.height / 2 / pitch; val pEdge = 1 - SpaceEdge.cdf((uEdge - fit.first) / fit.second)
+            fun q(u: Double) = 1 - SpaceEdge.cdf((u - fit.first) / fit.second)
+            val recovered = cols.values.sumOf { c -> c.spaceTapsInColumn / (1 - pEdge) * (q(uEdge) - q(uEdge + c.shiftPx / pitch)) }
+            val letterTaps = cols.values.sumOf { it.letterTaps.toDouble() }
+            val lost = cost(codes, rowIdx).toDouble() / rowIdx.size * letterTaps
+            println("SPACE   (${st.name}) model: recovers ${"%.1f".format(recovered)} intended spaces (of ${"%.0f".format(n / (1 - pEdge) * pEdge)} that landed above the edge in the data's profile 0) against ${"%.1f".format(lost)} letter taps of ${letterTaps.toInt()} on the columns (in-sample rate)")
+            val runs = ArrayList<Double>(); val runsB = ArrayList<Double>(); val runsAll = ArrayList<Double>(); val runsAbs = ArrayList<Double>()
+            for (r in 0 until 20) {
+                val order = pts.indices.shuffled(Random(2000L + r))
+                val train = order.take(order.size / 2); val test = order.drop(order.size / 2).toHashSet()
+                val tt = OffsetBuilder.build(statsOf(train), cur, OffsetBuilder.Params(space = st.params))
+                val cc = decide(tt)
+                val ti = rowIdx.filter { it in test }
+                runs.add(per1000(cost(cc, ti), ti.size)); runsAbs.add(cost(cc, ti).toDouble())
+                runsB.add(per1000(cost(cc, bottomIdx.filter { it in test }), bottomIdx.count { it in test }))
+                runsAll.add(per1000(cost(cc, allLetters.filter { it in test }), allLetters.count { it in test }))
+            }
+            println("SPACE   ${st.name.padEnd(40)} shifts px $shifts | in sample ${"%.2f".format(inS)} (${cost(codes, rowIdx)} of ${rowIdx.size}) | split ${"%.2f".format(mean(runs))} +- ${"%.2f".format(sd(runs))} per 1000 on c v b n m, z..m ${"%.2f".format(mean(runsB))}, all letters ${"%.2f".format(mean(runsAll))}")
+        }
+    }
 }

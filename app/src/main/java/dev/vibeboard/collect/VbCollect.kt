@@ -114,6 +114,7 @@ object VbCollect {
         Timing.enabled = p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
+        dev.vibeboard.engine.HitEngine.spaceEnabled = p.getBoolean(dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.SPACE_DEFAULT)
     }
 
     private fun scheduleLoad(r: Rt) {

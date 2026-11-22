@@ -3,6 +3,7 @@ package dev.vibeboard.engine
 
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
+import dev.vibeboard.collect.Counter
 import dev.vibeboard.collect.Keys
 import dev.vibeboard.collect.StatsStore
 import dev.vibeboard.collect.VbCollect
@@ -132,4 +133,59 @@ class BottomRowTouchTest {
     @Test fun backspaceWithUserLikeOffsets() = backspace(userLikeTable(), "user-like")
 
     @Test fun backspaceWithOtherOffsets() = backspace(fuzz(2), "fuzz 2")
+
+    // ---- the space bar's movable top edge, with real touches
+
+    /**
+     * Statistics like the user's with letters tight enough for the shipped guard to leave room, put into the collector's data: the engine rebuilds
+     * its table from that data whenever a keyboard starts (and the data load invalidates it), so the table has to come out of the data, not just be installed.
+     */
+    private fun spaceTable(): OffsetTable {
+        val g = VbTouch.geometryFor(kb)!!
+        val stats = StatsStore()
+        val p = g.profile.pitch
+        for (c in "qwertyuiopasdfghjklzxcvbnm") {
+            val code = c.code; val row = g.rowOf(code); val left = g.centreX(code) < g.profile.widthPx / 2f
+            val rowIndex = (row - g.rowOf('q'.code)).coerceIn(0, 2)
+            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[rowIndex] else listOf(0.17, -0.07, -0.19)[rowIndex]) * p
+            feedNormal(stats, g, code, ((if (left) 0.0 else -0.10) * p).toFloat(), dy.toFloat(), 0.25f * p, 0.12f * p, 60, code.toLong())
+        }
+        val bar = g.keyTable().first { it.code == Keys.SPACE }
+        feedNormal(stats, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 7, minDy = -bar.height / 2)
+        VbCollect.data()!!.stats.merge(stats)
+        return OffsetBuilder.build(VbCollect.data()!!.stats.snapshot(), g)
+    }
+
+    private fun plainSpaceTaps() = VbCollect.data()!!.stats.cells.filter { it.key.target == Keys.SPACE }.values.sumOf { it.n + it.far }.toInt()
+
+    @Test fun aTouchInTheStripAboveTheBarIsASpaceAndOneJustAboveItIsALetter() {
+        HitEngine.install(spaceTable())
+        val plainBefore = plainSpaceTaps()                  // the Space taps the table was made from
+        val hit = HitEngine.keyHitFor(kb)!!
+        assertTrue(hit.spaceColumns >= 3)
+        var gained = 0L
+        for (c in 0 until hit.spaceColumns) {
+            val x = ((hit.spaceLeft(c) + hit.spaceRight(c)) / 2).toFloat()
+            val top = hit.spaceTop(c).toFloat()
+            // down in the strip, with and without a few pixels of movement: a Space, and the engine says it gained it
+            for ((mx, my) in listOf(0f to 0f, 3f to 0f, -3f to 0f, 0f to -3f, 0f to 3f)) {
+                val before = VbCollect.data()!!.stats.counterTotal(Counter.ENGINE_SPACE_GAINED)
+                val (typed, page) = touch(x, top + 2f, mx, my)
+                assertTrue(page == KeyboardElement.ALPHABET && typed == "xy ", "column $c: strip press (+$mx,$my) typed '$typed'")
+                assertEquals(before + 1, VbCollect.data()!!.stats.counterTotal(Counter.ENGINE_SPACE_GAINED), "column $c (+$mx,$my)")
+                gained++
+            }
+            // a few pixels above the moved edge is the letter
+            val (typed, _) = touch(x, top - 4f, 0f, 0f)
+            assertTrue(typed.length == 3 && typed.startsWith("xy") && typed.last() != ' ', "column $c: above the moved edge typed '$typed'")
+            // the stock cell of the bar is a Space, and is not counted as gained
+            val bar = key(' '.code)
+            val before = VbCollect.data()!!.stats.counterTotal(Counter.ENGINE_SPACE_GAINED)
+            assertEquals("xy ", touch(x, bar.y + bar.height * 0.5f, 0f, 0f).first)
+            assertEquals(before, VbCollect.data()!!.stats.counterTotal(Counter.ENGINE_SPACE_GAINED))
+        }
+        // the presses that the edge gained are not in the Space statistics; the ones in the stock cell are
+        assertEquals(gained, VbCollect.data()!!.stats.counterTotal(Counter.ENGINE_SPACE_GAINED))
+        assertEquals(plainBefore + hit.spaceColumns, plainSpaceTaps())
+    }
 }

@@ -47,12 +47,22 @@ Booleans are 0/1.
 }
 ```
 
-**Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n"]` and `hit_offsets` hold, per profile, the table of landing
+**Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n", "space_edge_px"]` (the fifth column was added with the
+movable space-bar edge; readers that know four columns ignore it) and `hit_offsets` hold, per profile, the table of landing
 offsets the engine last built for that geometry and used to decide which key a touch belongs to: for each key the offset (px, x to the right,
 y down) of where this user's thumbs land relative to the centre of the key's cell, shrunk toward the key's row/half-keyboard group, and
 the number of taps behind it. Empty if the engine never built a table for the profile (switched off, no statistics, old data). Counters
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
+
+**Movable top edge of the space bar** (setting `vb_hit_regions_space`, default on, effective only with the personal hit regions). `space_edge_px` is, for
+each letter directly above the space bar, how far (px, >= 0, at most 0.30 P) the boundary between the bar and that letter's column moves up into
+the letter row; 0 for every other key and where there is too little data (fewer than 150 Space taps, 60 taps on the letters above the bar, 8 on the
+letter). The bar's ends and every other function or punctuation key keep their stock cells. The boundary is where a touch is as likely to be a Space
+as that letter (two Gaussians along the vertical axis: the Space taps that registered as Space, corrected for being cut off at the bar's stock edge,
+and the letter's own taps; weights: how often each is typed in the column). Counter `engine_space_gained`: Space presses that the stock detection
+would have given to a letter. Such a press is not added to the tier-plain cell of target 32 (those cells describe what the stock edge let through,
+which is what the estimate of the edge assumes); it is a Space press for everything else.
 
 **Missed spaces and spaces typed for letters** (since the build after phase2a-7). A tap on a letter key at the place of a space between two words
 of the final text is labelled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the

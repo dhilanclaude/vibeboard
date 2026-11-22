@@ -40,7 +40,7 @@ class TouchCell {
 }
 
 /** One key of a personal hit offsets table: the landing offset in px and the number of taps behind it. */
-data class HitOffsetRow(val code: Int, val offsetX: Float, val offsetY: Float, val n: Int)
+data class HitOffsetRow(val code: Int, val offsetX: Float, val offsetY: Float, val n: Int, /** px the top edge of the space bar moves up in this letter's column (0: not moved) */ val spaceEdge: Float = 0f)
 
 data class CellKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val ctx: Ctx, val speed: Int)
 data class ConfusionKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val pressed: Int)
@@ -103,6 +103,8 @@ object Counter {
     /** taps whose key was decided by the personal hit regions (per row, 0 = top) and those where that differed from the stock decision */
     fun engineTaps(row: Int) = "engine_taps.row" + row.coerceIn(0, 9)
     fun engineDiffers(row: Int) = "engine_differs.row" + row.coerceIn(0, 9)
+    /** Space presses that the stock detection would have given to a letter key: the movable top edge of the space bar decided them */
+    const val ENGINE_SPACE_GAINED = "engine_space_gained"
 }
 
 /** One labelled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */

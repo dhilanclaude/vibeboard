@@ -151,7 +151,7 @@ class Collector(
             Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)
             tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
             else -> {
-                store.addSpecialTap(tap, w)
+                if (!tap.engineGained) store.addSpecialTap(tap, w)
                 if (tap.code == Keys.BACKSPACE) store.count(w, Counter.BACKSPACES)
             }
         }

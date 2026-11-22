@@ -49,7 +49,7 @@ object CollectCodec {
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
-    val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n")
+    val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
     val CANDIDATE_FIELDS = listOf("score", "source_kind", "shown_slot", "length", "edit_distance", "same_as_typed",
         "lm_first_token_logprob", "lm_whole_word_logprob", "lm_token_count")
 
@@ -137,7 +137,7 @@ object CollectCodec {
                 raw(","); name("key_fields"); strs(KEY_FIELDS)
                 raw(","); name("key_table"); list(s.keyTables[id] ?: emptyList()) { k -> raw("["); i(k.code); raw(","); f(k.cx); raw(","); f(k.cy); raw(","); f(k.width); raw(","); f(k.height); raw("]") }
                 raw(","); name("hit_fields"); strs(HIT_FIELDS)
-                raw(","); name("hit_offsets"); list(s.hitOffsets[id] ?: emptyList()) { h -> raw("["); i(h.code); raw(","); f(h.offsetX); raw(","); f(h.offsetY); raw(","); i(h.n); raw("]") }
+                raw(","); name("hit_offsets"); list(s.hitOffsets[id] ?: emptyList()) { h -> raw("["); i(h.code); raw(","); f(h.offsetX); raw(","); f(h.offsetY); raw(","); i(h.n); raw(","); f(h.spaceEdge); raw("]") }
                 raw("}")
             }
 
@@ -254,9 +254,9 @@ object CollectCodec {
                 "number_row" -> number = p.int()
                 "signature" -> signature = p.string()
                 "hit_offsets" -> p.array {
-                    val v = FloatArray(4)
-                    p.array { k -> if (k < 4) v[k] = p.float() else p.skip() }
-                    hit.add(HitOffsetRow(v[0].toInt(), v[1], v[2], v[3].toInt()))
+                    val v = FloatArray(5)
+                    p.array { k -> if (k < 5) v[k] = p.float() else p.skip() }
+                    hit.add(HitOffsetRow(v[0].toInt(), v[1], v[2], v[3].toInt(), v[4]))
                 }
                 "key_table" -> p.array {
                     val v = FloatArray(5)

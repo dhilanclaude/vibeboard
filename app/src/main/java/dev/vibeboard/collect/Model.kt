@@ -175,6 +175,11 @@ class Tap(
     var hasSame = false; var sameCode = 0; var sameX = 0f; var sameY = 0f; var sameDownMs = 0L
     /** the previous tap's pointer was still down when this one went down */
     var rollover = false
+    /**
+     * A Space press that the stock detection would have given to a letter key: the movable top edge of the space bar decided it. It
+     * is kept out of the Space statistics, which describe what the stock edge let through (the edge's own estimate relies on that).
+     */
+    var engineGained = false
 
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs
