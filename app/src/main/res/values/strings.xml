@@ -1387,6 +1387,19 @@ New dictionary:
     <string name="vb_llm_benchmark_summary">Load time, speed per token, scoring 20 candidates, and different thread counts</string>
     <string name="vb_llm_benchmark_running">Running…</string>
     <string name="vb_llm_benchmark_needs_model">Import a model first</string>
+    <!-- setup wizard step and settings entry -->
+    <string name="vb_llm_setup_title">Language model (optional)</string>
+    <string name="vb_llm_setup_text">A small language model that runs on this phone only: nothing you type leaves it. For now it is used to measure how good the suggestions are, later for better corrections.</string>
+    <string name="vb_llm_setup_file">File to get: <xliff:g id="file">%1$s</xliff:g> (<xliff:g id="size">%2$s</xliff:g>)</string>
+    <string name="vb_llm_setup_download">Download in the browser</string>
+    <string name="vb_llm_setup_import">Import the downloaded file</string>
+    <string name="vb_llm_setup_ok">Imported and verified: <xliff:g id="model">%1$s</xliff:g></string>
+    <string name="vb_llm_setup_ok_unverified">Imported (not one of the known files, only checked to be a GGUF file)</string>
+    <string name="vb_llm_setup_failed">Import failed: <xliff:g id="reason">%1$s</xliff:g></string>
+    <string name="vb_llm_setup_skip">Skip</string>
+    <string name="vb_llm_setup_done">Done</string>
+    <string name="vb_llm_entry_summary_known"><xliff:g id="model">%1$s</xliff:g> imported</string>
+    <string name="vb_llm_entry_summary_unverified">Model imported (not verified)</string>
 
     <!-- vibeboard: data collection -->
     <string name="vb_data_title">Vibeboard data</string>

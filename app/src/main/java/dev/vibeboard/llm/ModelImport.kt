@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import helium314.keyboard.latin.R
+import helium314.keyboard.settings.dialogs.ConfirmationDialog
+import helium314.keyboard.settings.dialogs.InfoDialog
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The model import shared by the settings screen and the setup wizard: copies the picked file into private storage
+ * while hashing it (progress in [copiedBytes]), verifies size and SHA-256 against the pinned values, asks before
+ * installing an unknown file, and tells the engine about the result. All state is Compose state.
+ */
+class ModelImport(private val ctx: Context, private val scope: CoroutineScope, private val store: ModelStore) {
+    var installed by mutableStateOf(store.installed())
+        private set
+    var copiedBytes by mutableStateOf<Long?>(null)
+        private set
+    /** a valid GGUF file that is not a known model, waiting for "use anyway" */
+    var staged by mutableStateOf<StagedModel?>(null)
+        private set
+    /** the reason of the last failure, until dismissed */
+    var message by mutableStateOf<String?>(null)
+        private set
+    /** the reason of the last failure, kept until the next import starts (the dialog is dismissed by the user) */
+    var failure by mutableStateOf<String?>(null)
+        private set
+    /** how the last import ended: set when a model was installed, cleared when a new import starts */
+    var justImported by mutableStateOf<InstalledModel?>(null)
+        private set
+
+    val busy get() = copiedBytes != null
+
+    fun refresh() { installed = store.installed() }
+
+    fun start(uri: Uri) {
+        if (busy) return
+        justImported = null
+        failure = null
+        scope.launch {
+            copiedBytes = 0
+            val result = withContext(Dispatchers.IO) {
+                val cr = ctx.contentResolver
+                var name: String? = null
+                var size: Long? = null
+                try {
+                    cr.query(uri, null, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            c.getColumnIndex(OpenableColumns.DISPLAY_NAME).let { if (it >= 0) name = c.getString(it) }
+                            c.getColumnIndex(OpenableColumns.SIZE).let { if (it >= 0 && !c.isNull(it)) size = c.getLong(it) }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                store.stage({ cr.openInputStream(uri) ?: throw IOException("cannot open") }, name, size, { copiedBytes = it })
+            }
+            copiedBytes = null
+            when (result) {
+                is ImportResult.Verified -> install(result.staged)
+                is ImportResult.Unknown -> staged = result.staged
+                is ImportResult.Corrupt -> fail(result.reason)
+                is ImportResult.NotAModel -> fail(result.reason)
+                is ImportResult.Failed -> fail(ctx.getString(R.string.vb_llm_import_failed) + " (" + result.reason + ")")
+            }
+        }
+    }
+
+    fun confirmStaged() { staged?.let { staged = null; install(it) } }
+    fun discardStaged() { staged?.let { store.discard(it); staged = null } }
+    fun dismissMessage() { message = null }
+
+    /** after the model file was deleted elsewhere (the settings screen) */
+    fun deleted() { store.delete(); installed = null; justImported = null; LlmRuntime.modelChanged(ctx) }
+
+    private fun fail(reason: String) { message = reason; failure = reason }
+
+    private fun install(s: StagedModel) {
+        installed = store.install(s)
+        if (installed == null) fail(ctx.getString(R.string.vb_llm_import_failed)) else justImported = installed
+        LlmRuntime.modelChanged(ctx)
+    }
+}
+
+@Composable
+fun rememberModelImport(store: ModelStore): ModelImport {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(store) { ModelImport(ctx.applicationContext, scope, store) }
+}
+
+/** The "use anyway" question and the failure message of [import]. */
+@Composable
+fun ModelImportDialogs(import: ModelImport) {
+    import.staged?.let { s ->
+        ConfirmationDialog(
+            onDismissRequest = { import.discardStaged() },
+            onConfirmed = { import.confirmStaged() },
+            title = { androidx.compose.material3.Text(stringResource(R.string.vb_llm_unknown_title)) },
+            content = { androidx.compose.material3.Text(stringResource(R.string.vb_llm_unknown_message, mb(s.sizeBytes), s.sha256)) },
+            confirmButtonText = stringResource(R.string.vb_llm_use_anyway),
+        )
+    }
+    import.message?.let { InfoDialog(it) { import.dismissMessage() } }
+}
+
+fun mb(bytes: Long) = "%.0f MB".format(bytes / 1048576.0)

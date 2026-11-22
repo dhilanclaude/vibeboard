@@ -96,6 +96,12 @@ object LlmRuntime {
         i.engine.shutdown(waitMs)
     }
 
+    /** The store for imports from screens that do not need the engine (the setup wizard): no engine, no thread. */
+    fun storeFor(context: Context): ModelStore = instance?.store ?: ModelStore(dir(context.applicationContext))
+
+    /** The imported model (read from its small info file), or null; creates nothing. */
+    fun installedModel(context: Context): InstalledModel? = ModelStore.installedIn(dir(context.applicationContext))
+
     /** Call after importing or deleting a model. */
     fun modelChanged(context: Context) {
         installedCache = null

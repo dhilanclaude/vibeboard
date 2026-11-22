@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import android.content.SharedPreferences
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
+import helium314.keyboard.latin.R
+
+/** When the setup wizard offers the language model step, and how the settings entry describes the model. */
+object LlmSetup {
+    const val PREF_SEEN = "vb_llm_setup_seen"
+
+    /**
+     * The optional last step of the setup wizard is offered once: not again after it was opened (imported or skipped), and
+     * never when a model is already imported. The wizard completes normally either way.
+     */
+    fun offerStep(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = !modelInstalled && !prefs.getBoolean(PREF_SEEN, false)
+
+    fun markSeen(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_SEEN, true) }
+
+    enum class Summary { NONE, KNOWN, UNVERIFIED }
+
+    /** what the entry on the main settings screen shows: nothing imported, a model we know by name, or some GGUF file */
+    fun summary(installed: InstalledModel?): Summary = when {
+        installed == null -> Summary.NONE
+        installed.known != null -> Summary.KNOWN
+        else -> Summary.UNVERIFIED
+    }
+}
+
+/** The status line of the "Language model" entry on the main settings screen: "No model imported" or the model's name. */
+@Composable
+fun llmEntrySummary(): String {
+    val ctx = LocalContext.current
+    val installed = remember { LlmRuntime.installedModel(ctx) }
+    return when (LlmSetup.summary(installed)) {
+        LlmSetup.Summary.NONE -> stringResource(R.string.vb_llm_no_model)
+        LlmSetup.Summary.KNOWN -> stringResource(R.string.vb_llm_entry_summary_known, installed!!.known!!.title)
+        LlmSetup.Summary.UNVERIFIED -> stringResource(R.string.vb_llm_entry_summary_unverified)
+    }
+}

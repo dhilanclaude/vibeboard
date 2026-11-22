@@ -57,5 +57,8 @@ object ModelCatalog {
 
     val all = listOf(Q4_K_M, Q4_0, Q8_0)
 
+    /** The file the setup flow and the settings screen offer first. */
+    val default get() = Q4_K_M
+
     fun bySha(sha256: String) = all.firstOrNull { it.sha256.equals(sha256, ignoreCase = true) }
 }

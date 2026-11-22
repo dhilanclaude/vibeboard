@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.settings.filePicker
+
+/**
+ * Optional last step of the setup wizard: what the language model is for, the file to get, a button that opens the pinned
+ * download link in the browser (the app has no network permission), a button that imports the downloaded file through
+ * [ModelImport] (copy with progress, size and SHA-256 check), the result, and Skip / Done. [onDone] returns to the wizard.
+ */
+@Composable
+fun LlmSetupStep(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { LlmRuntime.storeFor(ctx) }
+    val import = rememberModelImport(store)
+    val picker = filePicker { uri -> import.start(uri) }
+    val model = ModelCatalog.default
+    val bg = Color(ContextCompat.getColor(ctx, R.color.setup_step_background))
+    val busy = import.copiedBytes
+    val imported = import.justImported ?: import.installed
+    val failure = import.failure
+
+    @Composable fun Action(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+        Spacer(Modifier.height(4.dp))
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }.background(bg).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { Text(text, Modifier.weight(1f)) }
+    }
+
+    Column {
+        Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
+            Text(stringResource(R.string.vb_llm_setup_title))
+            Text(stringResource(R.string.vb_llm_setup_text), style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.vb_llm_setup_file, model.fileName, mb(model.sizeBytes)), style = MaterialTheme.typography.bodyLarge)
+        }
+        Action(stringResource(R.string.vb_llm_setup_download)) { openInBrowser(ctx, model.downloadUrl) }
+        Action(
+            if (busy != null) stringResource(R.string.vb_llm_copying, mb(busy)) else stringResource(R.string.vb_llm_setup_import),
+            enabled = busy == null,
+        ) { picker.launch(pickModelIntent) }
+        val result = when {
+            failure != null -> stringResource(R.string.vb_llm_setup_failed, failure)
+            imported?.known != null -> stringResource(R.string.vb_llm_setup_ok, imported.known!!.title)
+            imported != null -> stringResource(R.string.vb_llm_setup_ok_unverified)
+            else -> null
+        }
+        if (result != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(result, Modifier.fillMaxWidth().background(bg).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+        Action(stringResource(if (imported != null) R.string.vb_llm_setup_done else R.string.vb_llm_setup_skip), enabled = busy == null) {
+            LlmSetup.markSeen(ctx.prefs())
+            onDone()
+        }
+    }
+    ModelImportDialogs(import)
+}
