@@ -28,6 +28,12 @@ data class LlmResult(
     val contextTokens: Int,
     /** distinct token-trie nodes decoded for scoring */
     val trieNodes: Int,
+    /** nothing of the cached context could be reused: all of it was evaluated again (after a reload, a new field, a window move) */
+    val contextFull: Boolean = false,
+    /** the text window outgrew its limit and its start moved forward */
+    val windowJump: Boolean = false,
+    /** the previous window start was not found in the text: another field or an edit far back */
+    val windowReset: Boolean = false,
 )
 
 fun interface LlmResultListener {
@@ -79,6 +85,9 @@ class ShadowScorer(
                         tokensEvaluated = r.context.tokensEvaluated,
                         contextTokens = r.context.tokens,
                         trieNodes = r.score.nodes,
+                        contextFull = r.context.fresh,
+                        windowJump = r.context.windowJump,
+                        windowReset = r.context.windowReset,
                     )
                 )
             } else {

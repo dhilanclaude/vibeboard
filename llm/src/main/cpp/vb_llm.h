@@ -31,6 +31,11 @@ struct Config {
     std::string priming = "Casual text messages:\n\n";
     bool snapshots = true;       // test switch: keep state snapshots for rollback
     int eval_chunk = 0;          // test switch: decode contexts in chunks of this many tokens (0 = n_batch)
+    // Sticky text window (chars of the text before the word): the start stays where it was while the text still contains it
+    // (appended or edited near the end) and moves forward by about the window_keep only when the window outgrows
+    // window_chars, to a word boundary. 0 = off: every call starts from the end of what it is given.
+    int window_chars = 600;
+    int window_keep = 300;
 };
 
 enum class Status { Ok, Cancelled, Error };
@@ -43,6 +48,8 @@ struct ContextStats {
     int n_reused = 0;            // tokens whose state came from the live state or a snapshot
     bool restored = false;       // a snapshot had to be copied back
     bool fresh = false;          // nothing reusable: evaluated from the priming prefix
+    bool window_jump = false;    // the text window outgrew window_chars: its start moved forward
+    bool window_reset = false;   // the previous window start was not found in the text (other field, far edit): started anew
 };
 
 struct WordScore {
@@ -100,6 +107,8 @@ public:
     bool loaded() const { return ctx_ != nullptr; }
     void set_threads(int n);
     int threads() const { return threads_; }
+    int window_chars() const { return cfg_.window_chars; }
+    int window_keep() const { return cfg_.window_keep; }
 
     // Cancellation: safe from any thread. The worker clears it when it starts the next request.
     void request_cancel() { cancel_.store(true, std::memory_order_relaxed); }
@@ -213,6 +222,9 @@ private:
     std::vector<float> root_;           // log-softmax of the logits after cache_
     bool root_valid_ = false;
     std::string lead_, partial_;
+    uint64_t anchor_ = 0;            // hash of the first chars of the current text window (no text is kept)
+    bool has_anchor_ = false;
+    std::string apply_window(std::string body, ContextStats *st);
     std::vector<Snapshot> snaps_;
     uint64_t stamp_ = 0;
     std::vector<int> free_seqs_;

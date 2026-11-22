@@ -66,7 +66,7 @@ class FakeBackend(
         val reused = text.commonPrefixWith(context).length / 4
         context = text
         return ContextInfo(LlmStatus.OK, ms = 1.0, tokens = text.length / 4 + 6, tokensEvaluated = text.length / 4 - reused,
-            tokensReused = reused + 6)
+            tokensReused = reused + 6, fresh = reused == 0, windowJump = text.length > 600 && reused == 0)
     }
 
     override fun scoreWords(words: List<String>): ScoreInfo {

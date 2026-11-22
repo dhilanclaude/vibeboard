@@ -21,6 +21,10 @@ class ContextInfo(
     val tokensReused: Int = 0,
     val restored: Boolean = false,
     val fresh: Boolean = false,
+    /** the text window outgrew its limit and its start moved forward */
+    val windowJump: Boolean = false,
+    /** the previous window start was not found in the text (another field, an edit far back): started anew */
+    val windowReset: Boolean = false,
 )
 
 /**
@@ -78,7 +82,8 @@ class NativeBackend : LlmBackend {
     override fun setContext(text: String): ContextInfo {
         val a = NativeLlm.setContext(text)
         if (a.size < 8) return ContextInfo(LlmStatus.ERROR)
-        return ContextInfo(a[0].toInt(), a[1], a[2], a[3].toInt(), a[4].toInt(), a[5].toInt(), a[6] != 0.0, a[7] != 0.0)
+        return ContextInfo(a[0].toInt(), a[1], a[2], a[3].toInt(), a[4].toInt(), a[5].toInt(), a[6] != 0.0, a[7] != 0.0,
+            a.getOrElse(8) { 0.0 } != 0.0, a.getOrElse(9) { 0.0 } != 0.0)
     }
 
     override fun scoreWords(words: List<String>): ScoreInfo {

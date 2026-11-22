@@ -1,5 +1,5 @@
 // Host test binary for the Vibeboard LLM core (x86-64 Linux, real model file).
-//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [acc|edit|time|prime|rows|dbg|all]
+//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|all]
 // acc   : batched score_words == naive one-word-at-a-time scoring from a fresh sequence (>= 200 contexts)
 // edit  : set_context after edits (typing, backspace, tail replacement, middle edit, window overflow, paste)
 //         equals a fresh evaluation
@@ -7,6 +7,7 @@
 // prime : effect of a short priming prefix on next-word log-probabilities
 // rows  : raw llama.cpp, no scoring code: does a token's logits row depend on the batch it was decoded in? (--ref: compare to another model file)
 // dbg   : score of one word as a function of the number of candidates scored with it
+// grow  : tokens evaluated per word while a text grows, as the keyboard reads it (--read chars, --window 0 = old behaviour)
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -572,6 +573,37 @@ static int test_prime(Llm &m) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------
+// grow: what the keyboard does while typing: a growing text, read as its last `read` chars before every new word
+
+static int g_read = 900;
+
+static int test_grow(Llm &m) {
+    std::printf("== GROW: tokens evaluated per word while the text grows (read = last %d chars, window_chars = %d, keep = %d)\n", g_read,
+                m.window_chars(), m.window_keep());
+    std::string text;
+    for (int i = 0; i < N_CORPUS && text.size() < 6000; i++) text += std::string(CORPUS[i]) + (i % 4 == 3 ? "\n" : " ");
+    std::vector<size_t> ends;   // positions after each word and its space
+    for (size_t i = 0; i < text.size(); i++) if (text[i] == ' ' || text[i] == '\n') ends.push_back(i + 1);
+    std::vector<double> ev, ms;
+    long steps = 0, full = 0, jumps = 0, resets = 0, total = 0;
+    size_t warm = 0;
+    for (size_t k = 0; k < ends.size(); k++) {
+        std::string t = text.substr(0, ends[k]);
+        if (t.size() > (size_t)g_read) t = t.substr(t.size() - (size_t)g_read);
+        ContextStats cs;
+        if (m.set_context(t, &cs) != Status::Ok) die("set_context");
+        if (ends[k] < (size_t)g_read + 300) { warm = k + 1; continue; }   // measure once the text is longer than what is read
+        steps++; full += cs.fresh; jumps += cs.window_jump; resets += cs.window_reset; total += cs.n_evaluated;
+        ev.push_back(cs.n_evaluated); ms.push_back(cs.ms);
+    }
+    std::printf("words %zu (measured %ld after the first %zu): tokens evaluated per word  median %.0f  p90 %.0f  max %.0f  total %ld\n", ends.size(), steps, warm,
+                percentile(ev, 0.5), percentile(ev, 0.9), percentile(ev, 1.0), total);
+    std::printf("ms per word  median %.1f  p90 %.1f   full re-evaluations %ld (%.0f%%)   window jumps %ld   window resets %ld\n", percentile(ms, 0.5),
+                percentile(ms, 0.9), full, steps ? 100.0 * (double)full / (double)steps : 0.0, jumps, resets);
+    return 0;
+}
+
 static long rss_mb() {
     FILE *f = std::fopen("/proc/self/status", "r");
     char line[256];
@@ -733,6 +765,9 @@ int main(int argc, char **argv) {
         if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) cfg.n_threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ref") && i + 1 < argc) ref_path = argv[++i];
         else if (!std::strcmp(argv[i], "--tol") && i + 1 < argc) g_tol = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--read") && i + 1 < argc) g_read = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--window") && i + 1 < argc) cfg.window_chars = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--keep") && i + 1 < argc) cfg.window_keep = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--nosnap")) cfg.snapshots = false;
         else if (!std::strcmp(argv[i], "--group") && i + 1 < argc) cfg.max_group = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--contexts") && i + 1 < argc) n_ctx = std::atoi(argv[++i]);
@@ -758,6 +793,7 @@ int main(int argc, char **argv) {
     }
     int rc = 0;
     if (mode == "dbg") return test_dbg(m);
+    if (mode == "grow") return test_grow(m);
     if (mode == "acc" || mode == "all") rc |= test_acc(m, ref, n_ctx);
     if (mode == "edit" || mode == "all") rc |= test_edit(m, path, cfg);
     if (mode == "time" || mode == "all") rc |= test_time(m);

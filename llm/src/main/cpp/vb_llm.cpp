@@ -264,6 +264,7 @@ bool Llm::load(const std::string &path, const Config &cfg, std::string *error) {
 }
 
 void Llm::unload() {
+    has_anchor_ = false;
     snaps_.clear();
     cache_.clear();
     root_.clear();
@@ -355,6 +356,7 @@ bool Llm::build_prefix() {
 }
 
 bool Llm::set_priming(const std::string &priming) {
+    has_anchor_ = false;
     if (!ctx_) return false;
     cfg_.priming = priming;
     return build_prefix();
@@ -555,6 +557,57 @@ Status Llm::sync_tokens(const std::vector<Token> &want, ContextStats *st) {
     return Status::Ok;
 }
 
+namespace {
+constexpr size_t ANCHOR_LEN = 32;
+
+uint64_t fnv(const std::string &s, size_t at, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = at; i < at + n; i++) { h ^= (unsigned char)s[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+// Start of a window that keeps about `keep` chars at the end: after the next space or newline, at a character boundary.
+size_t jump_start(const std::string &s, size_t keep) {
+    size_t at = s.size() > keep ? s.size() - keep : 0;
+    while (at < s.size() && ((unsigned char)s[at] & 0xC0) == 0x80) at++;
+    size_t stop = std::min(s.size(), at + 120);
+    for (size_t i = at; i < stop; i++)
+        if (s[i] == ' ' || s[i] == '\n') {
+            size_t j = i;
+            while (j < s.size() && (s[j] == ' ' || s[j] == '\n')) j++;
+            return j < s.size() ? j : at;
+        }
+    return at;
+}
+}  // namespace
+
+// The text window: what makes the evaluated token prefix stay the same from word to word. A window that always ended
+// at the newest word and began a fixed number of chars before it would start somewhere else every time, share no
+// tokens with the cached state and be evaluated again from scratch.
+std::string Llm::apply_window(std::string body, ContextStats *st) {
+    const size_t W = (size_t)std::max(0, cfg_.window_chars);
+    if (W == 0) return body;
+    const size_t keep = (size_t)std::max(1, std::min(cfg_.window_keep, cfg_.window_chars / 2 + 1));
+    size_t start = std::string::npos;
+    if (has_anchor_ && body.size() >= ANCHOR_LEN) {
+        // the leftmost place within the window limit where the previous window started
+        size_t lo = body.size() > W ? body.size() - W : 0;
+        for (size_t i = lo; i + ANCHOR_LEN <= body.size(); i++)
+            if (fnv(body, i, ANCHOR_LEN) == anchor_) { start = i; break; }
+    }
+    if (start == std::string::npos) {
+        if (has_anchor_) st->window_reset = true;
+        start = body.size() <= W ? 0 : jump_start(body, keep);
+        if (start > 0) st->window_jump = true;
+    } else if (body.size() - start > W) {
+        start = jump_start(body, keep);
+        st->window_jump = true;
+    }
+    if (body.size() - start >= ANCHOR_LEN) { anchor_ = fnv(body, start, ANCHOR_LEN); has_anchor_ = true; }
+    else has_anchor_ = false;
+    return start == 0 ? body : body.substr(start);
+}
+
 Status Llm::set_context(const std::string &text, ContextStats *stats) {
     if (!ctx_) return Status::Error;
     double t0 = now_ms();
@@ -564,7 +617,7 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
     Split sp = split_text(text);
     lead_ = sp.lead;
     partial_ = sp.partial;
-    std::string body = sp.body;
+    std::string body = apply_window(sp.body, st);
     if (body.size() > (size_t)MAX_BODY_BYTES) {
         size_t cut = body.size() - MAX_BODY_BYTES;
         while (cut < body.size() && ((unsigned char)body[cut] & 0xC0) == 0x80) cut++;
@@ -603,6 +656,7 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
 }
 
 Status Llm::consistency_check(const std::string &text, double &max_diff) {
+    has_anchor_ = false;
     if (!ctx_) return Status::Error;
     const int saved = cfg_.eval_chunk;
     std::vector<float> a, b;

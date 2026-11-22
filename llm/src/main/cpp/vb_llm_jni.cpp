@@ -129,7 +129,7 @@ JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setThreads(JNIEnv *, jcl
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_cancel(JNIEnv *, jclass) { g_llm.request_cancel(); }
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_clearCancel(JNIEnv *, jclass) { g_llm.clear_cancel(); }
 
-// [status, ms, msTokenize, nTokens, nEvaluated, nReused, restored, fresh]
+// [status, ms, msTokenize, nTokens, nEvaluated, nReused, restored, fresh, windowJump, windowReset]
 JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEnv *env, jclass, jstring text) {
     try {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -137,7 +137,8 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEn
         vb::ContextStats st;
         vb::Status s = g_llm.set_context(to_utf8(env, text), &st);
         return doubles(env, {code(s), st.ms, st.ms_tokenize, (double)st.n_tokens, (double)st.n_evaluated,
-                             (double)st.n_reused, st.restored ? 1.0 : 0.0, st.fresh ? 1.0 : 0.0});
+                             (double)st.n_reused, st.restored ? 1.0 : 0.0, st.fresh ? 1.0 : 0.0,
+                             st.window_jump ? 1.0 : 0.0, st.window_reset ? 1.0 : 0.0});
     } catch (...) {
         return doubles(env, {2});
     }
