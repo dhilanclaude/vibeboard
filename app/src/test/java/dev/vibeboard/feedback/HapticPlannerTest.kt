@@ -132,7 +132,7 @@ class HapticPlannerTest {
         assertEquals(Plan.Classic, HapticPlanner.effect("cherry_red", false, 50, Caps(21, false, none3, false)))
     }
 
-    @Test fun eventsOnPixel() {
+    @Test fun eventsOnADeviceWithDistinctTickEffects() {
         for (e in listOf(HapticEvent.KEY_PRESS, HapticEvent.KEY_LONG_PRESS, HapticEvent.GESTURE_MOVE))
             assertEquals(composed(HapticPlanner.effect("cherry_brown", true, 60, testPhone)), composed(HapticPlanner.plan(e, "cherry_brown", 60, testPhone)), e.name)
         assertEquals(Plan.None, HapticPlanner.plan(HapticEvent.KEY_REPEAT, "cherry_brown", 60, testPhone))
@@ -157,7 +157,7 @@ class HapticPlannerTest {
         assertEquals(HapticPlanner.DEFAULT_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH)
     }
 
-    @Test fun defaultKeyDownIsStrongOnPixel() {
+    @Test fun defaultKeyDownIsStrongOnADeviceWithDistinctTickEffects() {
         val p = HapticPlanner.profiles.first { it.id == Defaults.PREF_VB_HAPTIC_PROFILE }
         assertEquals("Tactile", p.kind) // a brown rather than a clicky switch
         val c = composed(HapticPlanner.effect(p.id, true, Defaults.PREF_VB_HAPTIC_STRENGTH, testPhone))

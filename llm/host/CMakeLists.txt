@@ -1,5 +1,5 @@
 # Host (x86-64 Linux) build of the LLM core and its test binary. Not used by Gradle.
-#   cmake -S llm/host -B ~/w/build-llm-host -DCMAKE_BUILD_TYPE=Release && cmake --build ~/w/build-llm-host -j16 --target vb_llm_test
+#   cmake -S llm/host -B build/llm-host -DCMAKE_BUILD_TYPE=Release && cmake --build build/llm-host -j16 --target vb_llm_test   (run from the repository root; build/ is ignored by git; any other build directory works too)
 cmake_minimum_required(VERSION 3.22)
 project(vb_llm_host LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
