@@ -16,6 +16,8 @@ import android.view.MotionEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import dev.vibeboard.collect.Counter; // vibeboard
+import dev.vibeboard.collect.VbTouch; // vibeboard
 import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter.BatchInputArbiterListener;
@@ -639,7 +641,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int x = (int)me.getX(index);
         final int y = (int)me.getY(index);
         switch (action) {
-            case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> onDownEvent(x, y, eventTime, keyDetector);
+            case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                VbTouch.down(mPointerId, me, index); // vibeboard
+                onDownEvent(x, y, eventTime, keyDetector);
+            }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);
             case MotionEvent.ACTION_CANCEL -> onCancelEvent(x, y, eventTime);
         }
@@ -740,6 +745,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartY = y;
             mStartTime = SystemClock.elapsedRealtime();
         }
+        VbTouch.downKey(mPointerId, key); // vibeboard
     }
 
     private void startKeySelectionByDraggingFinger(Key key) {
@@ -1109,6 +1115,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             if (mInHorizontalSwipe || mInVerticalSwipe) {
                 mInHorizontalSwipe = false;
                 mInVerticalSwipe = false;
+                VbTouch.counted(currentKey != null && currentKey.getCode() == KeyCode.DELETE ? Counter.SWIPE_BACKSPACE : Counter.SWIPE_SPACE); // vibeboard
                 sListener.onEndSpaceSwipe();
                 return;
             }
@@ -1162,6 +1169,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         final int code = key.getCode();
         sListener.onLongPressKey(code);
+        VbTouch.counted(Counter.POPUP_LONGPRESS); // vibeboard
         if (key.hasNoPanelAutoPopupKey()) {
             cancelKeyTracking();
             final int popupKeyCode = key.getPopupKeys()[0].mCode;
@@ -1318,8 +1326,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         final int code = key.getCode();
+        VbTouch.keyUp(mPointerId, key, eventTime, mKeyboard); // vibeboard
         callListenerOnCodeInput(key, code, x, y, eventTime, false);
         callListenerOnRelease(key, code, false);
+        if (key.isEnabled()) { // vibeboard: key-release haptic; not reached for repeats, popups, swipes or cancelled touches
+            helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performReleaseHaptic();
+        }
     }
 
     private void startRepeatKey(final Key key) {
@@ -1347,6 +1359,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int nextRepeatCount = repeatCount + 1;
         startKeyRepeatTimer(nextRepeatCount);
         callListenerOnPressAndCheckKeyboardLayoutChange(key, repeatCount);
+        VbTouch.counted(Counter.KEY_REPEAT); // vibeboard
         callListenerOnCodeInput(key, code, mKeyX, mKeyY, SystemClock.uptimeMillis(), true);
     }
 

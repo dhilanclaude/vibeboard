@@ -108,7 +108,7 @@ object Defaults {
     @JvmField
     val PREF_SPACE_VERTICAL_SWIPE = KeyboardActionListener.SwipeAction.NONE.name
     const val PREF_DELETE_SWIPE = 1
-    const val PREF_AUTOSPACE_AFTER_PUNCTUATION = false
+    const val PREF_AUTOSPACE_AFTER_PUNCTUATION = true // vibeboard
     const val PREF_AUTOSPACE_AFTER_SUGGESTION = true
     const val PREF_AUTOSPACE_AFTER_GESTURE_TYPING = true
     const val PREF_AUTOSPACE_BEFORE_GESTURE_TYPING = true
@@ -204,5 +204,7 @@ object Defaults {
     // vibeboard
     const val PREF_VB_GREEK_POPUPS = true
     const val PREF_VB_HAPTIC_STYLE = "vibeboard" // or "classic" (HeliBoard duration-based vibration)
-    const val PREF_VB_HAPTIC_STRENGTH = 30
+    const val PREF_VB_HAPTIC_STRENGTH = 60 // Cherry MX Brown at 60: TICK 0.84 + LOW_TICK 0.48 on the test phone
+    const val PREF_VB_HAPTIC_PROFILE = "cherry_brown"
+    const val PREF_VB_HAPTIC_RELEASE = false
 }

@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import helium314.keyboard.latin.LastComposedWord
+import helium314.keyboard.latin.settings.SettingsValues
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestedWords
+import helium314.keyboard.latin.utils.prefs
+import java.io.File
+import java.util.TimeZone
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/** Preference keys and defaults of the collection (all prefixed vb_). */
+object CollectPrefs {
+    const val TOUCH = "vb_collect_touch"
+    const val TUNING = "vb_collect_tuning"
+    const val TIMING = "vb_collect_timing"
+    const val TAP_SAMPLE = "vb_collect_tap_sample"
+    const val DEBUG_OVERLAY = "vb_debug_overlay"
+    const val DEF_TOUCH = true
+    const val DEF_TUNING = true
+    const val DEF_TIMING = true
+    const val DEF_TAP_SAMPLE = true // the human agreed to the sample
+    const val DEF_DEBUG_OVERLAY = false
+}
+
+/**
+ * The collection runtime: owns the data, the encrypted store and the [Collector], and is the only thing the hooks in
+ * HeliBoard's files call. Every entry point is cheap and swallows all exceptions: collecting must never slow down or
+ * crash the keyboard. All calls except [onSuggestions], [timing] and the persistence tasks happen on the main thread.
+ */
+object VbCollect {
+    private class Rt(val app: Context) {
+        val config = CollectConfig()
+        val data = CollectData(StatsStore(), TimingLog { today() }, TuningLog { today() })
+        val collector = Collector(data.stats, data.tuning, config, { SystemClock.uptimeMillis() }, { today() })
+        val main = Handler(Looper.getMainLooper())
+        val executor: ScheduledExecutorService by lazy {
+            Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-collect").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
+        }
+        private var storeObj: SecureStore? = null
+        fun storeIfCreated() = storeObj
+        /** created on the executor thread only: touches credential-encrypted storage */
+        @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(credentialFilesDir(app), "vibeboard/collect.bin"), KeystoreCipher(app), data,
+            { today() }, { SystemClock.uptimeMillis() }, { KeystoreCipher.isUserUnlocked(app) }).also { storeObj = it }
+        @Volatile var saveScheduled = false
+        @Volatile var overlay = false
+    }
+
+    /**
+     * The app's default storage is device protected (android:defaultToDeviceProtectedStorage, readable before the first unlock);
+     * the collected data belongs in credential-encrypted storage, which is only available while the user is unlocked.
+     */
+    private fun credentialFilesDir(c: Context): File {
+        val default = c.filesDir
+        // the credential-protected twin of /data/user_de/N/pkg/files is /data/user/N/pkg/files (there is no public API for it)
+        return if (android.os.Build.VERSION.SDK_INT >= 24 && c.isDeviceProtectedStorage && default.path.contains("/user_de/"))
+            File(default.path.replace("/user_de/", "/user/")) else default
+    }
+
+    private class LatestEvent(val id: Long, val typed: String, val words: List<String>, val ms: Float)
+
+    @Volatile private var rt: Rt? = null
+    @Volatile private var latest: LatestEvent? = null
+
+    private fun today(): Long = (System.currentTimeMillis() + TimeZone.getDefault().getOffset(System.currentTimeMillis())) / 86_400_000L
+
+    private inline fun safe(block: (Rt) -> Unit) {
+        val r = rt ?: return
+        try { block(r) } catch (_: Throwable) {}
+    }
+
+    // ---- life cycle
+
+    /** Call once when the input method service is created. Cheap: the stored data is read later on a background thread. */
+    @JvmStatic fun init(context: Context) {
+        if (rt?.app === context.applicationContext) return
+        try {
+            val r = Rt(context.applicationContext)
+            rt = r
+            Timing.log = r.data.timing
+            readConfig(r, context.prefs())
+            r.main.postDelayed({ scheduleLoad(r) }, 4000) // not on the way to the first frame
+        } catch (_: Throwable) { rt = null }
+    }
+
+    @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
+
+    private fun readConfig(r: Rt, p: SharedPreferences) {
+        r.config.touch = p.getBoolean(CollectPrefs.TOUCH, CollectPrefs.DEF_TOUCH)
+        r.config.tuning = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
+        r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
+        Timing.enabled = p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
+        r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
+    }
+
+    private fun scheduleLoad(r: Rt) {
+        r.executor.execute {
+            try {
+                val t0 = System.nanoTime()
+                r.store().load()
+                Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    /** A new text field (or the same one again) is started: decides whether it may be collected from. */
+    @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
+        readConfig(r, context.prefs())
+        r.collector.startField(fieldClassOf(context, editorInfo, sv))
+        val st = r.storeIfCreated()
+        if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
+        latest = null
+    }
+
+    @JvmStatic fun fieldEnded() = safe { r ->
+        r.collector.endField()
+        latest = null
+        saveNow(r)
+    }
+
+    @JvmStatic fun keyboardHidden() = safe { r ->
+        r.collector.keyboardHidden()
+        latest = null
+        saveNow(r)
+    }
+
+    private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
+        if (ei == null) return FieldClass.UNKNOWN
+        val ia = sv.mInputAttributes
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
+        if (ia.mIsPasswordField) return FieldClass.PASSWORD
+        if (ia.mNoLearning) return FieldClass.NO_LEARNING
+        if (sv.mIncognitoModeEnabled) return FieldClass.INCOGNITO
+        if (ei.packageName == context.packageName) return FieldClass.OWN_APP
+        if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
+            val variation = ei.inputType and InputType.TYPE_MASK_VARIATION
+            if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
+            if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
+        }
+        return FieldClass.NORMAL
+    }
+
+    // ---- persistence (background thread)
+
+    private fun saveNow(r: Rt) {
+        r.executor.execute { save(r, force = false) }
+    }
+
+    private fun save(r: Rt, force: Boolean) {
+        try {
+            val t0 = System.nanoTime()
+            if (r.store().save(force = force, minIntervalMs = 0)) Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1)
+        } catch (_: Throwable) {}
+    }
+
+    /** Batches saves: at most one a minute while typing (and one when the keyboard hides). */
+    private fun scheduleSave(r: Rt) {
+        if (r.saveScheduled) return
+        r.saveScheduled = true
+        r.executor.schedule({
+            r.saveScheduled = false
+            try { r.store().save(force = false) } catch (_: Throwable) {}
+        }, 60, TimeUnit.SECONDS)
+    }
+
+    // ---- settings screen
+
+    class Status(val state: SecureStore.State, val keyLostFile: Boolean, val fileBytes: Long, val taps: Long, val labelledTaps: Long,
+                 val words: Long, val tuningEvents: Int, val timingEvents: Int, val sample: Int, val profiles: Int)
+
+    @JvmStatic fun status(): Status? {
+        val r = rt ?: return null
+        val s = r.data.stats
+        val labelled = synchronized(s) { s.cells.values.sumOf { it.n + it.far }.toLong() }
+        val words = synchronized(s) { s.counters.entries.filter { it.key.name.startsWith("words.") }.sumOf { it.value } }
+        val st = r.storeIfCreated()
+        return Status(st?.state ?: SecureStore.State.NOT_LOADED, st?.keyLostFile != null, st?.fileBytes ?: 0L, s.counterTotal(Counter.CHARS), labelled, words,
+            r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size)
+    }
+
+    /** Writes the export (gzip JSON) to [out] and closes it; false if nothing could be written. Call on a background thread. */
+    @JvmStatic fun export(out: java.io.OutputStream, meta: Map<String, String>): Boolean {
+        val r = rt ?: return false
+        try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
+        val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
+        CollectCodec.writeGzip(r.data, withDay, out)
+        return true
+    }
+
+    /** Deletes everything collected, in memory and on disk; call on a background thread. */
+    @JvmStatic fun erase() {
+        val r = rt ?: return
+        // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
+        r.main.post {
+            try { r.collector.reset(); latest = null } catch (_: Throwable) {}
+            r.executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+        }
+    }
+
+    @JvmStatic fun overlayEnabled(): Boolean = rt?.overlay == true
+
+    /** The live data (also what tests inspect); null before [init]. */
+    @JvmStatic fun data(): CollectData? = rt?.data
+
+    // ---- touch capture
+
+    @JvmStatic fun collectingTaps(): Boolean = rt?.collector?.collectingTaps == true
+
+    @JvmStatic fun onTap(tap: Tap) = safe { it.collector.onTap(tap) }
+
+    @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+
+    // ---- composing text and commits
+
+    @JvmStatic fun letterTyped(codePoint: Int) = safe { it.collector.letterTyped(codePoint) }
+    @JvmStatic fun backspaceComposing() = safe { it.collector.backspaceComposing() }
+    @JvmStatic fun composingCleared() = safe { it.collector.composingCleared() }
+    @JvmStatic fun composingRestarted(word: CharSequence) = safe { it.collector.composingRestarted(word) }
+    /** HeliBoard reverted the last commit (an autocorrection or a picked suggestion) because of backspace. */
+    @JvmStatic fun commitReverted() = safe { it.collector.lastCommitReverted() }
+    @JvmStatic fun committedTextDeleted() = safe { it.collector.committedTextDeleted() }
+    @JvmStatic fun eventDone() = safe { it.collector.eventDone() }
+
+    @JvmStatic fun userMovedCursor() = safe { r ->
+        r.collector.userMovedCursor()
+        latest = null
+    }
+
+    /**
+     * A word was committed by InputLogic.commitChosenWord. [typed] is the composing text before the commit ("" if none),
+     * [chosen] the text committed, [commitType] one of LastComposedWord.COMMIT_TYPE_*, [separator] the separator that caused it.
+     */
+    @JvmStatic fun onCommit(typed: String, chosen: String, commitType: Int, separator: String, info: SuggestedWordInfo?,
+                            shown: SuggestedWords?, batchMode: Boolean) = safe { r ->
+        val composing = typed.isNotEmpty()
+        if (batchMode) r.collector.composingCleared() // gesture words have no taps
+        // a change of case alone (automatic capital I) is not an autocorrection for the statistics
+        val autocorrected = commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD && !typed.equals(chosen, ignoreCase = true)
+        val source = when {
+            commitType != LastComposedWord.COMMIT_TYPE_MANUAL_PICK -> CommitSource.TYPED
+            composing -> CommitSource.PICK
+            else -> CommitSource.PREDICTION
+        }
+        var slot = -1
+        if (info != null && shown != null) for (i in 0 until shown.size) if (shown.getInfo(i) === info) { slot = i; break }
+        var outcome: TuningOutcome? = null
+        val ev = latest
+        latest = null
+        if (r.config.tuning && r.collector.active) {
+            if (ev != null && ev.typed == typed) {
+                val idx = ev.words.indexOf(chosen).let { if (it >= 0) it else if (chosen == typed) -2 else -1 }
+                val kind = when {
+                    commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK -> CommitKind.PICK
+                    separator == LastComposedWord.NOT_A_SEPARATOR -> CommitKind.OTHER
+                    separator == " " -> CommitKind.SPACE
+                    else -> CommitKind.PUNCTUATION
+                }
+                outcome = TuningOutcome(idx, kind, autocorrected, stageMs = listOf("suggest" to ev.ms))
+                r.collector.setCurrentSuggestionEvent(ev.id)
+            } else if (ev != null) r.data.tuning.discard(ev.id)
+        } else if (ev != null) r.data.tuning.discard(ev.id)
+        r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed)
+        clearOverlayTaps()
+        r.main.removeCallbacks(idleCheck)
+        r.main.postDelayed(idleCheck, Collector.IDLE_MS + 500)
+        scheduleSave(r)
+    }
+
+    /** Finalises words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
+    private val idleCheck: Runnable = Runnable {
+        try {
+            val r = rt ?: return@Runnable
+            val again = r.collector.onIdleCheck()
+            if (again > 0) r.main.postDelayed(idleCheck, again)
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * Suggestions for the composing word were computed (any thread). Opens a tuning-log event for them; the previous
+     * unfinished event of the same word is dropped. Returns the event id (0 if none) so that other code can call
+     * [TuningLog.attachLm] on [tuning]. [ms] is the computation time.
+     */
+    @JvmStatic fun onSuggestions(words: SuggestedWords?, typed: String, ms: Float): Long {
+        val r = rt ?: return 0
+        try {
+            Timing.record("suggest", ms, typed.length)
+            if (words == null || !r.config.tuning || !r.collector.active) return 0
+            val n = minOf(words.size, TuningLog.MAX_CANDIDATES)
+            val cands = ArrayList<TuningCandidate>(n)
+            val list = ArrayList<String>(n)
+            val shown = words.wordCountToShow
+            for (i in 0 until n) {
+                val w = words.getInfo(i)
+                list.add(w.word)
+                cands.add(TuningCandidate(w.score, w.kind, if (i < shown) i else -1, w.word.codePointCount(0, w.word.length),
+                    editDistance(w.word, typed), w.word == typed))
+            }
+            val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands)
+            latest?.let { r.data.tuning.discard(it.id) }
+            latest = LatestEvent(id, typed, list, ms)
+            return id
+        } catch (_: Throwable) { return 0 }
+    }
+
+    /** Id of the tuning event of the latest suggestions for the current composing word (0 if none); the word must still be composing. */
+    @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L
+
+    /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
+    @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) {
+        try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) } catch (_: Throwable) {}
+    }
+
+    /** Adds the duration of a stage (for example the language model call) to the tuning event [eventId]. */
+    @JvmStatic fun attachStage(eventId: Long, stage: String, ms: Float) {
+        try { rt?.data?.tuning?.attachStage(eventId, stage, ms) } catch (_: Throwable) {}
+    }
+
+    /** The tuning log, for attaching language-model scores to an event returned by [onSuggestions]. */
+    @JvmStatic fun tuning(): TuningLog? = rt?.data?.tuning
+
+    private fun editDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        val x = a.lowercase(); val y = b.lowercase()
+        if (x.length > 40 || y.length > 40) return 40
+        var prev = IntArray(y.length + 1) { it }
+        var cur = IntArray(y.length + 1)
+        for (i in 1..x.length) {
+            cur[0] = i
+            for (j in 1..y.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (x[i - 1] == y[j - 1]) 0 else 1)
+            val t = prev; prev = cur; cur = t
+        }
+        return prev[y.length]
+    }
+
+    // ---- recent taps for the debug overlay
+
+    private val recent = FloatArray(2 * RECENT)
+    private var recentCount = 0
+    private const val RECENT = 24
+
+    @JvmStatic fun rememberForOverlay(x: Float, y: Float) {
+        if (rt?.overlay != true) return
+        recent[(recentCount % RECENT) * 2] = x; recent[(recentCount % RECENT) * 2 + 1] = y; recentCount++
+    }
+
+    /** Taps of the current word, newest last, as x/y pairs in keyboard px. */
+    @JvmStatic fun recentTapPoints(): FloatArray {
+        val n = minOf(recentCount, RECENT)
+        val out = FloatArray(2 * n)
+        for (i in 0 until n) { val k = ((recentCount - n + i) % RECENT) * 2; out[2 * i] = recent[k]; out[2 * i + 1] = recent[k + 1] }
+        return out
+    }
+
+    @JvmStatic fun clearOverlayTaps() { recentCount = 0 }
+}

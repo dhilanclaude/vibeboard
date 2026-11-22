@@ -25,6 +25,7 @@ import android.view.inputmethod.EditorInfo;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import dev.vibeboard.collect.VbCollect; // vibeboard
 import helium314.keyboard.compat.AppWorkarounds;
 import helium314.keyboard.event.Event;
 import helium314.keyboard.event.InputTransaction;
@@ -100,6 +101,7 @@ public final class InputLogic {
     private int mSpaceState;
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
+    private final dev.vibeboard.typing.WordMemory mVbWordMemory = new dev.vibeboard.typing.WordMemory(); // vibeboard
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private SingleDictionaryFacilitator mEmojiDictionaryFacilitator;
@@ -165,10 +167,12 @@ public final class InputLogic {
             // For messaging apps that offer send button, the IME does not get the opportunity
             // to capture the last word. This block should capture those uncommitted words.
             // The timestamp at which it is captured is not accurate but close enough.
+            vbCommitAtEnd(); // vibeboard
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
         }
         mWordComposer.restartCombining(combiningSpec);
         resetComposingState(true /* alsoResetLastComposedWord */);
+        mVbWordMemory.clear(); // vibeboard: new field
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
         mRecapitalizeStatus.disable(); // Do not perform recapitalize until the cursor is moved once
@@ -216,10 +220,12 @@ public final class InputLogic {
     public void finishInput() {
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
+            vbCommitAtEnd(); // vibeboard
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
         }
         resetComposingState(true);
         mInputLogicHandler.reset();
+        mVbWordMemory.clear(); // vibeboard: keyboard hides
         mSpaceState = SpaceState.NONE;
     }
 
@@ -367,6 +373,13 @@ public final class InputLogic {
     }
 
     /** indicates that the next selection update is expected to be a cursor move (though not needed for arrow keys) */
+    // vibeboard: the composing word is left as it is (input finished or restarted): a commit without autocorrection
+    private void vbCommitAtEnd() {
+        final String typed = mWordComposer.getTypedWord();
+        VbCollect.onCommit(typed, typed, LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD, LastComposedWord.NOT_A_SEPARATOR,
+                null, null, mWordComposer.isBatchMode());
+    }
+
     public void setExpectCursorMove() {
         mCursorMoveExpectedUntil = SystemClock.elapsedRealtime() + 500;
     }
@@ -396,6 +409,9 @@ public final class InputLogic {
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
         }
+        VbCollect.userMovedCursor(); // vibeboard
+
+        mVbWordMemory.onCursorJump(); // vibeboard
 
         // if all text is gone, we treat it like onStartInput
         if (GestureDataGatheringKt.useBackgroundGathering && newSelStart == 0 && newSelEnd == 0 && !mConnection.hasTextAfterCursor())
@@ -523,6 +539,7 @@ public final class InputLogic {
                 && processedEvent.getKeyCode() != KeyCode.SYMBOL)
             mLastComposedWord.deactivate();
         mConnection.endBatchEdit();
+        VbCollect.eventDone(); // vibeboard
         return inputTransaction;
     }
 
@@ -1089,6 +1106,7 @@ public final class InputLogic {
 
         if (isComposingWord) {
             mWordComposer.applyProcessedEvent(event);
+            VbCollect.letterTyped(codePoint); // vibeboard
             // If it's the first letter, make note of auto-caps state
             if (mWordComposer.isSingleLetter()) {
                 mWordComposer.setCapitalizedModeAtStartComposingTime(inputTransaction.getShiftState());
@@ -1280,6 +1298,7 @@ public final class InputLogic {
                 if (GestureDataGatheringKt.useBackgroundGathering)
                     BackgroundGatheringCache.INSTANCE.onRejectedSuggestion(rejectedSuggestion);
                 mWordComposer.reset();
+                VbCollect.composingCleared(); // vibeboard
                 mWordComposer.setRejectedBatchModeSuggestion(rejectedSuggestion);
                 if (!TextUtils.isEmpty(rejectedSuggestion)) {
                     unlearnWord(rejectedSuggestion, sv, DictionaryFacilitator.UnlearnEvent.REJECTION);
@@ -1291,9 +1310,11 @@ public final class InputLogic {
                 if (deleteWord) {
                     int length = mWordComposer.size();
                     mWordComposer.reset();
+                    VbCollect.composingCleared(); // vibeboard
                     StatsUtils.onBackspaceWordDelete(length);
                 } else {
                     mWordComposer.applyProcessedEvent(event);
+                    VbCollect.backspaceComposing(); // vibeboard
                     StatsUtils.onBackspacePressed(1);
                 }
             }
@@ -1309,6 +1330,7 @@ public final class InputLogic {
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             revertCommit(inputTransaction);
+            VbCollect.commitReverted(); // vibeboard
             StatsUtils.onRevertAutoCorrect();
             StatsUtils.onWordCommitUserTyped(lastComposedWord, mWordComposer.isBatchMode());
             // Restart suggestions when backspacing into a reverted word. This is required for
@@ -1397,6 +1419,7 @@ public final class InputLogic {
             int lengthToDelete = deleteWord
                 ? mConnection.getWordLengthBeforeCursor(sv.mSpacingAndPunctuations)
                 : mConnection.getGraphemeLengthBeforeCursor();
+            if (Character.isLetter(codePointBeforeCursor)) VbCollect.committedTextDeleted(); // vibeboard
             mConnection.deleteTextBeforeCursor(lengthToDelete);
             int totalDeletedLength = lengthToDelete;
             if (mDeleteCount > Constants.DELETE_ACCELERATE_AT) {
@@ -1850,9 +1873,17 @@ public final class InputLogic {
         }
         int[] codePoints = StringUtils.toCodePointArray(typedWordString);
         mWordComposer.setComposingWord(codePoints, getCoordinatesForCurrentKeyboard(codePoints));
+        VbCollect.composingRestarted(typedWordString); // vibeboard
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
+        // vibeboard: a word that is in the word memory comes back with the suggestions it had
+        final SuggestedWords remembered = mVbWordMemory.resume(Settings.getValues(), mWordComposer, typedWordString, mConnection,
+                numberOfCharsInWordBeforeCursor, typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
+        if (remembered != null) {
+            doShowSuggestionsAndClearAutoCorrectionIndicator(remembered);
+            return;
+        }
         if (suggestions.size() <= 1) {
             // If there weren't any suggestion spans on this word, suggestions#size() will be 1
             // if shouldIncludeResumedWordInSuggestions is true, 0 otherwise. In this case, we
@@ -2129,6 +2160,7 @@ public final class InputLogic {
      */
     private void resetComposingState(final boolean alsoResetLastComposedWord) {
         mWordComposer.reset();
+        VbCollect.composingCleared(); // vibeboard
         if (alsoResetLastComposedWord) {
             mLastComposedWord = LastComposedWord.NOT_A_COMPOSED_WORD;
         }
@@ -2377,6 +2409,7 @@ public final class InputLogic {
      */
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
+        mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();
@@ -2429,6 +2462,8 @@ public final class InputLogic {
         // what user typed. Note: currently this is done much later in
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
+        VbCollect.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", chosenWord, commitType, // vibeboard
+                separatorString, chosenWordInfo, mSuggestedWords, mWordComposer.isBatchMode());
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;
@@ -2503,10 +2538,18 @@ public final class InputLogic {
             searchForEmojiInline(sequenceNumber, callback);
             return;
         }
+        // vibeboard: keep showing the remembered suggestions of a word resumed from the word memory until it is edited
+        final SuggestedWords remembered = mVbWordMemory.suggestionsToKeep(mWordComposer);
+        if (remembered != null) {
+            callback.onGetSuggestedWords(remembered);
+            return;
+        }
         final SettingsValues settingsValues = Settings.getValues();
         mWordComposer.adviseCapitalizedModeBeforeFetchingSuggestions(
                 getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()));
         try {
+            final long vbStart = System.nanoTime(); // vibeboard
+            final String vbTyped = mWordComposer.getTypedWord(); // vibeboard
             SuggestedWords suggestedWords = mSuggest.getSuggestedWords(
                     mWordComposer.copy(),
                     textAtCursor,
@@ -2520,6 +2563,7 @@ public final class InputLogic {
                     settingsValues.mSettingsValuesForSuggestion,
                     settingsValues.mAutoCorrectEnabled,
                     inputStyle, sequenceNumber);
+            VbCollect.onSuggestions(suggestedWords, vbTyped, (System.nanoTime() - vbStart) / 1e6f); // vibeboard
             callback.onGetSuggestedWords(suggestedWords);
         } catch (Exception e) {
             // better go without suggestions than have the keyboard crash

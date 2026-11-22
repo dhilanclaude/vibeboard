@@ -1,0 +1,171 @@
+# Vibeboard collected data: export schema (version 1)
+
+The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
+`dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
+text, no words, no raw touch sequences, no timestamps finer than a day number (the only strings are key names, counter
+names, stage names, layout names and the device description).
+
+All statistics are additive (counts and sums), so documents from several installations or periods can be merged by
+adding the matching rows. Rows are arrays of numbers, column names are given by the `*_fields` arrays in the document.
+Booleans are 0/1.
+
+## Conventions
+
+* **P** (pitch) = width of one letter-key cell in px of the profile (portrait QWERTY: keyboard width / 10). All offsets are
+  in units of P, for both axes. Key centre = centre of the key's full cell. Coordinates are keyboard-view pixels as
+  delivered by the touch event, before any key-detection correction.
+* **side**: L if x < keyboard width / 2, else R. Index 0 = L, 1 = R.
+* **week**: ISO 8601 week as `year*100 + week` (e.g. 202647), from the device's local date at the time of the word.
+* **day**: days since 1970-01-01 (local).
+* **key codes**: letters are the lower-case Unicode code point; `32` space, `39` apostrophe, `44` comma, `46` period;
+  `-1` backspace, `-2` enter, `-3` shift, `-4` symbols (123), `-9` other key. The top-level `keys` object maps every code
+  that occurs to its name.
+* **tier** (index): 0 `plain`, 1 `auto`, 2 `pick`, 3 `gold`. How trustworthy the label (the key the user was aiming at) is:
+  * `plain`: the word in the text equals what was typed (ignoring case): label = pressed key. Also all non-letter keys.
+  * `auto`: an autocorrection changed the typed word and the user kept it; taps aligned to the corrected word.
+  * `pick`: the user picked a suggestion that completes the typed prefix; typed taps are labelled from that prefix.
+  * `gold`: explicit evidence: the user picked a suggestion that corrected the whole word; reverted an autocorrection
+    (labels are the typed keys); backspaced into a committed word and retyped it as a different word (original taps
+    aligned to it); or backspaced a letter and typed a neighbouring key at the same position.
+* **ctx** (index): 0 `first` (no tap in the previous 1500 ms), 1 `same` (previous tap on the same side), 2 `other`.
+* **speed bin**: time from the previous tap's down to this tap's down: 0 <100 ms, 1 <170, 2 <260, 3 <400, 4 <=1500;
+  `-1` for ctx `first`.
+* A tap is labelled only once its word is final (two further words committed, field left, keyboard hidden, cursor moved
+  by the user, or 30 s idle).
+* **Never collected** (nothing buffered): password fields, fields with no-personalized-learning, incognito mode,
+  email-address and URI fields, the app's own fields, a locked device. Words typed there are only counted in
+  `words_skipped.<class>`.
+
+## Document
+
+```
+{
+  "schema": 1, "kind": "vibeboard-collect",
+  "app_version": "...", "device": "...", "exported_day": N,        // export only
+  "keys": {"97": "a", "-1": "backspace", ...},
+  "profiles": [...], "touch": {...}, "tuning": {...}, "timing": {...}
+}
+```
+
+### profiles
+
+One object per geometry the statistics were gathered under; `id` is its index and is used as `profile` in all rows.
+`landscape`, `width_px`, `height_px`, `pitch_px` (P), `row_height_px`, `layout` (layout name), `one_handed` (0 off, 1 left,
+2 right), `split`, `floating`, `number_row` (number row shown).
+
+### touch.cells
+
+Row: `[profile, week, tier, target, ctx, speed, <22 sums>]`; the sums are named by `touch.cell_fields`:
+
+* `n, sum_dx, sum_dy, sum_dxdx, sum_dydy, sum_dxdy`: over all taps in the cell, d = (touch - target centre) / P.
+* `n_m, m_sum_dx, m_sum_dy, m_sum_dxdx, m_sum_dydy, m_sum_dxdy`: the same sums of d over the subset of taps that have a
+  previous same-side tap within 1500 ms (the spec lists only n_m and the sums of d; the second moments of d over this
+  subset are added so the residual covariance of the regression can be computed).
+* `sum_mx, sum_my, sum_mxmx, sum_mymy, sum_mxmy, sum_mxdx, sum_mxdy, sum_mydx, sum_mydy`: over the same subset,
+  m = (target centre - previous same-side touch point) / P.
+* `far`: taps with |d| > 2.5, counted here instead of being added to the sums.
+
+The target of a tap is the key it was aiming at; for a substituted tap it differs from the key it pressed (see
+`touch.confusion`). For taps of a swapped pair the target is the key actually hit.
+
+**Fitting** (see `TouchFit.regression`): d = b + A m + noise with one intercept b per cell and a shared slope A:
+with centred sums per cell, `A = (sum Cmm)^-1 (sum Cmd)`, residual covariance = `(sum Cdd - A sum Cmd) / (n_m total - cells - 2)`.
+Spread by speed bin comes from fitting the cells of one speed bin.
+
+### touch.confusion
+
+Row `[profile, week, tier, target, pressed, count]` for labelled taps whose target differs from the pressed key.
+
+### touch.race
+
+`gap_edges_ms` = [20,40,60,80,100,130,170,220,300]; rows `[profile, week, tier, gap_bin, cross, rollover, travel_bin, swapped, count]`
+for each pair of consecutive taps inside a labelled word whose targets are consecutive letters of the final word (not
+swapped) or are the two halves of a transposition (swapped). Pairs around an extra or missed letter are not counted.
+
+**Everything in a race row is in the order the user MEANT the two keys** ("first" = the key meant first). For a pair that
+was not swapped that is also the order the taps arrived; for a swapped pair the tap that arrived second was meant first.
+This way the same bin means the same thing in swapped and not swapped rows, so P(swapped | covariates) is simply
+swapped rows / all rows of the cell. Each tap of a swapped pair is labelled with the key it hit (that is what its thumb aimed at).
+
+* `gap_bin`: (down time of the key meant second - down time of the key meant first), signed. `>= 0`: index into the edges,
+  0 <20 ms ... 9 >=300 ms. Negative gaps (the key meant second went down first: it won the race) are `-1 - bin(|gap|)`, so
+  `-1` is 0..19 ms earlier, `-2` 20..39 ms earlier, ... `-10` 300 ms or more earlier.
+* `cross`: the two taps are on different sides. `rollover`: the finger that went down first was still down when the other
+  went down (the two touches overlapped in time).
+* `travel_bin`: log2(D2/P+1) - log2(D1/P+1), D1 and D2 = distance from that tap's previous same-side touch to its key's centre
+  (key meant first / second); 0 < -0.5 (the key meant second is much closer to its thumb), 1 middle, 2 > 0.5, 3 unknown (a tap had
+  no same-side predecessor within 1500 ms).
+* `swapped`: the text received the two letters in the wrong order (adjacent transposition).
+
+### touch.counters
+
+Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
+extra_repeat, extra_adjacent, extra_other, transposition_same, transposition_cross, rejected` (labelled words by alignment
+class; `rejected`: cost above max(1, letters/4) or a substitution further than 1.6 P: spelling or word choice, not a slip,
+nothing learned); `words.untracked` (the taps do not spell the composing text: a letter that was not a tap, a popup letter, text
+changed behind the keyboard); `words.edited_unlabelled` (text of a pending word was deleted, or a re-opened word was changed and
+left without being committed again: it is no longer the word whose taps we have); `words_skipped.<field class>`;
+`autocorrect.fired` (a change of case alone, such as automatic capital I, is not counted), `autocorrect.undone` (backspace
+right after an autocorrection), `autocorrect.fixed_retype`; `mid_word_fixes`;
+`pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
+`backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `taps_off_alphabet_layout`;
+`taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`.
+
+### touch.histograms
+
+Objects `{profile, name, side, lo, width, zero_bin, bins}`; bin i covers [lo + i*width, lo + (i+1)*width), the first bin also
+holds underflow and the last overflow; with `zero_bin` 1, bin 0 counts exact zeros ("not reported by the screen") and the
+other bins are shifted by one. Names: `interval_ms` (down-to-down interval between consecutive taps up to 1500 ms; side 0 =
+same side, 1 = other side), `duration_ms`, `major_p`, `minor_p` (touch major/minor axis divided by P), `orientation_rad`,
+`pressure` (side 0 = L, 1 = R).
+
+### touch.sample
+
+A uniform reservoir of at most 20,000 labelled taps in random order, with no timestamps or sequence numbers; `seen` is how
+many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, target, pressed, dx_100, dy_100` (offset in P x 100),
+`ctx`, `interval_prev_ms`, `interval_same_ms` (rounded to 5 ms, -1 none), `duration_ms`, `prev_same_key` (0 none),
+`prev_same_dx_100`, `prev_same_dy_100` (that touch's offset from its own key), `prev_key` (0 none), `major_100`, `minor_100`
+(in P x 100), `orientation_100` (rad x 100), `swapped`, `position` (0 first, 1 inner, 2 last letter of the word),
+`length_class` (0 <=3, 1 4-6, 2 7+ letters). Taps with |d| > 2.5 are not sampled.
+
+### tuning
+
+`events`: ring of the last 5000 word-boundary events, oldest first. Row fields (`tuning.fields`): `day, field_class`
+(0 normal, 1 password, ... see `FieldClass`; only normal fields are logged), `typed_length`, `chosen_index` (index into
+`candidates` that was finally committed, -1 none, -2 the literal typed word, not among them), `commit_kind` (0 space,
+1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`
+(at most 10). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
+edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
+model score was attached).
+
+### timing
+
+`stages`: per stage `{count, sum_ms, sum_n, bins}` with log-scale bins, 4 per octave starting at `bin_min_ms` (bin i covers
+`bin_min_ms * 2^(i/4)` up to the next); `ring`: the last 2000 events, rows `[day, stage, ms, n]`.
+
+## How taps are captured (frame of the offsets)
+
+* A tap is recorded when a key press on the alphabet layout is sent to the input logic: the finger must have gone down on the
+  key that is finally pressed (sliding onto another key, long-presses that open a popup, key repeats, swipes on space and
+  backspace, gestures and anything on another layout are not tap records; they are only counted).
+* The position is the raw float x/y of the finger **going down**, in the keyboard view minus the view's padding (the frame
+  of `Key` coordinates), before the key detector's vertical correction is applied. Down and up times are the event times
+  (uptime ms). Touch major/minor/orientation/pressure are the values of the touch event at the down: on devices that do
+  not report them they are 0 (counted in the zero bin of the histograms).
+* The cell of a key is x: `key.x - gap/2 .. key.x + key.width + gap/2` (centre `key.x + key.width/2`), y: `key.y .. key.y +
+  key.height + vertical gap`. The visible key is drawn in the upper part of its cell, so a touch exactly on the visible
+  centre has dy of about `-vertical gap / (2 P)`; this is a constant that the per-key offsets absorb.
+* P is the median over letter keys of (key width + horizontal gap); "keyboard width" is the keyboard's occupied width (the
+  view is narrower than the screen in one-handed mode).
+* Words typed in fields without a composing word (suggestions off, as in password fields) produce no word events: their
+  letters are not buffered at all and `words_skipped.*` only counts words of fields that do compose (incognito, no-learning,
+  email, URI, the app's own fields, locked device).
+* Stages recorded: `suggest` (every suggestion computation, n = typed length), `keyboard_start` (onStartInputView),
+  `keyboard_show` (onWindowShown), `store_load`, `store_save`. Other code adds stages with `Timing.record(stage, ms, n)`, and
+  adds a stage to one tuning event with `VbCollect.attachStage(eventId, stage, ms)`.
+
+## Where the data lives
+
+`files/vibeboard/collect.bin` in the credential-protected storage of the app (`/data/user/N/...`, not the device-protected
+default), AES-256-GCM with a Keystore key that needs an unlocked device; excluded from backup and device transfer. Nothing
+leaves the device except through "Export logs".

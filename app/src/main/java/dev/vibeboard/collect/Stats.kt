@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+import java.util.Random
+
+/**
+ * All sums of one cell (profile, week, tier, target key, ctx, speed bin). Offsets d are (touch - target centre)/P;
+ * m is (target centre - previous same-side touch)/P and exists for the subset of taps with a same-side tap
+ * within 1500 ms. Taps with |d| > 2.5 only increment [FAR]. Plain doubles so cells add up element-wise.
+ */
+class TouchCell {
+    val v = DoubleArray(SIZE)
+
+    fun addBase(dx: Double, dy: Double) {
+        v[N] += 1.0; v[SDX] += dx; v[SDY] += dy; v[SDXX] += dx * dx; v[SDYY] += dy * dy; v[SDXY] += dx * dy
+    }
+
+    fun addWithM(dx: Double, dy: Double, mx: Double, my: Double) {
+        v[NM] += 1.0; v[MDX] += dx; v[MDY] += dy; v[MDXX] += dx * dx; v[MDYY] += dy * dy; v[MDXY] += dx * dy
+        v[SMX] += mx; v[SMY] += my; v[SMXX] += mx * mx; v[SMYY] += my * my; v[SMXY] += mx * my
+        v[SMXDX] += mx * dx; v[SMXDY] += mx * dy; v[SMYDX] += my * dx; v[SMYDY] += my * dy
+    }
+
+    fun add(o: TouchCell) { for (i in v.indices) v[i] += o.v[i] }
+
+    val n get() = v[N]
+    val nm get() = v[NM]
+    val far get() = v[FAR]
+
+    companion object {
+        const val N = 0; const val SDX = 1; const val SDY = 2; const val SDXX = 3; const val SDYY = 4; const val SDXY = 5
+        // the same sums of d over the subset that has m, followed by the sums involving m
+        const val NM = 6; const val MDX = 7; const val MDY = 8; const val MDXX = 9; const val MDYY = 10; const val MDXY = 11
+        const val SMX = 12; const val SMY = 13; const val SMXX = 14; const val SMYY = 15; const val SMXY = 16
+        const val SMXDX = 17; const val SMXDY = 18; const val SMYDX = 19; const val SMYDY = 20
+        const val FAR = 21
+        const val SIZE = 22
+        const val FAR_LIMIT = 2.5
+    }
+}
+
+data class CellKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val ctx: Ctx, val speed: Int)
+data class ConfusionKey(val profile: Int, val week: Int, val tier: Tier, val target: Int, val pressed: Int)
+/** gapBin: see [StatsStore.raceGapBin] (negative: the key meant second went down first); travel 0 <-0.5, 1 middle, 2 >0.5, 3 unknown; all in the order the keys were meant */
+data class RaceKey(val profile: Int, val week: Int, val tier: Tier, val gapBin: Int, val cross: Boolean, val rollover: Boolean,
+                   val travelBin: Int, val swapped: Boolean)
+data class CounterKey(val week: Int, val name: String)
+data class HistKey(val profile: Int, val name: String, val side: Int)
+
+/** Fixed-width histogram: the first bin also holds underflow, the last overflow; a zero-bin holds exact zeros ("not reported"). */
+class HistSpec(val name: String, val lo: Double, val width: Double, val bins: Int, val zeroBin: Boolean = false) {
+    val size get() = bins + (if (zeroBin) 1 else 0)
+    fun bin(value: Double): Int {
+        if (zeroBin && value == 0.0) return 0
+        val i = Math.floor((value - lo) / width).toInt().coerceIn(0, bins - 1)
+        return i + (if (zeroBin) 1 else 0)
+    }
+}
+
+object HistSpecs {
+    /** down-to-down time between consecutive taps; side index 0 same side, 1 other side */
+    val INTERVAL = HistSpec("interval_ms", 0.0, 10.0, 100)
+    val DURATION = HistSpec("duration_ms", 0.0, 5.0, 80)
+    val MAJOR = HistSpec("major_p", 0.0, 0.02, 100, zeroBin = true)
+    val MINOR = HistSpec("minor_p", 0.0, 0.02, 100, zeroBin = true)
+    val ORIENTATION = HistSpec("orientation_rad", -1.6, 0.1, 33)
+    val PRESSURE = HistSpec("pressure", 0.0, 0.02, 51, zeroBin = true)
+    val ALL = listOf(INTERVAL, DURATION, MAJOR, MINOR, ORIENTATION, PRESSURE)
+    fun byName(name: String) = ALL.firstOrNull { it.name == name }
+}
+
+/** Names of the per-week counters. */
+object Counter {
+    // words by alignment class (labelled words only)
+    fun wordClass(c: AlignClass) = "words." + c.name.lowercase()
+    const val WORDS_UNTRACKED = "words.untracked" // letters not all from taps, or text changed behind our back
+    const val WORDS_EDITED = "words.edited_unlabelled" // text of a pending word deleted without re-opening it
+    fun skipped(c: FieldClass) = "words_skipped." + c.name.lowercase()
+    const val MIDWORD_FIX = "mid_word_fixes"
+    const val AC_FIRED = "autocorrect.fired"
+    const val AC_UNDONE = "autocorrect.undone"
+    const val AC_FIXED_RETYPE = "autocorrect.fixed_retype"
+    const val PICK_PREDICTION = "pick.prediction"
+    fun pickSlot(slot: Int) = "pick.slot." + slot.coerceIn(0, 9)
+    fun pickLetters(n: Int) = "pick.letters." + n.coerceIn(0, 12)
+    const val CHARS = "chars_typed"
+    const val BACKSPACES = "backspaces"
+    const val POPUP_LONGPRESS = "popup_longpress"
+    const val KEY_REPEAT = "key_repeat"
+    const val SWIPE_SPACE = "swipe_space"
+    const val SWIPE_BACKSPACE = "swipe_backspace"
+    const val OFF_LAYOUT_TAPS = "taps_off_alphabet_layout"
+    const val OTHER_KEY_TAPS = "taps_other_keys"
+    const val INVERTED_TAPS = "taps_inverted_order"
+    const val LABELS_NO_KEY = "labels_without_key_centre"
+}
+
+/** One labelled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */
+data class TapSample(
+    val profile: Int, val tier: Int, val target: Int, val pressed: Int, val dx100: Int, val dy100: Int, val ctx: Int,
+    val intervalPrevMs: Int, val intervalSameMs: Int, val durationMs: Int,
+    val prevSameKey: Int, val prevSameDx100: Int, val prevSameDy100: Int, val prevKey: Int,
+    val major100: Int, val minor100: Int, val orientation100: Int, val swapped: Boolean, val pos: Int, val lenClass: Int,
+)
+
+/**
+ * Every additive statistic of the touch and race models and the counters, histograms and the tap sample.
+ * Thread safe; [merge] adds another store (used to combine counts gathered while storage was unreadable).
+ * Nothing in here can hold text: keys are single key codes, everything else is numbers.
+ */
+class StatsStore(private val random: Random = Random()) {
+    val profiles = ArrayList<Profile>()
+    val cells = HashMap<CellKey, TouchCell>()
+    val confusion = HashMap<ConfusionKey, Long>()
+    val race = HashMap<RaceKey, Long>()
+    val counters = HashMap<CounterKey, Long>()
+    val hists = HashMap<HistKey, LongArray>()
+    val sample = ArrayList<TapSample>()
+    var sampleSeen = 0L; private set
+    /** incremented on every change; lets the storage skip saves when nothing happened */
+    @Volatile var changes = 0L; private set
+
+    @Synchronized fun profileId(p: Profile): Int {
+        val i = profiles.indexOf(p)
+        if (i >= 0) return i
+        profiles.add(p)
+        return profiles.size - 1
+    }
+
+    @Synchronized fun count(week: Int, name: String, by: Long = 1) {
+        changes++
+        val k = CounterKey(week, name)
+        counters[k] = (counters[k] ?: 0L) + by
+    }
+
+    @Synchronized fun counter(week: Int, name: String) = counters[CounterKey(week, name)] ?: 0L
+    @Synchronized fun counterTotal(name: String) = counters.entries.filter { it.key.name == name }.sumOf { it.value }
+
+    @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
+        changes++
+        val h = hists.getOrPut(HistKey(profile, spec.name, side)) { LongArray(spec.size) }
+        h[spec.bin(value)]++
+    }
+
+    /** Histograms and counters that need no label; called when a tap arrives. */
+    @Synchronized fun addTapObservation(tap: Tap, week: Int) {
+        val pid = profileId(tap.geometry.profile)
+        val p = tap.pitch.toDouble()
+        val s = tap.side.ordinal
+        if (tap.upMs != Tap.NO_TIME && tap.durationMs >= 0) histAdd(pid, HistSpecs.DURATION, s, tap.durationMs.toDouble())
+        histAdd(pid, HistSpecs.MAJOR, s, tap.major / p)
+        histAdd(pid, HistSpecs.MINOR, s, tap.minor / p)
+        histAdd(pid, HistSpecs.ORIENTATION, s, tap.orientation.toDouble())
+        histAdd(pid, HistSpecs.PRESSURE, s, tap.pressure.toDouble())
+        if (tap.hasPrev) {
+            if (tap.gapMs < 0) count(week, Counter.INVERTED_TAPS)
+            else if (tap.gapMs <= Tap.CONTEXT_MS) histAdd(pid, HistSpecs.INTERVAL, if (tap.prevSameSide) 0 else 1, tap.gapMs.toDouble())
+        }
+    }
+
+    /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). */
+    @Synchronized fun addSpecialTap(tap: Tap, week: Int) {
+        if (!Keys.isTargetKey(tap.code) || Keys.isLetter(tap.code)) return
+        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, false)
+    }
+
+    /** Labelled taps outside a word alignment (gold mid-word fixes). */
+    @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
+        for (l in labels) addLabel(l, tier, week, withSample)
+    }
+
+    /** Statistics of one labelled word. [r].cls null counts the word as untracked. */
+    @Synchronized fun addWord(r: LabelResult, week: Int, withSample: Boolean) {
+        val cls = r.cls
+        if (cls == null || r.tier == null) {
+            count(week, if (cls == null) Counter.WORDS_UNTRACKED else Counter.wordClass(cls))
+            return
+        }
+        count(week, Counter.wordClass(cls))
+        val targets = java.util.IdentityHashMap<Tap, Int>()
+        for (l in r.labels) {
+            if (addLabel(l, r.tier, week, withSample)) targets[l.tap] = l.target
+        }
+        for (pr in r.racePairs) {
+            val t1 = targets[pr.first] ?: continue
+            val t2 = targets[pr.second] ?: continue
+            addRace(pr, t1, t2, r.tier, week)
+        }
+    }
+
+    /** Adds one labelled tap (cell, confusion, sample). Returns false if the target key has no centre in the tap's geometry. */
+    private fun addLabel(l: TapLabel, tier: Tier, week: Int, withSample: Boolean): Boolean {
+        val tap = l.tap
+        val g = tap.geometry
+        if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
+        changes++
+        val pid = profileId(g.profile)
+        val p = tap.pitch.toDouble()
+        val cx = g.centreX(l.target).toDouble(); val cy = g.centreY(l.target).toDouble()
+        val dx = (tap.x - cx) / p; val dy = (tap.y - cy) / p
+        val cell = cells.getOrPut(CellKey(pid, week, tier, l.target, tap.ctx, tap.speedBin)) { TouchCell() }
+        if (Math.hypot(dx, dy) > TouchCell.FAR_LIMIT) {
+            cell.v[TouchCell.FAR] += 1.0
+        } else {
+            cell.addBase(dx, dy)
+            if (tap.hasSame) cell.addWithM(dx, dy, (cx - tap.sameX) / p, (cy - tap.sameY) / p)
+        }
+        if (tap.code != l.target) {
+            val k = ConfusionKey(pid, week, tier, l.target, tap.code)
+            confusion[k] = (confusion[k] ?: 0L) + 1
+        }
+        if (withSample && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) addSample(sampleOf(l, tier, pid, dx, dy))
+        return true
+    }
+
+    private fun r100(v: Double) = Math.round(v * 100.0).toInt()
+    private fun r5(ms: Long) = (Math.round(ms / 5.0) * 5).toInt()
+
+    private fun sampleOf(l: TapLabel, tier: Tier, pid: Int, dx: Double, dy: Double): TapSample {
+        val t = l.tap
+        val p = t.pitch.toDouble()
+        var psKey = 0; var psDx = 0; var psDy = 0
+        if (t.hasSame && t.geometry.hasKey(t.sameCode)) {
+            psKey = t.sameCode
+            psDx = r100((t.sameX - t.geometry.centreX(t.sameCode)) / p)
+            psDy = r100((t.sameY - t.geometry.centreY(t.sameCode)) / p)
+        }
+        return TapSample(
+            pid, tier.ordinal, l.target, t.code, r100(dx), r100(dy), t.ctx.ordinal,
+            if (t.hasPrev && t.ctx != Ctx.FIRST) r5(t.gapMs) else -1,
+            if (t.hasSame) r5(t.downMs - t.sameDownMs) else -1,
+            t.durationMs.toInt(), psKey, psDx, psDy, if (t.hasPrev) t.prevCode else 0,
+            r100(t.major / p), r100(t.minor / p), r100(t.orientation.toDouble()), l.swapped, l.pos.ordinal,
+            when { l.wordLen <= 3 -> 0; l.wordLen <= 6 -> 1; else -> 2 },
+        )
+    }
+
+    /** Uniform reservoir; new rows go to a random position so the order carries no sequence information. */
+    private fun addSample(s: TapSample) {
+        sampleSeen++
+        if (sample.size < SAMPLE_CAP) sample.add(random.nextInt(sample.size + 1), s)
+        else {
+            val j = (random.nextDouble() * sampleSeen).toLong()
+            if (j < SAMPLE_CAP) sample[j.toInt()] = s
+        }
+    }
+
+    /**
+     * One pair of consecutive taps of a labelled word. Everything is expressed in the order the user MEANT the two keys
+     * (first = the key meant first): for a swapped pair that is the tap that arrived second. This keeps the covariates
+     * (gap, travel) comparable between swapped and not swapped pairs, which is what a model of P(swapped | covariates) needs.
+     * [target1] and [target2] are the keys of [RacePair.first] and [RacePair.second] (arrival order).
+     */
+    private fun addRace(pr: RacePair, target1: Int, target2: Int, tier: Tier, week: Int) {
+        val a = if (pr.swapped) pr.second else pr.first
+        val b = if (pr.swapped) pr.first else pr.second
+        val ta = if (pr.swapped) target2 else target1
+        val tb = if (pr.swapped) target1 else target2
+        val pid = profileId(a.geometry.profile)
+        val d1 = travel(a, ta); val d2 = travel(b, tb)
+        val travelBin = if (d1 < 0 || d2 < 0) 3 else {
+            val diff = log2(d2 / a.pitch + 1) - log2(d1 / a.pitch + 1)
+            if (diff < -0.5) 0 else if (diff > 0.5) 2 else 1
+        }
+        // rollover: the finger that went down first was still down when the other went down
+        val early = if (a.downMs <= b.downMs) a else b
+        val late = if (early === a) b else a
+        val rollover = early.upMs == Tap.NO_TIME || early.upMs > late.downMs
+        val k = RaceKey(pid, week, tier, raceGapBin(b.downMs - a.downMs), a.side != b.side, rollover, travelBin, pr.swapped)
+        race[k] = (race[k] ?: 0L) + 1
+    }
+
+
+    /** distance from the tap's previous same-side touch to its target's centre in px, or -1 if unknown */
+    private fun travel(t: Tap, target: Int): Double {
+        if (!t.hasSame || !t.geometry.hasKey(target)) return -1.0
+        return Math.hypot((t.geometry.centreX(target) - t.sameX).toDouble(), (t.geometry.centreY(target) - t.sameY).toDouble())
+    }
+
+    private fun log2(v: Double) = Math.log(v) / Math.log(2.0)
+
+    /** Adds all of [o] into this store; profile ids are remapped, the sample is merged as a (weighted) reservoir. */
+    @Synchronized fun merge(o: StatsStore) {
+        if (o === this) return
+        synchronized(o) {
+            changes++
+            val map = IntArray(o.profiles.size) { profileId(o.profiles[it]) }
+            for ((k, c) in o.cells) cells.getOrPut(k.copy(profile = map[k.profile])) { TouchCell() }.add(c)
+            for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
+            for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
+            for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
+            for ((k, h) in o.hists) {
+                val mine = hists.getOrPut(k.copy(profile = map[k.profile])) { LongArray(h.size) }
+                for (i in h.indices) mine[i] += h[i]
+            }
+            val seenBefore = sampleSeen
+            val incoming = o.sample.map { it.copy(profile = map[it.profile]) }
+            if (incoming.isNotEmpty() && sample.isEmpty() && incoming.size <= SAMPLE_CAP) {
+                sample.addAll(incoming) // already in random order
+            } else if (incoming.isNotEmpty()) {
+                val all = ArrayList<TapSample>(sample)
+                all.addAll(incoming)
+                // keep each side in proportion to how many taps it represents
+                if (all.size > SAMPLE_CAP) {
+                    val total = (seenBefore + o.sampleSeen).coerceAtLeast(1)
+                    val takeMine = Math.round(SAMPLE_CAP.toDouble() * seenBefore / total).toInt().coerceIn(0, minOf(sample.size, SAMPLE_CAP))
+                    val takeTheirs = minOf(incoming.size, SAMPLE_CAP - takeMine)
+                    val mine = ArrayList(sample).also { it.shuffle(random) }.take(takeMine)
+                    val theirs = ArrayList(incoming).also { it.shuffle(random) }.take(takeTheirs)
+                    all.clear(); all.addAll(mine); all.addAll(theirs)
+                }
+                all.shuffle(random)
+                sample.clear(); sample.addAll(all)
+            }
+            sampleSeen = seenBefore + o.sampleSeen
+        }
+    }
+
+    /** A consistent copy, taken under the lock, that can be encoded without holding it (the rows are immutable or copied). */
+    @Synchronized fun snapshot(): StatsStore {
+        val s = StatsStore(random)
+        s.profiles.addAll(profiles)
+        for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
+        s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
+        for ((k, h) in hists) s.hists[k] = h.clone()
+        s.sample.addAll(sample)
+        s.sampleSeen = sampleSeen
+        return s
+    }
+
+    @Synchronized fun clear() {
+        changes++
+        profiles.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
+    }
+
+    @Synchronized fun isEmpty() = cells.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty()
+
+    /** Restores the sampling counter after loading from storage. */
+    @Synchronized internal fun restoreSampleSeen(n: Long) { sampleSeen = n }
+
+    companion object {
+        const val SAMPLE_CAP = 20000
+        private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
+        val GAP_EDGES_MS: List<Int> = GAP_EDGES.toList()
+        /** Signed gap (second meant key minus first meant key, down to down): 0..9 as the spec, negative gaps -1 - bin(abs gap) i.e. -1..-10. */
+        fun raceGapBin(gapMs: Long): Int {
+            if (gapMs < 0) return -1 - magnitudeBin(-gapMs)
+            return magnitudeBin(gapMs)
+        }
+
+        private fun magnitudeBin(ms: Long): Int {
+            for (i in GAP_EDGES.indices) if (ms < GAP_EDGES[i]) return i
+            return GAP_EDGES.size
+        }
+    }
+}
+
+/** A fixed-capacity ring; the oldest entry is overwritten. Thread safe. */
+class Ring<T : Any>(val capacity: Int) {
+    private val items = ArrayList<T>()
+    private var next = 0
+    @Synchronized fun add(item: T) {
+        if (items.size < capacity) items.add(item) else { items[next] = item; next = (next + 1) % capacity }
+    }
+    /** Puts [older] (oldest first) before everything already in the ring, keeping the newest [capacity] entries. */
+    @Synchronized fun prepend(older: List<T>) {
+        val all = older + toList()
+        items.clear(); next = 0
+        items.addAll(if (all.size > capacity) all.subList(all.size - capacity, all.size) else all)
+    }
+    /** oldest first */
+    @Synchronized fun toList(): List<T> = if (items.size < capacity) ArrayList(items) else items.subList(next, items.size) + items.subList(0, next)
+    @Synchronized fun size() = items.size
+    @Synchronized fun clear() { items.clear(); next = 0 }
+}

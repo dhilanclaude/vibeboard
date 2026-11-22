@@ -108,7 +108,7 @@ public final class AudioAndHapticFeedbackManager {
             return;
         }
         // vibeboard: Lokey-style effects unless the classic style is selected
-        if (dev.vibeboard.feedback.VbHaptics.perform(mSettingsValues.mVbHapticStyle, mSettingsValues.mVbHapticStrength, hapticEvent)) {
+        if (dev.vibeboard.feedback.VbHaptics.perform(mSettingsValues.mVbHapticStyle, mSettingsValues.mVbHapticProfile, mSettingsValues.mVbHapticStrength, hapticEvent)) {
             return;
         }
         if (hapticEvent.allowCustomDuration && mSettingsValues.mKeypressVibrationDuration >= 0) {
@@ -121,6 +121,15 @@ public final class AudioAndHapticFeedbackManager {
                     hapticEvent.feedbackConstant,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         }
+    }
+
+    // vibeboard: key-release haptic (Lokey's return haptics), same on/off and do-not-disturb rules as the key-down haptic
+    public void performReleaseHaptic() {
+        final SettingsValues sv = mSettingsValues;
+        if (sv == null || !sv.mVbHapticRelease || !sv.mVibrateOn || (mDoNotDisturb && !sv.mVibrateInDndMode)) {
+            return;
+        }
+        dev.vibeboard.feedback.VbHaptics.performRelease(sv.mVbHapticStyle, sv.mVbHapticProfile, sv.mVbHapticStrength);
     }
 
     public void onSettingsChanged(final SettingsValues settingsValues) {

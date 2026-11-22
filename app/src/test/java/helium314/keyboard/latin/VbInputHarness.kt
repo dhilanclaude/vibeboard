@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import android.os.Handler
+import android.os.Message
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import androidx.core.content.edit
+import dev.vibeboard.typing.TextReplacements
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.ShadowBinaryDictionaryUtils
+import helium314.keyboard.ShadowInputMethodManager2
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.ShadowInputMethodService.Companion.composingEnd
+import helium314.keyboard.ShadowInputMethodService.Companion.composingStart
+import helium314.keyboard.ShadowInputMethodService.Companion.selectionEnd
+import helium314.keyboard.ShadowInputMethodService.Companion.selectionStart
+import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.event.Event
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.KeyboardElement
+import helium314.keyboard.keyboard.KeyboardLayoutSet
+import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.keyboard.internal.KeyboardParams
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+import helium314.keyboard.latin.FakeDictionary.shortcut
+import helium314.keyboard.latin.FakeDictionary.whitelisted
+import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.common.StringUtils
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.inputlogic.InputLogic
+import helium314.keyboard.latin.suggestions.SuggestedWords
+import helium314.keyboard.latin.utils.ScriptUtils
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.mockito.Mockito
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLog
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+/** Shared helpers for the Vibeboard InputLogic-level tests. */
+abstract class VbInputHarness {
+    protected val latinIME = Robolectric.setupService(LatinIME::class.java)
+    protected val inputLogic get() = latinIME.mInputLogic
+    protected val text get() = ShadowInputMethodService.text
+    protected val suggestedWords: SuggestedWords get() = inputLogic.mSuggestedWords
+    protected val strip get() = suggestedWords.suggestedWordInfoList.map { it.word }
+    protected val composerReader = InputLogic::class.java.getDeclaredField("mWordComposer").apply { isAccessible = true }
+    protected val composer get() = composerReader.get(inputLogic) as WordComposer
+
+    init {
+        ShadowLog.setupLogging()
+        ShadowLog.stream = System.out
+    }
+
+    @BeforeTest fun resetHarness() {
+        vbCurrentScript = ScriptUtils.SCRIPT_LATIN
+        ShadowInputMethodService.reset()
+        FakeDictionary.reset()
+        VbShadowFacilitator.learnedWords.clear()
+        TextReplacements.clear()
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        latinIME.prefs().edit {
+            clear()
+            putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) // autocorrection on in every field, unless a test says otherwise
+        }
+        setText("")
+    }
+
+    // ---------- helpers ----------
+
+    protected fun type(text: String) = text.forEach { key(it.code) }
+
+    /** types the text with Shift pressed for the first letter, like the keyboard does */
+    protected fun typeShifted(text: String) {
+        FakeKeyboard.element = KeyboardElement.ALPHABET_MANUAL_SHIFTED
+        key(text.first().uppercaseChar().code)
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        type(text.drop(1))
+    }
+
+    protected fun key(codePoint: Int) {
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(codePoint))
+        handleMessages()
+    }
+
+    /** a key press with touch coordinates, the way the keyboard view reports it */
+    protected fun keyAt(codePoint: Int, x: Int, y: Int) {
+        latinIME.onEvent(Event.createSoftwareKeypressEvent(codePoint, 0, x, y, false))
+        handleMessages()
+    }
+
+    /** types the letters with touch coordinates that depend on the letter: x = 3 * code point */
+    protected fun typeAt(text: String) = text.forEach { if (it == ' ') key(it.code) else keyAt(it.code, it.code * 3, 200) }
+
+    protected fun backspace() {
+        latinIME.onEvent(Event.createSoftwareKeypressEvent(Event.NOT_A_CODE_POINT, KeyCode.DELETE, 0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
+        handleMessages()
+    }
+
+    /** like tapping the suggestion in the strip */
+    protected fun pick(word: String) {
+        val info = suggestedWords.suggestedWordInfoList.first { it.word == word }
+        latinIME.pickSuggestionManually(info)
+        handleMessages()
+    }
+
+    protected fun setInputType(inputType: Int) {
+        ShadowInputMethodService.currentInputType = inputType
+        setText(text)
+    }
+
+    protected fun setText(newText: String) {
+        ShadowInputMethodService.text = newText
+        selectionStart = newText.length
+        selectionEnd = selectionStart
+        composingStart = -1
+        composingEnd = -1
+        val ei = EditorInfo()
+        ei.inputType = ShadowInputMethodService.currentInputType
+        ei.imeOptions = ShadowInputMethodService.currentImeOptions
+        latinIME.mHandler.onStartInput(ei, false)
+        latinIME.mHandler.onStartInputView(ei, false)
+        handleMessages()
+    }
+
+    protected fun setCursorPosition(position: Int) {
+        val oldStart = selectionStart
+        val oldEnd = selectionEnd
+        selectionStart = position
+        selectionEnd = position
+        latinIME.onUpdateSelection(oldStart, oldEnd, position, position, composingStart, composingEnd)
+        handleMessages()
+    }
+
+    protected fun handleMessages() {
+        var rounds = 0
+        while ((vbMessages.isNotEmpty() || vbDelayedMessages.isNotEmpty()) && rounds++ < 1000) {
+            val msg = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else vbDelayedMessages.removeAt(0)
+            latinIME.mHandler.handleMessage(msg)
+        }
+    }
+}
+
+
+internal var vbCurrentScript = ScriptUtils.SCRIPT_LATIN
+internal val vbMessages = mutableListOf<Message>()
+internal val vbDelayedMessages = mutableListOf<Message>()
+
+/** the keyboard element the fake keyboard reports, i.e. the shift state */
+internal object FakeKeyboard {
+    var element = KeyboardElement.ALPHABET
+
+    fun keyboard(): Keyboard {
+        val params = KeyboardParams()
+        params.GRID_HEIGHT = 1
+        params.GRID_WIDTH = 1
+        params.mId = KeyboardLayoutSet.getFakeKeyboardId(element)
+        return Keyboard(params)
+    }
+}
+
+private val fakeMainKeyboardView: MainKeyboardView by lazy {
+    Mockito.mock(MainKeyboardView::class.java).also { view -> Mockito.`when`(view.keyboard).thenAnswer { FakeKeyboard.keyboard() } }
+}
+
+@Implements(Handler::class)
+class VbShadowHandler {
+    @Implementation
+    fun sendMessage(message: Message): Boolean {
+        // the suggestion lookup of InputLogicHandler runs on its own thread: run it right here
+        if (message.obj is Runnable) (message.obj as Runnable).run() else vbMessages.add(message)
+        return true
+    }
+    @Implementation
+    fun sendMessageDelayed(message: Message, delay: Long): Boolean {
+        vbDelayedMessages.add(message)
+        return true
+    }
+}
+
+@Implements(KeyboardSwitcher::class)
+class VbShadowKeyboardSwitcher {
+    @Implementation
+    fun getMainKeyboardView(): MainKeyboardView = fakeMainKeyboardView
+    @Implementation
+    fun setKeyboard(keyboardId: Int, toggleState: KeyboardSwitcher.KeyboardSwitchState) = Unit
+    @Implementation
+    fun setOneHandedModeEnabled(enabled: Boolean, force: Boolean) = Unit
+    @Implementation
+    fun getCurrentKeyboardScript() = vbCurrentScript
+}

@@ -7,6 +7,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.PointerTracker
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.settings.Settings
@@ -17,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowLooper
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +34,8 @@ class VbShiftTest {
     private val latinIME = Robolectric.setupService(LatinIME::class.java)
     private val keyboardSwitcher = KeyboardSwitcher.getInstance()
     private val element get() = keyboardSwitcher.keyboard?.mId?.element
+    private var lastTouch = ""
+    private val activePointers get() = PointerTracker::class.java.getDeclaredMethod("getActivePointerTrackerCount").apply { isAccessible = true }.invoke(null)
 
     init {
         ShadowLog.setupLogging()
@@ -40,7 +44,16 @@ class VbShiftTest {
         keyboardSwitcher.reloadMainKeyboard()
     }
 
+    // pointers left down by an earlier test (see InputTest) are static state and count as a second finger: release them
+    @AfterTest fun releasePointers() = releaseAllPointers()
+
+    private fun releaseAllPointers() {
+        keyboardSwitcher.mainKeyboardView?.onTouchEvent(MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
+    }
+
     @BeforeTest fun reset() {
+        releaseAllPointers()
+        lastTouch = ""
         keyboardSwitcher.reloadMainKeyboard()
         ShadowInputMethodService.reset()
         latinIME.prefs().edit { clear() }
@@ -75,7 +88,7 @@ class VbShiftTest {
         startField()
         assertEquals(KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, element)
         type('a')
-        assertEquals("A", ShadowInputMethodService.text)
+        assertEquals("A", ShadowInputMethodService.text, "last touch: $lastTouch")
         assertEquals(KeyboardElement.ALPHABET, element) // and the next letter is not
     }
 
@@ -120,6 +133,7 @@ class VbShiftTest {
         val key = (kb.getKey(code) ?: kb.getKey(Character.toUpperCase(code)))!!
         val x = key.x + key.height / 2
         val y = key.y + key.width / 2
+        lastTouch += " [active=$activePointers "; lastTouch += "code=$code key=${key.code} label=${key.label} x=$x y=$y element=${kb.mId.element} shiftMode=${keyboardSwitcher.keyboardCapsMode} action=$action]"
         val me = MotionEvent.obtain(0L, eventTime, action, x.toFloat(), y.toFloat(), 0)
         keyboardSwitcher.mainKeyboardView!!.onTouchEvent(me)
     }

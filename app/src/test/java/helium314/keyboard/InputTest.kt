@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowLooper
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,6 +100,16 @@ class InputTest {
             0
         )
         keyboardSwitcher.mainKeyboardView!!.onTouchEvent(me)
+    }
+
+    // A DOWN without UP in a test leaves the pointer in the static PointerTrackerQueue of PointerTracker. The next test then
+    // sees a second finger (rollover), which un-shifts the keyboard on its first key press. PointerTracker.cancelAllPointerTrackers()
+    // does not remove the pointers, a cancel event does.
+    @AfterTest
+    fun releasePointers() = releaseAllPointers()
+
+    private fun releaseAllPointers() {
+        keyboardSwitcher.mainKeyboardView?.onTouchEvent(MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
     }
 
     @BeforeTest

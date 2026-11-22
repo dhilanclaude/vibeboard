@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import helium314.keyboard.keyboard.Keyboard
+
+/**
+ * Debug overlay drawn over the main keyboard view (switch vb_debug_overlay): the hit cell of every key, the tap points of
+ * the current word and one line of text, [scoreLine], which the decoder fills with the candidate scores.
+ */
+object VbOverlay {
+    /** One line of candidate scores for the composing word; set by whoever computes them (any thread). */
+    @Volatile @JvmField var scoreLine: String? = null
+
+    private val cellPaint by lazy { Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = Color.argb(110, 255, 0, 255) } }
+    private val tapPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(220, 255, 40, 0) } }
+    private val newestPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.argb(255, 255, 255, 0) } }
+    private val textPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f; color = Color.WHITE; setShadowLayer(4f, 0f, 0f, Color.BLACK) } }
+
+    @JvmStatic fun draw(canvas: Canvas, keyboard: Keyboard?, paddingLeft: Int, paddingTop: Int) {
+        if (keyboard == null || !VbCollect.overlayEnabled()) return
+        try {
+            canvas.save()
+            canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+            for (k in keyboard.sortedKeys) {
+                val r = k.hitBox
+                canvas.drawRect(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), cellPaint)
+            }
+            val pts = VbCollect.recentTapPoints()
+            for (i in 0 until pts.size / 2) canvas.drawCircle(pts[2 * i], pts[2 * i + 1], 7f, tapPaint)
+            if (pts.size >= 2) canvas.drawCircle(pts[pts.size - 2], pts[pts.size - 1], 14f, newestPaint)
+            scoreLine?.let { canvas.drawText(it, 8f, 30f, textPaint) }
+            canvas.restore()
+        } catch (_: Throwable) {}
+    }
+}

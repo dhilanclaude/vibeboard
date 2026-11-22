@@ -18,6 +18,9 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
     /** the word that Space will insert is the middle suggestion */
     val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
 
+    /** going back to a word shows the suggestions it had when it was typed (see WordMemory) */
+    val wordMemory = prefs.getBoolean(PREF_WORD_MEMORY, DEFAULT_WORD_MEMORY)
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 
@@ -39,10 +42,12 @@ class VbTypingSettings(prefs: SharedPreferences, inputAttributes: InputAttribute
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
+        const val PREF_WORD_MEMORY = "vb_word_memory"
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true
         const val DEFAULT_BEST_IN_MIDDLE = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
+        const val DEFAULT_WORD_MEMORY = true
     }
 }

@@ -28,6 +28,8 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import dev.vibeboard.collect.VbOverlay; // vibeboard
+import dev.vibeboard.collect.VbTouch; // vibeboard
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.accessibility.MainKeyboardAccessibilityDelegate;
 import helium314.keyboard.compat.ConfigurationCompatKt;
@@ -309,6 +311,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mKeyDetector.setKeyboard(
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         PointerTracker.setKeyDetector(mKeyDetector);
+        VbTouch.onKeyboardSet(this); // vibeboard
         mPopupKeysKeyboardCache.clear();
 
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
@@ -576,6 +579,13 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     public boolean popDoubleTapShiftKeyTimer() {
         return mTimerHandler.popDoubleTapShiftKeyTimer();
+    }
+
+    // vibeboard: debug overlay (key cells, tap points of the current word, candidate scores)
+    @Override
+    protected void onDraw(@NonNull final Canvas canvas) {
+        super.onDraw(canvas);
+        VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
     }
 
     @SuppressLint("ClickableViewAccessibility")
