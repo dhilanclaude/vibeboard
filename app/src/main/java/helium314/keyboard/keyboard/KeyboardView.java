@@ -348,13 +348,19 @@ public class KeyboardView extends View {
         canvas.translate(-keyDrawX, -keyDrawY);
     }
 
+    // vibeboard: a plain action key is drawn like the other functional keys, not as a round button
+    private boolean keepsBackgroundAspectRatio(@NonNull final Key key) {
+        return key.needsToKeepBackgroundAspectRatio(mDefaultKeyLabelFlags)
+                && !(key.hasActionKeyBackground() && mColors.getPlainActionKey());
+    }
+
     // Draw key background.
     protected void onDrawKeyBackground(@NonNull final Key key, @NonNull final Canvas canvas,
             @NonNull final Drawable background) {
         final int keyWidth = key.getDrawWidth();
         final int keyHeight = key.getHeight();
         final int bgWidth, bgHeight, bgX, bgY;
-        if (key.needsToKeepBackgroundAspectRatio(mDefaultKeyLabelFlags)
+        if (keepsBackgroundAspectRatio(key)
                 // HACK: To disable expanding normal/functional key background.
                 && !key.hasCustomActionLabel()) {
             bgWidth = (int) (background.getIntrinsicWidth() * mIconScaleFactor);
@@ -411,7 +417,7 @@ public class KeyboardView extends View {
             }
             if (key.needsAutoXScale()) {
                 final int width;
-                if (key.needsToKeepBackgroundAspectRatio(mDefaultKeyLabelFlags)) {
+                if (keepsBackgroundAspectRatio(key)) {
                     // make sure the text stays inside bounds of background drawable
                     Drawable bg = key.selectBackgroundDrawable(mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
                     width = Math.min(bg.getBounds().bottom, bg.getBounds().right);
