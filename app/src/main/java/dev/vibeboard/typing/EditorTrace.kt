@@ -11,7 +11,8 @@ import java.util.function.IntSupplier
 
 /**
  * Editor trace (setting vb_debug_editor_trace, off by default): every call the keyboard makes on the editor's InputConnection and every
- * callback it gets, as NUMBERS ONLY (lengths, positions, flags, and 16-bit fingerprints of texts, never a character of text), in a RAM
+ * callback it gets, as numbers (lengths, positions, flags, key codes of key events and 16-bit fingerprints of texts, no text as such, though a key code can be a letter)
+ * plus the package name of the app of each text field, in a RAM
  * ring of the last [CAPACITY] entries. Written out only by an explicit export; cleared when the setting is off. Never active in
  * password, incognito and no-learning fields. Disabled it costs one boolean read per connection lookup.
  */
@@ -37,7 +38,7 @@ object EditorTrace {
     private var lastTarget: InputConnection? = null
     private var lastProxy: InputConnection? = null
 
-    /** 16-bit fingerprint, not reversible in any useful way; 0 for no text */
+    /** 16-bit fingerprint of a text; 0 for no text. Short texts could be guessed by trying candidates, so it is not a way to hide a text. */
     @JvmStatic fun fingerprint(text: CharSequence?): Int {
         if (text == null || text.isEmpty()) return 0
         var h = 0x811C9DC5.toInt()

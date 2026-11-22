@@ -18,10 +18,10 @@ class SpaceEdgeTest {
     private val p = TestKb.P
     private val barTop get() = TestKb.cy(Keys.SPACE) - TestKb.ROW_H / 2
 
-    /** user-like data: Space taps land 0.36 P above the centre of the bar, spread 0.144 P, none above the bar's stock edge; letters above land per [letterMeans] */
-    private fun stats(spaceN: Int = 1700, letterN: Int = 150, letterSd: Float = 0.24f, letterMeans: Map<Char, Float> = mapOf('c' to -0.40f, 'v' to -0.35f, 'b' to -0.06f, 'n' to -0.17f, 'm' to -0.21f)): StatsStore {
+    /** synthetic data: Space taps land 0.3 P above the centre of the bar, spread 0.15 P, none above the bar's stock edge; letters above land per [letterMeans] */
+    private fun stats(spaceN: Int = 1700, letterN: Int = 150, letterSd: Float = 0.24f, letterMeans: Map<Char, Float> = mapOf('c' to -0.4f, 'v' to -0.3f, 'b' to -0.1f, 'n' to -0.2f, 'm' to -0.3f)): StatsStore {
         val s = StatsStore()
-        feedNormal(s, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, spaceN, 1, minDy = -TestKb.ROW_H / 2)
+        feedNormal(s, g, Keys.SPACE, 1.0f * p, -0.3f * p, 1.0f * p, 0.15f * p, spaceN, 1, minDy = -TestKb.ROW_H / 2)
         for ((c, m) in letterMeans) feedNormal(s, g, c.code, 0f, m * p, 0.25f * p, letterSd * p, letterN, c.code.toLong())
         return s
     }
@@ -30,13 +30,13 @@ class SpaceEdgeTest {
     private fun table(s: StatsStore, params: OffsetBuilder.Params = OffsetBuilder.Params(space = SpaceParams(tailK = 0.0))) = OffsetBuilder.build(s, g, params)
 
     @Test fun theCutOffFitRecoversWhatTheEdgeHid() {
-        // a normal distribution (mean 0.36, sd 0.15) of which only values up to 0.657 were seen: 2.0 sd, 2.3% hidden
+        // a normal distribution (mean 0.3, sd 0.15) of which only values up to 0.6 were seen: 2.0 sd, 2.3% hidden
         val r = Random(5)
         val seen = ArrayList<Double>()
-        while (seen.size < 20000) { val u = 0.36 + 0.15 * r.nextGaussian(); if (u <= 0.657) seen.add(u) }
+        while (seen.size < 20000) { val u = 0.3 + 0.15 * r.nextGaussian(); if (u <= 0.6) seen.add(u) }
         val m = seen.average(); val v = seen.sumOf { (it - m) * (it - m) } / seen.size
-        val (mu, sigma) = SpaceEdge.fitCutOff(m, v, 0.657)
-        assertEquals(0.36, mu, 0.01); assertEquals(0.15, sigma, 0.01)
+        val (mu, sigma) = SpaceEdge.fitCutOff(m, v, 0.6)
+        assertEquals(0.3, mu, 0.01); assertEquals(0.15, sigma, 0.01)
         // without a cut-off the fit is the plain estimate
         val (mu2, s2) = SpaceEdge.fitCutOff(0.1, 0.01, 5.0)
         assertEquals(0.1, mu2, 0.001); assertEquals(0.1, s2, 0.001)
@@ -84,10 +84,10 @@ class SpaceEdgeTest {
     @Test fun theBarsHorizontalLandingOnlyWeighsTheColumnsNotTheirPosition() {
         // the same Space data shifted along the bar: the share per column changes, the boundary hardly does
         fun data(spaceMeanX: Float) = StatsStore().also { s ->
-            feedNormal(s, g, Keys.SPACE, spaceMeanX * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 1, minDy = -TestKb.ROW_H / 2)
-            for ((c, m) in mapOf('c' to -0.40f, 'v' to -0.35f, 'b' to -0.06f, 'n' to -0.17f, 'm' to -0.21f)) feedNormal(s, g, c.code, 0f, m * p, 0.25f * p, 0.24f * p, 150, c.code.toLong())
+            feedNormal(s, g, Keys.SPACE, spaceMeanX * p, -0.3f * p, 1.0f * p, 0.15f * p, 1700, 1, minDy = -TestKb.ROW_H / 2)
+            for ((c, m) in mapOf('c' to -0.4f, 'v' to -0.3f, 'b' to -0.1f, 'n' to -0.2f, 'm' to -0.3f)) feedNormal(s, g, c.code, 0f, m * p, 0.25f * p, 0.24f * p, 150, c.code.toLong())
         }
-        val a = table(data(1.375f)); val b = table(data(0.8f))
+        val a = table(data(1.0f)); val b = table(data(0.8f))
         for (c in "cvbn") assertEquals(a[c.code]!!.spaceEdge, b[c.code]!!.spaceEdge, 0.15f * p, "$c")
     }
 
@@ -117,15 +117,15 @@ class SpaceEdgeTest {
         }
         assertTrue("cvbnm".any { plain[it.code]!!.spaceEdge > guarded[it.code]!!.spaceEdge })
         assertTrue("cvbnm".all { strict[it.code]!!.spaceEdge == 0f })
-        // letters as wide as these leave the shipped guard next to no room (see the replay tool for the user's own data)
+        // letters as wide as these leave the shipped guard next to no room (see the replay tool for real data)
         for (c in "cvbnm") assertTrue(shipped[c.code]!!.spaceEdge <= guarded[c.code]!!.spaceEdge && shipped[c.code]!!.spaceEdge < 0.05f * p, "$c")
     }
 
     @Test fun aColumnWhereNoSpaceIsTypedGetsNoMove() {
         // Space taps all over the right end of the bar: the c column (left) sees none
         val st = StatsStore()
-        feedNormal(st, g, Keys.SPACE, 2.2f * p, -0.358f * p, 0.2f * p, 0.144f * p, 1700, 1, minDy = -TestKb.ROW_H / 2)
-        for ((c, m) in mapOf('c' to -0.40f, 'v' to -0.35f, 'b' to -0.06f, 'n' to -0.17f, 'm' to -0.21f)) feedNormal(st, g, c.code, 0f, m * p, 0.25f * p, 0.12f * p, 150, c.code.toLong())
+        feedNormal(st, g, Keys.SPACE, 2.2f * p, -0.3f * p, 0.2f * p, 0.15f * p, 1700, 1, minDy = -TestKb.ROW_H / 2)
+        for ((c, m) in mapOf('c' to -0.4f, 'v' to -0.3f, 'b' to -0.1f, 'n' to -0.2f, 'm' to -0.3f)) feedNormal(st, g, c.code, 0f, m * p, 0.25f * p, 0.12f * p, 150, c.code.toLong())
         val t = table(st)
         assertEquals(0f, t['c'.code]!!.spaceEdge)
         assertTrue(t['n'.code]!!.spaceEdge > 0f || t['m'.code]!!.spaceEdge > 0f)

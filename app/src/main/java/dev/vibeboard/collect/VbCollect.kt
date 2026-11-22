@@ -35,7 +35,7 @@ object CollectPrefs {
     const val DEF_TOUCH = true
     const val DEF_TUNING = true
     const val DEF_TIMING = true
-    const val DEF_TAP_SAMPLE = true // the human agreed to the sample
+    const val DEF_TAP_SAMPLE = true // the sample of taps is on by default; the data screen says what it keeps and the switch turns it off
     const val DEF_DEBUG_OVERLAY = false
     const val DEF_WARNINGS = true
 }

@@ -43,8 +43,11 @@ class FitOptions(
     val tailScale: Double = 4.0,
     /** share of taps anywhere on the keyboard */
     val outlier: Double = 0.002,
-    /** space bar: (mean, sd) of the vertical offset in P; the export's space cells are cut off at the bar's top edge, so a fit of the truncated values is used */
-    val spaceY: Pair<Double, Double>? = Pair(-0.37, 0.15),
+    /**
+     * space bar: when set, (mean, sd) of the vertical offset in P replace the fitted values (for statistics whose space cells are cut off at
+     * the bar's top edge, where a plain fit of the truncated values is too narrow). Default: none, the bar is fitted like every other key.
+     */
+    val spaceY: Pair<Double, Double>? = null,
     val floorSd: Double = 0.06,
     val variant: TouchVariant = TouchVariant.PER_KEY,
     /** multiplies every covariance (a deliberately mis-set model, for sensitivity runs) */
@@ -141,7 +144,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
                    tailWeight: Double = 0.0, tailScale: Double = 4.0, outlier: Double = 0.002): TouchModel {
             val ps = geometry.keys.map { k ->
                 val o = offsets(k)
-                val s = if (k.code == 32) 0.45 else sd   // wide in x for the bar is handled by callers needing it; default keeps keys isotropic
+                val s = if (k.code == 32) 1.5 * sd else sd   // the bar is much larger than a letter key, so its spread is 1.5 times a key's (a generic choice); isotropic
                 KeyParams(k.code, o[0], o[1], Cov2(s * s, 0.0, s * s), 0.0)
             }
             return TouchModel(geometry, ps, tailWeight, tailScale, outlier)

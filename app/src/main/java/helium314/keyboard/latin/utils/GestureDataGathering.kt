@@ -171,6 +171,7 @@ fun setUseBackgroundGathering(context: Context, editorInfo: EditorInfo): Boolean
 }
 
 private fun isBackgroundGatheringUsed(context: Context, editorInfo: EditorInfo): Boolean {
+    if (!GestureDataGatheringSettings.AVAILABLE) return false // gesture data gathering is switched off in Vibeboard
     if (!JniUtils.sHaveGestureLib) return false
     if (!GestureDataGatheringSettings.isBackgroundGatheringEnabled(context.prefs())) return false
     if (Settings.getValues().mIncognitoModeEnabled) return false

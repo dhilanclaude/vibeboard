@@ -10,7 +10,11 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to th
    AOSP Keyboard / LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), Apache-2.0, Copyright The Android
    Open Source Project. Files that come from it keep their Apache-2.0 headers; the licence text is LICENSE-Apache-2.0.
    Other projects that HeliBoard credits (LineageOS, Simple Keyboard, Indic Keyboard, FlorisBoard): see README-HeliBoard.md.
-   Application icon, store screenshots and feature graphic under fastlane/ are HeliBoard's and are licensed CC BY-SA 4.0 (LICENSE-CC-BY-SA-4.0).
+   HeliBoard's store listing (text, screenshots, icon and feature graphic under fastlane/) and its icon sources (art/) are not part of this
+   repository; they were CC BY-SA 4.0 (LICENSE-CC-BY-SA-4.0) and are still in the git history.
+   Vibeboard's launcher icon (a V of keys; app/src/main/res/drawable/ic_launcher_foreground.xml, ic_launcher_monochrome.xml,
+   drawable-v24/ic_launcher_background.xml, mipmap-anydpi-v26/ic_launcher*.xml and mipmap-*/ic_launcher*.png) is original work for this
+   project, drawn from plain shapes with no font or third-party artwork, and is licensed GPL-3.0-only like the rest of Vibeboard.
    Dictionaries: the app/src/main/assets/dicts/main_*.dict word lists and dictionaries_in_dict_repo.txt are HeliBoard's, which took them from
    AOSP LatinIME, OpenBoard and https://codeberg.org/Helium314/aosp-dictionaries. Their sources and licences are those given there.
 

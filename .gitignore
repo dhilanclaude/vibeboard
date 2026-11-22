@@ -15,6 +15,8 @@ tools/*.txt
 *.patch
 *.diff
 *.sh
+# the tools of the evaluation and of the assets are part of the repository
+!engine-eval/tools/*.sh
 
 # JVM crash dumps from host JNI tests
 hs_err_pid*.log

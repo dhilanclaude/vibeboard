@@ -46,18 +46,18 @@ class BottomRowTouchTest {
     private val kb get() = ks.keyboard!!
     private fun key(code: Int): Key = kb.getKey(code) ?: error("no key $code in ${kb.sortedKeys.map { it.code }} element ${kb.mId.element}")
 
-    private fun userLikeTable(): OffsetTable {
+    private fun syntheticTable(): OffsetTable {
         val g = VbTouch.geometryFor(kb)!!
         val stats = StatsStore()
         val p = g.profile.pitch
         for (c in "qwertyuiopasdfghjklzxcvbnm") {
             val code = c.code; val row = g.rowOf(code); val left = g.centreX(code) < g.profile.widthPx / 2f
             val rowIndex = (row - g.rowOf('q'.code)).coerceIn(0, 2)
-            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[rowIndex] else listOf(0.17, -0.07, -0.19)[rowIndex]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, -0.1, -0.2)[rowIndex]) * p
             feed(stats, g, code, ((if (left) 0.0 else -0.10) * p).toFloat(), dy.toFloat(), 40)
         }
-        feed(stats, g, ','.code, -0.13f * p, 0.08f * p, 6); feed(stats, g, Keys.SYMBOLS, 0.1f * p, 0.05f * p, 3); feed(stats, g, Keys.SPACE, 0f, 0.15f * p, 12)
-        feed(stats, g, Keys.ENTER, 0.1f * p, -0.08f * p, 2); feed(stats, g, Keys.SHIFT, 0.1f * p, 0.1f * p, 4); feed(stats, g, Keys.BACKSPACE, -0.1f * p, 0.05f * p, 5)
+        feed(stats, g, ','.code, -0.1f * p, 0.1f * p, 6); feed(stats, g, Keys.SYMBOLS, 0.1f * p, 0.05f * p, 3); feed(stats, g, Keys.SPACE, 0f, 0.1f * p, 12)
+        feed(stats, g, Keys.ENTER, 0.1f * p, -0.1f * p, 2); feed(stats, g, Keys.SHIFT, 0.1f * p, 0.1f * p, 4); feed(stats, g, Keys.BACKSPACE, -0.1f * p, 0.05f * p, 5)
         return OffsetBuilder.build(stats, g)
     }
 
@@ -126,18 +126,18 @@ class BottomRowTouchTest {
         assertTrue(typed == "x" && page == KeyboardElement.ALPHABET, "$label: backspace typed '$typed', page $page")
     }
 
-    @Test fun commaAndTheFunctionKeysKeepTheirOwnPressesWithUserLikeOffsets() = check(userLikeTable(), "user-like")
+    @Test fun commaAndTheFunctionKeysKeepTheirOwnPressesWithSyntheticOffsets() = check(syntheticTable(), "synthetic")
 
     @Test fun andWithAnyOffsetsAtAll() { for (seed in 1L..5L) check(fuzz(seed), "fuzz $seed") }
 
-    @Test fun backspaceWithUserLikeOffsets() = backspace(userLikeTable(), "user-like")
+    @Test fun backspaceWithSyntheticOffsets() = backspace(syntheticTable(), "synthetic")
 
     @Test fun backspaceWithOtherOffsets() = backspace(fuzz(2), "fuzz 2")
 
     // ---- the space bar's movable top edge, with real touches
 
     /**
-     * Statistics like the user's with letters tight enough for the shipped guard to leave room, put into the collector's data: the engine rebuilds
+     * Synthetic statistics with letters tight enough for the shipped guard to leave room, put into the collector's data: the engine rebuilds
      * its table from that data whenever a keyboard starts (and the data load invalidates it), so the table has to come out of the data, not just be installed.
      */
     private fun spaceTable(): OffsetTable {
@@ -147,11 +147,11 @@ class BottomRowTouchTest {
         for (c in "qwertyuiopasdfghjklzxcvbnm") {
             val code = c.code; val row = g.rowOf(code); val left = g.centreX(code) < g.profile.widthPx / 2f
             val rowIndex = (row - g.rowOf('q'.code)).coerceIn(0, 2)
-            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[rowIndex] else listOf(0.17, -0.07, -0.19)[rowIndex]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[rowIndex] else listOf(0.1, -0.1, -0.2)[rowIndex]) * p
             feedNormal(stats, g, code, ((if (left) 0.0 else -0.10) * p).toFloat(), dy.toFloat(), 0.25f * p, 0.12f * p, 60, code.toLong())
         }
         val bar = g.keyTable().first { it.code == Keys.SPACE }
-        feedNormal(stats, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 7, minDy = -bar.height / 2)
+        feedNormal(stats, g, Keys.SPACE, 1.0f * p, -0.3f * p, 1.0f * p, 0.15f * p, 1700, 7, minDy = -bar.height / 2)
         VbCollect.data()!!.stats.merge(stats)
         // built as the engine builds it when a keyboard is shown (the guard of the edge setting in force), so that a rebuild during the test gives the same columns
         return OffsetBuilder.build(VbCollect.data()!!.stats.snapshot(), g, OffsetBuilder.Params(space = HitEngine.spaceMode.params()))

@@ -148,3 +148,16 @@ dependencies {
     testImplementation("androidx.test:runner:1.7.0")
     testImplementation("androidx.test:core:1.7.0")
 }
+
+// vibeboard: the repository's NOTICE is shipped in the APK's assets (About > Third-party notices)
+abstract class CopyNotice : DefaultTask() {
+    @get:InputFile abstract val notice: RegularFileProperty
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+    @TaskAction fun copy() { notice.get().asFile.copyTo(outDir.get().file("NOTICE").asFile, overwrite = true) }
+}
+androidComponents.onVariants { variant ->
+    val copyNotice = tasks.register<CopyNotice>("copyNotice${variant.name.replaceFirstChar { it.uppercase() }}") {
+        notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(copyNotice, CopyNotice::outDir)
+}

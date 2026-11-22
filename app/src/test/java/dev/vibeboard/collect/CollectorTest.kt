@@ -270,7 +270,7 @@ class CollectorRevertRestartTest {
 class DefaultsTest {
     @Test fun defaultsMatchTheSpec() {
         val c = CollectConfig()
-        assertTrue(c.touch && c.tuning && c.tapSample)       // the human agreed to the tap sample
+        assertTrue(c.touch && c.tuning && c.tapSample)       // the tap sample is on by default
         assertTrue(CollectPrefs.DEF_TOUCH && CollectPrefs.DEF_TUNING && CollectPrefs.DEF_TIMING && CollectPrefs.DEF_TAP_SAMPLE)
         assertEquals(false, CollectPrefs.DEF_DEBUG_OVERLAY)
         assertEquals("vb_collect_tap_sample", CollectPrefs.TAP_SAMPLE)

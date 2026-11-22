@@ -14,11 +14,11 @@ class SimToken(
     val text get() = intended.joinToString(" ")
 }
 
-/** Rates of the typing mistakes that the touch model does not produce by itself (per word), after the user's measured counts. */
+/** Rates of the typing mistakes that the touch model does not produce by itself (per word): generic round defaults, or [fromCounters] of an export. */
 class SimRates(
-    val extraWord: Double = 0.014, val extraRepeat: Double = 0.1, val extraAdjacent: Double = 0.1, val extraOther: Double = 0.8,
-    val missedWord: Double = 0.0065, val doubleFactor: Double = 8.0,
-    val swapWord: Double = 0.0025,
+    val extraWord: Double = 0.01, val extraRepeat: Double = 0.2, val extraAdjacent: Double = 0.2, val extraOther: Double = 0.6,
+    val missedWord: Double = 0.005, val doubleFactor: Double = 8.0,
+    val swapWord: Double = 0.003,
 ) {
     companion object {
         fun fromCounters(c: (String) -> Double): SimRates {

@@ -23,7 +23,9 @@ class ShadowTouchModel(val model: TouchModel, val personal: Boolean, val moves: 
 object ShadowTouch {
     /** with fewer labelled letter taps than this the printed-centre model with default spreads is used */
     const val MIN_LETTER_TAPS = 300.0
+    /** generic spread of a landing point in key widths (a thumb on a key: a third of a key), the same for every key, for a typist with no data yet */
     const val DEFAULT_SD = 0.30
+    /** generic allowance for slips: 4 % of taps from a component three times as wide (a heavy tail; the fit and the printed-centre model both use it) */
     const val TAIL_WEIGHT = 0.04
     const val TAIL_SCALE = 3.0
     /** average letters per word and doubled-letter positions per word of ordinary English text, for turning the per-word counters into per-letter move rates */
