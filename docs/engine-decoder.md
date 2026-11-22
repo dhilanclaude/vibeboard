@@ -470,3 +470,54 @@ decide off the main thread and therefore never decided on a device (the tests ra
 after each change (`Collector.composingTapsWhy`, no locks on the key path), `LiveDecoder.decide` reads it from any thread (decisions are serialised among themselves), and
 `VbDecoderCorrectsTest.theDecisionIsMadeWhenTheSuggestionsAreComputedOnAnotherThread` runs the suggestion computation on a second thread. Schema 5 logs `live_reason`
 (why there was no live decision, 0 = there was) in the decoder element of every event the shadow decoder logs.
+
+## 10. Spelling mistakes, the keyboard's explicit replacements and apostrophe forms
+
+The motor model alone explains a wrong letter only near the right key and doubled-letter mistakes only as rare extra taps, so real misspellings ("definately", "recieve") were left alone or
+turned into other words. Three changes (live decision and offline evaluation; with the spelling rate 0 the decoder is exactly as before).
+
+**1. A second error channel** (`Spelling.kt`, `SpellingModel`, `DecoderParams.spelling`). The typist taps the keys they mean, accurately, but the word they have in mind is spelled differently. Moves, none of
+them depending on key distance and none removed by the per-touch pruning: a wrong letter anywhere (vowel for vowel is likelier than any other letter), a missing letter, an extra letter, a doubled letter typed
+single or a single one doubled (per opportunity much likelier than the other omissions and insertions), an adjacent swap. At most two edits per word (the same budget as the motor moves); a spelling
+move costs far more than a motor slip, so ordinary slips are still explained by the motor model (when both explain an omission, an insertion or a swap the two probabilities are added). Per-opportunity
+probability = rate x share of the operation / opportunities per word; `rate` = probability that a word has a mistake of spelling.
+*Source of the shares:* Wikipedia, "Lists of common misspellings / For machines" (4,310 `misspelling->correction` lines, 4,255 usable pairs; text licence CC BY-SA, current Wikipedia terms; downloaded on the VM for evaluation
+only, never committed). Split by position into halves; the edits of each pair by restricted Damerau-Levenshtein (at most two edits, 98 % of the pairs): shares on part A / part B: wrong vowel 0.161 / 0.156, other wrong letter
+0.118 / 0.120, doubled letter missing 0.106 / 0.105, other letter missing 0.269 / 0.287, doubled letter extra 0.068 / 0.068, other extra letter 0.142 / 0.142, swap 0.136 / 0.121 (the halves agree; part A's shares are the defaults).
+The absolute rate is not in the list (it has no frequencies): chosen below.
+
+**2. Evaluation.** (b) Held-out misspellings (part B, the right word in the lexicon and the misspelling not: 1,853), typed with clean taps and with the user's motor noise; unigram decoder alpha 1.6, margin 3, apostrophe margin 3:
+
+| System | corrected to the right word, clean taps | kept as typed | with motor noise | kept as typed |
+|---|---|---|---|---|
+| plain edit distance 1 | 76.7 % | 11.2 % | 46.1 % | 5.9 % |
+| plain edit distance 2 | 84.5 % | 0.6 % | 70.6 % | 0.5 % |
+| decoder, no spelling channel (as before) | 31.2 % | 67.4 % | 43.3 % | 40.3 % |
+| decoder, spelling rate 0.01 | 40.6 % | 57.6 % | 52.2 % | 35.2 % |
+| **decoder, spelling rate 0.03 (chosen)** | **47.5 %** | 50.2 % | **57.2 %** | 31.0 % |
+| decoder, spelling rate 0.10 | 58.1 % | 38.8 % | 64.4 % | 24.1 % |
+
+The plain corrector corrects more of these because it changes every string that is not a word, names and slang included (it ruins 64 to 82 % of correct out-of-lexicon words, section 5.2).
+(a) and (c) on the simulated motor-slip test set (test text, 96,193 tokens, same streams as section 5.2; the simulated typist makes no spelling mistakes, so this is the price of the channel):
+
+| unigram decoder | wrong after correction | correct words wrongly changed | of which out-of-lexicon words | ms per token |
+|---|---|---|---|---|
+| no spelling channel | 4.33 | 0.52 | 12.0 | 0.26 |
+| spelling rate 0.01 | 4.23 | 0.64 | 17.5 | 0.57 |
+| **spelling rate 0.03 (chosen)** | **4.15** | **0.73** | **21.1** | **0.59** |
+
+Wrong after correction is a little better (the channel also explains some extra and missing taps), but the false corrections are **not** within noise of before: +0.2 point of the correct words, and a third more of the correct out-of-lexicon words
+(12 to 21 %). That is the price, and the knob: the rate. On the dev text the table of (rate, margin) was: rate 0.1 gives 0.97 % / 29 %, rate 0.3 gives 1.31 % / 39 %; a larger margin buys the false corrections back (rate 0.1, margin 5: 0.68 % / 18 %)
+at the cost of the corrections. The operating point chosen for the unigram decoder: **rate 0.03, margin 3, apostrophe margin 3, beam 32** (`LiveDecoder.SPELLING_RATE`). Search time with the channel: 0.26 to 0.59 ms per token on the VM
+(the spelling substitution adds a move per trie child): 2.3 times slower; the knobs are the beam and the pruning. Known gap: two doubled-letter mistakes in one word ("tommorow": an extra m and a missing r) cost more than the language
+model gains and stay as typed; with clean taps 11 of 12 words of the emulator lines are corrected in the InputLogic tests (small fake lexicon).
+
+**3. The keyboard's explicit replacements and apostrophe forms.** When the decoder would keep the typed string, a correction the keyboard proposes still goes through if it is one of its dictionary's explicit replacements, marked
+`KIND_WHITELIST` or `KIND_SHORTCUT` in the suggestion results (`im` to `I'm`, `ill` to `I'll`, `id` to `I'd`); the log says so (`live_reason` 13). Automatic I and text replacements already came first. On the decoder's side the lexicon takes the main
+dictionary's words as they are (apostrophe words are accepted: one inner apostrophe), with one correction: contraction spellings without the apostrophe that a dictionary may list as words of their own ("im", "dont", "thats", "cant", ...: a table of 30
+spellings in `LexiconBuilder`) are dropped where the apostrophe form is present and replaced by it (with the typo's frequency) where it is not, so that the typo cannot win because it is also an entry; real words that are also contractions without the
+apostrophe (its, ill, id, well, were, hell) stay. I could not enumerate the real dictionary here (the native library is not on the VM): what the dictionary gives for "im" has to be read from the emulator (`decoder_lexicon` timing counters and a debug
+dump are not in the app); the table makes the result independent of it. Tests (`VbDecoderCorrectsTest`, with the fake lexicon): im, ill, id through the explicit replacements (the stock run is asserted first), dont and thats by the decoder, its and well stay,
+the misspellings of the emulator lines, the lines that keep their words (lokey, heliboard, gguf, llama, brb, tbh, idk).
+
+**The late look of the on-device model (task C).** Nothing changes in the typed text. When the model's scores for the decoder's candidates have been attached (about 100 ms after the commit) and the event is finished, `TuningLog` applies the live rule (model whole-word log probability + 1.6 x touch log-likelihood, margin 3) to the candidates; `late_change` says the model would have overturned the committed word by more than the margin, `late_gain` how much better its pick scored (schema 6). Unit-tested with fake scores (`DecoderLogTest`); the scores themselves exist only where a model is installed.

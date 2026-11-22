@@ -191,10 +191,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en")
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
-        val decoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
+        val rawDecoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString)
+        // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
+        val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true
+        val decoderDecision = if (rawDecoderDecision != null && rawDecoderDecision.keep && stockExplicit) { LiveDecoder.deferToStock(typedWordString); null } else rawDecoderDecision
         // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
         val digitSlip = if (isNumber || forcedCorrection != null || decoderDecision != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || typedWordString.none { it.isDigit() }

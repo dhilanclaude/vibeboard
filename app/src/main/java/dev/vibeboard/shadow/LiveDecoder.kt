@@ -8,6 +8,7 @@ import dev.vibeboard.engine.decode.CaseUtil
 import dev.vibeboard.engine.decode.Decoder
 import dev.vibeboard.engine.decode.DecoderParams
 import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.decode.SpellingModel
 import dev.vibeboard.engine.decode.UnigramLm
 
 /**
@@ -31,6 +32,7 @@ object LiveWhy {
     const val LAYOUT = 10           // a layout without the 26 letters
     const val NOT_ELIGIBLE = 11     // autocorrection off in this field, a number, cursor inside the word, mostly capitals, digits where slips are not fixed
     const val NOT_ASKED = 12        // the suggestions of this token never asked
+    const val STOCK_EXPLICIT = 13   // the decoder kept the typed string, but the keyboard's dictionary has an explicit replacement (whitelist, shortcut) and it went through
 }
 
 /**
@@ -45,6 +47,8 @@ object LiveDecoder {
     const val MARGIN = 3.0
     const val APOSTROPHE_MARGIN = 3.0
     const val BEAM = 32
+    /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
+    const val SPELLING_RATE = 0.03
     const val MIN_TAPS = 2
     private const val ALTERNATIVES = 2
 
@@ -65,6 +69,9 @@ object LiveDecoder {
     /** the reason for [typed], as logged at the commit */
     fun reasonFor(typed: String): Int =
         if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
+
+    /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */
+    fun deferToStock(typed: String) { last = Last(typed, LiveWhy.STOCK_EXPLICIT) }
 
     private fun note(typed: String, why: Int): LiveDecision? { last = Last(typed, why); return null }
 
@@ -88,7 +95,7 @@ object LiveDecoder {
                 var d = decoder
                 if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch) {
                     d = Decoder(st.lexicon, st.touch.model, UnigramLm(st.lexicon, st.chars),
-                        DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves))
+                        DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
                     decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch
                 }
                 val t0 = System.nanoTime()

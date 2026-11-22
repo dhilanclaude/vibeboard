@@ -23,6 +23,15 @@ class LexiconBuilderTest {
         assertEquals(LexiconBuilder.PERSONAL_MIN_F, m.first { it.first == "zebra" }.second)   // a personal word is at least that frequent
     }
 
+    @Test fun contractionTyposAreNotEntriesOfTheirOwnButRealWordsStay() {
+        val m = LexiconBuilder.merge(listOf("im" to 200, "i'm" to 220, "dont" to 100, "thats" to 90, "its" to 230, "it's" to 235, "well" to 200, "we'll" to 150, "ill" to 120, "i'll" to 130, "id" to 60, "cant" to 40, "can't" to 180))
+        val words = m.map { it.first }.toSet()
+        assertTrue(words.none { it in setOf("im", "dont", "thats", "cant") }, "$words")
+        assertTrue("don't" in words && "that's" in words, "apostrophe forms are added where the dictionary only had the typo: $words")
+        assertEquals(220, m.first { it.first == "i'm" }.second)
+        assertTrue(setOf("its", "it's", "well", "we'll", "ill", "i'll", "id", "can't").all { it in words })
+    }
+
     @Test fun mergeIsBoundedByTheWordLimit() {
         val many = (0 until LexiconBuilder.MAX_WORDS + 5000).map { i -> ("w" + i.toString(26).map { 'a' + it.digitToInt(26) }.joinToString("")) to (i % 256) }
         assertEquals(LexiconBuilder.MAX_WORDS, LexiconBuilder.merge(many).size)
