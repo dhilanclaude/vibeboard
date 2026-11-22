@@ -1684,11 +1684,11 @@ public final class InputLogic {
         return true;
     }
 
-    // vibeboard: how many letters and digits the text has that is about to be deleted (the pending words of the statistics are measured by it)
     private static boolean vbHasLetter(final CharSequence text) { // vibeboard
         return vbLetterCount(text) > 0;
     }
 
+    // vibeboard: how many letters and digits the text has that is about to be deleted (the pending words of the statistics are measured by it)
     private static int vbLetterCount(@Nullable final CharSequence text) {
         if (text == null) return 0;
         int letters = 0;
