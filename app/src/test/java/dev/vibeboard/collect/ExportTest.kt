@@ -2,7 +2,9 @@
 package dev.vibeboard.collect
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,15 +47,49 @@ class ExportTest {
         val text = CollectCodec.toText(d, mapOf("app_version" to "0.1.0"))
         for (w in listOf("unlockcode", "mailbox", "unlock", "ilbox")) assertFalse(text.contains(w), w)
         val root = Json.parseToJsonElement(text).jsonObject
-        assertEquals(1, root["schema"].toString().toInt())
+        assertEquals(2, root["schema"].toString().toInt())
         assertEquals(setOf("schema", "kind", "app_version", "keys", "profiles", "touch", "tuning", "timing"), root.keys)
         // the key table maps codes to key names only
         assertTrue(root["keys"]!!.jsonObject.values.all { it.toString().length <= 12 })
     }
 
+    @Test fun profilesAreExportedWithTheirSignatureAndKeyTableAndRoundTrip() {
+        val table = listOf(KeyCell('a'.code, 108f, 210f, 108f, 140f), KeyCell('.'.code, 756.5f, 490f, 216f, 140f), KeyCell('5'.code, 540f, 70f, 108f, 140f))
+        val g = KeyGeometry(Profile.of(false, 1080, 560, 108f, 140f, "qwerty", signature = GeometrySignature.of(table)),
+            table.associate { it.code to floatArrayOf(it.cx, it.cy, it.width, it.height) })
+        val stats = StatsStore(); stats.profileId(g)
+        val d = CollectData(stats, TimingLog { 20779L }, TuningLog { 20779L })
+        val text = CollectCodec.toText(d)
+        val root = Json.parseToJsonElement(text).jsonObject
+        val p = root["profiles"]!!.jsonArray[0].jsonObject
+        assertEquals(GeometrySignature.of(table), p["signature"]!!.jsonPrimitive.content)
+        assertEquals(listOf("code", "cx", "cy", "cell_width", "cell_height"), p["key_fields"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(3, p["key_table"]!!.jsonArray.size)
+        assertEquals("5", root["keys"]!!.jsonObject["53"]!!.jsonPrimitive.content)               // every key of a table is named
+        val back = CollectCodec.fromText(text, { 20779L })
+        assertEquals(text, CollectCodec.toText(back))
+        assertEquals(g.profile, back.stats.profiles[0])
+        assertEquals(756.5f, back.stats.keyTables[0]!!.first { it.code == '.'.code }.cx)
+        assertEquals(216f, back.stats.keyTables[0]!!.first { it.code == '.'.code }.width)
+    }
+
+    @Test fun documentsOfVersion1LoadWithoutSignatureAndKeepTheirProfileIds() {
+        val old = "{\"schema\":1,\"kind\":\"vibeboard-collect\",\"keys\":{},\"profiles\":[{\"id\":0,\"landscape\":0,\"width_px\":1080,\"height_px\":560,\"pitch_px\":108.0," +
+            "\"row_height_px\":140.0,\"layout\":\"qwerty\",\"one_handed\":0,\"split\":0,\"floating\":0,\"number_row\":0}]," +
+            "\"touch\":{\"cells\":[],\"confusion\":[],\"race\":{\"rows\":[]},\"counters\":[],\"histograms\":[],\"sample\":{\"seen\":0,\"rows\":[]}}," +
+            "\"tuning\":{\"events\":[]},\"timing\":{\"stages\":{},\"ring\":[]}}"
+        val d = CollectCodec.fromText(old, { 1L })
+        assertEquals(Profile.of(false, 1080, 560, 108f, 140f, "qwerty"), d.stats.profiles.single())
+        assertEquals("", d.stats.profiles[0].signature); assertTrue(d.stats.keyTables.isEmpty())
+        // the same layout with a signature is another profile, the old one keeps id 0
+        val g = KeyGeometry(Profile.of(false, 1080, 560, 108f, 140f, "qwerty", signature = "0123456789abcdef"), mapOf('a'.code to floatArrayOf(1f, 2f, 3f, 4f)))
+        assertEquals(1, d.stats.profileId(g)); assertEquals(0, d.stats.profileId(d.stats.profiles[0]))
+        assertEquals("", CollectCodec.fromText(CollectCodec.toText(d), { 1L }).stats.profiles[0].signature)
+    }
+
     @Test fun newerSchemaIsRefused() {
         val (d, _) = data(3, taps = 100)
-        val text = CollectCodec.toText(d).replaceFirst("\"schema\":1", "\"schema\":2")
+        val text = CollectCodec.toText(d).replaceFirst("\"schema\":2", "\"schema\":3")
         var failed = false
         try { CollectCodec.fromText(text, { 1L }) } catch (_: IllegalArgumentException) { failed = true }
         assertTrue(failed)

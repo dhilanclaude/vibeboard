@@ -68,16 +68,37 @@ data class Profile(
     val split: Boolean,
     val floating: Boolean,
     val numberRow: Boolean,
+    /** [GeometrySignature] of the key table: any change of key positions or sizes is another profile; "" for data stored before it existed */
+    val signature: String = "",
 ) {
     companion object {
         fun of(landscape: Boolean, widthPx: Int, heightPx: Int, pitch: Float, rowHeight: Float, layout: String,
-               oneHanded: Int = 0, split: Boolean = false, floating: Boolean = false, numberRow: Boolean = false) =
+               oneHanded: Int = 0, split: Boolean = false, floating: Boolean = false, numberRow: Boolean = false, signature: String = "") =
             Profile(landscape, widthPx, heightPx, Math.round(pitch * 100f) / 100f, Math.round(rowHeight * 100f) / 100f,
-                layout, oneHanded, split, floating, numberRow)
+                layout, oneHanded, split, floating, numberRow, signature)
     }
 }
 
-/** Key cell centres (keyboard-view px, full cell including the gaps) of the alphabet layout under one [Profile]. */
+/** One key of the table of a profile: centre of the full cell and the size of the cell, in keyboard-view px. */
+class KeyCell(val code: Int, val cx: Float, val cy: Float, val width: Float, val height: Float)
+
+/**
+ * A stable signature of a key table: FNV-1a over the keys in code order with their cell centre and size rounded to whole pixels,
+ * as 16 hex digits. Two keyboards have the same signature exactly when all those numbers agree.
+ */
+object GeometrySignature {
+    fun of(table: Collection<KeyCell>): String {
+        var h = -0x340d631b7bdddcdbL // FNV offset basis
+        fun mix(v: Int) { for (s in intArrayOf(0, 8, 16, 24)) { h = (h xor ((v ushr s) and 0xff).toLong()) * 0x100000001b3L } }
+        for (k in table.sortedBy { it.code }) { mix(k.code); mix(Math.round(k.cx)); mix(Math.round(k.cy)); mix(Math.round(k.width)); mix(Math.round(k.height)) }
+        return "%016x".format(h)
+    }
+}
+
+/**
+ * Key cell centres (keyboard-view px, full cell including the gaps) of the alphabet layout under one [Profile]. The rows of
+ * [centres] hold x and y, and optionally the cell width and height.
+ */
 class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray>) {
     fun hasKey(code: Int) = centres.containsKey(code)
     fun centreX(code: Int) = centres[code]?.get(0) ?: Float.NaN
@@ -88,6 +109,9 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
         return Math.hypot((x - c[0]).toDouble(), (y - c[1]).toDouble()).toFloat() / profile.pitch
     }
     fun keyCodes(): Set<Int> = centres.keys
+
+    /** the table of this geometry, by key code (a size is 0 if it is not known) */
+    fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
 }
 
 /**

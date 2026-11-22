@@ -99,4 +99,19 @@ class CollectTouchTest {
         assertTrue(kb.getKey('a'.code)!!.x < kb.mOccupiedWidth / 2)
     }
 
+    @Test fun theProfileCarriesTheSignatureAndTheKeyTableOfTheRealKeyboard() {
+        val kb = ks.keyboard!!
+        press('a'.code); press(' '.code)
+        VbCollect.keyboardHidden()
+        val s = data.stats
+        val p = s.profiles.single()
+        val table = assertNotNull(s.keyTables[0])
+        assertEquals(16, p.signature.length)
+        assertEquals(p.signature, GeometrySignature.of(table))
+        val a = table.first { it.code == 'a'.code }; val key = kb.getKey('a'.code)!!
+        assertEquals(key.x + key.width / 2f, a.cx); assertEquals(key.y + (key.height + kb.mVerticalGap) / 2f, a.cy)
+        assertEquals((key.width + key.horizontalGap).toFloat(), a.width); assertEquals((key.height + kb.mVerticalGap).toFloat(), a.height)
+        assertTrue(table.any { it.code == ' '.code })
+        if (kb.getKey('5'.code) != null) assertTrue(table.any { it.code == '5'.code }, "the number row is in the table")
+    }
 }

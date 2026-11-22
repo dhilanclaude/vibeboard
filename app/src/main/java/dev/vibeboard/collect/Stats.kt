@@ -120,6 +120,16 @@ class StatsStore(private val random: Random = Random()) {
     /** incremented on every change; lets the storage skip saves when nothing happened */
     @Volatile var changes = 0L; private set
 
+    /** key tables of the profiles (profile id -> table), kept for the export; profiles of data stored earlier have none */
+    val keyTables = HashMap<Int, List<KeyCell>>()
+
+    /** the id of the profile of [g], which is new when any key moved or changed size; remembers the key table of a new profile */
+    @Synchronized fun profileId(g: KeyGeometry): Int {
+        val id = profileId(g.profile)
+        if (!keyTables.containsKey(id) && g.profile.signature.isNotEmpty()) keyTables[id] = g.keyTable()
+        return id
+    }
+
     @Synchronized fun profileId(p: Profile): Int {
         val i = profiles.indexOf(p)
         if (i >= 0) return i
@@ -144,7 +154,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** Histograms and counters that need no label; called when a tap arrives. */
     @Synchronized fun addTapObservation(tap: Tap, week: Int) {
-        val pid = profileId(tap.geometry.profile)
+        val pid = profileId(tap.geometry)
         val p = tap.pitch.toDouble()
         val s = tap.side.ordinal
         if (tap.upMs != Tap.NO_TIME && tap.durationMs >= 0) histAdd(pid, HistSpecs.DURATION, s, tap.durationMs.toDouble())
@@ -194,7 +204,7 @@ class StatsStore(private val random: Random = Random()) {
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
         changes++
-        val pid = profileId(g.profile)
+        val pid = profileId(g)
         val p = tap.pitch.toDouble()
         val cx = g.centreX(l.target).toDouble(); val cy = g.centreY(l.target).toDouble()
         val dx = (tap.x - cx) / p; val dy = (tap.y - cy) / p
@@ -256,7 +266,7 @@ class StatsStore(private val random: Random = Random()) {
         val b = if (pr.swapped) pr.first else pr.second
         val ta = if (pr.swapped) target2 else target1
         val tb = if (pr.swapped) target1 else target2
-        val pid = profileId(a.geometry.profile)
+        val pid = profileId(a.geometry)
         val d1 = travel(a, ta); val d2 = travel(b, tb)
         val travelBin = if (d1 < 0 || d2 < 0) 3 else {
             val diff = log2(d2 / a.pitch + 1) - log2(d1 / a.pitch + 1)
@@ -285,6 +295,7 @@ class StatsStore(private val random: Random = Random()) {
         synchronized(o) {
             changes++
             val map = IntArray(o.profiles.size) { profileId(o.profiles[it]) }
+            for ((id, table) in o.keyTables) if (!keyTables.containsKey(map[id])) keyTables[map[id]] = table
             for ((k, c) in o.cells) cells.getOrPut(k.copy(profile = map[k.profile])) { TouchCell() }.add(c)
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
@@ -320,6 +331,7 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun snapshot(): StatsStore {
         val s = StatsStore(random)
         s.profiles.addAll(profiles)
+        s.keyTables.putAll(keyTables)
         for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
         s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
         for ((k, h) in hists) s.hists[k] = h.clone()
@@ -330,7 +342,7 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
+        profiles.clear(); keyTables.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); hists.clear(); sample.clear(); sampleSeen = 0
     }
 
     @Synchronized fun isEmpty() = cells.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty()
