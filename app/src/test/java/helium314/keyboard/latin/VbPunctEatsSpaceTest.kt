@@ -56,13 +56,13 @@ class VbPunctEatsSpaceTest : VbInputHarness() {
     @Test fun `colon, semicolon and closing brackets and quotes also pull back`() {
         assertEquals("word: ", after("word ", ":"))
         assertEquals("word; ", after("word ", ";"))
-        listOf(")", "]", "}").forEach { assertEquals("word$it", after("word ", it), it) }
-        assertEquals("word:)", after("word ", ":)"))
-        assertEquals("word;)", after("word ", ";)"))
+        listOf(")", "]", "}").forEach { assertEquals("word$it ", after("word ", it), it) }
+        assertEquals("word:) ", after("word ", ":)"))
+        assertEquals("word;) ", after("word ", ";)"))
         assertEquals("word (", after("word ", "(")) // opening ones stay
         assertEquals("word \"", after("word ", "\"")) // an opening quote stays
-        assertEquals("say \"hi\"", after("say \"hi ", "\"")) // a closing one pulls back
-        assertEquals("say \"hi\"", after("say \"hi", "\""))
+        assertEquals("say \"hi\" ", after("say \"hi ", "\"")) // a closing one pulls back
+        assertEquals("say \"hi\" ", after("say \"hi", "\""))
     }
 
     @Test fun `exactly two spaces become one with the mark behind it and no automatic space`() {

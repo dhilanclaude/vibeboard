@@ -95,7 +95,7 @@ class VbSpaceAfterPickTest : VbInputHarness() {
             typeAt("helo")
             pick("hello")
             type(mark)
-            assertEquals("hello$mark" + (if (".,;:!?".contains(mark)) " " else ""), text, "mark $mark")
+            assertEquals("hello$mark" + (if (".,;:!?)]}".contains(mark)) " " else ""), text, "mark $mark")
             type("x") // autospace after punctuation applies to the next word
             assertEquals("hello$mark x", text, "mark $mark")
         }

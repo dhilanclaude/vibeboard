@@ -153,6 +153,7 @@ public final class InputLogic {
         mLatinIME = latinIME;
         mSuggestionStripViewAccessor = suggestionStripViewAccessor;
         mWordComposer = new WordComposer();
+        dev.vibeboard.typing.EditorTrace.composerLength = () -> mWordComposer.getTypedWord().length(); // vibeboard: editor trace
         mConnection = new RichInputConnection(latinIME);
         mInputLogicHandler = new InputLogicHandler(mLatinIME.mHandler, this);
         mSuggest = new Suggest(dictionaryFacilitator);
@@ -495,6 +496,7 @@ public final class InputLogic {
     // vibeboard: inserts a real automatic space (after a pick or a mark) where the phantom space would have been inserted later,
     // and puts the input in the WEAK space state. Returns false if no space was inserted.
     private boolean vbInsertAutoSpace(final SettingsValues settingsValues, final boolean fromPick) {
+        dev.vibeboard.typing.EditorTrace.tag("autospace");
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
         if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) return false;
         final int cursorBefore = mConnection.getExpectedSelectionEnd();
@@ -638,6 +640,7 @@ public final class InputLogic {
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
+        dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
         mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
         vbUpdateSearching(settingsValues); // vibeboard
@@ -1435,10 +1438,11 @@ public final class InputLogic {
 
             enterInlineEmojiSearchIfNeeded(codePoint, settingsValues);
 
+            final boolean vbClosingQuote = codePoint == Constants.CODE_DOUBLE_QUOTE && vbQuoteCloses(); // vibeboard: read before the quote is in the text
             mConnection.commitCodePoint(codePoint);
-            // vibeboard: the space after . , ; : ! ? that follow a word is inserted at once, see the end of this method
+            // vibeboard: the space after . , ; : ! ? and closing brackets and quotes that follow a word is inserted at once, see the end of this method
             vbImmediateSpace = ((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace) && settingsValues.mVbTyping.getAutospaceImmediate()
-                    && settingsValues.mAutospaceAfterPunctuation && dev.vibeboard.typing.AutoSpace.Companion.isImmediateMark(codePoint)
+                    && settingsValues.mAutospaceAfterPunctuation && (dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint) || vbClosingQuote) // . , ; : ! ? and closing ) ] } and quotes
                     && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                     && !isInlineEmojiSearchAction();
 
@@ -1659,9 +1663,12 @@ public final class InputLogic {
             return false;
         }
         if (mConnection.getCodePointBeforeCursor() == Constants.NOT_A_CODE) return mVbHeldBackspace.getActive(); // start of the field: nothing more to delete
+        boolean vbBatch = false; // vibeboard: leaving the composing text and the first deletion reach the editor as one batch, never as two calls with a gap
         if (!mVbHeldBackspace.getActive()) {
             mVbHeldBackspace.begin();
             if (mWordComposer.isComposingWord()) {
+                mConnection.beginBatchEdit();
+                vbBatch = true;
                 // the one time the composing text is left: it is the word being deleted
                 VbCollect.composingDeleted(vbLetterCount(mWordComposer.getTypedWord())); // vibeboard
                 mConnection.finishComposingText();
@@ -1673,7 +1680,9 @@ public final class InputLogic {
         final boolean wordMode = sv.mVbTyping.getHoldBackspaceWords();
         final CharSequence before = wordMode ? mConnection.getTextBeforeCursor(HELD_BACKSPACE_WINDOW, 0) : null;
         final int length = mVbHeldBackspace.next(inputTransaction.getTimestamp(), wordMode, before, mConnection.getGraphemeLengthBeforeCursor());
-        if (length <= 0) return true; // paced: nothing to delete at this repeat
+        if (length <= 0) { if (vbBatch) mConnection.endBatchEdit(); return true; } // paced: nothing to delete at this repeat
+        if (before != null && before.length() < HELD_BACKSPACE_WINDOW) // vibeboard: the whole text before the cursor is known: remembered words that go are forgotten
+            mVbWordMemory.dropDeleted(before.subSequence(0, before.length() - Math.min(length, before.length())));
         final boolean wordStep = before != null && length > 1 && vbHasLetter(before.subSequence(before.length() - length, before.length())); // vibeboard: a word, not just punctuation
         if (wordStep) unlearnWordBeingDeleted(sv);
         vbDeleting(length);
@@ -1686,6 +1695,7 @@ public final class InputLogic {
             mConnection.deleteTextBeforeCursor(again);
             deleted += again;
         }
+        if (vbBatch) mConnection.endBatchEdit();
         mLatinIME.vbDeletionFeedback(); // vibeboard: the feedback of a key press for every step that deletes
         StatsUtils.onBackspacePressed(deleted);
         return true;
@@ -1718,6 +1728,7 @@ public final class InputLogic {
     public void onBackspaceReleased(final SettingsValues settingsValues) {
         if (!mVbHeldBackspace.getActive()) return;
         mVbHeldBackspace.end();
+        dev.vibeboard.typing.EditorTrace.tag("held-release"); // vibeboard
         mConnection.resetCachesUponCursorMoveAndReturnSuccess(mConnection.getExpectedSelectionStart(), mConnection.getExpectedSelectionEnd(), false);
         if (mConnection.getExpectedSelectionStart() <= 0) { // vibeboard: everything is deleted, nothing to resume
             mVbWordMemory.clear();
@@ -2134,6 +2145,7 @@ public final class InputLogic {
     }
 
     private void restartSuggestions(TextAtCursor.WordAtCursor word) {
+        dev.vibeboard.typing.EditorTrace.tag("resume"); // vibeboard
         int numberOfCharsInWordBeforeCursor = word.getNumberOfCharsBeforeCursor();
         int expectedCursorPosition = mConnection.getExpectedSelectionStart();
         if (numberOfCharsInWordBeforeCursor > expectedCursorPosition) return;
@@ -2165,6 +2177,7 @@ public final class InputLogic {
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
         // vibeboard: a word that is in the word memory comes back with the suggestions it had
+        dev.vibeboard.typing.EditorTrace.tag("mem-resume");
         final SuggestedWords remembered = mVbWordMemory.resume(Settings.getValues(), mWordComposer, typedWordString, mConnection,
                 numberOfCharsInWordBeforeCursor, typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         if (remembered != null) {

@@ -48,6 +48,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val status by produceState(VbCollect.status()) {
         while (true) { value = VbCollect.status(); delay(2000) }
     }
+    val traceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(dev.vibeboard.typing.EditorTrace.export().toByteArray()) } != null } catch (_: Throwable) { false }
+        Toast.makeText(ctx, if (ok) R.string.vb_data_exported else R.string.vb_data_export_failed, Toast.LENGTH_LONG).show()
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         Thread {
@@ -82,6 +87,15 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_collect_warnings_summary))
                 SwitchPreference(stringResource(R.string.vb_debug_overlay_title), key = CollectPrefs.DEBUG_OVERLAY, default = CollectPrefs.DEF_DEBUG_OVERLAY,
                     description = stringResource(R.string.vb_debug_overlay_summary))
+                SwitchPreference(stringResource(R.string.vb_debug_editor_trace_title), key = dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, default = false,
+                    description = stringResource(R.string.vb_debug_editor_trace_summary))
+                Preference(name = stringResource(R.string.vb_debug_editor_trace_copy), description = stringResource(R.string.vb_debug_editor_trace_copy_summary), onClick = {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("editor trace", dev.vibeboard.typing.EditorTrace.export()))
+                    Toast.makeText(ctx, R.string.vb_data_exported, Toast.LENGTH_SHORT).show()
+                })
+                Preference(name = stringResource(R.string.vb_debug_editor_trace_file), description = null, onClick = { traceLauncher.launch("vibeboard-editor-trace.txt") })
+                Preference(name = stringResource(R.string.vb_debug_editor_trace_clear), description = null, onClick = { dev.vibeboard.typing.EditorTrace.clear() })
 
                 PreferenceCategory(stringResource(R.string.vb_data_stored_header))
                 val s = status
