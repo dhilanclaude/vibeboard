@@ -80,6 +80,10 @@ object Counter {
     const val WORDS_EDITED = "words.edited_unlabelled" // text of a pending word deleted without re-opening it
     fun skipped(c: FieldClass) = "words_skipped." + c.name.lowercase()
     const val MIDWORD_FIX = "mid_word_fixes"
+    /** taps labelled as aimed at the space bar although they landed on a letter key (the space was missed) */
+    const val MISSED_SPACE = "words.missed_space"
+    /** taps on the space bar labelled as aimed at the letter the final word has there */
+    const val SPACE_FOR_LETTER = "words.space_for_letter"
     const val AC_FIRED = "autocorrect.fired"
     const val AC_UNDONE = "autocorrect.undone"
     const val AC_FIXED_RETYPE = "autocorrect.fixed_retype"
@@ -185,9 +189,13 @@ class StatsStore(private val random: Random = Random()) {
         addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, false)
     }
 
-    /** Labelled taps outside a word alignment (gold mid-word fixes). */
+    /** Labelled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
     @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
-        for (l in labels) addLabel(l, tier, week, withSample)
+        for (l in labels) {
+            if (!addLabel(l, tier, week, withSample)) continue
+            if (l.target == Keys.SPACE && l.tap.code != Keys.SPACE) count(week, Counter.MISSED_SPACE)
+            else if (l.tap.code == Keys.SPACE && l.target != Keys.SPACE) count(week, Counter.SPACE_FOR_LETTER)
+        }
     }
 
     /** Statistics of one labelled word. [r].cls null counts the word as untracked. */
@@ -198,6 +206,7 @@ class StatsStore(private val random: Random = Random()) {
             return
         }
         count(week, Counter.wordClass(cls))
+        if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
         val targets = java.util.IdentityHashMap<Tap, Int>()
         for (l in r.labels) {
             if (addLabel(l, r.tier, week, withSample)) targets[l.tap] = l.target

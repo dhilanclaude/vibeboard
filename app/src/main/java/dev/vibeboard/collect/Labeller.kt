@@ -26,6 +26,8 @@ class LabelResult(
     val tier: Tier?,
     val labels: List<TapLabel>,
     val racePairs: List<RacePair>,
+    /** extra taps that were labelled as aimed at the space between two words of the final text */
+    val missedSpaces: Int = 0,
 ) {
     companion object {
         val NONE = LabelResult(null, null, emptyList(), emptyList())
@@ -44,7 +46,7 @@ object Labeller {
         if (a.accepted && a.cost == 0) return fromAlignment(t, letters, a, Tier.PLAIN)
         // text differs from what was typed without an autocorrection: the text was changed by something else
         if (!autocorrected) return LabelResult.NONE
-        return if (a.accepted) fromAlignment(t, letters, a, Tier.AUTO) else LabelResult.rejected()
+        return if (a.accepted) fromAlignment(t, letters, a, Tier.AUTO, Aligner.spaceBoundaries(finalWord)) else LabelResult.rejected()
     }
 
     /**
@@ -57,6 +59,7 @@ object Labeller {
         val t = taps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty() || letters.isEmpty()) return LabelResult.NONE
         val whole = Aligner.align(t, letters)
+        val spaces = Aligner.spaceBoundaries(pickedWord)
         if (whole.accepted && whole.cost == 0) return fromAlignment(t, letters, whole, Tier.PLAIN) // picked the word as typed
         // best accepted proper prefix (completion), nearest in length to the typed text
         var best: Alignment? = null; var bestLen = 0
@@ -68,8 +71,8 @@ object Labeller {
         }
         val b = best
         // prefer the whole-word reading when it is at least as cheap: the user chose a correction, not a completion
-        if (b != null && (!whole.accepted || b.cost < whole.cost)) return fromAlignment(t, letters.copyOf(bestLen), b, Tier.PICK)
-        return if (whole.accepted) fromAlignment(t, letters, whole, Tier.GOLD) else LabelResult.rejected()
+        if (b != null && (!whole.accepted || b.cost < whole.cost)) return fromAlignment(t, letters.copyOf(bestLen), b, Tier.PICK, spaces.filter { it < bestLen }.toSet())
+        return if (whole.accepted) fromAlignment(t, letters, whole, Tier.GOLD, spaces) else LabelResult.rejected()
     }
 
     /** Gold (a): the user reverted an autocorrection, so the typed letters are what they meant. */
@@ -86,17 +89,27 @@ object Labeller {
         val t = originalTaps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty() || letters.isEmpty()) return LabelResult.NONE
         val a = Aligner.align(t, letters)
-        return if (a.accepted) fromAlignment(t, letters, a, Tier.GOLD) else LabelResult.rejected()
+        return if (a.accepted) fromAlignment(t, letters, a, Tier.GOLD, Aligner.spaceBoundaries(newWord)) else LabelResult.rejected()
     }
 
     /** Gold (c): [deleted] was backspaced and [newKey], a neighbouring key, typed at the same position. */
     fun replacement(deleted: Tap, newKey: Int, wordLen: Int, pos: PosClass): TapLabel? {
-        if (!Keys.isAlignable(deleted.code) || deleted.code == newKey) return null
+        // a letter replaced by the space key: the user meant the space (the space bar is judged by its rectangle, not its centre)
+        if (newKey == Keys.SPACE) return missedSpace(deleted, wordLen)
+        // a space that was typed where the word has a letter: it was aimed at that letter
+        if (!(Keys.isAlignable(deleted.code) || deleted.code == Keys.SPACE) || deleted.code == newKey) return null
         if (deleted.geometry.distanceInPitches(newKey, deleted.x, deleted.y) > Aligner.FAR_SUB_PITCHES) return null
         return TapLabel(deleted, newKey, pos, wordLen, false)
     }
 
-    private fun fromAlignment(taps: List<Tap>, letters: IntArray, a: Alignment, tier: Tier): LabelResult {
+    /** [tap] on a letter key aimed at the space bar: plausible only if it landed within [Aligner.FAR_SUB_PITCHES] P of the bar's rectangle. */
+    fun missedSpace(tap: Tap, wordLen: Int): TapLabel? {
+        if (!Keys.isAlignable(tap.code)) return null
+        if (tap.geometry.distanceToCellInPitches(Keys.SPACE, tap.x, tap.y) > Aligner.FAR_SUB_PITCHES) return null
+        return TapLabel(tap, Keys.SPACE, PosClass.INNER, wordLen, false)
+    }
+
+    private fun fromAlignment(taps: List<Tap>, letters: IntArray, a: Alignment, tier: Tier, spaces: Set<Int> = emptySet()): LabelResult {
         val targets = a.targetIndexPerTap(taps.size)
         val swapped = BooleanArray(taps.size)
         for (op in a.ops) if (op.kind == OpKind.TRANSPOSE) { swapped[op.tap] = true; swapped[op.tap + 1] = true }
@@ -111,12 +124,21 @@ object Labeller {
             labelIdx[i] = labels.size
             labels.add(TapLabel(taps[i], target, pos, letters.size, swapped[i]))
         }
+        // an extra tap where the final text has a space between two words: a space the user meant that landed on a letter key
+        var missed = 0
+        if (spaces.isNotEmpty()) {
+            val at = Aligner.letterIndexPerOp(a.ops)
+            for ((k, op) in a.ops.withIndex()) {
+                if (op.kind != OpKind.EXTRA || at[k] !in spaces) continue
+                missedSpace(taps[op.tap], letters.size)?.let { labels.add(it); missed++ }
+            }
+        }
         val pairs = ArrayList<RacePair>()
         for (op in a.ops) if (op.kind == OpKind.TRANSPOSE) pairs.add(RacePair(taps[op.tap], taps[op.tap + 1], true))
         for (i in 0 until taps.size - 1) {
             if (targets[i] < 0 || targets[i + 1] < 0 || swapped[i] || swapped[i + 1]) continue
             if (targets[i + 1] == targets[i] + 1) pairs.add(RacePair(taps[i], taps[i + 1], false))
         }
-        return LabelResult(a.cls, tier, labels, pairs)
+        return LabelResult(a.cls, tier, labels, pairs, missed)
     }
 }

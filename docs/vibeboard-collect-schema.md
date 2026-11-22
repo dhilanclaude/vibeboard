@@ -54,6 +54,18 @@ the number of taps behind it. Empty if the engine never built a table for the pr
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
 
+**Missed spaces and spaces typed for letters** (since the build after phase2a-7). A tap on a letter key at the place of a space between two words
+of the final text is labelled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the
+user kept it, gold when the user picked the two-word suggestion or fixed it), counted in `words.missed_space` (taps, not words; it is not part
+of the words total). It needs the tap to have landed within 1.6 P of the space bar's cell (rectangle, not centre: the bar is wide); otherwise the
+tap stays an unlabelled extra tap. Three ways it arrives: (1) the committed text contains a space (a split suggestion committed by autocorrection,
+picked, or the retype of a re-opened word): the one extra tap that the alignment places at that space; (2) the user backspaced a letter tap and
+pressed Space right at its place (`hellob` to `hello` + space): the deleted tap is labelled gold; the mirror case (3) a Space tap deleted at once and
+a letter typed in its place (`ca` + space, backspace, `n`) labels the Space tap as aimed at that letter (gold, `words.space_for_letter`, tap within
+1.6 P of the letter's centre). Nothing else is re-segmented: two words that were typed separately and later merged by hand are not one unit.
+In the cell data these labelled taps are in the cells of target 32 / the letter with the tier above, and in `touch.confusion` (target 32, pressed the
+letter key, or the reverse). The Space taps that registered as Space stay in the tier-plain cell of target 32 (and the Space tap of case 3 stays there too).
+
 **Digits** (since the build that follows schema 2): number-row keys are taps like letters and the ten digits are target keys with cells
 of their own. Digits in a word are aligned like letters: a word typed and committed with digits (`h2o`, `2023`, `abc123`) is exact (tier
 plain, each digit tap labelled with its own key). A digit slip that is corrected to a letter (`5he` to `the`) or the reverse is an ordinary

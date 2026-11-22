@@ -114,6 +114,18 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
     }
     fun keyCodes(): Set<Int> = centres.keys
 
+    /**
+     * Distance in units of P from (x, y) to the nearest point of the cell of [code] (0 inside it): for a wide key such as the space
+     * bar the centre says little. Falls back to the distance to the centre if the layout has no size for the key.
+     */
+    fun distanceToCellInPitches(code: Int, x: Float, y: Float): Float {
+        val c = centres[code] ?: return Float.POSITIVE_INFINITY
+        if (c.size < 4 || c[2] <= 0f || c[3] <= 0f) return distanceInPitches(code, x, y)
+        val dx = maxOf(Math.abs(x - c[0]) - c[2] / 2f, 0f)
+        val dy = maxOf(Math.abs(y - c[1]) - c[3] / 2f, 0f)
+        return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / profile.pitch
+    }
+
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
     fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
 

@@ -16,7 +16,7 @@ object TestKb {
         }
         put(Keys.SHIFT, floatArrayOf(0.75f * P, 2.5f * ROW_H)); put(Keys.BACKSPACE, floatArrayOf(9.25f * P, 2.5f * ROW_H))
         put(Keys.SYMBOLS, floatArrayOf(0.75f * P, 3.5f * ROW_H)); put(Keys.COMMA, floatArrayOf(2.5f * P, 3.5f * ROW_H))
-        put(Keys.SPACE, floatArrayOf(5f * P, 3.5f * ROW_H)); put(Keys.PERIOD, floatArrayOf(7.5f * P, 3.5f * ROW_H))
+        put(Keys.SPACE, floatArrayOf(5f * P, 3.5f * ROW_H, 5f * P, ROW_H)); put(Keys.PERIOD, floatArrayOf(7.5f * P, 3.5f * ROW_H)) // the bar is 5 P wide: a missed space is measured against its rectangle
         put(Keys.ENTER, floatArrayOf(9.25f * P, 3.5f * ROW_H))
     })
 

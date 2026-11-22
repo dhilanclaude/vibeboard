@@ -62,6 +62,8 @@ class Collector(
         val tuningId: Long, val outcome: TuningOutcome?,
         /** a word without tracked taps whose tuning-log event is kept open for the same window (late language-model results attach to it) */
         val tuningOnly: Boolean = false,
+        /** the Space tap that committed the word, if one did (it can turn out to have been aimed at a letter of the word) */
+        val sep: Tap? = null,
     ) {
         var later = 0
         var dirty = false
@@ -223,6 +225,7 @@ class Collector(
         val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }
         if (i < 0) { buf = Buf().also { it.tainted = true; it.positionsKnown = false }; return }
         val p = pending.removeAt(i)
+        val immediate = p === lastCommit // nothing happened since the word was committed: the user deleted its Space at once
         if (p === lastCommit) lastCommit = null
         val b = Buf()
         // the composing text is the committed text; the entries are the typed taps only if they are that text
@@ -230,6 +233,8 @@ class Collector(
         b.positionsKnown = known
         b.typedLetters = p.taps.size
         if (known) b.entries.addAll(p.entries)
+        // the Space that ended the word was deleted right away: whatever letter is typed in its place replaces that tap
+        if (known && immediate && p.sep != null) b.deleted.add(p.sep to p.entries.size)
         b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome)
         buf = b
         // a pending word that had been re-opened before keeps its own original labelling chance
@@ -354,8 +359,15 @@ class Collector(
             store.count(w, Counter.AC_UNDONE)
             orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome)
         }
+        // Space right after the letters, where a letter tap was deleted: that letter tap was the Space the user meant
+        val sep = inbox?.takeIf { it.code == Keys.SPACE }
+        val reps = ArrayList<Replacement>(b.replacements)
+        if (sep != null && b.positionsKnown && spellsTyped) {
+            val at = b.entries.size
+            b.deleted.lastOrNull { it.second == at && reps.none { r -> r.deleted === it.first } }?.let { reps.add(Replacement(it.first, sep, at)) }
+        }
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
-            ArrayList(b.replacements), epochDay(), tid, oc)
+            reps, epochDay(), tid, oc, sep = sep)
         pending.add(p)
         lastCommit = p
     }
@@ -444,7 +456,7 @@ class Collector(
             endTuning(o.tuningId, o.outcome, o.undone, fixed)
         }
         store.addWord(r, w, sample)
-        addMidWordFixes(p, w, sample, o?.taps)
+        addMidWordFixes(p, w, sample, o?.taps, r.labels.map { it.tap })
         endTuning(p.tuningId, p.outcome, false, false)
     }
 
@@ -454,14 +466,18 @@ class Collector(
     }
 
     /** Gold (c): backspaced letter replaced by a different neighbouring key, confirmed by the final word. */
-    private fun addMidWordFixes(p: Pending, week: Int, sample: Boolean, alreadyLabelled: List<Tap>?) {
+    private fun addMidWordFixes(p: Pending, week: Int, sample: Boolean, alreadyLabelled: List<Tap>?, labelledByWord: List<Tap>) {
         if (p.replacements.isEmpty() || !p.positionsKnown) return
         val cps = p.word.codePoints().toArray()
         if (cps.size != p.entries.size) return // positions cannot be trusted
         val labels = ArrayList<TapLabel>()
         for (rep in p.replacements) {
+            if (rep.new.code == Keys.SPACE) { // a letter tap replaced by the Space that ends the word, which is still in the text
+                if (rep.index == cps.size && labelledByWord.none { it === rep.deleted }) Labeller.replacement(rep.deleted, Keys.SPACE, cps.size, PosClass.INNER)?.let { labels.add(it) }
+                continue
+            }
             if (alreadyLabelled != null && alreadyLabelled.any { it === rep.deleted }) continue // labelled by the retype alignment of the original taps
-            if (Keys.fold(cps[rep.index]) != rep.new.code) continue
+            if (rep.index >= cps.size || Keys.fold(cps[rep.index]) != rep.new.code) continue
             val pos = when { cps.size == 1 || rep.index == 0 -> PosClass.FIRST; rep.index == cps.size - 1 -> PosClass.LAST; else -> PosClass.INNER }
             Labeller.replacement(rep.deleted, rep.new.code, cps.size, pos)?.let { labels.add(it) }
         }
