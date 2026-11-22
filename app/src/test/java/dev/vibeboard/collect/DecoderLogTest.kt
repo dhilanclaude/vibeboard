@@ -138,8 +138,10 @@ class DecoderLogTest {
     @Test fun relativeScoresHandleMissingAndOddValues() {
         val c = listOf(TuningCandidate(1, 1, 0, 3, 0, false, null, null, null), TuningCandidate(1, 1, 1, 3, 0, false, null, Float.NaN, null), TuningCandidate(1, 1, 2, 3, 0, false, null, -2.6f, 1))
         RelativeScores.apply(c, null)
-        assertEquals(listOf(null, true, null).map { it != null }, c.map { it.lmWholeWordLogprob?.isNaN() == true })   // NaN stays as it is (the writer prints null)
-        assertEquals(-2.6f, c[2].lmWholeWordLogprob!!, "no usable reference: the value is left alone rather than invented")
+        assertEquals(listOf(null, null, null), c.map { it.lmWholeWordLogprob }, "the reference is NaN: no value is stored, in particular no absolute one")
+        val dc = listOf(DecoderCandidate(-1.1f, -9.3f, 4, 1, false, null), DecoderCandidate(Float.NaN, -14.8f, 4, 1, true, null))
+        RelativeScores.apply(emptyList(), DecoderEvent(0.5f, 1, true, 4, false, dc))
+        assertTrue(dc.all { it.touchLl.isNaN() }, "a literal without a finite touch score: nothing absolute is kept (written as null)"); assertEquals(5.5f, dc[0].uniLp)
         assertEquals(1.25f, RelativeScores.round(1.2f)); assertEquals(0f, RelativeScores.round(-0.1f)); assertEquals(-0.25f, RelativeScores.round(-0.2f)); assertEquals(0f, RelativeScores.round(0.12f))
     }
     @Test fun schemaRoundTripKeepsTheDecoderNumbersAndOldDocumentsStillLoad() {

@@ -163,7 +163,8 @@ class DecoderEvent(
 object RelativeScores {
     const val STEP = 0.25f
     fun round(x: Float): Float = if (x.isFinite()) Math.round(x / STEP) * STEP else x
-    private fun rel(x: Float?, ref: Float?): Float? = if (x == null) null else if (ref == null || !ref.isFinite() || !x.isFinite()) x else round(x - ref)
+    /** relative to [ref]; a reference that is not finite gives no value at all (null), never the absolute one */
+    private fun rel(x: Float?, ref: Float?): Float? = if (x == null) null else if (ref == null || !ref.isFinite()) null else if (!x.isFinite()) x else round(x - ref)
 
     fun apply(candidates: List<TuningCandidate>, d: DecoderEvent?) {
         val firstTok = (candidates.firstOrNull { it.sameAsTyped && it.lmFirstTokenLogprob != null } ?: candidates.firstOrNull { it.lmFirstTokenLogprob != null })?.lmFirstTokenLogprob
@@ -177,7 +178,7 @@ object RelativeScores {
         val lm = (lit?.takeIf { it.lmWholeWordLogprob != null } ?: cs.firstOrNull { it.lmWholeWordLogprob != null })?.lmWholeWordLogprob
         val ng = (lit?.takeIf { it.ngramLp != null } ?: cs.firstOrNull { it.ngramLp != null })?.ngramLp
         for (c in cs) {
-            c.touchLl = rel(c.touchLl, touch)!!; c.uniLp = rel(c.uniLp, uni)!!
+            c.touchLl = rel(c.touchLl, touch) ?: Float.NaN; c.uniLp = rel(c.uniLp, uni) ?: Float.NaN   // NaN is written as null
             c.lmWholeWordLogprob = rel(c.lmWholeWordLogprob, lm); c.ngramLp = rel(c.ngramLp, ng)
         }
         d.lateGain = d.lateGain?.let { round(it) }

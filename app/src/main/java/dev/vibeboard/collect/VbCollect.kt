@@ -124,6 +124,9 @@ object VbCollect {
         dev.vibeboard.glue.LlmGlue.fieldChanged()
     }
 
+    /** whether the current field is collected from (not password, incognito, no-learning ...), for background work that must not run otherwise */
+    @JvmStatic fun collecting(): Boolean = rt?.collector?.active == true
+
     @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
 
     private fun readConfig(r: Rt, p: SharedPreferences) {
@@ -161,18 +164,21 @@ object VbCollect {
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
         forgetWordState()
+        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.fieldStarted()
     }
 
     @JvmStatic fun fieldEnded() = safe { r ->
         r.collector.endField()
         latest = null
         forgetWordState()
+        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()   // no typing to disturb: a stale user-word trie is read now (collected fields only)
         saveNow(r)
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
         r.collector.keyboardHidden()
         latest = null
+        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()
         saveNow(r)
     }
 
@@ -318,7 +324,7 @@ object VbCollect {
 
     @JvmStatic fun collectingTaps(): Boolean = rt?.collector?.collectingTaps == true
 
-    @JvmStatic fun onTap(tap: Tap) = safe { it.collector.onTap(tap) }
+    @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
     @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
 

@@ -47,52 +47,84 @@ class LlmEngineTest {
     }
 
 
-    @Test fun aLoadThatNeverReturnedIsNotRepeatedUntilTheUserSaysSo() {
-        // the process died inside the loader last time: the marker is still there
-        val marker = File(model.path + LlmEngine.LOAD_MARKER).apply { writeText("loading") }
-        val b = FakeBackend()
-        val e = engine(b)
-        e.setModel(model.path)
-        val r = e.scoreAndWait("hello", listOf("a"))
-        assertIs<LlmOutcome.Failed>(r)
-        assertEquals(0, b.loadCount.get(), "the model is not loaded again")
-        assertTrue(e.lastLoadDidNotFinish())
-        assertEquals(LlmEngine.State.Unavailable, e.state)
-        assertTrue(marker.exists(), "the marker stays until the user tries again")
-        // a second request does not load either
-        assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
-        assertEquals(0, b.loadCount.get())
-        e.retryAfterInterruption()
-        assertTrue(!e.lastLoadDidNotFinish() && !marker.exists())
+    /** a backend that shows what the marker file says at the moment the model is being loaded */
+    private class MarkerSpy(val inner: FakeBackend, val marker: File) : LlmBackend by inner {
+        @Volatile var seen: String? = null
+        override fun load(path: String, contextTokens: Int, threads: Int): String { seen = try { marker.readText() } catch (_: Exception) { null }; return inner.load(path, contextTokens, threads) }
+    }
+
+    private fun marker() = File(model.path + LlmEngine.LOAD_MARKER)
+
+    @Test fun aPinnedModelNeverGetsAMarkerAndIsNeverRefused() {
+        marker().writeText("5\n\n")                                  // stale: some process died during a load long ago
+        val b = FakeBackend(); val spy = MarkerSpy(b, marker())
+        val e = LlmEngine(spy, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
+        e.setModel(model.path, pinned = true)
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
-        assertEquals(1, b.loadCount.get())
-        assertTrue(!marker.exists() && !e.lastLoadDidNotFinish(), "removed after the load")
+        assertEquals(1, b.loadCount.get()); assertTrue(!marker().exists() && !e.lastLoadDidNotFinish())
+        assertEquals(null, spy.seen, "no marker was written for the load")
+    }
+
+    @Test fun anUnknownModelIsLoadedAgainAfterOneUnfinishedLoadAndRefusedAfterTwoInARow() {
+        val b = FakeBackend()
+        // first: one unfinished load in the past
+        marker().writeText("1\n\n")
+        var spy = MarkerSpy(b, marker())
+        var e = LlmEngine(spy, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
+        e.setModel(model.path)
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals("2\n\n", spy.seen, "this load is the second one that was started in a row: the count was written before it")
+        assertTrue(!marker().exists() && !e.lastLoadDidNotFinish(), "a finished load resets the count")
+        // then: two unfinished loads in a row
+        marker().writeText("2\n\n")
+        val b2 = FakeBackend()
+        e = LlmEngine(b2, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
+        e.setModel(model.path)
+        assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(0, b2.loadCount.get(), "refused")
+        assertTrue(e.lastLoadDidNotFinish()); assertEquals(LlmEngine.State.Unavailable, e.state); assertTrue(marker().exists())
+        assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(0, b2.loadCount.get())
+        e.retryAfterInterruption()
+        assertTrue(!e.lastLoadDidNotFinish() && !marker().exists())
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(1, b2.loadCount.get()); assertTrue(!marker().exists())
+    }
+
+    @Test fun aMarkerOfAnotherAppVersionDoesNotCount() {
+        marker().writeText("7\n1.0/10\n")
+        val b = FakeBackend()
+        val e = LlmEngine(b, "", LlmEngine.Settings(appVersion = "1.1/11"), System::currentTimeMillis).also { engines += it }
+        e.setModel(model.path)
+        assertTrue(!e.lastLoadDidNotFinish(), "after an update the screen says nothing")
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(1, b.loadCount.get()); assertTrue(!marker().exists())
     }
 
     @Test fun theMarkerIsRemovedWhenALoadFailsOrThrows() {
-        val marker = File(model.path + LlmEngine.LOAD_MARKER)
         val b = FakeBackend(loadError = "bad file")
         val e = engine(b)
         e.setModel(model.path)
         assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
-        assertTrue(!marker.exists() && !e.lastLoadDidNotFinish(), "a load that returned an error is not an interrupted load")
+        assertTrue(!marker().exists() && !e.lastLoadDidNotFinish(), "a load that returned an error is not an unfinished load")
         val t = FakeBackend(throwOnLoad = true)
         val e2 = engine(t)
         e2.setModel(model.path)
         assertIs<LlmOutcome.Failed>(e2.scoreAndWait("hello", listOf("a")))
-        assertTrue(!marker.exists() && !e2.lastLoadDidNotFinish())
+        assertTrue(!marker().exists() && !e2.lastLoadDidNotFinish())
     }
 
     @Test fun aNewlyImportedModelIsAFreshStart() {
-        File(model.path + LlmEngine.LOAD_MARKER).writeText("loading")
+        marker().writeText("2\n\n")
         val b = FakeBackend()
         val e = engine(b)
         e.setModel(model.path)
         assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
-        File(model.path + LlmEngine.LOAD_MARKER).delete()      // what ModelStore.install does
+        marker().delete()                                         // what ModelStore.install does
         e.setModel(model.path)                                    // what the import does next
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
     }
+
     @Test fun latestWinsAndCancelsTheRunningRequest() {
         val b = FakeBackend(stepDelayMs = 400)
         val e = engine(b)

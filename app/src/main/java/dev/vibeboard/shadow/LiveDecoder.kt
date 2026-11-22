@@ -193,7 +193,7 @@ object LiveDecoder {
         val lit = typed.lowercase()
         if (lexicon.indexOf(lit) < 0) {
             knownF = user.frequency(typed)
-            if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.requestUserWords(lexicon, user, urgent = true)
+            if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.markUserStale(lexicon)
             // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision
             if (knownF < 1 && uw != null && uw.indexOf(lit) >= 0) uw = null
         }
