@@ -177,7 +177,10 @@ object DecoderShadow : DecoderHook {
     private fun buildLexicon(ctx: Context) {
         val t0 = System.nanoTime()
         val locale = currentLocale()
-        val file = DictionarySources.mainDictFile(ctx, locale) ?: run { Timing.record("decoder_lexicon_nodict", 0f, 1); return }
+        // the keyboard's own file if it exists, else the decoder's private copy of the bundled dictionary (the keyboard's file may be deleted by the settings cleanup while it stays mapped)
+        val source = DictionarySources.mainSource(ctx, locale) ?: run { Timing.record("decoder_lexicon_nodict", 0f, 1); return }
+        val file = source.file
+        if (source.isPrivate) Timing.record("decoder_lexicon_source_private", 0f, 1)
         val key = DictionarySources.identity(file) ?: run { Timing.record("decoder_lexicon_noheader", 0f, 1); return }
         val cacheFile = File(File(ctx.filesDir, "vibeboard"), "decoder-lexicon.bin")
         var main = LexiconCache.read(cacheFile, key)
