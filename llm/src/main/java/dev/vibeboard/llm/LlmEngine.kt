@@ -19,6 +19,9 @@ sealed class LlmOutcome<out T> {
 
 class ScoreRequest(val textBeforeCursor: String, val candidates: List<String>, val eventId: Long = 0)
 class ScoreResult(val eventId: Long, val context: ContextInfo, val score: ScoreInfo)
+/** [msContext]: evaluating the text; [msTop]: reading the next tokens and gathering candidates; [msScore]: the whole-word scoring of [words] (aligned with [score].words). */
+class PredictResult(val context: ContextInfo, val topTokens: List<TokenScore>, val words: List<String>, val score: ScoreInfo,
+                    val msContext: Double, val msTop: Double, val msScore: Double)
 class NextWordsResult(val context: ContextInfo, val words: List<WordScore>, val ms: Double)
 
 /**
@@ -88,6 +91,9 @@ class LlmEngine(
     private val wake = lock.newCondition()
     private val controls = ArrayDeque<Runnable>()
     private var pending: Job? = null
+    /** a prediction waits in a slot of its own: it neither replaces a waiting score request (the shadow scoring must not lose words) nor is replaced by one; it goes first */
+    private var pendingPredict: Job? = null
+    private var runningPredict = false
     private var running = false
     private var stopped = false
 
@@ -213,6 +219,33 @@ class LlmEngine(
         })
 
     /**
+     * Next-word prediction in ONE worker job: the context (the text before the cursor, ending where the next word starts) is evaluated, the best [topK]
+     * next word-start tokens are read, [gather] (runs on the worker, must be quick) turns them into the candidate words, and those are scored as whole words
+     * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
+     */
+    fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
+        submitPredict(object : Job {
+            override fun run(): Boolean {
+                val t0 = System.nanoTime()
+                val ctx = backend.setContext(textBeforeCursor)
+                if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (ctx.status != LlmStatus.OK) { deliver(callback, LlmOutcome.Failed("context evaluation failed")); return false }
+                val t1 = System.nanoTime()
+                val top = backend.topTokens(topK, true)
+                if (top.isEmpty()) { deliver(callback, LlmOutcome.Failed("no next tokens")); return false }
+                val words = gather(top)
+                val t2 = System.nanoTime()
+                val s = if (words.isEmpty()) ScoreInfo(LlmStatus.OK) else backend.scoreWords(words)
+                if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (s.status != LlmStatus.OK || s.words.size != words.size) { deliver(callback, LlmOutcome.Failed("scoring failed")); return false }
+                val t3 = System.nanoTime()
+                deliver(callback, LlmOutcome.Done(PredictResult(ctx, top, words, s, (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6)))
+                return true
+            }
+            override fun drop(outcome: String) = deliver(callback, dropped(outcome))
+        })
+
+    /**
      * Runs [task] with exclusive access to a loaded backend on the worker thread (benchmarks). Waits behind and
      * cancels the running prediction. [done] gets null if the model could not be loaded or the task threw.
      */
@@ -249,7 +282,24 @@ class LlmEngine(
             else {
                 replaced = pending
                 pending = job
-                if (running) backend.cancelSafely()
+                if (running && !runningPredict) backend.cancelSafely()
+                wake.signalAll()
+            }
+        }
+        if (refused) job.drop("stopped")
+        replaced?.drop("superseded")
+    }
+
+    /** Like [submit] for predictions: a newer prediction replaces a waiting one and cancels a running one, but a score request is neither replaced nor cancelled. */
+    private fun submitPredict(job: Job) {
+        var replaced: Job? = null
+        var refused = false
+        lock.withLock {
+            if (stopped) refused = true
+            else {
+                replaced = pendingPredict
+                pendingPredict = job
+                if (running && runningPredict) backend.cancelSafely()
                 wake.signalAll()
             }
         }
@@ -278,6 +328,7 @@ class LlmEngine(
                     if (stopped) return@withLock
                     task = controls.poll()
                     if (task != null) { running = true; break }
+                    if (pendingPredict != null) { job = pendingPredict; pendingPredict = null; running = true; runningPredict = true; break }
                     if (pending != null) { job = pending; pending = null; running = true; break }
                     if (loaded) {
                         val remaining = lastUse + settings.idleUnloadMs - nowMs()
@@ -297,13 +348,14 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false }
+                lock.withLock { running = false; runningPredict = false }
             }
         }
         unloadModel("shutdown")
         loaded = false
         val left = lock.withLock { pending.also { pending = null } }
         left?.drop("stopped")
+        lock.withLock { pendingPredict.also { pendingPredict = null } }?.drop("stopped")
     }
 
     // ---- worker-thread helpers ----

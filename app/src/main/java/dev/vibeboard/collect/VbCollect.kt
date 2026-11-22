@@ -360,6 +360,8 @@ object VbCollect {
     @JvmStatic fun erase() {
         val r = rt ?: return
         try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
+        try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
+        try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -489,7 +491,8 @@ object VbCollect {
                     editDistance(w.word, typed), w.word == typed))
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
-            latest?.let { r.data.tuning.discard(it.id) }
+            // vibeboard: an event that carries a next-word prediction record is a result in itself: finished (nothing chosen), not dropped
+            latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)
             return id
         } catch (_: Throwable) { return 0 }
@@ -501,6 +504,24 @@ object VbCollect {
     /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
     @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean {
         return try { rt?.data?.tuning?.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount) == true } catch (_: Throwable) { false }
+    }
+
+    /** [FieldClass.id] of the field the keyboard is in; the model layer works only in class 0 (normal). Unknown (not started) reads as excluded. */
+    @JvmStatic fun fieldClassId(): Int = try { rt?.collector?.fieldClass?.id ?: FieldClass.UNKNOWN.id } catch (_: Throwable) { FieldClass.UNKNOWN.id }
+
+    /** Schema 14: how much context the model had for a request that scored the event (see [ModelCtx]). */
+    @JvmStatic fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean {
+        return try { rt?.data?.tuning?.attachCtx(eventId, ctx) == true } catch (_: Throwable) { false }
+    }
+
+    /** Schema 14: the next-word prediction record of the event of the strip that showed predictions. */
+    @JvmStatic fun attachPred(eventId: Long, pred: PredEvent): Boolean {
+        return try { rt?.data?.tuning?.attachPred(eventId, pred) == true } catch (_: Throwable) { false }
+    }
+
+    /** The user tapped slot [slot] (0 left, 1 middle, 2 right) of the predictions of the latest event. */
+    @JvmStatic fun tapPred(slot: Int): Boolean {
+        return try { latest?.id?.let { rt?.data?.tuning?.tapPred(it, slot) } == true } catch (_: Throwable) { false }
     }
 
     /** Adds the duration of a stage (for example the language model call) to the tuning event [eventId]. */

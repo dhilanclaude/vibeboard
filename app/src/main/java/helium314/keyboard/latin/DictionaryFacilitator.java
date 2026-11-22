@@ -166,6 +166,9 @@ public interface DictionaryFacilitator {
      */
     default void forEachUserWord(final boolean blockOffensive, final UserWordSink sink) {}
 
+    /** vibeboard: the main dictionary marks the word as possibly offensive (it keeps such words with probability 0, see forEachUserWord); false if unknown */
+    default boolean vbIsPossiblyOffensive(final String word) { return false; }
+
     void clearUserHistoryDictionary(final Context context);
 
     @NonNull List<DictionaryStats> getDictionaryStats(final Context context);

@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Context-aware key targets (setting [PREF], off by default): the hit decision of a tap also weighs how likely each key is next, given the taps of
- * the word so far and the previous words (docs/engine-decoder.md section 18). Invisible: the keys are drawn as always.
+ * the word so far and the previous words (docs/engine-decoder.md section 20). Invisible: the keys are drawn as always.
  *
  * Consistency: every input event moves the composing state on ([stateChanged], main thread), which gets a new id. A job on its own thread then computes
  * the prior for that state from the live decoder ([LiveDecoder.priorFor]) and publishes it as one immutable [Snapshot] carrying the id. A touch uses
@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
 object KeyPriors {
     const val PREF = "vb_key_priors"
     const val DEFAULT = false
-    /** the operating point (generic values chosen in the simulation, docs section 18): weight of the prior, its cap in nats, the core of a cell */
+    /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0
     const val CORE = 0.5
@@ -53,6 +53,7 @@ object KeyPriors {
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry)
 
     private val state = AtomicLong()
+    private val publishLock = Any()
     @Volatile private var snapshot: Snapshot? = null
     private val pending = AtomicReference<Request?>()
     private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "vb-key-prior").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } } }
@@ -77,14 +78,17 @@ object KeyPriors {
     }
 
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no snapshot is current any more. */
-    @JvmStatic fun invalidate() { state.incrementAndGet() }
+    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet() } }
+
+    /** "Erase collected data": the touch models fitted from the erased statistics are dropped, so is the snapshot that holds one (and any job in flight is stale). */
+    @JvmStatic fun forget() { synchronized(publishLock) { state.incrementAndGet(); snapshot = null }; pending.set(null) }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] ("" at a word start; null: unknown, no prior) and [prevWords] the previous
      * words as HeliBoard's NgramContext gives them. Starts the job for the new state; never blocks.
      */
     @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) {
-        val id = state.incrementAndGet()
+        val id = synchronized(publishLock) { state.incrementAndGet() }
         try {
             if (typed == null || !wanted()) return
             val t = typed.toString()
@@ -107,7 +111,8 @@ object KeyPriors {
             val t0 = System.nanoTime()
             val s = compute(r) ?: return
             Timing.record("key_prior", (System.nanoTime() - t0) / 1e6f, r.taps.size)
-            if (r.stateId == state.get()) snapshot = s
+            // checked and set under the lock that every new state takes: a state that has moved on (a commit, an erase) never gets this snapshot
+            synchronized(publishLock) { if (r.stateId == state.get()) snapshot = s }
         } catch (_: Throwable) {
             Timing.record("key_prior_failed", 0f, 1)
         }

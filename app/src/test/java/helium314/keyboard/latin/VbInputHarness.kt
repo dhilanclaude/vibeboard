@@ -211,6 +211,11 @@ class VbShadowHandler {
         vbDelayedMessages.add(message)
         return true
     }
+    /** what the real handler answers about its queue: the keyboard asks whether a suggestion update is still pending (hasPendingUpdateSuggestions) before it commits a word */
+    @Implementation
+    fun hasMessages(what: Int): Boolean = vbMessages.any { it.what == what } || vbDelayedMessages.any { it.what == what }
+    @Implementation
+    fun removeMessages(what: Int) { vbMessages.removeAll { it.what == what }; vbDelayedMessages.removeAll { it.what == what } }
 }
 
 @Implements(KeyboardSwitcher::class)

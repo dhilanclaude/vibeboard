@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 
 /**
  * `EvalMain keyprior key=value ...`: simulated typing, tap by tap, under several key decision rules; with a key prior the decision of each tap
- * uses P(next key) computed from the taps of the word so far (docs/engine-decoder.md section 18). Keys: data=DIR (lexicon.tsv and the texts),
+ * uses P(next key) computed from the taps of the word so far (docs/engine-decoder.md section 20). Keys: data=DIR (lexicon.tsv and the texts),
  * export=PATH (the typist's touch model; default: VB_EXPORT), asset=PATH (the bundled n-gram; absent: unigram), split=dev|test, words=N, seed=S,
  * systems=FILE (lines `label base=printed|static|edge|bayes [gamma=G cap=C core=F]`; the prior is used when gamma is given; default set if absent).
  * Output: RESULT lines (summed counts) for `EvalMain keyprior-merge FILE...`, which prints rates with standard errors over the shards.

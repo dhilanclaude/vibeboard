@@ -123,6 +123,12 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 description = stringResource(R.string.vb_llm_shadow_summary),
             )
             SwitchPreference(
+                name = stringResource(R.string.vb_llm_predictions),
+                key = LlmPrefs.PREDICTIONS,
+                default = true,
+                description = stringResource(R.string.vb_llm_predictions_summary),
+            )
+            SwitchPreference(
                 name = stringResource(R.string.vb_llm_rerank),
                 key = LlmPrefs.RERANK,
                 default = false,

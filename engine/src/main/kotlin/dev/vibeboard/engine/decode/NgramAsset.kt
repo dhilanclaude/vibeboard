@@ -85,13 +85,29 @@ class NgramAsset private constructor(private val buf: ByteBuffer, val order: Int
     fun forEachBigram(w1: Int, out: Counts, visit: (Int, Long) -> Unit) {
         val row = biRowsAt + w1 * BI_ROW
         out.total = u32(row + 4); out.distinct = u16(row + 8); out.found = out.total > 0; out.count = 0
-        val a = u32(row).toInt(); val b = if (w1 == vocab) nBi else u32(row + BI_ROW).toInt()
-        for (i in a until b) { val at = biAt + i * ENTRY; visit(u16(at), dequant(buf.get(at + 2).toInt() and 0xff)) }
+        forEachBigramFollower(w1, visit)
     }
 
     /** Every follower of the pair (w1, w2) with its count; [out] gets the row's totals (found false: an unseen pair, nothing visited). */
     fun forEachTrigram(w1: Int, w2: Int, out: Counts, visit: (Int, Long) -> Unit) {
-        out.total = 0; out.distinct = 0; out.count = 0; out.found = false
+        trigram(w1, w2, 0, out)
+        out.count = 0
+        if (out.found) forEachTrigramFollower(w1, w2, visit)
+    }
+
+    /**
+     * The words seen after [w1] (a word id or [bos]): [sink] gets (follower id, count) for each entry of the bigram row. Ids are those of [words] plus one
+     * (id 0 is the unknown word). For the predictions: which words are worth scoring after the previous word.
+     */
+    fun forEachBigramFollower(w1: Int, sink: (Int, Long) -> Unit) {
+        if (w1 < 0 || w1 > vocab) return
+        val row = biRowsAt + w1 * BI_ROW
+        val a = u32(row).toInt(); val b = if (w1 == vocab) nBi else u32(row + BI_ROW).toInt()
+        for (i in a until b) { val at = biAt + i * ENTRY; sink(u16(at), dequant(buf.get(at + 2).toInt() and 0xff)) }
+    }
+
+    /** Same for the pair ([w1], [w2]): the entries of its trigram row, nothing if the pair was not kept. */
+    fun forEachTrigramFollower(w1: Int, w2: Int, sink: (Int, Long) -> Unit) {
         if (order < 3) return
         var lo = 0; var hi = nTriRows - 1
         val key = (w1 shl 16) or w2
@@ -100,9 +116,8 @@ class NgramAsset private constructor(private val buf: ByteBuffer, val order: Int
             val at = triRowsAt + mid * TRI_ROW
             val k = (u16(at) shl 16) or u16(at + 2)
             if (k == key) {
-                out.total = u32(at + 8); out.distinct = u16(at + 12); out.found = true
                 val a = u32(at + 4).toInt(); val b = if (mid == nTriRows - 1) nTri else u32(at + TRI_ROW + 4).toInt()
-                for (i in a until b) { val e = triAt + i * ENTRY; visit(u16(e), dequant(buf.get(e + 2).toInt() and 0xff)) }
+                for (i in a until b) { val e = triAt + i * ENTRY; sink(u16(e), dequant(buf.get(e + 2).toInt() and 0xff)) }
                 return
             }
             if (k < key) lo = mid + 1 else hi = mid - 1
