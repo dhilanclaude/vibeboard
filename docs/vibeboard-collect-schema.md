@@ -293,7 +293,8 @@ Stages added with the decoder and the language-model glue: `decoder_capture` (th
 
 `files/vibeboard/collect.bin` in the credential-protected storage of the app (`/data/user/N/...`, not the device-protected
 default), AES-256-GCM with a Keystore key that needs an unlocked device; excluded from backup and device transfer. Nothing
-leaves the device except through "Export logs".
+leaves the device except through "Export logs", and, only when the user switches them on or uses them, the backup copy and the backup
+file (see "Backup copy and backup file" below).
 
 File header (version 2): `"VBC"`, `0x02`, key kind (0 = LOCKED, 1 = OPEN); the header is the GCM AAD. Version 1 files (`"VBC" 0x01`) were always LOCKED.
 The LOCKED key (Keystore, unlocked-device-required) is used while the phone has a secure lock screen; without one the Keystore
@@ -305,6 +306,25 @@ being saved (at most every 24 h) or is saved without lock-screen protection (onc
 Tuning events of words without tracked taps (a tapped prediction, a word typed while touch collection is off, an untracked word) stay open
 for the same window as any other word (two further committed words, field left, keyboard hidden, 30 s idle), so that language-model
 fields attached late (`attachLm`, `attachStage`, which return false once the event is closed) still end up in the logged event.
+
+## Backup copy and backup file (learned data)
+
+Not part of the export document. Both carry the *learned* part of the stores in the formats the stores merge: the statistics as the
+gzip of this schema's document with `touch.sample`/`sample_space` empty (and their seen counters 0) and empty `tuning` and `timing`
+(everything else is kept: profiles with key tables and hit offsets, cells, confusion, race, near_edge, counters including the swipe
+counters, histograms); the learned capitals as the gzip of the `caps.bin` text. Import is `StorePayload.mergeOlder` (statistics add up
+with profile ids remapped; capitals: what is on the phone is newer and wins).
+
+- Backup copy (`vb_backup_learned`, default false): `files/vb_backup/stats.vbt`, `caps.vbt` in the credential-protected storage, in the
+  backup set (the exclusions cover `vibeboard/` and `llm/` only; no BackupAgent). Plain. Container: `"VBT"` `0x01`, 16-byte instance id,
+  payload length (int), CRC-32 of the payload (int), payload. The instance id is random, kept in `noBackupFilesDir/vb_backup_id` (never
+  backed up) and written into every copy; a copy whose id differs from the phone's (or when the phone has none) came from another
+  install and is merged then deleted; the phone's own copy is left alone; a damaged copy is deleted. Written after a successful store
+  save, at most once an hour, only while the setting is on; deleted when it is switched off, on "Erase collected data" and on "Forget
+  learned capitals"; a restored copy is merged and deleted even when the setting is off.
+- Backup file: `"VBP"` `0x01`, iterations (int, now 600000), salt (16), IV (12), AES-256-GCM ciphertext+tag; the first 36 bytes are the
+  AAD; key = PBKDF2-HMAC-SHA256(passphrase UTF-8, salt, iterations) 256 bit. Plaintext: part count (byte), then per part: ordinal (byte,
+  0 statistics, 1 capitals), length (int), the same bytes as the backup copy's payload. No passphrase or key is stored.
 
 ## Learned capitals (stored on the device, never exported)
 

@@ -10,7 +10,9 @@ page is a bug.
 - The app has **no INTERNET permission** (none is declared in the app or `:llm` manifests). It cannot send anything over the network by itself.
 - By default it **records statistics about your typing on the device**: where your taps land, how fast you type, what the suggestion
   logic did with each word, as numbers. It does not store the text you type, with one exception: the word store of "learned capitals" (below).
-- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself.
+- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself, **or you switch on "Include learned
+  data in Android backup"** (off by default; see "Backup of learned data"), which puts a plain copy of the learned data into the app's
+  Android backup, **or you make a backup file** with a passphrase and move it somewhere yourself.
 - The exported file is **not anonymous and not free of information about what you wrote**: see "What an export contains and what it reveals".
 - You can turn each part off and erase everything from Settings > Vibeboard data.
 
@@ -48,11 +50,41 @@ suggestions of recent words until the field changes or the keyboard closes. Neit
   Android Keystore that needs an unlocked device. If the phone has no screen lock the Keystore refuses that key, a second key without the
   unlocked-device requirement is used, and the data screen and the suggestion strip say so.
 - The folder `vibeboard/` and the folder of the language model `llm/` are **excluded from cloud backup and from device transfer**
-  (`res/xml/vb_backup_rules.xml`, `vb_data_extraction_rules.xml`). Only these folders are excluded. The app has `allowBackup="true"`, so data kept by
+  (`res/xml/vb_backup_rules.xml`, `vb_data_extraction_rules.xml`), always, whatever the backup setting says. Only these folders are
+  excluded; the one way learned data can still reach a backup is the opt-in copy described under "Backup of learned data". The app has `allowBackup="true"`, so data kept by
   the inherited HeliBoard code (its settings, the learned-word and user dictionaries, clipboard history and its database) follows Android's
   normal backup rules and is **not** covered by these exclusions.
 - Encryption protects the files at rest from other apps and from someone reading the storage. It does not protect against code running
   inside the app, a rooted device, or a person using your unlocked phone and the export button.
+
+## Backup of learned data
+
+The encrypted files cannot be backed up as they are (their Keystore keys never leave the phone, so a copy would be unreadable on a new
+phone). What the keyboard learned can be carried to a new phone in two ways, both **off until you use them**.
+
+**1. "Include learned data in Android backup" (`vb_backup_learned`, default OFF).** While it is on, after the stores are saved (at most
+once an hour) the keyboard writes a copy of the learned data to `files/vb_backup/` (`stats.vbt`, `caps.vbt`), a folder that is *not*
+excluded from backup, so Android's normal backup (Google backup, phone-to-phone transfer) includes it. The copy contains:
+the touch statistics (numbers per key and keyboard geometry: offsets, spreads, counters; no text, no tap sample, no logs) and the learned
+capitals (**the words themselves**, with their last 12 observations). It is **a plain file, not encrypted by the keyboard**, because a
+key that stays on the old phone could not open it on the new one.
+  - On the phone it is protected like HeliBoard's own dictionaries are: by Android's file encryption (readable only after you unlock the
+    phone once after boot, and not by other apps); it is **not** protected by the keyboard's unlocked-device Keystore key, so it is weaker
+    than `collect.bin` against a rooted device or a backup tool.
+  - In Google's backup it is protected the way the rest of the app's backup is: on current Android with a screen lock the backup is
+    encrypted with a key derived from your lock-screen secret; **without a screen lock Google can read it**. In a phone-to-phone transfer it
+    is encrypted in transit. `adb backup`, where still possible, writes it unencrypted to the computer.
+  - After a restore the keyboard merges the copy into the encrypted stores under the new phone's key the first time it starts, never
+    overwriting anything that is already on the phone, and deletes the copy; then it writes its own. Statistics made on a different screen
+    are kept under their own keyboard profile and are used only for keys that sit at the same place on the new keyboard.
+  - Switching the setting off, "Erase collected data" and "Forget learned capitals" delete the copy on the phone at once. Copies already
+    uploaded to Google's backup are not under the app's control and age out under Google's rules.
+**2. A backup file you make yourself** (Settings > Vibeboard data > "Make a backup file"). The same learned data (statistics without
+sample and logs, learned capitals) is written through the system file picker to a place you choose, encrypted with a passphrase you type
+(at least 8 characters): PBKDF2-HMAC-SHA256 with 600,000 iterations and a random 16-byte salt gives an AES-256-GCM key; random 12-byte IV;
+header authenticated. The passphrase is stored nowhere and cannot be recovered. PBKDF2 is not memory-hard: a long passphrase is what
+protects the file against guessing. "Restore from a backup file" adds the file's data to the phone (never overwriting; a wrong
+passphrase or a damaged file changes nothing). Importing the same file twice counts its statistics twice.
 
 ## Inherited HeliBoard features
 
@@ -64,7 +96,7 @@ Vibeboard store), and offers to save or e-mail an archive; nothing is sent unles
 
 ## What leaves the device
 
-Nothing, unless you act:
+Nothing, unless you act (or switch on the backup copy, see "Backup of learned data"):
 
 - **Export logs** (Settings > Vibeboard data) writes one gzip-compressed JSON file through the system file picker, to a place you choose.
   What happens to the file afterwards is up to you.
