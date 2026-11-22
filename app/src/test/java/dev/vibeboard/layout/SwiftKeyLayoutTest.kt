@@ -10,6 +10,7 @@ import helium314.keyboard.keyboard.Key.KeyParams
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.KeyboardId
 import helium314.keyboard.keyboard.KeyboardLayoutSet
+import helium314.keyboard.keyboard.KeyboardMode
 import helium314.keyboard.keyboard.internal.KeyboardBuilder
 import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.keyboard.internal.UniqueKeysCache
@@ -61,11 +62,12 @@ class SwiftKeyLayoutTest {
             .build()
     }
 
-    private fun rows(subtype: InputMethodSubtype, element: KeyboardElement): List<List<KeyParams>> {
+    private fun rows(subtype: InputMethodSubtype, element: KeyboardElement, mode: KeyboardMode? = null): List<List<KeyParams>> {
         val layoutParams = KeyboardLayoutSet.Params()
         fun set(name: String, value: Any) =
             KeyboardLayoutSet.Params::class.java.getDeclaredField(name).apply { isAccessible = true }.set(layoutParams, value)
         set("editorInfo", EditorInfo())
+        if (mode != null) set("mode", mode)
         set("subtype", RichInputMethodSubtype.get(subtype))
         set("keyboardWidth", 500)
         set("keyboardHeight", 300)
@@ -225,6 +227,46 @@ class SwiftKeyLayoutTest {
             SubtypeSettings.removeEnabledSubtype(latinIME, de)
             SubtypeSettings.removeEnabledSubtype(latinIME, subtype())
         }
+    }
+
+    private fun widths(row: List<KeyParams>) = row.map { it.mWidth }
+
+    @Test fun bottomRowWidths() {
+        // 123 1.5, comma 1, space 5 (the rest), period 1.5, Enter 1 -- in units of a key (0.1 of the width)
+        val letters = rows(subtype(), KeyboardElement.ALPHABET)[4]
+        assertEquals(listOf(0.15f, 0.1f, 0.5f, 0.15f, 0.1f), widths(letters).map { Math.round(it * 1000) / 1000f })
+        assertEquals('.'.code, letters[3].mCode)
+        assertEquals('\n'.code, letters[4].mCode)
+        val symbols = rows(subtype(), KeyboardElement.SYMBOLS)[3]
+        assertEquals(listOf(0.15f, 0.1f, 0.5f, 0.15f, 0.1f), widths(symbols).map { Math.round(it * 1000) / 1000f })
+        // second symbols page: Enter is as wide as on the other pages, space takes the half key
+        val more = rows(subtype(), KeyboardElement.SYMBOLS_SHIFTED)[3]
+        assertEquals(listOf(0.15f, 0.35f, 0.1f, 0.1f, 0.1f, 0.1f, 0.1f), widths(more).map { Math.round(it * 1000) / 1000f })
+        assertEquals(widths(letters).last(), widths(more).last(), 1e-4f)
+        // Enter ends at the right edge on every page, so its position is the same too
+        for (r in listOf(letters, symbols, more)) assertEquals(1f, widths(r).sum(), 1e-3f)
+    }
+
+    @Test fun bottomRowVariantsKeepThePeriodAtLeastAsWideAsEnter() {
+        val email = rows(subtype(), KeyboardElement.ALPHABET, KeyboardMode.EMAIL)[4]
+        val uri = rows(subtype(), KeyboardElement.ALPHABET, KeyboardMode.URL)[4]
+        for ((name, row) in listOf("email" to email, "uri" to uri)) {
+            val period = row.single { it.mCode == '.'.code }
+            val enter = row.single { it.mCode == '\n'.code }
+            assertEquals(0.15f, period.mWidth, 1e-3f, name)
+            assertEquals(0.1f, enter.mWidth, 1e-3f, name)
+            assertEquals(1f, widths(row).sum(), 1e-3f, name)
+        }
+        assertEquals(listOf('@'.code), email.filter { it.mCode == '@'.code }.map { it.mCode }) // comma slot becomes @
+        assertTrue(uri.any { it.mCode == '/'.code })
+        // emoji key on: one more key of the default width, space gives it up, period and Enter keep their widths
+        latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, true) }
+        val emoji = rows(subtype(), KeyboardElement.ALPHABET)[4]
+        assertEquals(KeyCode.EMOJI, emoji[2].mCode)
+        assertEquals(0.15f, emoji.single { it.mCode == '.'.code }.mWidth, 1e-3f)
+        assertEquals(0.1f, emoji.single { it.mCode == '\n'.code }.mWidth, 1e-3f)
+        assertEquals(0.4f, emoji.single { it.mCode == ' '.code }.mWidth, 1e-3f)
+        assertEquals(1f, widths(emoji).sum(), 1e-3f)
     }
 
     @Test fun firstSymbolsPage() {
