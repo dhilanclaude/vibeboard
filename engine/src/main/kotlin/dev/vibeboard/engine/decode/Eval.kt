@@ -37,6 +37,10 @@ object Eval {
             if (output == intended) m.add("fixed")
             if (intended in top3) m.add("typed_wrong_top3")
         }
+        if (!hidden) {
+            val x = norm(literal); val y = norm(intended)
+            if (x.length == y.length) { var d = 0; for (i in x.indices) if (x[i] != y[i]) d++; m.add("taps", x.length.toDouble()); m.add("taps_wrong", d.toDouble()); m.add("samelen"); if (d == 1) m.add("sub1") }
+        }
         if (intended in top3) m.add("top3")
         if (tok.hiddenSpaces == 1 && output == intended) m.add("hidden_recovered")
         if (timed) { m.add("timed_tokens"); m.add("nanos", nanos.toDouble()) }
@@ -44,12 +48,20 @@ object Eval {
 
     private fun f(m: Metrics, num: String, den: String) = if (m[den] > 0) 100.0 * m[num] / m[den] else Double.NaN
 
+    private fun nz(x: Double) = if (x.isNaN()) "-" else String.format("%.2f", x)
+    /** One tab-separated row: percentages (tokens, wrong, wrong among out-of-lexicon, wrongly changed, wrongly changed ool, still wrong, top3, missed-space recovered, ms per token). */
+    fun row(label: String, m: Metrics): String = listOf(label, String.format("%.0f", m["tokens"]), nz(f(m, "wrong", "tokens")), nz(f(m, "wrong_ool", "tokens_ool")),
+        nz(f(m, "wrong_changed", "typed_correct")), nz(f(m, "wrong_changed_ool", "typed_correct_ool")), nz(100.0 - f(m, "fixed", "typed_wrong")),
+        nz(f(m, "top3", "tokens")), nz(f(m, "hidden_recovered", "tokens_hidden1")), String.format("%.3f", m["nanos"] / 1e6 / maxOf(1.0, m["timed_tokens"])),
+        nz(f(m, "wrong", "tokens") + 2 * f(m, "wrong_changed", "tokens"))).joinToString("\t")
+
     fun table(label: String, m: Metrics): String {
         val t = m["tokens"]
         return String.format(
             "%-28s tokens %7.0f | wrong %5.2f%% (ool %5.2f%%) | wrongly changed %5.2f%% of typed-correct (ool %5.2f%%) | still wrong %5.2f%% of typed-wrong | top3 %5.2f%% | missed-space recovered %5.1f%% of %.0f | %6.3f ms/token",
             label, t, f(m, "wrong", "tokens"), f(m, "wrong_ool", "tokens_ool"), f(m, "wrong_changed", "typed_correct"), f(m, "wrong_changed_ool", "typed_correct_ool"),
-            100.0 - f(m, "fixed", "typed_wrong"), f(m, "top3", "tokens"), f(m, "hidden_recovered", "tokens_hidden1"), m["tokens_hidden1"], m["nanos"] / 1e6 / maxOf(1.0, m["timed_tokens"]))
+            100.0 - f(m, "fixed", "typed_wrong"), f(m, "top3", "tokens"), f(m, "hidden_recovered", "tokens_hidden1"), m["tokens_hidden1"], m["nanos"] / 1e6 / maxOf(1.0, m["timed_tokens"])) +
+            String.format(" | wrong taps %.2f%%, one-substitution words %.1f%%", f(m, "taps_wrong", "taps"), f(m, "sub1", "samelen"))
     }
 
     /** Prepared text: held-out sentences with flags for out-of-lexicon words. */

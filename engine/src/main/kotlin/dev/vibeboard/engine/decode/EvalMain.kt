@@ -14,20 +14,25 @@ import java.util.Random
  */
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
-        "run" -> runShard(args.drop(1), emptyMap())
+        "run" -> { runShard(args.drop(1), emptyMap()); System.out.flush(); System.err.flush(); Runtime.getRuntime().halt(0) }  // halt: the native model library crashes in its exit handlers
         "merge" -> merge(args.drop(1))
+        "touchval" -> touchValidation(args.drop(1))
+        "selfcheck" -> selfConsistencyMain(args.drop(1))
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
 }
 
-fun merge(files: List<String>) {
+fun merge(files0: List<String>) {
+    val csv = files0.firstOrNull() == "--csv"
+    val files = if (csv) files0.drop(1) else files0
     val ms = java.util.LinkedHashMap<String, Metrics>()
     for (f in files) File(f).forEachLine { l ->
         if (!l.startsWith("RESULT\t")) return@forEachLine
         val t = l.split('\t'); val m = ms.getOrPut(t[1]) { Metrics() }
         for (kv in t[2].split(';')) { val (k, v) = kv.split('='); m.add(k, v.toDouble()) }
     }
-    for ((label, m) in ms) println(Eval.table(label, m))
+    if (csv) println("label\ttokens\twrong\twrong_ool\tchanged\tchanged_ool\tstill_wrong\ttop3\thidden_rec\tms\tcost3")
+    for ((label, m) in ms) println(if (csv) Eval.row(label, m) else Eval.table(label, m))
 }
 
 private fun kv(args: List<String>) = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
@@ -39,7 +44,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val split = a["split"] ?: "test"
     val words = (a["words"] ?: "20000").toInt()
     val seed = (a["seed"] ?: "1").toLong()
-    val (tw, ts) = (a["tail"] ?: "0.1,4").split(',').map { it.toDouble() }
+    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
     val unk = (a["unk"] ?: "0.02").toDouble()
     val statusFile = System.getenv("JOB_STATUS")
     fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
@@ -49,17 +54,19 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val ref = ex.referenceProfile()
     val geometry = ref.geometry()
     val ids = ex.profilesLike(ref)
-    val sums = ex.sumsByTarget(ids)
-    val fitOpt = FitOptions(tailWeight = tw, tailScale = ts)
+    val sums = ex.modelSums(ref)
+    // the Gaussian fitted to the statistics cells is 6.1 wrong keys per 100 taps against 5.2 in the real tap sample: spread < 1 calibrates the simulated typist to the sample
+    val spread = (a["spread"] ?: "0.9").toDouble()
+    val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
     val truth = TouchModel.fit(geometry, sums, fitOpt)
     val models = HashMap<String, TouchModel>()
     fun touchModel(name: String, covScale: Double): TouchModel = models.getOrPut("$name/$covScale") {
-        val o = FitOptions(tailWeight = tw, tailScale = ts, covScale = covScale)
+        val o = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread * covScale)
         when (name) {
             "personal" -> if (covScale == 1.0) truth else TouchModel.fit(geometry, sums, o)
             "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
-            "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = covScale, tailWeight = 0.0))
-            "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tw, tailScale = ts, covScale = covScale))
+            "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
+            "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tw, tailScale = ts, covScale = spread * covScale))
             else -> error("touch=$name")
         }
     }
@@ -70,7 +77,11 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val chars = CharModel(lex.words)
     val lms = HashMap<String, LanguageModel>(); lms["uni"] = UnigramLm(lex, chars); lms.putAll(extraLms)
     fun lm(name: String): LanguageModel = lms.getOrPut(name) {
-        if (name == "ngram") NgramLm(lex, chars).also { it.train("$dataDir/train.txt") } else error("lm=$name")
+        when (name) {
+            "ngram" -> NgramLm(lex, chars).also { it.train("$dataDir/train.txt") }
+            "real" -> RealLm(System.getProperty("vb.llm.lib") ?: error("-Dvb.llm.lib=<libvb_llm.so>"), System.getProperty("vb.llm.model") ?: error("-Dvb.llm.model=<gguf>"), (System.getProperty("vb.llm.threads") ?: "4").toInt())
+            else -> error("lm=$name")
+        }
     }
     val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
     val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
@@ -144,4 +155,38 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         println("RESULT\t${inst.label}\t" + metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" })
     }
     status("done words $wordsDone")
+}
+
+/** `EvalMain touchval export=PATH`: held-out likelihood of the touch model variants on the real tap sample. */
+fun touchValidation(args: List<String>) {
+    val a = kv(args)
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val ids = ex.profilesLike(ref)
+    println("INFO taps in sample (reference-geometry profiles, letters): ${ex.sample.count { it.profile in ids && it.target in 'a'.code..'z'.code }}")
+    for (r in TouchValidation.run(ex)) println(String.format("%-36s held-out log-lik per tap: all %6.3f  left thumb %6.3f  right thumb %6.3f  (n=%d)", r.variant, r.llAll, r.llLeft, r.llRight, r.n))
+    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val t = TouchValidation.keyDecision(ex, FitOptions(tailWeight = tw, tailScale = ts))
+    println(String.format("key decision, wrong per 1000 labelled taps (5-fold): nearest printed centre %.1f, nearest shifted centre %.1f, maximum likelihood %.1f", t.first, t.second, t.third))
+    // fitted offsets by row and hand, from the statistics cells
+    val geo = ref.geometry()
+    val m = TouchModel.fit(geo, ex.modelSums(ref), FitOptions(tailWeight = tw, tailScale = ts))
+    for (row in 1..3) for (hand in 0..1) {
+        val ks = geo.keys.filter { it.isLetter && geo.row(it) == row && geo.hand(it) == hand }
+        val ps = ks.map { m.param(it.code) }
+        val n = ps.sumOf { it.n }
+        println(String.format("offset row %d %s: dx %+.2f dy %+.2f sd_x %.2f sd_y %.2f (n=%.0f)", row, if (hand == 0) "L" else "R",
+            ps.sumOf { it.ox * it.n } / n, ps.sumOf { it.oy * it.n } / n, Math.sqrt(ps.sumOf { it.cov.a * it.n } / n), Math.sqrt(ps.sumOf { it.cov.d * it.n } / n), n))
+    }
+    val sp = m.param(32)
+    println(String.format("space: dx %+.2f dy %+.2f sd_x %.2f sd_y %.2f (n=%.0f)", sp.ox, sp.oy, Math.sqrt(sp.cov.a), Math.sqrt(sp.cov.d), sp.n))
+}
+
+fun selfConsistencyMain(args: List<String>) {
+    val a = kv(args)
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    for (t in listOf("0.04,3,1.0", "0.04,3,0.9", "0.04,3,0.85", "0.04,3,0.8", "0.04,3,0.75")) {
+        val (w, s, cs) = t.split(',').map { it.toDouble() }
+        val (real, sim) = selfConsistency(ex, FitOptions(tailWeight = w, tailScale = s, covScale = cs))
+        println(String.format("tail %s: wrong-key per 1000 taps, real labelled sample %.1f, taps drawn from the model fitted to the cells %.1f", t, real, sim))
+    }
 }

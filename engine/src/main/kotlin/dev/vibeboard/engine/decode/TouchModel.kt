@@ -34,8 +34,8 @@ class KeyParams(val code: Int, val ox: Double, val oy: Double, val cov: Cov2, va
 enum class TouchVariant { PER_KEY, PER_KEY_RAW, GROUP_ONLY, ISOTROPIC_CENTRES }
 
 class FitOptions(
-    val kappaMean: Double = 20.0,
-    val kappaCov: Double = 30.0,
+    val kappaMean: Double = 10.0,
+    val kappaCov: Double = 15.0,
     /** pseudo-taps with which a row-and-hand group is shrunk toward the pooled letter statistics */
     val groupKappa: Double = 30.0,
     /** share of taps drawn from the wide component, and its covariance scale (the core scale follows so that the total covariance is kept) */

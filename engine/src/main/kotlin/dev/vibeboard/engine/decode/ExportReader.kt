@@ -39,14 +39,28 @@ class ExportData(
         return profiles.filter { it.keyTable.isNotEmpty() }.maxByOrNull { n[it.id] ?: 0.0 } ?: error("no profile with a key table")
     }
 
-    /** Profiles whose letter keys and space bar sit where the reference's do (their offsets are then comparable). */
-    fun profilesLike(ref: ExportProfile): Set<Int> {
+    /**
+     * Profiles whose letter keys (and, with [requireSpace], space bar) sit where the reference's do, so that their offsets are comparable.
+     * Profiles stored before the key table existed (empty table) are taken if their width, pitch and row height equal the reference's
+     * (they are the same phone layout; their space bar position is not known, so [requireSpace] excludes them).
+     */
+    fun profilesLike(ref: ExportProfile, requireSpace: Boolean = false): Set<Int> {
         fun same(a: ExportProfile, code: Int): Boolean {
             val x = a.key(code); val y = ref.key(code)
             return x != null && y != null && (1..4).all { Math.abs(x[it] - y[it]) <= 1.0 }
         }
-        val codes = ('a'.code..'z'.code).toList() + 32
-        return profiles.filter { it.keyTable.isNotEmpty() && codes.all { c -> same(it, c) } }.map { it.id }.toSet()
+        val codes = ('a'.code..'z'.code).toList() + (if (requireSpace) listOf(32) else emptyList())
+        return profiles.filter {
+            if (it.keyTable.isEmpty()) !requireSpace && it.widthPx == ref.widthPx && it.pitch == ref.pitch && it.rowHeight == ref.rowHeight
+            else codes.all { c -> same(it, c) }
+        }.map { it.id }.toSet()
+    }
+
+    /** Offset sums per target key for fitting the model of the reference geometry: all comparable profiles, the space bar from those with the same bar. */
+    fun modelSums(ref: ExportProfile): Map<Int, KeySums> {
+        val m = HashMap(sumsByTarget(profilesLike(ref)))
+        sumsByTarget(profilesLike(ref, true))[32]?.let { m[32] = it }
+        return m
     }
 
     fun sumsByTarget(profileIds: Set<Int>? = null, tiers: Set<Int>? = null): Map<Int, KeySums> {
