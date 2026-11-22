@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.shadow
 
+import dev.vibeboard.engine.decode.PhoneLexicon
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +18,7 @@ class LexiconBuilderTest {
     }
 
     @Test fun mergeKeepsTheHighestFrequencyOfCaseVariantsOrdersByFrequencyAndBoostsPersonalWords() {
-        val m = LexiconBuilder.merge(listOf("The" to 200, "the" to 255, "cat" to 150, "dog" to 150, "zebra" to 20, "x" to 255), listOf("zebra" to 5, "Vibeboard" to 250))
+        val m = PhoneLexicon.merge(listOf("The" to 200, "the" to 255, "cat" to 150, "dog" to 150, "zebra" to 20, "x" to 255), listOf("zebra" to 5, "Vibeboard" to 250), chat = false)
         assertEquals(listOf("the", "vibeboard", "cat", "dog", "zebra"), m.map { it.first })
         assertEquals(255, m.first { it.first == "the" }.second)
         assertEquals(LexiconBuilder.PERSONAL_MIN_F, m.first { it.first == "zebra" }.second)   // a personal word is at least that frequent
@@ -38,7 +39,7 @@ class LexiconBuilderTest {
     }
 
     @Test fun lexiconProbabilitiesFollowTheDictionaryScale() {
-        val lex = LexiconBuilder.toLexicon(LexiconBuilder.merge(listOf("the" to 255, "cat" to 150, "rare" to 20)))
+        val lex = LexiconBuilder.toLexicon(PhoneLexicon.merge(listOf("the" to 255, "cat" to 150, "rare" to 20), chat = false))
         val lp = { w: String -> lex.lp[lex.indexOf(w)] }
         assertTrue(lp("the") > lp("cat") && lp("cat") > lp("rare"))
         // 255 -> 150 is 105 steps: exp(0.055 * 105) = 322 times as frequent
@@ -73,7 +74,7 @@ class LexiconBuilderTest {
         fun used(): Long { repeat(3) { System.gc() }; return Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory() }
         val before = used()
         val t0 = System.nanoTime()
-        val lex = LexiconBuilder.toLexicon(LexiconBuilder.merge(entries))
+        val lex = LexiconBuilder.toLexicon(PhoneLexicon.merge(entries, chat = false))
         val ms = (System.nanoTime() - t0) / 1e6
         val after = used()
         println("LEXICON 100k words: %d trie nodes, %.1f MB, built in %.0f ms".format(lex.nodeCount, (after - before) / 1e6, ms))
@@ -81,5 +82,12 @@ class LexiconBuilderTest {
         assertTrue((after - before) < 60_000_000L, "lexicon uses ${(after - before) / 1e6} MB")
         assertNotNull(lex.nodeCount)
     }
-}
 
+    @Test fun theKeyboardsLexiconHasTheChatAbbreviationsAndDemotesAcronymOnlyEntries() {
+        val m = LexiconBuilder.merge(listOf("IFK" to 87, "the" to 222, "weird" to 96, "wired" to 99))
+        assertTrue(m.any { it.first == "idk" } && m.any { it.first == "tbh" })
+        assertEquals(87 - PhoneLexicon.ACRONYM_PENALTY, m.first { it.first == "ifk" }.second)
+        // the cache of an earlier merge goes through the merge again unchanged
+        assertEquals(m.toSet(), LexiconBuilder.merge(m).toSet())
+    }
+}

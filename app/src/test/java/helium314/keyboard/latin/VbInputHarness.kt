@@ -68,7 +68,7 @@ abstract class VbInputHarness {
         vbCurrentScript = ScriptUtils.SCRIPT_LATIN
         ShadowInputMethodService.reset()
         FakeDictionary.reset()
-        VbShadowFacilitator.learnedWords.clear()
+        VbShadowFacilitator.learnedWords.clear(); VbShadowFacilitator.restoredWords.clear()
         TextReplacements.clear()
         FakeKeyboard.element = KeyboardElement.ALPHABET
         latinIME.prefs().edit {

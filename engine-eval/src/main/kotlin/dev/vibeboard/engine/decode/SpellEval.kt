@@ -71,7 +71,7 @@ fun spellEval(args: List<String>) {
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
     val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
-    val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), 0.02)
     val chars = CharModel(lex.words)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val all = readPairs(a["pairs"] ?: error("pairs=FILE"))
@@ -94,8 +94,8 @@ fun spellEval(args: List<String>) {
             lmName.startsWith("asset:") -> AssetLm(NgramAsset.read(File(lmName.substring(6)).readBytes()), lex, chars)
             else -> error("lm=$lmName")
         }
-        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves,
-            spelling = if (rate > 0) SpellingModel.default(rate) else null))
+        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(),
+            spelling = if (rate > 0) SpellingModel.default(rate, (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null))
         systems += Sys("decoder %s, spelling rate %.2f".format(lmName.substringAfterLast('/'), rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
     }
     // the context of each misspelling: the words before the right word in a sentence of the held-out text that contains it (none: a sentence start)

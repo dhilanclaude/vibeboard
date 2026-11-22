@@ -137,6 +137,7 @@ public final class InputLogic {
     private long mDoubleSpacePeriodCountdownStart;
 
     private boolean mJustRevertedACommit = false;
+    private boolean mVbRestoring = false; // vibeboard: the word being committed is one the user restored (rejected the autocorrection of): learned at once, see vbRestoreLearning
 
     private long mCursorMoveExpectedUntil = 0L;
 
@@ -359,7 +360,17 @@ public final class InputLogic {
             return inputTransaction;
         }
 
-        commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
+        // vibeboard: tapping the typed string of an autocorrected word (it was remembered with its candidates) restores it: the correction is unlearned, the word learned at once
+        // (or, before Space: tapping the typed string while the keyboard was going to correct it)
+        final boolean vbMemoryRestore = settingsValues.mVbTyping.getLearnOnRestore() && mVbWordMemory.isRestore(mWordComposer, suggestion);
+        final boolean vbRestore = vbMemoryRestore || (settingsValues.mVbTyping.getLearnOnRestore() && mSuggestedWords.getWillAutoCorrect()
+                && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && suggestion.equals(mWordComposer.getTypedWord()));
+        if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
+        mVbRestoring = vbRestore;
+        try {
+            commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
+        } finally { mVbRestoring = false; }
+        if (vbRestore) dev.vibeboard.shadow.DecoderShadow.userWordLearned(); // vibeboard: the decoder's small trie of user words is read again soon
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
@@ -1993,6 +2004,17 @@ public final class InputLogic {
         mConnection.setSelection(replacement.startPosition, replacement.endPosition());
     }
 
+    // vibeboard: Backspace reverting an autocorrection (Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, off by default in Vibeboard) restores the typed word too: learned at once, same gating
+    private void vbRestoreLearning(final SettingsValues settingsValues, final String typedWord) {
+        if (!settingsValues.mVbTyping.getLearnOnRestore() || TextUtils.isEmpty(typedWord)) return;
+        mVbRestoring = true;
+        try {
+            performAdditionToUserHistoryDictionary(settingsValues, typedWord,
+                    mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2));
+        } finally { mVbRestoring = false; }
+        dev.vibeboard.shadow.DecoderShadow.userWordLearned();
+    }
+
     private void performAdditionToUserHistoryDictionary(final SettingsValues settingsValues,
             final String suggestion, @NonNull final NgramContext ngramContext) {
         // For addition to user history we want suggestions (even if just for autocorrect) or a gestured word.
@@ -2019,7 +2041,10 @@ public final class InputLogic {
             return;
         }
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
-        mDictionaryFacilitator.addToUserHistory(word, wasAutoCapitalized, ngramContext,
+        if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
+            mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
+        else
+            mDictionaryFacilitator.addToUserHistory(word, wasAutoCapitalized, ngramContext,
                 timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
     }
 
@@ -2269,6 +2294,7 @@ public final class InputLogic {
         if (!TextUtils.isEmpty(committedWord)) {
             unlearnWord(committedWordString, inputTransaction.getSettingsValues(), DictionaryFacilitator.UnlearnEvent.REVERT);
         }
+        vbRestoreLearning(inputTransaction.getSettingsValues(), originallyTypedWord.toString()); // vibeboard
         final String stringToCommit = originallyTypedWord +
                 (usePhantomSpace ? "" : separatorString);
         final SpannableString textToCommit = new SpannableString(stringToCommit);

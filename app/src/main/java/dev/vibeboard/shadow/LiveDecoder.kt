@@ -66,6 +66,9 @@ object LiveDecoder {
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
+    /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
+    const val SHORT_UNKNOWN_BONUS = 1.5
+    const val SHORT_UNKNOWN_MAX_LEN = 3
     const val MIN_TAPS = 2
     private const val ALTERNATIVES = 2
 
@@ -162,7 +165,7 @@ object LiveDecoder {
                 }
                 val t0 = System.nanoTime()
                 d.userWords = uw
-                d.decode(xs, ys, if (st.asset != null) context else emptyList(), if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                d.decode(xs, ys, if (st.asset != null) context else emptyList(), if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
@@ -180,7 +183,8 @@ object LiveDecoder {
     fun newDecoder(lexicon: Lexicon, chars: CharModel, touch: ShadowTouchModel, asset: NgramAsset?): Decoder {
         val lm: LanguageModel = asset?.let { AssetLm(it, lexicon, chars) } ?: UnigramLm(lexicon, chars)
         return Decoder(lexicon, touch.model, lm,
-            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
+            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
+                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

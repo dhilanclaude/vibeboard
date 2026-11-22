@@ -139,6 +139,16 @@ class WordMemory {
         return display
     }
 
+    /**
+     * Whether picking [picked] now restores the typed string of an autocorrected word: the composer shows the correction that was committed, resumed from this
+     * memory, and [picked] is the string that was typed for it. Read before the pick is committed (the commit changes the entry).
+     */
+    fun isRestore(composer: WordComposer, picked: String): Boolean {
+        val e = resumedEntry ?: return false
+        return e.kind == Kind.AUTOCORRECTED && composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord &&
+            composer.typedWord == e.committed && picked == e.typed
+    }
+
     /** the remembered suggestions for the word that is composing right now, if it was resumed from the memory and not edited since */
     fun suggestionsToKeep(composer: WordComposer): SuggestedWords? {
         val text = resumedText ?: return null

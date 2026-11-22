@@ -170,4 +170,51 @@ class DecoderTest {
         assertTrue(ms < 15.0, "too slow: $ms ms")
         assertEquals(ws.elementAt(500), d.decode(tp.first, tp.second, emptyList()).output)
     }
+
+    // ---- the literal is what the keyboard typed (shifted hit regions), not the printed key under the touch
+
+    @Test fun theLiteralCanBeTheStringTheKeyboardTypedForTheTouches() {
+        // the middle touch is nearer the printed s key, but the keyboard assigned it to the a key (a shifted hit region) and typed "cat"
+        val (x, y) = touches(centre('c'), centre('s'), centre('t'))
+        val printed = decoder().decode(x, y, emptyList())
+        assertEquals("cst", printed.literal); assertEquals("cat", printed.output); assertTrue(printed.changed, "against the printed keys the word 'cat' is a correction")
+        val typed = decoder().decode(x, y, emptyList(), null, "cat")
+        assertEquals("cat", typed.literal); assertEquals("cat", typed.output); assertTrue(!typed.changed, "against the typed string it is the typed word: nothing to change")
+        assertEquals(1, typed.ranked.count { it.text == "cat" }, "one hypothesis, not a literal and a lexicon copy of it")
+        // a text of the wrong length or with other characters is ignored
+        assertEquals("cst", decoder().decode(x, y, emptyList(), null, "ca").literal)
+        assertEquals("cst", decoder().decode(x, y, emptyList(), null, "c-t").literal)
+    }
+
+    @Test fun anOutOfLexiconStringTheKeyboardTypedIsTheLiteralAndAWordStillBeatsItByTheMargin() {
+        val (x, y) = type("cst")
+        val r = decoder().decode(x, y, emptyList(), null, "cst")
+        assertEquals("cst", r.literal); assertEquals("cat", r.output)
+        val tight = decoder(DecoderParams(margin = 40.0)).decode(x, y, emptyList(), null, "cst")
+        assertEquals("cst", tight.output)
+    }
+
+    // ---- swaps of i and e (recieve, wierd, freind) are likelier than other swaps
+
+    @Test fun aSwapOfIAndEIsLikelierThanAnotherSwapAndFollowsTheListsStatistics() {
+        val l2 = Lexicon.of("weird" to 1000L, "wired" to 1000L, "the" to 5000L, "of" to 3000L)
+        fun gap(ieEi: Double): Double {
+            val d = Decoder(l2, model, UnigramLm(l2, CharModel(l2.words)), DecoderParams(alpha = 1.6, margin = 3.0, beam = 32, spelling = SpellingModel.default(0.03, ieEi)))
+            val (x, y) = type("wierd")
+            val r = d.decode(x, y, emptyList())
+            return r.ranked.first { it.text == "weird" }.score - r.ranked.first { it.text == "wired" }.score
+        }
+        assertTrue(gap(SpellingModel.DEFAULT_IE_EI) > 1.5, "weird wins over wired: ${gap(SpellingModel.DEFAULT_IE_EI)}")
+        assertTrue(Math.abs(gap(1.0)) < 1.0, "without the factor the two swaps are about equal: ${gap(1.0)}")
+    }
+
+    @Test fun aShortUnknownLiteralGetsItsBonusAndLongOnesDoNot() {
+        // "cxt" is no lexicon word: with a large bonus a literal of three letters is kept where without it "cat" wins; a literal of five letters gets nothing
+        val t3 = type("cxt")
+        assertEquals("cat", decode(t3).output)
+        assertEquals("cxt", decode(t3, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 3)).output)
+        assertEquals("cat", decode(t3, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 2)).output)
+        val t5 = touches(centre('c'), centre('r'), centre('s'), centre('a'), centre('m'))
+        assertEquals("crsam", decode(t5, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 3)).literal)
+    }
 }
