@@ -57,8 +57,6 @@ fun AboutScreen(
         SettingsWithoutKey.LICENSE,
         SettingsWithoutKey.NOTICES,
         SettingsWithoutKey.HIDDEN_FEATURES,
-        SettingsWithoutKey.GITHUB_WIKI,
-        SettingsWithoutKey.COMMUNITY_LINKS,
         SettingsWithoutKey.GITHUB,
         SettingsWithoutKey.SAVE_LOG,
     )
@@ -67,6 +65,16 @@ fun AboutScreen(
         title = stringResource(R.string.settings_screen_about),
         settings = items
     )
+}
+
+/** Shows a text file from the assets (LICENSE, NOTICE) in a scrolling dialog. */
+private fun showAsset(ctx: Context, name: String, title: Int) {
+    val text = try { ctx.assets.open(name).bufferedReader().use { r -> r.readText() } } catch (e: Exception) { Log.w("AboutScreen", "can't read $name", e); null }
+    AlertDialog.Builder(ctx)
+        .setTitle(title)
+        .setMessage(text ?: ctx.getString(R.string.vb_notices_missing))
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
 }
 
 fun createAboutSettings(context: Context) = listOf(
@@ -101,12 +109,7 @@ fun createAboutSettings(context: Context) = listOf(
         Preference(
             name = it.title,
             description = it.description,
-            onClick = {
-                val intent = Intent()
-                intent.data = Links.LICENSE.toUri()
-                intent.action = Intent.ACTION_VIEW
-                ctx.startActivity(intent)
-            },
+            onClick = { showAsset(ctx, "LICENSE", R.string.license) }, // vibeboard: this project's own licence text, copied into the assets at build time
             icon = R.drawable.ic_settings_about_license
         )
     },
@@ -116,14 +119,7 @@ fun createAboutSettings(context: Context) = listOf(
         Preference(
             name = it.title,
             description = it.description,
-            onClick = {
-                val text = try { ctx.assets.open("NOTICE").bufferedReader().use { r -> r.readText() } } catch (e: Exception) { Log.w("AboutScreen", "can't read the notices", e); null }
-                AlertDialog.Builder(ctx)
-                    .setTitle(R.string.vb_notices_title)
-                    .setMessage(text ?: ctx.getString(R.string.vb_notices_missing))
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show()
-            },
+            onClick = { showAsset(ctx, "NOTICE", R.string.vb_notices_title) },
             icon = R.drawable.ic_settings_about_license
         )
     },
@@ -151,34 +147,6 @@ fun createAboutSettings(context: Context) = listOf(
             icon = R.drawable.ic_settings_about_hidden_features
         )
     },
-    Setting(context, SettingsWithoutKey.GITHUB_WIKI, R.string.about_wiki_link, R.string.about_wiki_link_description) {
-        val ctx = LocalContext.current
-        Preference(
-            name = it.title,
-            description = it.description,
-            onClick = {
-                val intent = Intent()
-                intent.data = Links.WIKI_URL.toUri()
-                intent.action = Intent.ACTION_VIEW
-                ctx.startActivity(intent)
-            },
-            icon = R.drawable.ic_settings_about_wiki
-        )
-    },
-    Setting(context, SettingsWithoutKey.COMMUNITY_LINKS, R.string.about_community_links, R.string.about_community_links_description) {
-        val ctx = LocalContext.current
-        Preference(
-            name = it.title,
-            description = it.description,
-            onClick = {
-                val intent = Intent()
-                intent.data = Links.COMMUNITY_LINKS.toUri()
-                intent.action = Intent.ACTION_VIEW
-                ctx.startActivity(intent)
-            },
-            icon = R.drawable.ic_settings_about_community
-        )
-     },
     Setting(context, SettingsWithoutKey.GITHUB, R.string.about_github_link) {
         val ctx = LocalContext.current
         Preference(
@@ -186,7 +154,7 @@ fun createAboutSettings(context: Context) = listOf(
             description = it.description,
             onClick = {
                 val intent = Intent()
-                intent.data = Links.GITHUB.toUri()
+                intent.data = Links.PROJECT_HOME.toUri()
                 intent.action = Intent.ACTION_VIEW
                 ctx.startActivity(intent)
             },
