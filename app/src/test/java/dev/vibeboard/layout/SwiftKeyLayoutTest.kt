@@ -62,6 +62,8 @@ class SwiftKeyLayoutTest {
             .build()
     }
 
+    private var lastKeyboard: helium314.keyboard.keyboard.Keyboard? = null
+
     private fun rows(subtype: InputMethodSubtype, element: KeyboardElement, mode: KeyboardMode? = null): List<List<KeyParams>> {
         val layoutParams = KeyboardLayoutSet.Params()
         fun set(name: String, value: Any) =
@@ -74,7 +76,7 @@ class SwiftKeyLayoutTest {
         set("settingsValues", Settings.getValues())
         val builder = KeyboardBuilder(latinIME, KeyboardParams(UniqueKeysCache.NO_CACHE))
         builder.load(KeyboardId(element, layoutParams))
-        builder.build()
+        lastKeyboard = builder.build()
         @Suppress("UNCHECKED_CAST")
         val all = KeyboardBuilder::class.java.getDeclaredField("keysInRows").apply { isAccessible = true }.get(builder) as List<List<KeyParams>>
         return all.map { row -> row.filter { !it.isSpacer } }
@@ -267,6 +269,31 @@ class SwiftKeyLayoutTest {
         assertEquals(0.1f, emoji.single { it.mCode == '\n'.code }.mWidth, 1e-3f)
         assertEquals(0.4f, emoji.single { it.mCode == ' '.code }.mWidth, 1e-3f)
         assertEquals(1f, widths(emoji).sum(), 1e-3f)
+    }
+
+    private fun popupOf(code: Int): Pair<helium314.keyboard.keyboard.Keyboard, helium314.keyboard.keyboard.PopupKeysKeyboard> {
+        rows(subtype(), KeyboardElement.ALPHABET)
+        val kb = lastKeyboard!!
+        val key = kb.sortedKeys.first { it.code == code }
+        return kb to helium314.keyboard.keyboard.PopupKeysKeyboard.Builder(latinIME, key, kb, false, 0, 0, android.graphics.Paint()).build()
+    }
+
+    @Test fun periodPopupEntriesAreLetterKeySizedAndQuestionMarkIsRightOfComma() {
+        val (kb, popup) = popupOf('.'.code)
+        val period = kb.sortedKeys.first { it.code == '.'.code }
+        val letter = kb.sortedKeys.first { it.code == 'e'.code }
+        assertTrue(period.width > letter.width) // 1.5 keys
+        assertTrue(popup.sortedKeys.all { it.width <= letter.width }, "popup entry width ${popup.sortedKeys.map { it.width }} vs letter ${letter.width}")
+        val x = popup.sortedKeys.associate { it.label to it.x }
+        assertTrue(x["?"]!! > x[","]!!, "? right of the default comma: $x; period x=${period.x} w=${period.width} letter w=${letter.width} kb=${kb.mId.width}")
+        assertTrue(x["!"]!! < x[","]!!, "! left of the default comma: $x")
+        // the same for popups of normal-width keys and the space bar: entries never wider than a letter key
+        for (code in listOf('e'.code, ' '.code, '1'.code)) {
+            rows(subtype(), KeyboardElement.ALPHABET)
+            if (lastKeyboard!!.sortedKeys.first { it.code == code }.popupKeys == null) continue // e.g. the space bar here has none
+            val (kb2, p2) = popupOf(code)
+            if (p2.sortedKeys.isNotEmpty()) assertTrue(p2.sortedKeys.all { it.width <= kb2.sortedKeys.first { k -> k.code == 'e'.code }.width }, "code $code")
+        }
     }
 
     @Test fun firstSymbolsPage() {
