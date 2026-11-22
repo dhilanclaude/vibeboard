@@ -55,14 +55,14 @@ object Aligner {
 
     fun maxCost(letters: Int) = maxOf(1, letters / 4)
 
-    /** Case-folded letters of [word]; apostrophes, hyphens and other non-letters are skipped. */
+    /** Case-folded letters and digits of [word]; apostrophes, hyphens and other symbols are skipped. */
     fun letters(word: CharSequence): IntArray {
         val out = ArrayList<Int>(word.length)
         var i = 0
         while (i < word.length) {
             val cp = Character.codePointAt(word, i)
             i += Character.charCount(cp)
-            if (Character.isLetter(cp)) out.add(Character.toLowerCase(cp))
+            if (Character.isLetterOrDigit(cp)) out.add(Character.toLowerCase(cp))
         }
         return out.toIntArray()
     }

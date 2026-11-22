@@ -343,6 +343,34 @@ class CollectInputLogicTest {
         }
     }
 
+    @Test fun aDigitSlipCorrectedByTheTypingPackageIsLabelledWithTheLetterItWasAimedAt() {
+        // digits compose as part of words and digit slips are corrected (the typing package's defaults, set explicitly)
+        latinIME.prefs().edit { putBoolean("vb_digits_in_words", true); putBoolean("vb_fix_digit_slips", true) }
+        newField(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        for (c in "5he") press(c)
+        autocorrect("the", "5he")                              // what the forced correction of DigitSlips hands to the commit
+        press(' ')
+        assertEquals("the ", text)
+        VbCollect.keyboardHidden()
+        assertEquals(1L, counter(Counter.AC_FIRED))
+        assertEquals(0L, counter(Counter.WORDS_UNTRACKED))
+        assertEquals(3, letters(Tier.AUTO))
+        val t = data.stats.cells.entries.single { it.key.target == 't'.code }
+        assertEquals(Tier.AUTO, t.key.tier)
+        assertEquals(1.0, t.value.n)
+        assertTrue(t.value.v[TouchCell.SDY] < -1.0, "one row above the t: ${t.value.v[TouchCell.SDY]}") // the 5 key's centre is one row above
+        assertEquals(1, data.stats.confusion.entries.count { it.key.target == 't'.code && it.key.pressed == '5'.code })
+        assertTrue(data.stats.sample.any { it.pressed == '5'.code && it.target == 't'.code })
+    }
+
+    @Test fun wordsWithDigitsTypedAsTheyAreAreTrackedAndPlain() {
+        for (w in listOf("h2o", "2023", "abc123")) typeWord(w)
+        VbCollect.keyboardHidden()
+        assertEquals(3L, counter(Counter.wordClass(AlignClass.EXACT)))
+        assertEquals(0L, counter(Counter.WORDS_UNTRACKED))
+        assertEquals(4.0, data.stats.cells.filter { it.key.target == '2'.code && it.key.tier == Tier.PLAIN }.values.sumOf { it.n })    // h2o: 1, 2023: 2, abc123: 1
+    }
+
     @Test fun plainWordsBecomeStatisticsAfterTwoFurtherWordsWithTheRightOffsets() {
         for (w in listOf("hello", "world", "again")) typeWord(w, dxP = 0.1f)
         assertEquals("hello world again ", ShadowInputMethodService.text)

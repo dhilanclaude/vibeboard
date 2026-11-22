@@ -38,7 +38,7 @@ object Labeller {
     /** Plain or autocorrected word: the taps of the composing word and the word committed in its place. */
     fun typed(taps: List<Tap>, finalWord: CharSequence, autocorrected: Boolean): LabelResult {
         val letters = Aligner.letters(finalWord)
-        val t = taps.filter { Keys.isLetter(it.code) }
+        val t = taps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty() || letters.isEmpty()) return LabelResult.NONE
         val a = Aligner.align(t, letters)
         if (a.accepted && a.cost == 0) return fromAlignment(t, letters, a, Tier.PLAIN)
@@ -54,7 +54,7 @@ object Labeller {
      */
     fun picked(taps: List<Tap>, pickedWord: CharSequence): LabelResult {
         val letters = Aligner.letters(pickedWord)
-        val t = taps.filter { Keys.isLetter(it.code) }
+        val t = taps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty() || letters.isEmpty()) return LabelResult.NONE
         val whole = Aligner.align(t, letters)
         if (whole.accepted && whole.cost == 0) return fromAlignment(t, letters, whole, Tier.PLAIN) // picked the word as typed
@@ -74,7 +74,7 @@ object Labeller {
 
     /** Gold (a): the user reverted an autocorrection, so the typed letters are what they meant. */
     fun undone(taps: List<Tap>): LabelResult {
-        val t = taps.filter { Keys.isLetter(it.code) }
+        val t = taps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty()) return LabelResult.NONE
         val letters = IntArray(t.size) { t[it].code }
         return fromAlignment(t, letters, Aligner.align(t, letters), Tier.GOLD)
@@ -83,7 +83,7 @@ object Labeller {
     /** Gold (b): the original taps of a word the user later retyped as [newWord]. */
     fun fixRetype(originalTaps: List<Tap>, newWord: CharSequence): LabelResult {
         val letters = Aligner.letters(newWord)
-        val t = originalTaps.filter { Keys.isLetter(it.code) }
+        val t = originalTaps.filter { Keys.isAlignable(it.code) }
         if (t.isEmpty() || letters.isEmpty()) return LabelResult.NONE
         val a = Aligner.align(t, letters)
         return if (a.accepted) fromAlignment(t, letters, a, Tier.GOLD) else LabelResult.rejected()
@@ -91,7 +91,7 @@ object Labeller {
 
     /** Gold (c): [deleted] was backspaced and [newKey], a neighbouring key, typed at the same position. */
     fun replacement(deleted: Tap, newKey: Int, wordLen: Int, pos: PosClass): TapLabel? {
-        if (!Keys.isLetter(deleted.code) || deleted.code == newKey) return null
+        if (!Keys.isAlignable(deleted.code) || deleted.code == newKey) return null
         if (deleted.geometry.distanceInPitches(newKey, deleted.x, deleted.y) > Aligner.FAR_SUB_PITCHES) return null
         return TapLabel(deleted, newKey, pos, wordLen, false)
     }

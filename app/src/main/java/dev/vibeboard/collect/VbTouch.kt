@@ -104,6 +104,7 @@ object VbTouch {
 
     private fun mapKey(code: Int): Int = when {
         code > 0 && Character.isLetter(code) -> Character.toLowerCase(code)
+        Keys.isDigit(code) -> code // number-row keys are taps like letters, with the digit as code
         code == ' '.code -> Keys.SPACE
         code == '\''.code -> Keys.APOSTROPHE
         code == ','.code -> Keys.COMMA
@@ -133,8 +134,7 @@ object VbTouch {
         val rowH = median(letters.map { (it.height + kb.mVerticalGap).toFloat() })
         val centres = HashMap<Int, FloatArray>()
         for (k in keys) {
-            // number-row keys are in the table under their digit (they are no tap codes or targets, but the analysis needs where they are)
-            val code = if (k.code in '0'.code..'9'.code) k.code else mapKey(k.code)
+            val code = mapKey(k.code)
             if (code == Keys.OTHER) continue
             // key x is the left edge of the visible key, the gap is split evenly; key y is the top of the cell
             centres.putIfAbsent(code, floatArrayOf(k.x + k.width / 2f, k.y + (k.height + kb.mVerticalGap) / 2f,

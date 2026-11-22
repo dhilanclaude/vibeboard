@@ -8,6 +8,8 @@ object TestKb {
     const val ROW_H = 140f
     val profile = Profile.of(false, WIDTH, (ROW_H * 4).toInt(), P, ROW_H, "qwerty")
     val geometry: KeyGeometry = KeyGeometry(profile, buildMap {
+        // the number row, one row above and exactly over the top letter row: 1 over q, 5 over t, 0 over p
+        "1234567890".forEachIndexed { i, c -> put(c.code, floatArrayOf((i + 0.5f) * P, -0.5f * ROW_H)) }
         val rows = listOf("qwertyuiop" to 0.5f, "asdfghjkl" to 1f, "zxcvbnm" to 2f)
         rows.forEachIndexed { r, (keys, x0) ->
             keys.forEachIndexed { i, c -> put(c.code, floatArrayOf((x0 + i) * P, (r + 0.5f) * ROW_H)) }
