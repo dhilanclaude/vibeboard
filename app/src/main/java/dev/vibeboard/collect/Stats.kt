@@ -50,6 +50,9 @@ data class RaceKey(val profile: Int, val week: Int, val tier: Tier, val gapBin: 
 data class CounterKey(val week: Int, val name: String)
 data class HistKey(val profile: Int, val name: String, val side: Int)
 /** A near-edge cell: taps within [NearEdge.BAND_P] key pitches of the space bar's printed top edge, see [NearEdge]. All fields are small integers (key = key code produced). */
+/** The personal swipe statistics of one profile and ISO week: [dev.vibeboard.engine.swipe.SwipeSums] (25 additive sums), added only in batches of at least 10 kept swipes. */
+data class SwipeSumKey(val profile: Int, val week: Int)
+
 data class EdgeKey(val profile: Int, val week: Int, val mode: Int, val side: Int, val xBucket: Int, val distBucket: Int, val key: Int)
 
 /** Fixed-width histogram: the first bin also holds underflow, the last overflow; a zero-bin holds exact zeros ("not reported"). */
@@ -133,6 +136,8 @@ class StatsStore(private val random: Random = Random()) {
     val hists = HashMap<HistKey, LongArray>()
     /** near-edge counts: [0] taps, [1] of those whose character was deleted within the next two key presses */
     val edge = HashMap<EdgeKey, LongArray>()
+    /** personal swipe statistics (schema 13): per profile and week the 25 sums of [dev.vibeboard.engine.swipe.SwipeSums], whole batches only */
+    val swipeSums = HashMap<SwipeSumKey, DoubleArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
     /**
@@ -174,6 +179,21 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     @Synchronized fun counter(week: Int, name: String) = counters[CounterKey(week, name)] ?: 0L
+
+    /** A batch of kept swipes (at least [dev.vibeboard.swipe.SwipeFitStore.BATCH]) of profile [profile]: adds their sums. */
+    @Synchronized fun addSwipeSums(profile: Int, week: Int, sums: DoubleArray) {
+        changes++
+        val a = swipeSums.getOrPut(SwipeSumKey(profile, week)) { DoubleArray(sums.size) }
+        for (i in sums.indices) a[i] += sums[i]
+    }
+
+    /** All swipe sums added up (every profile and week: the sums are in key pitches, the same on every layout); null if there are none. */
+    @Synchronized fun swipeSumsTotal(): DoubleArray? {
+        if (swipeSums.isEmpty()) return null
+        val t = DoubleArray(swipeSums.values.first().size)
+        for (a in swipeSums.values) for (i in t.indices) t[i] += a.getOrElse(i) { 0.0 }
+        return t
+    }
 
     /** One finished near-edge observation. */
     @Synchronized fun addNearEdge(k: EdgeKey, deleted: Boolean) {
@@ -366,6 +386,7 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
             for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
+            for ((k, a) in o.swipeSums) { val mine = swipeSums.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
             for ((k, a) in o.edge) { val mine = edge.getOrPut(k.copy(profile = map[k.profile])) { LongArray(2) }; mine[0] += a[0]; mine[1] += a[1] }
             for ((k, h) in o.hists) {
                 val mine = hists.getOrPut(k.copy(profile = map[k.profile])) { LongArray(h.size) }
@@ -422,6 +443,7 @@ class StatsStore(private val random: Random = Random()) {
         for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
         s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
         for ((k, a) in edge) s.edge[k] = a.clone()
+        for ((k, a) in swipeSums) s.swipeSums[k] = a.clone()
         for ((k, h) in hists) s.hists[k] = h.clone()
         s.sample.addAll(sample)
         s.sampleSeen = sampleSeen
@@ -432,10 +454,10 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty()
+    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */
     @Synchronized internal fun restoreSampleSeen(n: Long) { sampleSeen = n }

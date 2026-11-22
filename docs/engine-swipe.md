@@ -380,7 +380,7 @@ With the setting off nothing changes: every hook below is behind it, and without
   while gestures are handled; nothing in a password field; a 10-letter word under 250 ms per swipe through the whole app path.
   `SwipeSpeedTest` (engine): a 10-letter word against 60,000 words at beam 400 under 100 ms per decode.
 
-### 8.1 Personal parameters from kept swipes: proposed statistics (design only, not built; for decision)
+### 8.1 Personal parameters from kept swipes (approved and built; storage: docs/vibeboard-collect-schema.md, touch.swipe_fit)
 
 `SwipeFit` needs only sums. Per kept swipe (the first word stayed, or the strip's second or third replaced it), align the trace to the kept
 word with the current parameters, add these numbers to an accumulator of the current keyboard geometry, and drop the trace:
@@ -404,3 +404,19 @@ memory until then (so no stored or exported difference ever isolates one swipe),
 (numbers only). Per-key via offsets are deliberately NOT proposed: per-key sums and counts would tell which keys a word used (its letters up
 to order); they could only be added with the same batching and a decision that this is acceptable. Fitting would then run at idle moments with
 the population values as prior (section 4.5: helps from about 20 kept swipes).
+
+### 8.2 As built
+
+- **Collection.** `SwipeTyping` holds the last swipe's trace in memory until its outcome is known; for a kept swipe (first word stayed, or the strip's second or
+  third replaced it, for the picked word) `SwipeSums.of` reduces it to the 25 sums on the collection thread and the trace is dropped; a deleted swipe adds nothing.
+  `Collector` adds the sums per profile and ISO week in memory and writes them to the statistics store only as a batch of 10 (`SwipeFitStore.BATCH`). Same gating as
+  the tap statistics; schema 13 (`touch.swipe_fit`); "Erase collected data" clears rows, batch and fit.
+- **Fit.** `SwipePersonal.fit(sums, defaults)` at idle moments, off the main thread: one closed-form step of `SwipeFit` on the sums; every estimate is then
+  shrunk toward the default: `theta = (n x estimate + 20 x default) / (n + 20)` (spreads as variances; n = kept swipes; 20 from section 4.5); then clamped:
+  offsets and touch-down means [-0.4, 0.4], offset spread [0.03, 0.5], shape spread [0.1, 0.7], touch-down spread [0.1, 0.8], overshoot [-0.4, 0.8], lift-off
+  spreads [0.15, 1.0] along and [0.1, 0.8] across, corner cut [0, 0.5], each move probability [0.03, 0.9] (renormalised). Fewer than 10 swipes, any estimate that is
+  not a number or lies more than one range-width outside its range: the defaults. The decoder takes new parameters at the start of the next swipe. Setting
+  `vb_swipe_personal` (on by default; only with `vb_swipe_typing`).
+- **Tests.** `SwipePersonalTest` (engine: additive and order-free; taps give no sums; a known offset is recovered and the true words get more likely;
+  fallback below 10 swipes and on nonsense; every parameter clamped), `VbSwipeFitTest` (app: nothing written below 10; a deleted swipe adds nothing; a strip pick
+  counts; nothing in password or incognito fields; fit, use and erase; export and a schema-12 document).

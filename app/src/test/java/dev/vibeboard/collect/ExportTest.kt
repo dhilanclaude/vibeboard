@@ -109,7 +109,7 @@ class ExportTest {
 
     @Test fun newerSchemaIsRefused() {
         val (d, _) = data(3, taps = 100)
-        val text = CollectCodec.toText(d).replaceFirst("\"schema\":12", "\"schema\":13")
+        val text = CollectCodec.toText(d).replaceFirst("\"schema\":13", "\"schema\":14")
         var failed = false
         try { CollectCodec.fromText(text, { 1L }) } catch (_: IllegalArgumentException) { failed = true }
         assertTrue(failed)

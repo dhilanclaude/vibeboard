@@ -4,6 +4,7 @@ package dev.vibeboard.swipe
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbTouch
+import dev.vibeboard.collect.KeyGeometry
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.LanguageModel
@@ -11,6 +12,8 @@ import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.UnigramLm
 import dev.vibeboard.engine.swipe.SwipeDecoder
+import dev.vibeboard.engine.swipe.SwipePersonal
+import dev.vibeboard.engine.swipe.SwipeSums
 import dev.vibeboard.engine.swipe.SwipeParams
 import dev.vibeboard.engine.swipe.SwipeTrace
 import dev.vibeboard.shadow.DecoderShadow
@@ -39,7 +42,8 @@ import java.util.Locale
  * nothing, so the strip and the floating preview stay empty during the gesture). It reads the lexicon, the n-gram asset and the snapshot of
  * the user's words that the tap decoder keeps ([DecoderShadow]; the user trie is rebuilt only at idle moments, never from here), decodes the
  * trace with the geometry of the keyboard that is shown, and returns the best three words in the user's form. InputLogic commits the first
- * one (vbCommitSwipe). Privacy: the trace lives only for the duration of the call; what is recorded is counters and the decode time.
+ * one (vbCommitSwipe). Privacy: the trace of the last swipe is held in memory until its outcome is known (the next key, pick or swipe), then
+ * reduced to the 25 sums of [SwipeSums] if the swipe was kept (and the collection gating allows it) and dropped; nothing else of it is kept.
  */
 object SwipeTyping {
     const val BEAM = 400
@@ -51,40 +55,95 @@ object SwipeTyping {
     const val C_DELETED = "swipe.deleted"
     fun keptCounter(slot: Int) = when (slot) { 1 -> "swipe.kept.first"; 2 -> "swipe.kept.second"; 3 -> "swipe.kept.third"; else -> "swipe.kept.none" }
     const val T_DECODE = "swipe_decode"
+    const val T_FIT = "swipe_fit"
 
     private val lock = Any()
     private var decoder: SwipeDecoder? = null
     private var decLex: Lexicon? = null
     private var decGeom: KeyboardGeometry? = null
+    private var decParams: SwipeParams? = null
     private var lm: LanguageModel? = null
     private var lmLex: Lexicon? = null
     private var lmAsset: NgramAsset? = null
     private var geomKb: Keyboard? = null
     private var geom: KeyboardGeometry? = null
+    private var keyGeom: KeyGeometry? = null
 
     /** tests: the geometry to decode with (the test keyboard has no keys) */
     @Volatile @JvmField var geometryForTest: KeyboardGeometry? = null
     /** tests: what happened to each swiped word (the counter names, in order) */
     @JvmField val outcomesForTest = java.util.Collections.synchronizedList(ArrayList<String>())
     @Volatile @JvmField var decodesForTest = 0
+    /** tests: the sums of a kept swipe are computed and handed to the collector at once, on the calling thread */
+    @Volatile @JvmField var inlineForTest = false
 
+    /** the defaults (section 3 of docs/engine-swipe.md) with the app's beam */
     fun params() = SwipeParams().also { it.beam = BEAM }
+
+    // ---- personal parameters (vb_swipe_personal): fitted at idle moments from the stored sums, picked up by the next swipe
+
+    /** the parameters fitted from the user's kept swipes; null: the defaults */
+    @Volatile var personal: SwipeParams? = null; private set
+    /** kept swipes behind [personal] (0: defaults) */
+    @Volatile @JvmStatic var personalSwipes = 0; private set
+    @Volatile private var fittedFrom = -1.0
+    private val fitting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** An idle moment (field ended, keyboard hidden): refits off the main thread if the stored sums changed. Never during typing. */
+    @JvmStatic fun idleMoment() {
+        val sv = Settings.getValues() ?: return
+        if (!sv.mVbTyping.swipeTyping || !sv.mVbTyping.swipePersonal) return
+        if (!fitting.compareAndSet(false, true)) return
+        VbCollect.background(Runnable {
+            try { refit(VbCollect.data()?.stats?.swipeSumsTotal()) } finally { fitting.set(false) }
+        })
+    }
+
+    /** Fits [sums] (null: none) unless they are the ones the current fit came from. */
+    @JvmStatic fun refit(sums: DoubleArray?) {
+        val n = sums?.getOrNull(SwipeSums.N) ?: 0.0
+        if (n == fittedFrom) return
+        val t0 = System.nanoTime()
+        val r = if (sums == null) null else SwipePersonal.fit(sums, params())
+        if (r == null || r.fallback) { personal = null; personalSwipes = 0 } else { personal = r.params; personalSwipes = r.swipes }
+        fittedFrom = n
+        Timing.record(T_FIT, (System.nanoTime() - t0) / 1e6f, 1)
+    }
+
+    /** The collected data was erased: the parameters fitted from it go too. */
+    @JvmStatic fun forgetPersonal() { personal = null; personalSwipes = 0; fittedFrom = -1.0; pending = null; last = null }
+
+    private fun current(): SwipeParams {
+        val sv = Settings.getValues()
+        return if (sv != null && sv.mVbTyping.swipePersonal) personal ?: defaults else defaults
+    }
+    private val defaults = params()
+
+    // ---- the last swipe, until its outcome is known (memory only: dropped at the outcome, never stored)
+
+    private class Decoded(val trace: SwipeTrace, val geometry: KeyboardGeometry, val keyGeometry: KeyGeometry?, val params: SwipeParams, val words: List<String>)
+    @Volatile private var last: Decoded? = null
+    @Volatile private var pending: Decoded? = null
 
     /** The suggestions for a batch input (a gesture); empty for the updates during the gesture, a password field, or a trace that is not a swipe. */
     @JvmStatic fun suggestions(composer: WordComposer, ngramContext: NgramContext, keyboard: Keyboard, inputStyle: InputStyle, sequenceNumber: Int,
                                capsMode: CapsMode, locale: Locale, user: UserDict?): SuggestedWords {
         if (inputStyle != InputStyle.TAIL_BATCH) return SuggestedWords.emptyInstance
         val sv = Settings.getValues()
+        last = null
         if (sv.mInputAttributes.mIsPasswordField) return SuggestedWords.emptyInstance
-        val words = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { Timing.record("swipe_failed", 0f, 1); null }
-        if (words.isNullOrEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
-        val out = ArrayList<SuggestedWordInfo>(words.size)
-        for (w in words) {
+        val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { Timing.record("swipe_failed", 0f, 1); null }
+        if (d == null || d.words.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
+        val out = ArrayList<SuggestedWordInfo>(d.words.size)
+        val raw = ArrayList<String>(d.words.size)
+        for (w in d.words) {
             val shown = form(w, capsMode, locale, sv.mVbTyping.autoIActive, sv.mVbTyping.learnedCapitalsActive)
             if (out.any { it.word == shown }) continue
             out += SuggestedWordInfo(shown, "", SuggestedWordInfo.MAX_SCORE - out.size, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            raw += w
         }
+        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw)   // the strip's words in strip order, for the outcome
         return SuggestedWords(out, null, out[0], true, false, false, inputStyle, sequenceNumber)
     }
 
@@ -98,7 +157,7 @@ object SwipeTyping {
         else -> StringUtils.capitalizeFirstCodePoint(VbDecoderStrip.decoderWord(word, autoI), locale)
     }
 
-    private fun decode(p: InputPointers, ngramContext: NgramContext, keyboard: Keyboard, user: UserDict?): List<String>? {
+    private fun decode(p: InputPointers, ngramContext: NgramContext, keyboard: Keyboard, user: UserDict?): Decoded? {
         val n = p.pointerSize
         if (n < 2) return null
         val kg = geometryForTest ?: geometryOf(keyboard) ?: return null
@@ -110,10 +169,12 @@ object SwipeTyping {
         val xs = IntArray(n) { p.xCoordinates[it] - pad[0] }
         val ys = IntArray(n) { p.yCoordinates[it] - pad[1] }
         val ts = IntArray(n) { p.times[it] }
+        val params = current()
         return synchronized(lock) {
             var d = decoder
-            if (d == null || decLex !== lexicon || decGeom !== kg) {
-                d = SwipeDecoder(lexicon, kg, params()); decoder = d; decLex = lexicon; decGeom = kg
+            // new parameters are picked up here, at the start of a swipe, never during one
+            if (d == null || decLex !== lexicon || decGeom !== kg || decParams !== params) {
+                d = SwipeDecoder(lexicon, kg, params); decoder = d; decLex = lexicon; decGeom = kg; decParams = params
             }
             if (d.userLex !== uw) d.userLex = uw
             var m = lm
@@ -121,34 +182,52 @@ object SwipeTyping {
                 m = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
                 lm = m; lmLex = lexicon; lmAsset = parts.asset
             }
+            val trace = SwipeTrace(xs, ys, ts)
             val t0 = System.nanoTime()
-            val r = d.decode(SwipeTrace(xs, ys, ts), context, m, SUGGESTIONS)
+            val r = d.decode(trace, context, m, SUGGESTIONS)
             Timing.record(T_DECODE, (System.nanoTime() - t0) / 1e6f, 1)
             decodesForTest++
-            r.map { it.word }
+            Decoded(trace, kg, if (geometryForTest != null) keyGeometryForTest else keyGeom, params, r.map { it.word })
         }
     }
 
+    /** tests: the collection's geometry that goes with [geometryForTest] */
+    @Volatile @JvmField var keyGeometryForTest: KeyGeometry? = null
+
     private fun geometryOf(kb: Keyboard): KeyboardGeometry? = synchronized(lock) {
         if (kb === geomKb) return geom
-        val g = VbTouch.geometryFor(kb)?.let { ShadowTouch.keyboardGeometry(it) }?.takeIf { ShadowTouch.usable(it) }
-        geomKb = kb; geom = g
+        val k = VbTouch.geometryFor(kb)
+        val g = k?.let { ShadowTouch.keyboardGeometry(it) }?.takeIf { ShadowTouch.usable(it) }
+        geomKb = kb; geom = g; keyGeom = k
         return g
     }
 
-    // ---- what became of a swiped word (InputLogic reports; counters only)
+    // ---- what became of a swiped word (InputLogic reports, main thread): counters, and the sums of a kept swipe
 
-    @JvmStatic fun committed() = count(C_MADE)
-    /** the word stayed (slot 1) or the strip's second or third word replaced it */
-    @JvmStatic fun kept(slot: Int) = count(keptCounter(slot))
-    /** Backspace right after the swipe removed the word */
-    @JvmStatic fun deleted() { count(C_DELETED); count(keptCounter(0)) }
+    @JvmStatic fun committed() { pending = last; last = null; count(C_MADE) }
+
+    /** the word stayed (slot 1) or the strip's second or third word replaced it: its swipe is kept, for that word */
+    @JvmStatic fun kept(slot: Int) {
+        count(keptCounter(slot))
+        val d = pending ?: return
+        pending = null
+        val word = d.words.getOrNull(slot - 1) ?: return
+        val g = d.keyGeometry ?: return
+        if (!VbCollect.collectingTaps()) return            // the same gating as every other statistic: nothing is computed otherwise
+        val job = Runnable { SwipeSums.of(d.trace, word, d.geometry, d.params)?.let { VbCollect.swipeKept(g, it, inlineForTest) } }
+        if (inlineForTest) job.run() else VbCollect.background(job)
+    }
+
+    /** Backspace right after the swipe removed the word: it contributes nothing */
+    @JvmStatic fun deleted() { pending = null; count(C_DELETED); count(keptCounter(0)) }
 
     private fun count(name: String) {
         if (name != C_MADE && name != C_NO_RESULT) outcomesForTest.add(name)
         try { VbCollect.countOnly(name) } catch (_: Throwable) {}
     }
 
-
-    fun reset() { synchronized(lock) { decoder = null; decLex = null; decGeom = null; lm = null; lmLex = null; lmAsset = null; geomKb = null; geom = null } }
+    fun reset() {
+        synchronized(lock) { decoder = null; decLex = null; decGeom = null; decParams = null; lm = null; lmLex = null; lmAsset = null; geomKb = null; geom = null; keyGeom = null }
+        last = null; pending = null
+    }
 }
