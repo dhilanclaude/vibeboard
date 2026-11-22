@@ -26,6 +26,9 @@ fun main(args: Array<String>) {
         "spelleval" -> spellEval(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         "phonelex" -> phoneLex(args.drop(1))
+        "buildextra" -> buildExtra(args.drop(1))
+        "touchcurve" -> touchCurve(args.drop(1))
+        "buildchars" -> buildChars(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
@@ -87,7 +90,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     // language
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), unk)
-    val chars = CharModel(lex.words, (a["charw"] ?: "1.0").toDouble())
+    val chars = charModel(a, lex, dataDir)
     val lms = HashMap<String, LanguageModel>(); lms["uni"] = UnigramLm(lex, chars); lms.putAll(extraLms)
     fun lm(name: String): LanguageModel = lms.getOrPut(name) {
         when (name) {
@@ -150,6 +153,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     // run
     var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = minOf(400, text.sentences.sumOf { it.size } / 6)
     val total = text.sentences.sumOf { it.size }
+    val oovDump = System.getenv("OOVDUMP")?.let { java.io.PrintWriter(java.io.FileWriter(it, true)) }
     var wordsDone = 0
     for ((si, sent) in text.sentences.withIndex()) {
         val toks = sim.type(sent, text.ool[si], rnd)
@@ -163,6 +167,11 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val dt = System.nanoTime() - t0
                 ctxs[k].addAll(out.split(' ').filter { it.isNotEmpty() })
                 Eval.score(metrics[k], tok, lit, out, top3, dt, tokensSeen >= warm)
+                if (oovDump != null && tok.oolWords > 0 && tok.intended.size == 1 && Eval.norm(lit) == Eval.norm(tok.text) && tok.text.all { it in 'a'..'z' }) {
+                    var md = 0.0
+                    for ((i, ch) in tok.text.withIndex()) { val c = truth.shiftedCentre(ch.code); md = maxOf(md, Math.hypot(tok.xs[i] - c[0], tok.ys[i] - c[1]) / geometry.pitch) }
+                    oovDump.println("${inst.label}\t${tok.text}\t${if (out == lit) "-" else out}\t%.2f".format(md))
+                }
             }
             trueCtxList.addAll(tok.intended)
             tokensSeen++
@@ -180,6 +189,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         println("RESULT\t${inst.label}\t" + metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" })
     }
     (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
+    oovDump?.close()
     status("done words $wordsDone")
 }
 

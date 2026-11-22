@@ -67,7 +67,7 @@ object LiveDecoder {
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
     /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
-    const val SHORT_UNKNOWN_BONUS = 1.5
+    const val SHORT_UNKNOWN_BONUS = 2.5
     const val SHORT_UNKNOWN_MAX_LEN = 3
     const val MIN_TAPS = 2
     private const val ALTERNATIVES = 2
@@ -101,7 +101,7 @@ object LiveDecoder {
      * [stockAuto] 1 / 0, -1 not noted, and its target [stockWord]. A handful of references: Suggest writes it once per computation, the commit reads it.
      * Memory only, for the one word, never stored or logged (the log gets flags and indices).
      */
-    class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val stockAuto: Int, val stockWord: String?)
+    class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val eligible: Boolean, val stockAuto: Int, val stockWord: String?)
     @Volatile private var shadowNote: ShadowNote? = null
     fun noteForShadow(n: ShadowNote) { shadowNote = n }
     /** Field start and end: the last word and its previous words are not kept into the next field. */
