@@ -152,6 +152,7 @@ class Collector(
 
     /** Forgets everything in memory without turning it into statistics (the user erased the data). */
     fun reset() {
+        swipeBatch.clear()
         buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear()
         linker.reset()
     }
@@ -182,6 +183,21 @@ class Collector(
     fun eventDone() { inbox = null; publish() }
 
     /** Counts something that is not a tap record (popup long-press, key repeat, swipe, tap outside the alphabet layout). */
+    /** kept swipes not yet stored, per (profile, week): in memory only, written as one batch once it holds [dev.vibeboard.swipe.SwipeFitStore.BATCH]; lost with the process */
+    private val swipeBatch = HashMap<SwipeSumKey, DoubleArray>()
+
+    /** The sums of one kept swipe on the keyboard [g] (same gating as the taps); stored only as part of a whole batch. */
+    fun swipeKept(g: KeyGeometry, sums: DoubleArray) {
+        if (!collectingTaps) return
+        val k = SwipeSumKey(store.profileId(g), week())
+        val b = swipeBatch.getOrPut(k) { DoubleArray(sums.size) }
+        for (i in sums.indices) b[i] += sums[i]
+        if (b[dev.vibeboard.engine.swipe.SwipeSums.N] >= dev.vibeboard.swipe.SwipeFitStore.BATCH) { store.addSwipeSums(k.profile, k.week, b); swipeBatch.remove(k) }
+    }
+
+    /** tests: kept swipes waiting for their batch */
+    fun swipeBatchSize(): Int = swipeBatch.values.sumOf { it[dev.vibeboard.engine.swipe.SwipeSums.N].toInt() }
+
     fun countOnly(name: String) {
         if (!collectingTaps) return
         store.count(week(), name)
