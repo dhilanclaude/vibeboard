@@ -773,3 +773,46 @@ Offline result (experiment of 2026-11-22, branch p2-lmexp; the report is not in 
 **Tests** (fake model, through the real InputLogic, Suggest, glue and engine): `VbCascadeTest` (a sure decision never asks; an unsure one asks and the model's choice is applied; a model that agrees changes nothing; an answer that is late is waited for within the budget and then the decoder stands; one that arrives within the budget is used; a cold context means no cascade; the switch off changes nothing and the shadow logs the would-be decision; the cascade preference off gives the decoder's own output; password and incognito: nothing; no model call on the main thread), `CascadeGlueTest` (warm rule, the cascade goes before queued shadow requests and is answered on the worker, a newer request replaces a waiting one), `DecoderTest` (the rule), `DecoderLogTest` (schema round trip, the would-be decision).
 
 **Limits.** Measured offline on simulated typing with the model on a host CPU; the 28 ms per call and 25 ms per context append on the target phone are planning figures, not measured for this document. The first two words of a field are never cascaded (cold). The request goes out 60 ms after the last key: a word typed in less than the model's time per call plus that delay (about 60 + 55 ms) is waited for up to the budget and then falls back to the decoder, which the log counts as timed out.
+
+## 17. Next-word suggestions from the model (`vb_llm_predictions`, default on, branch p2-predict)
+
+**What it does.** After a space the strip shows HeliBoard's own predictions at once. In the background the model fills all three slots: candidates are gathered from (a) HeliBoard's own next-word list (the user's history first), (b) the bundled n-gram's followers of the last one or two words (15 + 25 words), (c) every known word whose first token is among the model's best 50 next word-start tokens (the 6 most frequent words per token; the first-token index is built from the phone lexicon plus the user's words, in chunks on the model's worker and a builder thread, never from the dictionary files). About 227 candidates are found on average; a cheap score (the model's first-token log-probability plus the word's unigram share of its token class, blended 60/40 with the n-gram's log-probability) keeps 24 (history candidates are always kept); the model scores the 24 as whole words in one batch (`Llm::score_words`); the final score is the model's log-probability + a weight times the n-gram's log-probability + the personal boost. The best three are shown, best in the middle. Code: `engine/.../predict/PredictCore.kt` (pure), `app/.../predict` (hooks, strip rule, index), native `Llm::top_tokens` / `first_tokens`.
+
+**Personal boost** (history candidates only; HeliBoard's history predictions carry no usable counts, so it is by rank): the keyboard's first history prediction gets a factor of 64 on its probability (ln 64 = 4.2 nats), the second 32, and so on halving, never below 0.5 (and never above 64). Cap 64x and floor 0.5x are starting values from the plan's range (50-100x, 0.5x); there is no user data offline, so they are not tuned. A history word 4 nats behind the model's favourite still wins, one 6 nats behind does not (unit test).
+
+**The weight of the table by context.** The model alone is poor with little text and good with a lot; the n-gram weight beta (by words of context the model really had: 0, 1, 2-3, 4-7, 8-15, 16+) was chosen on the oasst/hh **dev** split (sweep 0, 0.25, 0.5, 1, 2 by hit rate of the first three): 2, 2, 1, 0.5, 0.25, 0.25. Bucket 0 and 1 are not better than the table alone.
+
+**Strip rule.** The model's result replaces the strip only if (1) it arrives within 250 ms of the request (the target is 120 ms; the arrival time is logged either way), (2) no touch went down on the keyboard or the strip since the request started and no pointer is down now, (3) nothing was typed or changed since (no composing word, the strip object is still the one shown). A late or invalidated result is dropped. A result that equals the strip changes nothing (no flicker). Words HeliBoard already showed keep their slot where they are among the model's top three; the others fill the free slots, the best of them in the middle when the middle was empty or its word is gone (`StripArranger`). Tapping a suggestion is HeliBoard's own prediction pick (KIND_PREDICTION). Nothing runs in password, no-learning, incognito, email, address or the app's own fields, or with the switch off; the offensive-word setting filters the added words (the main dictionary marks them with frequency 0, as `forEachUserWord` already assumes). Predictions are a job of their own at the model's worker: a prediction never replaces or cancels a waiting or running score request of the shadow scoring or the cascade, and goes before waiting ones.
+
+**Offline hit rates** (`EvalMain predict`, real model Q4_K_M through the host library, the same Kotlin code as the keyboard, true previous words of the sentence as context, a target word outside the lexicon counts as a miss; in-lexicon share of targets 97-99 %). *pairs* = the n-gram's bigram followers of the previous word (stand-in for the keyboard's dictionary pairs); *trigram* = the n-gram with both words, ranked by its interpolated estimate; *table-candidates + model* (noc) = the pipeline without the model's own tokens; *pipeline* = as built. Hit rate in percent of the first (top-1) and the best three (top-3).
+
+Casual text (GoEmotions dev + test documents, never used for the asset; 1,120 sentences, 10,285 words):
+
+| words of context | n | pairs 1 / 3 | trigram 1 / 3 | table + model 1 / 3 | pipeline 1 / 3 |
+|---|---|---|---|---|---|
+| 0 | 1,120 | 12.0 / 16.2 | 12.0 / 16.2 | 0.6 / 15.3 | 2.7 / 16.2 |
+| 1 | 1,120 | 10.5 / 18.9 | 10.4 / 20.4 | 13.2 / 20.5 | 13.7 / 23.4 |
+| 2-3 | 2,128 | 8.8 / 17.7 | 12.2 / 21.2 | 14.1 / 23.5 | 15.5 / 26.6 |
+| 4-7 | 2,977 | 9.8 / 17.8 | 11.5 / 19.5 | 15.0 / 24.5 | 17.2 / 29.1 |
+| 8-15 | 2,407 | 9.4 / 17.4 | 10.0 / 18.0 | 16.1 / 25.8 | 18.6 / 33.2 |
+| 16+ | 533 | 10.3 / 17.3 | 12.2 / 20.1 | 21.2 / 29.1 | 22.3 / 35.7 |
+| all | 10,285 | 9.8 / 17.6 | 11.3 / 19.3 | 13.6 / 23.4 | **15.5 / 27.9** |
+
+The oasst/hh test split (the asset's own kind of text; 1,120 sentences, 14,598 words):
+
+| words of context | n | pairs 1 / 3 | trigram 1 / 3 | table + model 1 / 3 | pipeline 1 / 3 |
+|---|---|---|---|---|---|
+| 0 | 1,120 | 5.7 / 17.8 | 5.7 / 17.8 | 1.2 / 12.2 | 5.4 / 17.8 |
+| 1 | 1,120 | 23.0 / 38.3 | 27.1 / 42.2 | 13.9 / 28.6 | 24.9 / 41.2 |
+| 2-3 | 2,192 | 16.3 / 29.8 | 24.1 / 37.5 | 20.6 / 35.1 | 26.2 / 40.4 |
+| 4-7 | 3,687 | 16.0 / 27.0 | 20.5 / 31.0 | 25.0 / 37.4 | 28.6 / 42.6 |
+| 8-15 | 4,430 | 16.2 / 26.4 | 19.2 / 29.9 | 27.1 / 39.5 | 32.3 / 49.1 |
+| 16+ | 2,049 | 16.4 / 26.7 | 19.8 / 30.5 | 31.3 / 41.0 | 39.0 / 56.8 |
+| all | 14,598 | 15.9 / 27.4 | 19.9 / 31.4 | 23.2 / 35.6 | **28.7 / 44.2** |
+
+**Does the model only do well with enough context?** Yes. With no or one word of context the table is as good or better (casual 0 words: table 12.0 / 16.2 against the pipeline's 2.7 / 16.2; the pure model without the table, beta 0, is at 0.6 / 3.3 there); with one word it is mixed (the pipeline is ahead on casual text, the trigram on the asset's own kind of text); from two or three words on the pipeline is ahead, and the lead grows with the context: top-3 at 16+ words is 35.7 % against 20.1 % for the trigram on casual text, 56.8 against 30.5 on the asset's own kind of text. The pure model (beta 0) is at 14.7 / 25.2 over all words of casual text, the weighted pipeline at 15.5 / 27.9. On the app side the logs say the same for the phone (`scripts/vibeboard_lm_analysis.py`, sections 8 and 9: by words of context, how often the model's favourite is what the user kept, and how often a shown prediction is tapped).
+
+**How much the strip would change.** Against the table's own top three (the stand-in for what HeliBoard shows), the pipeline's three words are a different set in 82.7 % of the positions on casual text (86.2 % on oasst), its best word differs in 69.5 % (69.2 %), and its best word is not among the table's three in 41.0 % (42.6 %). So the strip changes at nearly every space once the result is in time; the rule of keeping HeliBoard's words in their slots limits how far the eye has to move.
+
+**Speed** (VM c2d-standard-16, 4 threads, idle; the phone numbers come from the `predict_*` timing stages): appending the word to the context 5.9 ms, reading the best 50 next tokens 0.3 ms, scoring 24 candidates as whole words 81 ms (the phone measures about 25-30 ms for a scoring call); 227 candidates are gathered on average, 24 kept. First-token index: tokenising the 150,000-word lexicon takes a few seconds, once per kind of position (mid-sentence, sentence start) and lexicon.
+**Not tested offline:** the personal history candidates (there is no user data), the offensive filter on real dictionaries, the arrival time on the phone (the 250 ms rule), HeliBoard's real dictionary pairs (the n-gram stands in for them).

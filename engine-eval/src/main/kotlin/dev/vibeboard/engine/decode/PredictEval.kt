@@ -119,7 +119,7 @@ fun predictEval(args: List<String>) {
                 val ts = System.nanoTime()
                 val sc = NativeLlm.scoreWords(g.map { it.display }.toTypedArray())
                 tick(if (withModelTokens) "score" else "score_noc", (System.nanoTime() - ts) / 1e6)
-                if (withModelTokens) tick("candidates", g.size.toDouble())
+                if (withModelTokens) { tick("candidates", g.size.toDouble()); tick("gathered", p.lastGathered.toDouble()) }
                 if (sc.size != 10 + 3 * g.size || sc[0].toInt() != 0) return null
                 return g to DoubleArray(g.size) { val v = sc[11 + 3 * it]; if (v.isFinite()) v else Double.NEGATIVE_INFINITY }
             }

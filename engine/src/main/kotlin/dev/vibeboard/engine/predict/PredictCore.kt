@@ -56,7 +56,7 @@ class PredictConfig(
      * Weight of the n-gram's log-probability next to the model's in the final score, by words of context before the word (buckets of [LogBuckets.words]: 0, 1, 2-3, 4-7, 8-15, 16+): with
      * little context the model has little to go on and the table knows more (see docs/engine-decoder.md section 17).
      */
-    val assetBeta: DoubleArray = doubleArrayOf(1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+    val assetBeta: DoubleArray = doubleArrayOf(2.0, 2.0, 1.0, 0.5, 0.25, 0.25),
 )
 
 /** A suggestion of the keyboard's own predictions: [history] = it came from a dictionary that learns from the user. */
@@ -148,6 +148,9 @@ class AssetFollowers(private val asset: NgramAsset) {
  */
 class Predictor(private val index: PredictIndex, private val lm: LanguageModel?, private val followers: AssetFollowers?,
                 private val cfg: PredictConfig = PredictConfig(), private val display: (String) -> String = { it }) {
+    /** candidates found by the last [gather] call before the cheap score cut them to [PredictConfig.keep] (for the timing tables) */
+    @Volatile var lastGathered = 0; private set
+
     /** [context]: the previous words, lower case (see LiveDecoder.contextFrom); [hb]: the keyboard's own predictions in its order; [blocked]: offensive words if that is to be filtered. */
     fun gather(context: List<String>, hb: List<HbCand>, top: List<TokenLp>, blocked: (String) -> Boolean = { false }): List<Cand> {
         val map = LinkedHashMap<String, Cand>()
@@ -168,6 +171,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         followers?.top(context, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
         for (t in top) for (w in index.wordsFor(t.id)) if (!blocked(w)) add(w, null, Source.MODEL)
         val all = map.values.toList()
+        lastGathered = all.size
         if (all.isEmpty()) return all
         val tokLp = HashMap<Int, Double>(top.size * 2)
         for (t in top) tokLp[t.id] = t.lp.toDouble()

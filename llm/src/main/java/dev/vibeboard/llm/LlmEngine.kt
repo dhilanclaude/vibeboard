@@ -91,6 +91,9 @@ class LlmEngine(
     private val wake = lock.newCondition()
     private val controls = ArrayDeque<Runnable>()
     private var pending: Job? = null
+    /** a prediction waits in a slot of its own: it neither replaces a waiting score request (the shadow scoring must not lose words) nor is replaced by one; it goes first */
+    private var pendingPredict: Job? = null
+    private var runningPredict = false
     private var running = false
     private var stopped = false
 
@@ -221,7 +224,7 @@ class LlmEngine(
      * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
      */
     fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
-        submit(object : Job {
+        submitPredict(object : Job {
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)
@@ -279,7 +282,24 @@ class LlmEngine(
             else {
                 replaced = pending
                 pending = job
-                if (running) backend.cancelSafely()
+                if (running && !runningPredict) backend.cancelSafely()
+                wake.signalAll()
+            }
+        }
+        if (refused) job.drop("stopped")
+        replaced?.drop("superseded")
+    }
+
+    /** Like [submit] for predictions: a newer prediction replaces a waiting one and cancels a running one, but a score request is neither replaced nor cancelled. */
+    private fun submitPredict(job: Job) {
+        var replaced: Job? = null
+        var refused = false
+        lock.withLock {
+            if (stopped) refused = true
+            else {
+                replaced = pendingPredict
+                pendingPredict = job
+                if (running && runningPredict) backend.cancelSafely()
                 wake.signalAll()
             }
         }
@@ -308,6 +328,7 @@ class LlmEngine(
                     if (stopped) return@withLock
                     task = controls.poll()
                     if (task != null) { running = true; break }
+                    if (pendingPredict != null) { job = pendingPredict; pendingPredict = null; running = true; runningPredict = true; break }
                     if (pending != null) { job = pending; pending = null; running = true; break }
                     if (loaded) {
                         val remaining = lastUse + settings.idleUnloadMs - nowMs()
@@ -327,13 +348,14 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false }
+                lock.withLock { running = false; runningPredict = false }
             }
         }
         unloadModel("shutdown")
         loaded = false
         val left = lock.withLock { pending.also { pending = null } }
         left?.drop("stopped")
+        lock.withLock { pendingPredict.also { pendingPredict = null } }?.drop("stopped")
     }
 
     // ---- worker-thread helpers ----

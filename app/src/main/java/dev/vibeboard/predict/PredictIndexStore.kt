@@ -32,6 +32,7 @@ object PredictIndexStore {
         val building = ConcurrentHashMap.newKeySet<String>()
     }
     @Volatile private var state: State? = null
+    private val creating = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile var builds = 0; private set
 
     /** the form a lower-case word is shown in: the keyboard's rules (automatic I, learned capitals), capitalised at a sentence start */
@@ -42,19 +43,23 @@ object PredictIndexStore {
         return if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
     }
 
-    /** The pipeline for words that follow [lead], or null while its index is not built (a build is started). Any thread; never blocks. */
+    /** The pipeline for words that follow [lead], or null while its index is not built (a build is started on the builder thread). Any thread; never blocks, never builds anything itself. */
     fun predictor(engine: LlmEngine, lead: String, capitalize: Boolean, user: UserDict?): Predictor? {
         val parts = DecoderShadow.lexiconParts() ?: return null
-        var s = state
+        val s = state
         if (s == null || s.lexicon !== parts.lexicon || s.asset !== parts.asset) {
-            s = State(parts.lexicon, parts.asset,
-                parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) },
-                parts.asset?.let { AssetFollowers(it) })
-            state = s
+            // the n-gram's language model and followers are made on the builder thread too (tens of milliseconds)
+            if (creating.compareAndSet(false, true)) builder.execute {
+                try {
+                    state = State(parts.lexicon, parts.asset, parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) }, parts.asset?.let { AssetFollowers(it) })
+                } catch (_: Throwable) {
+                } finally { creating.set(false) }
+            }
+            return null
         }
         val key = "$lead|$capitalize"
         s.ready[key]?.let { return it }
-        if (s.building.add(key)) start(engine, s, key, lead, capitalize, parts, user)
+        if (s.building.add(key)) builder.execute { try { start(engine, s, key, lead, capitalize, parts, user) } catch (_: Throwable) { s.building.remove(key) } }
         return null
     }
 
@@ -91,5 +96,5 @@ object PredictIndexStore {
         step(0)
     }
 
-    fun reset() { state = null }
+    fun reset() { state = null; builds = 0 }
 }

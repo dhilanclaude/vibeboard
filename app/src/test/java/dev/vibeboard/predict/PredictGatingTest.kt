@@ -36,6 +36,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import dev.vibeboard.collect.PredSlot
 
 /**
  * The keyboard-level gates of the predictions with the real settings of a started input view (the hook in InputLogic calls VbPredict.onStripShown with
@@ -136,5 +138,34 @@ class PredictGatingTest {
         field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         strip()
         assertEquals(0, requests)
+    }
+
+    private fun predictions(vararg w: String): SuggestedWords {
+        val dict = Dictionary.PhonyDictionary("null")
+        return SuggestedWords(ArrayList(w.map { SuggestedWordInfo(it, "", 10, SuggestedWordInfo.KIND_PREDICTION, dict, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE) }),
+            null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+    }
+
+    @Test fun aPredictionEventIsKeptEvenWhenTheUserTypesOnWithoutPickingAndRecordsTheTappedSlotWhenTheyPick() {
+        field(InputType.TYPE_CLASS_TEXT)
+        val tuning = dev.vibeboard.collect.VbCollect.data()!!.tuning
+        val before = tuning.ring.size()
+        // predictions shown, the model's record attached, then the next suggestions (a letter typed): the first event is finished, not discarded
+        val id1 = dev.vibeboard.collect.VbCollect.onSuggestions(predictions("lol", "ok"), "", 1f)
+        assertTrue(id1 != 0L)
+        dev.vibeboard.collect.VbCollect.attachPred(id1, PredEvent(3, 300f, listOf(null, PredSlot(1, null), null)))
+        val id2 = dev.vibeboard.collect.VbCollect.onSuggestions(predictions("lol", "ok"), "", 1f)
+        assertEquals(before + 1, tuning.ring.size())
+        assertEquals(3, tuning.ring.toList().last().pred!!.arrival)
+        // the second set of predictions: a slot is tapped
+        dev.vibeboard.collect.VbCollect.attachPred(id2, PredEvent(1, 60f, listOf(PredSlot(2, -1f), PredSlot(2, 0f), PredSlot(1, -2f))))
+        assertTrue(dev.vibeboard.collect.VbCollect.tapPred(2))
+        dev.vibeboard.collect.VbCollect.onSuggestions(predictions("a"), "h", 1f)
+        assertEquals(2, tuning.ring.toList().last().pred!!.tappedSlot)
+        // an event without a record is dropped as before
+        val id3 = dev.vibeboard.collect.VbCollect.onSuggestions(predictions("x"), "", 1f)
+        dev.vibeboard.collect.VbCollect.onSuggestions(predictions("y"), "", 1f)
+        assertEquals(before + 2, tuning.ring.size())
+        assertTrue(id3 != 0L)
     }
 }
