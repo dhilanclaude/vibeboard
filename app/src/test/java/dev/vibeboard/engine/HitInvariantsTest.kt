@@ -98,9 +98,29 @@ class HitInvariantsTest {
         val g = VbTouch.geometryFor(kb)!!
         return OffsetTable(signature(), g.keyTable().map { k ->
             val limit = 0.5f * minOf(k.width, k.height)
-            KeyOffset(k.code, (r.nextFloat() * 2 - 1) * limit, (r.nextFloat() * 2 - 1) * limit, 5)
+            // every letter also gets a random move of the space bar's edge (only the ones directly above the bar can use it)
+            KeyOffset(k.code, (r.nextFloat() * 2 - 1) * limit, (r.nextFloat() * 2 - 1) * limit, 5, if (Keys.isAlignable(k.code)) r.nextFloat() * 0.3f * g.profile.pitch else 0f)
         }, emptyList())
     }
+
+    /** like [userLikeTable], with spread letter data and Space data (as in the user's export) so that the letters above the bar get a move of the bar's edge */
+    private fun spaceTable(): OffsetTable {
+        val g = VbTouch.geometryFor(kb)!!
+        val stats = StatsStore()
+        val p = g.profile.pitch
+        for (c in "qwertyuiopasdfghjklzxcvbnm") {
+            val code = c.code
+            val row = g.rowOf(code)
+            val left = g.centreX(code) < g.profile.widthPx / 2f
+            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[row - 1] else listOf(0.17, -0.07, -0.19)[row - 1]) * p
+            feedNormal(stats, g, code, (if (left) 0.0 else -0.10 * p).toFloat(), dy.toFloat(), 0.25f * p, 0.22f * p, 60, code.toLong())
+        }
+        val bar = g.keyTable().first { it.code == Keys.SPACE }
+        feedNormal(stats, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 7, minDy = -bar.height / 2)
+        return OffsetBuilder.build(stats, g, OffsetBuilder.Params(space = SpaceParams(tailK = 0.0))) // the decision itself: the tail guard is tested on its own
+    }
+
+    private fun barOf(hit: KeyHit) = hit.spaceBar!!
 
     private fun detector(): KeyDetector = KeyDetector().also { it.setKeyboard(kb, 0f, 0f); it.vbRefresh() }
 
@@ -115,7 +135,7 @@ class HitInvariantsTest {
     }
 
     @Test fun everyPointOfTheStockCellOfAFunctionOrPunctuationKeyRegistersThatKey() {
-        val tables = listOf(userLikeTable()) + (1L..6L).map { fuzzTable(it) }
+        val tables = listOf(userLikeTable(), spaceTable()) + (1L..6L).map { fuzzTable(it) }
         for ((n, table) in tables.withIndex()) {
             HitEngine.install(table)
             val d = detector()
@@ -131,7 +151,7 @@ class HitInvariantsTest {
     }
 
     @Test fun aPressAtTheCentreOfEveryRegionAndUpToSixPixelsOfMovementStaysOnThatKey() {
-        for ((n, table) in (listOf(userLikeTable()) + (1L..4L).map { fuzzTable(it) }).withIndex()) {
+        for ((n, table) in (listOf(userLikeTable(), spaceTable()) + (1L..4L).map { fuzzTable(it) }).withIndex()) {
             HitEngine.install(table)
             val d = detector()
             for (key in kb.sortedKeys) {
@@ -156,6 +176,75 @@ class HitInvariantsTest {
                 }
             }
         }
+    }
+
+    @Test fun theSpaceBarsTopEdgeMovesUpOnlyInTheColumnsOfTheLettersAboveIt() {
+        val t = spaceTable()
+        println("INV space edge shifts (px): " + "xcvbnm".map { "$it=${t[it.code]!!.spaceEdge}" })
+        HitEngine.install(t)
+        val d = detector()
+        val hit = HitEngine.keyHitFor(kb)!!
+        val bar = barOf(hit)
+        assertTrue(hit.spaceColumns >= 3, "columns: ${hit.spaceColumns}")
+        val pitch = VbTouch.geometryFor(kb)!!.profile.pitch
+        for (c in 0 until hit.spaceColumns) {
+            assertTrue(hit.spaceLeft(c) >= bar.hitBox.left && hit.spaceRight(c) <= bar.hitBox.right, "column $c is inside the bar's width")
+            assertTrue(hit.spaceShift(c) in 1..Math.round(0.3f * pitch) + 1, "shift ${hit.spaceShift(c)}")
+            val x = (hit.spaceLeft(c) + hit.spaceRight(c)) / 2
+            val top = hit.spaceTop(c)
+            assertEquals(bar.hitBox.top - hit.spaceShift(c), top)
+            assertSame(bar, d.detectHitKey(x, top), "the first row of the strip is Space")
+            assertSame(bar, d.detectHitKey(x, bar.hitBox.top - 1), "the last row above the stock edge is Space")
+            assertTrue(d.detectHitKey(x, top - 1) !== bar, "one row above the moved edge is a letter")
+            assertTrue(Keys.isAlignable(VbTouch.mapKey(d.detectHitKey(x, top - 1)!!.code)))
+            assertSame(bar, d.detectHitKey(x, bar.hitBox.top), "the stock cell of the bar")
+        }
+        // outside the columns nothing of the bar's edge moved: no point above the stock edge and outside the bar's width goes to the bar, and none
+        // of the bar's own width outside the columns changed
+        val colTops = (0 until hit.spaceColumns).associate { hit.spaceLeft(it) to hit.spaceRight(it) }
+        for (y in bar.hitBox.top - 40 until bar.hitBox.top) for (x in 0 until kb.mOccupiedWidth) {
+            val inColumn = colTops.any { (l, r) -> x >= l && x < r } && (0 until hit.spaceColumns).any { x >= hit.spaceLeft(it) && x < hit.spaceRight(it) && y >= hit.spaceTop(it) }
+            if (!inColumn) assertTrue(d.detectHitKey(x, y) !== bar, "($x,$y) is not in a column strip but went to the bar")
+        }
+    }
+
+    @Test fun theHysteresisAcrossTheMovedEdgeIsMeasuredFromTheMovedEdge() {
+        HitEngine.install(spaceTable())
+        val d = detector()
+        val hit = HitEngine.keyHitFor(kb)!!
+        val bar = barOf(hit)
+        val c = 0
+        val x = (hit.spaceLeft(c) + hit.spaceRight(c)) / 2
+        val letter = d.detectHitKey(x, hit.spaceTop(c) - 1)!!
+        val shift = hit.spaceShift(c)
+        // the distance is measured as for the stock edge, from the visible edge of the key the finger is on, with the boundary moved up by the shift:
+        // at the moved boundary it is what it is at the stock boundary, so a finger that stays near it keeps its key, as it does at any key edge
+        val stockAtEdge = bar.squaredDistanceToEdge(x, bar.hitBox.top)
+        assertEquals(stockAtEdge, d.vbSquaredDistanceToEdge(bar, letter, x, hit.spaceTop(c)))
+        assertEquals(letter.squaredDistanceToEdge(x, bar.hitBox.top), d.vbSquaredDistanceToEdge(letter, bar, x, hit.spaceTop(c)))
+        for (dy in intArrayOf(-8, -3, 0, 5, 12)) {
+            val y = hit.spaceTop(c) + dy
+            assertEquals(bar.squaredDistanceToEdge(x, y + shift), d.vbSquaredDistanceToEdge(bar, letter, x, y), "bar -> letter at $dy")
+            assertEquals(letter.squaredDistanceToEdge(x, y + shift), d.vbSquaredDistanceToEdge(letter, bar, x, y), "letter -> bar at $dy")
+        }
+        // going further from the bar through the strip never makes the bar's edge nearer
+        assertTrue(d.vbSquaredDistanceToEdge(bar, letter, x, hit.spaceTop(c) - 10) > d.vbSquaredDistanceToEdge(bar, letter, x, hit.spaceTop(c) - 3))
+        // outside the columns, or between other keys, the edge is the stock one (the bar's own ends)
+        val farX = bar.hitBox.left - 3
+        assertEquals(bar.squaredDistanceToEdge(farX, bar.hitBox.top - 2), d.vbSquaredDistanceToEdge(bar, letter, farX, bar.hitBox.top - 2))
+        assertTrue(shift > 0)
+    }
+
+    @Test fun withTheSpaceSettingOffTheBarKeepsItsStockEdge() {
+        HitEngine.install(spaceTable())
+        HitEngine.spaceEnabled = false
+        try {
+            val d = detector()
+            val hit = HitEngine.keyHitFor(kb)
+            assertEquals(0, hit?.spaceColumns ?: 0)
+            val bar = kb.sortedKeys.first { VbTouch.mapKey(it.code) == Keys.SPACE && !it.isSpacer }
+            for (y in bar.hitBox.top - 40 until bar.hitBox.top) for (x in bar.hitBox.left until bar.hitBox.right) assertTrue(d.detectHitKey(x, y) !== bar)
+        } finally { HitEngine.spaceEnabled = true }
     }
 
     @Test fun withTheFeatureOffEverythingIsStock() {

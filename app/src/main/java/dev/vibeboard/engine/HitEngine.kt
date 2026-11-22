@@ -20,10 +20,14 @@ import java.util.concurrent.ConcurrentHashMap
 object HitEngine {
     const val PREF = "vb_personal_hit_regions"
     const val DEFAULT = true
+    /** the space bar's top edge may move up into the letter row (only effective with the personal hit regions on) */
+    const val SPACE_PREF = "vb_hit_regions_space"
+    const val SPACE_DEFAULT = true
     const val REBUILD_MS = 3 * 60 * 1000L
 
     /** the setting; read from the preferences at the start of a field */
     @Volatile @JvmField var enabled = DEFAULT
+    @Volatile @JvmField var spaceEnabled = SPACE_DEFAULT
 
     private class Entry(val table: OffsetTable)
 
@@ -37,6 +41,7 @@ object HitEngine {
     private var cacheKeyboard: Keyboard? = null
     private var cacheTable: OffsetTable? = null
     private var cacheHit: KeyHit? = null
+    private var cacheSpace = true
 
     /** A keyboard was set on the main keyboard view: schedules the rebuild of the offsets for its geometry if due. */
     @JvmStatic fun keyboardShown(keyboard: Keyboard) {
@@ -62,7 +67,7 @@ object HitEngine {
     /** Installs a table (tests, and the builder's result for other geometries). */
     @JvmStatic fun install(table: OffsetTable) { generation.incrementAndGet(); tables[table.signature] = Entry(table) }
 
-    @JvmStatic fun reset() { generation.incrementAndGet(); tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null }
+    @JvmStatic fun reset() { generation.incrementAndGet(); tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null; cacheSpace = true }
 
     private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
 
@@ -71,9 +76,10 @@ object HitEngine {
         if (!enabled || !applicable(keyboard)) return null
         val geometry = VbTouch.geometryFor(keyboard) ?: return null
         val table = tables[geometry.profile.signature]?.table ?: return null
-        if (keyboard === cacheKeyboard && table === cacheTable) return cacheHit
-        val hit = try { KeyHit.build(keyboard, table, VbTouch::mapKey) } catch (_: Throwable) { null }
-        cacheKeyboard = keyboard; cacheTable = table; cacheHit = hit
+        val space = spaceEnabled
+        if (keyboard === cacheKeyboard && table === cacheTable && space == cacheSpace) return cacheHit
+        val hit = try { KeyHit.build(keyboard, table, VbTouch::mapKey, space = space) } catch (_: Throwable) { null }
+        cacheKeyboard = keyboard; cacheTable = table; cacheHit = hit; cacheSpace = space
         return hit
     }
 

@@ -114,6 +114,18 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
     }
     fun keyCodes(): Set<Int> = centres.keys
 
+    /**
+     * Distance in units of P from (x, y) to the nearest point of the cell of [code] (0 inside it): for a wide key such as the space
+     * bar the centre says little. Falls back to the distance to the centre if the layout has no size for the key.
+     */
+    fun distanceToCellInPitches(code: Int, x: Float, y: Float): Float {
+        val c = centres[code] ?: return Float.POSITIVE_INFINITY
+        if (c.size < 4 || c[2] <= 0f || c[3] <= 0f) return distanceInPitches(code, x, y)
+        val dx = maxOf(Math.abs(x - c[0]) - c[2] / 2f, 0f)
+        val dy = maxOf(Math.abs(y - c[1]) - c[3] / 2f, 0f)
+        return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / profile.pitch
+    }
+
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
     fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
 
@@ -163,6 +175,11 @@ class Tap(
     var hasSame = false; var sameCode = 0; var sameX = 0f; var sameY = 0f; var sameDownMs = 0L
     /** the previous tap's pointer was still down when this one went down */
     var rollover = false
+    /**
+     * A Space press that the stock detection would have given to a letter key: the movable top edge of the space bar decided it. It
+     * is kept out of the Space statistics, which describe what the stock edge let through (the edge's own estimate relies on that).
+     */
+    var engineGained = false
 
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs

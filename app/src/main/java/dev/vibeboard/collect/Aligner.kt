@@ -67,6 +67,38 @@ object Aligner {
         return out.toIntArray()
     }
 
+    /**
+     * Where [word] has a space between two words, as the number of [letters] before it: "hello world" gives {5}. Leading, trailing
+     * and repeated spaces count once or not at all. Text that is one word gives an empty set.
+     */
+    fun spaceBoundaries(word: CharSequence): Set<Int> {
+        val out = HashSet<Int>()
+        var count = 0; var pending = false
+        var i = 0
+        while (i < word.length) {
+            val cp = Character.codePointAt(word, i)
+            i += Character.charCount(cp)
+            if (Character.isLetterOrDigit(cp)) { if (pending) out.add(count); pending = false; count++ }
+            else if (Character.isWhitespace(cp) && count > 0) pending = true
+        }
+        return out
+    }
+
+    /** Letter index (the number of letters of the word aligned before it) at which each op of [ops] happens, in order. */
+    fun letterIndexPerOp(ops: List<AlignOp>): IntArray {
+        val out = IntArray(ops.size)
+        var j = 0
+        for ((k, op) in ops.withIndex()) {
+            out[k] = j
+            when (op.kind) {
+                OpKind.MATCH, OpKind.SUB, OpKind.MISSED -> j++
+                OpKind.TRANSPOSE -> j += 2
+                OpKind.EXTRA -> {}
+            }
+        }
+        return out
+    }
+
     fun align(taps: List<Tap>, letters: IntArray): Alignment {
         val n = taps.size
         val m = letters.size

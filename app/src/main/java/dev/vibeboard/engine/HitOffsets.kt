@@ -8,17 +8,18 @@ import dev.vibeboard.collect.Profile
 import dev.vibeboard.collect.HitOffsetRow
 import dev.vibeboard.collect.StatsStore
 import dev.vibeboard.collect.TouchCell
+import dev.vibeboard.collect.Tier
 import kotlin.math.abs
 import kotlin.math.hypot
 
 /** The learned landing offset of one key in px (where the thumb lands relative to the centre of the key's cell) and the taps behind it. */
-class KeyOffset(val code: Int, val x: Float, val y: Float, val n: Int)
+class KeyOffset(val code: Int, val x: Float, val y: Float, val n: Int, /** for a letter above the space bar: how far the bar's top edge moves up into this letter's column, px (see [SpaceEdge]) */ val spaceEdge: Float = 0f)
 
 /** The offsets of every key of one keyboard geometry ([signature]), and which stored profiles contributed. */
 class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profilesUsed: List<Int>) {
     private val byCode = offsets.associateBy { it.code }
     operator fun get(code: Int): KeyOffset? = byCode[code]
-    fun rows() = offsets.map { HitOffsetRow(it.code, it.x, it.y, it.n) }
+    fun rows() = offsets.map { HitOffsetRow(it.code, it.x, it.y, it.n, it.spaceEdge) }
 }
 
 /**
@@ -45,12 +46,12 @@ object OffsetBuilder {
     const val SCALAR_TOLERANCE_PX = 0.5f
 
     /** What the shrinkage does; the defaults are what the keyboard uses. [perKey] false gives every key its group's value (no key level). */
-    class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true)
+    class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true, val space: SpaceParams = SpaceParams())
 
     /** The mean landing point of the taps of a key, in px from the centre of its cell, and how many taps there are. */
     class KeyMean(val n: Double, val mx: Double, val my: Double)
 
-    fun build(stats: StatsStore, g: KeyGeometry, params: Params = Params()): OffsetTable {
+    fun build(stats: StatsStore, g: KeyGeometry, params: Params = Params(), columnsOut: MutableMap<Int, SpaceColumn>? = null): OffsetTable {
         val cur = g.profile
         val table = g.keyTable()
         val currentByCode = table.associateBy { it.code }
@@ -69,6 +70,8 @@ object OffsetBuilder {
         }
 
         val n = HashMap<Int, Double>(); val sx = HashMap<Int, Double>(); val sy = HashMap<Int, Double>()
+        val vsy = HashMap<Int, Double>(); val vsyy = HashMap<Int, Double>()   // vertical sums of the letters, for the space boundary
+        var spN = 0.0; var spX = 0.0; var spXX = 0.0; var spY = 0.0; var spYY = 0.0 // taps that registered as Space
         val usedProfiles = HashSet<Int>()
         for ((k, c) in stats.cells) {
             val matcher = matchers.getOrNull(k.profile) ?: continue
@@ -76,6 +79,14 @@ object OffsetBuilder {
             val taps = c.v[TouchCell.N]
             if (taps <= 0.0) continue
             val pitch = stats.profiles[k.profile].pitch.toDouble()
+            if (Keys.isAlignable(k.target)) {
+                vsy.merge(k.target, c.v[TouchCell.SDY] * pitch, Double::plus)
+                vsyy.merge(k.target, c.v[TouchCell.SDYY] * pitch * pitch, Double::plus)
+            } else if (k.target == Keys.SPACE && k.tier == Tier.PLAIN) {
+                // only the taps the stock detection registered as Space: they are the ones cut off at the bar's stock top edge
+                spN += taps; spX += c.v[TouchCell.SDX] * pitch; spXX += c.v[TouchCell.SDXX] * pitch * pitch
+                spY += c.v[TouchCell.SDY] * pitch; spYY += c.v[TouchCell.SDYY] * pitch * pitch
+            }
             n.merge(k.target, taps, Double::plus)
             sx.merge(k.target, c.v[TouchCell.SDX] * pitch, Double::plus)
             sy.merge(k.target, c.v[TouchCell.SDY] * pitch, Double::plus)
@@ -84,11 +95,13 @@ object OffsetBuilder {
         used.addAll(usedProfiles.sorted())
         val means = HashMap<Int, KeyMean>()
         for ((code, taps) in n) means[code] = KeyMean(taps, sx[code]!! / taps, sy[code]!! / taps)
-        return fromMeans(means, g, params, used)
+        val letters = HashMap<Int, KeyVar>()
+        for ((code, taps) in n) if (Keys.isAlignable(code)) letters[code] = KeyVar(taps, vsy[code] ?: 0.0, vsyy[code] ?: 0.0)
+        return fromMeans(means, g, params, used, SpaceInput(letters, if (spN > 0) SpaceSums(spN, spX, spXX, spY, spYY) else null), columnsOut)
     }
 
     /** The shrinkage, grouping and clamping of [build], from per-key means that may come from anywhere (also used to compare estimators). */
-    fun fromMeans(means: Map<Int, KeyMean>, g: KeyGeometry, params: Params = Params(), used: List<Int> = emptyList()): OffsetTable {
+    fun fromMeans(means: Map<Int, KeyMean>, g: KeyGeometry, params: Params = Params(), used: List<Int> = emptyList(), space: SpaceInput? = null, columnsOut: MutableMap<Int, SpaceColumn>? = null): OffsetTable {
         val cur = g.profile
         val table = g.keyTable()
         val n = HashMap<Int, Double>(); val sx = HashMap<Int, Double>(); val sy = HashMap<Int, Double>()
@@ -123,6 +136,11 @@ object OffsetBuilder {
             val len = hypot(ox, oy)
             if (len > limit && len > 0) { ox *= limit / len; oy *= limit / len }
             out.add(KeyOffset(k.code, ox.toFloat(), oy.toFloat(), taps.toInt()))
+        }
+        if (space != null) {
+            val columns = SpaceEdge.compute(table, cur.pitch, out.associateBy { it.code }, space, params.space)
+            columnsOut?.putAll(columns)
+            for (i in out.indices) { val c = columns[out[i].code] ?: continue; val o = out[i]; out[i] = KeyOffset(o.code, o.x, o.y, o.n, c.shiftPx) }
         }
         return OffsetTable(cur.signature, out, used)
     }
