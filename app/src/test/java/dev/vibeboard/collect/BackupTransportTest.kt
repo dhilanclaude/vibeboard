@@ -141,7 +141,9 @@ class BackupTransportTest {
 
     @Test fun restoreOntoAnotherProfileKeepsTheDataUnderItsOwnProfile() {
         val old = testGeometry("sigA")
-        val a = Phone("a"); feed(a.data.stats, old, 'q'.code, 12f, 0f, 200); a.store.load(); a.capsStore.load(); a.save()
+        val a = Phone("a"); feed(a.data.stats, old, 'q'.code, 12f, 0f, 200)
+        a.data.stats.addSwipeSums(0, week, DoubleArray(25) { it + 1.0 }) // personal swipe sums: in key pitches, the same on every screen
+        a.store.load(); a.capsStore.load(); a.save()
         // the new phone has a bigger screen: every key sits somewhere else
         val centres = HashMap<Int, FloatArray>()
         for (code in old.keyCodes()) centres[code] = floatArrayOf(old.centreX(code) * 1.5f, old.centreY(code) * 1.5f, TestKb.P * 1.5f, TestKb.ROW_H * 1.5f)
@@ -150,6 +152,8 @@ class BackupTransportTest {
         restore(a, b); b.start()
         assertEquals(listOf("sigB", "sigA"), b.data.stats.profiles.map { it.signature })
         assertEquals(220.0, b.letters())
+        // the swipe sums do not depend on the key geometry: they count on the new screen at once
+        assertEquals(25.0, b.data.stats.swipeSumsTotal()!![24]); assertEquals(1.0, b.data.stats.swipeSumsTotal()!![0])
         // the hit regions of the new screen use only the taps made on it; the restored ones are kept and count again wherever keys sit the same
         val onNew = OffsetBuilder.build(b.data.stats, big).offsets.first { it.code == 'q'.code }
         assertTrue(onNew.n in 15..20, "new screen: ${onNew.n}")

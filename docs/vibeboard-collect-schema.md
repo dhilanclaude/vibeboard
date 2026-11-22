@@ -336,8 +336,8 @@ fields attached late (`attachLm`, `attachStage`, which return false once the eve
 
 Not part of the export document. Both carry the *learned* part of the stores in the formats the stores merge: the statistics as the
 gzip of this schema's document with `touch.sample`/`sample_space` empty (and their seen counters 0) and empty `tuning` and `timing`
-(everything else is kept: profiles with key tables and hit offsets, cells, confusion, race, near_edge, counters including the swipe
-counters, histograms); the learned capitals as the gzip of the `caps.bin` text. Import is `StorePayload.mergeOlder` (statistics add up
+(everything else is kept: profiles with key tables and hit offsets, cells, confusion, race, near_edge, `swipe_fit` sums, counters
+including the swipe counters, histograms); the learned capitals as the gzip of the `caps.bin` text. Import is `StorePayload.mergeOlder` (statistics add up
 with profile ids remapped; capitals: what is on the phone is newer and wins).
 
 - Backup copy (`vb_backup_learned`, default false): `files/vb_backup/stats.vbt`, `caps.vbt` in the credential-protected storage, in the

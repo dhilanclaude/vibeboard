@@ -65,7 +65,7 @@ phone). What the keyboard learned can be carried to a new phone in two ways, bot
 **1. "Include learned data in Android backup" (`vb_backup_learned`, default OFF).** While it is on, after the stores are saved (at most
 once an hour) the keyboard writes a copy of the learned data to `files/vb_backup/` (`stats.vbt`, `caps.vbt`), a folder that is *not*
 excluded from backup, so Android's normal backup (Google backup, phone-to-phone transfer) includes it. The copy contains:
-the touch statistics (numbers per key and keyboard geometry: offsets, spreads, counters; no text, no tap sample, no logs) and the learned
+the touch statistics (numbers per key and keyboard geometry: offsets, spreads, counters, near-edge counts, the personal swipe sums; no text, no tap sample, no logs) and the learned
 capitals (**the words themselves**, with their last 12 observations). It is **a plain file, not encrypted by the keyboard**, because a
 key that stays on the old phone could not open it on the new one.
   - On the phone it is protected like HeliBoard's own dictionaries are: by Android's file encryption (readable only after you unlock the
