@@ -300,8 +300,8 @@ document, not in the logs, not in logcat and not in the editor trace.
   text field, only where the keyboard's own learning is on. Nothing is observed in password fields, fields that ask for no suggestions
   or no personalised learning, in incognito mode, with "personalised suggestions" off, for gestures, or for a word that was committed
   only because the user left it. A word the keyboard corrected or the user picked from the strip is no evidence either way.
-- Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock or in an all-caps field), a capital
-  inside the word (iPhone), or a first-letter capital in the middle of a sentence. A first-letter capital at the start of a sentence
+- Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock that the user switched on), a capital
+  inside the word (iPhone), or a first-letter capital in the middle of a sentence. Nothing typed in a field that forces capitals (all-caps input type) is evidence, capital or lower case. A first-letter capital at the start of a sentence
   (field, line, after . ! ? or an opening quote) or put there by automatic capitalisation is neutral. A lower-case use counts against the
   capital forms, but only for words that already have an entry: lower-case uses before the first capital are not counted.
 - Rule: a form is learned when it is among the last 12 observations at least 3 times and its weight (1 for the newest observation, 0.8

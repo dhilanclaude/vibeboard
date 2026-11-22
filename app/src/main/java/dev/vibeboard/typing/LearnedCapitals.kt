@@ -64,11 +64,13 @@ object LearnedCapitals {
      */
     fun classify(typed: String, mode: CapsMode, sentenceStart: () -> Boolean): Obs? {
         if (typed.length < 2 || !typed.all(::isWordChar) || typed.count { it.isLetter() } < 2) return null
+        // a field that forces capitals (all-caps input type) is not the user's choice of case: nothing typed there is evidence
+        if (mode == CapsMode.AUTO_LOCKED) return Obs.Neutral
         val letters = typed.filter { it.isLetter() }
         if (letters.none { it.isUpperCase() }) return Obs.Lower
-        val locked = mode == CapsMode.MANUAL_LOCKED || mode == CapsMode.AUTO_LOCKED
+        val locked = mode == CapsMode.MANUAL_LOCKED // Caps Lock the user switched on
         if (letters.all { it.isUpperCase() }) return Obs.Capital(typed) // all caps counts wherever and however it was typed
-        if (locked) return null // caps lock or an all-caps field says nothing about a mixed form
+        if (locked) return null // Caps Lock says nothing about a mixed form
         val titleShape = letters[0].isUpperCase() && letters.drop(1).none { it.isUpperCase() }
         if (!titleShape) return Obs.Capital(typed) // a capital inside the word: iPhone, McDonald, eBay
         // Title form: evidence only where no sentence starts, and not where the keyboard capitalised
