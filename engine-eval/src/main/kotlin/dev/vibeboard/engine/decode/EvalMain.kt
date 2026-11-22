@@ -20,6 +20,7 @@ fun main(args: Array<String>) {
         "tapscript" -> tapScript(args.drop(1))
         "buildasset" -> buildAsset(args.drop(1))
         "assetbench" -> assetBench(args.drop(1))
+        "lmeval" -> lmEval(args.drop(1))
         "spellfit" -> spellFit(args.drop(1))
         "spelleval" -> spellEval(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))

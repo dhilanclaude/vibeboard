@@ -89,3 +89,31 @@ fun assetBench(args: List<String>) {
     println("load: read+parse %.0f ms, match to the lexicon %.0f ms; heap about %.1f MB (file %.2f MB); %.4f ms per token (20 candidates)".format(
         (t1 - t0) / 1e6, (t2 - t1) / 1e6, heap / 1e6, File(a["asset"]!!).length() / 1e6, ms))
 }
+
+/**
+ * `EvalMain lmeval data=DIR file=SENTENCES lms=uni,sim,asset:PATH,...`: mean log probability (nats) of the true word given the two true previous words
+ * of every token of a held-out text, and the perplexity, for each language model; over all tokens and over the tokens of the lexicon only.
+ */
+fun lmEval(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dataDir = a["data"]!!
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
+    val chars = CharModel(lex.words)
+    val sents = File(a["file"]!!).readLines().map { it.split(' ').filter { w -> w.isNotEmpty() } }.filter { it.isNotEmpty() }
+    for (name in a["lms"]!!.split(',')) {
+        val lm: LanguageModel = when {
+            name == "uni" -> UnigramLm(lex, chars)
+            name == "sim" -> NgramLm(lex, chars).also { it.train("$dataDir/train.txt") }
+            name.startsWith("asset:") -> AssetLm(NgramAsset.read(File(name.substring(6)).readBytes()), lex, chars)
+            else -> error("lm=$name")
+        }
+        var all = 0.0; var nAll = 0L; var inLex = 0.0; var nIn = 0L
+        for (s in sents) for ((i, w) in s.withIndex()) {
+            val lp = lm.score(s.subList(maxOf(0, i - 2), i), listOf(w))[0]
+            all += lp; nAll++
+            if (w in lex) { inLex += lp; nIn++ }
+        }
+        println("%-52s tokens %d: mean log P %.3f (perplexity %.0f); tokens in the lexicon (%.1f%%): mean %.3f (perplexity %.0f)".format(
+            name.substringAfterLast('/'), nAll, all / nAll, Math.exp(-all / nAll), 100.0 * nIn / nAll, inLex / nIn, Math.exp(-inLex / nIn)))
+    }
+}

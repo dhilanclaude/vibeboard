@@ -567,3 +567,37 @@ The interface stays open for personal counts: a `LanguageModel` over the same le
 
 **Build.** `engine-eval/tools/ngram-asset.sh` (on the VM: downloads the two corpora into `~/data/ngram`, `clean_corpus.py` cleans and splits them by source document, `EvalMain buildasset` counts and writes). Tests: `NgramAssetTest` (round trip, backoff, matching by string, probabilities summing to about one, damaged files),
 `VbDecoderCorrectsTest` (context flips a decision the unigram does not make and never takes one away; strong touch evidence is not overridden; missing asset; the context as HeliBoard gives it).
+
+### 11.1 What the asset learns from (second pass; supersedes the corpus choice above)
+
+**Filters.** hh-rlhf: `helpful-base` human turns only; `harmless-base` (red-team: crowd workers trying to provoke harmful answers) is dropped entirely. oasst1: dropped are messages that are deleted, synthetic, rejected in review (`review_result` false), that have a crowd label
+`spam`, `toxicity`, `hate_speech`, `violence`, `sexual_content` or `not_appropriate` of 0.5 or more (the mean of the reviewers' votes), or a `detoxify` score (toxicity, severe toxicity, obscene, identity attack, insult, threat, sexual explicit) of 0.5 or more.
+Result: 2.6 M training tokens (oasst1 2.15 M, helpful-base 0.46 M) against 3.25 M before.
+
+**Evaluation on casual text.** GoEmotions (Reddit comments, short chatty lower-case texts) is used as held-out evaluation text only, like the misspelling list: never shipped, never counted for any asset (7,330 sentences, 67,703 tokens: its dev and test documents; the simulation trigram below was trained on its train documents). Licences were read on each
+source's own page: Schema-Guided Dialogue CC BY-SA 4.0 (repo LICENSE.txt and README), MultiWOZ MIT (repo LICENSE and README): both clean, tried; Tatoeba: default CC BY 2.0 FR with attribution of each sentence's author, only "a part" also CC0 and no CC0 file found: left out; PersonaChat / ConvAI2: the dataset card I could fetch states no licence: left out;
+no NC/ND source, no subtitles or forums, no machine-generated corpus (SODA and the like) was considered.
+
+| Language model (asset of 2.3 to 2.7 MB, same pruning) | casual: mean log P of the true word, lexicon tokens | casual: perplexity | own text: mean log P | casual decoder: wrong / false corrections / out-of-lexicon words changed | own test set (section 5.2): wrong / false corrections / out-of-lexicon changed |
+|---|---|---|---|---|---|
+| unigram | -7.09 | 1201 | -7.53 | 4.14 / 0.92 / 31.5 % | 4.15 / 0.75 / 21.3 % |
+| committed asset before this pass (oasst1 + hh-rlhf incl. harmless-base) | -6.74 | 842 | -6.12 | 3.71 / 0.92 / 29.7 % | 3.16 / 0.57 / 18.4 % |
+| **oasst1 filtered + helpful-base** | **-6.89** | **986** | **-6.25** | **3.74 / 0.92 / 29.3 %** | **3.22 / 0.57 / 18.5 %** |
+| + Schema-Guided Dialogue user turns | -6.99 | 1085 | -6.35 | 3.78 / 0.95 / 30.5 % | 3.23 / 0.58 / 18.9 % |
+| + MultiWOZ 2.2 user turns | -6.95 | 1040 | -6.31 | 3.77 / 0.92 / 29.9 % | 3.23 / 0.58 / 18.9 % |
+| + both | -7.03 | 1126 | -6.39 | 3.76 / 0.95 / 30.4 % | 3.21 / 0.58 / 18.7 % |
+| simulation trigram (has seen GoEmotions train text and 20 MB of text; upper reference) | -6.07 | 432 | -5.74 | 3.53 / 0.85 / 28.1 % | 3.10 / 0.51 / 16.3 % |
+
+(Decoder runs: unigram-or-asset decoder, alpha 1.6, margin 3, apostrophe margin 2, spelling rate 0.03; 55,000 tokens casual, 82,000 tokens own test text, simulated taps; differences of 0.05 in "wrong" are noise.) Findings: dropping the red-team turns and filtering oasst1 costs 0.15 nats on casual text and 0.05 points of
+words wrong; the task-oriented dialogues (hotel, restaurant, travel bookings) do not help casual language, they dilute it (each addition lowers the log probability on casual text and changes the decoder by nothing outside noise), so they are not in the asset. On casual text the clean asset is worth much less than on its own
+kind of text: against the unigram, words wrong 4.14 to 3.74 and false corrections not reduced (0.92 against 0.92), where the simulation trigram that has seen Reddit text gets 3.53 and 0.85; the language model alone gains 0.2 nats on casual text (1.0 nat for the in-domain one). There is no clean source here that is chatty
+enough; the gap is in the data, not in the size (the asset is on the flat part of the curve). **Chosen asset: `oasst1 filtered + hh-rlhf helpful-base`, 2.28 MB** (30,000 words, pairs seen at least twice, triples at least three times), committed as `app/src/main/assets/ngram-en.bin` with its NOTICE; load about 20 ms.
+
+**Trade-off line of the two operating points with context** (dev text, simulated taps, 39,000 tokens; the chosen asset; misspellings: part A of the list, typed with the context of a sentence, spelling rate 0.03, apostrophe margin 2):
+
+| Operating point | words wrong after correction | false corrections (all correct words) | correct out-of-lexicon words changed | misspellings corrected, clean taps | with motor noise |
+|---|---|---|---|---|---|
+| alpha 1.6, margin 3 (live) | 2.97 | 0.56 | 19.4 % | 40.1 % | 50.2 % |
+| alpha 2.0, margin 2 (cautious) | 3.15 | 0.39 | 13.1 % | 33.5 % | 45.0 % |
+
+The cautious point trades 0.17 points of false corrections and 6 points of corrected misspellings for 0.18 points of words wrong; the live point is kept. The choice between them belongs to the human's real logs (`late_change`, `committed_is_final` and the shadow log of the two decisions).
