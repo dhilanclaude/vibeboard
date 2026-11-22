@@ -6,6 +6,7 @@ import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.CaseUtil
+import dev.vibeboard.engine.decode.CharModel
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.Decoder
@@ -75,7 +76,7 @@ object LiveDecoder {
     private var decoderAsset: NgramAsset? = null
     private var decoderChars: Any? = null
 
-    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false)
+    private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false, val out: String? = null)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -87,6 +88,20 @@ object LiveDecoder {
     /** the reason for [typed], as logged at the commit */
     fun reasonFor(typed: String): Int =
         if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
+
+    /** The live decision for [typed]: the string it output (lower case, as the decoder works; the typed string itself when it kept it), null if it did not decide. Memory only, never stored. */
+    fun outputFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.out
+
+    /**
+     * What the shadow decoder needs from the suggestion computation of the composing word, beyond the taps: the previous words (HeliBoard's NgramContext,
+     * turned into words only on the decoder thread), the keyboard's user dictionaries, and (switch on) the keyboard's own autocorrection for the word:
+     * [stockAuto] 1 / 0, -1 not noted, and its target [stockWord]. A handful of references: Suggest writes it once per computation, the commit reads it.
+     * Memory only, for the one word, never stored or logged (the log gets flags and indices).
+     */
+    class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val stockAuto: Int, val stockWord: String?)
+    @Volatile private var shadowNote: ShadowNote? = null
+    fun noteForShadow(n: ShadowNote) { shadowNote = n }
+    fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */
     fun deferToStock(typed: String) { last = Last(typed, LiveWhy.STOCK_EXPLICIT) }
@@ -134,24 +149,13 @@ object LiveDecoder {
             if (taps.any { it.geometry.profile != g.profile }) return note(typed, LiveWhy.MISMATCH)
             val st = DecoderShadow.liveState(g) ?: return note(typed, if (DecoderShadow.lexiconSize == 0) LiveWhy.NO_LEXICON else LiveWhy.LAYOUT)
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
-            val lit = typed.lowercase()
-            var uw: Lexicon? = null; var knownF = -1
-            if (user != null) {
-                uw = DecoderShadow.userWords(st.lexicon, user)
-                if (st.lexicon.indexOf(lit) < 0) {
-                    knownF = user.frequency(typed)
-                    if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.requestUserWords(st.lexicon, user, urgent = true)
-                    // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision
-                    if (knownF < 1 && uw != null && uw.indexOf(lit) >= 0) uw = null
-                }
-            }
+            val uc = userContext(st.lexicon, typed, user)
+            val uw = uc.words; val knownF = uc.knownF
             val userKnown = knownF >= 1
             val r = synchronized(lock) {
                 var d = decoder
                 if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
-                    val lm: LanguageModel = st.asset?.let { AssetLm(it, st.lexicon, st.chars) } ?: UnigramLm(st.lexicon, st.chars)
-                    d = Decoder(st.lexicon, st.touch.model, lm,
-                        DecoderParams(alpha = ALPHA, margin = if (st.asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
+                    d = newDecoder(st.lexicon, st.chars, st.touch, st.asset)
                     decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
                 }
                 val t0 = System.nanoTime()
@@ -160,7 +164,7 @@ object LiveDecoder {
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
-            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown)
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, r.output)
             val others = r.ranked.filter { !it.isLiteral && it.text != r.output }.map { it.text }.take(ALTERNATIVES)
             if (r.output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, r.output), others.map { CaseUtil.apply(typed, it) })
@@ -170,5 +174,29 @@ object LiveDecoder {
         }
     }
 
-    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null }; last = null }
+    /** The decoder as the live decision builds it (the shadow decoder builds the same one): the operating point is part of it, so the shadow scores as the live rule would. */
+    fun newDecoder(lexicon: Lexicon, chars: CharModel, touch: ShadowTouchModel, asset: NgramAsset?): Decoder {
+        val lm: LanguageModel = asset?.let { AssetLm(it, lexicon, chars) } ?: UnigramLm(lexicon, chars)
+        return Decoder(lexicon, touch.model, lm,
+            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
+    }
+
+    /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */
+    class UserContext(val words: Lexicon?, val knownF: Int)
+
+    fun userContext(lexicon: Lexicon, typed: String, user: UserDict?): UserContext {
+        if (user == null) return UserContext(null, -1)
+        var uw: Lexicon? = DecoderShadow.userWords(lexicon, user)
+        var knownF = -1
+        val lit = typed.lowercase()
+        if (lexicon.indexOf(lit) < 0) {
+            knownF = user.frequency(typed)
+            if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.requestUserWords(lexicon, user, urgent = true)
+            // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision
+            if (knownF < 1 && uw != null && uw.indexOf(lit) >= 0) uw = null
+        }
+        return UserContext(uw, knownF)
+    }
+
+    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null }; last = null; shadowNote = null }
 }

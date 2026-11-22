@@ -144,6 +144,14 @@ class DecoderEvent(
     val ngramStatus: Int = -1,
     /** the typed string is not a word of the phone lexicon but a user dictionary (history, personal, contacts, apps) knows it, so the decoder kept it as a word (only the fact, never the word) */
     val knownViaUser: Boolean = false,
+    /** what the live rule would do with this word whatever the switch says: 0 keep the typed string, 1 replace it by one word, 2 by two words; and the index of its output among [candidates] (-1 not among them / not computed) */
+    val wouldKind: Int = -1,
+    val wouldIndex: Int = -1,
+    /** switch on only: would the keyboard's own rules have autocorrected this word (1 / 0, -1 not known), and the index of their correction among [candidates] (-1 none or not among them) */
+    val stockAutocorrect: Int = -1,
+    val stockIndex: Int = -1,
+    /** switch on only: the index among [candidates] of the string the live decision actually output (-1 not live / not among them) */
+    val liveIndex: Int = -1,
 )
 
 class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val candidates: List<TuningCandidate>, val outcome: TuningOutcome,
