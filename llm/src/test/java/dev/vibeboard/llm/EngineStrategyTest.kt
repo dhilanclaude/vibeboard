@@ -53,4 +53,30 @@ class EngineStrategyTest {
         assertEquals(LlmStrategy.BATCHED, LlmStrategy.DEFAULT)
         assertEquals("sequential", LlmStrategy.name(LlmStrategy.SEQUENTIAL))
     }
+
+    @Test fun priorityIsSetBeforeTheModelLoadsAndTheDefaultSetupNeedsNoReconfiguration() {
+        val e = engine(LlmStrategy.BATCHED)
+        score(e)
+        assertEquals(ThreadSetup.PRIORITY_NORMAL, backend.workerPriority)
+        assertTrue(backend.calls.indexOf("setWorkerPriority") < backend.calls.indexOf("load"), "the pool's threads inherit it")
+        assertTrue("configureThreads" !in backend.calls, "the native default is the default setup")
+    }
+
+    @Test fun anotherSetupIsAppliedAfterTheLoadAndOnChange() {
+        val e = LlmEngine(backend, settings = LlmEngine.Settings(thread = ThreadSetup(pool = false, priority = ThreadSetup.PRIORITY_LOW))).also { engines += it; it.setModel(model.path) }
+        score(e)
+        assertEquals(ThreadSetup(pool = false, priority = ThreadSetup.PRIORITY_LOW), backend.threadSetup)
+        assertEquals(ThreadSetup.PRIORITY_LOW, backend.workerPriority)
+        e.setThreadSetup(ThreadSetup.PRESETS[1])
+        score(e)
+        assertEquals(ThreadSetup.PRESETS[1], backend.threadSetup)
+        assertEquals(ThreadSetup.PRIORITY_FOREGROUND, backend.workerPriority)
+        assertEquals(ThreadSetup.PRESETS[1], e.threadSetup())
+    }
+
+    @Test fun presetsStartWithThePoolAtNormalPriority() {
+        assertEquals(ThreadSetup(), ThreadSetup.PRESETS[0])
+        assertEquals(ThreadSetup.PRESETS.size, ThreadSetup.PRESET_NAMES.size)
+        assertTrue(ThreadSetup.PRESETS.any { !it.pool && it.priority == ThreadSetup.PRIORITY_LOW }, "the old behaviour stays selectable")
+    }
 }

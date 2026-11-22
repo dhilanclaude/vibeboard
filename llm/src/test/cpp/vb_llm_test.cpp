@@ -1,5 +1,5 @@
 // Host test binary for the Vibeboard LLM core (x86-64 Linux, real model file).
-//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--strategy 0|1|2] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|all]
+//   vb_llm_test MODEL [--threads N] [--contexts N] [--group N] [--ref MODEL] [--tol NATS] [--read N] [--strategy 0|1|2] [--window N] [--keep N] [acc|edit|time|prime|rows|dbg|grow|probe|all]
 // acc   : batched score_words == naive one-word-at-a-time scoring from a fresh sequence (>= 200 contexts)
 // edit  : set_context after edits (typing, backspace, tail replacement, middle edit, window overflow, paste)
 //         equals a fresh evaluation
@@ -7,6 +7,7 @@
 // prime : effect of a short priming prefix on next-word log-probabilities
 // rows  : raw llama.cpp, no scoring code: does a token's logits row depend on the batch it was decoded in? (--ref: compare to another model file)
 // dbg   : score of one word as a function of the number of candidates scored with it
+// probe : fixed cost of a decode of one token, with and without a persistent thread pool, 1/2/4 threads, poll levels
 // grow  : tokens evaluated per word while a text grows, as the keyboard reads it (--read chars, --window 0 = old behaviour)
 #include <algorithm>
 #include <chrono>
@@ -613,6 +614,38 @@ static int test_grow(Llm &m) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------
+// probe: the fixed cost of one decode call that carries one token: 20 in a row, per thread configuration
+
+static int test_probe(Llm &m) {
+    std::printf("== PROBE: decode of ONE token, 20 back to back (median / max / min ms); pool = persistent thread pool\n");
+    std::string t = text_with_tokens(m, 54);
+    m.set_context(t, nullptr);
+    if (std::getenv("VB_PROBE_SWEEP")) {   // the benchmark's thread sweep: the pool is rebuilt for every thread count
+        for (int n : {2, 3, 4, 5, 6, 4}) {
+            m.set_threads(n);
+            ContextStats cs;
+            double t0 = now_ms();
+            Status s = m.set_context(std::string(CORPUS[(size_t)n * 3 % N_CORPUS]) + " " + CORPUS[(size_t)n * 5 % N_CORPUS] + " ", &cs);
+            std::printf("threads %d: set_context %s in %.1f ms (%d tokens)\n", n, s == Status::Ok ? "ok" : "FAILED", now_ms() - t0, cs.n_evaluated);
+            std::fflush(stdout);
+        }
+    }
+    struct Row { bool pool; int threads; int poll; };
+    const Row rows[] = {{false, 4, 50}, {true, 4, 50}, {true, 4, 0}, {true, 4, 100}, {true, 2, 50}, {true, 1, 50}, {false, 2, 50}, {false, 1, 50}};
+    for (const Row &r : rows) {
+        ThreadConfig tc;
+        tc.pool = r.pool; tc.batch_threads = r.pool ? r.threads : 4; tc.single_threads = r.threads; tc.poll = r.poll;   // a pool uses all of its threads
+        std::string note;
+        m.configure_threads(tc, &note);
+        std::vector<double> ms;
+        if (m.probe_decode(20, ms) != Status::Ok) die("probe_decode");
+        std::printf("%-8s %d thr poll %3d: %6.2f / %6.2f / %6.2f ms  %s\n", r.pool ? "pool" : "no pool", r.threads, r.poll, percentile(ms, 0.5),
+                    percentile(ms, 1.0), percentile(ms, 0.0), note.c_str());
+    }
+    return 0;
+}
+
 static long rss_mb() {
     FILE *f = std::fopen("/proc/self/status", "r");
     char line[256];
@@ -804,6 +837,7 @@ int main(int argc, char **argv) {
     int rc = 0;
     if (mode == "dbg") return test_dbg(m);
     if (mode == "grow") return test_grow(m);
+    if (mode == "probe") return test_probe(m);
     if (mode == "acc" || mode == "all") rc |= test_acc(m, ref, n_ctx);
     if (mode == "edit" || mode == "all") rc |= test_edit(m, path, cfg);
     if (mode == "time" || mode == "all") rc |= test_time(m);

@@ -10,8 +10,9 @@
 #include <unordered_map>
 
 #include "llama.h"
-#ifdef VB_BACKEND_DL
 #include "ggml-backend.h"
+#if defined(__linux__) || defined(__ANDROID__)
+#include <sched.h>
 #endif
 
 namespace vb {
@@ -252,6 +253,7 @@ bool Llm::load(const std::string &path, const Config &cfg, std::string *error) {
     }
     vocab_ = llama_model_get_vocab(model_);
     build_vocab();
+    configure_threads(cfg.thread, nullptr);
     free_seqs_.clear();
     seq_used_.assign(SEQ_BRANCH_FIRST + cfg.max_group, 0);
     for (int s = SEQ_BRANCH_FIRST + cfg.max_group - 1; s >= SEQ_BRANCH_FIRST; s--) free_seqs_.push_back(s);
@@ -265,11 +267,13 @@ bool Llm::load(const std::string &path, const Config &cfg, std::string *error) {
 
 void Llm::unload() {
     has_anchor_ = false;
+    drop_pool();
     snaps_.clear();
     cache_.clear();
     root_.clear();
     root_valid_ = false;
     if (ctx_) llama_free(ctx_);
+    free_retired();
     if (model_) llama_model_free(model_);
     ctx_ = nullptr;
     model_ = nullptr;
@@ -283,7 +287,119 @@ void Llm::unload() {
 
 void Llm::set_threads(int n) {
     threads_ = std::max(1, n);
-    if (ctx_) llama_set_n_threads(ctx_, threads_, threads_);
+    ThreadConfig t = cfg_.thread;
+    t.batch_threads = threads_;
+    t.single_threads = t.single_threads > 0 ? std::min(t.single_threads, threads_) : 0;
+    cfg_.thread = t;
+    if (ctx_) configure_threads(t, nullptr);   // the pool has a fixed size
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// threads
+
+namespace {
+typedef ggml_threadpool_t (*pool_new_fn)(struct ggml_threadpool_params *);
+typedef void (*pool_free_fn)(ggml_threadpool_t);
+
+ggml_backend_reg_t cpu_reg() {
+    ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    return dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
+}
+}  // namespace
+
+// The CPU backend keeps the pointer of the pool it used last and pauses it when it is handed another one (or none) at the
+// next decode: a pool must not be freed before a decode has moved the backend on, or that pause touches freed memory
+// (the model layer hung in the JVM tests). A dropped pool is retired and freed after the next decode, or with the context.
+void Llm::drop_pool() {
+    if (!pool_) return;
+    if (ctx_) llama_detach_threadpool(ctx_);
+    retired_.push_back(pool_);
+    pool_ = nullptr;
+}
+
+void Llm::free_retired() {
+    if (retired_.empty()) return;
+    ggml_backend_reg_t reg = cpu_reg();
+    pool_free_fn fr = reg ? (pool_free_fn)ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_free") : nullptr;
+    if (fr) for (void *p : retired_) fr((ggml_threadpool_t)p);
+    retired_.clear();
+}
+
+int Llm::decode_call(llama_batch b) {
+    int rc = llama_decode(ctx_, b);
+    free_retired();
+    return rc;
+}
+
+Status Llm::configure_threads(const ThreadConfig &c, std::string *note) {
+    if (!ctx_) return Status::Error;
+    auto say = [&](const char *s) { if (note) { if (!note->empty()) *note += "; "; *note += s; } };
+    drop_pool();
+    ThreadConfig t = c;
+    if (t.batch_threads <= 0) t.batch_threads = threads_;
+    if (t.single_threads <= 0) t.single_threads = t.batch_threads;
+    t.batch_threads = std::min(std::max(1, t.batch_threads), 32);
+    t.single_threads = std::min(std::max(1, t.single_threads), t.batch_threads);
+    // a pool is as large as its decodes use: a smaller thread count than the pool has (n_threads_cur) hung ggml in the JVM tests
+    if (t.pool) t.single_threads = t.batch_threads;
+    t.poll = std::min(std::max(0, t.poll), 100);
+    cfg_.thread = t;
+    threads_ = t.batch_threads;
+#if defined(__linux__) || defined(__ANDROID__)
+    // the pool's threads inherit the cpu mask of the thread that creates them
+    cpu_set_t cur;
+    if (!affinity_saved_ && sched_getaffinity(0, sizeof(cur), &cur) == 0) {
+        affinity_orig_.assign((const char *)&cur, (const char *)&cur + sizeof(cur));
+        affinity_saved_ = true;
+    }
+    if (t.cpu_mask != 0) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        for (int i = 0; i < 64; i++) if (t.cpu_mask >> i & 1) CPU_SET(i, &set);
+        if (sched_setaffinity(0, sizeof(set), &set) != 0) say("cpu affinity refused");
+    } else if (affinity_saved_) {
+        if (sched_setaffinity(0, affinity_orig_.size(), (const cpu_set_t *)affinity_orig_.data()) != 0) say("cpu affinity not restored");
+    }
+#else
+    if (t.cpu_mask != 0) say("cpu affinity not supported");
+#endif
+    if (t.pool) {
+        ggml_backend_reg_t reg = cpu_reg();
+        pool_new_fn mk = reg ? (pool_new_fn)ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_new") : nullptr;
+        if (mk) {
+            struct ggml_threadpool_params p = ggml_threadpool_params_default(t.batch_threads);
+            p.poll = (uint32_t)t.poll;
+            pool_ = mk(&p);
+        }
+        if (pool_) llama_attach_threadpool(ctx_, (ggml_threadpool_t)pool_, nullptr);
+        else say("thread pool not available");
+    }
+    llama_set_n_threads(ctx_, t.single_threads, t.batch_threads);
+    return Status::Ok;
+}
+
+Status Llm::probe_decode(int reps, std::vector<double> &ms) {
+    ms.clear();
+    if (!ctx_ || !root_valid_ || reps < 1) return Status::Error;
+    llama_memory_t mem = llama_get_memory(ctx_);
+    std::vector<Token> tok = tokenize(" the");
+    if (tok.empty()) return Status::Error;
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    llama_memory_seq_cp(mem, SEQ_MAIN, SEQ_SCRATCH, -1, -1);
+    Batch b;
+    Status result = Status::Ok;
+    for (int i = 0; i < reps + 1 && result == Status::Ok; i++) {   // the first decode is a warm-up and not reported
+        b.clear();
+        b.add(tok[0], (int)cache_.size() + i, SEQ_SCRATCH, true);
+        double t0 = now_ms();
+        int rc = decode_call(b.view());
+        double t1 = now_ms();
+        if (rc != 0) result = rc == 2 ? Status::Cancelled : Status::Error;
+        else if (i > 0) ms.push_back(t1 - t0);
+    }
+    llama_memory_seq_rm(mem, SEQ_SCRATCH, -1, -1);
+    return result;
 }
 
 void Llm::build_vocab() {
@@ -420,7 +536,7 @@ Status Llm::decode_chunks(const std::vector<Token> &toks, size_t from, int seq, 
         size_t end = std::min(n, at + chunk);
         b.clear();
         for (size_t i = at; i < end; i++) b.add(toks[i], (int)i, seq, i + 1 == n);
-        int rc = llama_decode(ctx_, b.view());
+        int rc = decode_call(b.view());
         if (rc == 2) return Status::Cancelled;
         if (rc != 0) return Status::Error;
         at = end;
@@ -758,7 +874,7 @@ Status Llm::eval_nodes(Tree &t, const std::vector<int> &idx, const std::function
     int depth = t.n[(size_t)idx[0]].depth;
     for (int i : idx) b.add(t.n[(size_t)i].tok, (int)cache_.size() + depth - 1, t.n[(size_t)i].seq, true);
     double t1 = now_ms();
-    int rc = llama_decode(ctx_, b.view());
+    int rc = decode_call(b.view());
     double t2 = now_ms();
     if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += (int)idx.size(); }
     if (rc == 2) return Status::Cancelled;
@@ -861,7 +977,7 @@ Status Llm::walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, 
         b.clear();
         b.add(n.tok, (int)cache_.size() + n.depth - 1, SEQ_SCRATCH, true);
         double t1 = now_ms();
-        int rc = llama_decode(ctx_, b.view());
+        int rc = decode_call(b.view());
         double t2 = now_ms();
         if (st) { st->ms_decode += t2 - t1; st->decodes++; st->nodes++; }
         if (rc == 2) return Status::Cancelled;
@@ -1123,7 +1239,7 @@ Status Llm::reference_from_cache(const std::vector<Token> &word, double &lp, dou
     for (size_t j = 0; j < word.size(); j++) {
         b.clear();
         b.add(word[j], (int)(cache_.size() + j), SEQ_SCRATCH, true);
-        if (llama_decode(ctx_, b.view()) != 0) return Status::Error;
+        if (decode_call(b.view()) != 0) return Status::Error;
         const float *l = llama_get_logits_ith(ctx_, 0);
         double lse, end_lp;
         row_stats_exact(l, lse, end_lp);
@@ -1156,7 +1272,7 @@ Status Llm::reference_score(const std::vector<Token> &context, const std::vector
         size_t end = std::min(context.size(), at + (size_t)n_batch_);
         b.clear();
         for (size_t i = at; i < end; i++) b.add(context[i], (int)i, SEQ_MAIN, i + 1 == context.size());
-        if (llama_decode(ctx_, b.view()) != 0) { reset_cache(); return Status::Error; }
+        if (decode_call(b.view()) != 0) { reset_cache(); return Status::Error; }
         at = end;
     }
     double lse, end_lp;
@@ -1167,7 +1283,7 @@ Status Llm::reference_score(const std::vector<Token> &context, const std::vector
     for (size_t j = 0; j < word.size(); j++) {
         b.clear();
         b.add(word[j], (int)(context.size() + j), SEQ_MAIN, true);
-        if (llama_decode(ctx_, b.view()) != 0) { reset_cache(); return Status::Error; }
+        if (decode_call(b.view()) != 0) { reset_cache(); return Status::Error; }
         l = llama_get_logits_ith(ctx_, 0);
         stats(l, lse, end_lp);
         if (j + 1 < word.size()) lp += (double)l[word[j + 1]] - lse;
