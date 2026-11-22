@@ -72,7 +72,7 @@ fun spellEval(args: List<String>) {
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
     val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), 0.02)
-    val chars = CharModel(lex.words)
+    val chars = charModel(a, lex, dataDir)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val all = readPairs(a["pairs"] ?: error("pairs=FILE"))
     val partIdx = if ((a["part"] ?: "B") == "A") 0 else 1

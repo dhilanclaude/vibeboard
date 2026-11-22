@@ -174,6 +174,18 @@ object DecoderShadow : DecoderHook {
 
     private fun currentLocale(): Locale = try { RichInputMethodManager.getInstance().currentSubtypeLocale } catch (_: Throwable) { Locale.getDefault() }
 
+    const val CHARS_EXTRA_ASSET = "chars-extra-en.txt"
+
+    /**
+     * Strings the character model (the probability of an unknown string) learns from besides the lexicon: names, slang, product names and jargon that are frequent in the cleared corpora
+     * of the n-gram asset but not in the keyboard's dictionary (assets/chars-extra-en.txt, one per line), English only. Missing file: none, as before.
+     */
+    private fun charExtras(ctx: Context, locale: Locale): List<Pair<String, Double>> {
+        if (locale.language != "en") return emptyList()
+        return try { ctx.assets.open(CHARS_EXTRA_ASSET).bufferedReader().useLines { ls -> ls.filter { it.isNotBlank() }.map { it.trim() to 1.0 }.toList() } }
+        catch (_: Throwable) { Timing.record("decoder_chars_extra_missing", 0f, 1); emptyList() }
+    }
+
     private fun buildLexicon(ctx: Context) {
         val t0 = System.nanoTime()
         val locale = currentLocale()
@@ -193,7 +205,7 @@ object DecoderShadow : DecoderHook {
         }
         val personal = DictionarySources.personal(ctx, locale)
         val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
-        val state = LexState(lexicon, CharModel(lexicon.words), key, LexiconBuilder.fingerprint(personal))
+        val state = LexState(lexicon, CharModel(lexicon.words, 1.0, 3, charExtras(ctx, locale)), key, LexiconBuilder.fingerprint(personal))
         // the n-gram asset follows the language of the lexicon: a rebuilt lexicon of the same language keeps what was loaded (or found missing) instead of reading
         // the file again; another language drops the asset (English only: status 3) and a return to English loads it again at the next need
         state.lang = locale.language
@@ -493,8 +505,10 @@ object DecoderShadow : DecoderHook {
             }
             val strings = picked.map { it.text }
             // the decision the live rule would take, as an index into the logged candidates
-            val wouldIdx = picked.indexOfFirst { it.text == r.output && it.isLiteral == (r.output == r.literal) }
-            val wouldKind = if (r.output == r.literal) 0 else if (' ' in r.output) 2 else 1
+            // would_kind 3: the live path would not ask the decoder (a number, an ineligible field or token, fewer than MIN_TAPS taps): the keyboard's own rules would decide
+            val notDecided = note?.eligible == false || c.xs.size < LiveDecoder.MIN_TAPS
+            val wouldIdx = if (notDecided) picked.indexOfFirst { it.isLiteral } else picked.indexOfFirst { it.text == r.output && it.isLiteral == (r.output == r.literal) }
+            val wouldKind = if (notDecided) 3 else if (r.output == r.literal) 0 else if (' ' in r.output) 2 else 1
             // the keyboard's own autocorrection (switch on only: Suggest noted it) and the live decision's actual output
             val stockAuto = note?.stockAuto ?: -1
             val stockIdx = if (stockAuto == 1 && note?.stockWord != null) { val w = norm(note.stockWord); picked.indexOfFirst { !it.isLiteral && it.text == w } } else -1

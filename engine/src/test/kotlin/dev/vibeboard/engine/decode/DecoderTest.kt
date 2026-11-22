@@ -209,12 +209,23 @@ class DecoderTest {
     }
 
     @Test fun aShortUnknownLiteralGetsItsBonusAndLongOnesDoNot() {
-        // "cxt" is no lexicon word: with a large bonus a literal of three letters is kept where without it "cat" wins; a literal of five letters gets nothing
-        val t3 = type("cxt")
+        // "cst" is no lexicon word: with a large bonus a literal of three letters is kept where without it "cat" wins; a literal of five letters gets nothing
+        val t3 = type("cst")
         assertEquals("cat", decode(t3).output)
-        assertEquals("cxt", decode(t3, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 3)).output)
+        assertEquals("cst", decode(t3, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 3)).output)
         assertEquals("cat", decode(t3, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 2)).output)
         val t5 = touches(centre('c'), centre('r'), centre('s'), centre('a'), centre('m'))
         assertEquals("crsam", decode(t5, p = DecoderParams(shortUnknownBonus = 30.0, shortUnknownMaxLen = 3)).literal)
+    }
+
+    // ---- the character model learns what an unknown word looks like from more strings than the lexicon
+
+    @Test fun stringsOfTheCorpusMakeSimilarUnknownStringsLikelier() {
+        val plain = CharModel(lex.words)
+        val more = CharModel(lex.words, 1.0, 3, listOf("zorp", "zorpy", "blorp", "florp", "glorp", "plorp").map { it to 1.0 })
+        assertTrue(more.logProb("zorpo") > plain.logProb("zorpo") + 1.0, "a shape the extra strings have: ${more.logProb("zorpo")} against ${plain.logProb("zorpo")}")
+        assertTrue(more.logProb("the") > plain.logProb("the") - 1.0, "ordinary words are not made much less likely")
+        val four = CharModel(lex.words, 1.0, 4, listOf("zorp", "zorpy").map { it to 1.0 })
+        assertTrue(four.logProb("zorpy") > plain.logProb("zorpy"))
     }
 }

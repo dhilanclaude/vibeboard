@@ -193,13 +193,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
-        val rawDecoderDecision = if (!vb.decoderCorrects || forcedCorrection != null || !isCorrectionEnabled || isNumber || resultsArePredictions || wordComposer.isResumed
-                || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
-                || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
+        // whether the decoder may decide this token at all (the switch aside): the shadow decoder logs "not decided by the decoder" for the others (would_kind 3)
+        val decoderEligible = forcedCorrection == null && isCorrectionEnabled && !isNumber && !resultsArePredictions && !wordComposer.isResumed
+                && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !(wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
+                && !(typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))
+        val rawDecoderDecision = if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
         // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
         if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && !Settings.getValues().mIncognitoModeEnabled)
-            LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
+            LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), decoderEligible,
                 if (vb.decoderCorrects) (if (hasAutoCorrection) 1 else 0) else -1, if (vb.decoderCorrects && hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null))
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
         val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true

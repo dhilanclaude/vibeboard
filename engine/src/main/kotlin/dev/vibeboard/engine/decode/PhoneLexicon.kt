@@ -63,7 +63,7 @@ object PhoneLexicon {
      * an earlier merge, works too: nothing in it is an acronym form). With [acronymRule] false and [chat] false this is the rule before this section existed.
      */
     fun merge(main: Iterable<Pair<String, Int>>, personal: Iterable<Pair<String, Int>> = emptyList(),
-              acronymRule: Boolean = true, chat: Boolean = true): List<Pair<String, Int>> {
+              acronymRule: Boolean = true, chat: Boolean = true, extra: Iterable<Pair<String, Int>> = emptyList()): List<Pair<String, Int>> {
         val best = HashMap<String, Int>(2 * ((main as? Collection<*>)?.size ?: 200_000))
         val acro = HashMap<String, Int>()
         for ((w, f) in main) {
@@ -75,6 +75,7 @@ object PhoneLexicon {
             else if (best[a]!! < ff) best[a] = ff       // a lower-case or capitalised form exists as well: the plain maximum, as before
         for ((w, f) in personal) { val a = accept(w) ?: continue; val ff = maxOf(f.coerceIn(0, 255), PERSONAL_MIN_F); if (ff > (best[a] ?: -1)) best[a] = ff }
         if (chat) for ((w, f) in CHAT_WORDS) if (f > (best[w] ?: -1)) best[w] = f
+        for ((w, f) in extra) { val a = accept(w) ?: continue; if (a !in best) best[a] = f.coerceIn(0, 255) }   // words the dictionary lacks: only added, never raised
         for ((typo, apos) in CONTRACTIONS) {
             val ft = best[typo] ?: continue
             best.remove(typo)
