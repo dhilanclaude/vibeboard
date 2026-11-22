@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (version 10)
+# Vibeboard collected data: export schema (version 11)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -55,7 +55,7 @@ the number of taps behind it. Empty if the engine never built a table for the pr
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
 
-**Movable top edge of the space bar** (setting `vb_hit_regions_space`, default on, effective only with the personal hit regions). `space_edge_px` is, for
+**Movable top edge of the space bar** (setting `vb_space_edge`: `off` = the printed rectangle, never moves; `cautious` = the guard `tailK` 4.5; `bold` (default) = `tailK` 2.0; the earlier on/off switch `vb_hit_regions_space` set to off counts as `off` until the new setting is chosen; effective only with the personal hit regions). `space_edge_px` is, for
 each letter directly above the space bar, how far (px, >= 0, at most 0.30 P) the boundary between the bar and that letter's column moves up into
 the letter row; 0 for every other key and where there is too little data (fewer than 150 Space taps, 60 taps on the letters above the bar, 8 on the
 letter). The bar's ends and every other function or punctuation key keep their stock cells. The boundary is where a touch is as likely to be a Space
@@ -153,6 +153,23 @@ swapped rows / all rows of the cell. Each tap of a swapped pair is labelled with
   (key meant first / second); 0 < -0.5 (the key meant second is much closer to its thumb), 1 middle, 2 > 0.5, 3 unknown (a tap had
   no same-side predecessor within 1500 ms).
 * `swapped`: the text received the two letters in the wrong order (adjacent transposition).
+
+### touch.near_edge
+
+Schema 11. `{"fields": [...], "rows": [...]}`, rows `[profile, week, mode, side, x_bucket, dist_bucket, key, n, deleted]`: additive counts of the key presses that land
+within 0.3 P of the space bar's printed top edge, so that what the movable edge does can be measured without labels. A press qualifies if its x is within the bar's printed
+width (the cell in the key table), its distance to the printed top edge (y, in P) is below 0.3, and the key it produced is Space or a letter. One row per combination:
+
+* `mode`: the edge setting active (`vb_space_edge`): 0 off, 1 cautious, 2 bold.
+* `side`: 0 the press landed above the printed edge (in the bottom letter row's cell), 1 below it (on the bar).
+* `x_bucket`: 0..3, the quarter of the bar's printed width the press landed in, from the left.
+* `dist_bucket`: 0..5, the distance to the printed edge in steps of 0.05 P (0 = within 0.05 P).
+* `key`: the key code the press produced (32 space, or the letter).
+* `n`: presses; `deleted`: of those, how many had a Backspace press among the next two key presses on the alphabet layout (a cheap sign that the key was wrong, not a proof: a Backspace
+  as the second press usually removes the second character). A press still waiting when the field ends or the keyboard is hidden counts as not deleted.
+
+Same gating as the other taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off). No per-press rows,
+no order, no time, no text. With the edge moved (`engine_space_gained` > 0) the presses that stock detection would have called a letter appear as Space on side 0.
 
 ### touch.counters
 
