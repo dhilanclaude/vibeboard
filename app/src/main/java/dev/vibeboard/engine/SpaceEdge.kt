@@ -59,6 +59,8 @@ class SpaceParams(
         const val MIN_LETTER_TAPS = 60.0
         const val MIN_KEY_TAPS = 8.0
         const val TAIL_K = 4.5
+        /** the guard of the "bold" setting */
+        const val TAIL_K_BOLD = 2.0
         const val MIN_COLUMN_SPACE_TAPS = 5.0
     }
 }
@@ -190,5 +192,28 @@ object SpaceEdge {
         val t = 1.0 / (1.0 + 0.3275911 * abs(x) / sqrt(2.0))
         val y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x / 2.0)
         return if (x >= 0) 0.5 * (1.0 + y) else 0.5 * (1.0 - y)
+    }
+}
+
+/**
+ * How far the bar's top edge may move up: the user's setting `vb_space_edge`. [OFF] is the printed rectangle (never moves), [CAUTIOUS] keeps the
+ * letter's own low taps for a long way down ([SpaceParams.TAIL_K]), [BOLD] lets the boundary go much closer to the letter's landing point
+ * ([SpaceParams.TAIL_K_BOLD]), which catches more Space taps that land on the bottom letter row and takes a few of those letters' low taps.
+ */
+enum class SpaceEdgeMode(val pref: String, val index: Int) {
+    OFF("off", 0), CAUTIOUS("cautious", 1), BOLD("bold", 2);
+
+    /** the parameters the offsets are built with; everything but the guard is the same in all modes */
+    fun params(): SpaceParams = when (this) {
+        OFF -> SpaceParams(maxShiftP = 0.0)
+        CAUTIOUS -> SpaceParams()
+        BOLD -> SpaceParams(tailK = SpaceParams.TAIL_K_BOLD)
+    }
+
+    companion object {
+        const val DEFAULT_PREF = "bold"
+        val DEFAULT = BOLD
+        fun of(pref: String?): SpaceEdgeMode = entries.firstOrNull { it.pref == pref } ?: DEFAULT
+        fun ofIndex(i: Int): SpaceEdgeMode = entries.firstOrNull { it.index == i } ?: DEFAULT
     }
 }
