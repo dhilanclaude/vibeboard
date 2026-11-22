@@ -769,7 +769,46 @@ Status Llm::set_context(const std::string &text, ContextStats *stats) {
     want.insert(want.end(), B.begin() + o, B.end());
     Status s = sync_tokens(want, st);
     st->ms = now_ms() - t0;
+    if (s == Status::Ok) {
+        st->n_prefix = (int)prefix_.size();
+        int words = 0;
+        for (size_t i = prefix_.size(); i < want.size(); i++) {
+            const Token t = want[i];
+            if (t >= 0 && t < n_vocab_ && (start_space_[(size_t)t] || (start_plain_[(size_t)t] && (i == prefix_.size() || is_end_[(size_t)want[i - 1]])))) words++;
+        }
+        st->n_words = words;
+    }
     return s;
+}
+
+Status Llm::top_tokens(int k, bool word_starts_only, std::vector<TokenLp> &out) const {
+    out.clear();
+    if (!ctx_ || !root_valid_ || root_.size() != (size_t)n_vocab_ || k <= 0) return Status::Error;
+    const bool want_space = lead_ == " ";
+    std::vector<int> idx;
+    idx.reserve((size_t)n_vocab_ / 8);
+    for (int i = 0; i < n_vocab_; i++) {
+        if (word_starts_only && !(want_space ? start_space_[(size_t)i] != 0 : start_plain_[(size_t)i] != 0)) continue;
+        idx.push_back(i);
+    }
+    const size_t n = std::min<size_t>((size_t)k, idx.size());
+    std::partial_sort(idx.begin(), idx.begin() + (long)n, idx.end(), [&](int a, int b) { return root_[(size_t)a] > root_[(size_t)b]; });
+    for (size_t i = 0; i < n; i++) out.push_back({idx[i], root_[(size_t)idx[i]]});
+    return Status::Ok;
+}
+
+std::vector<Token> Llm::first_tokens(const std::vector<std::string> &words, const std::string &lead) const {
+    std::vector<Token> out(words.size(), -1);
+    for (size_t i = 0; i < words.size(); i++) {
+        const std::string &w = words[i];
+        if (w.empty() || !is_valid_utf8(w)) continue;
+        size_t at = 0;
+        uint32_t cp;
+        next_cp(w, at, cp);
+        std::vector<Token> t = tokenize((is_word_cp(cp) ? lead : std::string()) + w);
+        if (!t.empty()) out[i] = t[0];
+    }
+    return out;
 }
 
 Status Llm::consistency_check(const std::string &text, double &max_diff, int chunk) {

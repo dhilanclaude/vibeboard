@@ -37,8 +37,8 @@ class CollectData(
  * strain the heap of the input method process.
  */
 object CollectCodec {
-    /** 13: touch.swipe_fit (the personal swipe statistics, 25 sums per profile and week, whole batches of kept swipes); 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
-    const val SCHEMA = 13
+    /** 14: tuning events gain model_ctx (how much context the model had when it scored the event: buckets of tokens and words, warm or rebuilt, position in the field and the sentence) and pred (next-word prediction events: source and relative score of each shown slot, when the model answered, the tapped slot); 13: touch.swipe_fit (the personal swipe statistics, 25 sums per profile and week, whole batches of kept swipes); 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
+    const val SCHEMA = 14
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -47,7 +47,7 @@ object CollectCodec {
         "interval_same_ms", "duration_ms", "prev_same_key", "prev_same_dx_100", "prev_same_dy_100", "prev_key",
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
-        "undone", "fixed_later", "stage_ms", "candidates", "decoder")
+        "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred")
     val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
@@ -224,6 +224,16 @@ object CollectCodec {
                     dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw("]") } }
                     raw("]")
                 }
+                raw(","); list(e.ctx) { c ->
+                    raw("["); i(c.kind); raw(","); i(c.tokens); raw(","); i(c.words); raw(","); i(c.warmth); raw(","); i(c.fieldPos); raw(","); i(c.sentencePos); raw("]")
+                }
+                raw(",")
+                val pr = e.pred
+                if (pr == null) raw("null") else {
+                    raw("["); i(pr.arrival); raw(","); f(pr.ms); raw(","); list(pr.slots) { s ->
+                        if (s == null) raw("null") else { raw("["); i(s.source); raw(","); f(s.score); raw("]") }
+                    }; raw(","); i(pr.tappedSlot); raw("]")
+                }
                 raw("]")
             }
             raw("}")
@@ -399,6 +409,7 @@ object CollectCodec {
             else p.array {
                 var day = 0L; var fieldClass = 0; var typedLength = 0; var chosen = 0; var kind = 0; var ac = false; var undone = false; var fixed = false
                 val stage = ArrayList<Pair<String, Float>>(); val cands = ArrayList<TuningCandidate>(); var decoder: DecoderEvent? = null
+                val mctx = ArrayList<ModelCtx>(); var pred: PredEvent? = null
                 p.array { k ->
                     when (k) {
                         0 -> day = p.long()
@@ -492,11 +503,32 @@ object CollectCodec {
                             }
                             decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade)
                         }
+                        11 -> if (!p.isNull()) p.array {
+                            val v = IntArray(6)
+                            p.array { j -> if (j in 0..5) v[j] = p.int() else p.skip() }
+                            mctx.add(ModelCtx(v[0], v[1], v[2], v[3], v[4], v[5]))
+                        }
+                        12 -> if (!p.isNull()) {
+                            var arrival = 5; var ms = 0f; var tapped = -1; val slots = ArrayList<PredSlot?>()
+                            p.array { j ->
+                                when (j) {
+                                    0 -> arrival = p.int()
+                                    1 -> ms = if (p.isNull()) 0f else p.float()
+                                    2 -> p.array {
+                                        if (p.isNull()) slots.add(null)
+                                        else { var src = 1; var sc: Float? = null; p.array { q -> when (q) { 0 -> src = p.int(); 1 -> sc = if (p.isNull()) null else p.float(); else -> p.skip() } }; slots.add(PredSlot(src, sc)) }
+                                    }
+                                    3 -> tapped = p.int()
+                                    else -> p.skip()
+                                }
+                            }
+                            pred = PredEvent(arrival, ms, slots, tapped)
+                        }
                         else -> p.skip()
                     }
                 }
                 RelativeScores.apply(cands, decoder)   // documents before schema 10 hold absolute scores: converted here, so the next write and every export are relative
-                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage), decoder))
+                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage), decoder, mctx, pred))
             }
         }
     }

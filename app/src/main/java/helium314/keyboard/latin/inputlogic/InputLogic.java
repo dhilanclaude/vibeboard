@@ -2219,6 +2219,7 @@ public final class InputLogic {
             if (!(suggestedWords.getInputStyle() == InputStyle.BEGINNING_OF_SENTENCE_PREDICTION
                     && mLatinIME.tryShowClipboardSuggestion())) {
                 mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
+                vbPredictAfterStrip(settingsValues); // vibeboard
             }
             if (!suggestedWords.isEmpty() && settingsValues.mSuggestionsEnabled && isInlineEmojiSearchAction()) {
                 mSuggestionStripViewAccessor.showSuggestionStrip();
@@ -2228,6 +2229,18 @@ public final class InputLogic {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;
             Log.d(TAG, "performUpdateSuggestionStripSync() : " + runTimeMillis + " ms to finish");
         }
+    }
+
+    // vibeboard: next-word predictions from the model. HeliBoard's own predictions are on the strip; the model's answer may replace them a moment later
+    // (main thread, never blocking: the model runs on its own worker; the rule that decides lives in dev.vibeboard.predict.PredictController)
+    private void vbPredictAfterStrip(final SettingsValues settingsValues) {
+        if (mWordComposer.isComposingWord()) return;
+        final SuggestedWords vbShown = mSuggestedWords;
+        dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, vbShown,
+                getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()) != CapsMode.OFF,
+                n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
+                () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
+                words -> mSuggestionStripViewAccessor.setSuggestions(words));
     }
 
     /**

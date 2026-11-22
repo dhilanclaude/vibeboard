@@ -32,6 +32,8 @@ interface GlueSink {
     fun overlay(line: String)
     /** The language model's score of candidate [index] of the shadow decoder (see [DecoderHook]); false if the event is closed. */
     fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean = false
+    /** Schema 14: how much context the model had for the request that scored the event (see [dev.vibeboard.collect.ModelCtx]). */
+    fun attachCtx(eventId: Long, ctx: dev.vibeboard.collect.ModelCtx): Boolean = false
 }
 
 /**
@@ -76,7 +78,9 @@ class LlmGlueCore(
      * [cascade]: a request of the cascade (the decision rule's second opinion), not of the shadow scoring: its scores go to this callback (null: no scores) and nowhere else.
      */
     private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList(),
-                          val cascade: ((DoubleArray?, Double) -> Unit)? = null)
+                          val cascade: ((DoubleArray?, Double) -> Unit)? = null,
+                          /** the position of the word in its field and sentence (buckets), and for a cascade request the tuning event of the word (0 none) */
+                          val shape: dev.vibeboard.engine.predict.ContextShape? = null, val event: Long = 0)
 
     @Volatile private var seen: Seen? = null
 
@@ -118,7 +122,7 @@ class LlmGlueCore(
         val context: String? = if (!llm) null else readContext(typed, source)
         if (captured == null) {
             if (context == null) return
-            enqueue(Request(s.id, context, words, nowMs()))
+            enqueue(Request(s.id, context, words, nowMs(), shape = shapeOf(context)))
             return
         }
         val id = s.id; val at = nowMs()
@@ -127,7 +131,7 @@ class LlmGlueCore(
             if (context != null && (words.isNotEmpty() || extra.isNotEmpty())) {
                 val merged = ArrayList<String>(words)
                 for (e in extra) if (e !in merged) merged.add(e)
-                enqueue(Request(id, context, merged, at, words.size, extra))
+                enqueue(Request(id, context, merged, at, words.size, extra, shape = shapeOf(context)))
             }
         }
     }
@@ -178,7 +182,7 @@ class LlmGlueCore(
         val replaced: Request?
         synchronized(lock) {
             replaced = cascadeSlot
-            cascadeSlot = Request(--cascadeIds, context, words, nowMs(), cascade = done)
+            cascadeSlot = Request(--cascadeIds, context, words, nowMs(), cascade = done, shape = shapeOf(context), event = currentEventId())
         }
         replaced?.cascade?.invoke(null, 0.0)
         pump()
@@ -237,6 +241,7 @@ class LlmGlueCore(
                     // the cascade's request: its scores go to its own callback; nothing is attached to an event
                     val scores = DoubleArray(req.words.size) { i -> result.candidates.getOrNull(i)?.wholeWordLogProb?.toDouble()?.takeIf { it.isFinite() } ?: Double.NEGATIVE_INFINITY }
                     if (!result.contextFull) warmAt = nowMs()
+                    if (req.event != 0L) sink.attachCtx(req.event, ctxOf(2, result, req.shape))
                     sink.timing("llm_cascade_context", result.contextMs.toFloat(), result.tokensEvaluated)
                     sink.timing("llm_cascade_score", result.scoreMs.toFloat(), req.words.size)
                     cascade(scores, result.contextMs + result.scoreMs)
@@ -270,6 +275,7 @@ class LlmGlueCore(
                     if (refused > 0) sink.timing("llm_unattached", 0f, refused)   // event open but candidate missing: a bug
                     sink.attachStage(id, "llm_context", result.contextMs.toFloat())
                     sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
+                    sink.attachCtx(id, ctxOf(1, result, req?.shape))
                 }
                 // n = tokens actually run through the model (the rest of the window was reused)
                 sink.timing("llm_context", result.contextMs.toFloat(), result.tokensEvaluated)
@@ -300,6 +306,14 @@ class LlmGlueCore(
          */
         const val READ_CHARS = 900
         const val MAX_CANDIDATES = 10
+
+        /** the position of the next word in the field and the sentence, from the text the model reads */
+        fun shapeOf(context: String) = dev.vibeboard.engine.predict.ContextShape.of(context, context.length < READ_CHARS)
+
+        /** Schema 14: the context the model had for a request, as small buckets ([shape] null: positions unknown, bucket 7) */
+        fun ctxOf(kind: Int, r: LlmResult, shape: dev.vibeboard.engine.predict.ContextShape?) = dev.vibeboard.collect.ModelCtx(kind,
+            dev.vibeboard.engine.predict.LogBuckets.tokens((r.contextTokens - r.prefixTokens).coerceAtLeast(0)), dev.vibeboard.engine.predict.LogBuckets.words(r.contextWords),
+            dev.vibeboard.engine.predict.LogBuckets.warmth(r.contextFull, r.restored || r.windowJump || r.windowReset), shape?.field ?: 7, shape?.sentence ?: 7)
         private const val STALL_MS = 30_000L
         /** a context that was answered longer ago than this is no longer called warm */
         const val WARM_MS = 60_000L
@@ -324,6 +338,7 @@ object LlmGlue {
             VbCollect.attachLm(eventId, candidateIndex, firstTokenLogprob, wholeWordLogprob, tokenCount)
         override fun attachStage(eventId: Long, stage: String, ms: Float) = VbCollect.attachStage(eventId, stage, ms)
         override fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?) = VbCollect.attachDecoderLm(eventId, index, wholeWordLogprob)
+        override fun attachCtx(eventId: Long, ctx: dev.vibeboard.collect.ModelCtx) = VbCollect.attachCtx(eventId, ctx)
         override fun timing(stage: String, ms: Float, n: Int) = Timing.record(stage, ms, n)
         override fun overlay(line: String) { if (VbCollect.overlayEnabled()) VbOverlay.scoreLine = line }
     }

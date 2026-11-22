@@ -25,7 +25,14 @@ class ContextInfo(
     val windowJump: Boolean = false,
     /** the previous window start was not found in the text (another field, an edit far back): started anew */
     val windowReset: Boolean = false,
+    /** tokens of the priming prefix inside [tokens] (the model's real context is [tokens] minus this) */
+    val prefixTokens: Int = 0,
+    /** words (word-start tokens) of the text window that was evaluated */
+    val words: Int = 0,
 )
+
+/** One next token of the model: its id and log-probability. */
+data class TokenScore(val id: Int, val logProb: Float)
 
 /**
  * log P of one word given the context. [logProb] is the whole word: all its tokens, then the word ends.
@@ -73,6 +80,10 @@ interface LlmBackend {
     fun setContext(text: String): ContextInfo
     fun scoreWords(words: List<String>): ScoreInfo
     fun nextWords(k: Int, prefix: String): List<WordScore>
+    /** The [k] best next tokens after the context set by [setContext], best first; [wordStartsOnly]: only tokens that begin a word. Empty on failure. */
+    fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> = emptyList()
+    /** First token of [lead] + word for each word (context independent), -1 where the word cannot be tokenised. */
+    fun firstTokens(words: List<String>, lead: String): IntArray = IntArray(words.size) { -1 }
     /** Largest log-prob difference (tokens with p > 1e-3) between evaluating [text] in one decode and in chunks; null on failure. Clears the cache. */
     fun consistency(text: String): Double? = consistency(text, 13)
     /** Same with chunks of [chunk] tokens (1: one token per decode, as the sequential scoring does). */
@@ -105,8 +116,17 @@ class NativeBackend : LlmBackend {
         val a = NativeLlm.setContext(text)
         if (a.size < 8) return ContextInfo(LlmStatus.ERROR)
         return ContextInfo(a[0].toInt(), a[1], a[2], a[3].toInt(), a[4].toInt(), a[5].toInt(), a[6] != 0.0, a[7] != 0.0,
-            a.getOrElse(8) { 0.0 } != 0.0, a.getOrElse(9) { 0.0 } != 0.0)
+            a.getOrElse(8) { 0.0 } != 0.0, a.getOrElse(9) { 0.0 } != 0.0, a.getOrElse(10) { 0.0 }.toInt(), a.getOrElse(11) { 0.0 }.toInt())
     }
+
+    override fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> {
+        val a = NativeLlm.topTokens(k, wordStartsOnly)
+        if (a.isEmpty() || a[0].toInt() != LlmStatus.OK || a.size % 2 != 1) return emptyList()
+        return List((a.size - 1) / 2) { TokenScore(a[1 + 2 * it].toInt(), a[2 + 2 * it].toFloat()) }
+    }
+
+    override fun firstTokens(words: List<String>, lead: String): IntArray =
+        if (NativeLlm.ensureLibrary()) NativeLlm.firstTokens(words.toTypedArray(), lead) else IntArray(words.size) { -1 }
 
     override fun scoreWords(words: List<String>): ScoreInfo {
         val a = NativeLlm.scoreWords(words.toTypedArray())

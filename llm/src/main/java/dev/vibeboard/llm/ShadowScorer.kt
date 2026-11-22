@@ -34,6 +34,10 @@ data class LlmResult(
     val windowJump: Boolean = false,
     /** the previous window start was not found in the text: another field or an edit far back */
     val windowReset: Boolean = false,
+    /** tokens of the priming prefix inside [contextTokens]; words (word-start tokens) in the text window that was evaluated; a saved state had to be copied back */
+    val prefixTokens: Int = 0,
+    val contextWords: Int = 0,
+    val restored: Boolean = false,
 )
 
 fun interface LlmResultListener {
@@ -88,6 +92,9 @@ class ShadowScorer(
                         contextFull = r.context.fresh,
                         windowJump = r.context.windowJump,
                         windowReset = r.context.windowReset,
+                        prefixTokens = r.context.prefixTokens,
+                        contextWords = r.context.words,
+                        restored = r.context.restored,
                     )
                 )
             } else {
