@@ -46,15 +46,7 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
     /** Removes temporary files of imports that were interrupted (never one that this process is writing or still holds staged). */
     fun cleanup() { cleanStale(dir) }
 
-    fun installed(): InstalledModel? {
-        val f = modelFile
-        if (!f.isFile) return null
-        val lines = try { infoFile.readLines() } catch (_: IOException) { return null }
-        val sha = lines.firstOrNull()?.takeIf { it.length == 64 } ?: return null
-        val size = lines.getOrNull(1)?.toLongOrNull() ?: return null
-        if (f.length() != size) return null   // changed behind our back: treat as not installed
-        return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) })
-    }
+    fun installed(): InstalledModel? = installedIn(dir, catalog)
 
     /**
      * Copies [open]'s stream into a temporary file, computing SHA-256 on the way.
@@ -198,6 +190,17 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             if (!any) return false
             Thread({ try { cleanStale(dir) } catch (_: Throwable) {} }, "vb-llm-clean").apply { isDaemon = true; start() }
             return true
+        }
+
+        /** The model installed in [dir], read without creating a store (no directory is created, nothing is cleaned). */
+        fun installedIn(dir: File, catalog: List<PinnedModel> = ModelCatalog.all): InstalledModel? {
+            val f = File(dir, MODEL_NAME)
+            if (!f.isFile) return null
+            val lines = try { File(dir, INFO_NAME).readLines() } catch (_: IOException) { return null }
+            val sha = lines.firstOrNull()?.takeIf { it.length == 64 } ?: return null
+            val size = lines.getOrNull(1)?.toLongOrNull() ?: return null
+            if (f.length() != size) return null   // changed behind our back: treat as not installed
+            return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) })
         }
 
         /** Two stat calls, no object creation: for code that must stay free of cost while there is no model. */

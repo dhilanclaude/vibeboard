@@ -111,6 +111,7 @@ fun MainSettingsScreen(
                 ) { NextScreenIcon() }
                 Preference( // vibeboard
                     name = stringResource(R.string.vb_llm_title),
+                    description = dev.vibeboard.llm.llmEntrySummary(),
                     onClick = { SettingsDestination.navigateTo(SettingsDestination.LanguageModel) },
                     icon = R.drawable.ic_settings_advanced
                 ) { NextScreenIcon() }

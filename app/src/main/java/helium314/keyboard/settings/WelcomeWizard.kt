@@ -51,6 +51,7 @@ import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.UncachedInputMethodManagerUtils
 import helium314.keyboard.latin.utils.previewDark
+import helium314.keyboard.latin.utils.prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,6 +132,8 @@ fun WelcomeWizard(
     @Composable fun steps() {
         if (step == 0)
             Step0 { step = 1 }
+        else if (step == 4) // vibeboard: optional language model step, reached from the last step
+            dev.vibeboard.llm.LlmSetupStep { step = 3 }
         else
             Column {
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -182,6 +185,15 @@ fun WelcomeWizard(
                         painterResource(R.drawable.sym_keyboard_language_switch),
                         close
                     )
+                    if (dev.vibeboard.llm.LlmSetup.offerStep(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) { // vibeboard
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.clickable { step = 4 }
+                                .background(color = stepBackgroundColor)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) { Text(stringResource(R.string.vb_llm_setup_title), Modifier.weight(1f)) }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Row(
                         Modifier.clickable { finish() }
