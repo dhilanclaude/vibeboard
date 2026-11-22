@@ -55,6 +55,7 @@ fun AboutScreen(
         SettingsWithoutKey.APP,
         SettingsWithoutKey.VERSION,
         SettingsWithoutKey.LICENSE,
+        SettingsWithoutKey.NOTICES,
         SettingsWithoutKey.HIDDEN_FEATURES,
         SettingsWithoutKey.GITHUB_WIKI,
         SettingsWithoutKey.COMMUNITY_LINKS,
@@ -105,6 +106,23 @@ fun createAboutSettings(context: Context) = listOf(
                 intent.data = Links.LICENSE.toUri()
                 intent.action = Intent.ACTION_VIEW
                 ctx.startActivity(intent)
+            },
+            icon = R.drawable.ic_settings_about_license
+        )
+    },
+    // vibeboard: the notices of the third-party code and data (the NOTICE file of the repository, copied into the assets at build time)
+    Setting(context, SettingsWithoutKey.NOTICES, R.string.vb_notices_title, R.string.vb_notices_summary) {
+        val ctx = LocalContext.current
+        Preference(
+            name = it.title,
+            description = it.description,
+            onClick = {
+                val text = try { ctx.assets.open("NOTICE").bufferedReader().use { r -> r.readText() } } catch (e: Exception) { Log.w("AboutScreen", "can't read the notices", e); null }
+                AlertDialog.Builder(ctx)
+                    .setTitle(R.string.vb_notices_title)
+                    .setMessage(text ?: ctx.getString(R.string.vb_notices_missing))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
             },
             icon = R.drawable.ic_settings_about_license
         )

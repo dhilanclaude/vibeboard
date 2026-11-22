@@ -818,6 +818,9 @@ New dictionary:
     <string name="license">Open-source license</string>
     <!-- license link for about screen-->
     <string name="gnu_gpl">GNU General Public License v3.0</string>
+    <string name="vb_notices_title">Third-party notices</string>
+    <string name="vb_notices_summary">The licences and credits of the code and data that Vibeboard builds on</string>
+    <string name="vb_notices_missing">The notices could not be read. They are in the NOTICE file of the source repository.</string>
     <!-- Button to close a dialog where neither "ok" nor "cancel" are suitable. Preferably 10 characters or less. -->
     <string name="dialog_close">Close</string>
     <!-- Hint for users to tap the languages for settings -->
