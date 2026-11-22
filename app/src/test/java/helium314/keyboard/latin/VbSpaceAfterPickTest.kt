@@ -159,6 +159,7 @@ class VbSpaceAfterPickTest : VbInputHarness() {
                 setInputType(it)
                 typeAt("helo")
                 pick("hello")
+                assertEquals("hello", text) // phantom space: nothing inserted yet
                 typeAt("x")
                 return text
             }

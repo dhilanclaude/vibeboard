@@ -735,6 +735,7 @@ class InputLogicTest {
         latinIME.prefs().edit {
             clear()
             putBoolean(Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION, false) // vibeboard: these tests describe HeliBoard's default
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_AFTER_PICK, false) // vibeboard: phantom space after a pick
         }
 
         setText("") // (re)sets selection and composing word

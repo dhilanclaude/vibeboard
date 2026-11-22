@@ -2,6 +2,7 @@
 package dev.vibeboard.typing
 
 import helium314.keyboard.latin.settings.SettingsValues
+import helium314.keyboard.latin.utils.InputTypeUtils
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import java.util.Locale
 
@@ -29,8 +30,9 @@ class SpaceAfterPick {
 
         fun isSwapMark(codePoint: Int) = codePoint > 0 && codePoint < 128 && MARKS.indexOf(codePoint.toChar()) >= 0
 
-        /** emoji keep HeliBoard's phantom space */
-        fun usesRealSpace(sv: SettingsValues, picked: SuggestedWordInfo) = sv.mVbTyping.spaceAfterPick && !picked.isEmoji
+        /** emoji and URL and email fields keep HeliBoard's phantom space */
+        fun usesRealSpace(sv: SettingsValues, picked: SuggestedWordInfo) =
+            sv.mVbTyping.spaceAfterPick && !picked.isEmoji && !InputTypeUtils.isUriOrEmailType(sv.mInputAttributes.mInputType)
     }
 }
 

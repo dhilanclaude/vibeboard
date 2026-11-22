@@ -130,7 +130,7 @@ class CollectInputLogicTest {
         val infos = suggest("hel", "hello", "help")
         latinIME.pickSuggestionManually(infos[2])
         handleMessages()
-        assertEquals("help", ShadowInputMethodService.text) // the space after a pick is only inserted by the next input
+        assertEquals("help ", ShadowInputMethodService.text) // vibeboard: the pick inserts a space (not a key tap, so it is not counted)
         VbCollect.keyboardHidden()
         assertEquals(3, letters(Tier.PICK))
         assertEquals(1L, counter(Counter.pickSlot(2))); assertEquals(1L, counter(Counter.pickLetters(3)))
@@ -141,7 +141,7 @@ class CollectInputLogicTest {
         val infos = suggest("hrllo", "hello")
         latinIME.pickSuggestionManually(infos[1])
         handleMessages()
-        assertEquals("hello", ShadowInputMethodService.text)
+        assertEquals("hello ", ShadowInputMethodService.text) // vibeboard: automatic space after the pick
         VbCollect.keyboardHidden()
         assertEquals(5, letters(Tier.GOLD))
         assertEquals(1, data.stats.confusion.entries.count { it.key.target == 'e'.code && it.key.pressed == 'r'.code && it.key.tier == Tier.GOLD })
