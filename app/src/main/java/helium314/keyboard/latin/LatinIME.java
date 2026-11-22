@@ -705,11 +705,18 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
+        // vibeboard: editor trace, see EditorTrace (numbers only, never in password fields)
+        dev.vibeboard.typing.EditorTrace.start(
+                helium314.keyboard.latin.utils.KtxKt.prefs(this).getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false),
+                helium314.keyboard.latin.utils.InputTypeUtils.isPasswordInputType(editorInfo.inputType)
+                        || helium314.keyboard.latin.utils.InputTypeUtils.isVisiblePasswordInputType(editorInfo.inputType),
+                editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
         mHandler.onStartInput(editorInfo, restarting);
     }
 
     @Override
     public void onStartInputView(final EditorInfo editorInfo, final boolean restarting) {
+        dev.vibeboard.typing.EditorTrace.callback("onStartInputView", "restarting=" + restarting); // vibeboard
         mHandler.onStartInputView(editorInfo, restarting);
         mStatsUtilsManager.onStartInputView();
     }
@@ -725,6 +732,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        dev.vibeboard.typing.EditorTrace.callback("onFinishInput", ""); // vibeboard
         mHandler.onFinishInput();
         BackgroundGatheringCache.saveOrClear(this);
     }
@@ -978,6 +986,8 @@ public class LatinIME extends InputMethodService implements
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int composingSpanStart, int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, composingSpanStart, composingSpanEnd);
+        dev.vibeboard.typing.EditorTrace.tag("update"); // vibeboard
+        dev.vibeboard.typing.EditorTrace.callback("onUpdateSelection", "old=" + oldSelStart + "," + oldSelEnd + " new=" + newSelStart + "," + newSelEnd + " composing=" + composingSpanStart + "," + composingSpanEnd);
         if (DebugFlags.DEBUG_ENABLED) {
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd

@@ -54,9 +54,9 @@ class VbAutospaceImmediateTest : VbInputHarness() {
         ))
     }
 
-    @Test fun `closing brackets, quotes and currency signs keep the deferred space`() {
+    @Test fun `closing brackets get the space at once, opening quotes and currency signs none`() {
         check(mapOf(
-            "word)" to "word)", "word]" to "word]", "word}" to "word}", "word\"" to "word\"", "word$" to "word$",
+            "word)" to "word) ", "word]" to "word] ", "word}" to "word} ", "word\"" to "word\"", "word$" to "word$",
             "(hi)there" to "(hi) there", "word)x" to "word) x",
         ))
     }
@@ -70,7 +70,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
     @Test fun `a mark right after the automatic space goes against the previous mark`() {
         check(mapOf(
             "word.." to "word.. ", "word..." to "word... ", "word!?" to "word!? ", "word?!" to "word?! ", "word.," to "word., ",
-            "word.)" to "word.)", "word,]" to "word,]", "word:)" to "word:)",
+            "word.)" to "word.) ", "word,]" to "word,] ", "word:)" to "word:) ",
         ))
         // after the removed space the next word still gets its space
         check(mapOf("word...x" to "word... x", "word.)x" to "word.) x"))
@@ -78,7 +78,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
 
     @Test fun `a quote after the automatic space closes the quotation, or opens one`() {
         check(mapOf(
-            "He said \"hi," to "He said \"hi, ", "He said \"hi.\"" to "He said \"hi.\"",
+            "He said \"hi," to "He said \"hi, ", "He said \"hi.\"" to "He said \"hi.\" ",
             "He said,\"hi" to "He said, \"hi",
         ))
     }
@@ -86,7 +86,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
     @Test fun `nothing changes after digits or when the mark does not follow a word`() {
         check(mapOf(
             "3.14" to "3.14", "10.30" to "10.30", "2.0" to "2.0", "5,x" to "5,x",
-            "hi :)" to "hi:)", ":)" to ":)", ".5" to ".5",
+            "hi :)" to "hi:) ", ":)" to ":)", ".5" to ".5",
         ))
     }
 
@@ -151,7 +151,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
         typeAt("helo")
         pick("hello")
         type(")")
-        assertEquals("hello)", text) // deferred space for a closing bracket
+        assertEquals("hello) ", text) // the space follows at once
     }
 
     @Test fun `double space after a word still makes a period`() {
