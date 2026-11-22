@@ -146,6 +146,27 @@ class VbSwipeTypingTest : VbInputHarness() {
         assertEquals("the hello World I'm ", text)
     }
 
+    @Test fun aLearnedCapitalFormComesOutOfASwipe() {
+        dev.vibeboard.typing.LearnedCapitals.model.clear()
+        repeat(3) { type("so "); typeShifted("Paris ") }                 // learned as VbLearnedCapitalsTest learns it: three shifted uses mid-sentence
+        assertEquals("Paris", dev.vibeboard.typing.LearnedCapitals.formFor("paris"))
+        setText("to ")
+        swipe("paris")
+        assertEquals("to Paris ", text)
+        dev.vibeboard.typing.LearnedCapitals.model.clear()
+    }
+
+    @Test fun aSwipedWordNeverReachesTheTapDecoderOrTheCascade() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true); putBoolean(VbTypingSettings.PREF_DECODER_CASCADE, true) }
+        setText("")
+        val before = dev.vibeboard.shadow.LiveDecoder.decisions
+        swipe("hello")
+        swipe("world")
+        assertEquals("hello world ", text)
+        assertEquals(before, dev.vibeboard.shadow.LiveDecoder.decisions)
+        assertFalse(dev.vibeboard.shadow.CascadeLive.wantsRequest("hello") || dev.vibeboard.shadow.CascadeLive.wantsRequest("world"))
+    }
+
     @Test fun theSwitchOpensTheGesturePathAndOffLeavesItShut() {
         assertTrue(Settings.getValues().mGestureInputEnabled)
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_SWIPE_TYPING, false) }

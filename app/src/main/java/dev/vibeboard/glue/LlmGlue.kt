@@ -67,10 +67,16 @@ class LlmGlueCore(
     private val offload: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     /** the text before the word as the model should read it (second argument: the text starts where the field starts); the default leaves it as it is */
     private val contextTransform: (String, Boolean) -> String = { text, _ -> text },
+    /** the model is loaded and answers (the engine's state); the cascade is only asked while it is */
+    private val modelReady: () -> Boolean = { true },
 ) {
     private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
-    /** [words] = the keyboard's candidates ([hbCount] of them) followed by the decoder's strings that are not among them; [extra] = the decoder's strings in its own order. */
-    private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList())
+    /**
+     * [words] = the keyboard's candidates ([hbCount] of them) followed by the decoder's strings that are not among them; [extra] = the decoder's strings in its own order.
+     * [cascade]: a request of the cascade (the decision rule's second opinion), not of the shadow scoring: its scores go to this callback (null: no scores) and nowhere else.
+     */
+    private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList(),
+                          val cascade: ((DoubleArray?, Double) -> Unit)? = null)
 
     @Volatile private var seen: Seen? = null
 
@@ -79,6 +85,11 @@ class LlmGlueCore(
     private var inFlight: Request? = null
     private var inFlightSince = 0L
     private var scorer: ShadowScorer? = null
+    /** the cascade's request waiting for the worker: only the newest is kept, and it goes before the shadow's requests (never in front of the one that runs) */
+    private var cascadeSlot: Request? = null
+    private var cascadeIds = 0L
+    /** when a request of this field was last answered without a full re-evaluation of the text: the model's context is warm (0: not for this field) */
+    @Volatile private var warmAt = 0L
 
     /**
      * Suggestions for the composing word, or the next-word predictions when [typed] is empty, were computed;
@@ -104,18 +115,7 @@ class LlmGlueCore(
         val words = s.words().take(MAX_CANDIDATES)
         if (captured == null && words.isEmpty()) return
         // the text before the cursor, for the model (null: no model, or the text could not be read: then only the decoder runs)
-        val context: String? = if (!llm) null else {
-            // measured, not changed: the next export shows what the read costs and whether the connection answered from its cache
-            val t0 = System.nanoTime()
-            val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null }
-            try { sink.timing(if (ContextProbe.fromCache) "llm_context_cache" else "llm_context_ipc", (System.nanoTime() - t0) / 1e6f, READ_CHARS + typed.length) } catch (_: Throwable) {}
-            when {
-                raw == null -> null
-                typed.isEmpty() -> raw
-                raw.endsWith(typed) -> raw.dropLast(typed.length)
-                else -> { sink.timing("llm_skipped_context", 0f, 1); null }
-            }?.takeLast(READ_CHARS)?.let { c -> try { contextTransform(c, raw != null && raw.length < READ_CHARS + typed.length) } catch (_: Throwable) { c } }
-        }
+        val context: String? = if (!llm) null else readContext(typed, source)
         if (captured == null) {
             if (context == null) return
             enqueue(Request(s.id, context, words, nowMs()))
@@ -132,13 +132,56 @@ class LlmGlueCore(
         }
     }
 
+    /**
+     * The text before the composing word [typed] as the model should read it (main thread: it reads the connection's cache), null if it cannot be read or does not end in
+     * [typed]. The shadow scoring reads it at the commit; the cascade reads it while the word is typed, with exactly the same transformation.
+     */
+    fun readContext(typed: String, source: TextSource): String? {
+        // measured, not changed: the next export shows what the read costs and whether the connection answered from its cache
+        val t0 = System.nanoTime()
+        val raw = try { source.textBeforeCursor(READ_CHARS + typed.length)?.toString() } catch (_: Throwable) { null }
+        try { sink.timing(if (ContextProbe.fromCache) "llm_context_cache" else "llm_context_ipc", (System.nanoTime() - t0) / 1e6f, READ_CHARS + typed.length) } catch (_: Throwable) {}
+        return when {
+            raw == null -> null
+            typed.isEmpty() -> raw
+            raw.endsWith(typed) -> raw.dropLast(typed.length)
+            else -> { sink.timing("llm_skipped_context", 0f, 1); null }
+        }?.takeLast(READ_CHARS)?.let { c -> try { contextTransform(c, raw != null && raw.length < READ_CHARS + typed.length) } catch (_: Throwable) { c } }
+    }
+
     /** A field started or ended: what was remembered of the last word (its candidates) must not outlive the field. */
-    fun clearSeen() { seen = null }
+    fun clearSeen() { seen = null; warmAt = 0L }
 
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
     fun reset() {
         seen = null
-        synchronized(lock) { queue.clear(); inFlight = null; scorer = null }
+        val dropped = synchronized(lock) { queue.clear(); inFlight = null; scorer = null; warmAt = 0L; cascadeSlot.also { cascadeSlot = null } }
+        dropped?.cascade?.invoke(null, 0.0)
+    }
+
+    /**
+     * Whether the cascade may ask the model for a word of this field: the model is installed, on and loaded, and its context is warm (a request of this field was
+     * answered within [WARM_MS] without having to evaluate the whole text again). Cold: no cascade for the word.
+     */
+    /** tests: the context counts as warm now */
+    fun warmForTest() { warmAt = nowMs() }
+
+    fun cascadeReady(): Boolean = enabled() && modelReady() && warmAt != 0L && nowMs() - warmAt < WARM_MS
+
+    /**
+     * Queues the cascade's request: [words] are scored as whole words after [context] (the text before the composing word, as the model should read it); the scores
+     * (one per word, -infinity where the model could not score it) and the model's time in ms go to [done], on the model's worker thread; null scores = no answer
+     * (superseded by a newer cascade request, failed, model gone). Never blocks, never runs the model on the calling thread. The cascade's request goes before the
+     * shadow's queued requests, never in front of the one that runs (a running model call cannot be taken back), and there is only ever one request at the engine.
+     */
+    fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
+        val replaced: Request?
+        synchronized(lock) {
+            replaced = cascadeSlot
+            cascadeSlot = Request(--cascadeIds, context, words, nowMs(), cascade = done)
+        }
+        replaced?.cascade?.invoke(null, 0.0)
+        pump()
     }
 
     val pendingCount: Int get() = synchronized(lock) { queue.size + if (inFlight != null) 1 else 0 }
@@ -163,7 +206,7 @@ class LlmGlueCore(
                 inFlight = null   // a result that never came back must not block the queue forever
                 stalled = true
             }
-            r = queue.pollFirst() ?: return
+            r = cascadeSlot?.also { cascadeSlot = null } ?: queue.pollFirst() ?: return
             inFlight = r
             inFlightSince = nowMs()
         }
@@ -174,6 +217,7 @@ class LlmGlueCore(
         } catch (_: Throwable) {
             synchronized(lock) { if (inFlight === r) inFlight = null }
             sink.timing("llm_failed", 0f, 1)
+            try { r.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
             pump()
         }
     }
@@ -188,6 +232,17 @@ class LlmGlueCore(
             try {
                 val id = result.eventId
                 val req = synchronized(lock) { inFlight?.takeIf { it.id == id } }
+                val cascade = req?.cascade
+                if (cascade != null) {
+                    // the cascade's request: its scores go to its own callback; nothing is attached to an event
+                    val scores = DoubleArray(req.words.size) { i -> result.candidates.getOrNull(i)?.wholeWordLogProb?.toDouble()?.takeIf { it.isFinite() } ?: Double.NEGATIVE_INFINITY }
+                    if (!result.contextFull) warmAt = nowMs()
+                    sink.timing("llm_cascade_context", result.contextMs.toFloat(), result.tokensEvaluated)
+                    sink.timing("llm_cascade_score", result.scoreMs.toFloat(), req.words.size)
+                    cascade(scores, result.contextMs + result.scoreMs)
+                    return
+                }
+                if (!result.contextFull && result.candidates.isNotEmpty()) warmAt = nowMs()
                 val age = req?.let { nowMs() - it.at } ?: 0L
                 val hbCount = req?.hbCount ?: result.candidates.size
                 // Results can only be attached while the collect package keeps the event open. It closes (finishes or
@@ -231,6 +286,7 @@ class LlmGlueCore(
 
         override fun onLlmFailure(eventId: Long, kind: String) {
             try { sink.timing("llm_$kind", 0f, 1) } catch (_: Throwable) {}
+            try { synchronized(lock) { inFlight?.takeIf { it.id == eventId } }?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
             finished(eventId)
         }
     }
@@ -245,6 +301,8 @@ class LlmGlueCore(
         const val READ_CHARS = 900
         const val MAX_CANDIDATES = 10
         private const val STALL_MS = 30_000L
+        /** a context that was answered longer ago than this is no longer called warm */
+        const val WARM_MS = 60_000L
 
         /** "LM  the -1.2  then -3.0  I -4.1": the first four candidates; tokens that cannot be scored show as "?" */
         fun scoreLine(r: LlmResult): String = r.candidates.take(4).joinToString("  ", "LM  ") {
@@ -273,10 +331,26 @@ object LlmGlue {
     /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
     private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1) }
 
-    private val core by lazy {
+    private val realCore by lazy {
         LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
             hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
-            contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }) // vibeboard: the model reads normally capitalised text
+            contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }, // vibeboard: the model reads normally capitalised text
+            modelReady = { engine().state == LlmEngine.State.Ready })
+    }
+    /** tests: a core on a fake model */
+    @Volatile private var testCore: LlmGlueCore? = null
+    private val core: LlmGlueCore get() = testCore ?: realCore
+    @JvmStatic fun setCoreForTest(c: LlmGlueCore?) { testCore = c }
+
+    /** Whether the cascade may ask the model for the word being typed (see [LlmGlueCore.cascadeReady]). Any thread. */
+    @JvmStatic fun cascadeReady(): Boolean = try { core.cascadeReady() } catch (_: Throwable) { false }
+
+    /** The text before the composing word as the model reads it (main thread), null if not available. */
+    @JvmStatic fun cascadeContext(typed: String, source: TextSource): String? = try { core.readContext(typed, source) } catch (_: Throwable) { null }
+
+    /** Queues the cascade's request (never blocks, never runs the model here); see [LlmGlueCore.submitCascade]. */
+    @JvmStatic fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
+        try { core.submitCascade(context, words, done) } catch (_: Throwable) { try { done(null, 0.0) } catch (_: Throwable) {} }
     }
 
     private fun engine(): LlmEngine {
@@ -309,7 +383,7 @@ object LlmGlue {
     }
 
     /** Field start and end (from VbCollect): forgets the last word's candidate references. */
-    @JvmStatic fun fieldChanged() { try { core.clearSeen() } catch (_: Throwable) {} }
+    @JvmStatic fun fieldChanged() { try { core.clearSeen(); dev.vibeboard.shadow.CascadeLive.reset() } catch (_: Throwable) {} }
 
     @JvmStatic fun onTrimMemory(level: Int) { try { LlmRuntime.onTrimMemory(level) } catch (_: Throwable) {} }
     @JvmStatic fun onLowMemory() { try { LlmRuntime.onLowMemory() } catch (_: Throwable) {} }

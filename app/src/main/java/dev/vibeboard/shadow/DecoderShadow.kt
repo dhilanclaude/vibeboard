@@ -30,7 +30,9 @@ import java.util.concurrent.Executors
 /** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
 class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false, val liveReason: Int = LiveWhy.NOT_ASKED,
                       /** what Suggest noted for this word (previous words, user dictionaries, the keyboard's own autocorrection) and the string the live decision output; references only, read on the decoder thread */
-                      val note: LiveDecoder.ShadowNote? = null, val liveOut: String? = null)
+                      val note: LiveDecoder.ShadowNote? = null, val liveOut: String? = null,
+                      /** the cascade's record of the live decision (status and change), read at the commit; the shadow adds what the cascade would do */
+                      val cascade: dev.vibeboard.collect.CascadeLog? = null)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -436,7 +438,7 @@ object DecoderShadow : DecoderHook {
             requestTouchModel(g)
             lex?.let { wantNgram(it) }
             val c = CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed),
-                note = LiveDecoder.shadowNoteFor(typed), liveOut = LiveDecoder.outputFor(typed))
+                note = LiveDecoder.shadowNoteFor(typed), liveOut = LiveDecoder.outputFor(typed), cascade = LiveDecoder.cascadeLogFor(typed))
             val dt = System.nanoTime() - t0
             Timing.record("decoder_capture", dt / 1e6f, taps.size)
             captureNanos += dt; captureCount++
@@ -515,9 +517,18 @@ object DecoderShadow : DecoderHook {
             val stockAuto = note?.stockAuto ?: -1
             val stockIdx = if (stockAuto == 1 && note?.stockWord != null) { val w = norm(note.stockWord); picked.indexOfFirst { !it.isLiteral && it.text == w } } else -1
             val liveIdx = if (c.live && c.liveOut != null) picked.indexOfFirst { it.text == c.liveOut && it.isLiteral == (c.liveOut == r.literal) } else -1
+            // the cascade, whatever the switch says: was the decision unsure, and which candidates would the model be asked about (the model's scores arrive later: TuningLog.cascadeLook)
+            val cascadeLog = c.cascade ?: dev.vibeboard.collect.CascadeLog()
+            if (!notDecided) {
+                val set = dev.vibeboard.engine.decode.CascadeRule.candidateSet(r)
+                cascadeLog.unsure = if (dev.vibeboard.engine.decode.CascadeRule.unsure(r, CascadeLive.marginFor(asset != null), LiveDecoder.APOSTROPHE_MARGIN, CascadeLive.thresholdNow)) 1 else 0
+                var mask = 0
+                for ((j, h) in picked.withIndex()) if (j < 31 && set.any { it.text == h.text && it.isLiteral == h.isLiteral }) mask = mask or (1 shl j)
+                cascadeLog.setMask = mask
+            }
             val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason,
                 lmKind = if (asset != null) 1 else 0, ngramStatus = status, knownViaUser = knownUser,
-                wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx)
+                wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
             return strings
         } catch (_: Throwable) {

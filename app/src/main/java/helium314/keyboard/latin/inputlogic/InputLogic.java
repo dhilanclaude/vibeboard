@@ -158,6 +158,8 @@ public final class InputLogic {
         dev.vibeboard.typing.EditorTrace.composerLength = () -> mWordComposer.getTypedWord().length(); // vibeboard: editor trace
         mConnection = new RichInputConnection(latinIME);
         mInputLogicHandler = new InputLogicHandler(mLatinIME.mHandler, this);
+        // vibeboard: when the model's answer for the cascade arrives, the suggestions of the composing word are computed again (which uses it)
+        dev.vibeboard.shadow.CascadeLive.refresh = () -> mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.TYPING);
         mSuggest = new Suggest(dictionaryFacilitator);
         mDictionaryFacilitator = dictionaryFacilitator;
     }
@@ -879,6 +881,29 @@ public final class InputLogic {
 
     // TODO: on the long term, this method should become private, but it will be difficult.
     // Especially, how do we deal with InputMethodService.onDisplayCompletions?
+    // vibeboard: the cascade. After the suggestions of the composing word were shown, if the decoder was unsure about it and the model could be asked, the request is queued
+    // (main thread, never blocking: the model runs on its own worker) a moment after the last key, so that a word that is still being typed makes one request, not one per key.
+    private final android.os.Handler mVbCascadeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mVbCascadeSubmit = this::vbCascadeSubmit;
+
+    private void vbCascadeAfterSuggestions() {
+        if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
+        if (!dev.vibeboard.shadow.CascadeLive.INSTANCE.wantsRequest(mWordComposer.getTypedWord())) return;
+        mVbCascadeHandler.removeCallbacks(mVbCascadeSubmit);
+        if (dev.vibeboard.shadow.CascadeLive.debounceMs <= 0) vbCascadeSubmit();
+        else mVbCascadeHandler.postDelayed(mVbCascadeSubmit, dev.vibeboard.shadow.CascadeLive.debounceMs);
+    }
+
+    private void vbCascadeSubmit() {
+        if (!mWordComposer.isComposingWord()) return;
+        final String typed = mWordComposer.getTypedWord();
+        dev.vibeboard.shadow.CascadeLive.INSTANCE.submitPending(typed, () -> vbCascadeContext(typed));
+    }
+
+    private String vbCascadeContext(final String typed) {
+        return dev.vibeboard.glue.LlmGlue.cascadeContext(typed, n -> mConnection.getTextBeforeCursor(n, 0));
+    }
+
     public void setSuggestedWords(final SuggestedWords suggestedWords) {
         if (!suggestedWords.isEmpty()) {
             final SuggestedWordInfo suggestedWordInfo;
@@ -892,6 +917,7 @@ public final class InputLogic {
             mWordComposer.setAutoCorrection(suggestedWordInfo);
         }
         mSuggestedWords = suggestedWords;
+        vbCascadeAfterSuggestions(); // vibeboard
         // vibeboard: the indicator (a suggestion span flagged as autocorrection, drawn by editors as an underline that comes and goes) is optional
         final boolean newAutoCorrectionIndicator = suggestedWords.getWillAutoCorrect() && Settings.getValues().mVbTyping.getAutocorrectIndicator();
 
@@ -2799,6 +2825,12 @@ public final class InputLogic {
             // INPUT_STYLE_TYPING.
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
         }
+        // vibeboard: the cascade. The model's answer for this word is used if it is there, or waited for, at most the budget (default 40 ms, the one place where typing waits for the model);
+        // then the decoder's own decision stands. The suggestions are computed again only if an answer has come that no decision used yet.
+        if (settingsValues.mVbTyping.getDecoderCorrects() && settingsValues.mVbTyping.getDecoderCascade() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
+                && dev.vibeboard.shadow.CascadeLive.INSTANCE.beforeCommit(mWordComposer.getTypedWord(), settingsValues.mVbTyping.getCascadeWaitMs(), () -> vbCascadeContext(mWordComposer.getTypedWord()))) {
+            performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+        }
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
@@ -2849,7 +2881,7 @@ public final class InputLogic {
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
-        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
+        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
         vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
