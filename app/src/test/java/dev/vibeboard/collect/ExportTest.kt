@@ -47,7 +47,7 @@ class ExportTest {
         val text = CollectCodec.toText(d, mapOf("app_version" to "0.1.0"))
         for (w in listOf("unlockcode", "mailbox", "unlock", "ilbox")) assertFalse(text.contains(w), w)
         val root = Json.parseToJsonElement(text).jsonObject
-        assertEquals(8, root["schema"].toString().toInt())
+        assertEquals(9, root["schema"].toString().toInt())
         assertEquals(setOf("schema", "kind", "app_version", "keys", "profiles", "touch", "tuning", "timing"), root.keys)
         // the key table maps codes to key names only
         assertTrue(root["keys"]!!.jsonObject.values.all { it.toString().length <= 12 })
@@ -109,7 +109,7 @@ class ExportTest {
 
     @Test fun newerSchemaIsRefused() {
         val (d, _) = data(3, taps = 100)
-        val text = CollectCodec.toText(d).replaceFirst("\"schema\":8", "\"schema\":9")
+        val text = CollectCodec.toText(d).replaceFirst("\"schema\":9", "\"schema\":10")
         var failed = false
         try { CollectCodec.fromText(text, { 1L }) } catch (_: IllegalArgumentException) { failed = true }
         assertTrue(failed)

@@ -8,6 +8,7 @@ package helium314.keyboard.latin.suggestions
 import dev.vibeboard.typing.DigitSlips
 import dev.vibeboard.typing.VbDecoderStrip
 import dev.vibeboard.typing.VbTyping
+import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.FacilitatorUserDict
 import dev.vibeboard.shadow.LiveDecoder
 import android.text.TextUtils
@@ -196,6 +197,10 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 || (typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
+        // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
+        if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && !Settings.getValues().mIncognitoModeEnabled)
+            LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
+                if (vb.decoderCorrects) (if (hasAutoCorrection) 1 else 0) else -1, if (vb.decoderCorrects && hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null))
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
         val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true
         val decoderDecision = if (rawDecoderDecision != null && rawDecoderDecision.keep && stockExplicit) { LiveDecoder.deferToStock(typedWordString); null } else rawDecoderDecision

@@ -62,7 +62,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
             putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)   // the Vibeboard default: the word comes back with its strip
             putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
         }
-        DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset()
+        DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); DecoderShadow.setAppForTest(null); DecoderShadow.ngramLoadRequests = 0; DecoderShadow.captureNanos = 0; DecoderShadow.captureCount = 0
         DecoderShadow.installLexiconForTest(lexicon)
         VbCollect.data()?.clear()
         setText("")                                                     // the switches are read when a field starts
@@ -432,7 +432,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals("cat ", text)
     }
 
-    @Test fun nothingIsAskedOrReadInAPasswordFieldOrWithTheSwitchOff() {
+    @Test fun nothingIsAskedOrReadInAPasswordFieldAndTheSwitchOffDecidesNothing() {
         FakeDictionary.user["cst"] = 111
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val before = LiveDecoder.decisions
@@ -443,8 +443,115 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         switchTo(false)
         slippedCat(); type(" ")
         assertEquals("cst ", text, "the keyboard's own rules")
-        assertEquals(0, FakeDictionary.userAsks); assertEquals(0, FakeDictionary.userReads)
-        assertEquals(before, LiveDecoder.decisions)
+        assertEquals(before, LiveDecoder.decisions, "the live decision is not made with the switch off")
+    }
+
+    // ---- the shadow element scores as the live rule would, whatever the switch says (schema 9)
+
+    private fun lastDecoder() = run { VbCollect.keyboardHidden(); events().last().decoder!! }
+
+    @Test fun theShadowElementWithTheSwitchOffCarriesTheTrigramFieldsAndTheWouldBeDecision() {
+        switchTo(false)
+        DecoderShadow.installNgramForTest(tinyAsset())
+        typeTaps("the"); type(" ")
+        slippedCat(); type(" ")
+        assertEquals("the cst ", text, "switch off: the stock behaviour, nothing changed")
+        val d = lastDecoder()
+        assertTrue(!d.live)
+        assertEquals(1, d.lmKind); assertEquals(0, d.ngramStatus)
+        assertTrue(d.candidates.all { it.ngramLp != null }, "n-gram probability on every candidate")
+        assertEquals(1, d.wouldKind); assertEquals(0, d.wouldIndex, "the live rule would have replaced cst by the best candidate")
+        assertTrue(!d.knownViaUser)
+        assertEquals(-1, d.stockAutocorrect); assertEquals(-1, d.stockIndex); assertEquals(-1, d.liveIndex)
+        // a clean word is kept: the would-be decision is the literal
+        typeTaps("go"); type(" ")
+        val g = lastDecoder()
+        assertEquals(0, g.wouldKind); assertTrue(g.candidates[g.wouldIndex].isLiteral)
+    }
+
+    @Test fun aWordAUserDictionaryKnowsIsKeptByTheWouldBeDecisionWithTheSwitchOff() {
+        switchTo(false)
+        FakeDictionary.user["cst"] = 111
+        slippedCat(); type(" ")
+        assertEquals("cst ", text)
+        val d = lastDecoder()
+        assertTrue(d.knownViaUser); assertEquals(0, d.wouldKind); assertTrue(d.candidates[d.wouldIndex].isLiteral)
+        assertTrue(FakeDictionary.userAsks > 0, "looked up by the shadow decoder")
+    }
+
+    @Test fun theUnigramIsUsedAndSaysWhyWhenTheAssetIsMissingOrNotThereYet() {
+        switchTo(false)
+        DecoderShadow.installNgramForTest(null)
+        slippedCat(); type(" ")
+        val d = lastDecoder()
+        assertEquals(0, d.lmKind); assertEquals(dev.vibeboard.shadow.NgramStatus.MISSING, d.ngramStatus)
+        assertTrue(d.candidates.all { it.ngramLp == null }); assertEquals(1, d.wouldKind)
+        setText("")
+        DecoderShadow.setNgramStatusForTest(dev.vibeboard.shadow.NgramStatus.LOADING)
+        slippedCat(); type(" ")
+        val l = lastDecoder()
+        assertEquals(0, l.lmKind); assertEquals(dev.vibeboard.shadow.NgramStatus.LOADING, l.ngramStatus); assertEquals(1, l.wouldKind)
+    }
+
+    @Test fun theLiveElementCarriesWhatTheKeyboardsOwnRulesWouldHaveDone() {
+        // stock would autocorrect form to from; the decoder keeps form
+        FakeDictionary.typing["form"] = listOf(word("from", 20000000))
+        typeTaps("form"); type(" ")
+        assertEquals("form ", text)
+        val d = lastDecoder()
+        assertTrue(d.live); assertEquals(1, d.stockAutocorrect); assertTrue(d.stockIndex >= 0, "the stock correction is among the logged candidates")
+        assertTrue(!d.candidates[d.stockIndex].isLiteral)
+        assertTrue(d.liveIndex >= 0 && d.candidates[d.liveIndex].isLiteral, "the decoder output the typed string")
+        assertEquals(0, d.wouldKind)
+        setText("")
+        // stock leaves cst alone, the decoder corrects it
+        slippedCat(); type(" ")
+        assertEquals("cat ", text)
+        val c = lastDecoder()
+        assertTrue(c.live); assertEquals(0, c.stockAutocorrect); assertEquals(-1, c.stockIndex)
+        assertEquals(0, c.liveIndex); assertEquals(1, c.wouldKind); assertEquals(0, c.wouldIndex)
+    }
+
+    @Test fun theAssetIsAskedForOnceTheFirstTimeTheShadowDecoderIsWantedAndNeverWithoutCollection() {
+        switchTo(false)
+        DecoderShadow.setAppForTest(latinIME.applicationContext)
+        DecoderShadow.setNgramStatusForTest(dev.vibeboard.shadow.NgramStatus.NOT_REQUESTED)
+        // the tuning log is off: no event, nothing runs, nothing is loaded
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, false) }
+        setText("")
+        slippedCat(); type(" ")
+        assertEquals(0, DecoderShadow.ngramLoadRequests, "tuning log off")
+        // a password field: no suggestions, no event
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        slippedCat(); type(" ")
+        assertEquals(0, DecoderShadow.ngramLoadRequests, "password field")
+        // a normal field: asked for once, on the first word
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        slippedCat(); type(" ")
+        assertEquals(1, DecoderShadow.ngramLoadRequests)
+        slippedCat(); type(" ")
+        assertEquals(1, DecoderShadow.ngramLoadRequests, "once")
+        val st = lastDecoder().ngramStatus
+        assertTrue(st != dev.vibeboard.shadow.NgramStatus.NOT_REQUESTED && st != dev.vibeboard.shadow.NgramStatus.LOADING, "load finished (inline in the test): status $st")
+    }
+
+    @Test fun theShadowRunsOnItsOwnThreadAndTheCommitPathOnlyCopies() {
+        switchTo(false)
+        DecoderShadow.inlineForTest = false
+        DecoderShadow.installNgramForTest(tinyAsset())
+        try {
+            repeat(12) { slippedCat(); type(" ") }
+            val deadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < deadline && events().size < 10) Thread.sleep(20)
+            assertTrue(events().size >= 10, "the decoder thread attached its numbers to the events (the open ones are not in the ring yet): ${events().size}")
+            val th = DecoderShadow.lastRunThread
+            assertEquals("vb-decoder", th?.name); assertTrue(th !== Thread.currentThread())
+            assertEquals(12, DecoderShadow.captureCount)
+            val perCommitMs = DecoderShadow.captureNanos / 1e6 / DecoderShadow.captureCount
+            assertTrue(perCommitMs < 5.0, "the main thread copies the taps: %.3f ms per commit".format(perCommitMs))
+            println("VBMEASURE capture on the commit path: %.3f ms per word (main thread)".format(perCommitMs))
+        } finally { DecoderShadow.inlineForTest = true }
     }
     @Test fun theLogCarriesTheFlagThatTheDecoderMadeTheLiveDecision() {
         slippedCat(); type(" ")

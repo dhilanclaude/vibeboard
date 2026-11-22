@@ -29,10 +29,8 @@ import java.util.concurrent.Executors
 
 /** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
 class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false, val liveReason: Int = LiveWhy.NOT_ASKED,
-                      /** the previous words the live decision used (null: it was not asked) and whether it used the n-gram */
-                      val context: List<String>? = null, val lmKind: Int = 0,
-                      /** the live decision kept the typed string because a user dictionary knows it */
-                      val userKnown: Boolean = false)
+                      /** what Suggest noted for this word (previous words, user dictionaries, the keyboard's own autocorrection) and the string the live decision output; references only, read on the decoder thread */
+                      val note: LiveDecoder.ShadowNote? = null, val liveOut: String? = null)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -74,7 +72,8 @@ object DecoderShadow : DecoderHook {
     private var decoder: Decoder? = null
     private var decoderLex: Lexicon? = null
     private var decoderTouch: ShadowTouchModel? = null
-    private var shadowAssetLm: AssetLm? = null; private var shadowAssetLmFor: NgramAsset? = null; private var shadowAssetLmLex: Lexicon? = null
+    private var decoderAsset: NgramAsset? = null
+    private var shadowUni: UnigramLm? = null
 
     private val thread by lazy {
         Executors.newSingleThreadExecutor { r -> Thread(r, "vb-decoder").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
@@ -144,7 +143,9 @@ object DecoderShadow : DecoderHook {
         val personal = DictionarySources.personal(ctx, locale)
         val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
         val state = LexState(lexicon, CharModel(lexicon.words), key, LexiconBuilder.fingerprint(personal))
-        if (liveCorrects) loadNgram(ctx, state, locale)
+        // the n-gram asset does not depend on the lexicon: a rebuilt lexicon keeps what was loaded (or found missing) instead of reading the file again
+        lex?.let { old -> if (old.ngramStatus != NgramStatus.LOADING && old.ngramStatus != NgramStatus.NOT_REQUESTED) { state.asset = old.asset; state.ngramStatus = old.ngramStatus } }
+        if (liveCorrects && state.ngramStatus == NgramStatus.NOT_REQUESTED) loadNgram(ctx, state, locale)
         lex = state
         Timing.record("decoder_lexicon_build", (System.nanoTime() - t0) / 1e6f, lexicon.size)
     }
@@ -273,49 +274,101 @@ object DecoderShadow : DecoderHook {
 
     override fun wanted(): Boolean = enabled && lex != null
 
-    /** Main thread, just before a word is committed: copies the points of its taps. Null (and a counter) if the taps do not spell the composing word. */
+    /**
+     * Main thread, just before a word is committed: copies the points of its taps and picks up the references the decoder thread will need (the note
+     * Suggest left for this word, what the live decision did). Constant work, no decoding, no dictionary access; the first call in an eligible field also
+     * asks the builder thread to load the n-gram asset ([wantNgram]). Null (and a counter) if the taps do not spell the composing word.
+     */
     override fun capture(typed: String): Any? {
+        val t0 = System.nanoTime()
         try {
             val taps: List<Tap> = VbCollect.composingTaps(typed) ?: run { Timing.record("decoder_skipped_taps", 0f, 1); return null }
             val g = taps[0].geometry
             if (taps.any { it.geometry.profile != g.profile }) { Timing.record("decoder_skipped_taps", 0f, 1); return null }
             refreshLexiconIfDue(SystemClock.uptimeMillis())
             requestTouchModel(g)
-            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed), LiveDecoder.contextFor(typed), LiveDecoder.lmKindFor(typed), LiveDecoder.userKnownFor(typed))
+            lex?.let { wantNgram(it) }
+            val c = CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed),
+                note = LiveDecoder.shadowNoteFor(typed), liveOut = LiveDecoder.outputFor(typed))
+            val dt = System.nanoTime() - t0
+            Timing.record("decoder_capture", dt / 1e6f, taps.size)
+            captureNanos += dt; captureCount++
+            return c
         } catch (_: Throwable) { return null }
     }
 
-    /** Decoder thread: runs the decoder and attaches its numbers to the event; returns the candidate strings so that the language model can score them. */
+    /** Asks for the n-gram asset once, in the background, the first time the shadow decoder is wanted for a word (never from the field start of a field that is not collected from). */
+    private fun wantNgram(ls: LexState) {
+        if (ls.ngramStatus != NgramStatus.NOT_REQUESTED) return
+        val ctx = app ?: return
+        ls.ngramStatus = NgramStatus.LOADING
+        ngramLoadRequests++
+        val job = Runnable { try { loadNgram(ctx, ls, currentLocale()) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.FAILED } }
+        try { if (inlineForTest) job.run() else builder.execute(job) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.NOT_REQUESTED }
+    }
+
+    /** time the main thread spent in [capture], summed (tests, and the timing log has the stage decoder_capture) */
+    @Volatile @JvmField var captureNanos = 0L
+    @Volatile @JvmField var captureCount = 0
+
+    /** How many times the asset was asked for (tests: nothing is loaded when the collection is off). */
+    @Volatile @JvmField var ngramLoadRequests = 0
+    /** the thread of the latest decoder run (tests: not the one that types) */
+    @Volatile @JvmField var lastRunThread: Thread? = null
+
+    private fun norm(s: String) = s.lowercase().replace('’', '\'')
+
+    /**
+     * Decoder thread: scores the word exactly as the live decision would (same decoder, operating point, language model, previous words and user
+     * dictionaries), logs its numbers, flags and indices on the event, and returns the candidate strings so that the language model can score them.
+     * Whatever vb_decoder_corrects says; with the n-gram not loaded (yet) it scores with the unigram and says so in ngram_status.
+     */
     override fun run(eventId: Long, captured: Any, typed: String): List<String> {
         try {
+            lastRunThread = Thread.currentThread()
             val c = captured as? CapturedTouches ?: return emptyList()
             val ls = lex ?: return emptyList()
             val kg = usableGeometry(c.geometry) ?: run { Timing.record("decoder_skipped_layout", 0f, 1); return emptyList() }
             val sig = c.geometry.profile.signature
             val now = SystemClock.uptimeMillis()
             val touch = touchModels[sig]?.touch ?: ShadowTouch.default(kg, now)
+            val asset = ls.asset
+            val status = ls.ngramStatus
             var d = decoder
-            if (d == null || decoderLex !== ls.lexicon || decoderTouch !== touch) {
-                d = Decoder(ls.lexicon, touch.model, UnigramLm(ls.lexicon, ls.chars), DecoderParams(alpha = 1.6, margin = 1.5, beam = 32, moves = touch.moves))
-                decoder = d; decoderLex = ls.lexicon; decoderTouch = touch
+            if (d == null || decoderLex !== ls.lexicon || decoderTouch !== touch || decoderAsset !== asset) {
+                d = LiveDecoder.newDecoder(ls.lexicon, ls.chars, touch, asset)
+                decoder = d; decoderLex = ls.lexicon; decoderTouch = touch; decoderAsset = asset
+                shadowUni = UnigramLm(ls.lexicon, ls.chars)
             }
+            val note = c.note
+            val uc = LiveDecoder.userContext(ls.lexicon, typed, note?.user)
+            d.userWords = uc.words
+            val knownUser = uc.knownF >= 1
+            val context = if (asset != null && note?.ngram != null) LiveDecoder.contextFrom(note.ngram.extractPrevWordsContextArray()) else emptyList()
             val t0 = System.nanoTime()
-            val r = d.decode(c.xs, c.ys, emptyList())
+            val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
             val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)
+            val uni = shadowUni!!
+            val uw = uc.words
+            fun uniLp(text: String): Double = text.split(' ').sumOf { w -> val u = uw?.indexOf(w) ?: -1; maxOf(uni.lp(w), if (u >= 0) uw!!.lp[u] else Double.NEGATIVE_INFINITY) }
             val cands = picked.map { h ->
-                DecoderCandidate(h.touchLogLik.toFloat(), h.lmLogProb.toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral)
+                DecoderCandidate(h.touchLogLik.toFloat(), (if (h.isLiteral && knownUser) maxOf(uniLp(h.text), UserWords.lpOf(ls.lexicon, uc.knownF)) else uniLp(h.text)).toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral).also {
+                    if (asset != null) it.ngramLp = h.lmLogProb.toFloat()
+                }
             }
-            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason, lmKind = c.lmKind, ngramStatus = ls.ngramStatus, knownViaUser = c.userKnown)
             val strings = picked.map { it.text }
-            // the n-gram's log probability of each candidate, where the live decision had the context
-            val ngramLps: List<Float?>? = if (c.context != null && ls.asset != null) {
-                var m = shadowAssetLm
-                if (m == null || shadowAssetLmFor !== ls.asset || shadowAssetLmLex !== ls.lexicon) { m = AssetLm(ls.asset!!, ls.lexicon, ls.chars); shadowAssetLm = m; shadowAssetLmFor = ls.asset; shadowAssetLmLex = ls.lexicon }
-                m.score(c.context, strings).map { it.toFloat() }
-            } else null
-            if (ngramLps != null) for ((i, cd) in cands.withIndex()) cd.ngramLp = ngramLps[i]
+            // the decision the live rule would take, as an index into the logged candidates
+            val wouldIdx = picked.indexOfFirst { it.text == r.output && it.isLiteral == (r.output == r.literal) }
+            val wouldKind = if (r.output == r.literal) 0 else if (' ' in r.output) 2 else 1
+            // the keyboard's own autocorrection (switch on only: Suggest noted it) and the live decision's actual output
+            val stockAuto = note?.stockAuto ?: -1
+            val stockIdx = if (stockAuto == 1 && note?.stockWord != null) { val w = norm(note.stockWord); picked.indexOfFirst { !it.isLiteral && it.text == w } } else -1
+            val liveIdx = if (c.live && c.liveOut != null) picked.indexOfFirst { it.text == c.liveOut && it.isLiteral == (c.liveOut == r.literal) } else -1
+            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason,
+                lmKind = if (asset != null) 1 else 0, ngramStatus = status, knownViaUser = knownUser,
+                wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx)
             if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
             return strings
         } catch (_: Throwable) {
@@ -327,12 +380,15 @@ object DecoderShadow : DecoderHook {
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
         userLex = null; userRequestedMs = 0L; lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
-        decoder = null; decoderLex = null; decoderTouch = null
+        decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
     }
 
     /** Installs a ready lexicon (tests). */
     /** Installs a ready n-gram asset (tests). */
     @JvmStatic fun installNgramForTest(asset: NgramAsset?) { lex?.let { it.asset = asset; it.ngramStatus = if (asset != null) NgramStatus.LOADED else NgramStatus.MISSING } }
+
+    @JvmStatic fun setAppForTest(context: Context?) { app = context?.applicationContext }
+    @JvmStatic fun setNgramStatusForTest(status: Int) { lex?.let { it.asset = null; it.ngramStatus = status } }
 
     @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L) }
 }
