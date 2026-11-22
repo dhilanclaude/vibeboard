@@ -15,6 +15,9 @@ class StrategyTiming(
     val sequentialDecodes: Int,
 )
 
+/** The fixed cost of a decode that carries one token: 20 in a row, median and slowest, for one thread setup. */
+class ProbeRow(val label: String, val medianMs: Double, val maxMs: Double)
+
 class BenchmarkResult(
     val features: String,
     val loadMs: Double?,
@@ -40,6 +43,8 @@ class BenchmarkResult(
     val consistencyOneByOne: Double? = null,
     /** largest difference between the whole-word log-probs of the 20 candidates scored batched and sequentially */
     val strategyDiff: Double? = null,
+    val probes: List<ProbeRow> = emptyList(),
+    val threadSetup: ThreadSetup = ThreadSetup(),
 ) {
     /** Compact on purpose: it is read off a phone screen and typed back. */
     fun format(): String {
@@ -56,10 +61,18 @@ class BenchmarkResult(
         sb.appendLine("Append 1 word: ${appendMs?.let { f(it) } ?: "n/a"} ms (${f(appendTokens)} tok). State save ${saveMs?.let { String.format(Locale.US, "%.2f", it) } ?: "n/a"} / restore ${restoreMs?.let { String.format(Locale.US, "%.2f", it) } ?: "n/a"} ms")
         if (perThreads.isNotEmpty())
             sb.appendLine("Threads (ms/token, score): " + perThreads.joinToString(", ") { "${it.threads}: ${f(it.msPerToken)} / ${f(it.scoreMs)}" })
+        if (probes.isNotEmpty()) {
+            sb.appendLine("One-token decode, 20 in a row (median/max ms), now: " + threadLabel(threadSetup))
+            probes.chunked(2).forEach { pair -> sb.appendLine("  " + pair.joinToString("   ") { "${it.label} ${f(it.medianMs)}/${f(it.maxMs)}" }) }
+        }
         sb.append("Max log-prob difference: one decode vs 13-token chunks ${f2(consistencyDiff)}, vs one token each ${f2(consistencyOneByOne)}; batched vs sequential scores ${f2(strategyDiff)}")
         return sb.toString()
     }
 }
+
+internal fun threadLabel(s: ThreadSetup) =
+    (if (s.pool) "pool" else "nopool") + " " + ThreadSetup.priorityName(s.priority) + (if (s.affinity) " fast" else "") +
+        (if (s.singleThreads > 0) " ${s.singleThreads}t" else "") + (if (s.poll != 50) " poll${s.poll}" else "")
 
 /** Timings for the settings screen: load time, ms per context token, a 20-candidate scoring, thread sweep. */
 object Benchmark {
@@ -82,7 +95,7 @@ object Benchmark {
                 done(fail(error))
                 return@reload
             }
-            engine.exclusive({ b -> measure(b, engine.features, loadMs, engine.threads(), engine.strategy()) }) { r ->
+            engine.exclusive({ b -> measure(b, engine.features, loadMs, engine.threads(), engine.strategy(), engine.threadSetup()) }) { r ->
                 done(r ?: fail("measurement failed"))
             }
         }
@@ -90,7 +103,7 @@ object Benchmark {
 
     private fun fail(msg: String) = BenchmarkResult("", null, 0, 0.0, 0, 0.0, 0, 0, 0, emptyList(), null, msg.ifEmpty { "model unavailable" })
 
-    internal fun measure(b: LlmBackend, features: String, loadMs: Double, threads: Int, strategy: Int = LlmStrategy.DEFAULT): BenchmarkResult {
+    internal fun measure(b: LlmBackend, features: String, loadMs: Double, threads: Int, strategy: Int = LlmStrategy.DEFAULT, setup: ThreadSetup = ThreadSetup()): BenchmarkResult {
         b.setStrategy(strategy)
         fun evalOnce(variant: Int): ContextInfo {
             // a different text every time so that nothing is reused except the priming prefix
@@ -149,13 +162,55 @@ object Benchmark {
             val ci = b.setContext("$text ")
             if (ci.status == LlmStatus.OK) { appendMs += ci.ms; appendTokens += ci.tokensEvaluated }
         }
+        val probes = probeThreads(b, threads, setup)
         val ops = b.stateOps()
         val diff = b.consistency(SAMPLES[0], 13)
         val diff1 = b.consistency(SAMPLES[0], 1)
         return BenchmarkResult(
             features, loadMs, c.tokensEvaluated, perToken, CANDIDATES.size, s.ms, s.nodes, s.decodes, threads, sweep, diff, null, strategy,
             st(timed[0], CANDIDATES.size), st(timed[1], 10), appendMs.sorted().getOrNull(appendMs.size / 2),
-            if (appendMs.isEmpty()) 0.0 else appendTokens / appendMs.size, ops?.first, ops?.second, diff1, worst,
+            if (appendMs.isEmpty()) 0.0 else appendTokens / appendMs.size, ops?.first, ops?.second, diff1, worst, probes, setup,
         )
+    }
+
+    /**
+     * Where the time of a single-token decode goes: the same 20 decodes in a row for thread pool on/off, worker priority,
+     * fast cores only, 1/2 threads for a single token and the spin level. Each variant is applied with
+     * [LlmBackend.setWorkerPriority] then [LlmBackend.configureThreads] (the pool's threads inherit the worker's priority and
+     * cpu mask), and the setup in use is restored at the end.
+     */
+    internal fun probeThreads(b: LlmBackend, threads: Int, current: ThreadSetup): List<ProbeRow> {
+        val low = ThreadSetup.PRIORITY_LOW
+        val normal = ThreadSetup.PRIORITY_NORMAL
+        val fg = ThreadSetup.PRIORITY_FOREGROUND
+        val variants = listOf(
+            ThreadSetup(pool = false, priority = low),
+            ThreadSetup(pool = false, priority = normal),
+            ThreadSetup(pool = true, priority = low),
+            ThreadSetup(pool = true, priority = normal),
+            ThreadSetup(pool = true, priority = fg),
+            ThreadSetup(pool = true, priority = normal, affinity = true),
+            ThreadSetup(pool = true, priority = fg, affinity = true),
+            ThreadSetup(pool = true, priority = normal, singleThreads = 2),   // a pool of 2 / 1 threads
+            ThreadSetup(pool = true, priority = normal, singleThreads = 1),
+            ThreadSetup(pool = true, priority = normal, poll = 0),
+            ThreadSetup(pool = true, priority = normal, poll = 100),
+        ).filter { !it.affinity || CpuTopology.fastCoresMask() != 0L }
+        val rows = ArrayList<ProbeRow>()
+        try {
+            for (v in variants) {
+                b.setWorkerPriority(v.priority)
+                // a pool always uses all of its threads, so "2t" and "1t" are pools of that size
+                b.configureThreads(v.copy(singleThreads = 0), if (v.pool && v.singleThreads > 0) v.singleThreads else threads)
+                val ms = b.probeDecode(20)
+                if (ms.isEmpty()) continue
+                val sorted = ms.sorted()
+                rows += ProbeRow(threadLabel(v), sorted[sorted.size / 2], sorted.last())
+            }
+        } finally {
+            b.setWorkerPriority(current.priority)
+            b.configureThreads(current, threads)
+        }
+        return rows
     }
 }

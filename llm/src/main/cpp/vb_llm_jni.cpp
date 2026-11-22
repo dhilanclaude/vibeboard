@@ -175,6 +175,38 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEn
     }
 }
 
+// Thread pool, thread counts per decode kind, spin level and cpu mask (0 = none) of the loaded model; "" or what was refused.
+JNIEXPORT jstring JNICALL Java_dev_vibeboard_llm_NativeLlm_configureThreads(JNIEnv *env, jclass, jboolean pool, jint batch, jint single, jint poll, jlong mask) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_llm.loaded()) return from_utf8(env, "not loaded");
+        vb::ThreadConfig c;
+        c.pool = pool == JNI_TRUE;
+        c.batch_threads = batch;
+        c.single_threads = single;
+        c.poll = poll;
+        c.cpu_mask = (uint64_t)mask;
+        std::string note;
+        if (g_llm.configure_threads(c, &note) != vb::Status::Ok && note.empty()) note = "failed";
+        return from_utf8(env, note);
+    } catch (...) {
+        return from_utf8(env, "exception");
+    }
+}
+
+// Milliseconds of `reps` back-to-back decodes of one token each (empty on failure).
+JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_probeDecode(JNIEnv *env, jclass, jint reps) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_llm.loaded()) return doubles(env, {});
+        std::vector<double> ms;
+        if (g_llm.probe_decode(reps, ms) != vb::Status::Ok) return doubles(env, {});
+        return doubles(env, ms);
+    } catch (...) {
+        return doubles(env, {});
+    }
+}
+
 // strategy: 0 auto, 1 batched, 2 sequential
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setStrategy(JNIEnv *, jclass, jint s) {
     try {

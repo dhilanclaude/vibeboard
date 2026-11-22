@@ -77,6 +77,12 @@ interface LlmBackend {
     fun consistency(text: String): Double? = consistency(text, 13)
     /** Same with chunks of [chunk] tokens (1: one token per decode, as the sequential scoring does). */
     fun consistency(text: String, chunk: Int): Double?
+    /** Priority of the calling (worker) thread, as [ThreadSetup.priority]; the threads it creates inherit it. */
+    fun setWorkerPriority(priority: Int) {}
+    /** Pool, thread counts, spin level and cpu confinement for the loaded model ([threads] for batches); "" or what was refused. */
+    fun configureThreads(setup: ThreadSetup, threads: Int): String = ""
+    /** Milliseconds of [reps] back-to-back decodes of one token; empty on failure. */
+    fun probeDecode(reps: Int): DoubleArray = DoubleArray(0)
     /** One of [LlmStrategy]; applies to the following scoreWords calls. */
     fun setStrategy(strategy: Int) {}
     /** Average milliseconds to copy the context state to a spare sequence and to restore it; null on failure. */
@@ -113,6 +119,30 @@ class NativeBackend : LlmBackend {
     }
 
     override fun setStrategy(strategy: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setStrategy(strategy) }
+
+    override fun setWorkerPriority(priority: Int) {
+        try {
+            when (priority) {
+                ThreadSetup.PRIORITY_LOW -> Thread.currentThread().priority = Thread.MIN_PRIORITY   // as the worker thread was created
+                else -> {
+                    Thread.currentThread().priority = Thread.NORM_PRIORITY
+                    // 0 is THREAD_PRIORITY_DEFAULT and -2 THREAD_PRIORITY_FOREGROUND; 0 in a JVM unit test
+                    if (android.os.Build.VERSION.SDK_INT > 0)
+                        android.os.Process.setThreadPriority(if (priority == ThreadSetup.PRIORITY_FOREGROUND) -2 else 0)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun configureThreads(setup: ThreadSetup, threads: Int): String {
+        if (!NativeLlm.ensureLibrary()) return "no library"
+        val mask = if (setup.affinity) CpuTopology.fastCoresMask() else 0L
+        val note = NativeLlm.configureThreads(setup.pool, threads, if (setup.singleThreads > 0) setup.singleThreads else threads, setup.poll, mask)
+        return if (setup.affinity && mask == 0L) (note + "; no fast cores known").trim(';', ' ') else note
+    }
+
+    override fun probeDecode(reps: Int): DoubleArray = if (NativeLlm.ensureLibrary()) NativeLlm.probeDecode(reps) else DoubleArray(0)
 
     override fun stateOps(): Pair<Double, Double>? {
         val a = NativeLlm.stateOps()

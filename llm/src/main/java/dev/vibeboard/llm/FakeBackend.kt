@@ -79,6 +79,13 @@ class FakeBackend(
 
     @Volatile var strategy = -1
         private set
+    @Volatile var workerPriority = -1
+        private set
+    @Volatile var threadSetup: ThreadSetup? = null
+        private set
+    override fun setWorkerPriority(priority: Int) { calls += "setWorkerPriority"; workerPriority = priority }
+    override fun configureThreads(setup: ThreadSetup, threads: Int): String { calls += "configureThreads"; threadSetup = setup; return "" }
+    override fun probeDecode(reps: Int): DoubleArray = if (loaded) DoubleArray(reps) { 1.0 + it * 0.01 + (if (threadSetup?.pool == false) 5 else 0) } else DoubleArray(0)
     override fun setStrategy(strategy: Int) { calls += "setStrategy"; this.strategy = strategy }
     override fun stateOps(): Pair<Double, Double>? = if (loaded) 0.1 to 0.2 else null
 
