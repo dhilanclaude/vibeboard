@@ -175,6 +175,25 @@ class VbLearnedCapitalsTest : VbInputHarness() {
         assertEquals("HELLO", LearnedCapitals.formFor("hello"))
     }
 
+    @Test fun `a field that forces capitals is no evidence, Caps Lock of the user in a normal field is`() {
+        latinIME.prefs().edit { putBoolean(helium314.keyboard.latin.settings.Settings.PREF_AUTO_CAP, true) }
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        assertTrue(inputLogic.getCurrentAutoCapsState(helium314.keyboard.latin.settings.Settings.getValues()) and android.text.TextUtils.CAP_MODE_CHARACTERS != 0)
+        repeat(4) {
+            type("so ")
+            FakeKeyboard.element = KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED
+            type("HELLO")
+            FakeKeyboard.element = KeyboardElement.ALPHABET
+            type(" ")
+        }
+        assertEquals(0, LearnedCapitals.entryCount())
+        assertNull(LearnedCapitals.formFor("hello"))
+        // the same word with Caps Lock switched on by the user, in a normal field
+        setInputType(InputType.TYPE_CLASS_TEXT)
+        repeat(3) { type("so "); typeAllCaps("HELLO") }
+        assertEquals("HELLO", LearnedCapitals.formFor("hello"))
+    }
+
     @Test fun `a single letter is never learned`() {
         repeat(5) { type("so "); typeShifted("a ") }
         assertEquals(0, LearnedCapitals.entryCount())

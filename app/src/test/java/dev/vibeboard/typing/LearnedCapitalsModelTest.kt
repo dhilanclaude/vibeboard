@@ -37,7 +37,8 @@ class LearnedCapitalsModelTest {
         assertTrue(c("John", CapsMode.AUTO) === Obs.Neutral)                  // the keyboard capitalised
         assertNull(c("John", CapsMode.MANUAL_LOCKED))                         // caps lock: only all caps counts
         assertEquals("GPU", (c("GPU", CapsMode.MANUAL_LOCKED) as Obs.Capital).form)
-        assertEquals("GPU", (c("GPU", CapsMode.AUTO_LOCKED, start = true) as Obs.Capital).form)
+        assertTrue(c("GPU", CapsMode.AUTO_LOCKED) === Obs.Neutral)             // a field that forces capitals: neutral, whatever is typed
+        assertTrue(c("gpu", CapsMode.AUTO_LOCKED) === Obs.Neutral)
         assertEquals("iPhone", (c("iPhone", CapsMode.OFF, start = true) as Obs.Capital).form)
         assertNull(c("A", CapsMode.MANUAL)); assertNull(c("a1")); assertNull(c("don't!"))
         assertEquals("NASA's", (c("NASA's") as Obs.Capital).form)
