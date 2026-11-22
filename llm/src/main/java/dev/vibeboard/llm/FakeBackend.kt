@@ -97,9 +97,13 @@ class FakeBackend(
         return listOf("the", "and", "you", "that", "this").filter { it.startsWith(prefix, true) }.take(k).map { score(it) }
     }
 
+    /** tests: the whole-word log probability a word gets in the current context (text before the word, the word), null = the hash score below */
+    @Volatile var scoreOf: ((String, String) -> Float?)? = null
+
     /** the score a word gets in the current context */
     fun score(word: String): WordScore {
         if (word.isEmpty()) return WordScore(word, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, 0)
+        scoreOf?.invoke(context, word)?.let { return WordScore(word, it, it, 1) }
         val h = (context.takeLast(24) + "|" + word).hashCode() and 0x7fffffff
         val first = -1f - (h % 700) / 100f
         val tokens = (word.length + 3) / 4

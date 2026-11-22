@@ -228,4 +228,29 @@ class DecoderTest {
         val four = CharModel(lex.words, 1.0, 4, listOf("zorp", "zorpy").map { it to 1.0 })
         assertTrue(four.logProb("zorpy") > plain.logProb("zorpy"))
     }
+
+    // ---- the cascade rule (the model as a second opinion where the decoder is unsure)
+
+    @Test fun theCascadeIsAskedOnlyWhereTheDecoderIsCloseToFlipping() {
+        val p = DecoderParams(alpha = 1.6, margin = 3.0, beam = 32)
+        val sure = decoder(p).decode(type("hello").first, type("hello").second, emptyList())
+        assertTrue(!CascadeRule.unsure(sure, p.margin, p.apostropheMargin, 2.5), "clean taps on a common word: the literal wins by far")
+        val (x, y) = type("cst")
+        val r = decoder(p).decode(x, y, emptyList())
+        val gap = r.ranked.first { !it.isLiteral && it.text != r.literal }.score - r.ranked.first { it.isLiteral }.score - p.margin
+        assertTrue(CascadeRule.unsure(r, p.margin, p.apostropheMargin, Math.abs(gap) + 0.1), "a threshold wider than the distance to the margin asks the model")
+        assertTrue(!CascadeRule.unsure(r, p.margin, p.apostropheMargin, 0.0), "threshold 0 never asks")
+    }
+
+    @Test fun theModelsScoresDecideWithItsOwnOperatingPoint() {
+        val (x, y) = type("cst")
+        val r = decoder(DecoderParams(alpha = 1.6, margin = 3.0, beam = 32)).decode(x, y, emptyList())
+        val set = CascadeRule.candidateSet(r)
+        assertTrue(set.any { it.isLiteral } && set.size <= CascadeRule.TOP_K + 1)
+        fun lm(f: (Hypothesis) -> Double) = DoubleArray(set.size) { f(set[it]) }
+        assertEquals("cat", CascadeRule.decide(set, r.literal, lm { if (it.text == "cat") 0.0 else -30.0 }), "the model likes the word: replaced")
+        assertEquals("cst", CascadeRule.decide(set, r.literal, lm { if (it.isLiteral) 0.0 else -30.0 }), "the model likes the literal: kept")
+        assertEquals(null, CascadeRule.decide(set, r.literal, lm { if (it.isLiteral) Double.NEGATIVE_INFINITY else 0.0 }), "the literal cannot be scored: the decoder's decision stands")
+        assertEquals("cst", CascadeRule.decide(set, r.literal, lm { if (it.text == "cat") Double.NEGATIVE_INFINITY else if (it.isLiteral) 0.0 else -5.0 }), "a word the model cannot score is no candidate")
+    }
 }

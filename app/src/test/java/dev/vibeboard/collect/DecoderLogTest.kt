@@ -148,16 +148,19 @@ class DecoderLogTest {
         val tuning = TuningLog { 20779L }
         val id = open(tuning, "hello", listOf("hello", "help"))
         tuning.attachDecoder(id, DecoderEvent(0.31f, 98765, true, 5, false,
-            listOf(DecoderCandidate(-2.25f, -8.5f, 5, 1, false, -6.75f), DecoderCandidate(-4f, -12f, 5, 1, true, null)), knownViaUser = true, wouldKind = 1, wouldIndex = 0, stockAutocorrect = 1, stockIndex = 0, liveIndex = 0), listOf("hello", "hellp"))
+            listOf(DecoderCandidate(-2.25f, -8.5f, 5, 1, false, -6.75f), DecoderCandidate(-4f, -12f, 5, 1, true, null)), knownViaUser = true, wouldKind = 1, wouldIndex = 0, stockAutocorrect = 1, stockIndex = 0, liveIndex = 0, cascade = CascadeLog(status = 2, change = 1, waitMs = 12.5f, unsure = 1, setMask = 3, would = 2, wouldIndex = 0)), listOf("hello", "hellp"))
         tuning.setCommitted(id, "hello"); tuning.finish(id, outcome, finalWord = "hello")
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":11") || text.contains("\"schema\": 11"))
+        assertTrue(text.contains("\"schema\":12") || text.contains("\"schema\": 12"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(text, CollectCodec.toText(back, mapOf("app_version" to "t")))
+        val cl = back.tuning.ring.toList().first().decoder!!.cascade!!
+        assertEquals(listOf(2, 1, 1, 3, 2, 0), listOf(cl.status, cl.change, cl.unsure, cl.setMask, cl.would, cl.wouldIndex)); assertEquals(12.5f, cl.waitMs)
+        assertNull(back.tuning.ring.toList().last().decoder)
         val (e1, e2) = back.tuning.ring.toList()
         val d = assertNotNull(e1.decoder)
         assertEquals(0.31f, d.ms); assertEquals(98765, d.lexiconSize); assertTrue(d.personal); assertEquals(5, d.taps)
@@ -167,8 +170,30 @@ class DecoderLogTest {
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":11", "\"schema\":2").replace("\"schema\": 11", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":12", "\"schema\":2").replace("\"schema\": 12", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
+    }
+
+    @Test fun theCascadeLookIsLoggedFromTheModelsScoresWhateverTheSwitchSays() {
+        val log = TuningLog { 20779L }
+        fun event(unsure: Int, wouldKind: Int, wouldIndex: Int, lmLit: Float?, lmWord: Float?): CascadeLog {
+            val id = open(log, "cst", listOf("cst", "cat"))
+            val lit = DecoderCandidate(-1.0f, -12f, 3, 1, true, lmLit); val word = DecoderCandidate(-3.0f, -5f, 3, 1, false, lmWord)
+            log.attachDecoder(id, DecoderEvent(0.2f, 10, true, 3, false, listOf(word, lit), wouldKind = wouldKind, wouldIndex = wouldIndex, cascade = CascadeLog(unsure = unsure, setMask = 3)), listOf("cat", "cst"))
+            log.setCommitted(id, "cst"); log.finish(id, outcome, finalWord = "cst")
+            return log.ring.toList().last().decoder!!.cascade!!
+        }
+        // the decoder would replace cst by cat; the model finds cat far likelier: it would agree (1)
+        assertEquals(1, event(1, 1, 0, -20f, -6f).would)
+        // the decoder would keep cst; the model likes cat: another candidate (2)
+        assertEquals(2, event(1, 0, 1, -20f, -6f).would)
+        // the decoder would replace; the model likes the literal: it would keep the literal (3)
+        assertEquals(3, event(1, 1, 0, -6f, -20f).would)
+        // not unsure: 0; no scores: stays -1
+        assertEquals(0, event(0, 0, 1, -6f, -20f).would)
+        assertEquals(-1, event(1, 1, 0, null, -6f).would)
+        // a token the live path does not decide (would_kind 3): nothing
+        assertEquals(-1, event(1, 3, 1, -6f, -20f).would)
     }
 }
