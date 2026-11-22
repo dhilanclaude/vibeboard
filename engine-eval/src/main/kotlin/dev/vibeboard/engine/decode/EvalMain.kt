@@ -67,7 +67,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val geometry = ref.geometry()
     val ids = ex.profilesLike(ref)
     val sums = ex.modelSums(ref)
-    // the Gaussian fitted to the statistics cells is 6.1 wrong keys per 100 taps against 5.2 in the real tap sample: spread < 1 calibrates the simulated typist to the sample
+    // the Gaussian fitted to the statistics cells can be wider than the real tap sample: a spread below 1 calibrates the simulated typist to the labelled sample (check with the validation tool)
     val spread = (a["spread"] ?: "0.9").toDouble()
     val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
     val truth = TouchModel.fit(geometry, sums, fitOpt)
@@ -77,6 +77,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         when (name) {
             "personal" -> if (covScale == 1.0) truth else TouchModel.fit(geometry, sums, o)
             "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
+            "generic" -> TouchModel.simple(geometry, 0.30, tailWeight = tw, tailScale = ts)   // what a new user gets: no data, the same generic spread for every key
             "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
             "printedL" -> {   // printed centres for the letters, the personal model for the space bar and everything else
                 val pr = TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
@@ -117,7 +118,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
-            moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
+            moves = if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble()))   // moves=default: the generic rates of a new user
     class Inst(val label: String, val sys: EvalSystem)
     val insts = specs.map { s ->
         val label = s[0]; val kind = s[1]; val o = s.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }

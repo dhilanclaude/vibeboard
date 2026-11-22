@@ -42,16 +42,16 @@ class HitTableTest {
 
     private val letters = "qwertyuiopasdfghjklzxcvbnm"
 
-    /** the learned landing offsets of the user in the issue: dy per row for the left / right thumb, in key widths, and spreads */
+    /** invented landing offsets: dy per row for the left / right thumb, in key widths, and spreads */
     private fun landing(code: Int): Pair<Double, Double> {
         val row = when (code.toChar()) { in "qwertyuiop" -> 0; in "asdfghjkl" -> 1; else -> 2 }
         val left = TestKb.cx(code) < TestKb.WIDTH / 2f
-        val dy = if (left) listOf(-0.14, -0.36, -0.41)[row] else listOf(0.17, -0.07, -0.19)[row]
-        val dx = if (left) 0.0 else -0.10
+        val dy = if (left) listOf(-0.1, -0.2, -0.3)[row] else listOf(0.1, 0.2, 0.3)[row]
+        val dx = if (left) 0.0 else -0.1
         return dx * TestKb.P to dy * TestKb.P
     }
 
-    private fun sigma(code: Int) = (if (TestKb.cx(code) < TestKb.WIDTH / 2f) 0.21 else 0.29) * TestKb.P
+    private fun sigma(code: Int) = (if (TestKb.cx(code) < TestKb.WIDTH / 2f) 0.2 else 0.3) * TestKb.P
 
     private fun cellTable(offsets: (Int) -> Pair<Float, Float>): HitTable {
         val rs = ArrayList<IntArray>(); val cs = IntArray(letters.length)

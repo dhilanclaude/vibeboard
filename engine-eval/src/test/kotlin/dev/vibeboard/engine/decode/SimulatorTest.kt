@@ -30,13 +30,13 @@ class SimulatorTest {
     }
 
     @Test fun spaceTapsHighOnTheBarSometimesLandOnLettersAndMergeTwoWords() {
-        // the space tap lands about 0.55 key above the bar centre with sd 0.1: the top edge is 0.66 above, so some fall on the letter row
-        val s = sim(0.01, spaceDy = -0.64)
-        val m = TouchModel.simple(geo, 0.01, offsets = { k -> if (k.code == 32) doubleArrayOf(0.0, -0.64) else doubleArrayOf(0.0, 0.0) })
+        // the space tap lands about 0.6 key above the bar centre with sd 0.1: the top edge is 0.66 above, so some fall on the letter row
+        val s = sim(0.01, spaceDy = -0.6)
+        val m = TouchModel.simple(geo, 0.01, offsets = { k -> if (k.code == 32) doubleArrayOf(0.0, -0.6) else doubleArrayOf(0.0, 0.0) })
         var merged = 0; var total = 0
         val rnd = Random(3)
         repeat(300) {
-            val toks = Simulator(geo, TouchModel.simple(geo, 0.1, offsets = { k -> if (k.code == 32) doubleArrayOf(0.0, -0.64) else doubleArrayOf(0.0, 0.0) }),
+            val toks = Simulator(geo, TouchModel.simple(geo, 0.1, offsets = { k -> if (k.code == 32) doubleArrayOf(0.0, -0.6) else doubleArrayOf(0.0, 0.0) }),
                 SimRates(0.0, 0.1, 0.1, 0.8, 0.0, 8.0, 0.0), lex).type(listOf("the", "cat"), BooleanArray(2), rnd)
             total++; if (toks.size == 1) { merged++; assertEquals(1, toks[0].hiddenSpaces); assertEquals("the cat", toks[0].text) }
         }

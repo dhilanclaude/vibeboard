@@ -74,8 +74,8 @@ class HitInvariantsTest {
     private fun alignable(key: Key) = Keys.isAlignable(VbTouch.mapKey(key.code))
     private fun signature() = VbTouch.geometryFor(kb)!!.profile.signature
 
-    /** offsets like the user's: per row and half for letters, and a handful of taps on some of the other keys */
-    private fun userLikeTable(): OffsetTable {
+    /** synthetic offsets: per row and half for letters (round invented numbers), and a handful of taps on some of the other keys */
+    private fun syntheticTable(): OffsetTable {
         val g = VbTouch.geometryFor(kb)!!
         val stats = StatsStore()
         val p = g.profile.pitch
@@ -83,12 +83,12 @@ class HitInvariantsTest {
             val code = c.code
             val row = g.rowOf(code) // 1 = qwerty ... 3 = zxcv
             val left = g.centreX(code) < g.profile.widthPx / 2f
-            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[row - 1] else listOf(0.17, -0.07, -0.19)[row - 1]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[row - 1] else listOf(0.1, 0.2, 0.3)[row - 1]) * p
             val dx = (if (left) 0.0 else -0.10) * p
             feed(stats, g, code, dx.toFloat(), dy.toFloat(), 40)
         }
-        feed(stats, g, ','.code, -14f, 9f, 6); feed(stats, g, Keys.SYMBOLS, 12f, 6f, 3); feed(stats, g, Keys.SPACE, 0f, 16f, 12)
-        feed(stats, g, Keys.ENTER, 10f, -8f, 2); feed(stats, g, Keys.SHIFT, 12f, 10f, 4); feed(stats, g, Keys.BACKSPACE, -12f, 6f, 5)
+        feed(stats, g, ','.code, -10f, 10f, 6); feed(stats, g, Keys.SYMBOLS, 10f, 5f, 3); feed(stats, g, Keys.SPACE, 0f, 10f, 12)
+        feed(stats, g, Keys.ENTER, 10f, -10f, 2); feed(stats, g, Keys.SHIFT, 10f, 10f, 4); feed(stats, g, Keys.BACKSPACE, -10f, 5f, 5)
         // the period key: no taps at all
         return OffsetBuilder.build(stats, g)
     }
@@ -103,7 +103,7 @@ class HitInvariantsTest {
         }, emptyList())
     }
 
-    /** like [userLikeTable], with spread letter data and Space data (as in the user's export) so that the letters above the bar get a move of the bar's edge */
+    /** like [syntheticTable], with spread letter data and Space data (invented numbers) so that the letters above the bar get a move of the bar's edge */
     private fun spaceTable(): OffsetTable {
         val g = VbTouch.geometryFor(kb)!!
         val stats = StatsStore()
@@ -112,11 +112,11 @@ class HitInvariantsTest {
             val code = c.code
             val row = g.rowOf(code)
             val left = g.centreX(code) < g.profile.widthPx / 2f
-            val dy = (if (left) listOf(-0.14, -0.36, -0.41)[row - 1] else listOf(0.17, -0.07, -0.19)[row - 1]) * p
+            val dy = (if (left) listOf(-0.1, -0.2, -0.3)[row - 1] else listOf(0.1, 0.2, 0.3)[row - 1]) * p
             feedNormal(stats, g, code, (if (left) 0.0 else -0.10 * p).toFloat(), dy.toFloat(), 0.25f * p, 0.22f * p, 60, code.toLong())
         }
         val bar = g.keyTable().first { it.code == Keys.SPACE }
-        feedNormal(stats, g, Keys.SPACE, 1.375f * p, -0.358f * p, 1.0f * p, 0.144f * p, 1700, 7, minDy = -bar.height / 2)
+        feedNormal(stats, g, Keys.SPACE, 1.0f * p, -0.3f * p, 1.0f * p, 0.15f * p, 1700, 7, minDy = -bar.height / 2)
         return OffsetBuilder.build(stats, g, OffsetBuilder.Params(space = SpaceParams(tailK = 0.0))) // the decision itself: the tail guard is tested on its own
     }
 
@@ -124,9 +124,9 @@ class HitInvariantsTest {
 
     private fun detector(): KeyDetector = KeyDetector().also { it.setKeyboard(kb, 0f, 0f); it.vbRefresh() }
 
-    @Test fun theUserLikeTableMovesLettersAndNotTheOtherKeys() {
-        val t = userLikeTable()
-        println("INV user-like offsets: q=${t['q'.code]!!.x},${t['q'.code]!!.y} comma=${t[','.code]!!.x},${t[','.code]!!.y} 123=${t[Keys.SYMBOLS]!!.x},${t[Keys.SYMBOLS]!!.y} period=${t['.'.code]!!.x},${t['.'.code]!!.y}")
+    @Test fun theSyntheticTableMovesLettersAndNotTheOtherKeys() {
+        val t = syntheticTable()
+        println("INV synthetic offsets: q=${t['q'.code]!!.x},${t['q'.code]!!.y} comma=${t[','.code]!!.x},${t[','.code]!!.y} 123=${t[Keys.SYMBOLS]!!.x},${t[Keys.SYMBOLS]!!.y} period=${t['.'.code]!!.x},${t['.'.code]!!.y}")
         HitEngine.install(t)
         val d = detector()
         var moved = 0
@@ -135,7 +135,7 @@ class HitInvariantsTest {
     }
 
     @Test fun everyPointOfTheStockCellOfAFunctionOrPunctuationKeyRegistersThatKey() {
-        val tables = listOf(userLikeTable(), spaceTable()) + (1L..6L).map { fuzzTable(it) }
+        val tables = listOf(syntheticTable(), spaceTable()) + (1L..6L).map { fuzzTable(it) }
         for ((n, table) in tables.withIndex()) {
             HitEngine.install(table)
             val d = detector()
@@ -151,7 +151,7 @@ class HitInvariantsTest {
     }
 
     @Test fun aPressAtTheCentreOfEveryRegionAndUpToSixPixelsOfMovementStaysOnThatKey() {
-        for ((n, table) in (listOf(userLikeTable(), spaceTable()) + (1L..4L).map { fuzzTable(it) }).withIndex()) {
+        for ((n, table) in (listOf(syntheticTable(), spaceTable()) + (1L..4L).map { fuzzTable(it) }).withIndex()) {
             HitEngine.install(table)
             val d = detector()
             for (key in kb.sortedKeys) {

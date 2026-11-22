@@ -5,16 +5,20 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 
-/** Per-character probabilities of the typing mistakes the channel allows besides a touch landing on the wrong key (which the touch model covers). */
+/**
+ * Per-character probabilities of the typing mistakes the channel allows besides a touch landing on the wrong key (which the touch model covers).
+ * The defaults are generic round values for a typist with no data of their own: a few mistakes per thousand letters, a doubled letter
+ * much more likely to be dropped than another letter, a spurious touch as likely to be a repeat or a neighbour as anything else.
+ */
 class MoveModel(
     /** a spurious touch before any intended letter */
     val pInsert: Double = 0.003,
     /** shares of spurious touches: a second tap of the previous key, a tap on a neighbour of it, anywhere else */
     val insRepeat: Double = 0.2, val insAdjacent: Double = 0.2, val insOther: Double = 0.6,
     /** an intended letter with no touch: when it repeats the previous letter, otherwise */
-    val pOmitDouble: Double = 0.02, val pOmitOther: Double = 0.0015,
+    val pOmitDouble: Double = 0.02, val pOmitOther: Double = 0.001,
     /** two adjacent letters touched in swapped order */
-    val pSwap: Double = 0.0007,
+    val pSwap: Double = 0.001,
 ) {
     fun scaled(f: Double) = MoveModel(pInsert * f, insRepeat, insAdjacent, insOther, pOmitDouble * f, pOmitOther * f, pSwap * f)
 
@@ -22,8 +26,8 @@ class MoveModel(
         /**
          * Sets the rates from the export's word-class counters: spurious touches, missed letters and transpositions per labelled
          * word, converted to per-letter rates with the average word length [avgLetters] and the average number of doubled-letter
-         * positions per word [avgDoubles] of ordinary text. The export has too few missed letters to measure the doubled-letter
-         * effect (none of them doubled); a doubled letter is assumed [doubleFactor] times as likely to be missed as another letter.
+         * positions per word [avgDoubles] of ordinary text. Counts of missed letters are small, too few to measure the doubled-letter
+         * effect, so a doubled letter is assumed [doubleFactor] times as likely to be missed as another letter.
          */
         fun fromCounters(c: (String) -> Double, avgLetters: Double, avgDoubles: Double, doubleFactor: Double = 8.0): MoveModel {
             val words = listOf("exact", "sub1", "several", "missed_double", "missed_other", "extra_repeat", "extra_adjacent", "extra_other",
@@ -34,7 +38,7 @@ class MoveModel(
             val swap = c("words.transposition_same") + c("words.transposition_cross")
             val pIns = extra / words / avgLetters
             val pOther = miss / words / (avgLetters - avgDoubles)
-            // shares of spurious touches with add-one smoothing (the export has 0 / 2 / 22)
+            // shares of spurious touches, with add-one smoothing so that a share is never zero
             val sr = c("words.extra_repeat") + 1; val sa = c("words.extra_adjacent") + 1; val so = c("words.extra_other") + 1
             val st = sr + sa + so
             return MoveModel(pIns, sr / st, sa / st, so / st, minOf(0.2, pOther * doubleFactor), pOther, maxOf(swap / words / (avgLetters - 1), 3e-4))

@@ -46,8 +46,8 @@ class SpaceParams(
     val truncation: Boolean = true,
     /**
      * the boundary never goes lower in a letter's cell than this many of the letter's own spreads below its landing point: a normal
-     * distribution would then leave Phi(-tailK) of the letter's taps on the Space side. The real tails are heavier, which is why this is large
-     * (measured on the user's data, see the replay tool).
+     * distribution would then leave Phi(-tailK) of the letter's taps on the Space side. Real tails are heavier than normal, which is why this
+     * is a generous safety margin rather than a fitted value (the replay tool shows its effect on real data).
      */
     val tailK: Double = TAIL_K,
     /** a column in which fewer Space taps than this are expected (from the bar's horizontal landing) gets no move: nothing to win there */
