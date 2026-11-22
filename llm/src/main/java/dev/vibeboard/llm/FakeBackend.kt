@@ -15,6 +15,8 @@ class FakeBackend(
     @Volatile var throwOnLoad: Boolean = false,
     @Volatile var failScoring: Boolean = false,
     @Volatile var stepDelayMs: Long = 0,
+    /** tests: the load takes this long and, like the real priming evaluation, fails if a cancel arrives meanwhile */
+    @Volatile var loadDelayMs: Long = 0,
 ) : LlmBackend {
     val calls = CopyOnWriteArrayList<String>()
     val callsWithoutModel = AtomicInteger()
@@ -38,6 +40,7 @@ class FakeBackend(
         calls += "load"
         if (throwOnLoad) throw UnsatisfiedLinkError("fake")
         if (loadError.isNotEmpty()) return loadError
+        if (loadDelayMs > 0) { var left = loadDelayMs; while (left > 0) { if (cancelled) return "priming evaluation failed: "; Thread.sleep(minOf(left, 2L)); left -= 2 } }
         loadCount.incrementAndGet()
         this.threads = threads
         loaded = true

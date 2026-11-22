@@ -316,7 +316,11 @@ class LlmEngine(
     /** A listener that throws must neither kill the worker nor count as a model failure. */
     private fun <T> deliver(callback: (T) -> Unit, value: T) { try { callback(value) } catch (_: Throwable) {} }
 
-    private fun LlmBackend.cancelSafely() { try { cancel() } catch (_: Throwable) {} }
+    /**
+     * Aborts the running call. Never while the model is loading: the load evaluates the priming text with the same cancel flag, and a request that arrives meanwhile (the next word, a
+     * prediction, a control task) would make the load fail with "priming evaluation failed" and keep the model unavailable for [Settings.retryAfterFailureMs].
+     */
+    private fun LlmBackend.cancelSafely() { if (loadingNow) return; try { cancel() } catch (_: Throwable) {} }
 
     private fun loop() {
         while (true) {
@@ -404,6 +408,7 @@ class LlmEngine(
         guarded { backend.setWorkerPriority(settings.thread.priority) }
         val t0 = System.nanoTime()
         loadingNow = true
+        guarded { backend.clearCancel() }   // a cancel that came before the load started belongs to the request that is being replaced
         // an unknown model only: the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more)
         if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n") } catch (_: Throwable) {}
         val err = try { guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error" } finally {
