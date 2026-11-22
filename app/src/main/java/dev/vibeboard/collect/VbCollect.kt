@@ -407,7 +407,8 @@ object VbCollect {
     @JvmStatic fun onSuggestions(words: SuggestedWords?, typed: String, ms: Float): Long {
         val r = rt ?: return 0
         try {
-            Timing.record("suggest", ms, typed.length)
+            // Only where data is collected: the length of a word typed in a private field must not be recorded.
+            if (r.collector.active) Timing.record("suggest", ms, typed.length)
             if (words == null || !r.config.tuning || !r.collector.active) return 0
             val n = minOf(words.size, TuningLog.MAX_CANDIDATES)
             val cands = ArrayList<TuningCandidate>(n)
