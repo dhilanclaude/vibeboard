@@ -252,14 +252,14 @@ Reading: the large step is from hand-set values to parameters fitted on real swi
 numbers must come from data. Personal fitting on top of a good population prior adds about +0.4 point from 5 swipes, +0.8 from 20 and +1.2
 from 40; the gain is consistent (at k = 20, 64 users better against 37 worse, sign test p < 0.01) but small, because the population is already
 a mix of the same kinds of swipers and the users here have at most 40 kept swipes to fit. **A user needs about 20 kept swipes before the
-personal fit helps measurably**; under 10 it is harmless (shrinkage) and nearly useless. For this user the first fit should still be worth more
+personal fit helps measurably**; under 10 it is harmless (shrinkage) and nearly useless. On the target keyboard the first fit should still be worth more
 than these numbers say: the population comes from a different keyboard (web canvas, smaller keys, other key aspect), and the first fit
 corrects that systematic difference (offset, spreads, overshoot) for every later swipe; that part cannot be measured until the phone logs
 kept swipes (section 6).
 
 ### 4.6 Speed and the user lexicon
 
-One thread on the build VM (c2d-standard-32, JDK 21), 2,000 simulated swipes, after 300 warm-up decodes; search + rescoring + language model:
+One thread on a 32-vCPU x86-64 build machine (JDK 21), 2,000 simulated swipes, after 300 warm-up decodes; search + rescoring + language model:
 
 | beam | median ms | p90 | p99 | tokens per swipe | simulated top-1 |
 |---|---|---|---|---|---|
@@ -269,9 +269,9 @@ One thread on the build VM (c2d-standard-32, JDK 21), 2,000 simulated swipes, af
 | 1000 | 5.3 | 11.7 | 15.1 | 68,000 | 93.0 |
 
 The unigram and the trigram asset cost the same (one call for about 40 words); the on-device model costs one scoring call per gesture (60 to
-120 ms on the VM per call, engine-decoder.md), so with the real model the language model, not the search, is the cost. The time target of the
-design note (3 ms on the VM, 15-25 ms on the phone) is met at beam 400, not at 600. The tap decoder runs 0.3 to 0.6 ms on this VM and 6 ms
-median on the test phone inside the app; if that ratio holds, beam 600 is 40 to 80 ms per gesture on the phone, beam 400 30 to 60 ms. A gesture
+120 ms per call on the build machine, engine-decoder.md), so with the real model the language model, not the search, is the cost. The time target of the
+design (3 ms on the build machine, 15-25 ms on a phone) is met at beam 400, not at 600. The tap decoder runs 0.3 to 0.6 ms on that machine and about 6 ms
+median on a recent phone inside the app; if that ratio holds, beam 600 is 40 to 80 ms per gesture on the phone, beam 400 30 to 60 ms. A gesture
 is decoded once, after lift-off, so this is tolerable but must be measured on the device first; beam 400 loses 0.7 point of top-1 on real
 swipes (4.3).
 
@@ -287,8 +287,8 @@ shorter and cleaner (names and slang the user actually kept) than this corpus li
   traces. On real traces (How-We-Swipe) every system is 15 points worse, and the ranking of design choices was decided on real data
   (dev users), not on the simulator.
 - How-We-Swipe was recorded on a web page with a 10-column canvas keyboard on many phones, with words from prompted sentences (many of them
-  unusual) and pseudo-words; people knew they were being tested and saw their trail. The user's own keyboard (the test phone, 1080 px, letter keys
-  108 x 142 px, two thumbs) differs in key aspect ratio, in size, and in that the user has never swiped: first swipes of a new user are slower
+  unusual) and pseudo-words; people knew they were being tested and saw their trail. The target keyboard (1080 px wide, letter keys
+  108 x 142 px) differs in key aspect ratio and size, and its users will be new to swiping on it: first swipes of a new swiper are slower
   and more careful, later ones sloppier. Nothing here measures that drift.
 - Context: the prompted sentences are not the user's texts, so the language-model gain measured here (about 1 point from the trigram) is not
   the gain in chat, where the tap decoder found context matters much more.
@@ -321,7 +321,7 @@ first-choice acceptance. Section 4.5 says how many kept swipes the personal fit 
   tap decoder's live adapter uses), context words from `ngramContext`, the language model and lexicon of the live tap decoder (`LiveDecoder`),
   and the user trie from `FacilitatorUserDict` / `UserWords.build`. Keep HeliBoard's post-processing (capitalisation for the gesture's caps mode,
   `keepLowercase`, rejected-suggestion handling) on the returned words.
-- **Timing.** Decode on `onEndBatchInput` only (one decode per gesture; about 10-15 ms expected on the test phone from section 4.6), on the
+- **Timing.** Decode on `onEndBatchInput` only (one decode per gesture; 40 to 80 ms expected on a phone at beam 600 from section 4.6, to be measured), on the
   suggestion thread HeliBoard already uses for batch input; `onUpdateBatchInput` previews (word under the finger while swiping) can run a
   cheaper decode (beam 200) on the trace so far, or show nothing at first.
 - **Suggestion strip.** First word committed with a trailing space as HeliBoard does for gestures; the other two in the strip, a tap on one
