@@ -54,6 +54,12 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val capsCount by produceState(dev.vibeboard.typing.LearnedCapitals.learnedCount()) {
         while (true) { value = dev.vibeboard.typing.LearnedCapitals.learnedCount(); delay(2000) }
     }
+    remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
+    var confirmPersonalForget by remember { mutableStateOf(false) }
+    var askPersonalDelete by remember { mutableStateOf(false) }
+    val personalCounts by produceState(dev.vibeboard.personal.VbPersonal.counts()) {
+        while (true) { value = dev.vibeboard.personal.VbPersonal.counts(); delay(2000) }
+    }
     val status by produceState(VbCollect.status()) {
         while (true) { value = VbCollect.status(); delay(2000) }
     }
@@ -173,9 +179,34 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_data_caps_forget_summary),
                     onClick = { dev.vibeboard.typing.LearnedCapitals.forget() },
                 )
+                // vibeboard: the personal language store: the switch, counts only (never a word), the forget buttons
+                PreferenceCategory(stringResource(R.string.vb_personal_header))
+                SwitchPreference(stringResource(R.string.vb_personal_store), key = dev.vibeboard.personal.PersonalPrefs.PREF, default = dev.vibeboard.personal.PersonalPrefs.DEFAULT,
+                    description = stringResource(R.string.vb_personal_store_summary)) { on ->
+                    dev.vibeboard.personal.VbPersonal.prefChanged(on)
+                    if (!on && dev.vibeboard.personal.VbPersonal.hasData()) askPersonalDelete = true
+                }
+                Text(
+                    stringResource(R.string.vb_personal_counts, personalCounts.words, personalCounts.pairs, personalCounts.triples),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Preference(name = stringResource(R.string.vb_personal_forget_hour), description = stringResource(R.string.vb_personal_forget_hour_summary),
+                    onClick = { dev.vibeboard.personal.VbPersonal.forgetRecent(1); Toast.makeText(ctx, R.string.vb_personal_forgotten, Toast.LENGTH_SHORT).show() })
+                Preference(name = stringResource(R.string.vb_personal_forget_day), description = stringResource(R.string.vb_personal_forget_day_summary),
+                    onClick = { dev.vibeboard.personal.VbPersonal.forgetRecent(24); Toast.makeText(ctx, R.string.vb_personal_forgotten, Toast.LENGTH_SHORT).show() })
+                Preference(name = stringResource(R.string.vb_personal_forget_all), description = stringResource(R.string.vb_personal_forget_all_summary),
+                    onClick = { confirmPersonalForget = true })
             }
         }
     }
+    if (confirmPersonalForget || askPersonalDelete)
+        AlertDialog(
+            onDismissRequest = { confirmPersonalForget = false; askPersonalDelete = false },
+            text = { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_off_ask else R.string.vb_personal_forget_all_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll() }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false }) { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_keep else android.R.string.cancel)) } },
+        )
     if (confirmErase)
         AlertDialog(
             onDismissRequest = { confirmErase = false },

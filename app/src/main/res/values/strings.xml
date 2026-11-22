@@ -1156,6 +1156,22 @@ New dictionary:
     <string name="vb_backup_setup_text">What the keyboard learns (touch statistics, learned capitals) stays on this phone. To keep it for a new phone you can make an encrypted backup file in Settings > Vibeboard data, or switch this on: a plain copy then goes into the Android backup of this app.</string>
     <string name="vb_data_caps_forget">Forget learned capitals</string>
     <string name="vb_data_caps_forget_summary">Delete the words that come out with capitals when you type them in lower case</string>
+    <!-- vibeboard: personal language store -->
+    <string name="vb_personal_header">Your words</string>
+    <string name="vb_personal_store">Learn my words and phrases</string>
+    <string name="vb_personal_store_summary">Keeps the words you type and keep, and the word pairs and triples you repeat, encrypted on this phone, to rank suggestions and corrections; nothing from password, private, e-mail or address fields</string>
+    <string name="vb_personal_counts">Stored: %1$d words, %2$d word pairs, %3$d word triples</string>
+    <string name="vb_personal_forget_hour">Forget about the last hour</string>
+    <string name="vb_personal_forget_hour_summary">Delete what was learned in this clock hour and the one before</string>
+    <string name="vb_personal_forget_day">Forget the last day</string>
+    <string name="vb_personal_forget_day_summary">Delete what was learned in the last 25 hours</string>
+    <string name="vb_personal_forget_all">Forget everything I typed</string>
+    <string name="vb_personal_forget_all_summary">Delete all stored words and phrases at once</string>
+    <string name="vb_personal_forget_all_confirm">Delete all the words and phrases the keyboard has learned from your typing?</string>
+    <string name="vb_personal_off_ask">Nothing will be learned or used now. Also delete the words and phrases already stored?</string>
+    <string name="vb_personal_delete">Delete</string>
+    <string name="vb_personal_keep">Keep</string>
+    <string name="vb_personal_forgotten">Forgotten</string>
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
     <string name="vb_hit_title">Personal hit regions</string>
     <string name="vb_hit_summary">Decide which key you meant by where your thumbs actually land on each key (learned from your typing statistics), instead of by the printed key edges</string>

@@ -263,7 +263,8 @@ object DecoderShadow : DecoderHook {
     // ---- the user's own words (history, personal, contacts): a small second trie next to the phone lexicon
 
     /** the user words found for one phone lexicon: [words] holds only words that lexicon does not (null: none) */
-    private class UserLex(val main: Lexicon, val words: Lexicon?)
+    /** [words]: the keyboard's user dictionaries and the personal store's known words; [base]: without the store (fields where the store is not used: e-mail, address, ...) */
+    private class UserLex(val main: Lexicon, val words: Lexicon?, val base: Lexicon?)
     @Volatile private var userLex: UserLex? = null
     @Volatile private var userBuilding = false
     /** start of the latest walk of the user dictionaries, 0 = none yet */
@@ -293,12 +294,12 @@ object DecoderShadow : DecoderHook {
      * A field read. If the trie is missing, built for another lexicon or older than [USER_REFRESH_MS] it is only marked stale: the walk of the dictionaries
      * happens at the next idle moment ([USER_IDLE_MS] without a key, the keyboard hidden or the field ended), never from inside a decision.
      */
-    fun userWords(main: Lexicon, src: UserDict): Lexicon? {
+    fun userWords(main: Lexicon, src: UserDict, personal: Boolean = dev.vibeboard.personal.VbPersonal.modelForUse() != null): Lexicon? {
         val u = userLex
         val fresh = u != null && u.main === main
         userSource = src
         if (!fresh || now() - lastWalkStartMs >= USER_REFRESH_MS) markUserStale(main)
-        return if (fresh) u!!.words else null
+        return if (fresh) (if (personal) u!!.words else u!!.base) else null
     }
 
     /** Marks the trie stale (a typed word is known to a user dictionary but not in it, or it is old); the walk waits for an idle moment. Any thread. */
@@ -367,8 +368,12 @@ object DecoderShadow : DecoderHook {
                 val t0 = System.nanoTime()
                 val entries = ArrayList<Pair<String, Int>>()
                 src.forEach { w, f -> if (entries.size < USER_ENUM_MAX) LexiconBuilder.accept(w)?.let { entries.add(it to f) } }
-                val words = UserWords.build(main, entries)
-                userLex = UserLex(main, words)
+                val baseCount = entries.size
+                dev.vibeboard.personal.VbPersonal.forEachTrieWord { w, f -> if (entries.size < USER_ENUM_MAX) LexiconBuilder.accept(w)?.let { entries.add(it to f) } } // vibeboard: the personal store's words
+                val base = UserWords.build(main, entries.subList(0, baseCount))
+                val words = if (entries.size == baseCount) base else UserWords.build(main, entries)
+                userLex = UserLex(main, words, base)
+                dev.vibeboard.predict.PredictIndexStore.idleRebuild(now())   // vibeboard: an idle moment: a stale first-token index is rebuilt too
                 Timing.record("decoder_user_words", (System.nanoTime() - t0) / 1e6f, words?.size ?: 0)
             } catch (_: Throwable) { Timing.record("decoder_user_words_failed", 0f, 1)
             } finally { userBuilding = false }
@@ -506,6 +511,8 @@ object DecoderShadow : DecoderHook {
             val knownUser = uc.knownF >= 1
             val context = if (asset != null && note?.ngram != null) LiveDecoder.contextFrom(note.ngram.extractPrevWordsContextArray()) else emptyList()
             val t0 = System.nanoTime()
+            val plm = d.lm as? dev.vibeboard.engine.personal.PersonalLm
+            plm?.startDecision()
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase())
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
@@ -540,6 +547,8 @@ object DecoderShadow : DecoderHook {
             val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason,
                 lmKind = if (asset != null) 1 else 0, ngramStatus = status, knownViaUser = knownUser,
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
+            // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
+            event.personalStore = if (plm == null || dev.vibeboard.personal.VbPersonal.modelForUse() == null) -1 else plm.logCodeOf(r.output.substringBefore(' '))
             if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
             return strings
         } catch (_: Throwable) {

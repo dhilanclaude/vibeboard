@@ -829,6 +829,59 @@ The oasst/hh test split (the asset's own kind of text; 1,120 sentences, 14,598 w
 
 **Tests.** `VbPaceTest` (the handler answers `hasMessages` like the real one): the last letter and Space or a mark posted back to back with the update pending; with the update dropped or timed out the committed word is the decoder's decision for the complete word (these two fail without the change); the same sentence at two paces gives the same text; the decoder off is unchanged; the recompute is counted only when needed; erasing drops the touch models.
 
+## 19. The personal language store (`vb_personal_store`, default on, branch p2-personal)
+
+**What it is.** `dev.vibeboard.engine.personal`: case-folded words with counts that fade on a word clock (half-life 30,000 kept words),
+the word pairs and triples the user typed one after the other (one-offs dropped after a week), in a primitive hash table; the app side
+(`dev.vibeboard.personal.VbPersonal`) records only words the user keeps and stores the counts encrypted (see PRIVACY.md and the schema
+document). **Personal weight** of a candidate w after the last words u v: Witten-Bell smoothing toward the background at every level,
+
+    r0(w)    = [(c(w) + l0 P_bg1(w)) / (N + l0)] / P_bg1(w),            l0 = T0 + 3000   (T0 word types, N kept words, P_bg1 unigram)
+    P1(w|v)  = (c(v w) + l1 P_bg(w|ctx) r0(w)) / (c(v .) + l1),          l1 = T(v) + 3
+    P2(w|uv) = (c(u v w) + l2 P1(w|v)) / (c(u v .) + l2),               l2 = T(u v) + 3
+    weight   = P2 / P_bg(w|ctx), clamped to [0.5, 50], normalised so that sum P_bg w over the candidates is unchanged, clamped again.
+
+P_bg is the bundled trigram (or the unigram without it); a store word outside the lexicon gets at least the user-dictionary probability
+of its count (`UserWords.lpOf`), so names and slang are not buried by the unknown-word mass. The pseudo-counts (3000 at the word level,
+3 at the pair and triple levels) keep the weight near 1 until the user has typed enough: pure Witten-Bell (no pseudo-counts) costs 2.9
+points of next-word top-1 after 100 words of history. Uses: the decoder's language model (`PersonalLm`, live and shadow), the typed
+string protected and the user-word trie once a word was kept twice (or at once when the user restored it: a single unnoticed typo must not
+become protected; the counts start at the first use, a word's weight and known status at the second), personal continuations as
+prediction candidates, and the weight
+in place of the rank-based history boost. A word that becomes known marks the first-token index stale; it is rebuilt at the next idle
+moment (with the trie of user words), at most every 5 minutes. In e-mail and address fields the store is neither recorded nor used
+(no weight, no known words, a trie without its words). Limitation: without an installed model there are no personal predictions (the
+store reaches the strip only through the model pipeline); HeliBoard's own history predictions are unchanged.
+
+**Offline evaluation** (`EvalMain personal`, engine-eval `PersonalEval.kt`). Stand-in users: three writers A, B, C, the most active
+participants of one public chat channel's logs for one year (irclogs.ubuntu.com; selection: most words; evaluation only, nothing of the
+text is kept in the repository). For each: the test text is 4,000 words from word 10,000 on; the store learns the 0 / 100 / 1,000 /
+10,000 words right before it. Next word: candidates are the asset's followers plus the store's continuations, all positions (about
+12,000 per history size); `boost` ranks the store's continuations like today's history boost. Decoder: the live operating point with the
+asset, a simulated typist on the standard geometry with a generic touch model (no personal touch data), about 11,000 tokens. Mean of
+the three writers (decoder) or pooled (next word):
+
+| history | next word top-1 / top-3, trigram | boost | personal weight | decoder words wrong / false corrections, without | with |
+|---:|---|---|---|---|---|
+| 0 | 11.18 / 19.35 | 11.18 / 19.35 | 11.18 / 19.35 | 8.24 / 1.54 % | 8.24 / 1.54 % |
+| 100 | | 10.53 / 19.13 | 10.45 / 19.10 | | 8.02 / 1.53 % |
+| 1,000 | | 10.65 / 19.03 | 10.41 / 19.35 | | 7.37 / 1.64 % |
+| 10,000 | | 11.91 / 20.49 | 11.42 / 20.53 | | 6.19 / 0.96 % |
+
+The decoder rows were measured with a store word known from its first kept use; the app now waits for the second use (or a restore), which
+gives up part of the protection of words used once in exchange for not protecting unnoticed typos (not re-measured).
+Through PredictCore with the real model (300 positions per writer and history size, with a word of context): top-1 / top-3 17.1 / 29.4
+with no history; at 1,000 words 17.4 / 30.0 (boost) and 17.9 / 29.6 (weight); at 10,000 words 18.3 / 29.7 and 18.2 / 29.7. The weight
+is as good as the boost for next words (the differences are within noise) and is the one formula that also helps the decoder: a quarter
+fewer wrong words and a third fewer false corrections after 10,000 words. Sweeps: cap 20 / 50 / 100 differ by less than 0.1 point; a
+floor of 1 instead of 0.5 gives +0.4 top-1 at 1,000 words but 0.3 points more wrong words in the decoder at 10,000; the half-life (5,000,
+20,000 words or none) changes nothing measurable here (the test follows its history directly), so it was set long enough to forget only
+over weeks. Size after 45,000 kept words (a heavy month): 4,600-5,300 words, about 8,000 pairs and 7,000-8,600 triples, 210-220 KB on
+disk (about 100,000 entries per MB), encode about 80 ms on the VM.
+
+**Not measured:** the effect of the kept-word rule on real typing (deleted words), the store on a phone (memory, save time), drift
+over months.
+
 ## 20. Context-aware key targets (`vb_key_priors`, off by default)
 
 Each key's touch region grows or shrinks with how likely that key is next. The keys are drawn as always.
@@ -840,6 +893,8 @@ Each key's touch region grows or shrinks with how likely that key is next. The k
 **Measured** (`EvalMain keyprior`, merge `keyprior-merge`: simulated typing tap by tap, the decision of every tap under each rule, the decoder at the live operating point on the phone lexicon with the bundled n-gram; letters may land on the space bar and spaces on letters; dev text for the choice, test text for the final table; standard errors over independent shards, differences paired). Systems compared: printed cells, static personal regions, static plus an approximation of the space edge (the baseline), the touch model's own argmax, and the prior at several gamma, cap and core values, all on the same taps. The results are kept outside the repository because the simulated typist is fitted to one user's statistics. Qualitatively: the prior removes a large share of the wrong letters left by the static regions in dictionary words. Out-of-lexicon words come out slightly better on net, but with a small number of correct taps flipped to a wrong key (the worst case; gamma 0.5 halves it against gamma 1 at equal gain). Spaces lost to the bottom row and letters lost to the space both fall. Words wrong after the decoder's correction change very little, as the plan expected, because the decoder re-reads the raw touch points at the space. A core of 0.5 costs almost nothing against no core; larger cores cost visibly. Cost: well under a millisecond per keystroke on a server core (median); the first tap of a word costs most, because of the context pass.
 
 **In the keyboard** (`dev.vibeboard.engine.KeyPriors`, `PriorTouch`; hooks in `InputLogic.vbKeyPrior`, `KeyDetector`, `PointerTracker`). After every input event (and after a strip pick) the main thread gives the composing state a new id and hands the composing word, its taps (the collector's immutable snapshot) and the previous words to a latest-wins job on its own thread. That job works on the live decoder's instance (`LiveDecoder.priorFor`: same lexicon, touch model, n-gram, user words). With `vb_decoder_corrects` on and at least two taps, it decodes the word and reads the prior from the same search. The decode is kept, and the suggestion pass takes it instead of decoding again when it asks for the same word (same taps snapshot, context and user words). The result is published as one immutable snapshot carrying the state id. When the first finger goes down, the key detector takes the snapshot only if its id is the current one and its geometry is the keyboard's. A cursor move, field change, restarted word or newer event makes it stale. Without a current snapshot, for a second finger while another is down, in fields whose taps are not collected (password, incognito, no-learning, e-mail, URI, lock screen), and on any exception (`HitGuard`), the static decision stands. Nothing waits for the prior. The first decision of a touch is kept while the finger stays within a quarter key of where it went down, so press, small moves and release agree.
+
+**With the pace fix (section 18) and the personal store (section 19).** The commit-time recompute asks the live decision again. When the prior's job has already decoded exactly this word (same taps snapshot, context and user words, and no user-known literal), that decision takes the job's decode instead of decoding a second time. A snapshot is published only if its state is still the current one: the check and the publish happen under the same lock that every new state takes. So a word that was committed (or any event) while its prior was being computed never gets a snapshot. "Erase collected data" drops the snapshot and makes any job in flight stale, together with the decoder's fitted touch models. The prior works on the live decoder's language model, so it carries the personal weight. Its subtree sums (`PersonalMass`) move the words the user continued the context with (the store's pair and triple followers) to their personally weighted probability, reading them without touching the decision's log (`PersonalLm.scoreQuiet`). The store's words outside the lexicon are in the user-word trie, which the prior reads with their stored frequencies. With the store off, the sums are the background's exactly.
 
 **Statistics stay comparable.** Taps are labelled by the final text, and the cells hold the offset from the labelled key, so pooled cells do not depend on which key was pressed. No separate profile is needed. Two places are handled: a Space that the prior gained from a letter cell is kept out of the tier-plain Space cell (as for the movable edge, whose estimate assumes those cells describe the stock edge), and the near-edge log marks presses decided with a prior in hand (mode + 3). The per-tier split (more words become tier plain when the prior fixes a slip) and the confusion counts do change meaning with the prior on. Analyses of those should use the `prior.*` counters to know when it was on.
 

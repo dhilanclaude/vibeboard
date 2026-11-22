@@ -20,9 +20,10 @@ interface SubtreeMass {
     fun unknownPrefixLog(prefix: String): Double
 
     companion object {
-        /** the exact sums for the bundled n-gram and the unigram; any other model is treated as its unigram (lexicon counts) */
+        /** the exact sums for the bundled n-gram and the unigram, the personal weight on top of either; any other model is treated as its unigram (lexicon counts) */
         fun of(lm: LanguageModel, lex: Lexicon, chars: CharModel): SubtreeMass = when (lm) {
             is AssetLm -> lm.subtreeMass()
+            is dev.vibeboard.engine.personal.PersonalLm -> dev.vibeboard.engine.personal.PersonalMass(of(lm.base, lex, chars), lm, lex)
             else -> UnigramMass(lex, chars)
         }
     }

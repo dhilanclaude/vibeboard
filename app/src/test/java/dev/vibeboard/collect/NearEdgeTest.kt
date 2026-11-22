@@ -105,9 +105,9 @@ class NearEdgeTest {
         for (i in 0 until 30) s.addSpecialTap(TestKb.tap(Keys.SPACE, 1000L + i * 300L, 1.2f, -0.3f), week, true)
         s.addWord(Labeller.typed("hellobworld".mapIndexed { i, c -> TestKb.tap(c.code, 1000L + i * 200L) }, "hello world", true), week, true)
         val now = CollectCodec.toText(CollectData(s, TimingLog { 20779L }, TuningLog { 20779L }))
-        assertEquals(14, CollectCodec.SCHEMA)
+        assertEquals(15, CollectCodec.SCHEMA)
         // what schema 10 wrote: no near_edge element
-        val old = now.replaceFirst("\"schema\":14", "\"schema\":10").replace(Regex("\"near_edge\":\\{[^}]*\\},?"), "")
+        val old = now.replaceFirst("\"schema\":15", "\"schema\":10").replace(Regex("\"near_edge\":\\{[^}]*\\},?"), "")
         assertTrue(!old.contains("near_edge"))
         val back = CollectCodec.fromText(old, { 20779L })
         assertTrue(back.stats.edge.isEmpty())
