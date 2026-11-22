@@ -136,6 +136,9 @@ class ShadowInputMethodService {
         var currentImeOptions = 0 // vibeboard
         /** the composing and deleting calls the keyboard made, in order (vibeboard) */
         val callLog = mutableListOf<String>()
+        /** an editor that answers reads with old text for a while (vibeboard): the text it had, and how many reads still get it */
+        var staleText: String? = null
+        var staleReadsLeft = 0
         /** the CharSequences handed to setComposingText and to commitText, with their spans (vibeboard) */
         val composingTexts = mutableListOf<CharSequence>()
         val committedTexts = mutableListOf<CharSequence>()
@@ -162,6 +165,8 @@ class ShadowInputMethodService {
             currentImeOptions = 0
             callLog.clear()
             composingTexts.clear()
+            staleText = null
+            staleReadsLeft = 0
             committedTexts.clear()
         }
     }
@@ -181,7 +186,8 @@ class ShadowInputMethodService {
     private val ic = object : InputConnection {
         // pretty clear (though this may be slow depending on the editor)
         // bad return value here is likely the cause for that weird bug improved/fixed by fixIncorrectLength
-        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence = textBeforeCursor.take(p0)
+        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence =
+            if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) } else textBeforeCursor.take(p0)
         // pretty clear (though this may be slow depending on the editor)
         override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence = textAfterCursor.take(p0)
         // pretty clear

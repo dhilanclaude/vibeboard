@@ -106,6 +106,9 @@ class WordMemory {
         sv: SettingsValues, composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int
     ): SuggestedWords? {
         if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField) return null
+        // the editor must agree with what we wrote: nothing is resumed at the start of the field, or from more text than the cursor position allows
+        val cursor = connection.expectedSelectionStart
+        if (cursor <= 0 || charsBeforeCursorInWord > cursor) return null
         val textBeforeWord = (connection.getTextBeforeCursor(charsBeforeCursorInWord + CONTEXT_CHARS, 0) ?: return null)
             .toString().dropLast(charsBeforeCursorInWord)
         val entry = entries.firstOrNull {

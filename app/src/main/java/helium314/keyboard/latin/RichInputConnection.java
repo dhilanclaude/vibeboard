@@ -280,7 +280,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             Log.e(TAG, "Unable to connect to the editor to retrieve text.");
             return false;
         }
-        mCommittedTextBeforeComposingText.append(textBeforeCursor);
+        mCommittedTextBeforeComposingText.append(vbCapToCursor(textBeforeCursor)); // vibeboard
         return true;
     }
 
@@ -532,7 +532,15 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             reloadCursorPosition();
             reloadTextCache();
         }
-        return result;
+        return vbCapToCursor(result); // vibeboard
+    }
+
+    // vibeboard: there cannot be more text in front of the cursor than its position. An editor that answers with text from before our
+    // last deletions (a message box that applies changes later) is cut to what can be there, so the deleted text cannot come back
+    // through the cache, into a resumed word or into the decision whether the cursor touches a word.
+    private CharSequence vbCapToCursor(final CharSequence text) {
+        if (text == null || mExpectedSelStart < 0 || text.length() <= mExpectedSelStart) return text;
+        return text.subSequence(text.length() - mExpectedSelStart, text.length());
     }
 
     // checks whether the end of cached text before cursor is the same as end of the given CharSequence
@@ -722,17 +730,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                     textBeforeCursor.subSequence(0, indexOfStartOfComposingText));
         }
         if (isConnected()) {
-            // vibeboard: a resumed word gets the editor's default underline from setComposingRegion; with the cursor at its end the same text is set again, styled
-            final CharSequence vbActual = Settings.getValues().mVbTyping.getHideComposingUnderline() && mExpectedSelStart == mExpectedSelEnd
-                    && moveBy == end - start && mComposingText.length() == end - start && end > start
-                    ? mIC.getTextBeforeCursor(end - start, 0) : null; // the editor's own text, never ours from the cache
-            final boolean vbRestyle = vbActual != null && TextUtils.equals(vbActual, mComposingText);
-            if (vbRestyle) mIC.beginBatchEdit();
-            mIC.setComposingRegion(start, end);
-            if (vbRestyle) {
-                mIC.setComposingText(dev.vibeboard.typing.ComposingStyle.style(vbActual.toString()), 1);
-                mIC.endBatchEdit();
-            }
+            mIC.setComposingRegion(start, end); // vibeboard: never rewritten to restyle it, a resumed word keeps the editor's default look
         }
     }
 
