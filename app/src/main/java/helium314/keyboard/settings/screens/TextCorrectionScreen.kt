@@ -101,6 +101,7 @@ fun TextCorrectionScreen(
         R.string.vb_settings_category_typing,
         VbTypingSettings.PREF_AUTO_I,
         VbTypingSettings.PREF_KEEP_LOWERCASE,
+        VbTypingSettings.PREF_LEARNED_CAPITALS,
         VbTypingSettings.PREF_BEST_IN_MIDDLE,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
@@ -317,6 +318,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_keep_lowercase, R.string.vb_keep_lowercase_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_KEEP_LOWERCASE)
+    },
+    Setting(context, VbTypingSettings.PREF_LEARNED_CAPITALS,
+        R.string.vb_learned_capitals, R.string.vb_learned_capitals_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_LEARNED_CAPITALS)
     },
     Setting(context, VbTypingSettings.PREF_BEST_IN_MIDDLE,
         R.string.vb_best_in_middle, R.string.vb_best_in_middle_summary

@@ -65,6 +65,8 @@ class LlmGlueCore(
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val hook: DecoderHook? = null,
     private val offload: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
+    /** the text before the word as the model should read it (second argument: the text starts where the field starts); the default leaves it as it is */
+    private val contextTransform: (String, Boolean) -> String = { text, _ -> text },
 ) {
     private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
     /** [words] = the keyboard's candidates ([hbCount] of them) followed by the decoder's strings that are not among them; [extra] = the decoder's strings in its own order. */
@@ -112,7 +114,7 @@ class LlmGlueCore(
                 typed.isEmpty() -> raw
                 raw.endsWith(typed) -> raw.dropLast(typed.length)
                 else -> { sink.timing("llm_skipped_context", 0f, 1); null }
-            }?.takeLast(READ_CHARS)
+            }?.takeLast(READ_CHARS)?.let { c -> try { contextTransform(c, raw != null && raw.length < READ_CHARS + typed.length) } catch (_: Throwable) { c } }
         }
         if (captured == null) {
             if (context == null) return
@@ -273,7 +275,8 @@ object LlmGlue {
 
     private val core by lazy {
         LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
-            hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor)
+            hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
+            contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }) // vibeboard: the model reads normally capitalised text
     }
 
     private fun engine(): LlmEngine {

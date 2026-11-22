@@ -38,8 +38,32 @@ interface BlobCipher {
     fun deleteKey(kind: KeyKind)
 }
 
+/** What a [SecureStore] keeps: something that can be counted, cleared, written as bytes and merged with older bytes. */
+interface StorePayload {
+    /** grows with every change; the store saves when it differs from the value at the last save */
+    fun changeCount(): Long
+    fun clear()
+    /** the content as bytes (already compressed if that is wanted) */
+    fun encode(): ByteArray
+    /** adds what was stored earlier than everything in memory; false if [bytes] cannot be parsed */
+    fun mergeOlder(bytes: ByteArray): Boolean
+}
+
+/** The collected data as a [StorePayload]: gzip of the JSON of [CollectCodec]. */
+class CollectPayload(val data: CollectData, private val day: () -> Long) : StorePayload {
+    override fun changeCount() = data.changeCount()
+    override fun clear() = data.clear()
+    override fun encode(): ByteArray = CollectCodec.toGzip(data)
+    override fun mergeOlder(bytes: ByteArray): Boolean {
+        val disk = try { CollectCodec.fromGzip(bytes, day) } catch (_: Exception) { return false }
+        data.mergeOlder(disk)
+        return true
+    }
+}
+
 /**
- * The collected data on disk: credential-protected app-private file, AES-256-GCM through a [BlobCipher] (Android Keystore).
+ * An encrypted file on disk: credential-protected app-private file, AES-256-GCM through a [BlobCipher] (Android Keystore).
+ * Holds the collected data (see [CollectPayload]) or any other [StorePayload] (the learned capitals), each in its own file with its own keys.
  *
  * File layout: "VBC" 0x02 kind (magic, version, key kind: 0 LOCKED, 1 OPEN; all of it is the AAD), 12-byte IV, ciphertext
  * (GCM tag at the end) of gzip(JSON of [CollectCodec]). Version 1 files ("VBC" 0x01, no kind byte) were always LOCKED.
@@ -60,13 +84,20 @@ interface BlobCipher {
 class SecureStore(
     private val file: File,
     private val cipher: BlobCipher,
-    val data: CollectData,
-    private val day: () -> Long,
+    private val payload: StorePayload,
     private val now: () -> Long,
     /** false while credential-protected storage cannot be read or the screen is locked (a missing file then proves nothing) */
     private val isUnlocked: () -> Boolean = { true },
     private val wallNow: () -> Long = { System.currentTimeMillis() },
 ) {
+    /** the store of the collected data */
+    constructor(file: File, cipher: BlobCipher, data: CollectData, day: () -> Long, now: () -> Long,
+                isUnlocked: () -> Boolean = { true }, wallNow: () -> Long = { System.currentTimeMillis() })
+        : this(file, cipher, CollectPayload(data, day), now, isUnlocked, wallNow)
+
+    /** the collected data of a store made with [CollectData] */
+    val data: CollectData get() = (payload as CollectPayload).data
+
     enum class State {
         /** not read yet */ NOT_LOADED,
         /** read (or absent): saving is allowed */ READY,
@@ -112,9 +143,7 @@ class SecureStore(
         if (kind == KeyKind.LOCKED && !cipher.isDeviceSecure() && (result is DecryptResult.Failed || result is DecryptResult.Locked)) result = DecryptResult.KeyLost
         when (result) {
             is DecryptResult.Ok -> {
-                val disk = try { CollectCodec.fromGzip(result.plain, day) } catch (_: Exception) { null }
-                if (disk == null) { state = State.UNREADABLE; return state }
-                data.mergeOlder(disk)
+                if (!payload.mergeOlder(result.plain)) { state = State.UNREADABLE; return state }
                 fileBytes = blob.size.toLong()
                 keyKind = kind
                 savedChanges = -1
@@ -149,11 +178,11 @@ class SecureStore(
         val wanted = try { wantedKind() } catch (_: Throwable) { KeyKind.OPEN }
         val previous = keyKind
         val rekey = previous != null && previous != wanted
-        val changes = data.changeCount()
+        val changes = payload.changeCount()
         if (changes == savedChanges && !rekey && lastError == null) return false
         if (!force && lastSaveMs != Long.MIN_VALUE && now() - lastSaveMs < minIntervalMs) return false
         return try {
-            val plain = CollectCodec.toGzip(data)
+            val plain = payload.encode()
             val header = header(wanted)
             val blob = header + cipher.encrypt(plain, header, wanted)
             file.parentFile?.mkdirs()
@@ -180,7 +209,7 @@ class SecureStore(
 
     /** Deletes the file and everything in memory. */
     @Synchronized fun erase() {
-        data.clear()
+        payload.clear()
         try { file.delete(); tmp.delete() } catch (_: Exception) {}
         keyLostFile?.let { try { it.delete() } catch (_: Exception) {} }
         keyLostFile = null

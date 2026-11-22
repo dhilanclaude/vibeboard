@@ -348,4 +348,41 @@ class SecureStoreTest {
         cipher.failEncrypt = GeneralSecurityException("x"); s.data.stats.count(week, "x"); clock += 61_000; s.save()
         assertEquals(SaveHealth.NOT_SAVED, SaveWarningPolicy.healthOf(s)); assertEquals("encryption key unavailable", SaveWarningPolicy.reasonOf(s))
     }
+
+    // ---- the store is generic since the learned capitals use it too: files of the collected data are read and written unchanged
+
+    /** a file as the store wrote it before it became generic: header, then the cipher over gzip(JSON), built here byte by byte */
+    @Test fun fileWrittenByTheEarlierLayoutIsReadAndRewrittenIdentically() {
+        val d = newData(); fill(d, 1500); d.timing.record("suggest", 3f, 1)
+        val header = SecureStore.header(KeyKind.LOCKED)
+        file.parentFile.mkdirs()
+        file.writeBytes(header + cipher.encrypt(CollectCodec.toGzip(d), header, KeyKind.LOCKED))
+        val d2 = newData(); val s = store(d2)
+        assertEquals(SecureStore.State.READY, s.load())
+        assertEquals(CollectCodec.toText(d), CollectCodec.toText(d2))
+        d2.stats.count(week, "chars_typed")
+        assertTrue(s.save(force = true))
+        val d3 = newData(); store(d3).load()
+        assertEquals(CollectCodec.toText(d2), CollectCodec.toText(d3))
+        assertContentEquals(header, file.readBytes().copyOfRange(0, 5))
+    }
+
+    @Test fun anotherPayloadHasItsOwnFileAndIsNotTheCollectedData() {
+        class Text(var s: String = "", var n: Long = 0) : StorePayload {
+            override fun changeCount() = n
+            override fun clear() { s = ""; n++ }
+            override fun encode() = s.toByteArray()
+            override fun mergeOlder(bytes: ByteArray): Boolean { s = String(bytes) + s; return true }
+        }
+        val other = File(dir, "sub/other.bin")
+        val p = Text("abc", 1)
+        val s = SecureStore(other, cipher, p, { clock })
+        assertEquals(SecureStore.State.READY, s.load())
+        assertTrue(s.save())
+        val q = Text(); SecureStore(other, cipher, q, { clock }).load()
+        assertEquals("abc", q.s)
+        assertFalse(file.exists())
+        s.erase()
+        assertFalse(other.exists()); assertEquals("", p.s)
+    }
 }

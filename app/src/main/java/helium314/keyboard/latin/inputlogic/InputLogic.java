@@ -2722,6 +2722,20 @@ public final class InputLogic {
         }
     }
 
+    // vibeboard: learned capitals watch the committed word where the history dictionary would learn it (never in password, incognito or
+    // no-learning fields, with personalised dictionaries off, for gestures, or when the word is committed only because the user left it)
+    private void vbLearnCapitals(final SettingsValues settingsValues, final String chosenWord, final int commitType, final String separatorString) {
+        if (!settingsValues.mVbTyping.getLearnedCapitals() || !mWordComposer.isComposingWord() || mWordComposer.isBatchMode()
+                || !settingsValues.needsToLookupSuggestions() || settingsValues.mIncognitoModeEnabled || !settingsValues.mUsePersonalizedDicts
+                || mConnection.hasSlowInputConnection()
+                || (commitType == LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD && LastComposedWord.NOT_A_SEPARATOR.equals(separatorString))) return;
+        final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;
+        dev.vibeboard.typing.LearnedCapitals.onCommit(settingsValues.mVbTyping,
+                StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp),
+                StringUtilsKt.stripTrailingSeparatorsAndConnectors(mWordComposer.getTypedWord(), sp),
+                mWordComposer.getCapitalizedMode(), n -> mConnection.getTextBeforeCursor(n, 0));
+    }
+
     /**
      * Commits the chosen word to the text field and saves it for later retrieval.
      *
@@ -2735,6 +2749,7 @@ public final class InputLogic {
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
+        vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();

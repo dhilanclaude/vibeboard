@@ -29,6 +29,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** suggestions and autocorrections never contain a capital letter the user did not ask for */
     val keepLowercase = prefs.getBoolean(PREF_KEEP_LOWERCASE, DEFAULT_KEEP_LOWERCASE)
 
+    /** a word the user keeps typing with capitals (GPU, NASA, a name) comes out in that form when typed in lower case (see LearnedCapitals) */
+    val learnedCapitals = prefs.getBoolean(PREF_LEARNED_CAPITALS, DEFAULT_LEARNED_CAPITALS)
+
     /** the word that Space will insert is the middle suggestion */
     val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
 
@@ -89,9 +92,17 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val autoIActive get() = autoI && fieldAllowsForcedCorrections
     val expandShortcutsActive get() = expandShortcuts && fieldAllowsForcedCorrections
 
+    /** the learned capital forms apply in this field (ordinary text, like automatic I) */
+    val learnedCapitalsActive get() = learnedCapitals && fieldAllowsForcedCorrections
+
+    /** the learned form of [typedWord] if it is typed in lower case and the learned form differs; null otherwise */
+    fun learnedFormFor(typedWord: String): String? =
+        if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else LearnedCapitals.formFor(typedWord)?.takeIf { it != typedWord }
+
     /** whether [typedWord] is committed as a correction even where the normal autocorrection is off in this field */
     fun mayForceCorrectionFor(typedWord: String) =
         (autoIActive && VbTyping.automaticIForm(typedWord) != null) || (expandShortcutsActive && TextReplacements.expansionFor(typedWord) != null)
+            || learnedFormFor(typedWord) != null
 
     companion object {
         const val PREF_URL_FIELD_SEARCH_MODE = "vb_url_field_search_mode"
@@ -104,6 +115,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTO_I = "vb_auto_i"
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
+        const val PREF_LEARNED_CAPITALS = "vb_learned_capitals"
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_BACKSPACE_ON_PRESS = "vb_backspace_on_press"
@@ -123,6 +135,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true
         const val DEFAULT_BEST_IN_MIDDLE = true
+        const val DEFAULT_LEARNED_CAPITALS = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true
         const val DEFAULT_HOLD_BACKSPACE_WORDS = true
