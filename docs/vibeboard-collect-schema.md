@@ -105,8 +105,9 @@ class; `rejected`: cost above max(1, letters/4) or a substitution further than 1
 nothing learned); `words.untracked` (the taps do not spell the composing text: a letter that was not a tap, a popup letter, text
 changed behind the keyboard); `words.edited_unlabelled` (text of a pending word was deleted, or a re-opened word was changed and
 left without being committed again: it is no longer the word whose taps we have); `words_skipped.<field class>`;
-`autocorrect.fired` (a change of case alone, such as automatic capital I, is not counted), `autocorrect.undone` (backspace
-right after an autocorrection), `autocorrect.fixed_retype`; `mid_word_fixes`;
+`autocorrect.fired` (a change of case alone, such as automatic capital I, is not counted), `autocorrect.undone` (an autocorrected word that was
+resumed by backspace and committed again as the string that had been typed, by tapping that string in the strip or by Space; also the old
+backspace revert if that setting is on), `autocorrect.fixed_retype`; `mid_word_fixes`;
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `taps_off_alphabet_layout`;
 `taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`.
@@ -176,3 +177,7 @@ refuses that key, so the OPEN key (same AES-256-GCM, no unlocked-device requirem
 re-encrypts with the right key and deletes the other. A save that fails is shown in the data screen ("Not saved: reason"), counted as
 timing stage `store_save_failed`, and retried at the next save interval. The keyboard also shows a toast when it appears if data is not
 being saved (at most every 24 h) or is saved without lock-screen protection (once); `vb_collect_warnings` switches that off.
+
+Tuning events of words without tracked taps (a tapped prediction, a word typed while touch collection is off, an untracked word) stay open
+for the same window as any other word (two further committed words, field left, keyboard hidden, 30 s idle), so that language-model
+fields attached late (`attachLm`, `attachStage`, which return false once the event is closed) still end up in the logged event.

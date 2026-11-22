@@ -60,9 +60,13 @@ class Collector(
         val entries: List<Tap?>, val positionsKnown: Boolean, val word: String, val source: CommitSource,
         val autocorrected: Boolean, val orig: Orig?, val replacements: List<Replacement>, val day: Long,
         val tuningId: Long, val outcome: TuningOutcome?,
+        /** a word without tracked taps whose tuning-log event is kept open for the same window (late language-model results attach to it) */
+        val tuningOnly: Boolean = false,
     ) {
         var later = 0
         var dirty = false
+        /** letters of the word that are still in the field (-1: not known yet, all of them) */
+        var lettersLeft = -1
         val taps: List<Tap> get() = entries.filterNotNull()
     }
 
@@ -80,6 +84,8 @@ class Collector(
     /** the most recent commit: what it was, and the pending word it produced (null if none, e.g. an untracked word) */
     private var lastCommit: Pending? = null
     private var lastCommitAuto = false
+    /** letters of a composing word whose text is still being deleted (held backspace): they do not belong to the pending words */
+    private var composingLettersLeft = 0
 
     val pendingWords get() = pending.size
 
@@ -163,6 +169,7 @@ class Collector(
     /** A character was added to the composing word. */
     fun letterTyped(code: Int) {
         if (!collectingTaps) return
+        composingLettersLeft = 0
         lastActivity = now()
         val b = buf ?: Buf().also { buf = it }
         val t = inbox?.takeIf { it.code == Keys.fold(code) }
@@ -205,6 +212,7 @@ class Collector(
      */
     fun composingRestarted(word: CharSequence) {
         if (!collectingTaps) return
+        composingLettersLeft = 0
         lastActivity = now()
         val letters = Aligner.letters(word)
         buf?.let { b ->
@@ -212,7 +220,7 @@ class Collector(
             if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isLetter(it) }.toIntArray().contentEquals(letters)) return
         }
         discardBuf()
-        val i = pending.indexOfLast { !it.dirty && Aligner.letters(it.word).contentEquals(letters) }
+        val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }
         if (i < 0) { buf = Buf().also { it.tainted = true; it.positionsKnown = false }; return }
         val p = pending.removeAt(i)
         if (p === lastCommit) lastCommit = null
@@ -220,6 +228,7 @@ class Collector(
         // the composing text is the committed text; the entries are the typed taps only if they are that text
         val known = p.orig == null && p.positionsKnown && !p.autocorrected && p.source == CommitSource.TYPED
         b.positionsKnown = known
+        b.typedLetters = p.taps.size
         if (known) b.entries.addAll(p.entries)
         b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome)
         buf = b
@@ -255,13 +264,36 @@ class Collector(
     }
 
     /**
-     * Text of an already committed word was deleted character by character without re-opening it as composing text:
-     * what the pending words say can no longer be trusted (the deleted text may belong to any of them). Call for deletions
-     * of letters outside the composing word only.
+     * Text of already committed words is being deleted without re-opening it as composing text (backspace, held backspace, word
+     * deletion, selection): the words it belonged to can no longer be trusted. [letters] is how many letters the deleted text has
+     * (the default: unknown, all words). The text goes from the end, so it belongs to the newest words first: those are marked,
+     * older words stay valid (the one the cursor ends up in is resumed as composing text and keeps its taps).
      */
-    fun committedTextDeleted() {
-        if (!collectingTaps || buf != null) return
-        for (p in pending) p.dirty = true
+    fun committedTextDeleted(letters: Int = Int.MAX_VALUE) {
+        if (!collectingTaps || buf != null || letters <= 0) return
+        val own = minOf(composingLettersLeft, letters)
+        composingLettersLeft -= own
+        var left = letters - own
+        for (i in pending.indices.reversed()) {
+            if (left <= 0) break
+            val p = pending[i]
+            if (p.lettersLeft < 0) p.lettersLeft = Aligner.letters(p.word).size
+            if (p.lettersLeft == 0) continue // already deleted by earlier steps
+            val take = minOf(left, p.lettersLeft)
+            p.lettersLeft -= take; left -= take
+            p.dirty = true
+        }
+    }
+
+    /**
+     * The composing word is deleted together with its text (word deletion, held backspace): a re-opened word is not what it was
+     * when committed any more, so it must not be labelled as such.
+     */
+    fun composingDeleted(letters: Int = 0) {
+        if (!collectingTaps) return
+        buf?.let { if (it.orig != null) it.edited = true }
+        discardBuf()
+        composingLettersLeft = letters
     }
 
     // ---- commits
@@ -285,8 +317,16 @@ class Collector(
         val b = buf; buf = null
         val tid = currentTuningId; currentTuningId = 0
         val oc = outcome
-        lastCommit = null; lastCommitAuto = autocorrected
-        if (autocorrected) store.count(w, Counter.AC_FIRED)
+        composingLettersLeft = 0
+        // A re-opened autocorrected word that is committed as the string that had been typed is an undone autocorrection (tapping that
+        // string in the strip, or Space, which commits it): not a new autocorrection, and it gets gold labels from the typed keys.
+        val before = b?.orig
+        val typedBefore = before?.taps?.filter { Keys.isLetter(it.code) }?.map { it.code }?.toIntArray()
+        val undoing = config.touch && before != null && !before.undone && before.autocorrected && typedBefore != null &&
+            typedBefore.isNotEmpty() && typedBefore.contentEquals(Aligner.letters(finalText))
+        val autoNow = autocorrected && !undoing
+        lastCommit = null; lastCommitAuto = autoNow
+        if (autoNow) store.count(w, Counter.AC_FIRED)
         if (source == CommitSource.PICK && config.touch) {
             if (pickSlot >= 0) store.count(w, Counter.pickSlot(pickSlot))
             store.count(w, Counter.pickLetters(b?.typedLetters ?: 0))
@@ -296,7 +336,7 @@ class Collector(
         val hasWord = b != null && (b.entries.isNotEmpty() || b.orig != null) && config.touch
         if (!hasWord) {
             b?.orig?.let { finalizeOrig(it) }
-            endTuning(tid, oc, false, false)
+            holdTuning(tid, oc, finalText, source)
             return
         }
         // the taps must spell exactly the text that was composing, or the buffer lost track of it (cursor moved inside the
@@ -306,13 +346,24 @@ class Collector(
             b.entries.filterNotNull().filter { Keys.isLetter(it.code) }.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))
         if ((b!!.tainted || !spellsTyped) && b.orig == null) {
             store.count(w, Counter.WORDS_UNTRACKED)
-            endTuning(tid, oc, false, false)
+            holdTuning(tid, oc, finalText, source)
             return
         }
-        val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autocorrected, b.orig,
+        var orig = b.orig
+        if (undoing && orig != null) {
+            store.count(w, Counter.AC_UNDONE)
+            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome)
+        }
+        val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
             ArrayList(b.replacements), epochDay(), tid, oc)
         pending.add(p)
         lastCommit = p
+    }
+
+    /** A word without tracked taps: its tuning-log event stays open like that of any other word, until its window closes. */
+    private fun holdTuning(id: Long, outcome: TuningOutcome?, text: CharSequence, source: CommitSource) {
+        if (id == 0L) return
+        pending.add(Pending(emptyList(), false, text.toString(), source, false, null, emptyList(), epochDay(), id, outcome, tuningOnly = true))
     }
 
     private fun advanceWindow() {
@@ -343,6 +394,7 @@ class Collector(
     private fun finalizeOrig(o: Orig) {
         val w = week()
         if (!config.touch) { endTuning(o.tuningId, o.outcome, o.undone, false); return }
+        if (o.taps.isEmpty()) { endTuning(o.tuningId, o.outcome, o.undone, false); return } // nothing was tapped: nothing to label
         // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
         val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
         store.addWord(r, w, config.tapSample)
@@ -355,6 +407,7 @@ class Collector(
     }
 
     private fun finalize(p: Pending) {
+        if (p.tuningOnly) { endTuning(p.tuningId, p.outcome, false, false); return }
         val w = IsoWeek.of(p.day)
         val sample = config.tapSample
         if (!config.touch) {
@@ -369,6 +422,11 @@ class Collector(
             return
         }
         val o = p.orig
+        if (o != null && o.taps.isEmpty() && p.taps.isEmpty()) { // a word that came back without taps (a pick that was resumed again)
+            endTuning(o.tuningId, o.outcome, o.undone, false)
+            endTuning(p.tuningId, p.outcome, false, false)
+            return
+        }
         var fixed = false
         val r: LabelResult
         if (o == null) {

@@ -1461,7 +1461,7 @@ public final class InputLogic {
                 if (deleteWord) {
                     int length = mWordComposer.size();
                     mWordComposer.reset();
-                    VbCollect.composingCleared(); // vibeboard
+                    VbCollect.composingDeleted(0); // vibeboard: the word goes with its text
                     StatsUtils.onBackspaceWordDelete(length);
                 } else {
                     mWordComposer.applyProcessedEvent(event);
@@ -1518,6 +1518,7 @@ public final class InputLogic {
                 unlearnWord(selection.toString(), sv, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
             }
             int numCharsDeleted = mConnection.getExpectedSelectionEnd() - mConnection.getExpectedSelectionStart();
+            VbCollect.committedTextDeleted(vbLetterCount(selection)); // vibeboard
             mConnection.setSelection(mConnection.getExpectedSelectionEnd(), mConnection.getExpectedSelectionEnd());
             mConnection.deleteTextBeforeCursor(numCharsDeleted);
             StatsUtils.onBackspaceSelectedText(numCharsDeleted);
@@ -1538,6 +1539,7 @@ public final class InputLogic {
             // As for the case where we don't know the cursor position, it can happen
             // because of bugs in the framework. But the framework should know, so the next
             // best thing is to leave it to whatever it thinks is best.
+            VbCollect.committedTextDeleted(); // vibeboard: unknown text
             sendDownUpKeyEvent(KeyEvent.KEYCODE_DEL);
             int totalDeletedLength = 1;
             if (mDeleteCount > Constants.DELETE_ACCELERATE_AT) {
@@ -1570,7 +1572,7 @@ public final class InputLogic {
             int lengthToDelete = deleteWord
                 ? mConnection.getWordLengthBeforeCursor(sv.mSpacingAndPunctuations)
                 : mConnection.getGraphemeLengthBeforeCursor();
-            if (Character.isLetter(codePointBeforeCursor)) VbCollect.committedTextDeleted(); // vibeboard
+            vbDeleting(lengthToDelete); // vibeboard
             mConnection.deleteTextBeforeCursor(lengthToDelete);
             int totalDeletedLength = lengthToDelete;
             if (mDeleteCount > Constants.DELETE_ACCELERATE_AT) {
@@ -1583,6 +1585,7 @@ public final class InputLogic {
                     int lengthToDeleteAgain = deleteWord
                         ? mConnection.getWordLengthBeforeCursor(sv.mSpacingAndPunctuations)
                         : mConnection.getGraphemeLengthBeforeCursor();
+                    vbDeleting(lengthToDeleteAgain); // vibeboard
                     mConnection.deleteTextBeforeCursor(lengthToDeleteAgain);
                     totalDeletedLength += lengthToDeleteAgain;
                 }
@@ -1608,6 +1611,7 @@ public final class InputLogic {
             mVbHeldBackspace.begin();
             if (mWordComposer.isComposingWord()) {
                 // the one time the composing text is left: it is the word being deleted
+                VbCollect.composingDeleted(vbLetterCount(mWordComposer.getTypedWord())); // vibeboard
                 mConnection.finishComposingText();
                 resetComposingState(true);
                 VbCollect.composingCleared();
@@ -1620,18 +1624,35 @@ public final class InputLogic {
         if (length <= 0) return true; // paced: nothing to delete at this repeat
         final boolean wordStep = before != null && length > 1;
         if (wordStep) unlearnWordBeingDeleted(sv);
-        final boolean letterDeleted = Character.isLetter(mConnection.getCodePointBeforeCursor());
+        vbDeleting(length);
         mConnection.deleteTextBeforeCursor(length);
         int deleted = length;
         if (!wordMode && mDeleteCount > Constants.DELETE_ACCELERATE_AT
                 && mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE) {
             final int again = mConnection.getGraphemeLengthBeforeCursor();
+            vbDeleting(again);
             mConnection.deleteTextBeforeCursor(again);
             deleted += again;
         }
-        if (letterDeleted) VbCollect.committedTextDeleted();
         StatsUtils.onBackspacePressed(deleted);
         return true;
+    }
+
+    // vibeboard: how many letters the text has that is about to be deleted (the pending words of the statistics are measured by it)
+    private static int vbLetterCount(@Nullable final CharSequence text) {
+        if (text == null) return 0;
+        int letters = 0;
+        for (int i = 0; i < text.length(); ) {
+            final int cp = Character.codePointAt(text, i);
+            if (Character.isLetter(cp)) letters++;
+            i += Character.charCount(cp);
+        }
+        return letters;
+    }
+
+    // vibeboard: the [length] chars before the cursor are about to be deleted
+    private void vbDeleting(final int length) {
+        VbCollect.committedTextDeleted(vbLetterCount(mConnection.getTextBeforeCursor(length, 0)));
     }
 
     private static final int HELD_BACKSPACE_WINDOW = 120; // vibeboard: chars before the cursor that word steps look at
