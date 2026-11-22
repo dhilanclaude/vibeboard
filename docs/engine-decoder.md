@@ -426,3 +426,41 @@ final word for either). One case differs: the collector's label needs the stray 
 final-word index with fake inputs, the schema round trip, schema 2 documents still load), `DecoderGlueTest` (one model call, deduplication, no model, hook not
 wanted), `DecoderInputLogicTest` (real InputLogic with synthetic coordinates: events carry decoder fields; the final index after a kept autocorrection, a
 reverted one and a retyped word; nothing runs with the setting off; words whose taps do not spell the text are not decoded).
+
+## 9. The decoder as the autocorrect decision (experimental, switch `vb_decoder_corrects`, off by default)
+
+Text correction screen, "Vibeboard typing" section. With the switch off nothing changes (the existing suites run unchanged, and a test checks that the decoder is never asked).
+
+**The decision.** `LiveDecoder.decide` runs where the suggestions of a composing word are computed (`Suggest.getSuggestedWordsForNonBatchInput`, main thread, on every
+update, so the strip shows what Space will do). Unigram model of the phone lexicon, the live touch model, and the operating point the dev-text sweep gave for the
+unigram decoder: alpha 1.6, margin 3 nats, apostrophe margin 3, beam 32 (constants in `LiveDecoder`). Result: keep the typed string, or replace it by the
+decoder's best word, or by two words when it hypothesises a hidden space ("hellobworld" gives "hello world"). It replaces the keyboard's own `hasAutoCorrection`
+for that token in both directions. It acts only where the keyboard's autocorrection runs today (`isCorrectionEnabled`), not for numbers, resumed words, words
+with the cursor inside, mostly-capital words, and for tokens with digits only where digit slips are allowed (number row shown, not URL, email or password fields).
+Without a decision (taps do not spell the composing text, an apostrophe or popup letter was typed, no lexicon yet, layout without letters, fewer than 2 taps, not
+on the main thread) the keyboard's own decision applies unchanged, including its digit-slip rule.
+
+**Plug-in.** The decision becomes a forced correction (`VbDecoderStrip.correction` through `VbTyping.putAutoCorrection`) or a forced "no correction": the strip, the
+commit, the undo by tapping the typed string, the word memory, the pick space, the punctuation rules and the data collection see an ordinary autocorrection.
+Precedence: text replacements and the automatic I (`VbTyping.forcedCorrection`) first; then the decoder; the digit-slip rule stands down when the decoder decided; the
+decoder's word follows the usual capital rules (it is lower case, capitalised only as the caps mode asks, or as the typed word's case pattern; automatic I forms are
+applied). Strip: middle = what Space will insert, left = the typed string when a correction will fire, then the decoder's second and third words when they are
+not there already, then the keyboard's own suggestions (a correction the keyboard would have made is among them, one tap away). Completions and next-word
+predictions are the keyboard's.
+
+**Log.** Shadow logging continues unchanged (it has its own setting); the decoder element has a new field `live_decision` (schema 4): 1 when the decoder made the live
+decision for the word, so that exports can compare periods with the switch on and off (`vibeboard_decoder_shadow_analysis.py` splits by it). The lexicon and
+touch model are built when either switch is on.
+
+**Missed-space labelling.** A two-word result is committed as "hello world" followed by the usual separator, exactly what the keyboard's own split correction produces.
+Verified by `VbDecoderCorrectsTest` through the real Suggest and InputLogic: one `words.missed_space`, one AUTO label on the space bar, the confusion (space, b), ten
+AUTO letter labels, as in `CollectInputLogicTest.aMissedSpaceCorrectedByTheKeyboardIsLabelledAsASpace`.
+
+**Speed.** `LiveSpeedTest`: a 150,000-word lexicon (pseudo-words, English-like letter skew, heavier branching than real words), beam 32, 4 to 8 noisy touches: mean 0.59 ms,
+median 0.45 ms, p99 2.3 ms on a VM core (JVM, warm); with the real 100,000-word lexicon the offline measurement was 0.17 ms at beam 32. The phone is slower by a factor
+this document cannot give: if it is too slow the beam or the pruning (7 nats: 0.12 ms) are the knobs.
+
+**Tests** (`VbDecoderCorrectsTest`, 12): a neighbouring-key slip the stock corrector leaves alone is corrected (stock run first); a correct word the stock corrector would
+change is kept; an out-of-lexicon word typed cleanly is kept; a missed space becomes two words and is labelled; a number-row slip; tokens that cannot be decoded fall back
+to the keyboard's rules; undo by tapping the typed string before and after Space; Backspace then Space keeps the correction; automatic I wins; capitals; switch off never asks
+the decoder; the log flag.
