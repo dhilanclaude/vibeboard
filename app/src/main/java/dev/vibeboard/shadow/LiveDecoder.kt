@@ -47,6 +47,7 @@ object LiveWhy {
     const val LAYOUT = 10           // a layout without the 26 letters
     const val NOT_ELIGIBLE = 11     // autocorrection off in this field, a number, cursor inside the word, mostly capitals, digits where slips are not fixed
     const val NOT_ASKED = 12        // the suggestions of this token never asked
+    const val COMMIT_STALE = 14     // at the commit there was no decision for the complete word and its taps, and computing it there did not give one either: the keyboard's own rules decided
     const val STOCK_EXPLICIT = 13   // the decoder kept the typed string, but the keyboard's dictionary has an explicit replacement (whitelist, shortcut) and it went through
 }
 
@@ -91,6 +92,29 @@ object LiveDecoder {
     fun decidedFor(typed: String): Boolean = DecoderShadow.liveCorrects && last?.let { it.typed == typed && it.why == LiveWhy.DECIDED } == true
 
     /** the reason for [typed], as logged at the commit */
+    /** the snapshot of the composing word's taps that the latest decision was made from (null: none usable); see [staleFor] */
+    @Volatile private var lastTapsRef: Any? = null
+
+    /**
+     * Is the latest decoder decision not one for the complete typed word [typed] with all its taps? True if no decision was made for this string (the suggestion computation for the
+     * last letter was still pending, timed out or never ran) or if the taps of the word have changed since (a letter's tap was linked after the decision). The keyboard asks this when
+     * the word is committed with the decoder switch on, and computes the decision again, on the spot, if it is true: a commit never rests on the result for an older word.
+     */
+    fun staleFor(typed: String): Boolean {
+        val l = last ?: return true
+        if (l.typed != typed) return true
+        if (l.why != LiveWhy.DECIDED && l.why != LiveWhy.NO_TAPS && l.why != LiveWhy.MISMATCH) return false
+        return lastTapsRef !== VbCollect.composingTapsWhy(typed).first
+    }
+
+    /** The decision was computed again at the commit (numbers only: how often and how long). */
+    @Volatile var commitRecomputes = 0L; private set
+    fun noteCommitRecompute(typed: String, ms: Float, stillStale: Boolean) {
+        commitRecomputes++
+        if (stillStale) last = Last(typed, LiveWhy.COMMIT_STALE)
+        Timing.record(if (stillStale) "decoder_commit_stale" else "decoder_commit_recompute", ms, 1)
+    }
+
     fun reasonFor(typed: String): Int =
         if (!DecoderShadow.liveCorrects) LiveWhy.OFF else last?.takeIf { it.typed == typed }?.why ?: LiveWhy.NOT_ASKED
 
@@ -153,6 +177,7 @@ object LiveDecoder {
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
             val (taps, why) = VbCollect.composingTapsWhy(typed)
+            lastTapsRef = taps
             if (taps == null) return note(typed, when (why) {
                 TapsWhy.RESUMED -> LiveWhy.RESUMED; TapsWhy.NON_TAP -> LiveWhy.NON_TAP; TapsWhy.MISMATCH -> LiveWhy.MISMATCH; else -> LiveWhy.NO_TAPS })
             if (taps.size < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
