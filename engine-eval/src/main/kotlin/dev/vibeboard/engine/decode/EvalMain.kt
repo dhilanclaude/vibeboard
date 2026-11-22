@@ -17,6 +17,7 @@ fun main(args: Array<String>) {
         "run" -> { runShard(args.drop(1), emptyMap()); System.out.flush(); System.err.flush(); Runtime.getRuntime().halt(0) }  // halt: the native model library crashes in its exit handlers
         "merge" -> merge(args.drop(1))
         "touchval" -> touchValidation(args.drop(1))
+        "tapscript" -> tapScript(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
@@ -195,4 +196,52 @@ fun selfConsistencyMain(args: List<String>) {
         val (real, sim) = selfConsistency(ex, FitOptions(tailWeight = w, tailScale = s, covScale = cs))
         println(String.format("tail %s: wrong-key per 1000 taps, real labelled sample %.1f, taps drawn from the model fitted to the cells %.1f", t, real, sim))
     }
+}
+
+/**
+ * `EvalMain tapscript data=DIR out=FILE seed=S words=N [split=test]`: writes simulated typing as a script for replay on a real keyboard, one JSON
+ * object per line: {"id", "text" (the intended sentence; apostrophes are in the text but never tapped: the layout has no apostrophe key),
+ * "taps": [{"k": aimed key ("a".."z", "space"), "dx", "dy": landing offset from that key's centre in key widths}]}. The taps are exactly the
+ * simulated fingers: every injected error, in order; a space that landed on a letter is still a "space" tap with its offset. Every sentence ends with a
+ * Space tap on the bar. Same simulator and fitted touch model as the evaluation. Synthetic data derived from the user's touch model: never committed.
+ */
+fun tapScript(args: List<String>) {
+    val a = kv(args)
+    val dataDir = a["data"] ?: error("data=DIR needed")
+    val out = a["out"] ?: error("out=FILE needed")
+    val seed = (a["seed"] ?: "1").toLong()
+    val target = (a["words"] ?: "800").toInt()
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile()
+    val geometry = ref.geometry()
+    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = tw, tailScale = ts, covScale = (a["spread"] ?: "0.9").toDouble()))
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
+    val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
+    val text = Eval.loadText("$dataDir/${a["split"] ?: "test"}.txt", lex, pool, 20 * target, seed, 0.025)
+    val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
+    val rnd = Random(seed * 7919 + 17)
+    fun keyName(c: Int) = if (c == 32) "space" else c.toChar().toString()
+    var words = 0; var sentences = 0; var tokens = 0; var wrongTokens = 0; var tapsTotal = 0
+    File(out).bufferedWriter().use { w ->
+        for ((si, sent) in text.sentences.withIndex()) {
+            if (sent.size !in 6..14 || words >= target) continue
+            val trace = ArrayList<DoubleArray>()
+            val toks = sim.type(sent, text.ool[si], rnd, trace)
+            trace.add(doubleArrayOf(32.0, 0.0, 0.0).also { val p = sim.finalSpace(rnd); it[1] = p[0]; it[2] = p[1] })
+            for (t in toks) { tokens++; if (Eval.norm(Literal.printed(geometry, t.xs, t.ys)) != Eval.norm(t.text)) wrongTokens++ }
+            val sb = StringBuilder("{\"id\":$sentences,\"text\":\"${sent.joinToString(" ")}\",\"taps\":[")
+            for ((i, t) in trace.withIndex()) {
+                val k = geometry.byCode[t[0].toInt()]!!
+                if (i > 0) sb.append(',')
+                sb.append("{\"k\":\"").append(keyName(t[0].toInt())).append("\",\"dx\":").append(String.format(java.util.Locale.US, "%.3f", (t[1] - k.cx) / geometry.pitch))
+                    .append(",\"dy\":").append(String.format(java.util.Locale.US, "%.3f", (t[2] - k.cy) / geometry.pitch)).append('}')
+            }
+            sb.append("]}")
+            w.write(sb.toString()); w.newLine()
+            words += sent.size; sentences++; tapsTotal += trace.size
+        }
+    }
+    println(String.format("tapscript %s: %d sentences, %d words, %d taps; %d tokens (a missed space merges two words), literal wrong before correction: %.1f%% of tokens",
+        out, sentences, words, tapsTotal, tokens, 100.0 * wrongTokens / tokens))
 }

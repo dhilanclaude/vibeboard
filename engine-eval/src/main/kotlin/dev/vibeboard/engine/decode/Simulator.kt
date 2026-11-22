@@ -85,14 +85,23 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     }
 
     /** [words]: the sentence; [oolFlags]: which of them are out of the lexicon. */
-    fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random): List<SimToken> {
+    /** The tap that ends a sentence: a Space aimed at the bar, drawn again (up to 20 times) until it lands on the bar. */
+    fun finalSpace(rnd: Random): DoubleArray {
+        var p = truth.sample(32, rnd)
+        for (i in 0 until 20) { if (geometry.printedKey(p[0], p[1]).code == 32) break; p = truth.sample(32, rnd) }
+        return p
+    }
+
+    /** [trace], if given, receives every touch in order as (aimed key code, x px, y px): what the fingers do, letters and spaces. */
+    fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random, trace: MutableList<DoubleArray>? = null): List<SimToken> {
         val out = ArrayList<SimToken>()
         var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0
         for ((wi, w) in words.withIndex()) {
-            for (a in aims(w, rnd)) { val p = draw(a, rnd, false); curX += p[0]; curY += p[1] }
+            for (a in aims(w, rnd)) { val p = draw(a, rnd, false); curX += p[0]; curY += p[1]; trace?.add(doubleArrayOf(a.toDouble(), p[0], p[1])) }
             curW += w; if (oolFlags[wi]) ool++
             if (wi == words.size - 1) break
             val sp = draw(32, rnd, true)
+            trace?.add(doubleArrayOf(32.0, sp[0], sp[1]))
             val k = geometry.printedKey(sp[0], sp[1])
             if (k.code == 32 || !(k.isLetter || k.isDigit)) {
                 out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool)
