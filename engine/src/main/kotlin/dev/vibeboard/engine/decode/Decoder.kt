@@ -63,6 +63,8 @@ class DecoderParams(
     var allowHiddenSpace: Boolean = true,
     /** margin for a replacement that differs from the literal only by apostrophes (dont / don't, its / it's): the touches are identical, so 0 lets the language model decide */
     var apostropheMargin: Double = 0.0,
+    /** mistakes of spelling (null: none, as before) */
+    var spelling: SpellingModel? = null,
 )
 
 class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int)
@@ -109,6 +111,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
 
     private var lMatchOther = 0.0; private var lMatchDouble = 0.0; private var lIns = 0.0; private var lOmitOther = 0.0; private var lOmitDouble = 0.0; private var lSwap = 0.0
     private var lInsRepeat = 0.0; private var lInsAdj = 0.0; private var lInsOther = 0.0
+    private var spOn = false
+    private var lSpSubV = 0.0; private var lSpSubO = 0.0; private var lSpOm = 0.0; private var lSpOmD = 0.0; private var lSpIns = 0.0; private var lSpInsD = 0.0; private var lSpSwap = 0.0
+    private val bestKey = IntArray(maxTouches)
+    private val isVowel = BooleanArray(27) { it == 0 || it == 4 || it == 8 || it == 14 || it == 20 }
 
     private fun setMoves() {
         val m = params.moves
@@ -116,6 +122,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         lMatchDouble = ln(1 - m.pOmitDouble) + ln(1 - m.pInsert)
         lIns = ln(m.pInsert); lOmitOther = ln(m.pOmitOther); lOmitDouble = ln(m.pOmitDouble); lSwap = ln(m.pSwap)
         lInsRepeat = ln(m.insRepeat); lInsAdj = ln(m.insAdjacent); lInsOther = ln(m.insOther)
+        val sp = params.spelling
+        spOn = sp != null
+        if (sp != null) {
+            lSpSubV = ln(sp.pVowelSub / 4); lSpSubO = ln(sp.pOtherSub / 25); lSpOm = ln(sp.pOmit); lSpOmD = ln(sp.pOmitDouble)
+            lSpIns = ln(sp.pInsert); lSpInsD = ln(sp.pInsertDouble); lSpSwap = ln(sp.pSwap)
+        }
     }
 
     private fun lse(a: Double, b: Double): Double { val m = max(a, b); return if (m == Double.NEGATIVE_INFINITY) m else m + ln(exp(a - m) + exp(b - m)) }
@@ -146,14 +158,14 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val p = params
         for (t in 0 until m) {
             val xp = xs[from + t] / pitch; val yp = ys[from + t] / pitch
-            var b = Double.NEGATIVE_INFINITY; var s = Double.NEGATIVE_INFINITY
+            var b = Double.NEGATIVE_INFINITY; var s = Double.NEGATIVE_INFINITY; var bk = 0
             for (k in 0 until 26) {
                 val v = touch.logDensityIdx(letterIdx[k], xp, yp)
                 ll[t * 26 + k] = v; adjMemo[t * 26 + k] = Double.NaN
-                if (v > b) b = v
+                if (v > b) { b = v; bk = k }
                 s = lse(s, v)
             }
-            best[t] = b; avg[t] = s - ln(26.0)
+            best[t] = b; avg[t] = s - ln(26.0); bestKey[t] = bk
         }
         for (i in 0..m + 1) sets[i].clear()
         sets[0].add(0, 0, 0.0)
@@ -191,7 +203,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                         }
                         // omission: an intended letter with no touch
                         if (e < e0) {
-                            val cost = if (sym == last) lOmitDouble else lOmitOther
+                            val motor = if (sym == last) lOmitDouble else lOmitOther
+                            val cost = if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
                             if (sc + cost + beta * lex.maxLp[child] >= omitThr) {
                                 val before = s.n
                                 val idx = s.add(child, e + 1, sc + cost)
@@ -203,6 +216,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                             if (v >= best[i] - p.pruneNats) {
                                 sets[i + 1].add(child, e, sc + (if (sym == last) lMatchDouble else lMatchOther) + v)
                             }
+                            if (spOn && e < e0 && bestKey[i] != sym) {   // a spelling mistake: the key meant by the touch is another, whatever its distance
+                                val cost = (if (isVowel[sym] && isVowel[bestKey[i]]) lSpSubV else lSpSubO) + best[i]
+                                sets[i + 1].add(child, e + 1, sc + lMatchOther + cost)
+                            }
                             // swap: touch i aimed at the second letter, touch i+1 at the first
                             if (e < e0 && i + 1 < m && ll[(i + 1) * 26 + sym] >= best[i + 1] - p.pruneNats) {
                                 for (c2 in lex.childStart[child] until lex.childStart[child + 1]) {
@@ -210,13 +227,15 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                                     if (s2 == Sym.APOS || s2 == sym) continue
                                     val v2 = ll[i * 26 + s2]
                                     if (v2 < best[i] - p.pruneNats) continue
-                                    sets[i + 2].add(lex.childNode[c2], e + 1, sc + lSwap + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
+                                    sets[i + 2].add(lex.childNode[c2], e + 1, sc + (if (spOn) lse(lSwap, lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym])
                                 }
                             }
                         }
                     }
                     if (i < m && e < e0) {
-                        sets[i + 1].add(node, e + 1, sc + lIns + insDensity(i, last).let { it - ln(1.0) })
+                        val motorIns = lIns + insDensity(i, last)
+                        val ins = if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
+                        sets[i + 1].add(node, e + 1, sc + ins)
                     }
                 }
                 d++

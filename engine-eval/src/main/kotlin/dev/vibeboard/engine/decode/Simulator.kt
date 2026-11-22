@@ -85,6 +85,14 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     }
 
     /** [words]: the sentence; [oolFlags]: which of them are out of the lexicon. */
+    internal fun typeLettersImpl(letters: String, rnd: Random, clean: Boolean): Pair<DoubleArray, DoubleArray> {
+        val xs = DoubleArray(letters.length); val ys = DoubleArray(letters.length)
+        for ((i, c) in letters.withIndex()) {
+            if (clean) { val k = geometry.byCode[c.code]!!; xs[i] = k.cx; ys[i] = k.cy } else { val p = draw(c.code, rnd, false); xs[i] = p[0]; ys[i] = p[1] }
+        }
+        return xs to ys
+    }
+
     /** The tap that ends a sentence: a Space aimed at the bar, drawn again (up to 20 times) until it lands on the bar. */
     fun finalSpace(rnd: Random): DoubleArray {
         var p = truth.sample(32, rnd)
@@ -112,3 +120,6 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
         return out.filter { it.xs.isNotEmpty() }
     }
 }
+
+/** Touches for typing [letters] as the user's fingers would, with nothing injected: [clean] puts every touch on the centre of its key. */
+fun Simulator.typeLetters(letters: String, rnd: Random, clean: Boolean): Pair<DoubleArray, DoubleArray> = typeLettersImpl(letters, rnd, clean)

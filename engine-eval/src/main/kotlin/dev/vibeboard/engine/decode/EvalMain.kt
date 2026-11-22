@@ -18,6 +18,8 @@ fun main(args: Array<String>) {
         "merge" -> merge(args.drop(1))
         "touchval" -> touchValidation(args.drop(1))
         "tapscript" -> tapScript(args.drop(1))
+        "spellfit" -> spellFit(args.drop(1))
+        "spelleval" -> spellEval(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
@@ -115,7 +117,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     alpha = (o["alpha"] ?: "1.0").toDouble(), margin = (o["margin"] ?: "3.0").toDouble(), beam = (o["beam"] ?: "96").toInt(),
                     pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
                     touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
-                    hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), allowHiddenSpace = (o["hidden"] ?: "1") == "1", apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
+                    hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
                     moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
                 val dec = Decoder(lex, tm, lm(o["lm"] ?: "uni"), p)

@@ -47,7 +47,11 @@ class VbDecoderCorrectsTest : VbInputHarness() {
     private var t = 100_000L
     private val lexicon = Lexicon.of(
         "the" to 100000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "cat" to 8000L, "hat" to 5000L, "from" to 30000L, "form" to 6000L,
-        "which" to 20000L, "blur" to 600L, "that" to 40000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "wat" to 10L)
+        "which" to 20000L, "blur" to 600L, "that" to 40000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "wat" to 10L,
+        "i'm" to 40000L, "don't" to 40000L, "that's" to 30000L, "its" to 30000L, "it's" to 20000L, "well" to 30000L, "we'll" to 5000L, "ill" to 5000L, "i'll" to 4000L,
+        "id" to 3000L, "i'd" to 2500L, "money" to 8000L, "tomorrow" to 9000L, "definitely" to 6000L, "because" to 40000L, "weird" to 4000L, "friend" to 9000L,
+        "address" to 7000L, "monday" to 6000L, "receive" to 3000L, "their" to 40000L, "brown" to 4000L, "jumps" to 2000L, "paris" to 3000L, "sure" to 9000L,
+        "fine" to 8000L, "worry" to 5000L, "went" to 9000L, "to" to 90000L, "on" to 40000L, "said" to 20000L, "i" to 80000L)
     private val week get() = IsoWeek.of((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())) / 86_400_000L)
 
     @BeforeTest fun decoderOn() {
@@ -207,6 +211,51 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         tapKey('s', dxP = -0.45f); tapKey('t')
         type(" ")
         assertEquals("Cat ", text, "a typed capital means the usual behaviour")
+    }
+
+    private fun typedWithTaps(input: String): String {
+        setText("")
+        for (c in input) if (c.isLetter() || c.isDigit()) tapKey(c) else key(c.code)
+        return text
+    }
+
+    @Test fun theKeyboardsExplicitReplacementsAndApostropheForms() {
+        FakeDictionary.typing["ill"] = listOf(FakeDictionary.whitelisted("I'll"))
+        FakeDictionary.typing["id"] = listOf(FakeDictionary.whitelisted("I'd"))
+        FakeDictionary.typing["im"] = listOf(FakeDictionary.whitelisted("I'm"))
+        switchTo(false)
+        assertEquals("I'll ", typedWithTaps("ill "), "stock: the whitelist replaces ill")
+        assertEquals("I'm ", typedWithTaps("im "), "stock: the whitelist replaces im")
+        switchTo(true)
+        // the decoder keeps ill and id (words of the lexicon); the keyboard's own explicit replacement still goes through
+        assertEquals("I'll ", typedWithTaps("ill "))
+        assertEquals("I'd ", typedWithTaps("id "))
+        assertEquals("I'm ", typedWithTaps("im "))
+        // the decoder's own apostrophe forms
+        FakeDictionary.typing.clear()
+        assertEquals("don't ", typedWithTaps("dont "))
+        assertEquals("that's ", typedWithTaps("thats "))
+        assertEquals("I'm ", typedWithTaps("im "))
+        // real words that are also contractions without the apostrophe stay
+        assertEquals("its ", typedWithTaps("its "))
+        assertEquals("well ", typedWithTaps("well "))
+    }
+
+    @Test fun misspellingsOfTheEmulatorLinesAreCorrectedWithCleanTaps() {
+        val wanted = mapOf("wrold" to "world", "brwon" to "brown", "jumsp" to "jumps", "monady" to "monday", "recieve" to "receive", "thier" to "their",
+            "definately" to "definitely", "becuase" to "because", "wierd" to "weird", "freind" to "friend", "adress" to "address")
+        val wrong = wanted.filter { (typed, right) -> typedWithTaps("$typed ") != "$right " }
+        assertTrue(wrong.isEmpty(), "not corrected: $wrong")
+        // known gap: two doubled-letter mistakes in one word (a doubled m typed, a doubled r missing) cost more than the language model gains
+        assertEquals("tommorow ", typedWithTaps("tommorow "))
+    }
+
+    @Test fun theEmulatorLinesThatKeepTheirWordsKeepThem() {
+        val kept = listOf("lokey", "heliboard", "gguf", "llama", "brb", "tbh", "idk")
+        val changed = kept.filter { typedWithTaps("$it ") != "$it " }
+        assertTrue(changed.isEmpty(), "changed: $changed")
+        assertEquals("hello ", typedWithTaps("hello "))
+        assertEquals("on monday. ", typedWithTaps("on monday."))
     }
 
     @Test fun withTheSwitchOffTheDecoderIsNeverAsked() {
