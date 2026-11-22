@@ -15,13 +15,19 @@ import java.util.Locale
  * system (the words the user added). Everything is wrapped by the caller: a missing native library or permission means no lexicon.
  */
 object DictionarySources {
-    /** The extracted main dictionary file of [locale] (the keyboard has extracted it when it loaded it), null if there is none. */
+    /**
+     * The main dictionary file of [locale] that the keyboard has already put into its cache directory, null if there is
+     * none yet. READ-ONLY on purpose: this must never extract the dictionary from the assets. The keyboard has that file
+     * memory-mapped, and extracting rewrites it in place, which crashes the keyboard's native reader (SIGBUS) when a
+     * suggestion is computed at that moment. Same choice as DictionaryFactory: a user-supplied main dictionary first,
+     * then the extracted internal one ("main.dict").
+     */
     fun mainDictFile(context: Context, locale: Locale): File? {
-        DictionaryInfoUtils.getCachedDictForLocaleAndType(locale, Dictionary.TYPE_MAIN, context)?.let { return it }
-        val name = DictionaryInfoUtils.getAssetsDictionaryList(context)?.firstOrNull {
-            it.startsWith(Dictionary.TYPE_MAIN + "_") && DictionaryInfoUtils.extractLocaleFromAssetsDictionaryFile(it) == locale
-        } ?: return null
-        return DictionaryInfoUtils.extractAssetsDictionary(name, locale, context)
+        val cached = DictionaryInfoUtils.getCachedDictsForLocale(locale, context)
+        val type = Dictionary.TYPE_MAIN
+        return cached.firstOrNull { it.name.substringBefore("_") == type && it.name.endsWith(DictionaryInfoUtils.USER_DICTIONARY_SUFFIX) }
+            ?: cached.firstOrNull { it.name == "$type.dict" }
+            ?: cached.firstOrNull { it.name.substringBefore("_") == type }
     }
 
     /** What identifies the dictionary's content: file name, id and version from its header, size. A new dictionary version or file changes it. */
