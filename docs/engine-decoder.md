@@ -845,8 +845,13 @@ P_bg is the bundled trigram (or the unigram without it); a store word outside th
 of its count (`UserWords.lpOf`), so names and slang are not buried by the unknown-word mass. The pseudo-counts (3000 at the word level,
 3 at the pair and triple levels) keep the weight near 1 until the user has typed enough: pure Witten-Bell (no pseudo-counts) costs 2.9
 points of next-word top-1 after 100 words of history. Uses: the decoder's language model (`PersonalLm`, live and shadow), the typed
-string protected and the user-word trie as soon as a word was kept once, personal continuations as prediction candidates, and the weight
-in place of the rank-based history boost.
+string protected and the user-word trie once a word was kept twice (or at once when the user restored it: a single unnoticed typo must not
+become protected; the counts start at the first use, a word's weight and known status at the second), personal continuations as
+prediction candidates, and the weight
+in place of the rank-based history boost. A word that becomes known marks the first-token index stale; it is rebuilt at the next idle
+moment (with the trie of user words), at most every 5 minutes. In e-mail and address fields the store is neither recorded nor used
+(no weight, no known words, a trie without its words). Limitation: without an installed model there are no personal predictions (the
+store reaches the strip only through the model pipeline); HeliBoard's own history predictions are unchanged.
 
 **Offline evaluation** (`EvalMain personal`, engine-eval `PersonalEval.kt`). Stand-in users: three writers A, B, C, the most active
 participants of one public chat channel's logs for one year (irclogs.ubuntu.com; selection: most words; evaluation only, nothing of the
@@ -863,6 +868,8 @@ the three writers (decoder) or pooled (next word):
 | 1,000 | | 10.65 / 19.03 | 10.41 / 19.35 | | 7.37 / 1.64 % |
 | 10,000 | | 11.91 / 20.49 | 11.42 / 20.53 | | 6.19 / 0.96 % |
 
+The decoder rows were measured with a store word known from its first kept use; the app now waits for the second use (or a restore), which
+gives up part of the protection of words used once in exchange for not protecting unnoticed typos (not re-measured).
 Through PredictCore with the real model (300 positions per writer and history size, with a word of context): top-1 / top-3 17.1 / 29.4
 with no history; at 1,000 words 17.4 / 30.0 (boost) and 17.9 / 29.6 (weight); at 10,000 words 18.3 / 29.7 and 18.2 / 29.7. The weight
 is as good as the boost for next words (the differences are within noise) and is the one formula that also helps the decoder: a quarter

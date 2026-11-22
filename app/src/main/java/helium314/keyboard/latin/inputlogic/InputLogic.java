@@ -2156,7 +2156,7 @@ public final class InputLogic {
             return;
         }
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
-        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext); // vibeboard: the personal store, same gating
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring); // vibeboard: the personal store, same gating (a restored word is known at once)
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
         else

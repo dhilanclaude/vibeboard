@@ -52,18 +52,26 @@ object PersonalFilter {
  * user typed them one after the other in this field); a sentence start, a token the store does not keep ([PersonalFilter]) or the end of the field breaks
  * the chain. Main thread only.
  */
-class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?) -> Unit) {
+class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?, restored: Boolean) -> Unit) {
     private class Item(val word: String, val c1: String?, val c2: String?, /** the keyboard's previous word when it was learned (memory only) */ val prev: String?)
     private var pending: Item? = null
     private val chain = ArrayList<String>(2)
+    private var justRestored: Item? = null
 
     /** for tests */
     val pendingWord: String? get() = pending?.word
 
-    /** The keyboard learns [word]; [prevWord] is the word before it as the keyboard sees it, null at a sentence start or when there is none. */
-    fun onLearn(word: String, prevWord: String?) {
+    /**
+     * The keyboard learns [word]; [prevWord] is the word before it as the keyboard sees it, null at a sentence start or when there is none. [restored]: the
+     * user restored the word explicitly (rejected its correction): it is kept at once (and known to the decoder at once, see PersonalModel.markKnown).
+     */
+    fun onLearn(word: String, prevWord: String?, restored: Boolean = false) {
         val p = pending
         val prevF = prevWord?.let { PersonalFilter.fold(it) }
+        val r = justRestored
+        justRestored = null
+        // the restored word committed again at its place (the keyboard learns it at the restore and again when it is committed): already kept
+        if (r != null && PersonalFilter.accept(word) == r.word && prevF == r.prev) return
         if (p != null && prevF == p.prev && prevF != p.word && (prevF != null || PersonalFilter.accept(word) == p.word)) {
             // the word before this one is the one before the pending word: the pending word was deleted and this one typed in its place
             // (or the same word committed again at the same place, as after a reverted autocorrection)
@@ -75,6 +83,7 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
         val linked = prevWord != null && chain.isNotEmpty() && PersonalFilter.fold(prevWord) == chain.last()
         if (!linked) chain.clear()
         pending = Item(f, if (linked) chain.last() else null, if (linked && chain.size >= 2) chain[chain.size - 2] else null, prevF)
+        if (restored) { justRestored = pending; confirm(restored = true) }
     }
 
     /** The keyboard unlearns [word]: if it is the pending word it is not kept. */
@@ -84,15 +93,15 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
     }
 
     /** The field ended (or the keyboard was hidden): the pending word is kept, the chain ends. */
-    fun endOfField() { confirm(); chain.clear() }
+    fun endOfField() { confirm(); chain.clear(); justRestored = null }
 
     /** Forget the pending word and the chain without keeping anything (switch off, store erased, device locked). */
-    fun reset() { pending = null; chain.clear() }
+    fun reset() { pending = null; chain.clear(); justRestored = null }
 
-    private fun confirm() {
+    private fun confirm(restored: Boolean = false) {
         val p = pending ?: return
         pending = null
-        sink(p.word, p.c1, p.c2)
+        sink(p.word, p.c1, p.c2, restored)
         chain.add(p.word)
         while (chain.size > 2) chain.removeAt(0)
     }

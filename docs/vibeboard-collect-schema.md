@@ -416,7 +416,8 @@ the export document, not in the logs (they get only the numeric codes above), no
   `vb_personal_store` off, with "personalised suggestions" off, in password, no-learning, incognito, e-mail-address, web-address and the
   app's own fields, or while the device is locked; tokens with no letter, three or more digits, a letter-digit mix of 8+ characters, @ or
   ://, other symbols, more than 24 characters, or a case pattern that flips three or more times in 8+ characters are not stored and break
-  the chain.
+  the chain. A word is known to the decoder (protected as typed, in its trie of user words) from its second kept use, or at once when the user
+  restored it (rejected its correction); in e-mail and address fields the store is not used at all.
 - Settings > Vibeboard data, section "Your words": the switch (switching it off asks whether to delete the store), the numbers of words,
   pairs and triples (never a word), "Forget about the last hour" (subtracts the buckets of this clock hour and the previous one), "Forget
   the last day" (all buckets), "Forget everything I typed" (memory, file and backup copy at once). "Erase collected data" clears it too;

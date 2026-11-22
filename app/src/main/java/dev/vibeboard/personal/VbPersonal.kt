@@ -68,7 +68,7 @@ object VbPersonal {
     private val waiting = ArrayList<Array<Any?>>()
     @Volatile private var lockedField = false
     @Volatile private var enabledCache: Boolean? = null
-    private val recorder = PersonalRecorder { w, c1, c2 -> kept(w, c1, c2) }
+    private val recorder = PersonalRecorder { w, c1, c2, restored -> kept(w, c1, c2, restored) }
 
     private val executor: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-personal").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
@@ -103,7 +103,7 @@ object VbPersonal {
         loaded = true
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
-            for (e in waiting) model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long)
+            for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long); if (e[4] == true) model.markKnown(e[0] as String) }
             waiting.clear()
             scheduleSave(r)
         }
@@ -161,27 +161,33 @@ object VbPersonal {
         } catch (_: Throwable) {}
     }
 
-    /** InputLogic learns [word] (after HeliBoard's own gating) with [ngram] as its previous words. */
-    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?) {
+    /** InputLogic learns [word] (after HeliBoard's own gating) with [ngram] as its previous words; [restored]: the user restored it (vb_learn_on_restore: kept and known at once). */
+    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean) {
         try {
             if (!allowed(sv)) { recorder.reset(); return }
             val prev = if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString()
-            recorder.onLearn(word, prev)
+            recorder.onLearn(word, prev, restored)
         } catch (_: Throwable) {}
     }
 
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }
 
-    private fun kept(w: String, c1: String?, c2: String?) {
+    private fun kept(w: String, c1: String?, c2: String?, restored: Boolean) {
         val r = rt ?: return
         val hour = nowHour()
         run {
-            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour)); return@run }
-            val fresh = model.observe(w, c1, c2, hour)
-            if (fresh) dev.vibeboard.shadow.DecoderShadow.userWordLearned()   // a new word: the decoder's trie of user words is read again at the next idle moment
+            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored)); return@run }
+            val becameKnown = model.observe(w, c1, c2, hour) or (restored && model.markKnown(w))
+            if (becameKnown) wordBecameKnown()
             scheduleSave(r)
         }
+    }
+
+    /** a word became known (second kept use or a restore): the decoder's trie of user words and the first-token index are rebuilt at the next idle moment */
+    private fun wordBecameKnown() {
+        dev.vibeboard.shadow.DecoderShadow.userWordLearned()
+        dev.vibeboard.predict.PredictIndexStore.markStale()
     }
 
     private fun scheduleSave(r: Rt) {

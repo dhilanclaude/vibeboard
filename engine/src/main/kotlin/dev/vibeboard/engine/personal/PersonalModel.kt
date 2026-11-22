@@ -104,7 +104,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     /**
      * One kept word [w] (folded, see [PersonalFilter]) after [c1] (the word before it) and [c2] (the one before that), in [hour] (hours since 1970).
-     * True if the word is new to the store.
+     * True if the word just became known (its second kept use: see [KNOWN_USES]).
      */
     fun observe(w: String, c1: String?, c2: String?, hour: Long): Boolean = write {
         clock++
@@ -113,6 +113,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val day = (hour / 24).toInt()
         val a = idOf(w, true) ?: return@write false
         val fresh = add(wordKey(a), amt, day)
+        val becameKnown = t.uses[t.find(wordKey(a))] == KNOWN_USES
         if (fresh) nWords++
         total += amt
         touch(hour, wordKey(a), amt)
@@ -137,7 +138,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         }
         dropOldBuckets(hour)
         changes++
-        fresh
+        becameKnown
     }
 
     private fun dropOldBuckets(nowHour: Long) {
@@ -166,7 +167,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         for (i in cands.indices) {
             pb[i] = exp(max(bgLp[i], MIN_LP))
             val pb0 = exp(max(bgUniLp[i], MIN_LP))
-            val id = ids[cands[i]]
+            // a word counts from its second kept use (or a restore), like its known-word status: one unnoticed typo gets no weight
+            val id = ids[cands[i]]?.takeIf { x -> t.find(wordKey(x)).let { s0 -> s0 >= 0 && t.uses[s0] >= KNOWN_USES } }
             val c0 = if (id != null) cntOf(wordKey(id)) / s else 0.0
             contributed?.set(i, c0 > 0.0)
             var pr = pb[i] * ((c0 + l0 * pb0) / (n0 + l0)) / pb0
@@ -195,16 +197,26 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         out.toList()
     } ?: emptyList()
 
-    /** The stored frequency (on the scale of the keyboard's user dictionaries, 100..140) of a word the store has, -1 if it has none (or is busy). */
-    fun userF(w: String): Int = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0 && t.uses[s] > 0) fOf(t.cnt[s] / scale()) else -1 } ?: -1 } ?: -1
+    /** The stored frequency (on the scale of the keyboard's user dictionaries, 100..140) of a word the store KNOWS (kept twice, or restored by the user), -1 otherwise (or busy). A word kept once is counted but not known: a single unnoticed typo must not become protected. */
+    fun userF(w: String): Int = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0 && t.uses[s] >= KNOWN_USES) fOf(t.cnt[s] / scale()) else -1 } ?: -1 } ?: -1
 
     private fun fOf(c: Double): Int = (100 + 10 * ln(1 + max(0.0, c)) / ln(2.0)).roundToInt().coerceIn(100, 140)
+
+    /** The user restored [w] explicitly (rejected a correction of it): it is known at once. True if that changed something. */
+    fun markKnown(w: String): Boolean = write {
+        val id = ids[w] ?: return@write false
+        val s = t.find(wordKey(id))
+        if (s < 0 || t.uses[s] >= KNOWN_USES) return@write false
+        t.uses[s] = KNOWN_USES
+        changes++
+        true
+    }
 
     /** Every word with its frequency as [userF] gives it (a background thread; waits for a write to finish). */
     fun forEachWord(sink: (String, Int) -> Unit) {
         val list = readBlocking {
             val s = scale()
-            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { val sl = t.find(wordKey(id)); if (sl >= 0) l.add(w to fOf(t.cnt[sl] / s)) } }
+            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to fOf(t.cnt[sl] / s)) } }
         }
         for ((w, f) in list) sink(w, f)
     }
@@ -400,6 +412,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     companion object {
+        /** kept uses after which a word is known to the decoder (protected as typed, in the user-word trie) */
+        const val KNOWN_USES = 2
         private const val MAGIC = 0x56425053   // "VBPS"
         private const val VERSION = 1
         private const val MIN_LP = -27.0

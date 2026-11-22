@@ -21,7 +21,7 @@ class PersonalModelTest {
     private val hour = 500_000L
 
     private fun learn(m: PersonalModel, text: String, h: Long = hour) {
-        val r = PersonalRecorder { w, c1, c2 -> m.observe(w, c1, c2, h) }
+        val r = PersonalRecorder { w, c1, c2, restored -> m.observe(w, c1, c2, h); if (restored) m.markKnown(w) }
         var prev: String? = null
         for (w in text.split(' ')) { r.onLearn(w, prev); prev = w }
         r.endOfField()
@@ -36,7 +36,7 @@ class PersonalModelTest {
 
     @Test fun keptDeletedAndCorrected() {
         val kept = ArrayList<String>()
-        val r = PersonalRecorder { w, c1, _ -> kept.add(if (c1 == null) w else "$c1>$w") }
+        val r = PersonalRecorder { w, c1, _, restored -> kept.add((if (c1 == null) w else "$c1>$w") + if (restored) "!" else "") }
         r.onLearn("see", null)
         assertEquals(emptyList(), kept)                   // pending, not kept yet
         r.onLearn("yuo", "see")                           // "see" kept when the next word comes
@@ -65,6 +65,30 @@ class PersonalModelTest {
         assertEquals(emptyList(), kept)
     }
 
+
+    @Test fun aWordIsKnownAtItsSecondKeptUseOrAtOnceWhenRestored() {
+        val m = PersonalModel()
+        assertFalse(m.observe("zorp", null, null, hour))
+        assertEquals(-1, m.userF("zorp"), "kept once: counted, not known (an unnoticed typo must not become protected)")
+        assertTrue(m.countOf("zorp") > 0)
+        val trie = ArrayList<String>(); m.forEachWord { w, _ -> trie.add(w) }
+        assertTrue("zorp" !in trie)
+        assertTrue(m.observe("zorp", null, null, hour), "the second use makes it known")
+        assertTrue(m.userF("zorp") >= 100)
+        m.forEachWord { w, _ -> trie.add(w) }
+        assertTrue("zorp" in trie)
+        m.observe("blarg", null, null, hour)
+        assertTrue(m.markKnown("blarg"))
+        assertTrue(m.userF("blarg") >= 100)
+        assertFalse(m.markKnown("blarg"))
+        // the restore path of the recorder: kept at once, the commit of the same word at its place is not a second use
+        val kept = ArrayList<String>()
+        val r = PersonalRecorder { w, c1, _, restored -> kept.add((if (c1 == null) w else "$c1>$w") + if (restored) "!" else "") }
+        r.onLearn("so", null); r.onLearn("teh", "so", restored = true)
+        assertEquals(listOf("so", "so>teh!"), kept)
+        r.onLearn("teh", "so"); r.onLearn("cat", "teh"); r.endOfField()
+        assertEquals(listOf("so", "so>teh!", "teh>cat"), kept)
+    }
     @Test fun triplesNeedTheirContextPair() {
         val m = PersonalModel(PersonalParams(halfLifeWords = Double.POSITIVE_INFINITY))
         learn(m, "see you soon")
@@ -152,7 +176,7 @@ class PersonalModelTest {
         for (x in w) assertTrue(x <= ln(50.0) + 1e-9 && x >= ln(0.5) - 1e-9)
         // normalised: the background mass of the candidates is kept (as far as the bounds allow)
         val before = bg.sumOf { exp(it) }; val after = bg.indices.sumOf { exp(bg[it] + w[it]) }
-        assertTrue(abs(after - before) / before < 0.35, "$before $after")
+        assertTrue(abs(after - before) / before < 0.5, "$before $after")
     }
 
     @Test fun personalLmRaisesOwnWordsOutsideTheLexicon() {

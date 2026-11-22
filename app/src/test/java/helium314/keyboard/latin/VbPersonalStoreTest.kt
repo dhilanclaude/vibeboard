@@ -201,12 +201,16 @@ class VbPersonalStoreTest : VbInputHarness() {
     private fun tapKey(ch: Char, dxP: Float = 0f) { t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, dxP, 0f)); key(ch.code) }
     private fun slippedCat() { tapKey('c'); tapKey('s', dxP = -0.45f); tapKey('t') }
 
-    @Test fun aWordKeptOnceIsKnownToTheDecoderAtOnceAndTheLogSaysSoWithoutTheWord() {
+    @Test fun aWordIsKnownToTheDecoderAtItsSecondKeptUseAndTheLogSaysSoWithoutTheWord() {
         decoderOn()
         slippedCat(); type(" ")
         assertEquals("cat ", text, "unknown everywhere: corrected")
         setText("")
-        m.observe("cst", null, null, 1)                         // the user typed and kept it once (HeliBoard's history would need a second use)
+        m.observe("cst", null, null, 1)                         // kept once: counted, but an unnoticed typo must not become protected
+        slippedCat(); type(" ")
+        assertEquals("cat ", text, "one kept use is not enough")
+        setText("")
+        m.observe("cst", null, null, 1)                         // the second kept use
         slippedCat(); type(" ")
         assertEquals("cst ", text)
         VbCollect.keyboardHidden()
@@ -221,5 +225,28 @@ class VbPersonalStoreTest : VbInputHarness() {
         assertEquals("cat ", text)
         VbCollect.keyboardHidden()
         assertEquals(-1, VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }.last().decoder!!.personalStore)
+    }
+
+    @Test fun aRestoredWordIsKeptAndKnownAtOnceAndCountedOnce() {
+        decoderOn()
+        slippedCat()
+        assertTrue(suggestedWords.willAutoCorrect)
+        pick("cst")                                              // the typed string tapped: the correction is rejected (vb_learn_on_restore)
+        assertEquals("cst ", text)
+        assertTrue(m.userF("cst") >= 100, "known at once")
+        type("now ")
+        endField()
+        assertEquals(1.0, m.countOf("cst"), 1e-3)
+    }
+
+    @Test fun inEmailAndAddressFieldsTheStoreIsNotUsedAtAll() {
+        m.observe("seeded", null, null, 1); m.observe("seeded", null, null, 1)
+        assertTrue(VbPersonal.modelForUse() != null)
+        for (t in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI)) {
+            setInputType(InputType.TYPE_CLASS_TEXT or t)
+            assertNull(VbPersonal.modelForUse(), "variation $t")
+        }
+        setInputType(InputType.TYPE_CLASS_TEXT)
+        assertTrue(VbPersonal.modelForUse() != null)
     }
 }
