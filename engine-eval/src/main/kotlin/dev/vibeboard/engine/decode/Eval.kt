@@ -36,8 +36,8 @@ object Eval {
                 if (norm(output) == norm(literal)) m.add("wrong_changed_apos")   // only the apostrophes differ: the margin is waived
             }
         } else if (!hidden) {
-            m.add("typed_wrong")
-            if (output == intended) m.add("fixed")
+            m.add("typed_wrong"); if (ool) m.add("typed_wrong_ool")
+            if (output == intended) { m.add("fixed"); if (ool) m.add("fixed_ool") }
             if (intended in top3) m.add("typed_wrong_top3")
         }
         if (!hidden) {
@@ -56,7 +56,7 @@ object Eval {
     fun row(label: String, m: Metrics): String = listOf(label, String.format("%.0f", m["tokens"]), nz(f(m, "wrong", "tokens")), nz(f(m, "wrong_ool", "tokens_ool")),
         nz(f(m, "wrong_changed", "typed_correct")), nz(f(m, "wrong_changed_ool", "typed_correct_ool")), nz(100.0 - f(m, "fixed", "typed_wrong")),
         nz(f(m, "top3", "tokens")), nz(f(m, "hidden_recovered", "tokens_hidden1")), String.format("%.3f", m["nanos"] / 1e6 / maxOf(1.0, m["timed_tokens"])),
-        nz(f(m, "wrong", "tokens") + 2 * f(m, "wrong_changed", "tokens"))).joinToString("\t")
+        nz(f(m, "wrong", "tokens") + 2 * f(m, "wrong_changed", "tokens")), nz(f(m, "fixed_ool", "typed_wrong_ool")), String.format("%.0f", m["typed_correct_ool"]), String.format("%.0f", m["typed_wrong_ool"])).joinToString("\t")
 
     fun table(label: String, m: Metrics): String {
         val t = m["tokens"]

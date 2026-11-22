@@ -17,6 +17,7 @@ import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.UnigramLm
+import dev.vibeboard.engine.decode.UserWords
 import dev.vibeboard.glue.DecoderHook
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.latin.RichInputMethodManager
@@ -29,7 +30,9 @@ import java.util.concurrent.Executors
 /** The taps of one token, copied on the main thread: touch points in keyboard px and the geometry they were made under. */
 class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: KeyGeometry, val live: Boolean = false, val liveReason: Int = LiveWhy.NOT_ASKED,
                       /** the previous words the live decision used (null: it was not asked) and whether it used the n-gram */
-                      val context: List<String>? = null, val lmKind: Int = 0)
+                      val context: List<String>? = null, val lmKind: Int = 0,
+                      /** the live decision kept the typed string because a user dictionary knows it */
+                      val userKnown: Boolean = false)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -180,6 +183,52 @@ object DecoderShadow : DecoderHook {
         } catch (_: Throwable) {}
     }
 
+    // ---- the user's own words (history, personal, contacts): a small second trie next to the phone lexicon
+
+    /** the user words found for one phone lexicon: [words] holds only words that lexicon does not (null: none) */
+    private class UserLex(val main: Lexicon, val words: Lexicon?)
+    @Volatile private var userLex: UserLex? = null
+    @Volatile private var userBuilding = false
+    @Volatile private var userRequestedMs = 0L
+    /** the user dictionaries are read again at most this often while typing ... */
+    const val USER_REFRESH_MS = 60 * 1000L
+    /** ... or this often when a typed word turns out to be known to a user dictionary but is not in the small trie yet (a word learned a moment ago) */
+    const val USER_URGENT_MS = 15 * 1000L
+    /** at most this many words are read from the dictionaries (they hold a few thousand at most) */
+    private const val USER_ENUM_MAX = 60_000
+
+    /**
+     * The user words for [main], null while there are none or they were built for another lexicon (a rebuilt lexicon needs them filtered again). Cheap:
+     * a field read; when the words are older than [USER_REFRESH_MS], or missing, a re-read of the dictionaries is requested on the builder thread.
+     * Nothing here runs on the thread that types beyond that, and the 150,000-word trie is never rebuilt for it.
+     */
+    fun userWords(main: Lexicon, src: UserDict): Lexicon? {
+        val u = userLex
+        val fresh = u != null && u.main === main
+        val age = SystemClock.uptimeMillis() - userRequestedMs
+        if (userRequestedMs == 0L || !fresh && age >= USER_URGENT_MS || fresh && age >= USER_REFRESH_MS) requestUserWords(main, src, urgent = false)
+        return if (fresh) u!!.words else null
+    }
+
+    /** Re-reads the user dictionaries in the background (debounced: [USER_URGENT_MS] when [urgent], else [USER_REFRESH_MS]); a no-op while a read is running. */
+    @JvmStatic fun requestUserWords(main: Lexicon, src: UserDict, urgent: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (userBuilding || now - userRequestedMs < (if (urgent) USER_URGENT_MS else 0L)) return
+        userBuilding = true; userRequestedMs = now
+        val job = Runnable {
+            try {
+                val t0 = System.nanoTime()
+                val entries = ArrayList<Pair<String, Int>>()
+                src.forEach { w, f -> if (entries.size < USER_ENUM_MAX) LexiconBuilder.accept(w)?.let { entries.add(it to f) } }
+                val words = UserWords.build(main, entries)
+                userLex = UserLex(main, words)
+                Timing.record("decoder_user_words", (System.nanoTime() - t0) / 1e6f, words?.size ?: 0)
+            } catch (_: Throwable) { Timing.record("decoder_user_words_failed", 0f, 1)
+            } finally { userBuilding = false }
+        }
+        try { if (inlineForTest) job.run() else builder.execute(job) } catch (_: Throwable) { userBuilding = false }
+    }
+
     // ---- touch model (collection thread, like the hit regions' table)
 
     /** A keyboard was set on the main keyboard view: schedules the rebuild of the touch model for its geometry if due (at most every [REBUILD_MS]). */
@@ -232,7 +281,7 @@ object DecoderShadow : DecoderHook {
             if (taps.any { it.geometry.profile != g.profile }) { Timing.record("decoder_skipped_taps", 0f, 1); return null }
             refreshLexiconIfDue(SystemClock.uptimeMillis())
             requestTouchModel(g)
-            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed), LiveDecoder.contextFor(typed), LiveDecoder.lmKindFor(typed))
+            return CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed), LiveDecoder.contextFor(typed), LiveDecoder.lmKindFor(typed), LiveDecoder.userKnownFor(typed))
         } catch (_: Throwable) { return null }
     }
 
@@ -258,7 +307,7 @@ object DecoderShadow : DecoderHook {
             val cands = picked.map { h ->
                 DecoderCandidate(h.touchLogLik.toFloat(), h.lmLogProb.toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral)
             }
-            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason, lmKind = c.lmKind, ngramStatus = ls.ngramStatus)
+            val event = DecoderEvent(ms, ls.lexicon.size, touch.personal, c.xs.size, r.hiddenSpaceTried, cands, live = c.live, liveReason = c.liveReason, lmKind = c.lmKind, ngramStatus = ls.ngramStatus, knownViaUser = c.userKnown)
             val strings = picked.map { it.text }
             // the n-gram's log probability of each candidate, where the live decision had the context
             val ngramLps: List<Float?>? = if (c.context != null && ls.asset != null) {
@@ -277,7 +326,7 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
+        userLex = null; userRequestedMs = 0L; lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null
     }
 

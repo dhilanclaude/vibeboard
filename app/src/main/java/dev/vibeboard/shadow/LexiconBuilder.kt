@@ -22,7 +22,7 @@ object LexiconBuilder {
      * slope puts the least frequent words about 1e-6 below the most frequent ones, which is the span of word frequencies in ordinary text.
      * The real slope is not known; the offline analysis varies alpha and the margin, which absorb a wrong one in part.
      */
-    const val SLOPE = 0.055
+    const val SLOPE = dev.vibeboard.engine.decode.UserWords.SLOPE
     /** a word the user added to the personal dictionary is at least this frequent: they put it there on purpose */
     const val PERSONAL_MIN_F = 100
 
@@ -67,7 +67,7 @@ object LexiconBuilder {
     /** Changes when a set of words (the personal dictionary) changes: count and an order-independent hash. */
     fun fingerprint(words: List<Pair<String, Int>>): Long = words.size * 31L + words.sumOf { (it.first.hashCode().toLong() * 17L) xor it.second.toLong() }
 
-    fun countOf(f: Int): Long = maxOf(1L, (1e9 * exp(SLOPE * (f.coerceIn(0, 255) - 255))).toLong())
+    fun countOf(f: Int): Long = dev.vibeboard.engine.decode.UserWords.countOf(f)
 }
 
 /** The main dictionary's accepted words with their frequencies, on disk next to the app's files, valid for one dictionary identity. */

@@ -138,6 +138,23 @@ public interface DictionaryFacilitator {
     /** vibeboard: how frequent the word is in the dictionaries (-1 if it is in none), for choosing between corrections */
     default int getFrequency(final String word) { return isValidSpellingWord(word) ? 1 : -1; }
 
+    /** vibeboard: receives the words of the user's own dictionaries (see [#forEachUserWord]) */
+    interface UserWordSink { void word(String word, int frequency); }
+
+    /**
+     * vibeboard: stored frequency (1..255) of the word in the dictionaries that learn from the user or that the user filled (personal, history, contacts, apps),
+     * -1 if it is in none of them, was removed (blacklisted), or is possibly offensive while [blockOffensive]. The typed form, the lower case form and the
+     * capitalised form are tried. History entries show up only once the word has been used twice. Cheap (a lookup per dictionary): for the main thread.
+     */
+    default int getUserFrequency(final String word, final boolean blockOffensive) { return -1; }
+
+    /**
+     * vibeboard: every word the personal, history and contacts dictionaries (of the enabled languages, as HeliBoard has them open) show, with its stored
+     * frequency; removed words and, while [blockOffensive], possibly offensive ones are left out. Reads the open dictionaries, read-only: a background
+     * thread only. Does nothing for dictionaries that are off.
+     */
+    default void forEachUserWord(final boolean blockOffensive, final UserWordSink sink) {}
+
     void clearUserHistoryDictionary(final Context context);
 
     @NonNull List<DictionaryStats> getDictionaryStats(final Context context);

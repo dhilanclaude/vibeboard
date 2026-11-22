@@ -38,7 +38,7 @@ fun merge(files0: List<String>) {
         val t = l.split('\t'); val m = ms.getOrPut(t[1]) { Metrics() }
         for (kv in t[2].split(';')) { val (k, v) = kv.split('='); m.add(k, v.toDouble()) }
     }
-    if (csv) println("label\ttokens\twrong\twrong_ool\tchanged\tchanged_ool\tstill_wrong\ttop3\thidden_rec\tms\tcost3")
+    if (csv) println("label\ttokens\twrong\twrong_ool\tchanged\tchanged_ool\tstill_wrong\ttop3\thidden_rec\tms\tcost3\tfixed_ool\tn_correct_ool\tn_slip_ool")
     for ((label, m) in ms) println(if (csv) Eval.row(label, m) else Eval.table(label, m))
 }
 
@@ -100,6 +100,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
     val sim = Simulator(geometry, truth, rates, lex)
+    val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
     val rnd = Random(seed * 7919 + 17)
 
     // systems
@@ -125,7 +126,17 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     moves = moves.scaled((o["moves"] ?: "1.0").toDouble()))
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
                 val dec = Decoder(lex, tm, lm(o["lm"] ?: "uni"), p)
-                EvalSystem(label) { t, ctx -> val r = dec.decode(t.xs, t.ys, ctx); Pair(r.output, r.top(3)) }
+                // the user's dictionaries: userf=F gives every out-of-lexicon word of the text (the words this typist keeps) the stored frequency F; usermode: both, lookup (the typed string is protected only), overlay (the words are candidates only)
+                val userF = (o["userf"] ?: "0").toInt(); val userMode = o["usermode"] ?: "both"
+                // userclean=1: only words that are no single typing mistake away from a lexicon word (names, slang, jargon; not the typos of the corpus)
+                val userTypes = oolTypes.filter { w -> w.all { c -> c in 'a'..'z' || c == '\'' } }.filter { w -> o["userclean"] != "1" || !oneEditFromLexicon(w, lex) }
+                val userTypeSet = userTypes.toHashSet()
+                if (userF > 0 && userMode != "lookup") dec.userWords = UserWords.build(lex, userTypes.map { it to userF })
+                val litLp = if (userF > 0 && userMode != "overlay") UserWords.lpOf(lex, userF) else null
+                EvalSystem(label) { t, ctx ->
+                    val r = dec.decode(t.xs, t.ys, ctx, if (litLp != null && dec.literalOf(t.xs, t.ys) in userTypeSet) litLp else null)
+                    Pair(r.output, r.top(3))
+                }
             }
             else -> error("system kind $kind")
         }
@@ -250,4 +261,16 @@ fun tapScript(args: List<String>) {
     }
     println(String.format("tapscript %s: %d sentences, %d words, %d taps; %d tokens (a missed space merges two words), literal wrong before correction: %.1f%% of tokens",
         out, sentences, words, tapsTotal, tokens, 100.0 * wrongTokens / tokens))
+}
+
+/** Whether [w] differs from a word of [lex] by one substitution, deletion, insertion or swap of neighbours (a typo of it, as far as the lexicon can tell). */
+fun oneEditFromLexicon(w: String, lex: Lexicon): Boolean {
+    val abc = "abcdefghijklmnopqrstuvwxyz"
+    for (i in w.indices) {
+        if (lex.indexOf(w.removeRange(i, i + 1)) >= 0) return true
+        for (c in abc) { if (c != w[i] && lex.indexOf(w.substring(0, i) + c + w.substring(i + 1)) >= 0) return true }
+        if (i + 1 < w.length && lex.indexOf(w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2)) >= 0) return true
+    }
+    for (i in 0..w.length) for (c in abc) if (lex.indexOf(w.substring(0, i) + c + w.substring(i)) >= 0) return true
+    return false
 }

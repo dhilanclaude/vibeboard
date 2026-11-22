@@ -33,6 +33,11 @@ object FakeDictionary {
     /** words the dictionaries know (lower case) and their frequency, for isValidSpellingWord and getFrequency */
     val valid = HashMap<String, Int>()
 
+    /** words the user's own dictionaries (history, personal, contacts) show, lower case, with their stored frequency; [userAsks] counts the lookups the keyboard code made */
+    val user = HashMap<String, Int>()
+    var userAsks = 0
+    var userReads = 0
+
     fun reset() {
         locale = Locale.ENGLISH
         typing.clear()
@@ -40,6 +45,7 @@ object FakeDictionary {
         nextWord = emptyList()
         glide = emptyList()
         valid.clear()
+        user.clear(); userAsks = 0; userReads = 0
     }
 
     // typical scores: IntMax for whitelisted, 1.5M for exact match, 600k for close match
@@ -76,6 +82,10 @@ class VbShadowFacilitator {
     fun isValidSpellingWord(word: String) = FakeDictionary.valid.containsKey(word.lowercase())
     @Implementation
     fun getFrequency(word: String): Int = FakeDictionary.valid[word.lowercase()] ?: -1
+    @Implementation
+    fun getUserFrequency(word: String, blockOffensive: Boolean): Int { FakeDictionary.userAsks++; return FakeDictionary.user[word.lowercase()] ?: -1 }
+    @Implementation
+    fun forEachUserWord(blockOffensive: Boolean, sink: DictionaryFacilitator.UserWordSink) { FakeDictionary.userReads++; FakeDictionary.user.forEach { (w, f) -> sink.word(w, f) } }
     @Implementation
     fun getSuggestionResults(composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
                              settingsValuesForSuggestion: SettingsValuesForSuggestion, sessionId: Int, inputStyle: InputStyle
