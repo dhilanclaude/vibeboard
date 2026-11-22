@@ -42,6 +42,18 @@ object SaveWarningPolicy {
         return kind
     }
 
+    /**
+     * Like [evaluate], but the state only moves if the warning could really be shown ([show] returned true) or there was nothing to
+     * show: a warning that could not be displayed (no strip, the user already typing) stays due for the next time.
+     */
+    fun evaluateAndCommit(state: State, health: SaveHealth, nowMs: Long, enabled: Boolean, show: (SaveWarningKind) -> Boolean): SaveWarningKind? {
+        val trial = State(state.health, state.lastWarnedMs)
+        val kind = evaluate(trial, health, nowMs, enabled)
+        if (kind != null && !show(kind)) return null
+        state.health = trial.health; state.lastWarnedMs = trial.lastWarnedMs
+        return kind
+    }
+
     /** The health of a store, from what it knows. */
     fun healthOf(store: SecureStore): SaveHealth = when {
         store.lastError != null -> SaveHealth.NOT_SAVED

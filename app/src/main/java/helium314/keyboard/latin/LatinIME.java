@@ -27,6 +27,7 @@ import android.view.inputmethod.InlineSuggestionsRequest;
 import android.view.inputmethod.InlineSuggestionsResponse;
 import android.view.inputmethod.InputMethodSubtype;
 
+import dev.vibeboard.collect.StripNotice; // vibeboard
 import dev.vibeboard.collect.Timing; // vibeboard
 import dev.vibeboard.collect.VbCollect; // vibeboard
 import helium314.keyboard.accessibility.AccessibilityUtils;
@@ -502,6 +503,7 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         VbCollect.init(this); // vibeboard
+        VbCollect.setNoticeSink(text -> vbShowStripNotice(text)); // vibeboard
         dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
@@ -1535,7 +1537,17 @@ public class LatinIME extends InputMethodService implements
         return mClipboardHistoryManager;
     }
 
+    // vibeboard: a one-line notice in the suggestion strip (see StripNotice); true if it is showing
+    private boolean vbShowStripNotice(final String text) {
+        return hasSuggestionStripView() && isInputViewShown() && StripNotice.show(this, mSuggestionStripView, text);
+    }
+
     public void launchSettings() {
+        vbLaunchSettings(null);
+    }
+
+    // vibeboard: opens the settings, at [destination] (a SettingsDestination route) if given
+    public void vbLaunchSettings(@Nullable final String destination) {
         mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
         requestHideSelf(0);
         closeMainKeyboard();
@@ -1544,6 +1556,7 @@ public class LatinIME extends InputMethodService implements
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (destination != null) intent.putExtra("vb_destination", destination); // vibeboard
         startActivity(intent);
     }
 

@@ -95,6 +95,7 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
             jobs.add(lifecycleScope.launch(Dispatchers.Default) { KeyboardIconsSet.instance.loadIcons(ctx) }) // otherwise we may crash when displaying toolbar keys
 
         val spellchecker = intent?.getBooleanExtra("spellchecker", false) ?: false
+        val vbDestination = intent?.getStringExtra("vb_destination") // vibeboard: screen to open first (from the notice in the suggestion strip)
 
         val cv = runBlocking { cvDeferred.await() }
         runBlocking { jobs.joinAll() }
@@ -127,7 +128,7 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
                     else if (showWelcomeWizard) {
                         WelcomeWizard(close = { showWelcomeWizard = false }, finish = this::finish)
                     } else {
-                        SettingsNavHost(onClickBack = { this.finish() })
+                        SettingsNavHost(onClickBack = { this.finish() }, startDestination = vbDestination) // vibeboard
                         if (crashReports.isNotEmpty()) {
                             val ctx = LocalContext.current
                             ConfirmationDialog(

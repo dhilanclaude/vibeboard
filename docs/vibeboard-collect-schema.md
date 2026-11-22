@@ -175,8 +175,8 @@ File header (version 2): `"VBC"`, `0x02`, key kind (0 = LOCKED, 1 = OPEN); the h
 The LOCKED key (Keystore, unlocked-device-required) is used while the phone has a secure lock screen; without one the Keystore
 refuses that key, so the OPEN key (same AES-256-GCM, no unlocked-device requirement) is used. When the situation changes, the next save
 re-encrypts with the right key and deletes the other. A save that fails is shown in the data screen ("Not saved: reason"), counted as
-timing stage `store_save_failed`, and retried at the next save interval. The keyboard also shows a toast when it appears if data is not
-being saved (at most every 24 h) or is saved without lock-screen protection (once); `vb_collect_warnings` switches that off.
+timing stage `store_save_failed`, and retried at the next save interval. The keyboard also shows a one-line notice in the suggestion strip when it appears (about 1 s after the field starts, only before the user has typed, gone after 6 s or when suggestions replace it; tapping it opens the Vibeboard data screen) if data is not
+being saved (at most every 24 h) or is saved without lock-screen protection (once); `vb_collect_warnings` switches that off. Toasts are not used: Android hides them for apps without notification permission.
 
 Tuning events of words without tracked taps (a tapped prediction, a word typed while touch collection is off, an untracked word) stay open
 for the same window as any other word (two further committed words, field left, keyboard hidden, 30 s idle), so that language-model
