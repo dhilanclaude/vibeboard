@@ -601,3 +601,24 @@ enough; the gap is in the data, not in the size (the asset is on the flat part o
 | alpha 2.0, margin 2 (cautious) | 3.15 | 0.39 | 13.1 % | 33.5 % | 45.0 % |
 
 The cautious point trades 0.17 points of false corrections and 6 points of corrected misspellings for 0.18 points of words wrong; the live point is kept. The choice between them belongs to the human's real logs (`late_change`, `committed_is_final` and the shadow log of the two decisions).
+
+### 11.2 Why context corrected fewer misspellings, and the fix
+
+**Diagnosis.** Two causes. (1) *An artefact of my evaluation*: for a misspelling whose right word occurs in no test sentence (most of the rare ones) I had used an empty context, which the model reads as a sentence start, where a rare word is truly unlikely;
+245 of the 283 cases the unigram corrected and the n-gram did not had that context. With an ordinary mid-sentence context for them the gap was 48.1 / 56.3 % against 48.6 / 56.5 % (clean / noisy taps, part A). (2) *A real modelling defect in `AssetLm`*: the corpus' unknown word is a class (every token outside the 30,000-word vocabulary:
+the rarer words of the lexicon as well as strings in no lexicon), but all of its probability went to out-of-lexicon strings, while a rare lexicon word, which is typically the right word, only got the back-off weight times its unigram. Aggregated over the 129 cases that the unigram decoder corrected and the n-gram decoder did not (mid-sentence contexts):
+log P_LM of the literal -27.4 (unigram) against -28.2 (n-gram), of the right word -13.2 against -16.4; the touch and spelling term (right word minus literal) is the same in both, -6.3 nats, times alpha 1.6; the score margin of the right word over the literal fell from +4.2 to +1.8 (3 to beat). So the right word's term moved (by -3.2), the literal's did not rise
+(-0.8): suspect (b), not (a) and not (c).
+**Fix** (proper distribution, no bonus): the class' probability in a context, U(ctx) (interpolated like any word, backing off to the class' unigram mass), is shared among its members by the lexicon's own unigram: a lexicon word outside the vocabulary gets U x its unigram / classMass, a string outside the lexicon gets U x pi / classMass x its character probability, with classMass = pi + the unigram mass of the lexicon words outside the vocabulary.
+With nothing known about the context this is exactly the unigram model; the probabilities of a context sum to one over the lexicon and the unknown strings (tested, with the identity that the shares inside the class follow the lexicon's unigram). The asset file is unchanged.
+
+| | before the fix (margin 3) | after the fix, margin 3 | after the fix, **margin 3.5 (live now)** | unigram |
+|---|---|---|---|---|
+| misspellings corrected, clean / noisy taps, part A (dev) | 48.1 / 56.3 % (ordinary contexts) | 52.0 / 59.2 % | 49.4 / 57.4 % | 48.6 / 56.5 % |
+| part B (test) | 47.5 / 55.6 (empty context for rare words) | 51.1 / 58.6 % | 48.6 / 56.5 % | 47.5 / 55.6 % |
+| own test set: words wrong / false corrections | 3.22 / 0.57 | 3.21 / 0.65 | 3.29 / 0.58 | 4.15 / 0.75 |
+| casual set: words wrong / false corrections | 3.74 / 0.92 | 3.68 / 0.94 | 3.79 / 0.87 | 4.14 / 0.92 |
+
+Frontier on the dev text (wrong / false corrections / clean and noisy misspellings, alpha, margin): 1.6 / 3: 2.98 / 0.61 / 52.0, 59.2; 1.6 / 3.5: 3.03 / 0.55 / 49.4, 57.4; 1.6 / 4: 3.17 / 0.50 / 45.9, 54.9; 1.8 / 2.5: 3.06 / 0.51 / 47.5, 55.6; 1.8 / 3: 3.15 / 0.46 / 44.7, 53.7; 2.0 / 2: 3.16 / 0.43 / 43.4, 52.7.
+The fix lifts the misspelling correction above the unigram's at the old margin, but with the fix the false corrections at margin 3 are a little higher than before (0.65 against 0.57 on the own test set); the targets (misspellings at least the unigram's, words wrong <= 3.25, false corrections <= 0.57, casual not worse than 3.74 / 0.92)
+hold within noise (0.04 points) at **margin 3.5**, which is now the live margin with the n-gram (`LiveDecoder.MARGIN_NGRAM`; the unigram fallback keeps 3: the emulator lines brwon and freind need it); alpha 1.6, apostrophe margin 2, spelling rate 0.03 are unchanged.

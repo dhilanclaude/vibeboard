@@ -52,12 +52,29 @@ class NgramAssetTest {
         assertTrue(lp(m, listOf("qqq"), "cat").isFinite())
     }
 
-    @Test fun probabilitiesOfALexiconContextSumToAboutOne() {
+    @Test fun probabilitiesOfAContextSumToAboutOneOverTheLexiconAndTheUnknownStrings() {
         val m = model()
         for (ctx in listOf(listOf("the"), listOf("the", "cat"), emptyList(), listOf("dog"))) {
-            val total = lex.words.sumOf { exp(lp(m, ctx, it)) } + exp(lex.unkLp) / exp(lex.unkLp) * 0.0
-            assertTrue(total in 0.5..1.05, "context $ctx sums to $total")      // the unknown class takes the rest
+            // the strings outside the lexicon together have the mass of the unknown class that is theirs: score without the character model integrates to 1 over them
+            val unknown = exp(lp(m, ctx, "zzxq") - chars.logProb("zzxq"))
+            val total = lex.words.sumOf { exp(lp(m, ctx, it)) } + unknown
+            assertTrue(total in 0.9..1.1, "context $ctx sums to $total")
         }
+    }
+
+    @Test fun theUnknownClassIsSharedByTheLexiconWordsOutsideTheVocabularyAndTheStringsOutsideTheLexicon() {
+        val m = model()
+        val pi = exp(lex.unkLp)
+        for (ctx in listOf(listOf("the"), listOf("the", "cat"), emptyList(), listOf("dog"))) {
+            val unknown = exp(lp(m, ctx, "zzxq") - chars.logProb("zzxq"))      // an out-of-lexicon string: the class' mass times pi over the class' weight
+            val hat = exp(lp(m, ctx, "hat"))                                    // a lexicon word outside the vocabulary: the class' mass times its unigram over the class' weight
+            assertEquals(exp(lex.lp[lex.indexOf("hat")]) / pi, hat / unknown, 1e-9, "shares inside the class follow the lexicon's own unigram, context $ctx")
+        }
+        // a context in which the unknown class is frequent makes the rare lexicon word likelier than in one where it is not seen: no ad hoc bonus, the counts of the class
+        assertTrue(lp(m, listOf("the"), "hat") > lp(m, listOf("sat"), "hat"))
+        // an unknown string is never likelier than the whole class in its context, and in a context that has many seen continuations it is not more likely than in the unigram
+        val uni = UnigramLm(lex, chars)
+        assertTrue(lp(m, listOf("sat"), "zzxq") < uni.score(emptyList(), listOf("zzxq"))[0] + 1.0)
     }
 
     @Test fun damagedAssetsAreRefused() {

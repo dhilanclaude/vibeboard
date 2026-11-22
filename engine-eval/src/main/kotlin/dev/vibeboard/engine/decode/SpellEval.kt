@@ -100,8 +100,9 @@ fun spellEval(args: List<String>) {
     }
     // the context of each misspelling: the words before the right word in a sentence of the held-out text that contains it (none: a sentence start)
     val byWord = HashMap<String, MutableList<List<String>>>()
-    File("$dataDir/${a["split"] ?: "test"}.txt").useLines { ls -> for (l in ls) { val ws = l.split(' '); if (ws.size in 4..14) for ((k, w) in ws.withIndex()) { val lst = byWord.getOrPut(w) { ArrayList() }; if (lst.size < 5) lst.add(ws.subList(maxOf(0, k - 2), k)) } } }
-    val contexts = pairs.map { (_, r) -> byWord[r]?.let { it[rnd.nextInt(it.size)] } ?: emptyList() }
+    val anyCtx = ArrayList<List<String>>()
+    File("$dataDir/${a["split"] ?: "test"}.txt").useLines { ls -> for (l in ls) { val ws = l.split(' '); if (ws.size in 4..14) for ((k, w) in ws.withIndex()) { val lst = byWord.getOrPut(w) { ArrayList() }; if (lst.size < 5) lst.add(ws.subList(maxOf(0, k - 2), k)); if (k >= 2 && anyCtx.size < 100000) anyCtx.add(ws.subList(k - 2, k)) } } }
+    val contexts = pairs.map { (_, r) -> byWord[r]?.let { it[rnd.nextInt(it.size)] } ?: anyCtx[rnd.nextInt(anyCtx.size)] }
     println("held-out misspellings: ${pairs.size} (part ${a["part"] ?: "B"}); right word in the lexicon, misspelling not")
     for (clean in listOf(true, false)) {
         val taps = pairs.map { (t, _) -> sim.typeLetters(t, rnd, clean) }
@@ -114,5 +115,64 @@ fun spellEval(args: List<String>) {
             println("%-36s corrected to the right word %5.1f%%   kept as typed %5.1f%%   other %5.1f%%   %.3f ms".format(
                 s.label, 100.0 * fixed / pairs.size, 100.0 * kept / pairs.size, 100.0 * (pairs.size - fixed - kept) / pairs.size, ms))
         }
+    }
+}
+
+/**
+ * `EvalMain spelldiag data=DIR pairs=FILE asset=PATH [part=A]`: for the held-out misspellings (clean taps, in sentence context) that the unigram decoder
+ * corrects and the asset decoder does not: the terms of the score of the literal and of the right word under both models.
+ */
+fun spellDiag(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dataDir = a["data"] ?: error("data=DIR")
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val geometry = ref.geometry()
+    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
+    val chars = CharModel(lex.words)
+    val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
+    val partIdx = if ((a["part"] ?: "A") == "A") 0 else 1
+    val pairs = readPairs(a["pairs"]!!).filterIndexed { i, _ -> i % 2 == partIdx }.filter { (t, r) -> r in lex && t !in lex }.distinct()
+    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val rnd = Random(5)
+    val byWord = HashMap<String, MutableList<List<String>>>()
+    val anyCtx = ArrayList<List<String>>()
+    File("$dataDir/${a["split"] ?: "test"}.txt").useLines { ls -> for (l in ls) { val ws = l.split(' '); if (ws.size in 4..14) for ((k, w) in ws.withIndex()) { val lst = byWord.getOrPut(w) { ArrayList() }; if (lst.size < 5) lst.add(ws.subList(maxOf(0, k - 2), k)); if (k >= 2 && anyCtx.size < 100000) anyCtx.add(ws.subList(k - 2, k)) } } }
+    val contexts = pairs.map { (_, r) -> byWord[r]?.let { it[rnd.nextInt(it.size)] } ?: anyCtx[rnd.nextInt(anyCtx.size)] }
+    val asset = NgramAsset.read(File(a["asset"]!!).readBytes())
+    val uniLm = UnigramLm(lex, chars); val ngLm = AssetLm(asset, lex, chars)
+    fun dec(lm: LanguageModel) = Decoder(lex, truth, lm, DecoderParams(alpha = 1.6, margin = 3.0, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03)))
+    val du = dec(uniLm); val dn = dec(ngLm)
+    val taps = pairs.map { (t, _) -> sim.typeLetters(t, rnd, true) }
+    val words = asset.words().toHashSet()
+    var n = 0; var absent = 0
+    val s = DoubleArray(10); var inVocab = 0; var seenCtx = 0; var ctxEmpty = 0
+    var uniOnly = 0; var ngOnly = 0; var both = 0
+    for ((i, p) in pairs.withIndex()) {
+        val ru = du.decode(taps[i].first, taps[i].second, emptyList()); val rn = dn.decode(taps[i].first, taps[i].second, contexts[i])
+        val uc = ru.output == p.second; val nc = rn.output == p.second
+        if (uc && nc) both++ else if (uc) uniOnly++ else if (nc) ngOnly++
+        if (!(uc && !nc)) continue
+        val ulit = ru.ranked.firstOrNull { it.isLiteral }; val uright = ru.ranked.firstOrNull { it.text == p.second }
+        val nlit = rn.ranked.firstOrNull { it.isLiteral }; val nright = rn.ranked.firstOrNull { it.text == p.second }
+        if (ulit == null || uright == null || nlit == null || nright == null) { absent++; continue }
+        n++
+        s[0] += ulit.lmLogProb; s[1] += nlit.lmLogProb; s[2] += uright.lmLogProb; s[3] += nright.lmLogProb
+        s[4] += uright.touchLogLik - ulit.touchLogLik                 // touch and spelling term, right word against literal: the same for both models
+        s[5] += (uright.lmLogProb - ulit.lmLogProb) ; s[6] += (nright.lmLogProb - nlit.lmLogProb)
+        s[7] += 1.6 * (uright.touchLogLik - ulit.touchLogLik) + (uright.lmLogProb - ulit.lmLogProb)     // margin-scale margin of right over literal, unigram
+        s[8] += 1.6 * (nright.touchLogLik - nlit.touchLogLik) + (nright.lmLogProb - nlit.lmLogProb)
+        if (p.second in words) inVocab++
+        if (contexts[i].isEmpty()) ctxEmpty++
+        s[9] += ngLm.score(contexts[i], listOf(p.second))[0] - uniLm.score(emptyList(), listOf(p.second))[0]
+    }
+    println("pairs ${pairs.size}: corrected by both $both, only by the unigram decoder $uniOnly, only by the n-gram decoder $ngOnly")
+    println("cases the unigram corrects and the n-gram decoder does not: $n with all terms ($absent without the right word among the candidates); right word in the asset vocabulary: $inVocab; empty context: $ctxEmpty")
+    if (n > 0) {
+        fun m(i: Int) = s[i] / n
+        println("log P_LM of the literal:    unigram %.2f   n-gram %.2f   (change %+.2f)".format(m(0), m(1), m(1) - m(0)))
+        println("log P_LM of the right word: unigram %.2f   n-gram %.2f   (change %+.2f)".format(m(2), m(3), m(3) - m(2)))
+        println("touch + spelling term, right word minus literal (same in both): %+.2f nats x alpha 1.6 = %+.2f".format(m(4), 1.6 * m(4)))
+        println("score of the right word minus the literal (alpha 1.6, margin 3 to beat): unigram %+.2f   n-gram %+.2f".format(m(7), m(8)))
     }
 }

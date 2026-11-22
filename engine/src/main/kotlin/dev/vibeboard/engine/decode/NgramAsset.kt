@@ -162,15 +162,25 @@ class AssetLm(private val asset: NgramAsset, private val lex: Lexicon, private v
     /** lexicon word index to asset id; -1 where the asset has no counts for the word */
     private val idOfLex = IntArray(lex.size) { -1 }
     private val c1 = NgramAsset.Counts(); private val c2 = NgramAsset.Counts()
+    /**
+     * The corpus' unknown word is a CLASS: every token outside the asset's vocabulary, which includes the lexicon's rarer words as well as strings
+     * that are in no lexicon. Its mass is shared among its members by the lexicon's own unigram: a rare lexicon word gets its unigram share of the
+     * class, a string outside the lexicon the unknown-word mass pi times its character probability; [classMass] = pi + the unigram mass of the lexicon
+     * words outside the vocabulary. (Giving the whole class mass to out-of-lexicon strings, and only the back-off weight to the rare lexicon words,
+     * made a rare right word less likely than the misspelling of it in any context.)
+     */
+    private val classMass: Double
 
     init {
         for ((i, w) in asset.words().withIndex()) { val li = lex.indexOf(w); if (li >= 0) idOfLex[li] = i + 1 }
+        var m = exp(lex.unkLp)
+        for (li in 0 until lex.size) if (idOfLex[li] < 0) m += exp(lex.lp[li])
+        classMass = m
     }
 
     /** asset id of a context word: its id, 0 for a word outside the lexicon (unknown), -1 for a lexicon word without counts */
     private fun idOf(w: String): Int { val li = lex.indexOf(w); return if (li < 0) 0 else idOfLex[li] }
 
-    private fun pUni(li: Int) = if (li < 0) exp(lex.unkLp) else exp(lex.lp[li])
 
     private fun p(a: Int, b: Int, c: Int, pu: Double): Double {
         val d = asset.discount
@@ -199,9 +209,11 @@ class AssetLm(private val asset: NgramAsset, private val lex: Lexicon, private v
         return DoubleArray(candidates.size) {
             val w = candidates[it]
             val li = lex.indexOf(w)
-            val id = if (li < 0) 0 else idOfLex[li]
-            val lp = ln(p(a, b, id, pUni(li)))
-            if (li < 0) lp + chars.logProb(w) else lp
+            if (li >= 0 && idOfLex[li] > 0) ln(p(a, b, idOfLex[li], exp(lex.lp[li])))
+            else {   // a member of the unknown class: the class' probability in this context times the member's share
+                val cls = ln(p(a, b, 0, classMass))
+                if (li < 0) cls + ln(exp(lex.unkLp) / classMass) + chars.logProb(w) else cls + lex.lp[li] - ln(classMass)
+            }
         }
     }
 }
