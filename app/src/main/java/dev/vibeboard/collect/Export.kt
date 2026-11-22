@@ -118,6 +118,7 @@ object CollectCodec {
             for (c in conf) { keyCodes.add(c.key.target); keyCodes.add(c.key.pressed) }
             for (table in s.keyTables.values) for (k in table) keyCodes.add(k.code)
             for (rows in s.hitOffsets.values) for (h in rows) keyCodes.add(h.code)
+            for (t in s.sampleSpace) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
             for (t in s.sample) { keyCodes.add(t.target); keyCodes.add(t.pressed); if (t.prevSameKey != 0) keyCodes.add(t.prevSameKey); if (t.prevKey != 0) keyCodes.add(t.prevKey) }
 
             raw("{"); name("schema"); i(SCHEMA)
@@ -166,6 +167,13 @@ object CollectCodec {
             }
             raw(","); name("sample"); raw("{"); name("seen"); l(s.sampleSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
             raw(","); name("rows"); list(s.sample) { t ->
+                ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
+                    t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
+                    if (t.swapped) 1 else 0, t.pos, t.lenClass)
+            }
+            raw("}")
+            raw(","); name("sample_space"); raw("{"); name("seen"); l(s.sampleSpaceSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
+            raw(","); name("rows"); list(s.sampleSpace) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass)
@@ -317,18 +325,21 @@ object CollectCodec {
                     }
                     stats.hists[HistKey(profile, hname, side)] = bins
                 }
-                "sample" -> p.obj { n ->
-                    when (n) {
-                        "seen" -> stats.restoreSampleSeen(p.long())
-                        "rows" -> {
-                            val a = IntArray(20)
-                            p.array {
-                                p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
-                                stats.sample.add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
-                                    a[15], a[16], a[17] == 1, a[18], a[19]))
+                "sample", "sample_space" -> {
+                    val space = name == "sample_space"
+                    p.obj { m ->
+                        when (m) {
+                            "seen" -> if (space) stats.restoreSampleSpaceSeen(p.long()) else stats.restoreSampleSeen(p.long())
+                            "rows" -> {
+                                val a = IntArray(20)
+                                p.array {
+                                    p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
+                                    (if (space) stats.sampleSpace else stats.sample).add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
+                                        a[15], a[16], a[17] == 1, a[18], a[19]))
+                                }
                             }
+                            else -> p.skip()
                         }
-                        else -> p.skip()
                     }
                 }
                 else -> p.skip()

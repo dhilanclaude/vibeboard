@@ -355,4 +355,70 @@ class ReplayExportTest {
             println("SPACE   ${st.name.padEnd(40)} shifts px $shifts | in sample ${"%.2f".format(inS)} (${cost(codes, rowIdx)} of ${rowIdx.size}) | split ${"%.2f".format(mean(runs))} +- ${"%.2f".format(sd(runs))} per 1000 on c v b n m, z..m ${"%.2f".format(mean(runsB))}, all letters ${"%.2f".format(mean(runsAll))}")
         }
     }
+
+    /**
+     * Summary of the Space sample of an export (when it has one): where taps land on the bar, as counts only. A coarse histogram of the
+     * landing points of the taps that registered as Space, the same for the taps labelled as aimed at Space that landed on a letter key, and a
+     * fit along the bar of one normal distribution against a mixture of two (means, spreads, shares). Nothing about the hit decision.
+     */
+    @Test fun replaySpaceSampleSummary() {
+        assumeTrue("no export given (VB_REPLAY_EXPORT)", path != null)
+        val exported = CollectCodec.fromGzip(File(path!!).readBytes(), { 0L }).stats
+        val rows = exported.sampleSpace
+        if (rows.isEmpty()) { println("SPACESAMPLE this export has no Space sample (seen ${exported.sampleSpaceSeen})"); return }
+        val spaceKey = Keys.SPACE
+        val registered = rows.filter { it.pressed == spaceKey }
+        val missed = rows.filter { it.pressed != spaceKey }
+        println("SPACESAMPLE rows ${rows.size} of ${exported.sampleSpaceSeen} seen: registered as Space ${registered.size}, aimed at Space but landed on another key ${missed.size}; profiles ${rows.groupBy { it.profile }.mapValues { it.value.size }}")
+        // the bar's height in key widths, from the most used profile
+        val pid = rows.groupBy { it.profile }.maxByOrNull { it.value.size }!!.key
+        val prof = exported.profiles[pid]
+        val half = prof.rowHeight / prof.pitch / 2.0
+        val cols = 20; val nRows = 6; val lo = -2.5; val width = 5.0 / cols
+        fun hist(list: List<dev.vibeboard.collect.TapSample>, label: String) {
+            val grid = Array(nRows) { IntArray(cols) }
+            var above = 0; var below = 0
+            for (t in list) {
+                val dx = t.dx100 / 100.0; val dy = t.dy100 / 100.0
+                if (dy < -half) { above++; continue }
+                if (dy >= half) { below++; continue }
+                val c = Math.floor((dx - lo) / width).toInt().coerceIn(0, cols - 1)
+                val r = Math.floor((dy + half) / (2 * half) * nRows).toInt().coerceIn(0, nRows - 1)
+                grid[r][c]++
+            }
+            println("SPACESAMPLE $label: counts, columns of ${"%.2f".format(width)} key widths from dx=-2.5 to 2.5, rows of ${"%.3f".format(2 * half / nRows)} from the bar's top (dy=${"%.3f".format(-half)}) to its bottom; above the top edge $above, below the bottom $below")
+            for (r in 0 until nRows) println("SPACESAMPLE   " + grid[r].joinToString(" ") { it.toString().padStart(3) })
+        }
+        hist(registered, "registered as Space")
+        hist(missed, "labelled as aimed at Space, landed on a letter")
+        // one normal distribution against two along the bar, on the horizontal landing of all rows
+        val xs = rows.map { it.dx100 / 100.0 }
+        fun ll(x: Double, m: Double, sd: Double) = -0.5 * Math.log(2 * Math.PI * sd * sd) - (x - m) * (x - m) / (2 * sd * sd)
+        val m1 = xs.average(); val sd1 = Math.max(0.05, sqrt(xs.sumOf { (it - m1) * (it - m1) } / xs.size))
+        val ll1 = xs.sumOf { ll(it, m1, sd1) }
+        val sorted = xs.sorted()
+        var mu = doubleArrayOf(sorted[sorted.size / 4], sorted[3 * sorted.size / 4]); var sd = doubleArrayOf(sd1 / 2, sd1 / 2); var w = doubleArrayOf(0.5, 0.5)
+        repeat(300) {
+            val resp = xs.map { x -> val a = w[0] * Math.exp(ll(x, mu[0], sd[0])); val b = w[1] * Math.exp(ll(x, mu[1], sd[1])); val t = a + b; if (t <= 0) 0.5 else a / t }
+            for (k in 0..1) {
+                val r = xs.indices.map { if (k == 0) resp[it] else 1 - resp[it] }
+                val sr = r.sum().coerceAtLeast(1e-9)
+                mu[k] = xs.indices.sumOf { r[it] * xs[it] } / sr
+                sd[k] = Math.max(0.05, sqrt(xs.indices.sumOf { r[it] * (xs[it] - mu[k]) * (xs[it] - mu[k]) } / sr))
+                w[k] = sr / xs.size
+            }
+        }
+        val ll2 = xs.sumOf { x -> Math.log(w[0] * Math.exp(ll(x, mu[0], sd[0])) + w[1] * Math.exp(ll(x, mu[1], sd[1])) + 1e-300) }
+        val n = xs.size.toDouble()
+        val bic1 = 2 * Math.log(n) - 2 * ll1; val bic2 = 5 * Math.log(n) - 2 * ll2
+        println("SPACESAMPLE horizontal landing, all ${xs.size} rows: one cluster mean ${"%.3f".format(m1)} sd ${"%.3f".format(sd1)} (log-likelihood ${"%.1f".format(ll1)}, BIC ${"%.1f".format(bic1)})")
+        println("SPACESAMPLE   two clusters: mean ${"%.3f".format(mu[0])} sd ${"%.3f".format(sd[0])} share ${"%.2f".format(w[0])}; mean ${"%.3f".format(mu[1])} sd ${"%.3f".format(sd[1])} share ${"%.2f".format(w[1])} (log-likelihood ${"%.1f".format(ll2)}, BIC ${"%.1f".format(bic2)}; lower BIC wins: ${if (bic2 < bic1) "two" else "one"})")
+        // the same on the vertical landing of each cluster, to see whether the thumbs differ in height too
+        val split = (mu[0] + mu[1]) / 2
+        for ((name, sel) in listOf("left cluster" to rows.filter { it.dx100 / 100.0 < split }, "right cluster" to rows.filter { it.dx100 / 100.0 >= split })) {
+            if (sel.isEmpty()) continue
+            val ys = sel.map { it.dy100 / 100.0 }; val my = ys.average()
+            println("SPACESAMPLE   $name (dx ${if (name.startsWith("left")) "<" else ">="} ${"%.2f".format(split)}): ${sel.size} rows, dy mean ${"%.3f".format(my)} sd ${"%.3f".format(sqrt(ys.sumOf { (it - my) * (it - my) } / ys.size))}")
+        }
+    }
 }

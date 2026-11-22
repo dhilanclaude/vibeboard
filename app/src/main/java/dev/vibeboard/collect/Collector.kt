@@ -151,7 +151,8 @@ class Collector(
             Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)
             tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
             else -> {
-                if (!tap.engineGained) store.addSpecialTap(tap, w)
+                if (!tap.engineGained) store.addSpecialTap(tap, w, config.tapSample)
+                else if (config.tapSample) store.addSpaceSampleOnly(tap, w) // a Space the stock edge would have called a letter: a row of the Space sample, no cell
                 if (tap.code == Keys.BACKSPACE) store.count(w, Counter.BACKSPACES)
             }
         }

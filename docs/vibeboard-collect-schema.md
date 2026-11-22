@@ -64,6 +64,15 @@ and the letter's own taps; weights: how often each is typed in the column). Coun
 would have given to a letter. Such a press is not added to the tier-plain cell of target 32 (those cells describe what the stock edge let through,
 which is what the estimate of the edge assumes); it is a Space press for everything else.
 
+**Space sample** (`touch.sample_space`, since the build after phase2a-8). Space-bar taps in a reservoir of their own, so that Space taps (about one tap
+in six) do not crowd the letter rows out of `touch.sample`: `{"seen": N, "fields": SAMPLE_FIELDS, "rows": [...]}`, rows exactly like `touch.sample` rows
+(target 32; offsets `dx_100`/`dy_100` in key widths x 100 from the centre of the space bar's cell, so dx spans about +-250; taps further than 2.5 P from
+the centre are left out, as for the cells). Rows: the taps that registered as Space (tier plain, pressed 32), including the presses that the movable top
+edge of the bar gained (they are in no cell, see above), and the taps labelled as aimed at Space that landed on a letter key (tiers auto/gold, pressed =
+that letter key). At most 4,000 rows, uniform over everything seen, random order, no timestamp or sequence number; `seen` counts every Space tap offered.
+The `touch.sample` is unchanged. A Space tap labelled as aimed at a letter (`words.space_for_letter`) is a row of `touch.sample` (target = the letter).
+Old documents without the list load with an empty one. Controlled by the same switch as the tap sample (`vb_collect_tap_sample`).
+
 **Missed spaces and spaces typed for letters** (since the build after phase2a-7). A tap on a letter key at the place of a space between two words
 of the final text is labelled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the
 user kept it, gold when the user picked the two-word suggestion or fixed it), counted in `words.missed_space` (taps, not words; it is not part
