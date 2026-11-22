@@ -82,6 +82,8 @@ class Collector(
     private val linker = TapLinker()
     /** the near-edge log (see [NearEdge]); the edge setting active now comes from the engine */
     private val nearEdge = NearEdge(store) { dev.vibeboard.engine.HitEngine.spaceMode.index }
+    /** what the key prior did, as counters (see [PriorWatch]) */
+    private val priorWatch = PriorWatch { w, name -> store.count(w, name) }
     private var inbox: Tap? = null
     private var buf: Buf? = null
         set(v) { field = v; publish() }
@@ -146,6 +148,7 @@ class Collector(
     fun flush() {
         discardBuf()
         nearEdge.flush()
+        priorWatch.flush()
         finalizePending()
         inbox = null
     }
@@ -153,7 +156,7 @@ class Collector(
     /** Forgets everything in memory without turning it into statistics (the user erased the data). */
     fun reset() {
         swipeBatch.clear()
-        buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear()
+        buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear(); priorWatch.clear()
         linker.reset()
     }
 
@@ -167,6 +170,7 @@ class Collector(
         val w = week()
         store.addTapObservation(tap, w)
         nearEdge.onTap(tap, w)
+        priorWatch.onTap(tap, w)
         inbox = tap
         when {
             Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)

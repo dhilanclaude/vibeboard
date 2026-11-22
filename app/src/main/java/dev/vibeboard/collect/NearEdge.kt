@@ -60,10 +60,12 @@ class NearEdge(private val store: StatsStore, private val mode: () -> Int) {
         val side = if (dist < 0f) SIDE_LETTER else SIDE_BAR
         val xb = ((tap.x - left) / (b.width / X_BUCKETS)).toInt().coerceIn(0, X_BUCKETS - 1)
         val db = (Math.abs(dist) / DIST_STEP_P).toInt().coerceIn(0, DIST_BUCKETS - 1)
-        return EdgeKey(store.profileId(g), week, mode(), side, xb, db, code)
+        return EdgeKey(store.profileId(g), week, mode() + (if (tap.priorState >= 2) PRIOR_MODE_OFFSET else 0), side, xb, db, code)
     }
 
     companion object {
+        /** added to the mode of a press decided with a key prior in hand (vb_key_priors): modes 3, 4, 5 */
+        const val PRIOR_MODE_OFFSET = 3
         const val BAND_P = 0.3f
         const val DIST_STEP_P = 0.05f
         const val DIST_BUCKETS = 6

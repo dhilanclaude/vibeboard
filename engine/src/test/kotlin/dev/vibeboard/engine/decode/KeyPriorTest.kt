@@ -61,6 +61,20 @@ class KeyPriorTest {
         assertEquals('e'.code, p.best())
     }
 
+    @Test fun aDecodeThatAsksForThePriorGivesTheSameOneFromItsOwnSearch() {
+        for (w in listOf("th", "qu", "hel", "xqz")) {
+            val t = taps(w)
+            val d = decoder()
+            val req = Decoder.PriorRequest(SubtreeMass.of(uni, lex, chars))
+            val r = d.decode(t.first, t.second, emptyList(), null, w, req)
+            val alone = decoder().keyPrior(t.first, t.second, emptyList(), SubtreeMass.of(uni, lex, chars), KeyPriorParams(), w)
+            val shared = req.result!!
+            for (c in KeyPrior.CODES) assertEquals(alone.prob(c), shared.prob(c), 1e-12, "'$w' code $c")
+            // and the decode itself is unchanged by the request
+            assertEquals(decoder().decode(t.first, t.second, emptyList(), null, w).output, r.output)
+        }
+    }
+
     @Test fun theUnknownWordShareNeverFallsBelowTheFloor() {
         val kp = KeyPriorParams(unknownFloor = 0.1)
         for (w in listOf("", "t", "th", "qui")) {

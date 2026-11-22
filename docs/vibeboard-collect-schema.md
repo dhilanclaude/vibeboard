@@ -160,7 +160,7 @@ Schema 11. `{"fields": [...], "rows": [...]}`, rows `[profile, week, mode, side,
 within 0.3 P of the space bar's printed top edge, so that what the movable edge does can be measured without labels. A press qualifies if its x is within the bar's printed
 width (the cell in the key table), its distance to the printed top edge (y, in P) is below 0.3, and the key it produced is Space or a letter. One row per combination:
 
-* `mode`: the edge setting active (`vb_space_edge`): 0 off, 1 cautious, 2 bold.
+* `mode`: the edge setting active (`vb_space_edge`): 0 off, 1 cautious, 2 bold. Plus 3 (modes 3, 4, 5) for a press decided with a key prior in hand (`vb_key_priors`), so presses with and without it are never mixed.
 * `side`: 0 the press landed above the printed edge (in the bottom letter row's cell), 1 below it (on the bar).
 * `x_bucket`: 0..3, the quarter of the bar's printed width the press landed in, from the left.
 * `dist_bucket`: 0..5, the distance to the printed edge in steps of 0.05 P (0 = within 0.05 P).
@@ -209,7 +209,7 @@ resumed by backspace and committed again as the string that had been typed, by t
 backspace revert if that setting is on), `autocorrect.fixed_retype`; `mid_word_fixes`;
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `taps_off_alphabet_layout`;
-`taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`.
+`taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`. Context-aware key targets (`vb_key_priors`, off by default; docs/engine-decoder.md section 18): `prior.touches` (presses on the alphabet layout with the prior in play), `prior.ready` (of those, the prior for the current composing state was there when the finger went down), `prior.changed` (of those, it changed the key against the static rule), `prior.changed_deleted` and `prior.kept_deleted` (a changed / an unchanged press with the prior ready that had a Backspace press among the next two key presses; a press still waiting at the end of a field counts as not deleted). With the prior on, `engine_taps.row<N>` and `engine_differs.row<N>` also count the presses it decided (the comparison is always with the printed cells), and a Space it gained from a letter cell is an `engine_space_gained` press (kept out of the tier-plain Space cell like the movable edge's).
 
 ### touch.histograms
 
@@ -288,7 +288,7 @@ can see how long the words were that were typed one after the other.
 
 ### timing
 
-Stages added with the decoder and the language-model glue: `decoder_capture` (the main thread's share of the shadow decoder at a commit, n = taps), `decoder_user_words` (one read of the user dictionaries, n = words), `llm_context_cache` and `llm_context_ipc` (the read of the text before the cursor for the language model, n = characters asked for: answered from the keyboard's own cache, or by a call to the editor application on the main thread), `store_load`, `store_save`.
+Stage `key_prior` (vb_key_priors: one computation of the key prior on its own thread, n = taps of the word so far; with the live decision on it includes the decode of the word, which the suggestions then reuse), `key_prior_failed`. Stages added with the decoder and the language-model glue: `decoder_capture` (the main thread's share of the shadow decoder at a commit, n = taps), `decoder_user_words` (one read of the user dictionaries, n = words), `llm_context_cache` and `llm_context_ipc` (the read of the text before the cursor for the language model, n = characters asked for: answered from the keyboard's own cache, or by a call to the editor application on the main thread), `store_load`, `store_save`.
 
 `stages`: per stage `{count, sum_ms, sum_n, bins}` with log-scale bins, 4 per octave starting at `bin_min_ms` (bin i covers
 `bin_min_ms * 2^(i/4)` up to the next); `ring`: the last 2000 events, rows `[day, stage, ms, n]`.

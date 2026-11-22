@@ -400,7 +400,20 @@ public final class InputLogic {
 
         StatsUtils.onPickSuggestionManually(mSuggestedWords, suggestionInfo, mDictionaryFacilitator);
         StatsUtils.onWordCommitSuggestionPickedManually(suggestionInfo.getWord(), mWordComposer.isBatchMode());
+        vbKeyPrior(); // vibeboard
         return inputTransaction;
+    }
+
+    // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
+    // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
+    private void vbKeyPrior() {
+        if (!dev.vibeboard.engine.KeyPriors.wanted()) { dev.vibeboard.engine.KeyPriors.stateChanged(null, null); return; }
+        String[] prev = null;
+        try {
+            prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
+                    mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
+        } catch (final Throwable ignored) { }
+        dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
     }
 
     // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
@@ -780,6 +793,7 @@ public final class InputLogic {
             mLastComposedWord.deactivate();
         mConnection.endBatchEdit();
         VbCollect.eventDone(); // vibeboard
+        vbKeyPrior(); // vibeboard
         return inputTransaction;
     }
 

@@ -1162,6 +1162,8 @@ New dictionary:
     <string name="vb_hit_space_off">Off (printed bar)</string>
     <string name="vb_hit_space_cautious">Cautious</string>
     <string name="vb_hit_space_bold">Bold (default)</string>
+    <string name="vb_key_priors_title">Context-aware key targets (experimental)</string>
+    <string name="vb_key_priors_summary">Near the border between two keys, give the tap to the key that is more likely next in the word you are typing (the keys look the same). A tap well inside a key always gives that key. Off by default; never in password or incognito fields</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
     <string name="vb_collect_warnings_summary">Show a short message in the suggestion strip when the keyboard appears if typing data cannot be saved, or is saved without lock-screen protection</string>
     <string name="vb_data_saved_at">Saved automatically, last at %1$s</string>
