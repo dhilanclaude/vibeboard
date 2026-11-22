@@ -48,10 +48,19 @@ object GestureDataGatheringSettings {
     private const val PREF_SHOW_REMINDER_DIALOG_NEXT = "gesture_data_show_reminder_dialog_next_time"
 
 
+    /**
+     * Vibeboard: upstream's gesture data gathering (it stores swiped words with their traces and offers to share them with upstream) is
+     * switched off for good in this fork. With this false: no settings entry or reminder, no recording (background or active mode, whatever
+     * an old preference says), no database access (GestureDataDao.getInstance is null), and the toolbar keys do nothing and are hidden.
+     * The upstream files stay so that merges stay small; the table is dropped from the database on upgrade (Database).
+     */
+    const val AVAILABLE = false
+
     fun isInActiveGatheringMode(editorInfo: EditorInfo) =
-        dictTestImeOption == editorInfo.privateImeOptions && gestureDataActiveFacilitator != null
+        AVAILABLE && dictTestImeOption == editorInfo.privateImeOptions && gestureDataActiveFacilitator != null
 
     fun isBackgroundGatheringEnabled(prefs: SharedPreferences): Boolean {
+        if (!AVAILABLE) return false
         if (!prefs.getBoolean(PREF_BACKGROUND_GATHERING_ENABLED, false)) return false
         val disabledBefore = prefs.getLong(PREF_BACKGROUND_DISABLED_BEFORE_TIME_MILLIS, 0L)
         if (disabledBefore > SystemClock.elapsedRealtime() + 5 * 60 * 1000L) {
@@ -63,6 +72,7 @@ object GestureDataGatheringSettings {
     }
 
     fun setBackgroundGatheringEnabled(prefs: SharedPreferences, enabled: Boolean) = prefs.edit {
+        if (!AVAILABLE) return@edit
         putBoolean(PREF_BACKGROUND_GATHERING_ENABLED, enabled)
         remove(PREF_BACKGROUND_DISABLED_BEFORE_TIME_MILLIS)
     }
@@ -78,7 +88,7 @@ object GestureDataGatheringSettings {
         else ToolbarKey.BACKGROUND_GATHERING.name !in it
     }.joinToString(Separators.ENTRY)
 
-    fun hasBackgroundGatheringPref(prefs: SharedPreferences) = prefs.contains(PREF_BACKGROUND_GATHERING_ENABLED)
+    fun hasBackgroundGatheringPref(prefs: SharedPreferences) = AVAILABLE && prefs.contains(PREF_BACKGROUND_GATHERING_ENABLED)
 
     fun addWordExclusion(context: Context, exclusion: String) {
         setWordExclusions(context, getWordExclusions(context) + exclusion)
@@ -226,6 +236,7 @@ object GestureDataGatheringSettings {
 
     /** shows a toast notification if we're close to the end of the data gathering phase (at most once per 24 hours, only if there is non-exported data) */
     fun showEndNotificationIfNecessary(context: Context) {
+        if (!AVAILABLE) return
         val now = System.currentTimeMillis()
         if (now < END_DATE_EPOCH_MILLIS - TWO_WEEKS_IN_MILLIS) return
         val lastShown = context.prefs().getLong(PREF_END_NOTIFICATION_LAST_SHOWN, 0)

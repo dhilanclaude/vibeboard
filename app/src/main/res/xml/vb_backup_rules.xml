@@ -6,4 +6,7 @@
     <!-- the imported language model (hundreds of MB) is neither backed up nor transferred -->
     <exclude domain="file" path="llm/" />
     <exclude domain="device_file" path="llm/" />
+    <!-- upstream's gesture data gathering is off in this fork; should an older version have left archives, they stay on the device -->
+    <exclude domain="file" path="gesture_data/" />
+    <exclude domain="device_file" path="gesture_data/" />
 </full-backup-content>

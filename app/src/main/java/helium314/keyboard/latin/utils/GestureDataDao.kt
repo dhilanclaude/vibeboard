@@ -188,6 +188,7 @@ class GestureDataDao(val db: Database) {
 
         /** Returns the instance or creates a new one. Returns null if instance can't be created (e.g. no access to db due to device being locked) */
         fun getInstance(context: Context): GestureDataDao? {
+            if (!GestureDataGatheringSettings.AVAILABLE) return null // gesture data gathering is switched off in Vibeboard: no instance, so nothing is read or written
             if (instance == null)
                 try {
                     val dao = GestureDataDao(Database.getInstance(context))
