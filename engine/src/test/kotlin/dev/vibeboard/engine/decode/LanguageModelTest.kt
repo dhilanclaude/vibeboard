@@ -38,3 +38,13 @@ class LanguageModelTest {
         assertTrue(pc.correct("zzzzz")[0] == "zzzzz")
     }
 }
+
+class CaseUtilTest {
+    @Test fun replacementTakesTheTypedCase() {
+        assertTrue(CaseUtil.apply("Teh", "the") == "The")
+        assertTrue(CaseUtil.apply("TEH", "the") == "THE")
+        assertTrue(CaseUtil.apply("teh", "the") == "the")
+        assertTrue(CaseUtil.apply("Dont", "don't") == "Don't")
+        assertTrue(CaseUtil.apply("I", "i") == "I")
+    }
+}

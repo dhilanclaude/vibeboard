@@ -360,3 +360,12 @@ class StateSet(cap: Int = 1024) {
         for (i in 0 until n) { var h = hash(node[i], e[i]) and mask; while (table[h] != 0) h = (h + 1) and mask; table[h] = i + 1 }
     }
 }
+
+/** The decoder works on lower case; the caller gives the replacement the case pattern of what was typed. */
+object CaseUtil {
+    fun apply(typed: String, word: String): String = when {
+        typed.length >= 2 && typed.all { !it.isLetter() || it.isUpperCase() } && typed.any { it.isLetter() } -> word.uppercase()
+        typed.isNotEmpty() && typed[0].isUpperCase() -> word.replaceFirstChar { it.uppercaseChar() }
+        else -> word
+    }
+}

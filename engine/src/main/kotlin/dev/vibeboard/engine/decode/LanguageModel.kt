@@ -17,7 +17,7 @@ interface LanguageModel {
  * Character trigram over the lexicon's word types: the shape of a plausible word. Gives the probability of an out-of-lexicon string
  * given that it is one (names, slang, typos), so that the literal typed string is always a hypothesis with a defined probability.
  */
-class CharModel(words: Array<String>) {
+class CharModel(words: Array<String>, /** weight of the string-shape log probability of an unknown word (1 = the character model as it is) */ var scale: Double = 1.0) {
     private val start = Sym.COUNT          // padding symbol; also the end symbol as a target
     private val k = Sym.COUNT + 1
     private val c3 = DoubleArray(k * k * k); private val n3 = DoubleArray(k * k)
@@ -52,7 +52,7 @@ class CharModel(words: Array<String>) {
             if (s < 0) { lp += otherLp; continue }
             lp += ln(p3(a, b, s)); a = b; b = s
         }
-        return lp + ln(p3(a, b, start))
+        return scale * (lp + ln(p3(a, b, start)))
     }
 }
 

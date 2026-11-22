@@ -54,5 +54,7 @@ class RealLm(libPath: String, modelPath: String, threads: Int = 4, private val m
         return out
     }
 
+    fun close() { NativeLlm.unload() }
+
     companion object { const val UNSCORABLE = -60.0 }
 }

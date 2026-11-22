@@ -66,6 +66,10 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             "personal" -> if (covScale == 1.0) truth else TouchModel.fit(geometry, sums, o)
             "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
             "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
+            "printedL" -> {   // printed centres for the letters, the personal model for the space bar and everything else
+                val pr = TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
+                TouchModel(geometry, geometry.keys.map { k -> if (k.isLetter || k.isDigit) pr.param(k.code) else truth.param(k.code) }, 0.0, ts, 0.002)
+            }
             "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tw, tailScale = ts, covScale = spread * covScale))
             else -> error("touch=$name")
         }
@@ -74,7 +78,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     // language
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), unk)
-    val chars = CharModel(lex.words)
+    val chars = CharModel(lex.words, (a["charw"] ?: "1.0").toDouble())
     val lms = HashMap<String, LanguageModel>(); lms["uni"] = UnigramLm(lex, chars); lms.putAll(extraLms)
     fun lm(name: String): LanguageModel = lms.getOrPut(name) {
         when (name) {
@@ -122,8 +126,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     }
     val metrics = insts.map { Metrics() }
     val trueCtx = a["ooctx"] == "1"
+    val trueCtxLabels = specs.filter { s -> s.drop(2).contains("ooctx=1") }.map { it[0] }.toSet()
     // run
-    var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = 400
+    var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = minOf(400, text.sentences.sumOf { it.size } / 6)
     val total = text.sentences.sumOf { it.size }
     var wordsDone = 0
     for ((si, sent) in text.sentences.withIndex()) {
@@ -134,7 +139,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             val lit = Literal.printed(geometry, tok.xs, tok.ys)
             for ((k, inst) in insts.withIndex()) {
                 val t0 = System.nanoTime()
-                val (out, top3) = inst.sys.run(tok, if (trueCtx) trueCtxList else ctxs[k])
+                val (out, top3) = inst.sys.run(tok, if (trueCtx || inst.label in trueCtxLabels) trueCtxList else ctxs[k])
                 val dt = System.nanoTime() - t0
                 ctxs[k].addAll(out.split(' ').filter { it.isNotEmpty() })
                 Eval.score(metrics[k], tok, lit, out, top3, dt, tokensSeen >= warm)
@@ -154,6 +159,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     for ((k, inst) in insts.withIndex()) {
         println("RESULT\t${inst.label}\t" + metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" })
     }
+    (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
     status("done words $wordsDone")
 }
 
