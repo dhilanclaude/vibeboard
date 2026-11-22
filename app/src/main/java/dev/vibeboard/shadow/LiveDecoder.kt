@@ -57,7 +57,9 @@ object LiveWhy {
  */
 object LiveDecoder {
     const val ALPHA = 1.6
+    /** with the unigram model (no asset) / with the n-gram: the language model of the n-gram is sharper, its false corrections are bought back by a larger margin */
     const val MARGIN = 3.0
+    const val MARGIN_NGRAM = 3.5
     const val APOSTROPHE_MARGIN = 2.0
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
@@ -128,7 +130,7 @@ object LiveDecoder {
                 if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
                     val lm: LanguageModel = st.asset?.let { AssetLm(it, st.lexicon, st.chars) } ?: UnigramLm(st.lexicon, st.chars)
                     d = Decoder(st.lexicon, st.touch.model, lm,
-                        DecoderParams(alpha = ALPHA, margin = MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
+                        DecoderParams(alpha = ALPHA, margin = if (st.asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = st.touch.moves, spelling = SpellingModel.default(SPELLING_RATE)))
                     decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
                 }
                 val t0 = System.nanoTime()
