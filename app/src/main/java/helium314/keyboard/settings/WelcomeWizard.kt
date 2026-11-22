@@ -194,6 +194,7 @@ fun WelcomeWizard(
                             verticalAlignment = Alignment.CenterVertically
                         ) { Text(stringResource(R.string.vb_llm_setup_title), Modifier.weight(1f)) }
                     }
+                    dev.vibeboard.collect.ui.BackupSetupRow(stepBackgroundColor) // vibeboard: learned data stays here unless the switch is on
                     Spacer(Modifier.height(4.dp))
                     Row(
                         Modifier.clickable { finish() }

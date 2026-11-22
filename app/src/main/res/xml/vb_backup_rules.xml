@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- vibeboard: the collected typing statistics never leave the device except through "Export logs" -->
+<!-- vibeboard: the encrypted stores in vibeboard/ and the model in llm/ are never backed up. Learned data goes into a backup only as the plain copy in vb_backup/ (a different, NOT excluded folder), which exists only while the setting "Include learned data in Android backup" is on. -->
 <full-backup-content>
     <exclude domain="file" path="vibeboard/" />
     <exclude domain="device_file" path="vibeboard/" />

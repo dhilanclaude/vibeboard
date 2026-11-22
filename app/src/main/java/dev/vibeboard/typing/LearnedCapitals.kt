@@ -3,7 +3,9 @@ package dev.vibeboard.typing
 
 import android.content.Context
 import android.os.SystemClock
+import dev.vibeboard.collect.BackupTransport
 import dev.vibeboard.collect.KeystoreCipher
+import dev.vibeboard.collect.LearnedBackup
 import dev.vibeboard.collect.SecureStore
 import dev.vibeboard.collect.StorePayload
 import dev.vibeboard.collect.VbCollect
@@ -218,8 +220,12 @@ object LearnedCapitals {
             entries.clear(); entries.putAll(merged)
             while (entries.size > MAX_ENTRIES) entries.remove(entries.keys.first())
             for (e in entries.values) e.learned = learnedOf(e.obs)
+            changes++ // an import (backup copy, backup file) has to be saved
             return true
         }
+
+        /** the same text as the store's file: what the backup copy and the backup file carry */
+        override fun encodeForTransport(): ByteArray = encode()
 
         private companion object {
             const val HEADER = "VBCAPS1"
@@ -252,8 +258,26 @@ object CapsStore {
         if (rt?.app === app) return
         val r = Rt(app)
         rt = r
-        executor.execute { try { r.store().load() } catch (_: Throwable) {} }
+        executor.execute {
+            try { r.store().load() } catch (_: Throwable) {}
+            try { LearnedBackup.of(app).afterLoad(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} // vibeboard: a restored copy is merged now
+        }
     }
+
+    /** The backup switch changed: the copy of the capitals is written or deleted. */
+    @JvmStatic fun backupPrefChanged() {
+        val r = rt ?: return
+        executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} }
+    }
+
+    /** The learned capitals for the backup file (null if the file could not be read yet, so that it never holds a partial list). */
+    @JvmStatic fun transportBytes(): ByteArray? = try { rt?.store()?.let { if (it.load() == SecureStore.State.READY) it.transportBytes() else null } } catch (_: Throwable) { null }
+
+    @JvmStatic fun canImport(): Boolean = try { rt?.store()?.load() == SecureStore.State.READY } catch (_: Throwable) { false }
+
+    @JvmStatic fun importOlder(bytes: ByteArray): SecureStore.ImportResult = try {
+        rt?.store()?.let { if (it.load() == SecureStore.State.READY) it.importOlder(bytes) else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
+    } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
 
     /** The words changed: saved a little later (once for a burst of changes). */
     @JvmStatic fun changed() {
@@ -262,14 +286,16 @@ object CapsStore {
         r.saveScheduled = true
         executor.schedule({
             r.saveScheduled = false
-            try { r.store().save(force = true) } catch (_: Throwable) {}
+            try {
+                if (r.store().save(force = true)) try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} // vibeboard: backup copy
+            } catch (_: Throwable) {}
         }, SAVE_DELAY_S, TimeUnit.SECONDS)
     }
 
     /** Deletes the file (the words in memory are cleared by the caller). */
     @JvmStatic fun erase() {
         val r = rt ?: return
-        executor.execute { try { r.store().erase() } catch (_: Throwable) {} }
+        executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.CAPS) } catch (_: Throwable) {} }
     }
 
     private const val SAVE_DELAY_S = 20L

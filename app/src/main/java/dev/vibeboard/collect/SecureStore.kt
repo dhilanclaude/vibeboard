@@ -47,6 +47,11 @@ interface StorePayload {
     fun encode(): ByteArray
     /** adds what was stored earlier than everything in memory; false if [bytes] cannot be parsed */
     fun mergeOlder(bytes: ByteArray): Boolean
+    /**
+     * The learned part of the content for the backup copy and the backup file, in a format [mergeOlder] reads; null if this payload
+     * has nothing worth carrying to another phone.
+     */
+    fun encodeForTransport(): ByteArray? = null
 }
 
 /** The collected data as a [StorePayload]: gzip of the JSON of [CollectCodec]. */
@@ -59,6 +64,9 @@ class CollectPayload(val data: CollectData, private val day: () -> Long) : Store
         data.mergeOlder(disk)
         return true
     }
+    /** the touch statistics (cells, confusion, race, near-edge, histograms, counters, key tables, hit offsets) without the tap samples and without the logs */
+    override fun encodeForTransport(): ByteArray =
+        CollectCodec.toGzip(CollectData(data.stats.snapshot(withSample = false), TimingLog(day), TuningLog(day)))
 }
 
 /**
@@ -206,6 +214,23 @@ class SecureStore(
         saveFailures++
         try { onSaveFailed?.invoke(reason) } catch (_: Throwable) {}
     }
+
+    enum class ImportResult {
+        /** merged and saved */ IMPORTED,
+        /** merged in memory, the save failed (it is retried like any save) */ IMPORTED_UNSAVED,
+        /** the store has not been read yet (locked or unreadable): nothing changed */ NOT_READY,
+        /** [bytes] cannot be parsed: nothing changed */ INVALID,
+    }
+
+    /** Adds [bytes] (what [transportBytes] of another store wrote) below everything in memory and saves; never replaces newer data. */
+    @Synchronized fun importOlder(bytes: ByteArray): ImportResult {
+        if (state != State.READY) return ImportResult.NOT_READY
+        if (!payload.mergeOlder(bytes)) return ImportResult.INVALID
+        return if (save(force = true, minIntervalMs = 0)) ImportResult.IMPORTED else ImportResult.IMPORTED_UNSAVED
+    }
+
+    /** The learned part of the content for the backup copy or file (see [StorePayload.encodeForTransport]); only meaningful when [state] is READY. */
+    fun transportBytes(): ByteArray? = payload.encodeForTransport()
 
     /** Deletes the file and everything in memory. */
     @Synchronized fun erase() {
