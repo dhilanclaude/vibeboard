@@ -559,7 +559,7 @@ misspellings are the reason for it), 0.01 is the cheaper choice. Apostrophe marg
 anything that is not a word: digits, punctuation). Schema 7 adds to the decoder element `lm_kind` (0 unigram, 1 n-gram for the live decision) and `ngram_status`, and to each candidate `ngram_lp` (the n-gram's log probability given the context, where the live decision had one).
 The interface stays open for personal counts: a `LanguageModel` over the same lexicon; nothing that stores the user's words or word sequences was built.
 
-**Build.** `engine-eval/tools/ngram-asset.sh` (on the VM: downloads the two corpora into `~/data/ngram`, `clean_corpus.py` cleans and splits them by source document, `EvalMain buildasset` counts and writes). Tests: `NgramAssetTest` (round trip, backoff, matching by string, probabilities summing to about one, damaged files),
+**Build.** `engine-eval/tools/ngram-asset.sh` (downloads the two corpora into `$NGRAM_DATA` (default `build/ngram-data`), `clean_corpus.py` cleans and splits them by source document, `EvalMain buildasset` counts and writes). Tests: `NgramAssetTest` (round trip, backoff, matching by string, probabilities summing to about one, damaged files),
 `VbDecoderCorrectsTest` (context flips a decision the unigram does not make and never takes one away; strong touch evidence is not overridden; missing asset; the context as HeliBoard gives it).
 
 ### 11.1 What the asset learns from (second pass; supersedes the corpus choice above)
