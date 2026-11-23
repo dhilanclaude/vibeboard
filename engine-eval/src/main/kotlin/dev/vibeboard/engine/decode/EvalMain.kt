@@ -186,6 +186,14 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     (o["tu"] ?: o["t"] ?: "2.5").toDouble(), pw)
                 EvalSystem(label) { t, ctx -> fd.run(t, ctx) }
             }
+            "prev" -> {   // right-context check of the previous word (PrevSim.kt): the decoder decides, injected real-word errors, the model scores the previous word's alternatives with the next word
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("prev: out=PREFIX")}-$seed.tsv"), true)
+                val ps = PrevSim(d1, CountingLm(lm(o["lm2"] ?: "real"), label), lex, sim, (o["inject"] ?: "0.01").toDouble(), seed, pw)
+                EvalSystem(label) { t, ctx -> ps.run(t, ctx) }
+            }
             else -> error("system kind $kind")
         }
         Inst(label, LmCounts.counted(sysObj))

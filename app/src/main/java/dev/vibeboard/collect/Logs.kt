@@ -158,7 +158,25 @@ class DecoderEvent(
     var personalStore: Int = -1,
     /** schema 16: the version of the decision rule the would-be decision ([wouldKind], [wouldIndex]) was taken with (LiveDecoder.RULE_VERSION); 0: not recorded (older logs, the rule of version 1) */
     var ruleVersion: Int = 0,
+    /** schema 19: the right-context check of this word once the next word was committed (dev.vibeboard.shadow.PrevCheck); null: not attempted */
+    var prev: PrevLog? = null,
 )
+
+/**
+ * Schema 19, `prev_check` of the decoder element: the right-context check of the word (shadow; dev.vibeboard.engine.decode.PrevWordRule), numbers only.
+ * [status]: 1 checked (the model answered while the event was open); 2 asked, no answer while the event was open (cancelled by other requests, or late);
+ * 3 not asked: the text before the cursor did not end with this word and the next one; 4 no alternatives; 5 not asked: the model had a request for the word being typed.
+ * [alts]: alternatives scored; [leadLeft] / [leadRight]: the best alternative's model log-odds over the committed word with the left context only and with the next
+ * word (nats, 0.25 steps); [touchLead]: its touch lead (null unknown); [score]: its lead by the rule (touch + weight x right lead, touch units); [source]: 0 decoder
+ * candidate, 1 learned pair, 2 lexicon neighbour; [would]: 1 a revision would be proposed (score above the margin), 0 not, -1 no decision; [finalIs]: what the
+ * user finally kept: 0 the committed word, 1 the best alternative, 2 another alternative of the set, 3 something else, -1 unknown; [version]: the rule's version.
+ */
+class PrevLog(var status: Int, var alts: Int = 0, var leadLeft: Float? = null, var leadRight: Float? = null, var touchLead: Float? = null, var score: Float? = null,
+              var source: Int = -1, var would: Int = -1, var finalIs: Int = -1, var version: Int = 0) {
+    /** memory only, never stored: the best alternative and the alternatives (compared with the final word; the best goes to the opt-in correction log) */
+    @Transient var best: String? = null
+    @Transient var altStrings: List<String> = emptyList()
+}
 
 /**
  * The cascade for one word (schema 12, `cascade` of the decoder element, numbers only).
@@ -237,7 +255,7 @@ object RelativeScores {
  * the priming prefix), 0 none, 1-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+ -> 0..7. [words]: words in the context window the model read: 0, 1, 2-3, 4-7, 8-15, 16+ -> 0..5.
  * [warmth]: 0 warm (only the new tokens were run), 1 partly rebuilt (a window jump or a restored state), 2 rebuilt from scratch. [fieldPos]: words before the
  * word in the field (same buckets, 6 = more than what was read). [sentencePos]: words before it in its sentence (same buckets).
- * [sampleWeight] (schema 19): for a shadow scoring (kind 1), 1 / the chance that its word was scored: N when one word in N is drawn at random, 1 when every word
+ * [sampleWeight] (schema 20): for a shadow scoring (kind 1), 1 / the chance that its word was scored: N when one word in N is drawn at random, 1 when every word
  * is scored (and for every word while the model's context is cold); 1 for the other kinds. Weight the shadow events by it.
  */
 class ModelCtx(val kind: Int, val tokens: Int, val words: Int, val warmth: Int, val fieldPos: Int, val sentencePos: Int, val sampleWeight: Int = 1)
@@ -355,6 +373,32 @@ class TuningLog(private val day: () -> Long) {
 
     @Synchronized fun hasPred(eventId: Long): Boolean = open[eventId]?.pred != null
 
+    /** What the right-context check of the previous word needs of an open event (memory only). */
+    class PrevInput(val committed: String, val cands: List<dev.vibeboard.engine.decode.PrevWordRule.Cand>, val committedTouch: Double?)
+
+    /** The committed word and the decoder's single-word candidates with their touch log-likelihoods; null if the event is closed, has no decoder element or committed word, or has a check already. */
+    @Synchronized fun prevInput(eventId: Long): PrevInput? {
+        val o = open[eventId] ?: return null
+        val d = o.decoder ?: return null
+        val c = o.committed ?: return null
+        if (d.prev != null) return null
+        val cands = ArrayList<dev.vibeboard.engine.decode.PrevWordRule.Cand>(d.candidates.size)
+        var ct: Double? = null
+        for ((j, x) in d.candidates.withIndex()) {
+            val s = o.decoderStrings.getOrNull(j) ?: continue
+            if (x.words != 1) continue
+            cands.add(dev.vibeboard.engine.decode.PrevWordRule.Cand(s, x.touchLl.toDouble()))
+            if (ct == null && norm(s) == norm(c)) ct = x.touchLl.toDouble()
+        }
+        return PrevInput(c, cands, ct)
+    }
+
+    /** Sets the right-context check of an open event that has a decoder element. True if set. */
+    @Synchronized fun setPrev(eventId: Long, log: PrevLog): Boolean { val d = open[eventId]?.decoder ?: return false; d.prev = log; return true }
+
+    /** Changes the right-context check of an event that is still open (under this log's lock). False if the event is closed or has none. */
+    @Synchronized fun updatePrev(eventId: Long, block: (PrevLog) -> Unit): Boolean { val pl = open[eventId]?.decoder?.prev ?: return false; block(pl); return true }
+
     /** Whether the event is still open, that is, results can still be attached to it. */
     @Synchronized fun isOpen(eventId: Long): Boolean = open.containsKey(eventId)
 
@@ -389,6 +433,13 @@ class TuningLog(private val day: () -> Long) {
         d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
         d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
+        d.prev?.let { pl -> pl.finalIs = when {
+            fin == null || committed == null -> -1
+            fin == committed -> 0
+            pl.best?.let(::norm) == fin -> 1
+            pl.altStrings.any { norm(it) == fin } -> 2
+            else -> 3
+        } }
         if (d.live) lateLook(d)
         try { cascadeLook(d, o.decoderStrings) } catch (_: Throwable) {}
         // schema 17: every-word asking, from in-time scores only (the decoder does not decide would_kind 3 tokens: nothing to compute)

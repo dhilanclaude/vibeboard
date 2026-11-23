@@ -297,7 +297,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         const val STAGE_PERSONAL = "predict_personal_table"
         /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */
         const val ARRIVAL_SKIPPED_NO_CONTEXT = 6
-        /** [PredEvent.arrival] (schema 19): model predictions only after a pause, and a touch, a key or a change came before the pause was over: the model was not asked */
+        /** [PredEvent.arrival] (schema 20): model predictions only after a pause, and a touch, a key or a change came before the pause was over: the model was not asked */
         const val ARRIVAL_PAUSE_INTERRUPTED = 7
         /** the pause of the switch vb_model_predict_pause (the model's answer then takes another ~100-165 ms on the phone) */
         const val PAUSE_MS = 350L

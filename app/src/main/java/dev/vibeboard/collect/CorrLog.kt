@@ -134,6 +134,9 @@ object CorrEntries {
         val learned = w.hb?.learned?.split('|')?.takeIf { it.size == 3 }
         if (learned != null) why.add("learned")
         if (w.spaceSplit) why.add("space-split")
+        // the right-context check of the previous word would propose a revision (shadow): the alternative, for the user to review
+        val prevCheck = d?.prev?.takeIf { it.would == 1 && it.best != null }
+        if (prevCheck != null) why.add("prev-check")
         if (why.isEmpty()) return null
         return buildJsonObject {
             put("v", FORMAT)
@@ -180,6 +183,7 @@ object CorrEntries {
             // a learned correction acted (automatic: it replaced the typed string) or was offered in the strip, with its position bucket
             if (learned != null) put("learned", buildJsonObject { put("state", learned[0]); put("pos", learned[1]); put("word", learned[2]) })
             if (w.spaceSplit) put("space_split", true)
+            if (prevCheck != null) put("prev_check", buildJsonObject { put("alt", prevCheck.best); put("lead", num(prevCheck.score)); put("rule", prevCheck.version) })
             put("how", CorrHow.name(how))
             put("why", JsonArray(why.map { JsonPrimitive(it) }))
         }

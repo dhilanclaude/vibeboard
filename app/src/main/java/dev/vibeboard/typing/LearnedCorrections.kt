@@ -179,6 +179,12 @@ object LearnedCorrections {
     // ---- what the user can do (settings, any thread)
 
     @JvmStatic fun pairs(): List<CorrectionModel.Pair> = model.pairs()
+    /** The other side of the learned pairs that have [word] on one side (at most two; memory only): alternatives for the right-context check of the previous word. */
+    @JvmStatic fun otherSides(word: String): List<String> {
+        if (model.isEmpty()) return emptyList()
+        val w = CorrectionRules.norm(word)
+        return model.pairs().mapNotNull { p -> when { CorrectionRules.norm(p.typed) == w -> p.word; CorrectionRules.norm(p.word) == w -> p.typed; else -> null } }.distinct().take(2)
+    }
     @JvmStatic fun pairCount(): Int = model.pairCount()
     @JvmStatic fun automaticCount(): Int = model.automaticCount(nowHour())
 
