@@ -415,6 +415,17 @@ public final class InputLogic {
         return inputTransaction;
     }
 
+    // vibeboard: a field started or the cursor moved ([why] KeyPriors.WHY_FIELD / WHY_MOVED): the key prior of the first tap is asked for now instead of after
+    // that tap (dev.vibeboard.engine.KeyPriors.stateAfterReset); nothing else of the typing state is touched
+    public void vbKeyPriorAfterReset(final int why) {
+        try {
+            if (!dev.vibeboard.engine.KeyPriors.aheadWanted()) return;
+            final String[] prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
+                    mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
+            dev.vibeboard.engine.KeyPriors.stateAfterReset(mWordComposer.isComposingWord() ? null : "", prev, why);
+        } catch (final Throwable ignored) { }
+    }
+
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
     private void vbKeyPrior() {
@@ -739,6 +750,7 @@ public final class InputLogic {
                     newSelStart, newSelEnd, false /* shouldFinishComposition */);
         }
 
+        vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the key prior of the next tap, asked now (not after that tap)
         // The cursor has been moved : we now accept to perform recapitalization
         mRecapitalizeStatus.enable();
         // We moved the cursor. If we are touching a word, we need to resume suggestion.

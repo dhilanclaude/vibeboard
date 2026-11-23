@@ -69,6 +69,8 @@ object ModelKeyPriors {
         val table = ModelLetterTable.build(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }, TOKENS)
         held = Held(a.slot, table)
         Timing.record("key_model_build", (System.nanoTime() - t0) / 1e6f, table.tokens)
+        // from the start of the word slot (the space or pick that began it) to the table: whether it can be there before the first tap of the word
+        if (KeyPriors.slotStartNs != 0L) Timing.recordHist("key_model_after_slot", (System.nanoTime() - KeyPriors.slotStartNs) / 1e6f, 1)
         KeyPriors.modelArrived(a.slot)
     }
 

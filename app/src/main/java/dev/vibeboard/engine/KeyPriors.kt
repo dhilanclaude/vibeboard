@@ -27,9 +27,15 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Consistency: every input event moves the composing state on ([stateChanged], main thread), which gets a new id. A job on its own thread then computes
  * the prior for that state from the live decoder ([LiveDecoder.priorFor]) and publishes it as one immutable [Snapshot] carrying the id. A touch uses
- * the snapshot only if its id is the current one when the first finger goes down ([PriorTouch]); a late or missing prior, a second finger, a field that
- * is not collected (password, incognito, no-learning and the rest) or any exception means the static decision (personal hit regions, space edge, stock
- * cells) for that touch. Nothing ever waits for the prior.
+ * the snapshot only if its id is the current one when the first finger goes down ([PriorTouch]); a late or missing prior, a field that is not collected
+ * (password, incognito, no-learning and the rest) or any exception means the static decision (personal hit regions, space edge, stock cells) for that
+ * touch. Nothing ever waits for the prior.
+ *
+ * Ahead of time (docs section "Key priors in time"): when a finger goes down its key is known long before it is lifted and committed, so the prior of the
+ * state after that key is computed at once ([touchDown]); a state whose prior was computed ahead (or earlier: the same state recurs after a Backspace) is
+ * published the moment it begins, from a few kept priors ([StateKey]: composing word, tap positions, previous words, layout; and the decoder's epoch). A
+ * second finger that goes down while the first is still down (rollover) uses the prior computed ahead for the state after the first finger's key. Log-only
+ * work on the decoder yields to a due prior ([yieldTo]); the job's thread runs just under the main thread.
  */
 object KeyPriors {
     const val PREF = "vb_key_priors"
@@ -44,6 +50,15 @@ object KeyPriors {
     val RULE = PriorRuleParams(GAMMA, CAP_NATS, CORE, REACH)
     val PARAMS = KeyPriorParams(unknownFloor = UNKNOWN_FLOOR)
 
+    /** how long the missing-space repair (its own thread) waits at most for a due key prior before taking the decoder (the log-only decode of the
+     *  suggestion thread does not wait: the main thread waits for that thread) */
+    const val YIELD_REPAIR_MS = 15L
+    /** priors kept for states that may recur or were computed ahead */
+    const val KEEP = 12
+    /** computations ahead waiting at most (the oldest is dropped) */
+    const val AHEAD_QUEUE = 3
+    private const val THREAD = "vb-key-prior"
+
     /** the setting; read from the preferences at the start of a field */
     @Volatile @JvmField var enabled = DEFAULT
 
@@ -54,24 +69,55 @@ object KeyPriors {
     @Volatile @JvmField var preview = false
 
     /**
+     * Test switch (file [KNOB_FILE] in the app's files directory, readable only with root on a test device; never set by the app): `legacy=1` the
+     * scheduling as it was before the priors were computed ahead (no computation ahead, no kept priors, no prior for a second finger, the thread at its old
+     * priority, no yielding, nothing prepared at a field start or a cursor move); the counters and timings stay. `slow=F` / `add=MS`: every job of the
+     * prior's thread takes F times as long, plus MS (the thread sleeps after computing), to see what a slower device would do.
+     */
+    @Volatile @JvmField var legacy = false
+    @Volatile var slowFactor = 1.0; private set
+    @Volatile var slowAddMs = 0L; private set
+    const val KNOB_FILE = "vb_debug_prior"
+
+    /**
      * What a touch needs: the prior ([prior], the one in effect), the touch model and geometry it is applied with, and the state it was computed for.
      * [ngram]: the n-gram's prior; [model]: the model-mixed prior ([ModelKeyPriors]) when the model's letter table of this word was there in time (it is
      * [ngram] itself where the table had nothing consistent with the typed letters), null otherwise; [modelLive]: [prior] is [model] (switch
-     * [ModelKeyPriors.PREF]). Immutable.
+     * [ModelKeyPriors.PREF]). [ahead]: computed before its state began (or kept from an earlier identical state). Immutable.
      */
     class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry,
                    val ngram: KeyPrior = prior, val model: KeyPrior? = null, val modelLive: Boolean = false,
-                   cands: IntArray? = null) {
+                   cands: IntArray? = null, val ahead: Boolean = false) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
+        /** when it was published (System.nanoTime), for the lead of a touch over it */
+        @Volatile var publishedNs = 0L
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
-        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands)
+        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead)
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
 
-    /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded; [slot]: the word slot ([slot]) of the state */
+    /**
+     * Everything a prior depends on in the typing state: the composing word (lower case), the positions of its taps, the previous words and the layout.
+     * Two requests with equal keys have the same prior (with the same decoder epoch, [LiveDecoder.PriorEpoch]).
+     */
+    class StateKey(val typed: String, val xs: FloatArray, val ys: FloatArray, val context: List<String>, val signature: String) {
+        override fun equals(other: Any?): Boolean = other is StateKey && typed == other.typed && signature == other.signature && context == other.context &&
+            xs.contentEquals(other.xs) && ys.contentEquals(other.ys)
+        override fun hashCode(): Int = (typed.hashCode() * 31 + context.hashCode()) * 31 + xs.size
+        companion object {
+            fun of(typed: String, taps: List<Tap>, context: List<String>, geometry: KeyGeometry) =
+                StateKey(typed.lowercase(), FloatArray(taps.size) { taps[it].x }, FloatArray(taps.size) { taps[it].y }, context, geometry.profile.signature)
+        }
+    }
+
+    /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded; [slot]: the word slot ([slot]) of the state;
+     *  [ahead]: computed ahead for a state that may come ([stateId] is then [AHEAD_ID]) */
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry, val preview: Boolean = false,
-                  val slot: Long = -1)
+                  val slot: Long = -1, val ahead: Boolean = false, val downMs: Long = 0L) {
+        val key: StateKey by lazy { StateKey.of(typed, taps, context, geometry) }
+    }
+    const val AHEAD_ID = -1L
 
     private val state = AtomicLong()
     /**
@@ -82,10 +128,13 @@ object KeyPriors {
     private var lastCtxKey: String? = null
     private var lastTyped = ""
     @JvmStatic fun slot(): Long = slotCounter.get()
+    /** when the current word slot began (System.nanoTime): the model's letter table is timed from there */
+    @Volatile var slotStartNs = 0L; private set
     private val publishLock = Any()
     @Volatile private var snapshot: Snapshot? = null
     private val pending = AtomicReference<Request?>()
-    private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "vb-key-prior").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } } }
+    private val aheadQueue = ArrayDeque<Request>()
+    private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, THREAD).apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } } }
     /** the geometry of the alphabet keyboard shown now (main thread), for the prior at a word start */
     @Volatile private var shownGeometry: KeyGeometry? = null
 
@@ -93,6 +142,10 @@ object KeyPriors {
     @Volatile var compute: (Request) -> Snapshot? = ::computeLive
     /** runs a job; replaced by tests to run it at once */
     @Volatile var runner: (Runnable) -> Unit = { executor.execute(it) }
+    /** the taps of the composing word (the collector; tests) */
+    @Volatile var tapsOf: (String) -> List<Tap>? = { VbCollect.composingTaps(it) }
+    /** the clock (System.nanoTime; tests) */
+    @Volatile var clock: () -> Long = { System.nanoTime() }
 
     @JvmStatic fun currentState(): Long = state.get()
     /** the snapshot published last (tests, debug) */
@@ -109,26 +162,109 @@ object KeyPriors {
         try { shownGeometry = if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { shownGeometry = null }
     }
 
+    // ---- why a touch had no ready prior (counters prior.why.NAME, see PriorWatch)
+
+    const val WHY_NONE = 0
+    /** the job for the state was computing */
+    const val WHY_RUNNING = 1
+    /** the state was requested, its job had not started (the thread was idle a moment ago: it had only just been asked) */
+    const val WHY_QUEUED = 2
+    /** the thread was still busy with the job of a state that had already been replaced */
+    const val WHY_SUPERSEDED = 3
+    /** the job waited for the decoder, busy with other work (the decision, the missing-space repair, log-only decodes) */
+    const val WHY_LOCK = 4
+    /** the decoder (touch model, n-gram) or the lexicon was being built */
+    const val WHY_REBUILD = 5
+    /** the first tap in a field: nothing had been asked yet */
+    const val WHY_FIELD = 6
+    /** the cursor moved, or the context changed outside typing (a pick, a re-opened word): nothing had been asked yet */
+    const val WHY_MOVED = 7
+    /** no prior possible for the state: the composing word unknown, no taps for it, taps of several layouts */
+    const val WHY_NO_TAPS = 8
+    /** the job failed */
+    const val WHY_FAILED = 9
+    /** a second finger went down while the first was down, and no prior computed ahead was there for the state after the first finger's key */
+    const val WHY_ROLLOVER = 10
+    /** the prior of the state was for another layout (Shift, a switch of layout) */
+    const val WHY_GEOMETRY = 11
+    /** the thread was busy computing ahead for another state */
+    const val WHY_BEHIND_AHEAD = 12
+    private val WHY_NAMES = arrayOf("none", "running", "queued", "superseded", "lock", "rebuild", "field_start", "moved", "no_taps", "failed", "rollover",
+        "geometry", "behind_ahead")
+    @JvmStatic fun whyName(why: Int): String = WHY_NAMES.getOrElse(why) { "other" }
+
+    /** the state [id] has no request, because of [why] */
+    private class NoRequest(val id: Long, val why: Int)
+    @Volatile private var noRequest: NoRequest? = null
+    /** the job that runs now (job thread); [adoptId]: the state a computation ahead turned out to be for */
+    private class Job(val r: Request) { @Volatile var adoptId = if (r.ahead) AHEAD_ID else r.stateId }
+    @Volatile private var jobNow: Job? = null
+    /** the last state whose job ended without a snapshot */
+    @Volatile private var failedId = Long.MIN_VALUE
+    /** a touch found no prior while the job of its state was due: the timing of how late it came (key_prior_late) */
+    private class Missed(val id: Long, val atNs: Long)
+    @Volatile private var missed: Missed? = null
+
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no snapshot is current any more. */
-    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet(); slotCounter.incrementAndGet(); lastCtxKey = null }; KeyViz.changed() }
+    @JvmStatic fun invalidate() = invalidate(WHY_MOVED)
+
+    /** [invalidate]; [why]: the reason a touch now finds no prior ([WHY_FIELD], [WHY_MOVED]) */
+    @JvmStatic fun invalidate(why: Int) {
+        synchronized(publishLock) {
+            val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null
+            noRequest = NoRequest(id, why); typedNow = if (why == WHY_FIELD) "" else null
+            if (why == WHY_FIELD) lastAsk = null
+        }
+        KeyViz.changed()
+    }
 
     /** "Erase collected data": the touch models fitted from the erased statistics are dropped, so is the snapshot that holds one (and any job in flight is stale). */
     @JvmStatic fun forget() {
-        synchronized(publishLock) { state.incrementAndGet(); slotCounter.incrementAndGet(); lastCtxKey = null; snapshot = null }; pending.set(null); ModelKeyPriors.forget(); KeyViz.changed()
+        synchronized(publishLock) {
+            val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null; snapshot = null; kept.clear()
+            noRequest = NoRequest(id, WHY_MOVED); typedNow = null
+        }
+        pending.set(null); synchronized(aheadQueue) { aheadQueue.clear() }; ModelKeyPriors.forget(); KeyViz.changed()
     }
+
+    /** A field starts (main thread): the test switches are read again on the prior's thread. */
+    @JvmStatic fun fieldStarted(context: android.content.Context?) {
+        try { knobDir = context?.filesDir } catch (_: Throwable) {}
+        knobsReadNs = 0L
+    }
+    @Volatile private var knobDir: java.io.File? = null
+    @Volatile private var knobsReadNs = 0L
+
+    /** the composing word of the current state ("" a word start, null unknown); main thread */
+    private var typedNow: String? = null
 
     /**
      * Main thread, after every input event: the composing word is now [typed] ("" at a word start; null: unknown, no prior) and [prevWords] the previous
-     * words as HeliBoard's NgramContext gives them. Starts the job for the new state; never blocks.
+     * words as HeliBoard's NgramContext gives them. Starts the job for the new state, or publishes at once a prior computed ahead; never blocks.
      */
-    @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) {
+    @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) = stateChanged(typed, prevWords, WHY_NO_TAPS)
+
+    /**
+     * A field started or the cursor moved ([why] [WHY_FIELD] / [WHY_MOVED]; main thread): the prior of the first tap is asked for now rather than after
+     * that tap. Not with [legacy].
+     */
+    @JvmStatic fun stateAfterReset(typed: CharSequence?, prevWords: Array<String>?, why: Int) {
+        if (legacy || typed == null || !wanted()) return
+        stateChanged(typed, prevWords, why)
+    }
+
+    /** whether [stateAfterReset] would do anything (InputLogic skips reading the context otherwise) */
+    @JvmStatic fun aheadWanted(): Boolean = !legacy && wanted()
+
+    private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int) {
         val ctxKey = prevWords?.joinToString("\u0001")
         val id: Long; val slot: Long
         synchronized(publishLock) {
             id = state.incrementAndGet()
             val t = typed?.toString()
-            slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet() else slotCounter.get()
+            slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
             lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
+            noRequest = NoRequest(id, whyIfNone); typedNow = t
         }
         try {
             if (typed == null || !computeWanted()) return
@@ -139,10 +275,13 @@ object KeyPriors {
             val taps: List<Tap>
             val geometry: KeyGeometry
             if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
-            else { taps = VbCollect.composingTaps(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
+            else { taps = tapsOf(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
             if (taps.any { it.geometry.profile != geometry.profile }) return
             val req = Request(id, t, taps, context, geometry, preview, slot)
             lastRequest = req
+            noRequest = null
+            checkRollover(req)
+            if (!legacy && !preview && fromAhead(req)) return
             pending.set(req)
             runner(Runnable { runPending() })
         } catch (_: Throwable) {
@@ -161,28 +300,249 @@ object KeyPriors {
         if (pending.compareAndSet(null, r)) runner(Runnable { runPending() })
     }
 
-    private fun runPending() {
-        val r = pending.getAndSet(null) ?: return
-        if (r.stateId != state.get()) return          // a newer state exists: its own job follows
-        try {
-            val t0 = System.nanoTime()
-            val s = compute(r) ?: return
-            if (!r.preview) Timing.record("key_prior", (System.nanoTime() - t0) / 1e6f, r.taps.size)
-            // checked and set under the lock that every new state takes: a state that has moved on (a commit, an erase) never gets this snapshot
-            val published = synchronized(publishLock) { if (r.stateId == state.get()) { snapshot = s; true } else false }
-            if (published) KeyViz.published()
-        } catch (_: Throwable) {
-            if (!r.preview) Timing.record("key_prior_failed", 0f, 1)
+    // ---- computed ahead and kept
+
+    /** a computed prior and what it was computed with */
+    private class Kept(val key: StateKey, val epoch: LiveDecoder.PriorEpoch?, val snap: Snapshot)
+    /** guarded by [publishLock] */
+    private val kept = ArrayDeque<Kept>()
+
+    private fun sameEpoch(a: LiveDecoder.PriorEpoch?, b: LiveDecoder.PriorEpoch?) = if (a == null) b == null else a.same(b)
+
+    /** the kept prior of [key] if it was computed with the decoder's latest epoch (call with [publishLock] held) */
+    private fun keptFor(key: StateKey): Kept? {
+        val e = LiveDecoder.priorEpoch
+        for (i in kept.indices.reversed()) { val k = kept[i]; if (k.key == key) return if (sameEpoch(k.epoch, e)) k else null }
+        return null
+    }
+
+    private fun keep(key: StateKey, epoch: LiveDecoder.PriorEpoch?, s: Snapshot) {
+        val i = kept.indexOfFirst { it.key == key }
+        if (i >= 0) kept.removeAt(i)
+        kept.addLast(Kept(key, epoch, s))
+        while (kept.size > KEEP) kept.removeFirst()
+    }
+
+    /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
+    private fun adoptFor(s: Snapshot, r: Request): Snapshot {
+        val model = try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
+        val live = model != null && ModelKeyPriors.live
+        return Snapshot(r.stateId, s.signature, if (live) model!! else s.ngram, s.touch, s.geometry, s.ngram, model, live, s.cands, ahead = true)
+    }
+
+    /** Main thread: [req] begins; publishes the prior kept for an equal state, or lets a computation ahead for an equal state stand for its job. */
+    private fun fromAhead(req: Request): Boolean {
+        val key = req.key
+        synchronized(publishLock) {
+            val k = keptFor(key)
+            if (k != null) {
+                val s = adoptFor(k.snap, req)
+                s.publishedNs = clock(); snapshot = s
+                KeyViz.published()
+                return true
+            }
+            val j = jobNow
+            if (j != null && j.r.ahead && j.adoptId == AHEAD_ID && j.r.key == key) { j.adoptId = req.stateId; return true }
         }
+        synchronized(aheadQueue) {
+            val a = aheadQueue.firstOrNull { it.key == key }
+            if (a != null) aheadQueue.remove(a)    // the request itself goes first now
+        }
+        return false
+    }
+
+    /** the computation ahead for each finger that is down (pointer id -> the state after its key); main thread */
+    private val downAhead = HashMap<Int, Request>()
+    private const val DOWN_MAX_MS = 1500L
+
+    /** the state after the key of the latest finger other than [pointer] that is still down, or the current state */
+    private fun baseFor(pointer: Int, downMs: Long): Request? {
+        var best: Request? = null; var bestMs = Long.MIN_VALUE
+        for ((p, r) in downAhead) {
+            if (p == pointer) continue
+            val t = r.downMs
+            if (downMs - t in 0..DOWN_MAX_MS && t > bestMs) { best = r; bestMs = t }
+        }
+        if (best != null) return best
+        val cur = lastRequest ?: return null
+        return if (cur.stateId == state.get() && !cur.preview) cur else null
+    }
+
+    /**
+     * A finger went down and its key is known ([code]; main thread, VbTouch): the prior of the state after that key is computed ahead, after the job of
+     * the current state. A letter extends the composing word by this tap; Space ends the word (the first-letter prior of the next word, with the word as
+     * the last previous word). Anything else: nothing.
+     */
+    @JvmStatic fun touchDown(pointer: Int, code: Int, x: Float, y: Float, downMs: Long) {
+        if (legacy || !wanted()) return
+        val base = baseFor(pointer, downMs) ?: run { downAhead.remove(pointer); return }
+        val next = extend(base, code, x, y, downMs, pointer) ?: run { downAhead.remove(pointer); return }
+        downAhead[pointer] = next
+        synchronized(publishLock) { if (keptFor(next.key) != null) return }
+        synchronized(aheadQueue) {
+            if (aheadQueue.any { it.key == next.key }) return
+            aheadQueue.addLast(next)
+            while (aheadQueue.size > AHEAD_QUEUE) aheadQueue.removeFirst()
+        }
+        runner(Runnable { runPending() })
+    }
+
+    /** The finger [pointer] is lifted (main thread, before its key goes to the input logic). */
+    @JvmStatic fun touchUp(pointer: Int) { downAhead.remove(pointer) }
+
+    /** A first finger goes down (no other is down): nothing computed ahead for an earlier finger applies any more (main thread). */
+    @JvmStatic fun firstFinger() { downAhead.clear() }
+
+    /** the request of the state after [base] and the key [code] tapped at ([x], [y]); null if there is no such prior */
+    private fun extend(base: Request, code: Int, x: Float, y: Float, downMs: Long, pointer: Int): Request? {
+        if (code == 32) {
+            if (base.typed.isEmpty()) return null
+            val g = shownGeometry ?: base.geometry
+            return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom((base.context + base.typed).toTypedArray()), g, slot = -1, ahead = true, downMs = downMs)
+        }
+        if (code !in 'a'.code..'z'.code && code !in 'A'.code..'Z'.code) return null
+        if (base.taps.isNotEmpty() && base.taps[0].geometry.profile != base.geometry.profile) return null
+        val tap = Tap(VbTouch.mapKey(code), x, y, downMs, base.geometry, pointer)
+        return Request(AHEAD_ID, base.typed + code.toChar(), base.taps + tap, base.context, base.geometry, slot = base.slot, ahead = true, downMs = downMs)
+    }
+
+    /** the state a second finger's prior assumed (the first finger's key typed as it went down); checked when that key is committed */
+    private var rolloverAssumed: StateKey? = null
+
+    private fun checkRollover(req: Request) {
+        val a = rolloverAssumed ?: return
+        rolloverAssumed = null
+        if (a != req.key) Timing.record("key_prior_ahead_wrong", 0f, 1)   // the second finger's prior was for a state that did not come
+    }
+
+    // ---- the job
+
+    private fun runPending() {
+        knobs()
+        val r = pending.getAndSet(null) ?: synchronized(aheadQueue) { aheadQueue.removeFirstOrNull() } ?: return
+        if (!r.ahead && r.stateId != state.get()) return          // a newer state exists: its own job follows
+        val job = Job(r)
+        try {
+            if (r.ahead || !legacy) synchronized(publishLock) {
+                // computed ahead (or kept) meanwhile: no computation
+                val k = keptFor(r.key)
+                if (k != null) {
+                    if (!r.ahead && r.stateId == state.get()) { val s = adoptFor(k.snap, r); s.publishedNs = clock(); snapshot = s; lateDone(r.stateId); KeyViz.published() }
+                    return
+                }
+                jobNow = job
+            } else jobNow = job
+            val t0 = clock()
+            val c0 = cpuNs()
+            val s = compute(r)
+            val ms = (clock() - t0) / 1e6f
+            slowDown(ms)
+            val cpu = (cpuNs() - c0) / 1e6f
+            if (!r.preview) {
+                if (r.ahead) { Timing.recordHist("key_prior_ahead", ms, r.taps.size); Timing.recordHist("key_prior_ahead_cpu", cpu, r.taps.size) }
+                else { Timing.record("key_prior", ms, r.taps.size); Timing.recordHist("key_prior_cpu", cpu, r.taps.size) }
+            }
+            if (s == null) { failedId = job.adoptId; return }
+            val epoch = LiveDecoder.priorEpoch
+            // checked and set under the lock that every new state takes: a state that has moved on (a commit, an erase) never gets this snapshot
+            val published = synchronized(publishLock) {
+                if (!legacy && !r.preview) keep(r.key, epoch, s)
+                val target = job.adoptId
+                if (target != AHEAD_ID && target == state.get()) {
+                    val out = if (r.ahead) adoptFor(s, lastRequest?.takeIf { it.stateId == target } ?: r) else s
+                    out.publishedNs = clock(); snapshot = out; true
+                } else false
+            }
+            if (published) { lateDone(job.adoptId); KeyViz.published() }
+        } catch (_: Throwable) {
+            failedId = job.adoptId
+            if (!r.preview) Timing.record("key_prior_failed", 0f, 1)
+        } finally {
+            if (jobNow === job) jobNow = null
+            synchronized(idle) { idle.notifyAll() }
+        }
+    }
+
+    private fun lateDone(id: Long) {
+        val m = missed ?: return
+        if (m.id != id) return
+        missed = null
+        Timing.recordHist("key_prior_late", (clock() - m.atNs) / 1e6f, 1)
+    }
+
+    private fun cpuNs(): Long = try { android.os.Debug.threadCpuTimeNanos() } catch (_: Throwable) { 0L }
+
+    private fun slowDown(ms: Float) {
+        val f = slowFactor; val add = slowAddMs
+        if (f <= 1.0 && add <= 0) return
+        val extra = ((f - 1.0).coerceAtLeast(0.0) * ms).toLong() + add
+        if (extra > 0) try { Thread.sleep(extra) } catch (_: InterruptedException) {}
+    }
+
+    /** job thread: the test switches ([legacy], [slowFactor]) at most every 3 s, and the thread's priority */
+    private fun knobs() {
+        val now = clock()
+        if (knobsReadNs != 0L && now - knobsReadNs < 3_000_000_000L) return
+        knobsReadNs = now
+        if (knobDir != null) try {
+            val f = java.io.File(knobDir, KNOB_FILE)
+            var leg = false; var slow = 1.0; var add = 0L
+            if (f.isFile) for (line in f.readLines()) {
+                val (k, v) = line.split('=', limit = 2).map { it.trim() }.let { if (it.size == 2) it[0] to it[1] else return@let null } ?: continue
+                when (k) { "legacy" -> leg = v == "1"; "slow" -> slow = v.toDoubleOrNull() ?: 1.0; "add" -> add = v.toLongOrNull() ?: 0L }
+            }
+            legacy = leg; slowFactor = slow; slowAddMs = add
+        } catch (_: Throwable) {}
+        priority()
+    }
+
+    private var niceNow = Int.MIN_VALUE
+    /** the prior's thread runs just under the main thread (one step less favourable); with [legacy] at its old priority (Java NORM - 1 = nice 10) */
+    private fun priority() {
+        if (Thread.currentThread().name != THREAD) return
+        try {
+            val want = if (legacy) 10 else (android.os.Process.getThreadPriority(android.os.Process.myPid()) + 1).coerceIn(-4, 1)
+            if (want != niceNow) { android.os.Process.setThreadPriority(want); niceNow = want }
+        } catch (_: Throwable) {}
+    }
+
+    private val idle = Object()
+
+    /**
+     * Other work on the live decoder (log-only decodes, the missing-space repair) waits here, at most [maxMs], while the prior of the current state is
+     * due (requested and not yet computed): the next tap needs it sooner. Any thread but the main one; returns at once with [legacy].
+     */
+    @JvmStatic fun yieldTo(maxMs: Long) {
+        if (legacy || !enabled) return
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return   // never the main thread
+        try {
+            val end = clock() + maxMs * 1_000_000L
+            synchronized(idle) {
+                while (due()) {
+                    val left = (end - clock()) / 1_000_000L
+                    if (left <= 0) break
+                    idle.wait(left)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** the current state's prior is requested and not yet published */
+    private fun due(): Boolean {
+        val id = state.get()
+        val p = pending.get()
+        if (p != null && p.stateId == id) return true
+        val j = jobNow ?: return false
+        return j.adoptId == id && !j.r.preview
     }
 
     private fun computeLive(r: Request): Snapshot? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
         val prior = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
         // the model-mixed prior: a lookup in the word's letter table when it is there (never waited for), timed apart from the n-gram's prior
-        val model = ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
+        val model = if (r.ahead) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
         val live = model != null && ModelKeyPriors.live
-        return Snapshot(r.stateId, r.geometry.profile.signature, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live)
+        return Snapshot(r.stateId, r.geometry.profile.signature, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead)
     }
 
     fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
@@ -195,10 +555,54 @@ object KeyPriors {
         return if (g.profile.signature == s.signature) s else null
     }
 
+    /**
+     * The snapshot for a second finger going down on [keyboard] while another is down (main thread): the prior computed ahead for the state after the
+     * other finger's key (it is committed before this finger's key), or null. Never with [legacy].
+     */
+    fun usableSecond(keyboard: Keyboard): Snapshot? {
+        if (legacy) return null
+        val g = VbTouch.geometryFor(keyboard) ?: return null
+        return secondFor(g.profile.signature)
+    }
+
+    /** [usableSecond] for the layout of [signature] */
+    fun secondFor(signature: String): Snapshot? {
+        if (legacy) return null
+        var best: Request? = null; var bestMs = Long.MIN_VALUE
+        for (r in downAhead.values) { val t = r.downMs; if (t > bestMs) { best = r; bestMs = t } }
+        val r = best ?: return null
+        val k = synchronized(publishLock) { keptFor(r.key) } ?: return null
+        if (k.snap.signature != signature) return null
+        rolloverAssumed = r.key
+        return Snapshot(AHEAD_ID, k.snap.signature, k.snap.prior, k.snap.touch, k.snap.geometry, k.snap.ngram, null, false, k.snap.cands, ahead = true)
+            .also { it.publishedNs = k.snap.publishedNs }
+    }
+
     /** The snapshot for state [stateId] of the geometry [signature] if it is published and that state is still the current one (any thread; [KeyViz]). */
     fun snapshotFor(stateId: Long, signature: String): Snapshot? {
         val s = snapshot ?: return null
         return if (s.stateId == stateId && state.get() == stateId && s.signature == signature) s else null
+    }
+
+    /** why a first finger going down now finds no usable snapshot (main thread) */
+    fun whyNotReady(): Int {
+        val cur = state.get()
+        val s = snapshot
+        if (s != null && s.stateId == cur) return WHY_GEOMETRY
+        noRequest?.let { if (it.id == cur) return it.why }
+        if (failedId == cur) return if (DecoderShadow.lexiconSize == 0) WHY_REBUILD else WHY_FAILED
+        val j = jobNow
+        if (j != null) {
+            if (j.adoptId == cur) return when (LiveDecoder.priorPhase) {
+                LiveDecoder.PHASE_LOCK -> WHY_LOCK
+                LiveDecoder.PHASE_REBUILD -> WHY_REBUILD
+                else -> WHY_RUNNING
+            }
+            return if (j.r.ahead) WHY_BEHIND_AHEAD else WHY_SUPERSEDED
+        }
+        val p = pending.get()
+        if (p == null || p.stateId != cur) return WHY_FAILED   // asked, not computing, not waiting: dropped
+        return WHY_QUEUED
     }
 
     /** The key with the prior for a touch at ([x], [y]) (keyboard coordinates) that the static rule gives to [static] and the printed cells to [stock]. */
@@ -239,10 +643,53 @@ object KeyPriors {
     private var downStatic = dev.vibeboard.collect.Tap.NO_CODE
     /** the snapshot the touch's first decision used (READY_SAME, READY_CHANGED), for the model-mixed key-target shadow (Tap.priorSnap) */
     private var downSnap: Snapshot? = null
+    /** the rest, packed ([takeDownInfo]) */
+    private var downInfo = 0
     fun noteDown(st: Int, static: Int = dev.vibeboard.collect.Tap.NO_CODE, snap: Snapshot? = null) { downState = st; downStatic = static; downSnap = snap }
     @JvmStatic fun takeDownState(): Int { val s = downState; downState = NOT_IN_PLAY; return s }
     @JvmStatic fun takeDownStatic(): Int { val s = downStatic; downStatic = dev.vibeboard.collect.Tap.NO_CODE; return s }
     @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
+    /** why (bits 0-4), second finger (5), word start (6), ahead (7), model table at a word start (8-9: 0 not wanted, 1 missing, 2 there) */
+    @JvmStatic fun takeDownInfo(): Int { val s = downInfo; downInfo = 0; return s }
+    @JvmStatic fun unpackInfo(info: Int, tap: Tap) {
+        tap.priorWhy = info and 31; tap.priorSecond = info and 32 != 0; tap.priorWordStart = info and 64 != 0; tap.priorAhead = info and 128 != 0
+        tap.priorModel = (info shr 8) and 3
+    }
+
+    /**
+     * A touch began (first finger, or [second] finger during a rollover) with the prior in play; [snap] what it may use. Notes its state and why it
+     * found none, and times the lead of a ready prior (key_prior_lead) or marks the touch so that a late prior is timed (key_prior_late). Main thread.
+     */
+    fun noteBegin(keyboard: Keyboard, snap: Snapshot?, second: Boolean) {
+        noteDown(if (snap == null) NOT_READY else READY_SAME)
+        val now = clock()
+        var info = 0
+        if (second) info = info or 32
+        val wordStart = !second && typedNow?.isEmpty() ?: (noRequest?.let { it.id == state.get() && it.why == WHY_FIELD } == true)
+        if (wordStart) {
+            info = info or 64
+            val model = try { if (ModelKeyPriors.shadowWanted()) (if (ModelKeyPriors.tableFor(slot()) != null) 2 else 1) else 0 } catch (_: Throwable) { 0 }
+            info = info or (model shl 8)
+        }
+        if (snap != null) {
+            if (snap.ahead) info = info or 128
+            if (!second && snap.publishedNs != 0L) Timing.recordHist("key_prior_lead", (now - snap.publishedNs) / 1e6f, 1)
+        } else if (second) info = info or WHY_ROLLOVER
+        else {
+            val why = whyNotReady()
+            info = info or why
+            if (why == WHY_RUNNING || why == WHY_QUEUED || why == WHY_LOCK || why == WHY_REBUILD || why == WHY_SUPERSEDED || why == WHY_BEHIND_AHEAD)
+                missed = Missed(state.get(), now)
+        }
+        downInfo = info
+    }
+
+    /** Main-thread time of a touch event ([action] down or up, [ns]), histogram only (touch_main_down, touch_main_up), in collected fields. */
+    fun touchMainTime(action: Int, ns: Long) {
+        if (!VbCollect.collecting()) return
+        val stage = when (action) { 0, 5 -> "touch_main_down"; 1, 6 -> "touch_main_up"; else -> return }
+        Timing.recordHist(stage, ns / 1e6f, 1)
+    }
 
     /** the composing word and previous words of the last state a prior was wanted for (tests; memory only) */
     @Volatile var lastAsk: Pair<String, List<String>>? = null
@@ -250,15 +697,22 @@ object KeyPriors {
     /** tests */
     fun resetForTest() {
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
-        downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; lastRequest = null; keyIndex = null; compute = ::computeLive; runner = { executor.execute(it) }
+        downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; lastRequest = null; keyIndex = null; compute = ::computeLive
+        runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }
+        synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
+        noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
+        knobsReadNs = 0L; slotStartNs = 0L
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
+    fun setShownForTest(g: KeyGeometry?) { shownGeometry = g }
+    fun setKnobsForTest(legacy: Boolean, slow: Double = 1.0, addMs: Long = 0L) { this.legacy = legacy; slowFactor = slow; slowAddMs = addMs; knobsReadNs = clock() }
 }
 
 /**
- * The key prior's part of one touch, for a key detector (main thread only). [begin] when the first finger goes down takes the snapshot if it is current;
- * [otherFinger] when another finger goes down drops it (the state the snapshot was made for is about to change). The first decision of a touch is kept
- * while the finger stays near where it went down, so that press, small moves and release agree.
+ * The key prior's part of one touch, for a key detector (main thread only); one per finger ([helium314.keyboard.keyboard.KeyDetector.vbPointer]).
+ * [begin] when the first finger goes down takes the snapshot if it is current; [beginSecond] when another finger goes down while one is down takes the
+ * prior computed ahead for the state after the first finger's key; [otherFinger] drops it. The first decision of a touch is kept while the finger stays
+ * near where it went down, so that press, small moves and release agree.
  */
 class PriorTouch {
     private var snap: KeyPriors.Snapshot? = null
@@ -270,9 +724,17 @@ class PriorTouch {
 
     fun begin(keyboard: Keyboard?) {
         kept = null; first = true; snap = null
+        KeyPriors.firstFinger()
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usable(keyboard)
-        KeyPriors.noteDown(if (snap == null) KeyPriors.NOT_READY else KeyPriors.READY_SAME)
+        KeyPriors.noteBegin(keyboard, snap, second = false)
+    }
+
+    fun beginSecond(keyboard: Keyboard?) {
+        kept = null; first = true; snap = null
+        if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
+        snap = KeyPriors.usableSecond(keyboard)
+        KeyPriors.noteBegin(keyboard, snap, second = true)
     }
 
     fun otherFinger() { snap = null }

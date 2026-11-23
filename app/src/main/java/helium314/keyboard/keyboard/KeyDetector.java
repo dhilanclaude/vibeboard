@@ -20,7 +20,17 @@ public class KeyDetector {
     private int mCorrectionX;
     private int mCorrectionY;
     private KeyHit mVbHit; // vibeboard: personal hit regions for this keyboard, null for the stock detection
-    private final dev.vibeboard.engine.PriorTouch mVbPrior = new dev.vibeboard.engine.PriorTouch(); // vibeboard: the key prior of the current touch (vb_key_priors)
+    private final dev.vibeboard.engine.PriorTouch mVbPrior0 = new dev.vibeboard.engine.PriorTouch();
+    private dev.vibeboard.engine.PriorTouch mVbPrior = mVbPrior0; // vibeboard: the key prior of the current touch (vb_key_priors)
+    private final dev.vibeboard.engine.PriorTouch[] mVbPriors = new dev.vibeboard.engine.PriorTouch[16]; // vibeboard: one per finger (pointer id)
+
+    // vibeboard: the touches that follow are those of finger [pointerId]: each finger keeps its own key prior (with two fingers down, the second has the
+    // prior of the state after the first finger's key, the first keeps its own)
+    public void vbPointer(final int pointerId) {
+        final int i = pointerId & 15;
+        if (mVbPriors[i] == null) mVbPriors[i] = i == 0 ? mVbPrior0 : new dev.vibeboard.engine.PriorTouch();
+        mVbPrior = mVbPriors[i];
+    }
 
     public KeyDetector() {
         this(0.0f /* keyHysteresisDistance */, 0.0f /* keyHysteresisDistanceForSlidingModifier */);
@@ -62,7 +72,8 @@ public class KeyDetector {
 
     // vibeboard: another finger went down: the key prior is not used for it (the state it was computed for is about to change)
     public void vbOtherFinger() {
-        mVbPrior.otherFinger();
+        if (dev.vibeboard.engine.KeyPriors.legacy) for (final dev.vibeboard.engine.PriorTouch t : mVbPriors) if (t != null) t.otherFinger(); // the earlier rule: no prior for any finger
+        dev.vibeboard.engine.HitGuard.priorSecond(mVbPrior, mKeyboard);
     }
 
     // vibeboard: the stock decision at a touch point if the personal hit regions are in use (null otherwise), to see where they differ

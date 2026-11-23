@@ -428,6 +428,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     public Key getKeyOn(final int x, final int y) {
+        mKeyDetector.vbPointer(mPointerId); // vibeboard: the key prior of this finger
         return mKeyDetector.detectHitKey(x, y);
     }
 
@@ -533,6 +534,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mBogusMoveEventDetector.onMoveKey(getDistance(x, y, mLastX, mLastY));
         mLastX = x;
         mLastY = y;
+        mKeyDetector.vbPointer(mPointerId); // vibeboard: the key prior of this finger
         return mKeyDetector.detectHitKey(x, y);
     }
 
@@ -646,9 +648,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int index = me.getActionIndex();
         final int x = (int)me.getX(index);
         final int y = (int)me.getY(index);
+        final long vbT0 = System.nanoTime(); // vibeboard: main-thread time of a touch event (timing touch_main_down / touch_main_up)
         switch (action) {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 VbTouch.down(mPointerId, me, index); // vibeboard
+                keyDetector.vbPointer(mPointerId); // vibeboard: the key prior of this finger
                 if (action == MotionEvent.ACTION_DOWN) keyDetector.vbRefresh(); // vibeboard: the first finger: take over a rebuilt table
                 else keyDetector.vbOtherFinger(); // vibeboard: no key prior for a second finger
                 onDownEvent(x, y, eventTime, keyDetector);
@@ -656,6 +660,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);
             case MotionEvent.ACTION_CANCEL -> onCancelEvent(x, y, eventTime);
         }
+        dev.vibeboard.engine.HitGuard.touchMainTime(action, System.nanoTime() - vbT0); // vibeboard
     }
 
     private void onDownEvent(final int x, final int y, final long eventTime,

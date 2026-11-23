@@ -235,7 +235,7 @@ object LiveDecoder {
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
-                if (c != null && !userKnown && pair == null && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
+                if (c != null && !userKnown && pair == null && c.decoder === d && sameTaps(c.taps, taps) && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
                     cacheHits++
                     c.result
                 } else {
@@ -299,10 +299,11 @@ object LiveDecoder {
         val userKnown = uc.knownF >= 1
         val ctx = if (st.asset != null) context else emptyList()
         val lit = typed.lowercase()
+        dev.vibeboard.engine.KeyPriors.yieldTo(dev.vibeboard.engine.KeyPriors.YIELD_REPAIR_MS)   // the key prior of the next tap is due sooner than the repair (needed at the commit)
         val r = synchronized(lock) {
             val d = decoderFor(st)
             val c = cached
-            if (c != null && !userKnown && c.decoder === d && c.taps === taps && c.typed == lit && c.context == ctx && c.userWords === uc.words) c.result
+            if (c != null && !userKnown && c.decoder === d && sameTaps(c.taps, taps) && c.typed == lit && c.context == ctx && c.userWords === uc.words) c.result
             else { d.userWords = uc.words; d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, uc.knownF) else null, lit) }
         }
         return if (r.ranked.isEmpty()) null else Pair(r, userKnown)
@@ -336,19 +337,55 @@ object LiveDecoder {
         val ctx = if (st.asset != null) context else emptyList()
         val lit = typed.lowercase()
         val user = shadowNote?.user
-        synchronized(lock) {
-            val d = decoderFor(st)
-            val mass = decoderMass!!
-            val uw = if (user != null) (try { DecoderShadow.userWords(st.lexicon, user) } catch (_: Throwable) { null }) else null
-            d.userWords = uw
-            if (DecoderShadow.liveCorrects && taps.size >= MIN_TAPS && lit.isNotEmpty()) {
-                val req = Decoder.PriorRequest(mass, kp)
-                val r = d.decode(xs, ys, ctx, null, lit, req)
-                cached = Cached(d, lit, taps, ctx, uw, r)
-                req.result?.let { return it }
+        priorPhase = PHASE_LOCK
+        try {
+            synchronized(lock) {
+                if (decoderStale(st)) priorPhase = PHASE_REBUILD
+                val d = decoderFor(st)
+                priorPhase = PHASE_COMPUTE
+                val mass = decoderMass!!
+                val uw = if (user != null) (try { DecoderShadow.userWords(st.lexicon, user) } catch (_: Throwable) { null }) else null
+                d.userWords = uw
+                priorEpoch = PriorEpoch(d, uw, try { dev.vibeboard.personal.VbPersonal.modelForUse() } catch (_: Throwable) { null })
+                if (DecoderShadow.liveCorrects && taps.size >= MIN_TAPS && lit.isNotEmpty()) {
+                    val req = Decoder.PriorRequest(mass, kp)
+                    val r = d.decode(xs, ys, ctx, null, lit, req)
+                    cached = Cached(d, lit, taps, ctx, uw, r)
+                    req.result?.let { return it }
+                }
+                return d.keyPrior(xs, ys, ctx, mass, kp, if (lit.isEmpty()) null else lit)
             }
-            return d.keyPrior(xs, ys, ctx, mass, kp, if (lit.isEmpty()) null else lit)
-        }
+        } finally { priorPhase = PHASE_IDLE }
+    }
+
+    /** where the key prior's job is in [priorFor] (read by KeyPriors for the reason of a late prior): [PHASE_IDLE], waiting for the decoder (another
+     *  decode holds it), rebuilding the decoder, computing */
+    @Volatile @JvmField var priorPhase = PHASE_IDLE
+    const val PHASE_IDLE = 0
+    const val PHASE_LOCK = 1
+    const val PHASE_REBUILD = 2
+    const val PHASE_COMPUTE = 3
+
+    /**
+     * What the prior of the last [priorFor] depended on besides the typing state (composing word, taps, previous words): the decoder (lexicon, touch model,
+     * n-gram), the user words and the personal model, compared by identity. A prior kept by KeyPriors for a recurring state is reused only while the
+     * latest computation had the same epoch.
+     */
+    class PriorEpoch(val decoder: Decoder?, val userWords: Lexicon?, val personal: Any?) {
+        fun same(o: PriorEpoch?): Boolean = o != null && decoder === o.decoder && userWords === o.userWords && personal === o.personal
+    }
+    @Volatile var priorEpoch: PriorEpoch? = null; private set
+    fun setEpochForTest(personal: Any) { priorEpoch = PriorEpoch(null, null, personal) }
+
+    /** whether [decoderFor] would rebuild for [st] (call with [lock] held) */
+    private fun decoderStale(st: LiveState): Boolean = decoder == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset
+
+    /** the decode of [a] is the decode of [b]: the same tap positions (the decoder reads nothing else of a tap) */
+    private fun sameTaps(a: List<dev.vibeboard.collect.Tap>, b: List<dev.vibeboard.collect.Tap>): Boolean {
+        if (a === b) return true
+        if (a.size != b.size) return false
+        for (i in a.indices) if (a[i].x != b[i].x || a[i].y != b[i].y) return false
+        return true
     }
 
     /** The decoder as the live decision builds it (the shadow decoder builds the same one): the operating point is part of it, so the shadow scores as the live rule would. */
@@ -382,5 +419,5 @@ object LiveDecoder {
         return UserContext(uw, knownF)
     }
 
-    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null; cached = null }; last = null; shadowNote = null }
+    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null; cached = null; priorEpoch = null }; last = null; shadowNote = null }
 }

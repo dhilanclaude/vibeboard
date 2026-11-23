@@ -937,6 +937,7 @@ public class LatinIME extends InputMethodService implements
                 currentSettingsValues.mGestureTrailEnabled,
                 currentSettingsValues.mGestureFloatingPreviewTextEnabled);
 
+        mInputLogic.vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_FIELD); // vibeboard: the key prior of the first tap, asked now
         if (TRACE) Debug.startMethodTracing("/data/trace/latinime");
     }
 

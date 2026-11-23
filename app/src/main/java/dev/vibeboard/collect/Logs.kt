@@ -24,12 +24,15 @@ class TimingLog(private val day: () -> Long) {
 
     @Volatile var changes = 0L; private set
 
-    @Synchronized fun record(stage: String, ms: Float, n: Int) {
+    @Synchronized fun record(stage: String, ms: Float, n: Int) = record(stage, ms, n, true)
+
+    /** [ring] false: the histogram only (stages recorded for every touch, which would push everything else out of the ring) */
+    @Synchronized fun record(stage: String, ms: Float, n: Int, ring: Boolean) {
         changes++
         val s = stages.getOrPut(stage) { StageStats() }
         s.bins[StageStats.bin(ms.toDouble())]++
         s.count++; s.sumMs += ms; s.sumN += n
-        ring.add(TimingEvent(day(), stage, ms, n))
+        if (ring) this.ring.add(TimingEvent(day(), stage, ms, n))
     }
 
     /** Adds [o]; its ring events are treated as newer when [older] is false, as older otherwise. */
@@ -59,6 +62,12 @@ object Timing {
     @JvmStatic fun record(stage: String, ms: Float, n: Int = 1) {
         if (!enabled) return
         try { log?.record(stage, ms, n) } catch (_: Throwable) {}
+    }
+
+    /** [record] into the histogram only, not the ring of latest events (per-touch and per-job stages) */
+    @JvmStatic fun recordHist(stage: String, ms: Float, n: Int = 1) {
+        if (!enabled) return
+        try { log?.record(stage, ms, n, false) } catch (_: Throwable) {}
     }
 
     /** Runs [block] and records its duration under [stage]. */
