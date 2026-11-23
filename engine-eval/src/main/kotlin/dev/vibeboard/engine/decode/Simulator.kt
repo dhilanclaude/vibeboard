@@ -12,6 +12,8 @@ class SimToken(
     val oolWords: Int,
     /** how many of the hiddenSpaces are slips onto a bottom-row letter (Simulator.slipSpace) rather than a space tap that missed the bar */
     val slips: Int = 0,
+    /** how many of the hiddenSpaces are spaces that were never tapped (Simulator.omitSpace): the words are glued with no tap between them */
+    val omits: Int = 0,
 ) {
     val text get() = intended.joinToString(" ")
 }
@@ -45,6 +47,8 @@ class SimRates(
 class Simulator(private val geometry: KeyboardGeometry, private val truth: TouchModel, private val rates: SimRates, private val lex: Lexicon) {
     /** Probability that the tap between two words is a slip onto one of the bottom-row letters c, v, b, n, m (drawn from that letter's touch model) instead of an aimed space; 0: never (and no random numbers used). */
     var slipSpace: Double = 0.0
+    /** Probability that the space between two words gets no tap at all (the words are glued: "helloworld"); 0: never (and no random numbers used). */
+    var omitSpace: Double = 0.0
     private val slipKeys = intArrayOf('c'.code, 'v'.code, 'b'.code, 'n'.code, 'm'.code)
     private val adjacent: Map<Int, IntArray> = ('a'..'z').associate { a ->
         val ka = geometry.byCode[a.code]!!
@@ -108,21 +112,22 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     /** [trace], if given, receives every touch in order as (aimed key code, x px, y px): what the fingers do, letters and spaces. */
     fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random, trace: MutableList<DoubleArray>? = null): List<SimToken> {
         val out = ArrayList<SimToken>()
-        var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0; var slips = 0
+        var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0; var slips = 0; var omits = 0
         for ((wi, w) in words.withIndex()) {
             for (a in aims(w, rnd)) { val p = draw(a, rnd, false); curX += p[0]; curY += p[1]; trace?.add(doubleArrayOf(a.toDouble(), p[0], p[1])) }
             curW += w; if (oolFlags[wi]) ool++
             if (wi == words.size - 1) break
+            if (omitSpace > 0.0 && rnd.nextDouble() < omitSpace) { hidden++; omits++; continue }
             val slipKey = if (slipSpace > 0.0 && rnd.nextDouble() < slipSpace) slipKeys[rnd.nextInt(slipKeys.size)] else 0
             val sp = if (slipKey != 0) draw(slipKey, rnd, false) else draw(32, rnd, true)
             trace?.add(doubleArrayOf(if (slipKey != 0) slipKey.toDouble() else 32.0, sp[0], sp[1]))
             val k = geometry.printedKey(sp[0], sp[1])
             if (k.code == 32 || !(k.isLetter || k.isDigit)) {
-                out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips)
-                curX = ArrayList(); curY = ArrayList(); curW = ArrayList(); hidden = 0; ool = 0; slips = 0
+                out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits)
+                curX = ArrayList(); curY = ArrayList(); curW = ArrayList(); hidden = 0; ool = 0; slips = 0; omits = 0
             } else { curX += sp[0]; curY += sp[1]; hidden++; if (slipKey != 0) slips++ }
         }
-        if (curW.isNotEmpty()) out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips)
+        if (curW.isNotEmpty()) out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits)
         return out.filter { it.xs.isNotEmpty() }
     }
 }

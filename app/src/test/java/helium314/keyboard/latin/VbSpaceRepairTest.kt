@@ -102,29 +102,55 @@ class VbSpaceRepairTest : VbInputHarness() {
 
     @Test fun aRestoredStringBecomesAUserWordAndIsNotSplitAgain() {
         glued("hello", "world"); type(" ")
-        backspace()                                                       // restore; "learn restored words" (default on) makes it a user word
-        type(" ")
+        assertEquals("hello world ", text)
+        backspace()                                                       // back into the split: the strip offers the typed string, like after any autocorrection
+        pick("hellobworld")                                               // restore; "learn restored words" (default on) makes it a user word
+        assertTrue(text.startsWith("hellobworld"), text)
+        assertEquals(1L, counter(SpaceRepair.C_RESTORED))
         glued("hello", "world"); type(" ")
         assertTrue(text.endsWith("hellobworld "), text)
         assertEquals(1L, counter(SpaceRepair.C_SPLIT))
     }
 
-    @Test fun backspaceRightAfterRestoresTheTypedStringItCountsAndDoesNotFireAgain() {
+    @Test fun backspaceDoesNotUndoASplitTheStripDoes() {
         switch(VbTypingSettings.PREF_LEARN_ON_RESTORE, false)            // the session's own memory, without the user dictionary
         glued("hello", "world")
         type(" ")
         assertEquals("hello world ", text)
-        backspace()
+        backspace()                                                       // Backspace deletes the space, as after any autocorrection
+        assertEquals("hello world", text)
+        assertEquals(0L, counter(SpaceRepair.C_RESTORED))
+        assertTrue("hellobworld" in strip, strip.toString())              // the typed string is offered in the strip
+        pick("hellobworld")
         assertTrue(text.startsWith("hellobworld"), text)
+        assertTrue(!text.contains("hello world"), text)
         assertEquals(1L, counter(SpaceRepair.C_RESTORED))
-        type(" ")
-        assertEquals("hellobworld ", text.replace("  ", " "))            // the restored word is not split again
         // the same slip later in the session is left alone: the restore counts against it
         glued("hello", "world")
         type(" ")
         assertTrue(text.endsWith("hellobworld "), text)
         assertEquals(1L, counter(SpaceRepair.C_SPLIT))
         assertEquals(1L, counter(SpaceRepair.C_BLOCKED))
+    }
+
+    @Test fun threeWordsWithASpaceTapOnALetterAndASpaceNeverTapped() {
+        typeTaps("seeyou"); tapKey('b', dyP = 0.46f); typeTaps("later")
+        type(" ")
+        assertEquals("see you later ", text)
+        assertEquals(1L, counter(SpaceRepair.C_SPLIT))
+        assertEquals(1L, counter(SpaceRepair.C_SPLIT3))
+        assertEquals(1L, counter(SpaceRepair.C_SPLIT_OMIT))
+    }
+
+    @Test fun nothingInPasswordEmailOrAddressFields() {
+        for (variation in listOf(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, android.text.InputType.TYPE_TEXT_VARIATION_URI)) {
+            setInputType(android.text.InputType.TYPE_CLASS_TEXT or variation)
+            glued("hello", "world")
+            type(" ")
+            assertTrue(!text.contains("hello world"), "$variation: $text")
+        }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        assertEquals(0L, counter(SpaceRepair.C_SPLIT))
     }
 
     @Test fun nothingInAnIncognitoField() {
@@ -170,11 +196,17 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals(0L, counter(SpaceRepair.C_SPLIT))
     }
 
-    @Test fun theRuleNeedsTheMarginOverTheTypedStringAndTheKeyboardsChoice() {
+    @Test fun theRuleIsTheDecodersOwnDecisionAndAPlausibleSplitIsOffered() {
         glued("hello", "world")
         val r = assertNotNull(SpaceRepair.latest()).result
         assertEquals("hello world", SpaceRepair.choose(r, null))
-        assertNull(SpaceRepair.choose(r, null, margin = 1e9))
+        assertNull(SpaceRepair.offer(r))                                  // taken, so not offered as well
+        // a reading the decision does not take: offered while it is among the decoder's best three readings
+        fun h(text: String, score: Double, lit: Boolean = false) = dev.vibeboard.engine.decode.Hypothesis(text, 0.0, 0.0, score, lit, text.count { it == ' ' } + 1)
+        val kept = dev.vibeboard.engine.decode.DecodeResult("hellobworld", listOf(h("hellobworld", -10.0, true), h("hello world", -11.0), h("hello", -20.0)), "hellobworld")
+        assertNull(SpaceRepair.choose(kept, null)); assertEquals("hello world", SpaceRepair.offer(kept))
+        val far = dev.vibeboard.engine.decode.DecodeResult("hellobworld", listOf(h("hellobworld", -10.0, true), h("a", -11.0), h("b", -12.0), h("c", -13.0), h("hello world", -14.0)), "hellobworld")
+        assertNull(SpaceRepair.offer(far))
         assertNull(SpaceRepair.choose(r, "hello world"))                // the keyboard already splits it: nothing to repair
         assertEquals("Hello world", SpaceRepair.cased("Hellobworld", "hello world", true))
         assertEquals("HELLO WORLD", SpaceRepair.cased("HELLOBWORLD", "hello world", true))

@@ -249,7 +249,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             VbDecoderStrip.putKeptLiteral(suggestionsList, typedWordAsSuggestion)
             VbDecoderStrip.putAlternatives(suggestionsList, decoderDecision.alternatives, 2)
         }
-        // vibeboard: missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two words is
+        // vibeboard: missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two or more words is
         // shown and committed as the two words, like an autocorrection. It only reads a decode made on its own thread; nothing is computed here.
         val repairSplit = if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && !Settings.getValues().mIncognitoModeEnabled)
             dev.vibeboard.shadow.SpaceRepair.inSuggest(typedWordString, if (hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null,
@@ -259,6 +259,11 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                 SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             VbTyping.putAutoCorrection(suggestionsList, VbDecoderStrip.correction(repairSplit), typedWordAsSuggestion)
+        } else if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && forced == null && !stockExplicit && !Settings.getValues().mIncognitoModeEnabled) {
+            // a plausible split that the rule does not take is offered next to what Space inserts (tapping it commits it like any suggestion)
+            dev.vibeboard.shadow.SpaceRepair.offerFor(typedWordString, vb.autoIActive && mDictionaryFacilitator.mainLocale.language == "en")?.let {
+                VbDecoderStrip.putAlternatives(suggestionsList, listOf(it), 2)
+            }
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words

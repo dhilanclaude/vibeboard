@@ -573,6 +573,8 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
+            // schema 22: the best multi-word reading, numbers only (its string stays in memory until the event closes, for the comparison with what was kept)
+            event.segment = segLogOf(r)
             event.personalStore = if (plm == null || dev.vibeboard.personal.VbPersonal.modelForUse() == null) -1 else plm.logCodeOf(r.output.substringBefore(' '))
             // debug correction log only (switch on): the previous words Suggest noted for this word (the decoder's context) and the keyboard's own correction
             val texts = if (VbCollect.corrLogOn()) dev.vibeboard.collect.CorrDecoderTexts(note?.ngram?.let { LiveDecoder.contextFrom(it.extractPrevWordsContextArray()) } ?: emptyList(), note?.stockWord) else null
@@ -582,6 +584,16 @@ object DecoderShadow : DecoderHook {
             Timing.record("decoder_failed", 0f, 1)
             return emptyList()
         }
+    }
+
+    /** The `segment` element of a decode: its best reading as two to four words against its best one-word reading and the typed string; null if it has none. */
+    @JvmStatic fun segLogOf(r: dev.vibeboard.engine.decode.DecodeResult): dev.vibeboard.collect.SegLog? {
+        val b = r.bestMulti ?: return null
+        val one = r.ranked.firstOrNull { it.words == 1 } ?: return null
+        val lit = r.ranked.firstOrNull { it.isLiteral } ?: return null
+        fun q(x: Double) = (Math.round(x * 4) / 4.0).toFloat()
+        return dev.vibeboard.collect.SegLog(b.words, b.bounds.count { it == dev.vibeboard.engine.decode.Hypothesis.BOUNDARY_TAP },
+            b.bounds.count { it == dev.vibeboard.engine.decode.Hypothesis.BOUNDARY_OMIT }, q(b.score - one.score), q(b.score - lit.score), r.ranked.indexOf(b)).also { it.text = b.text }
     }
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */

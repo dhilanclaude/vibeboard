@@ -44,6 +44,8 @@ class WordMemory {
     private var resumedEntry: Entry? = null
     private var resumedText: String? = null
     private var resumedSuggestions: SuggestedWords? = null
+    /** characters of a resumed split in front of the composing word (see [splitPrefixLength]); 0: not a split */
+    private var resumedSplitBefore = 0
 
     val size get() = entries.size
 
@@ -51,7 +53,7 @@ class WordMemory {
     fun dropDeleted(remaining: CharSequence) {
         val text = remaining.toString()
         entries.removeAll { !text.contains(it.contextBefore + it.committed) && !text.contains(it.contextBefore + it.typed) }
-        if (resumedEntry != null && resumedEntry !in entries) { resumedEntry = null; resumedText = null; resumedSuggestions = null }
+        if (resumedEntry != null && resumedEntry !in entries) { resumedEntry = null; resumedText = null; resumedSuggestions = null; resumedSplitBefore = 0 }
     }
 
     fun clear() {
@@ -59,6 +61,7 @@ class WordMemory {
         resumedEntry = null
         resumedText = null
         resumedSuggestions = null
+        resumedSplitBefore = 0
         jumped = false
     }
 
@@ -87,9 +90,9 @@ class WordMemory {
         val resumed = resumedEntry
         if (resumed != null && composer.isResumedFromMemory && resumedText == typed) {
             // the user looked at the remembered word and committed it again (or picked another candidate): same candidates
-            resumed.committed = committed
-            resumed.kind = kind
-            resumedEntry = null
+            // a split resumed on its last word: only a restore changes the entry (committing the word as it stands leaves the split as it was)
+            if (resumedSplitBefore == 0 || committed == resumed.typed) { resumed.committed = committed; resumed.kind = kind }
+            resumedEntry = null; resumedSplitBefore = 0
             return
         }
         val before = connection.getTextBeforeCursor(typed.length + CONTEXT_CHARS, 0)?.toString() ?: return
@@ -123,6 +126,8 @@ class WordMemory {
                 && (if (it.contextBefore.length < CONTEXT_CHARS) textBeforeWord == it.contextBefore else textBeforeWord.endsWith(it.contextBefore))
         }
         if (entry == null) {
+            val split = resumeSplit(composer, wordText, connection, charsBeforeCursorInWord, cursorCodePoints)
+            if (split != null) { jumped = false; return split }
             if (jumped) clear()
             return null
         }
@@ -136,6 +141,7 @@ class WordMemory {
         resumedEntry = entry
         resumedText = wordText
         resumedSuggestions = display
+        resumedSplitBefore = 0
         return display
     }
 
@@ -145,8 +151,41 @@ class WordMemory {
      */
     fun isRestore(composer: WordComposer, picked: String): Boolean {
         val e = resumedEntry ?: return false
-        return e.kind == Kind.AUTOCORRECTED && composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord &&
-            composer.typedWord == e.committed && picked == e.typed
+        if (e.kind != Kind.AUTOCORRECTED || !composer.isResumedFromMemory || composer.isBatchMode || resumedText != composer.typedWord || picked != e.typed) return false
+        // a split: the composer holds the last of its words (see [resumeSplit]); otherwise the composer holds the whole correction
+        return resumedSplitBefore > 0 || composer.typedWord == e.committed
+    }
+
+    /**
+     * The split of a typed string into several words ("hello world" for "helloworld", dev.vibeboard.shadow.SpaceRepair) is restored like any autocorrection,
+     * by tapping the typed string in the strip. The composing word is then only the last of its words: this many characters in front of it (the other words
+     * and their spaces) belong to the split and are replaced with it (InputLogic widens the composing region before the pick). 0: not a split.
+     */
+    fun splitPrefixLength(composer: WordComposer): Int =
+        if (resumedEntry != null && composer.isResumedFromMemory && resumedText == composer.typedWord) resumedSplitBefore else 0
+
+    /**
+     * Resume of the last word of a split, with the cursor at its end (Backspace over the space after it, or a tap at its end): the split's words must stand
+     * in the text in front of it, after the characters that were in front of the typed string. Shows the word as it is and the typed string to restore.
+     */
+    private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
+        if (charsBeforeCursorInWord != wordText.length) return null
+        for (e in entries) {
+            if (e.kind != Kind.AUTOCORRECTED || !e.committed.contains(' ') || !e.committed.endsWith(" $wordText")) continue
+            val prefix = e.committed.dropLast(wordText.length)
+            val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: continue
+            if (!before.endsWith(prefix + wordText)) continue
+            val ctx = before.dropLast(prefix.length + wordText.length)
+            if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) continue
+            composer.setCursorPositionWithinWord(cursorCodePoints)
+            composer.markResumedFromMemory()
+            val inEditor = SuggestedWordInfo(wordText, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            val typedInfo = SuggestedWordInfo(e.typed, "", 0, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            val display = SuggestedWords(arrayListOf(inEditor, typedInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+            resumedEntry = e; resumedText = wordText; resumedSuggestions = display; resumedSplitBefore = prefix.length
+            return display
+        }
+        return null
     }
 
     /** the remembered suggestions for the word that is composing right now, if it was resumed from the memory and not edited since */

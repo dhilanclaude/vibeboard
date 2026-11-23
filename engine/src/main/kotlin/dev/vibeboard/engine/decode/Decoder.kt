@@ -88,13 +88,15 @@ class DecoderParams(
      */
     var maxWords: Int = 4,
     /** probability that an intended space between two words gets no tap at all ("helloworld"): the channel's price of an omitted space */
-    var pOmitSpace: Double = 0.002,
+    var pOmitSpace: Double = 0.01,
     /** beam states of multi-word readings, kept apart from (and never displacing) the one-word states, whose search is therefore exactly as before */
-    var segBeam: Int = 24,
+    var segBeam: Int = 8,
     /** word ends per layer that may open a boundary (best by touch + unigram of the words so far) */
-    var segCutsPerLayer: Int = 4,
+    var segCutsPerLayer: Int = 2,
     /** multi-word readings scored by the language model (best by touch + unigram) */
-    var segTopK: Int = 12,
+    var segTopK: Int = 4,
+    /** multi-word readings more than this many nats (touch x alpha + unigram) below the best one-word lexicon candidate are not scored */
+    var segPrune: Double = 15.0,
     /** margin a multi-word reading needs over the literal; null: the literal's own class margin, like any other hypothesis */
     var splitMargin: Double? = null,
     /** the earlier two-word extension (one tap re-read as a space, two separate searches per gated tap) instead of the segmentation: for comparisons */
@@ -251,7 +253,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val m = to - from
         if (m <= 0 || m > maxTouches) return
         val p = params
-        val seg = segOn && lx === lex && p.maxWords > 1 && p.allowHiddenSpace && !p.legacyHiddenSpace && spaceIdx >= 0 && m >= 2
+        val seg = segOn && lx === lex && p.maxWords > 1 && p.allowHiddenSpace && !p.legacyHiddenSpace && spaceIdx >= 0 && m >= 3
         segN = 1; segIndex.clear(); multiBest.clear()
         for (t in 0 until m) {
             val xp = xs[from + t] / pitch; val yp = ys[from + t] / pitch
@@ -292,6 +294,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 if (nS > p.segBeam) { val a = DoubleArray(nS); var q = 0; for (k in 0 until n0) if (s.g[k] != 0) a[q++] = pot[k]; a.sort(); thrS = a[nS - p.segBeam] }
             }
             omitThr0 = bestPot0 - 14.0; omitThrS = bestPotS - 14.0
+            // a multi-word state far below the best one-word state cannot win (its words would need [DecoderParams.segPrune] nats from the n-gram): out of the beam
+            if (bestPot0 > Double.NEGATIVE_INFINITY) thrS = max(thrS, bestPot0 - p.segPrune)
             for (b in buckets) b.clear()
             for (k in 0 until n0) if (pot[k] >= (if (s.g[k] == 0) thr0 else thrS)) buckets[lx.depth[s.node[k]].coerceAtMost(maxDepth)].add(k)
             cutN = 0
@@ -311,10 +315,16 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                     val w = lx.wordOf[node]
                     if (i <= m - 2 && spaceGate[i]) sets[i + 1].add(0, e, sc + lSpaceTap + spaceLl[i], newSeg(g, w, 0, i))
                     val before = s.n
+                    // an omitted space: its root is expanded in this layer, outside the beam, so it is held to the same bound here
+                    if (sc + lOmitSp + segLp[g] + lx.lp[w] + beta * lx.maxLp[0] < bestPot0 - p.segPrune) continue
                     val idx = s.add(0, e, sc + lOmitSp, newSeg(g, w, 1, i))
                     if (idx >= before) late.add(idx)
                 }
-                // the root states of omitted spaces start their word at this very tap: expanded now (no further boundary from them in this layer)
+                // the root states of omitted spaces start their word at this very tap: expanded now (no further boundary from them in this layer); their letter
+                // omissions are pruned like any multi-word state, against the best multi-word potential of the layer including them
+                var bestLate = bestPotS
+                for (q in 0 until late.n) { val k = late.a[q]; bestLate = max(bestLate, s.score[k] + segLp[s.g[k]] + beta * lx.maxLp[s.node[k]]) }
+                omitThrS = bestLate - 14.0
                 var q = 0
                 while (q < late.n) expand(lx, s, i, m, late.a[q++], 0, true, seg)
             }
@@ -731,7 +741,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         }
         // multi-word readings: the language model over the word sequence (the n-gram chain, each word after the real previous words and the words before it in the token)
         if (multiR.isNotEmpty()) {
-            val top = if (multiR.size <= p.segTopK) multiR.sortedByDescending { it.ll + it.uni } else multiR.sortedByDescending { it.ll + it.uni }.take(p.segTopK)
+            // only readings that can compete: by touch + unigram within [DecoderParams.segPrune] nats of the best one-word lexicon candidate (the n-gram rarely moves a word sequence that far)
+            var bestOne = Double.NEGATIVE_INFINITY
+            for (i in texts.indices) { val j = lex.indexOf(texts[i]); if (j >= 0) bestOne = max(bestOne, p.alpha * tl[i] + lex.lp[j]) }
+            val top = multiR.filter { bestOne == Double.NEGATIVE_INFINITY || p.alpha * it.ll + it.uni >= bestOne - p.segPrune }.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)
             for (r in top) {
                 var lmS = 0.0; var lmB = 0.0
                 val ctx = ArrayList<String>(context.size + r.words.size); ctx.addAll(context)
