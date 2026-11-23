@@ -57,18 +57,28 @@ object CascadeRule {
     /** for apostrophe-only forms: the decoder's apostrophe margin at its touch weight (2.0 / 1.6) */
     const val MIX_APOSTROPHE_MARGIN = 1.25
 
-    fun mixScore(touchLogLik: Double, lmLogProb: Double, model: Double, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL): Double =
-        touchLogLik + ngramWeight * lmLogProb + modelWeight * model
+    /**
+     * Since rule version 5 (docs/engine-decoder.md, section "The user's words in the mixture"): what the user's own words add to the decoder's language-model
+     * score ([Hypothesis.lmLogProb] - [Hypothesis.lmBase]: the personal store's weight, the stored frequency of a user word, the protection of a typed string the
+     * user's dictionaries know) is weighed [MIX_USER] instead of [MIX_NGRAM]. Fitted on public writers with a simulated store and the model in the loop (words
+     * wrong, development writers; judged on held-out writers). Letting the model abstain on user words as well gained nothing on top of it.
+     */
+    const val MIX_USER = 0.5
+
+    /** The mixture's score; [lmBase] (default: [lmLogProb], no user part) is the background's share of [lmLogProb], weighed [ngramWeight]; the rest is weighed [userWeight]. */
+    fun mixScore(touchLogLik: Double, lmLogProb: Double, model: Double, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
+                 lmBase: Double = lmLogProb, userWeight: Double = MIX_USER): Double =
+        touchLogLik + ngramWeight * lmBase + userWeight * (lmLogProb - lmBase) + modelWeight * model
 
     /**
      * The decision with the model's scores [lm] (whole-word log probability, one per hypothesis of [set]; not finite = could not be scored), by the mixture
      * [mixScore]: the text to commit, or null if the model could not score the literal (then the decoder's own decision stands).
      */
     fun decide(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
-               margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN): String? {
+               margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER): String? {
         val li = set.indexOfFirst { it.isLiteral }
         if (li < 0 || !lm[li].isFinite()) return null
-        val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight) }
+        val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
         return pick(set, literal, lm, sc, li, margin, apostropheMargin)
     }
 

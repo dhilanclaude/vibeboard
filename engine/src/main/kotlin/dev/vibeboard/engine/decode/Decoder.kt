@@ -86,7 +86,14 @@ class DecoderParams(
 private const val IDX_I = 'i' - 'a'
 private const val IDX_E = 'e' - 'a'
 
-class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int)
+/**
+ * One reading of the taps. [lmLogProb] is the decoder's language-model score (the n-gram, the personal store's weight, the user words and the typed string's own
+ * protection included); [lmBase] the same without anything learned from the user (the background model, with the short-unknown bonus of the typed string), so that
+ * `lmLogProb - lmBase` is what the user's own words add ([CascadeRule.decide] weighs it separately); [userWord]: a word outside the lexicon that the user's
+ * dictionaries or the personal store know (a word of the user-word trie, or the typed string the caller knows as a word).
+ */
+class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int,
+                 val lmBase: Double = lmLogProb, val userWord: Boolean = false)
 
 class DecodeResult(
     /** what the keyboard would type: the key under each touch */
@@ -316,10 +323,17 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     /** The language model's score, raised to the stored frequency of a user word (a word of the phone lexicon keeps the model's own score). */
     private fun lmScore(context: List<String>, texts: List<String>): DoubleArray {
         val s = lm.score(context, texts)
+        // the background's own scores (before the personal weight and the user words), for Hypothesis.lmBase
+        val b = (lm as? dev.vibeboard.engine.personal.PersonalLm)?.lastBase?.takeIf { it.size == texts.size }?.copyOf() ?: s.copyOf()
+        val u = BooleanArray(texts.size)
         val uw = userWords
-        if (uw != null) for (i in texts.indices) { val j = uw.indexOf(texts[i]); if (j >= 0 && uw.lp[j] > s[i]) s[i] = uw.lp[j] }
+        if (uw != null) for (i in texts.indices) { val j = uw.indexOf(texts[i]); if (j >= 0) { u[i] = true; if (uw.lp[j] > s[i]) s[i] = uw.lp[j] } }
+        lastBase = b; lastUser = u
         return s
     }
+    /** what the latest [lmScore] call gave without anything learned from the user, and which of its texts are user words (single-threaded like the decoder) */
+    private var lastBase = DoubleArray(0)
+    private var lastUser = BooleanArray(0)
 
     /** Key under each touch, restricted to letters and digits (what a plain keyboard would type). */
     fun literalOf(xs: DoubleArray, ys: DoubleArray): String {
@@ -534,19 +548,25 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         }
         // language model scores
         val lmOne = lmScore(context, texts)
+        val baseOne = lastBase; val userOne = lastUser
+        val shortUnknown = p.shortUnknownBonus != 0.0 && literal.length <= p.shortUnknownMaxLen && lex.indexOf(literal) < 0
         // the caller knows the typed string as a word (a user dictionary): its probability is at least the stored one
         if (literalLp != null && literalLp > lmOne[literalIdx]) lmOne[literalIdx] = literalLp
-        else if (p.shortUnknownBonus != 0.0 && literal.length <= p.shortUnknownMaxLen && lex.indexOf(literal) < 0) lmOne[literalIdx] += p.shortUnknownBonus
-        if (extraIdx >= 0 && extraIdx != literalIdx) lmOne[extraIdx] += extra!!.second
+        else if (shortUnknown) lmOne[literalIdx] += p.shortUnknownBonus
+        // without the user's words the typed string would have had the short-unknown bonus
+        if (shortUnknown) baseOne[literalIdx] += p.shortUnknownBonus
+        if (literalLp != null) userOne[literalIdx] = true
+        if (extraIdx >= 0 && extraIdx != literalIdx) { lmOne[extraIdx] += extra!!.second; baseOne[extraIdx] += extra.second }
         val hyps = ArrayList<Hypothesis>()
-        for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i])
+        for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i], baseOne[i], userOne[i])
         if (pairs.isNotEmpty()) {
             val top = pairs.sortedByDescending { it.third }.take(12)
             val lmA = lmScore(context, top.map { it.first })
-            val lmB = top.mapIndexed { _, t -> lmScore(context + t.first, listOf(t.second))[0] }
+            val baseA = lastBase
             for ((i, t) in top.withIndex()) {
-                val lmp = lmA[i] + lmB[i]
-                hyps += Hypothesis(t.first + " " + t.second, t.third, lmp, lmp + p.alpha * t.third, false, 2)
+                val lmB = lmScore(context + t.first, listOf(t.second))[0]
+                val lmp = lmA[i] + lmB
+                hyps += Hypothesis(t.first + " " + t.second, t.third, lmp, lmp + p.alpha * t.third, false, 2, baseA[i] + lastBase[0], false)
             }
         }
         hyps.sortByDescending { it.score }

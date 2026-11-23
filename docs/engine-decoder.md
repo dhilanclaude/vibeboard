@@ -1452,7 +1452,131 @@ space; function and punctuation keys never move. `KeyVizTest` adds the real key 
 The key-shadow counters' zone `core` follows the rule's core, so a space-bar tap below the top band now counts as `core` (it counted as `edge`
 outside the central half of the bar before); counter names are unchanged. The decoder's and the cascade's rule are untouched (no rule version bump).
 
-## 32. Only a key next to the touch (`KeyPriors.REACH`, branch p2-keynear)
+## 32. Right-context check of the previous word, in shadow (branch p2-prevshadow)
+
+**Why.** Most words that neither the keyboard's own autocorrection nor the decoder gets right are real words typed for another real word
+("form" for "from", "its" for "it's", "then" for "than"). Nothing can catch them when Space is pressed: the typed string is a valid word and the word
+that decides has not been typed yet. Once the next word exists, the on-device model can compare the committed word with a few alternatives with both
+sides of the context. This branch measures that, in shadow: nothing the user sees changes, and no decision of the decoder or the cascade changes
+(`LiveDecoder.RULE_VERSION` is unchanged; the check has its own `PrevWordRule.VERSION`, 1).
+
+**When.** Right after word N+1 is committed (InputLogic.commitChosenWord, after the collector saw the commit), `dev.vibeboard.shadow.PrevCheck` checks the
+word committed just before it, N, if: the field is collected (not password, incognito, no-learning, e-mail or URL fields: the collector is not active
+there), both words have word events, the model is on, loaded and warm for the field (the cascade's condition), N has the decoder's shadow candidates, and
+N has at least two letters (letters and apostrophes only). The text before the cursor must end with exactly "N N+1" (one space): a word edited since or a
+punctuation mark between them makes the check stale (status 3); a field change, a cursor move or incognito forget the previous word, and an answer still
+on its way is then not attached. One check per word: a second one after N+2 would come too late, because N's word event closes at the commit of N+2
+(the collector's two-word window), and with it the label.
+
+**Alternatives** (`PrevWordRule.alternatives`, at most 5): the other side of a learned-correction pair that has N on one side (at most two), the decoder's
+candidates for N that are lexicon words (at most three, in its order), then real-word neighbours from the phone lexicon (one letter deleted, inserted or
+replaced, two neighbouring letters swapped, an apostrophe added or removed), written with N's capitals. **Cost gate:** only alternatives whose touch prior
+is at least -5 nats are kept (touch lead over N from the decoder; an apostrophe-only form 0; a neighbour the decoder did not list -6), plus learned pairs;
+a word with none is not asked about (status 4). So in practice: learned pairs, the decoder's close runners-up and apostrophe forms. Without the gate every
+word would be asked about with about 4.6 alternatives, which costs the model more than every-word asking (see the numbers below); the gate keeps about a
+third of the words, with 1.4 alternatives.
+
+**Request.** One model request per checked word, at the engine's lowest priority (`LlmEngine.scoreLow`): it runs only when no other request, prediction or
+prefetch waits, never loads the model, and any other request or prefetch cancels it while it runs (it then counts as dropped). It is not asked at all
+while the cascade has a request waiting or running (status 5). The strings, all scored after the text before N: N and each alternative alone, then each
+followed by a space and N+1 ("its", "it's", "its going", "it's going"). The whole-word score of a two-word string is log P(a, then N+1 | left); the single
+words give the left-context-only lead for the log.
+
+**Rule** (`PrevWordRule.decide`): for each alternative a,
+lead(a) = touch(a) - touch(N) + 0.45 x (log P(a N+1 | left) - log P(N N+1 | left)),
+the mixture's model weight (section 25): the model's probabilities are over-trusted at face value. An alternative without a touch value pays 6 nats
+(only learned pairs reach the rule that way). A revision would be proposed for the best alternative if its lead is above 3 nats.
+
+**Simulation** (`:engine-eval` system `prev`, PrevSim.kt; public text, the simulated typist of section 25, the decoder with the bundled n-gram; 16 shards,
+about 24,000 words, 19,069 checkable). 1% of the words are typed as a real-word neighbour instead (taps drawn for the neighbour, the intended word is
+the target); natural real-word errors of the typist come on top (333 natural + 149 injected = 482, 2.5 per 100 checkable words). Precision = proposals
+equal to the intended word among all proposals; recall = real-word errors fixed among all real-word errors. The same tokens without the gate
+(`-Dvb.prev.gate=Infinity`) and with it:
+
+| | words asked | alternatives | margin 2: precision / recall | margin 3 | margin 4 |
+|---|---|---|---|---|---|
+| no gate, unseen price 3 | 100% | 4.6 | 0.76 / 19% | 0.82 / 13% | 0.88 / 9% |
+| no gate, unseen price 6 | 100% | 4.6 | 0.86 / 19% | 0.92 / 13% | 0.94 / 9% |
+| no gate, left context only (price 3) | 100% | 4.6 | 0.63 / 9% | 0.67 / 3% | 0.79 / 2% |
+| **gate (the rule), price 6** | **34%** | **1.4** | 0.78 / 14% | **0.84 / 9%** | 0.87 / 6% |
+| gate, natural errors only (of 333) | | | 0.82 / 20% | 0.88 / 14% | 0.88 / 9% |
+
+The next word is what makes this work: with the left context alone the same rule finds a third as many. The gate keeps the natural slips (the decoder's
+runner-up is close in touch) and loses the injected "typed cleanly as another word" errors, whose intended word is far in touch (2 of 48 reachable);
+an apostrophe form always passes. Raising the model weight to 0.6-0.7 trades precision for recall about evenly (not taken: one simulation, and 0.45
+is the calibrated value). Host scripts: vb_prev_sim.sh, vb_prev_simsum.py, vb_prev_gate.py.
+
+**Cost.** On the emulator (model 6-7x slower than the phone per row) an ungated check took 322 ms for 12 strings against 194 ms for a cascade request of 4
+strings; at every word that would be about 1.5-1.8x the model time of every-word asking. Gated: about a third of the words with about 4.7 strings, about a
+third of every-word asking (on the phone, where the fixed cost of a decode dominates, the ratio is lower). The export measures it: timing stage
+`prev_check_model` per 100 words with the model on, next to `cascade_model` (analysis script section 11).
+
+**Log** (export schema 19, `prev_check` of the decoder element; docs/vibeboard-collect-schema.md): status, alternatives, the best alternative's model lead
+with the left context only and with N+1, its touch lead, its score by the rule, where it came from, whether a revision would be proposed, and, when the
+event closes, what the user finally kept for N: the committed word, the best alternative, another alternative, or something else (the collector's
+final-word logic: a word the user re-opened and changed within the two-word window is the label; a fix made later than that is not seen). The opt-in
+correction log (`vb_correction_log`, text) gets the proposed alternative in the word's entry (`prev_check`, why "prev-check"). Timing stages:
+`prev_check_call` (n = strings), `prev_check_model`, `prev_check_dropped`, `prev_check_late`, `prev_check_busy`, `prev_check_stale`, `prev_check_none`.
+
+## 33. The user's words in the mixture (`CascadeRule.MIX_USER`, rule version 5, branch p2-mixstore)
+
+**Question.** The personal store (section 19) and the user's dictionaries reach a decision through the decoder's language-model score. `PersonalLm` puts
+the store's weight on top of the n-gram. The store's words outside the lexicon are candidates (user-word trie) and are raised to their stored frequency,
+and so is a typed string the store or the dictionaries know. Where the decoder alone decides, that score weighs 1/1.6 = 0.625 of a touch nat. A known
+typed string also keeps the margin of a dictionary word (3.5/1.6) instead of the smaller margin for unknown strings (2.0/1.6). The mixture (section 25,
+rule version 4) weighs the whole language-model score 0.2, uses one margin (0) for every typed string, and adds 0.45 x the model, which knows nothing about
+the user. Its weights were fitted without a store. So inside the mixture the store's part weighs about a third of what it weighed when its gain was
+measured (section 19, no model), and the model can vote against the user's own words. Two changes were tested: (b) the user part of the score gets its
+own weight; (c) the model abstains on user words (a user word's model score moves part of the way to the best model score of the set).
+
+**What the decoder now reports.** `Hypothesis.lmBase` is the language-model score without anything learned from the user. It is the background
+model's score (`PersonalLm.lastBase`, before the personal weight), plus the typed string's short-unknown bonus, before the user-word raise and before
+the known typed string's protection. So `lmLogProb - lmBase` is what the user's own words add. `Hypothesis.userWord` marks a word of the user-word trie
+and a typed string the caller knows. The decoder's own decisions do not change.
+
+**Rule (version 5).** For each hypothesis of the cascade's set (top 4 and the typed string):
+
+    score = touch + 0.2 x lmBase + MIX_USER x (lmLogProb - lmBase) + 0.45 x model,   MIX_USER = 0.5
+
+The margin is unchanged (0; apostrophe-only forms 1.25). Without a user part, or with MIX_USER = 0.2, the score is version 4's exactly.
+
+**Method.** `EvalMain mixstore` (:engine-eval) used 29 public writers: everyone with at least 15,000 words in one public IRC channel's 2012 logs, bots
+excluded. For each writer the store learns 0, 1,000 or 10,000 words of their own history (the same learning as `EvalMain personal`). A simulated
+typist (standard geometry, generic touch model, sd 0.30, nothing from any real user) types their next 3,000 words once. At each history size the live
+decoder (the phone's operating point with the bundled n-gram) decodes every token. The on-device model (host library, case mode b) scores each set,
+with the sentence's true previous words as context. One line of numbers per token and history size is written, with no text: 81,459 tokens per history
+size. The Python replay of version 4 matches `CascadeRule.decide` on all 189,777 decided tokens. As on the phone, words of fewer than 3 letters are left
+to the decoder, and the model's answer is taken as in time for every word. The weights were fitted on the odd-ranked writers (words wrong, summed over
+the 1,000 and 10,000 histories, centre of the minimum) and judged on the 14 even-ranked writers.
+
+**Fit (development writers, words wrong relative to version 4, histories 1,000 + 10,000).** MIX_USER 0.3: -83, 0.4: -136, **0.5: -157**, 0.6: -126,
+0.7: -80, 0.8: +8. Abstention alone (MIX_USER 0.2): gamma 0.5: -64, 1: -85. On top of MIX_USER 0.5 abstention never helped (best joint point: gamma 0).
+So only (b) was built.
+
+**Held-out writers** (14 writers, 39,345 tokens per history size). Each cell: words wrong % / false corrections as % of correctly typed tokens.
+
+| rule | history 0 | 1,000 | 10,000 |
+|---|---|---|---|
+| decoder alone | 8.77 / 1.91 | 7.61 / 1.64 | 6.16 / 1.04 |
+| (a) mixture, version 4 | 7.28 / 1.63 | 6.46 / 1.53 | 5.39 / 1.18 |
+| (b) user term 0.5 (version 5) | 7.28 / 1.63 | **6.34** / 1.51 | **5.17** / 1.15 |
+| (c) model abstains on user words (gamma 1) | 7.28 / 1.63 | 6.42 / 1.51 | 5.26 / 1.10 |
+
+Against (a), (b) is -49 words at 1,000 (tokens only (b) right 70, only (a) right 21; per writer -3.5 +- 2.6, 2 SE) and -87 words at 10,000 (140 against
+53; per writer -6.2 +- 4.3). (c) is -18 (27/9) and -49 (69/20). At history 0 nothing changes, by construction.
+The store's own gain (words wrong at 10,000 minus at 0): decoder alone -2.61 points, version 4 -1.89, version 5 -2.12. So under the version 4
+mixture the store kept about 73 % of its effect, not a third: it still chooses the candidates and protects known strings through the decoder's ranking.
+On tokens whose typed string is a store word outside the lexicon (841 held-out tokens at 10,000), words wrong were 62 (decoder alone), 75 (version 4)
+and 59 (version 5).
+
+**Export (schema 20).** Exports before schema 20 cannot replay version 5: `ngram_lp` holds the user part, and no background score was logged. Each
+decoder candidate now gains `user_lp` (lmLogProb - lmBase, rounded to 0.25) and `user_word`, so exports can judge versions 4 and 5 side by side. The
+shadow's would-be decisions (`cascade.would`, `would_in_time`) call `CascadeRule.decide` on the logged numbers instead of repeating its formula.
+
+**Not verified.** The simulated store learns every word of the history; the phone learns kept words only, from the second use. The context was the true
+previous words, not the decisions made. The touch model was generic. A larger weight on the user part also makes a learned typo stronger; in the
+simulation the writers' own typos were learned too, and words wrong (which count a typo kept as typed) still fell.
+## 34. Only a key next to the touch (`KeyPriors.REACH`, branch p2-keynear)
 
 After section 31 a tap in the space bar's top band at a word start could still give "a", two rows up. Mechanism: where every key's Gaussian has
 faded, the touch model's densities are all close to its heavy tail and its uniform outlier floor, so they differ by less than the 3-nat cap and the

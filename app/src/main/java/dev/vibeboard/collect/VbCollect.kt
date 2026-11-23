@@ -131,6 +131,7 @@ object VbCollect {
     private fun forgetWordState() {
         dev.vibeboard.shadow.LiveDecoder.clearNote()
         dev.vibeboard.glue.LlmGlue.fieldChanged()
+        dev.vibeboard.shadow.PrevCheck.reset()
     }
 
     /** whether the current field is collected from (not password, incognito, no-learning ...), for background work that must not run otherwise */
@@ -451,6 +452,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
         r.collector.userMovedCursor()
         latest = null
+        dev.vibeboard.shadow.PrevCheck.reset()
     }
 
     /**
@@ -459,6 +461,7 @@ object VbCollect {
      */
     @JvmStatic fun onCommit(typed: String, chosen: String, commitType: Int, separator: String, info: SuggestedWordInfo?,
                             shown: SuggestedWords?, batchMode: Boolean) = safe { r ->
+        lastCommitId = 0L
         val composing = typed.isNotEmpty()
         if (batchMode) r.collector.composingCleared() // gesture words have no taps
         // a change of case alone (automatic capital I) is not an autocorrection for the statistics
@@ -485,6 +488,7 @@ object VbCollect {
                 outcome = TuningOutcome(idx, kind, autocorrected, stageMs = listOf("suggest" to ev.ms))
                 r.collector.setCurrentSuggestionEvent(ev.id)
                 r.data.tuning.setCommitted(ev.id, chosen)
+                lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
         r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed)
@@ -534,6 +538,10 @@ object VbCollect {
             return id
         } catch (_: Throwable) { return 0 }
     }
+
+    /** the tuning event of the word committed last (0: none, or not collected); read by dev.vibeboard.shadow.PrevCheck right after the commit */
+    @Volatile private var lastCommitId = 0L
+    @JvmStatic fun lastCommitEventId(): Long = lastCommitId
 
     /** Id of the tuning event of the latest suggestions for the current composing word (0 if none); the word must still be composing. */
     @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L

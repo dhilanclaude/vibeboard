@@ -99,6 +99,8 @@ object DecoderShadow : DecoderHook {
     val executor: java.util.concurrent.Executor = java.util.concurrent.Executor { r -> if (inlineForTest) r.run() else thread.execute(r) }
 
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
+    /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbours in it (any thread, read only) */
+    @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 
 
     @Volatile private var lastAttemptMs = 0L
@@ -542,7 +544,8 @@ object DecoderShadow : DecoderHook {
             fun uniLp(text: String): Double = text.split(' ').sumOf { w -> val u = uw?.indexOf(w) ?: -1; maxOf(uni.lp(w), if (u >= 0) uw!!.lp[u] else Double.NEGATIVE_INFINITY) }
             val cands = picked.map { h ->
                 DecoderCandidate(h.touchLogLik.toFloat(), (if (h.isLiteral && knownUser) maxOf(uniLp(h.text), UserWords.lpOf(ls.lexicon, uc.knownF)) else uniLp(h.text)).toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral).also {
-                    if (asset != null) it.ngramLp = h.lmLogProb.toFloat()
+                    if (asset != null) { it.ngramLp = h.lmLogProb.toFloat(); it.userLp = (h.lmLogProb - h.lmBase).toFloat() }
+                    it.userWord = h.userWord
                 }
             }
             val strings = picked.map { it.text }

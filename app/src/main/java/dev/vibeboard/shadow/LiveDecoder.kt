@@ -79,8 +79,9 @@ object LiveDecoder {
      * (docs/engine-decoder.md section 21). 1: up to schema 15, one margin per language model; 2: the unknown-literal margin;
      * 3: learned corrections (section 24): a strong pair stands like an explicit replacement, a weaker one is a candidate with its prior;
      * 4: with the model's scores the decision is the mixture of touch, n-gram and model (CascadeRule.decide, section 25), not the model's own operating point.
+     * 5: in the mixture what the user's own words add to the language-model score has its own weight (CascadeRule.MIX_USER, 0.5 instead of 0.2; section 33).
      */
-    const val RULE_VERSION = 4
+    const val RULE_VERSION = 5
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
