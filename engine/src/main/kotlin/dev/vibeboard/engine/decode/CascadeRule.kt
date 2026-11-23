@@ -7,6 +7,9 @@ import kotlin.math.abs
  * The cascade: the decoder with its cheap language model decides; where it is unsure the on-device model rescores a few hypotheses as whole words and
  * the decision rule is applied again with the model's scores. Pure rule, no model and no threads (the app's part is in dev.vibeboard.shadow.CascadeLive).
  * Defined and measured offline (the experiment of 2026-11-22, branch p2-lmexp, `Cascade.kt` of :engine-eval): the numbers below are its tuned values.
+ * Since rule version 4 the decision with the model's scores is the mixture [decide] (touch, the decoder's language model and the model together, section 25 of
+ * docs/engine-decoder.md); the model's own operating point of the first cascade is [decideModelOnly]. [decide] is meant for every word whose hypotheses the
+ * model has scored in time, not only for the unsure ones: that is where most of its gain is.
  */
 object CascadeRule {
     /** hypotheses given to the model: the best [TOP_K] of the decoder's ranking, plus the literal if it is not among them */
@@ -42,14 +45,46 @@ object CascadeRule {
     }
 
     /**
-     * The decision with the model's scores [lm] (whole-word log probability, one per hypothesis of [set]; not finite = could not be scored): the text to commit,
-     * or null if the model could not score the literal (then the decoder's own decision stands).
+     * The mixture (rule version 4, docs/engine-decoder.md section 25): score = touch log-likelihood (weight 1, taken at face value) + [MIX_NGRAM] x the decoder's
+     * language-model score of the hypothesis ([Hypothesis.lmLogProb]: the n-gram, or the unigram fallback) + [MIX_MODEL] x the model's whole-word log probability.
+     * Fitted on public text with the model in the loop (feature dump of :engine-eval, conditional logit and words-right grid agree): the model's weight is well
+     * below the touch weight, and the n-gram keeps a small weight next to it. No dependence on how much context the model had was found.
      */
-    fun decide(set: List<Hypothesis>, literal: String, lm: DoubleArray,
+    const val MIX_NGRAM = 0.2
+    const val MIX_MODEL = 0.45
+    /** replace the literal if the best other hypothesis scores more than this above it (touch nats; one margin for every kind of literal: separate ones did not help) */
+    const val MIX_MARGIN = 0.0
+    /** for apostrophe-only forms: the decoder's apostrophe margin at its touch weight (2.0 / 1.6) */
+    const val MIX_APOSTROPHE_MARGIN = 1.25
+
+    fun mixScore(touchLogLik: Double, lmLogProb: Double, model: Double, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL): Double =
+        touchLogLik + ngramWeight * lmLogProb + modelWeight * model
+
+    /**
+     * The decision with the model's scores [lm] (whole-word log probability, one per hypothesis of [set]; not finite = could not be scored), by the mixture
+     * [mixScore]: the text to commit, or null if the model could not score the literal (then the decoder's own decision stands).
+     */
+    fun decide(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
+               margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN): String? {
+        val li = set.indexOfFirst { it.isLiteral }
+        if (li < 0 || !lm[li].isFinite()) return null
+        val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight) }
+        return pick(set, literal, lm, sc, li, margin, apostropheMargin)
+    }
+
+    /**
+     * The model's own operating point (rule versions up to 3): model log probability + [alpha] x touch, margin [margin]; kept for comparisons
+     * (it is worse than [decide] on public text when the model is asked for every word, and no better where the decoder is unsure).
+     */
+    fun decideModelOnly(set: List<Hypothesis>, literal: String, lm: DoubleArray,
                alpha: Double = MODEL_ALPHA, margin: Double = MODEL_MARGIN, apostropheMargin: Double = MODEL_APOSTROPHE_MARGIN): String? {
         val li = set.indexOfFirst { it.isLiteral }
         if (li < 0 || !lm[li].isFinite()) return null
         val sc = DoubleArray(set.size) { lm[it] + alpha * set[it].touchLogLik }
+        return pick(set, literal, lm, sc, li, margin, apostropheMargin)
+    }
+
+    private fun pick(set: List<Hypothesis>, literal: String, lm: DoubleArray, sc: DoubleArray, li: Int, margin: Double, apostropheMargin: Double): String {
         var bi = -1
         for (i in set.indices) {
             if (set[i].isLiteral || set[i].text == literal || !lm[i].isFinite()) continue

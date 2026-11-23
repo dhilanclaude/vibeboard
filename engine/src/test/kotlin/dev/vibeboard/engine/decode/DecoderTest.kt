@@ -285,9 +285,9 @@ class DecoderTest {
         val set = CascadeRule.candidateSet(r)
         assertTrue(set.any { it.isLiteral } && set.size <= CascadeRule.TOP_K + 1)
         fun lm(f: (Hypothesis) -> Double) = DoubleArray(set.size) { f(set[it]) }
-        assertEquals("cat", CascadeRule.decide(set, r.literal, lm { if (it.text == "cat") 0.0 else -30.0 }), "the model likes the word: replaced")
-        assertEquals("cst", CascadeRule.decide(set, r.literal, lm { if (it.isLiteral) 0.0 else -30.0 }), "the model likes the literal: kept")
-        assertEquals(null, CascadeRule.decide(set, r.literal, lm { if (it.isLiteral) Double.NEGATIVE_INFINITY else 0.0 }), "the literal cannot be scored: the decoder's decision stands")
-        assertEquals("cst", CascadeRule.decide(set, r.literal, lm { if (it.text == "cat") Double.NEGATIVE_INFINITY else if (it.isLiteral) 0.0 else -5.0 }), "a word the model cannot score is no candidate")
+        assertEquals("cat", CascadeRule.decideModelOnly(set, r.literal, lm { if (it.text == "cat") 0.0 else -30.0 }), "the model likes the word: replaced")
+        assertEquals("cst", CascadeRule.decideModelOnly(set, r.literal, lm { if (it.isLiteral) 0.0 else -30.0 }), "the model likes the literal: kept")
+        assertEquals(null, CascadeRule.decideModelOnly(set, r.literal, lm { if (it.isLiteral) Double.NEGATIVE_INFINITY else 0.0 }), "the literal cannot be scored: the decoder's decision stands")
+        assertEquals("cst", CascadeRule.decideModelOnly(set, r.literal, lm { if (it.text == "cat") Double.NEGATIVE_INFINITY else if (it.isLiteral) 0.0 else -5.0 }), "a word the model cannot score is no candidate")
     }
 }

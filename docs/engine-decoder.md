@@ -1082,3 +1082,93 @@ what mostly separates a possessive from a contraction; the position buckets carr
 in six of those uses replaced wrongly (and undoes them), and about one in six of the wanted corrections made automatically, the rest
 offered in the strip; one time in ten: about four in five of the wanted corrections automatic. A pair that is meant at sentence starts
 (95%) but half and half elsewhere is automatic at sentence starts only.
+
+## 25. Mixing the on-device model with touch and n-gram (`CascadeRule.decide`, rule version 4, branch p2-decoder6)
+
+**Question.** The cascade (section 20 and after) lets the model overrule the decoder by its own operating point: model log probability + 1.3 x touch,
+margin 3. That operating point was tuned only where the decoder is unsure. How should the model's score combine with the other evidence, and should the
+model weigh in on every word? A natural guess is that raw model probabilities are too confident: the score should use p_model^beta with beta below 1.
+
+**Family.** All scores are relative to the typed string, and the touch weight is fixed at 1 (taken at face value):
+
+    score(w) = dTouch(w) + l x dLM(w) + beta x dModel(w),   replace the typed string by the best w if score(w) > K   (apostrophe-only forms: 1.25)
+
+where dLM is the decoder's own language-model score (the n-gram, including the short-unknown bonus). In these units the decoder alone is
+l = 1/1.6, beta = 0, K = 3.5/1.6 (2.0/1.6 for a typed string outside the lexicon). The model's own rule is l = 0, beta = 1/1.3, K = 3/1.3.
+Variants: beta by how much context the model had, and separate margins for dictionary, unknown and unknown short (<= 3 letters) typed strings.
+
+**Method.** A new eval system kind `dump` (`FeatureDump.kt`, :engine-eval) runs the decoder at the live operating point (rule version 2/3 margins).
+For every token, the model (case mode b) scores the decoder's top 8 and the literal, and one line of numbers is written per token (no text).
+The rule is fitted offline in two ways that agree: a conditional logit (softmax over the typed string and the candidates, with a free overall scale;
+profile-likelihood interval for beta), and a grid that maximises words right (centre of the plateau). It is judged in held-out blocks and across corpora
+(fit on own text, judge on casual, and back). Data: 7 + 7 shards x 2,500 words (34,269 tokens: 17,138 own text, 17,131 casual), phone lexicon 150k,
+personal touch model, the asset n-gram, the on-device model through the host JNI library.
+
+**Fitted weights.**
+
+| | own text | casual | pooled |
+|---|---|---|---|
+| beta (logit), 95 % profile interval | 0.43 [0.40, 0.45] | 0.44 [0.45, 0.45] (grid step 0.05) | 0.44 [0.425, 0.45] |
+| l (n-gram weight) | 0.24 | 0.18 | 0.20 |
+| overall scale s (exponent of the touch likelihood) | 1.07 | 1.08 | 1.07 |
+| margins dict / unknown / unknown short | -0.20 / 0.67 / 0.01 | -0.07 / 0.17 / -0.69 | -0.10 / 0.31 / -0.46 |
+| negative log-likelihood at beta 0 / 0.5 / 0.75 / 1.0 | 845 / 476 / 539 / 644 | 1430 / 910 / 1019 / 1203 | |
+
+* **beta is clearly below 1, and below the model rule's implied 0.77.** As an exponent in the posterior, the model gets about 0.46 and the n-gram 0.2 to 0.26
+  (touch about 1.07). The n-gram keeps a small weight next to the model: l = 0 (model only) is worse in both corpora.
+* **Context size: no dependence.** By the words before the token in the sentence (<= 5, 6-23, >= 24), beta is 0.40 / 0.45 / 0.41 (own text) and
+  0.44 / 0.44 / 0.23 (casual; only 28 tokens in the last group). Likelihood-ratio test against one beta: p = 0.18 and 0.88. In the held-out blocks a
+  context-dependent beta never beat a single one.
+* **One margin is enough.** A single margin of 0 matches the three fitted margins in both corpora (below), so the rule has three numbers: 0.2, 0.45 and 0.
+
+**Words wrong (%) of fixed rules on each corpus** (no fitting on the judged corpus, except where noted). [mix] is every word, [band] only where the
+decoder is unsure (the cascade's band), with the model scoring the top 4 + literal as live.
+
+| rule | own text | casual | false corrections (% of typed-correct), own / casual |
+|---|---|---|---|
+| decoder (rule v2) | 2.515 | 4.203 | 0.275 / 0.684 |
+| decoder + cascade as shipped (model rule in the band) | 2.124 | 3.473 | 0.316 / 0.709 |
+| **mixture 0.2 / 0.45 / margin 0, every word (top 4)** | **1.786** | **2.977** | 0.333 / 0.767 |
+| mixture, only in the band | 2.077 | 3.345 | 0.333 / 0.750 |
+| mixture with three fitted margins, every word | 1.768 | 2.977 | |
+| mixture, margin 0.5 / -0.5, every word | 1.821 / 1.780 | 3.024 / 2.907 | |
+| mixture, beta 0.35 / 0.6, every word | 1.966 / 1.931 | 3.106 / 2.954 | |
+| the model's own rule (l 0, beta 0.77, K 2.31), every word | 2.071 | 3.316 | |
+| held-out fit (4 blocks, logit) | 1.768 | 2.954 | |
+| cross-corpus fit (logit on the other corpus) | 1.774 | 2.971 | |
+
+Paired against the shipped cascade (replayed as on the phone), the every-word mixture is right where the cascade is wrong in 81 / 23 (own text) and 123 / 38 (casual) tokens.
+That is -0.34 and -0.50 points of words wrong (SE about 0.06 to 0.08), about 15 % of the cascade's remaining errors. It costs a few false corrections.
+**Most of the gain needs the model on every word.** In the band alone the mixture gains -0.05 and -0.13 points. Of the held-out gain over the cascade,
++18 / -9 and +38 / -13 tokens fall in the band, and +66 / -14 and +92 / -28 fall on words where the decoder is sure.
+
+The "cascade as shipped" rows above are the cascade replayed as on the phone: top 4 + literal, at least 3 letters.
+
+**End-to-end check: the Kotlin rule in the loop** (`casc ... mix=1`, LmExpMain sim, the same 7 + 7 shards x 2,500 words, so the tokens are identical). Paired
+differences are against the eval's cascade, which has no 3-letter minimum and is therefore a little stronger than the phone-like replay above:
+
+| system | own text wrong % | casual wrong % | false corrections % own / casual |
+|---|---|---|---|
+| decoder (rule v2, `dec`) | 2.515 | 4.203 | 0.288 / 0.674 |
+| cascade as shipped (`ask=unsure`, model's own rule) | 2.054 | 3.275 | 0.296 / 0.665 |
+| mixture in the band only (`ask=unsure mix=1`: what rule version 4 changes live today) | 1.961 (-0.09 +- 0.04) | 3.105 (-0.17 +- 0.04) | 0.345 / 0.754 |
+| mixture on every word (`ask=always mix=1`) | 1.768 (-0.29 +- 0.06) | 2.971 (-0.30 +- 0.05) | 0.337 / 0.770 |
+
+The decoder rows equal the offline replay exactly, and the every-word mixture is within 0.02 points of it. The remainder is the context, which
+follows each system's own output. A second sample (other seeds, 7 + 7 x 1,500 words) gives -0.10 / -0.13 points for the band only and -0.13 / -0.20 for every
+word, against the same cascade. The cost3 objective (wrong + 2 x false corrections) also improves: 2.47 -> 2.24 (own text) and 4.24 -> 4.09 (casual).
+
+**What was built.** `CascadeRule.decide` is now the mixture (`MIX_NGRAM` 0.2, `MIX_MODEL` 0.45, `MIX_MARGIN` 0, `MIX_APOSTROPHE_MARGIN` 1.25,
+`mixScore`). The model's own operating point stays as `decideModelOnly`. The live cascade (CascadeLive) and the shadow's cascade log
+(`cascade.would`, Logs.cascadeLook) use it, so `LiveDecoder.RULE_VERSION` = 4. Live today it changes decisions only in the unsure band, because the model
+is asked only there. Eval: `casc ... mix=1` (second decision by the mixture; with `ask=always` on every word) and the `dump` system kind.
+
+**What the gain needs from the model path.** The model's whole-word scores for the decoder's top 4 + literal of every word with at least 3 letters,
+ready when the word is committed: one scoring call per word instead of one per unsure word. Until that is fast enough, the rule applies wherever the
+answer is there in time, and elsewhere the decoder's own decision stands. The shadow already scores (nearly) every word after the commit, so exports can
+replay the every-word rule exactly.
+
+**Limits.** Simulated typing is independent noise drawn from the same touch model the decoder uses, so the touch likelihood is calibrated here
+(s about 1). On real typing it need not be: if the touch is over-confident, the best weights of both language models relative to touch are larger. The margin of 0
+gives the typed string no prior beyond the language models; real typists may keep unusual strings more or less often than the simulated 2.5 % out-of-lexicon words.
+Judge both on exports, by rule version.
