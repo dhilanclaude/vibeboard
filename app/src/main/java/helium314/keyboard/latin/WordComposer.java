@@ -88,6 +88,7 @@ public final class WordComposer {
         mIsResumed = other.mIsResumed;
         mVbResumedFromMemory = other.mVbResumedFromMemory;
         mVbHandle = other.mVbHandle;
+        mVbHandlePrefix = other.mVbHandlePrefix;
         mIsBatchMode = other.mIsBatchMode;
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
@@ -127,6 +128,7 @@ public final class WordComposer {
         mIsOnlyFirstCharCapitalized = false;
         mVbResumedFromMemory = false;
         mVbHandle = false;
+        mVbHandlePrefix = null;
         mIsResumed = false;
         mIsBatchMode = false;
         mRejectedBatchModeSuggestion = null;
@@ -449,6 +451,10 @@ public final class WordComposer {
     private boolean mVbHandle;
     public void setVbHandle(final boolean handle) { mVbHandle = handle; }
     public boolean isVbHandle() { return mVbHandle; }
+    // vibeboard: for a handle that is a username ("@" at the start of the chunk): the part of it typed before this word ("" right after the "@"); null otherwise
+    private String mVbHandlePrefix;
+    public void setVbHandlePrefix(final String prefix) { mVbHandlePrefix = prefix; }
+    public String getVbHandlePrefix() { return mVbHandlePrefix; }
 
     // vibeboard
     public void markResumedFromMemory() {

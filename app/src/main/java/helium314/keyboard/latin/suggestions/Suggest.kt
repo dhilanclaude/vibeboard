@@ -76,14 +76,16 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 inputStyle, isCorrectionEnabled, sequenceNumber)
         } else {
             getSuggestedWordsForNonBatchInput(wordComposer, textAtCursor, ngramContext, keyboard, settingsValuesForSuggestion,
-                inputStyle, isCorrectionEnabled && !wordComposer.isVbHandle, sequenceNumber) // vibeboard: a handle (a word right after "@") is never corrected
+                inputStyle, isCorrectionEnabled, sequenceNumber)
         }
 
     // Retrieves suggestions for non-batch input (typing, recorrection, predictions...)
     // and calls the callback function with the suggestions.
     private fun getSuggestedWordsForNonBatchInput(wordComposer: WordComposer, textAtCursor: TextAtCursor?, ngramContext: NgramContext, keyboard: Keyboard,
                       settingsValuesForSuggestion: SettingsValuesForSuggestion, inputStyleIfNotPrediction: InputStyle,
-                      isCorrectionEnabled: Boolean, sequenceNumber: Int): SuggestedWords {
+                      vbCorrectionSwitch: Boolean, sequenceNumber: Int): SuggestedWords {
+        // vibeboard: a handle (a word right after "@") is never corrected toward words; it may be corrected toward handles the user typed before (below)
+        val isCorrectionEnabled = vbCorrectionSwitch && !wordComposer.isVbHandle
         val typedWordString = wordComposer.typedWord
         val resultsArePredictions = !wordComposer.isComposingWord
         val capsMode = getCapsModeForTyping(wordComposer, keyboard)
@@ -268,9 +270,23 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 VbDecoderStrip.putAlternatives(suggestionsList, listOf(it), 2)
             }
         }
+        // vibeboard: a handle typed after "@": corrected only toward a handle the user typed before, and known handles offered as completions
+        // (dev.vibeboard.shadow.HandleCorrect; whichever corrector acts: both leave handles alone)
+        var handleCorrection: String? = null
+        val vbHandlePrefix = wordComposer.vbHandlePrefix   // null: not a username (the part after the @ of an address): protected, nothing offered
+        if (wordComposer.isVbHandle && vbHandlePrefix != null && !resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled) {
+            val hs = dev.vibeboard.shadow.HandleCorrect.suggest(typedWordString, vbHandlePrefix,
+                vbCorrectionSwitch && vbHandlePrefix == "" && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord)
+            if (hs != null) {
+                val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
+                    SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+                hs.correction?.let { handleCorrection = it; VbTyping.putAutoCorrection(suggestionsList, VbDecoderStrip.correction(it), typedWordAsSuggestion) }
+                VbDecoderStrip.putAlternatives(suggestionsList, hs.completions, if (handleCorrection != null) 2 else 1)
+            }
+        }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words
-        val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null
+        val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null || handleCorrection != null
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
         if (keepLowercase && vb.learnedCapitals && !wordComposer.isVbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
