@@ -507,6 +507,8 @@ object VbCollect {
                 outcome = TuningOutcome(idx, kind, autocorrected, stageMs = listOf("suggest" to ev.ms))
                 r.collector.setCurrentSuggestionEvent(ev.id)
                 r.data.tuning.setCommitted(ev.id, chosen)
+                // the decoder acting committed a reading as several words: the debug correction log gets its word count and boundary kinds
+                if (autocorrected && chosen.contains(' ') && r.data.tuning.corrSink != null) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> r.data.tuning.markSpaceSplit(ev.id, b.length + 1, b) }
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
@@ -521,7 +523,7 @@ object VbCollect {
     private fun corrKindOf(typed: String, chosen: String): Int = try {
         val learned = dev.vibeboard.typing.LearnedCorrections.noteFor(typed)
         when {
-            dev.vibeboard.shadow.SpaceRepair.revertsOnBackspace(typed, chosen) -> CorrKind.SPACEFIX
+            dev.vibeboard.shadow.SpaceRepair.isSplit(typed, chosen) -> CorrKind.SPACEFIX
             learned != null && learned.startsWith("automatic|") && chosen.equals(learned.substringAfterLast('|'), ignoreCase = true) -> CorrKind.LEARNED
             dev.vibeboard.shadow.LiveDecoder.decidedFor(typed) -> CorrKind.DECODER
             else -> CorrKind.HB
@@ -579,7 +581,8 @@ object VbCollect {
     @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L
 
     /** The missing-space repair commits two words for the latest word event: the debug correction log marks its entry (nothing else is stored). */
-    @JvmStatic fun spaceSplitCommitted() = safe { r -> latest?.let { if (r.data.tuning.corrSink != null) r.data.tuning.markSpaceSplit(it.id) } }
+    /** a split into [words] words (boundary kinds [bounds], see dev.vibeboard.engine.decode.Hypothesis.bounds) was committed for the latest event: marked for the debug correction log only */
+    @JvmStatic fun spaceSplitCommitted(words: Int, bounds: String) = safe { r -> latest?.let { if (r.data.tuning.corrSink != null) r.data.tuning.markSpaceSplit(it.id, words, bounds) } }
 
     /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
     @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean {

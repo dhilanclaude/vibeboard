@@ -181,6 +181,8 @@ class DecoderEvent(
     var ruleVersion: Int = 0,
     /** schema 19: the right-context check of this word once the next word was committed (dev.vibeboard.shadow.PrevCheck); null: not attempted */
     var prev: PrevLog? = null,
+    /** schema 22: the best reading of the token as two to four words (the segmentation); null: none was generated */
+    var segment: SegLog? = null,
 )
 
 /**
@@ -320,6 +322,8 @@ class TuningLog(private val day: () -> Long) {
         var corrTexts: CorrDecoderTexts? = null
         /** debug correction log only: the missing-space repair committed this word as two words */
         var spaceSplit = false
+        /** the split's word count and boundary kinds (debug correction log only) */
+        var splitWords = 0; var splitBounds = ""
     }
 
     /** Debug: the correction log ([CorrLog]); null unless its switch is on. It receives each finished word event with its strings, see [finish]. */
@@ -328,7 +332,7 @@ class TuningLog(private val day: () -> Long) {
     /** Debug correction log: the keyboard's own view of the typed string of an open event (only called while the log is on). */
     @Synchronized fun attachCorrHb(eventId: Long, hb: CorrHb) { open[eventId]?.corrHb = hb }
     /** Debug correction log: the missing-space repair split this event's word (only called while the log is on). */
-    @Synchronized fun markSpaceSplit(eventId: Long) { open[eventId]?.spaceSplit = true }
+    @Synchronized fun markSpaceSplit(eventId: Long, words: Int = 2, bounds: String = "") { open[eventId]?.let { it.spaceSplit = true; it.splitWords = words; it.splitBounds = bounds } }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
     private val open = LinkedHashMap<Long, Open>()
@@ -438,7 +442,7 @@ class TuningLog(private val day: () -> Long) {
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred))
         // debug correction log (off by default): gets the strings of this word once, here, and keeps nothing of the event
-        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit)) } catch (_: Throwable) {} }
+        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit, o.splitWords, o.splitBounds)) } catch (_: Throwable) {} }
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {
@@ -455,6 +459,9 @@ class TuningLog(private val day: () -> Long) {
         d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
         d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
+        d.segment?.let { sl -> val t = sl.text?.let(::norm)
+            sl.committed = if (committed == null || t == null) -1 else if (committed == t) 1 else 0
+            sl.finalIs = when { fin == null || t == null -> -1; fin == t -> 1; fin == typed -> 0; else -> 2 } }
         d.prev?.let { pl -> pl.finalIs = when {
             fin == null || committed == null -> -1
             fin == committed -> 0
@@ -560,4 +567,18 @@ object InTimeLook {
         c.wouldInTimeIndex = out
         c.wouldInTime = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }
     }
+}
+
+/**
+ * Schema 22, `segment` of the decoder element: the decoder's best reading of the token as two to four words (docs/engine-decoder.md, "One to four words in
+ * one search"), numbers only. [words]: its word count; [tapBounds] / [omitBounds]: its word boundaries that are a tap aimed at the space bar landing on a
+ * letter / a space never tapped; [leadOne]: its score minus that of the best one-word reading (the typed string included; nats of the decoder's score,
+ * 0.25 steps); [leadTyped]: its score minus that of the typed string; [rank]: its place in the decoder's ranking (0 best); [committed]: 1 it is what was
+ * committed (by the missing-space repair or the decoder), 0 not, -1 unknown; [finalIs]: what the user finally kept: 1 this reading, 0 the typed string,
+ * 2 something else, -1 unknown.
+ */
+class SegLog(var words: Int, var tapBounds: Int, var omitBounds: Int, var leadOne: Float, var leadTyped: Float, var rank: Int,
+             var committed: Int = -1, var finalIs: Int = -1) {
+    /** memory only, never stored: the reading itself (compared with the committed and the final word when the event closes) */
+    @Transient var text: String? = null
 }

@@ -80,8 +80,10 @@ object LiveDecoder {
      * 3: learned corrections (section 24): a strong pair stands like an explicit replacement, a weaker one is a candidate with its prior;
      * 4: with the model's scores the decision is the mixture of touch, n-gram and model (CascadeRule.decide, section 25), not the model's own operating point.
      * 5: in the mixture what the user's own words add to the language-model score has its own weight (CascadeRule.MIX_USER, 0.5 instead of 0.2; section 33).
+     * 6: the decoder reads a token as one to four words in one search (a space tap on a letter, or a space never tapped, as a word boundary), and multi-word readings
+     * compete under the same decision rule as one-word readings (DecoderParams.maxWords, pOmitSpace; section "One to four words in one search").
      */
-    const val RULE_VERSION = 5
+    const val RULE_VERSION = 6
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -100,7 +102,9 @@ object LiveDecoder {
 
     private class Last(val typed: String, val why: Int, val context: List<String>? = null, val lm: Int = 0, val userKnown: Boolean = false, val out: String? = null,
                        /** the cascade's say for this decision (CascadeLive.Eval.status; -2: the cascade was not in play), its ticket and the model's change */
-                       val cascadeStatus: Int = -2, val cascadeTicket: CascadeLive.Ticket? = null, val cascadeChange: Int = -1)
+                       val cascadeStatus: Int = -2, val cascadeTicket: CascadeLive.Ticket? = null, val cascadeChange: Int = -1,
+                       /** the boundary kinds of the output when it is a reading as several words (Hypothesis.bounds); memory only */
+                       val bounds: String? = null)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -142,6 +146,8 @@ object LiveDecoder {
         last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED && it.cascadeStatus != -2 }?.let { CascadeLive.finalLog(it.cascadeStatus, it.cascadeTicket, it.cascadeChange) }
 
     fun outputFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.out
+    /** the boundary kinds of the live decision for [typed] when it output several words (null otherwise) */
+    fun boundsFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.bounds
 
     /**
      * What the shadow decoder needs from the suggestion computation of the composing word, beyond the taps: the previous words (HeliBoard's NgramContext,
@@ -227,7 +233,8 @@ object LiveDecoder {
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
             val output = cas.output ?: r.output
-            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1)
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
+                if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null)
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
             if (output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) })
