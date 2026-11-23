@@ -60,6 +60,13 @@ class NextCharTest {
         }
     }
 
+    @Test fun `a space that a mark moved goes back before the next word, not before a space or a mark`() {
+        assertFalse(NextChar.blocksSpace(NextChar.WORD, movedSpace = true))
+        assertTrue(NextChar.blocksSpace(NextChar.SPACE, movedSpace = true))
+        assertTrue(NextChar.blocksSpace(NextChar.MARK, movedSpace = true))
+        assertTrue(NextChar.blocksSpace(NextChar.WORD))
+    }
+
     @Test fun `only the first character counts`() {
         assertFalse(blocks("\nabc"))
         assertTrue(blocks(" \n"))

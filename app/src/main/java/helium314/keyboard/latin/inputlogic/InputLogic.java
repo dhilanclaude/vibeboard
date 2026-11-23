@@ -523,7 +523,7 @@ public final class InputLogic {
 
     // vibeboard: the automatic space after a tapped suggestion, in the place of the phantom space
     private void vbInsertSpaceAfterPick(final SettingsValues settingsValues) {
-        final int r = vbInsertAutoSpace(settingsValues, VB_SPACE_PICK);
+        final int r = vbInsertAutoSpace(settingsValues, VB_SPACE_PICK, false);
         if (r == VB_SPACE_BLOCKED) mSpaceState = SpaceState.NONE; // a space, a mark or a word follows the cursor
         else if (r == VB_SPACE_REFUSED) mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
     }
@@ -539,7 +539,7 @@ public final class InputLogic {
         mSpaceState = SpaceState.NONE;
         mWordComposer.setBatchInputWord(word);
         commitChosenWord(sv, word, suggestedWords.getInfo(0), LastComposedWord.COMMIT_TYPE_DECIDED_WORD, LastComposedWord.NOT_A_SEPARATOR);
-        final boolean spaced = vbInsertAutoSpace(sv, VB_SPACE_SWIPE) == VB_SPACE_ADDED;
+        final boolean spaced = vbInsertAutoSpace(sv, VB_SPACE_SWIPE, false) == VB_SPACE_ADDED;
         mConnection.endBatchEdit();
         mLatinIME.mHandler.setSuggestions(suggestedWords); // the strip was set before the commit, when an empty field showed the start suggestions
         dev.vibeboard.swipe.SwipeTyping.committed();
@@ -606,12 +606,13 @@ public final class InputLogic {
     // a space, a mark such as . or ) or a letter blocks it; the end of the text, a line break, invisible characters and a failed read do not.
     // Returns VB_SPACE_ADDED, VB_SPACE_BLOCKED (by the next character) or VB_SPACE_REFUSED (the settings or the text before allow none: URL...).
     // The editor trace gets one line per decision: cb=pick-space|swipe-space|mark-space args=[added:CLASS] or [skipped:CLASS|not-allowed:CLASS].
-    private int vbInsertAutoSpace(final SettingsValues settingsValues, final int kind) {
+    // movedSpace: the mark took the space that stood before it, which goes back after the mark even before the next word
+    private int vbInsertAutoSpace(final SettingsValues settingsValues, final int kind, final boolean movedSpace) {
         dev.vibeboard.typing.EditorTrace.tag("autospace");
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
         final String nextClass = dev.vibeboard.typing.NextChar.classOf(after);
         final String described = dev.vibeboard.typing.NextChar.describe(after, nextClass);
-        if (dev.vibeboard.typing.NextChar.blocksSpace(nextClass)) {
+        if (dev.vibeboard.typing.NextChar.blocksSpace(nextClass, movedSpace)) {
             dev.vibeboard.typing.EditorTrace.callback(VB_SPACE_TRACE[kind], "skipped:" + described);
             return VB_SPACE_BLOCKED;
         }
@@ -1621,7 +1622,7 @@ public final class InputLogic {
 
         vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
-        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK) == VB_SPACE_ADDED && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
+        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
             mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }

@@ -46,8 +46,13 @@ object NextChar {
         return OTHER
     }
 
-    /** true if a character of this class keeps the automatic space out */
-    @JvmStatic fun blocksSpace(cls: String) = cls == SPACE || cls == MARK || cls == WORD
+    /**
+     * true if a character of this class keeps the automatic space out. [movedSpace]: a mark took the space that stood before it (one typed
+     * space or the automatic space between two words): that space only moves behind the mark, so the start of the next word does not
+     * block it ("foo |bar" + "," gives "foo, bar").
+     */
+    @JvmStatic @JvmOverloads fun blocksSpace(cls: String, movedSpace: Boolean = false) =
+        cls == SPACE || cls == MARK || (cls == WORD && !movedSpace)
 
     /**
      * What the editor trace records about the decision: the class, and the code point only for spaces, line breaks and invisible
