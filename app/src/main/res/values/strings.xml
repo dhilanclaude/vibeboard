@@ -1004,10 +1004,10 @@ New dictionary:
     <string name="vb_learned_capitals_summary">A word you keep typing with capitals (GPU, NASA, a name) comes out that way when you type it in lower case; typed once, a capital is only kept</string>
     <string name="vb_best_in_middle">Word to enter in the middle</string>
     <string name="vb_best_in_middle_summary">The middle suggestion is always the word that Space will insert: the correction if one is pending, otherwise what you typed</string>
-    <string name="vb_model_predict_pause">Model predictions only after a pause</string>
-    <string name="vb_model_predict_pause_summary">With a language model installed: after a space the usual next-word suggestions appear at once, and the model is asked only when nothing is touched for a third of a second. Typing on right away costs no model time.</string>
     <string name="vb_personal_predictions">Predict from my phrases</string>
     <string name="vb_personal_predictions_summary">Next-word suggestions also come from the word pairs and triples you repeat (the personal word store; never a word you typed only once), with or without the language model</string>
+    <string name="vb_prev_message_context">Previous message as context</string>
+    <string name="vb_prev_message_context_summary">With a language model installed: when an app empties its text field after you send a message, the next message in the same field starts with the last one or two as the model\'s context (in memory only, for five minutes, never in private fields; dropped when you switch app or field or the screen turns off)</string>
     <string name="vb_expand_shortcuts">Expand text replacements</string>
     <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
     <string name="vb_word_memory">Remember suggestions of recent words</string>
@@ -1258,7 +1258,7 @@ New dictionary:
     <string name="vb_personal_header">Your words</string>
     <string name="vb_personal_store">Learn my words and phrases</string>
     <string name="vb_personal_store_summary">Keeps the words you type and keep, and the word pairs and triples you repeat, encrypted on this phone, to rank suggestions and corrections; nothing from password, private, e-mail or address fields</string>
-    <string name="vb_personal_counts">Stored: %1$d words, %2$d word pairs, %3$d word triples</string>
+    <string name="vb_personal_counts">Stored: %1$d words, %2$d word pairs, %3$d word triples, %4$d first words after a sentence end, a line break or a message start</string>
     <string name="vb_personal_forget_hour">Forget about the last hour</string>
     <string name="vb_personal_forget_hour_summary">Delete what was learned in this clock hour and the one before</string>
     <string name="vb_personal_forget_day">Forget the last day</string>

@@ -52,8 +52,12 @@ object PersonalFilter {
  * user typed them one after the other in this field); a sentence start, a token the store does not keep ([PersonalFilter]) or the end of the field breaks
  * the chain. Main thread only.
  */
-class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?, restored: Boolean) -> Unit) {
-    private class Item(val word: String, val c1: String?, val c2: String?, /** the keyboard's previous word when it was learned (memory only) */ val prev: String?)
+class PersonalRecorder(
+                       /** a kept word that follows a boundary ([Boundary]): called instead of [sink] when given */
+                       private val sinkAt: ((word: String, c1: String?, c2: String?, restored: Boolean, boundary: Int, before: String?) -> Unit)? = null,
+                       private val sink: (word: String, c1: String?, c2: String?, restored: Boolean) -> Unit) {
+    private class Item(val word: String, val c1: String?, val c2: String?, /** the keyboard's previous word when it was learned (memory only) */ val prev: String?,
+                       /** the boundary before the word (-1: none) and the word before that boundary (folded) */ val boundary: Int = -1, val before: String? = null)
     private var pending: Item? = null
     private val chain = ArrayList<String>(2)
     private var justRestored: Item? = null
@@ -64,8 +68,10 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
     /**
      * The keyboard learns [word]; [prevWord] is the word before it as the keyboard sees it, null at a sentence start or when there is none. [restored]: the
      * user restored the word explicitly (rejected its correction): it is kept at once (and known to the decoder at once, see PersonalModel.markKnown).
+     * [boundary] >= 0 (only with no [prevWord]): the word is the first after a boundary of that type, [before] the word before the boundary; both are kept
+     * with the word (and dropped with it).
      */
-    fun onLearn(word: String, prevWord: String?, restored: Boolean = false) {
+    fun onLearn(word: String, prevWord: String?, restored: Boolean = false, boundary: Int = -1, before: String? = null) {
         val p = pending
         val prevF = prevWord?.let { PersonalFilter.fold(it) }
         val r = justRestored
@@ -82,7 +88,9 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
         if (f == null) { chain.clear(); return }
         val linked = prevWord != null && chain.isNotEmpty() && PersonalFilter.fold(prevWord) == chain.last()
         if (!linked) chain.clear()
-        pending = Item(f, if (linked) chain.last() else null, if (linked && chain.size >= 2) chain[chain.size - 2] else null, prevF)
+        val b = if (prevWord == null && boundary in 0 until Boundary.COUNT) boundary else -1
+        pending = Item(f, if (linked) chain.last() else null, if (linked && chain.size >= 2) chain[chain.size - 2] else null, prevF,
+            b, if (b >= 0) before?.let { PersonalFilter.accept(it) } else null)
         if (restored) { justRestored = pending; confirm(restored = true) }
     }
 
@@ -101,7 +109,8 @@ class PersonalRecorder(private val sink: (word: String, c1: String?, c2: String?
     private fun confirm(restored: Boolean = false) {
         val p = pending ?: return
         pending = null
-        sink(p.word, p.c1, p.c2, restored)
+        val at = sinkAt
+        if (p.boundary >= 0 && at != null) at(p.word, p.c1, p.c2, restored, p.boundary, p.before) else sink(p.word, p.c1, p.c2, restored)
         chain.add(p.word)
         while (chain.size > 2) chain.removeAt(0)
     }

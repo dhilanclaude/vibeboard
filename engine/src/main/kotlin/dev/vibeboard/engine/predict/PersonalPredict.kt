@@ -4,6 +4,7 @@ package dev.vibeboard.engine.predict
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.UserWords
+import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.engine.personal.PersonalModel
 import kotlin.math.exp
 import kotlin.math.ln
@@ -105,10 +106,11 @@ object PersonalPredict {
         fun add(w: String) { if (w.isNotEmpty() && !blocked(w) && w !in hbRank && w !in keys) keys.add(w) }
         for ((r, h) in hb.withIndex()) { val k = h.word.lowercase().replace('’', '\''); if (k.isEmpty() || blocked(k) || k in hbRank) continue; hbRank[k] = r; keys.add(k) }
         if (pm != null && pp != null) for (w in if (top != null) candidates(pm, context, pp, top) else candidates(pm, context, pp)) add(w)
-        followers?.top(context, 15, 25)?.forEach { add(it) }
+        val ngram = Boundary.forNgram(context)   // a boundary marker: the n-gram reads its sentence start
+        followers?.top(ngram, 15, 25)?.forEach { add(it) }
         stats?.set(0, keys.size)
         if (keys.isEmpty()) return emptyList()
-        val bg = lm.score(context, keys)
+        val bg = lm.score(ngram, keys)
         for (i in bg.indices) if (!bg[i].isFinite()) bg[i] = OOV_LP
         var f: PersonalFactors? = null
         if (pm != null && pp != null) { raiseOwnWords(pm, keys, bg, lexicon); f = factors(pm, context, keys, bg, pp) }

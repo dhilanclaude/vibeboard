@@ -36,15 +36,20 @@ class PredictControllerTest {
         var now = 1000L
         var ready = true
         val posted = ArrayList<Runnable>()
-        val delayed = ArrayList<Pair<Runnable, Long>>()
-        override fun postMainDelayed(r: Runnable, ms: Long) { delayed.add(r to ms) }
         class Job(val text: String, val gather: (List<TokenScore>) -> List<String>, val done: (LlmOutcome<PredictResult>) -> Unit, val callerThread: Thread)
         val jobs = ArrayList<Job>()
         lateinit var predictor: Predictor
+        /** the predictor for capitalised forms, when a test sets one; the leads and capitalisations asked for */
+        var capPredictor: Predictor? = null
+        val asked = ArrayList<Pair<String, Boolean>>()
+        var table: PersonalTable? = null
+        var startTableValue: PersonalTable? = null
         override fun nowMs() = now
         override fun postMain(r: Runnable) { posted.add(r) }
         override fun modelReady() = ready
-        override fun predictor(lead: String, capitalize: Boolean): Predictor? = predictor
+        override fun predictor(lead: String, capitalize: Boolean): Predictor? { asked.add(lead to capitalize); return if (capitalize) capPredictor ?: predictor else predictor }
+        override fun personalTable(): PersonalTable? = table
+        override fun startTable(): PersonalTable? = startTableValue ?: table
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { jobs.add(Job(text, gather, done, Thread.currentThread())) }
         fun runPosted() { val p = ArrayList(posted); posted.clear(); p.forEach { it.run() } }
     }
@@ -149,50 +154,141 @@ class PredictControllerTest {
         assertEquals(4, sink.preds.last().second.arrival)
     }
 
-    @Test fun withoutThePauseSwitchTheModelIsAskedAtOnceAsBefore() {
+    @Test fun theModelIsAskedAtOnce() {
         assertTrue(start(words("lol")))
         assertEquals(1, env.jobs.size)
-        assertTrue(env.delayed.isEmpty())
     }
 
-    @Test fun withThePauseSwitchTheModelIsAskedOnlyAfterAQuietPause() {
-        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
-        assertTrue(start(words("lol")))
-        assertTrue(env.jobs.isEmpty(), "no model work before the pause is over")
-        assertEquals(null, shownSet, "HeliBoard's strip stays meanwhile")
-        assertEquals(350L, env.delayed.single().second)
-        env.delayed.removeAt(0).first.run()
-        assertEquals(1, env.jobs.size, "nothing happened during the pause: the model is asked")
-        assertTrue("predict_pause_asked" in sink.timings)
-        answer(mapOf("haha" to -1.0), 50)
-        assertNotNull(shownSet)
-        assertEquals(1, sink.preds.last().second.arrival)
+    // ---- sentence, line and field starts (all text synthetic; the name is made up)
+
+    private fun startAt(shown: SuggestedWords, text: String, capitalize: Boolean = false, prefix: String = ""): Boolean =
+        c.onStripShown(StripRequest(shown, text, capitalize, null, { current }, { shownSet = it }, 77L, prefix = prefix))
+
+    @Test fun theModelIsAskedAtEverySentenceAndLineStartWithTheTextBeforeIt() {
+        for (t in listOf("That was funny. ", "Really? ", "Wow! ", "See you then\n", "Best,\nThanks,\n", "Hi.\n\n")) {
+            env.jobs.clear(); env.asked.clear()
+            assertTrue(startAt(words(), t), "asked after <$t>")
+            assertEquals(t, env.jobs.single().text, "the model reads the punctuation and the line break")
+            // the model's text capitalises the word after a boundary: the capitalised index is asked for (lead "" after a line break)
+            assertEquals((if (t.endsWith("\n")) "" else " ") to true, env.asked.single())
+        }
+        assertTrue(PredictController.STAGE_START in sink.timings)
+        // mid-sentence: the lower-case index, as before
+        env.asked.clear(); startAt(words(), "That was "); assertEquals(" " to false, env.asked.single())
     }
 
-    @Test fun withThePauseSwitchATouchDuringThePauseMeansNoModelWorkForThatStrip() {
-        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
-        start(words("lol"))
-        c.onTouch(PredictController.ACTION_DOWN, 1)
-        c.onTouch(PredictController.ACTION_UP, 1)
-        env.delayed.removeAt(0).first.run()
+    @Test fun atASentenceStartTheStripFollowsTheKeyboardsCapitalisation() {
+        val lex = Lexicon.of("lol" to 500L, "haha" to 300L, "ok" to 200L)
+        env.capPredictor = Predictor(PredictIndex(lex, IntArray(lex.size) { 3 }), flat, null, PredictConfig()) { it.replaceFirstChar { c -> c.uppercaseChar() } }
+        // auto-capitalisation off (the keyboard does not capitalise now): the model scored "Haha", the strip shows "haha"
+        startAt(words(), "That was funny. ", capitalize = false)
+        answer(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0), 40)
+        assertEquals(listOf("lol", "haha", "ok"), slots(shownSet))
+        // the keyboard capitalises (auto-capitalisation on): shown capitalised, as before
+        shownSet = null
+        startAt(words(), "That was funny. ", capitalize = true)
+        answer(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0), 40)
+        assertEquals(listOf("Lol", "Haha", "Ok"), slots(shownSet))
+    }
+
+    @Test fun aMessageStartWithThePreviousMessageAsksTheModelWithItBeforeALineBreak() {
+        // no word in the field and no previous message: no request (the table is better there)
+        assertFalse(startAt(words(), ""))
         assertTrue(env.jobs.isEmpty())
+        // nor with the previous message (the table is better for the first word, offline)
+        assertFalse(startAt(words(), "", prefix = "See you at noon\n"))
+        assertTrue(env.jobs.isEmpty())
+        // from the second word on the previous message is the context, separated by a line break
+        assertTrue(startAt(words(), "Ok ", prefix = "See you at noon\n"))
+        assertEquals("See you at noon\nOk ", env.jobs.single().text)
+        // and at a sentence start inside the new message
+        env.jobs.clear()
+        assertTrue(startAt(words(), "Ok. ", prefix = "See you at noon\n"))
+        assertEquals("See you at noon\nOk. ", env.jobs.single().text)
+        assertTrue(PredictController.STAGE_PREV_MESSAGE in sink.timings)
+    }
+
+    private fun startTable(store: dev.vibeboard.engine.personal.PersonalModel?): PersonalTable {
+        val lex = Lexicon.of("the" to 900L, "i" to 800L, "so" to 300L, "lol" to 200L)
+        val asset = dev.vibeboard.engine.decode.NgramAssetFromCounts.build(listOf("the", "i", "so", "lol"), mapOf(Pair("<s>", "i") to 30, Pair("<s>", "the") to 20, Pair("<s>", "so") to 5))
+        val starts = object : LanguageModel { override val name = "t"; override fun score(context: List<String>, candidates: List<String>) =
+            DoubleArray(candidates.size) { if (context.isEmpty()) when (candidates[it]) { "i" -> -1.2; "the" -> -1.6; "so" -> -3.0; else -> -9.0 } else -9.0 } }
+        return PersonalTable(store, dev.vibeboard.engine.predict.PersonalPredict.WITHOUT_MODEL, starts, lex,
+            dev.vibeboard.engine.predict.AssetFollowers(dev.vibeboard.engine.decode.NgramAsset.read(asset)))
+    }
+
+    @Test fun withoutTheModelTheTablesSentenceStartsFillTheEmptySlotsAtABoundaryOnly() {
+        env.ready = false
+        env.startTableValue = startTable(null)
+        val histLol = SuggestedWords(arrayListOf(info("lol", hist)), null, null, false, false, false, InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        startAt(histLol, "That was funny. ")
+        env.runPosted()
+        assertEquals(listOf("i", "lol", "the"), slots(shownSet), "a word of the user's history keeps the middle, the table's starts fill the rest")
+        // a word of the keyboard's dictionary (no useful sentence starts there) gives way
+        shownSet = null
+        startAt(words("lol"), "That was funny. ")
+        env.runPosted()
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
+        // mid-sentence nothing is filled without the store
+        shownSet = null
+        startAt(words("lol"), "That was ")
+        env.runPosted()
         assertEquals(null, shownSet)
-        assertEquals(PredictController.ARRIVAL_PAUSE_INTERRUPTED, sink.preds.last().second.arrival)
-        assertTrue("predict_pause_skipped" in sink.timings)
+        // a strip full of the user's history words is left alone
+        val hist3 = SuggestedWords(arrayListOf(info("lol", hist), info("ok", hist), info("yes", hist)), null, null, false, false, false, InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        startAt(hist3, "That was funny. ")
+        env.runPosted()
+        assertEquals(null, shownSet)
     }
 
-    @Test fun withThePauseSwitchAKeyOrAFingerStillDownMeansNoModelWorkEither() {
-        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
-        start(words("lol"))
-        current = false   // a key was typed during the pause
-        env.delayed.removeAt(0).first.run()
-        assertTrue(env.jobs.isEmpty())
+    @Test fun atAStartALateOrMissingModelAnswerGivesWayToTheTablesStarts() {
+        env.startTableValue = startTable(null)
+        assertTrue(startAt(words(), "That was funny. "))
+        answer(mapOf("haha" to -1.0), 300)   // late
+        env.runPosted()
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
+        assertTrue(PredictController.STAGE_START_FALLBACK in sink.timings)
+        // not after something was typed since
+        shownSet = null; sink.timings.clear()
+        startAt(words(), "That was funny. ")
+        current = false
+        answer(mapOf("haha" to -1.0), 300)
+        env.runPosted()
+        assertEquals(null, shownSet)
+        // mid-sentence a late answer stays dropped (HeliBoard's strip is good there)
         current = true
-        start(words("lol"))
-        c.onTouch(PredictController.ACTION_DOWN, 1)   // a finger went down and is still down
-        env.delayed.removeAt(0).first.run()
+        startAt(words("lol"), "That was ")
+        answer(mapOf("haha" to -1.0), 300)
+        env.runPosted()
+        assertEquals(null, shownSet)
+        assertTrue(PredictController.STAGE_START_FALLBACK !in sink.timings)
+    }
+
+    @Test fun theStoresLineStartsComeThroughTheStripWithoutTheModel() {
+        env.ready = false
+        val m = dev.vibeboard.engine.personal.PersonalModel()
+        for (pre in listOf("ok", "so")) {
+            m.observe(pre, null, null, 480_000L, dev.vibeboard.engine.personal.Boundary.FIELD)
+            m.observe("thanks", null, null, 480_000L, dev.vibeboard.engine.personal.Boundary.LINE, pre)
+            m.observe("zorvan", null, null, 480_000L, dev.vibeboard.engine.personal.Boundary.LINE, "thanks")
+        }
+        env.table = startTable(m)
+        startAt(words(), "See you then.\nThanks,\n")
+        env.runPosted()
+        assertTrue("zorvan" in slots(shownSet), "the made-up name follows \"Thanks,\" and a line break: ${slots(shownSet)}")
+    }
+
+    @Test fun theStartSuggestionsHintGivesWayTheUsersOwnStartSuggestionsStay() {
+        val hint = dev.vibeboard.start.StartSuggestions(listOf(info("Tap to set")), true)
+        env.startTableValue = startTable(null)
+        startAt(hint, "", prefix = "See you at noon\n")
+        env.runPosted()
+        assertTrue(shownSet is PredictedWords, "the hint counts as an empty strip; the table's starts are kept by the start suggestions (VbStart.apply)")
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
+        val own = dev.vibeboard.start.StartSuggestions(listOf(info("hey"), info("hi"), info("yo")), false)
+        env.jobs.clear()
+        assertFalse(startAt(own, "", prefix = "See you at noon\n"))
         assertTrue(env.jobs.isEmpty())
-        assertEquals(PredictController.ARRIVAL_PAUSE_INTERRUPTED, sink.preds.last().second.arrival)
     }
 
     @Test fun aTouchDownSinceTheRequestVoidsItEvenAfterTheFingerWentUp() {
