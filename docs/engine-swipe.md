@@ -353,7 +353,8 @@ With the setting off nothing changes: every hook below is behind it, and without
   keyboard view's padding. Geometry: the shown keyboard's key cells (`VbTouch.geometryFor`, as the tap decoder). Lexicon, n-gram asset and user
   trie: those of the tap decoder (`DecoderShadow`, which now also builds them when this setting is on); the user trie is the snapshot rebuilt at
   idle moments, never a dictionary read during typing. Parameters: the defaults of section 3 with beam 400. Context: the previous two words for the
-  n-gram. Time: the timing stage `swipe_decode` (numbers only).
+  n-gram. Time: the timing stage `swipe_decode` (numbers only; only where data is collected, as `suggest`: none in password, incognito or
+  no-learning fields).
 - **Committing, spacing, Backspace, strip.** The first word is committed at once and a real automatic space follows it (Vibeboard's `AutoSpace`,
   new kind SWIPE next to PICK and MARK; HeliBoard would keep the word composing with a phantom space). Before the word, upstream's
   "autospace before gesture" rule applies (a phantom space after a letter or a sentence mark). Backspace right after the swipe removes the word and
@@ -373,7 +374,7 @@ With the setting off nothing changes: every hook below is behind it, and without
 - **Not in password fields:** upstream's gate (`GestureEnabler.setPasswordMode`), and `SwipeTyping` returns nothing there as well.
 - **Recorded (privacy).** No trace, no resampled path and no per-word residual is stored, exported or logged; the points live only during the
   decode call. Counters only: `swipe.made`, `swipe.kept.first` / `.second` / `.third` / `.none`, `swipe.deleted` (Backspace right after),
-  `swipe.no_result`; and the timing stage `swipe_decode`.
+  `swipe.no_result`; and the timing stage `swipe_decode` (only where data is collected).
 - **Tests.** `VbSwipeTypingTest` (InputLogic level, synthetic traces along the key centres with 4 px noise): a swiped word is committed with a
   space, twice in a row; Backspace right after removes the whole word, later Backspace is ordinary; a strip pick replaces the word; lower case,
   Shift, automatic I; the switch opens the gesture value and off leaves the decoder untouched; popups on slide suspended only on letters and only
@@ -420,3 +421,9 @@ the population values as prior (section 4.5: helps from about 20 kept swipes).
 - **Tests.** `SwipePersonalTest` (engine: additive and order-free; taps give no sums; a known offset is recovered and the true words get more likely;
   fallback below 10 swipes and on nonsense; every parameter clamped), `VbSwipeFitTest` (app: nothing written below 10; a deleted swipe adds nothing; a strip pick
   counts; nothing in password or incognito fields; fit, use and erase; export and a schema-12 document).
+
+### 8.3 Word bubble, private-field timings, the app path on real traces
+
+See [engine-decoder.md](engine-decoder.md) section 29: the word bubble after a swipe has its own switch (`vb_swipe_preview_text`, off by
+default), decode timings are recorded only where data is collected, and the app commits what the offline decoder ranks first.
+
