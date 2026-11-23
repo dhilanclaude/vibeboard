@@ -33,6 +33,7 @@ fun main(args: Array<String>) {
         "keyprior-merge" -> keyPriorMerge(args.drop(1))
         "predict" -> predictEval(args.drop(1))
         "personal" -> personalEval(args.drop(1))
+        "mixstore" -> { mixStoreEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "ppred" -> ppredEval(args.drop(1))
         "ppbench" -> ppredBench(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }

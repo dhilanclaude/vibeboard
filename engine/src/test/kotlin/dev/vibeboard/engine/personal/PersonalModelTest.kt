@@ -189,6 +189,8 @@ class PersonalModelTest {
         val s = lm.score(listOf("the"), listOf("cat", "zorp", "car"))
         assertTrue(s[1] > s[0], "the user's own word after 'the' beats the background's: ${s.toList()}")
         assertTrue(lm.logCodeOf("zorp") > 10)
+        // the background part of the latest call, for the decoder's Hypothesis.lmBase
+        assertEquals(base.score(listOf("the"), listOf("cat", "zorp", "car")).toList(), lm.lastBase!!.toList())
         on = false
         assertEquals(base.score(listOf("the"), listOf("cat", "zorp", "car")).toList(), lm.score(listOf("the"), listOf("cat", "zorp", "car")).toList())
     }
