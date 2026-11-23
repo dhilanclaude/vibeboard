@@ -137,6 +137,27 @@ class VbCorrLogTest : VbInputHarness() {
         assertEquals("weird", picked.s("kept"))
     }
 
+    @Test fun theTypedStringTappedInTheStripOfAResumedWordIsARestore() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) }   // the Vibeboard default: Backspace resumes the word with its strip
+        switch(true)
+        FakeDictionary.typing["recieve"] = listOf(word("receive", 20000000))
+        // a restored word is not corrected again, so each round uses its own word
+        for ((resumedTwice, typed, corrected) in listOf(Triple(false, "wierd", "weird"), Triple(true, "recieve", "receive"))) {
+            store.clear(); setText("")
+            typeTaps("we saw $typed "); assertEquals("we saw $corrected ", text)
+            backspace()
+            assertEquals("we saw $corrected", text)
+            // on a phone the editor's cursor report after the resume resumes the same word a second time (seen on the emulator)
+            if (resumedTwice) VbCollect.composingRestarted(corrected)
+            pick(typed)
+            assertEquals("we saw $typed ", text)
+            typeTaps("dog today ")
+            settle()
+            val restored = entries().single { it.s("typed") == typed }
+            assertEquals("restored", restored.s("how"), "resumed twice: $resumedTwice"); assertEquals(typed, restored.s("kept"))
+        }
+    }
+
     @Test fun switchingOffStopsLoggingAndKeepsTheEntriesClearDeletesThem() {
         switch(true)
         typeTaps("wierd "); settle()

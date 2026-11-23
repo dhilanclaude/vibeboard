@@ -264,6 +264,9 @@ class Collector(
         buf?.let { b ->
             // after an autocorrection revert the typed word is already open for editing: keep it
             if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isAlignable(it) }.toIntArray().contentEquals(letters)) return
+            // the same re-opened word resumed again, unchanged (the editor's cursor report after the resume does this on a phone): keep its original
+            // taps, or a restore that follows would be lost (the original would be finished as kept)
+            if (b.orig != null && !b.edited && Aligner.letters(b.orig!!.word).contentEquals(letters)) return
         }
         discardBuf()
         val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }

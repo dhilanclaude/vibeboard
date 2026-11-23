@@ -1017,14 +1017,14 @@ New dictionary:
     <string name="vb_debug_editor_trace_file">Save editor trace to a file</string>
     <string name="vb_debug_editor_trace_clear">Clear editor trace</string>
     <string name="vb_corrlog_title">Correction log (debug, stores text)</string>
-    <string name="vb_corrlog_summary">Off by default. While on, it stores on this device the text of every word that was corrected, that the keyboard, the word decoder or the language model wanted to change, or that you changed afterwards, together with the two words before it and what each of them would have made of it. Encrypted, in its own file; never part of the data export or of any backup; nothing is stored in password, private, no-learning, email or web address fields. Switching it off stops logging and keeps what is stored.</string>
+    <string name="vb_corrlog_summary">Default off. Keeps, on this device only, the text of each word that was corrected or that a corrector wanted to change, with the two words before it. Encrypted; never in the data export or any backup; nothing from password, private, email or web address fields.</string>
     <string name="vb_corrlog_view">View correction log</string>
-    <string name="vb_corrlog_view_summary">Newest first, with filters; export to a file you choose; clear</string>
+    <string name="vb_corrlog_view_summary">Newest first, with filters; export to a file you choose; clear. Switching the log off keeps what is stored.</string>
     <string name="vb_corrlog_loading">Reading…</string>
     <string name="vb_corrlog_locked">The phone is locked: the log cannot be read now.</string>
     <string name="vb_corrlog_unreadable">The log cannot be read (its key is gone). It starts again with the next entry.</string>
     <string name="vb_corrlog_counts">%1$d entries stored, %2$d words nobody changed (only counted). Showing %3$d.</string>
-    <string name="vb_corrlog_cost">Cost in this session: %1$s µs per word to build, %2$s µs per entry to append (%3$d entries, %4$d failed)</string>
+    <string name="vb_corrlog_cost">Cost in this session: %1$s µs per word to build, %2$s µs per entry to append (%3$d entries, %4$d failed); starting the file took %5$s ms once</string>
     <string name="vb_corrlog_legend">typed → keyboard / decoder / decoder + model → kept (how). - means it would not decide, ? not known.</string>
     <string name="vb_corrlog_filter_disagree">Disagreements only (the three would not all have done the same)</string>
     <string name="vb_corrlog_filter_wrong">Wrong ones only (what acted differs from what was kept)</string>

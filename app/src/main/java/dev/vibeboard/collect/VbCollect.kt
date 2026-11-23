@@ -566,10 +566,10 @@ object VbCollect {
     @JvmStatic fun corrLogStore(): CorrLogStore? = rt?.corrStore
 
     /** What the log costs per word so far in this process: mean microseconds to build an entry and to append it, and how many of each. */
-    class CorrCost(val buildUs: Double, val builds: Int, val appendUs: Double, val appends: Int, val failures: Int)
+    class CorrCost(val buildUs: Double, val builds: Int, val appendUs: Double, val appends: Int, val failures: Int, val keyMs: Double = 0.0)
     @JvmStatic fun corrLogCost(): CorrCost? = rt?.let { r ->
         val l = r.corrLogger
-        CorrCost(if (l.builds > 0) l.buildNanos / 1e3 / l.builds else 0.0, l.builds, if (l.appends > 0) l.appendNanos / 1e3 / l.appends else 0.0, l.appends, l.appendFailures)
+        CorrCost(if (l.builds > 0) l.buildNanos / 1e3 / l.builds else 0.0, l.builds, if (l.appends > 0) l.appendNanos / 1e3 / l.appends else 0.0, l.appends, l.appendFailures, if (l.keys > 0) l.keyNanos / 1e6 / l.keys else 0.0)
     }
 
     /** Runs [block] on the collection's background thread (the one that appends to the log), so that a clear or a read never races an append. */

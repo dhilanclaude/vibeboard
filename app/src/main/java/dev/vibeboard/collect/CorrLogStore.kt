@@ -44,6 +44,8 @@ class CorrLogStore(
     @Volatile var problem = Problem.NONE; private set
     /** why the last new file could not be started (for the viewer and tests) */
     @Volatile var lastError: String? = null; private set
+    /** the last [append] started a new file: it made a file key and wrapped it with the Keystore (the expensive, once-only part) */
+    @Volatile var madeKey = false; private set
 
     /** A word that nobody changed: only counted (the number is written with the next append or [flushCounts]). */
     @Synchronized fun countUntouched() { readCounts(); untouched++; countsDirty = true }
@@ -51,6 +53,7 @@ class CorrLogStore(
     /** Appends one entry; false if it could not be written (device locked, key unusable, disk error). */
     @Synchronized fun append(plain: ByteArray): Boolean {
         readCounts()
+        madeKey = false
         val key = openForAppend() ?: return false
         val iv = ByteArray(IV).also { rnd.nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -155,7 +158,7 @@ class CorrLogStore(
             head[6] = (wrapped.size shr 8).toByte(); head[7] = wrapped.size.toByte()
             System.arraycopy(wrapped, 0, head, 8, wrapped.size)
             FileOutputStream(file).use { it.write(head) }
-            headerLen = head.size; frames = 0
+            headerLen = head.size; frames = 0; madeKey = true
             SecretKeySpec(raw, "AES").also { fileKey = it }
         } catch (e: Exception) { problem = Problem.LOCKED; lastError = e.toString(); null }
     }

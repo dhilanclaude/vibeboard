@@ -196,6 +196,9 @@ class CorrLogger(
     @Volatile var appendNanos = 0L; private set
     @Volatile var appends = 0; private set
     @Volatile var appendFailures = 0; private set
+    /** appends that started a new file (made and wrapped its key with the Keystore): counted apart from the others */
+    @Volatile var keyNanos = 0L; private set
+    @Volatile var keys = 0; private set
 
     override fun word(w: CorrWord) {
         if (w.fieldClass != FieldClass.NORMAL.id || !active()) return
@@ -208,7 +211,8 @@ class CorrLogger(
         runner(Runnable {
             val t1 = System.nanoTime()
             val ok = try { store.append(bytes) } catch (_: Throwable) { false }
-            appendNanos += System.nanoTime() - t1; appends++
+            val dt = System.nanoTime() - t1
+            if (ok && store.madeKey) { keyNanos += dt; keys++ } else { appendNanos += dt; appends++ }
             if (!ok) appendFailures++
         })
     }

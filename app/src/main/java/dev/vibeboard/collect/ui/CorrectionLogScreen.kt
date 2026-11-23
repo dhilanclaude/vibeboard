@@ -57,7 +57,7 @@ fun CorrectionLogScreen(onClickBack: () -> Unit) {
     }
     val rows = remember(read) { read?.entries?.asReversed()?.mapNotNull { CorrRow.parse(it) } ?: emptyList() }
     val shown = remember(rows, onlyDisagree, onlyWrong) { rows.filter { (!onlyDisagree || it.disagree) && (!onlyWrong || it.wrong) } }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         Thread {
             val ok = try {
@@ -86,7 +86,7 @@ fun CorrectionLogScreen(onClickBack: () -> Unit) {
                                 r.problem == CorrLogStore.Problem.UNREADABLE -> stringResource(R.string.vb_corrlog_unreadable)
                                 else -> stringResource(R.string.vb_corrlog_counts, r.entries.size, r.untouched, shown.size)
                             } + if (cost != null && cost.builds > 0) "\n" + stringResource(R.string.vb_corrlog_cost,
-                                String.format(java.util.Locale.ROOT, "%.0f", cost.buildUs), String.format(java.util.Locale.ROOT, "%.0f", cost.appendUs), cost.appends, cost.failures) else "",
+                                String.format(java.util.Locale.ROOT, "%.0f", cost.buildUs), String.format(java.util.Locale.ROOT, "%.0f", cost.appendUs), cost.appends, cost.failures, String.format(java.util.Locale.ROOT, "%.1f", cost.keyMs)) else "",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(stringResource(R.string.vb_corrlog_legend), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
