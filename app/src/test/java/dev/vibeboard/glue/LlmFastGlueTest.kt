@@ -45,6 +45,7 @@ class LlmFastGlueTest {
     @BeforeTest fun setUp() {
         model = File.createTempFile("vb-fast", ".gguf").apply { writeText("GGUF") }
         engine = LlmEngine(backend).also { it.setModel(model.path) }
+        waitFor { engine.state != LlmEngine.State.NoModel }   // setModel runs on the worker: the cascade asks only a model that is there
         CascadeLive.reset(); CascadeLive.askEveryWord = false
     }
 

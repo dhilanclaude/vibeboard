@@ -119,7 +119,11 @@ class NativeBackendHostTest {
                 fun check(ok: Boolean, what: String) { if (!ok && err.get() == null) err.set(what) }
                 b.setStrategy(LlmStrategy.BATCHED)
                 check(b.setContext("$a ").status == LlmStatus.OK, "context")
+                val w0 = System.nanoTime()
                 val s1 = b.scoreWords(words)
+                val wall = (System.nanoTime() - w0) / 1e6
+                // JNI and marshalling: wall time around the call minus the native timer (printed for the speed notes)
+                println("JNI_OVERHEAD_MS " + String.format(java.util.Locale.US, "%.3f", wall - s1.ms) + " native_ms " + String.format(java.util.Locale.US, "%.2f", s1.ms))
                 check(s1.status == LlmStatus.OK && s1.memoHits == 0 && s1.decodes > 0, "first scoring decodes: ${s1.memoHits} ${s1.decodes}")
                 val s2 = b.scoreWords(words)
                 check(s2.memoHits == words.size && s2.decodes == 0, "the same context again: all from the memo (${s2.memoHits})")
