@@ -75,6 +75,7 @@ class WordMemory {
         sv: SettingsValues, committed: String, info: SuggestedWordInfo?, commitType: Int, composer: WordComposer,
         suggested: SuggestedWords, connection: RichInputConnection
     ) {
+        if (committed.contains(' ')) android.util.Log.d("VbSplit", "onCommit mem=${sv.mVbTyping.wordMemory} pw=${sv.mInputAttributes.mIsPasswordField} composing=${composer.isComposingWord} batch=${composer.isBatchMode} mid=${composer.isCursorFrontOrMiddleOfComposingWord} wtr=${info?.wordToReplace != null} typedLen=${composer.typedWord.length} jumped=$jumped resumed=${resumedEntry != null}/${composer.isResumedFromMemory}")
         if (!sv.mVbTyping.wordMemory) return
         if (jumped) clear()
         val typed = composer.typedWord
@@ -96,6 +97,7 @@ class WordMemory {
             return
         }
         val before = connection.getTextBeforeCursor(typed.length + CONTEXT_CHARS, 0)?.toString() ?: return
+        if (committed.contains(' ')) android.util.Log.d("VbSplit", "onCommit before=${before.length} endsWithTyped=${before.endsWith(typed)}")
         if (!before.endsWith(typed)) return // not what we think we are committing (combining, lagging editor...)
         val context = before.dropLast(typed.length)
         val candidates = if (suggested !is PunctuationSuggestions && suggested.typedWordInfo?.word == typed) suggested.suggestedWordInfoList else emptyList()
@@ -115,6 +117,7 @@ class WordMemory {
     fun resume(
         sv: SettingsValues, composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int
     ): SuggestedWords? {
+        android.util.Log.d("VbSplit", "resume word=${wordText.length} before=$charsBeforeCursorInWord cursor=${connection.expectedSelectionStart} entries=${entries.size}")
         if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField) return null
         // the editor must agree with what we wrote: nothing is resumed at the start of the field, or from more text than the cursor position allows
         val cursor = connection.expectedSelectionStart
@@ -169,14 +172,15 @@ class WordMemory {
      * in the text in front of it, after the characters that were in front of the typed string. Shows the word as it is and the typed string to restore.
      */
     private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
+        android.util.Log.d("VbSplit", "resumeSplit word=${wordText.length} before=$charsBeforeCursorInWord entries=${entries.size} splits=${entries.count { it.committed.contains(' ') }} kinds=${entries.joinToString(",") { it.kind.ordinal.toString() + ":" + it.committed.length + ":" + it.contextBefore.length }}")
         if (charsBeforeCursorInWord != wordText.length) return null
         for (e in entries) {
             if (e.kind != Kind.AUTOCORRECTED || !e.committed.contains(' ') || !e.committed.endsWith(" $wordText")) continue
             val prefix = e.committed.dropLast(wordText.length)
             val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: continue
-            if (!before.endsWith(prefix + wordText)) continue
+            if (!before.endsWith(prefix + wordText)) { android.util.Log.d("VbSplit", "reject before len=${before.length} want=${prefix.length + wordText.length}"); continue }
             val ctx = before.dropLast(prefix.length + wordText.length)
-            if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) continue
+            if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) { android.util.Log.d("VbSplit", "reject ctx ${ctx.length} vs ${e.contextBefore.length}"); continue }
             composer.setCursorPositionWithinWord(cursorCodePoints)
             composer.markResumedFromMemory()
             val inEditor = SuggestedWordInfo(wordText, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
