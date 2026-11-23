@@ -82,8 +82,10 @@ object LiveDecoder {
      * 5: in the mixture what the user's own words add to the language-model score has its own weight (CascadeRule.MIX_USER, 0.5 instead of 0.2; section 33).
      * 6: the decoder reads a token as one to four words in one search (a space tap on a letter, or a space never tapped, as a word boundary), and multi-word readings
      * compete under the same decision rule as one-word readings (DecoderParams.maxWords, pOmitSpace; section "One to four words in one search").
+     * 7: an omitted space costs ln 0.001 instead of ln 0.01 (a split by omissions alone needs strong evidence), and a word right after "@" is never
+     * corrected or split (dev.vibeboard.typing.Handles).
      */
-    const val RULE_VERSION = 6
+    const val RULE_VERSION = 7
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -232,7 +234,8 @@ object LiveDecoder {
             decisions++; lastThread = Thread.currentThread()
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
-            val output = cas.output ?: r.output
+            // a correction the user blocked on the review screen (or a protected typed string): the typed string stays
+            val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
                 if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null)
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)

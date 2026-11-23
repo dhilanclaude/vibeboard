@@ -184,7 +184,7 @@ object SpaceRepair {
      */
     @JvmStatic fun inSuggest(typed: String, stock: String?, explicit: Boolean, autoI: Boolean): String? {
         val id = state.get()
-        val split = try { if (explicit) null else decision(typed, stock, autoI, false) } catch (_: Throwable) { null }
+        val split = try { if (explicit) null else decision(typed, stock, autoI, false)?.takeUnless { blockedByUser(typed, it) } } catch (_: Throwable) { null }
         note = Note(id, typed, stock, explicit, split)
         if (split != null) VbCollect.countOnly(C_PROPOSED)
         return split
@@ -200,6 +200,10 @@ object SpaceRepair {
     /** Suggest computed the word without the repair (setting off, not eligible): the commit must not split it either. */
     @JvmStatic fun noteNone(typed: String) { note = Note(state.get(), typed, null, true, null) }
 
+    /** the user blocked turning [typed] into these two words on the review screen, or protected [typed] (dev.vibeboard.typing.LearnedCorrections.blocks) */
+    private fun blockedByUser(typed: String, split: String, count: Boolean = true): Boolean =
+        if (count) dev.vibeboard.typing.LearnedCorrections.blocks(typed, split, "space") else dev.vibeboard.typing.LearnedCorrections.isBlockedQuiet(typed, split)
+
     /**
      * InputLogic, when the composing word [typed] is committed by a separator with autocorrection on (main thread; reads only): the words to commit
      * instead of [autoCorrection] (what the keyboard would commit; null: the typed string), or null to leave the keyboard's decision.
@@ -214,7 +218,7 @@ object SpaceRepair {
                     if ((VbCollect.composingTapsWhy(typed).first?.size ?: 0) >= MIN_TAPS) VbCollect.countOnly(C_NOT_READY)
                     return null
                 }
-                decision(typed, n?.stock ?: autoCorrection, autoI, true) ?: return null
+                decision(typed, n?.stock ?: autoCorrection, autoI, true)?.takeUnless { blockedByUser(typed, it, count = false) } ?: return null
             }
             lastSplit = Pair(typed, out)
             VbCollect.countOnly(C_SPLIT)
