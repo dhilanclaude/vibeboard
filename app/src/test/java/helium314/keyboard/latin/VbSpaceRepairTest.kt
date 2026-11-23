@@ -262,6 +262,8 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertTrue(!dev.vibeboard.typing.Handles.follows("hey "))
         assertTrue(!dev.vibeboard.typing.Handles.follows(""))
         assertTrue(!dev.vibeboard.typing.Handles.follows(null))
+        assertTrue(dev.vibeboard.typing.Handles.follows("x = \\")); assertTrue(dev.vibeboard.typing.Handles.follows("\\"))   // a backslash directly before the word
+        assertTrue(!dev.vibeboard.typing.Handles.follows("\\iff ")); assertTrue(!dev.vibeboard.typing.Handles.follows("a\\b"))
     }
 
     @Test fun pickingTheSplitItselfAfterBackspaceChangesNothing() {
