@@ -64,7 +64,7 @@ class CorrLogTest {
         assertEquals("the", e.s("decoder_model"))
         assertEquals("heliboard", e.s("live")); assertEquals("the", e.s("committed")); assertEquals("the", e.s("kept")); assertEquals("kept", e.s("how"))
         assertEquals("2025-11-23T12:15Z", e.s("t")); assertEquals("57", e.s("app"))
-        assertEquals(setOf("v", "t", "app", "typed", "prev", "heliboard", "decoder", "model", "decoder_model", "live", "committed", "kept", "how", "why"), e.keys,
+        assertEquals(setOf("v", "t", "app", "ref", "typed", "prev", "heliboard", "decoder", "model", "decoder_model", "live", "committed", "kept", "how", "why"), e.keys,
             "nothing else: no app or package name, no field, no sentence")
         val row = assertNotNull(CorrRow.parse(e.toString()))
         assertFalse(row.disagree); assertFalse(row.wrong)
@@ -191,6 +191,6 @@ class CorrLogTest {
 
     @Test fun theExportHeaderNamesTheFormat() {
         val h = Json.parseToJsonElement(CorrLog.exportHeader(3, 10, 0)) as JsonObject
-        assertEquals("vibeboard-correction-log", h.s("format")); assertEquals("1", h.s("version")); assertEquals("3", h.s("entries"))
+        assertEquals("vibeboard-correction-log", h.s("format")); assertEquals("2", h.s("version")); assertEquals("3", h.s("entries"))
     }
 }

@@ -146,13 +146,53 @@ object LearnedCorrections {
     }
 
     /** What the pairs did for the latest composing word (memory only): read by the debug correction log, never stored elsewhere. */
-    private class Use(val typed: String, val note: String?)
+    private class Use(val typed: String, val note: String?, val start: Boolean)
     @Volatile private var lastUse: Use? = null
 
     /** Suggest computed [typed]: [m] the pair's say (null: none), [applied] it replaces the typed string, [sentenceStart] the position bucket. */
     @JvmStatic fun noteUse(typed: String, m: Match?, applied: Boolean, sentenceStart: Boolean) {
-        lastUse = Use(typed, m?.let { (if (applied) "automatic" else "offered") + "|" + (if (sentenceStart) "start" else "mid") + "|" + it.word })
+        lastUse = Use(typed, m?.let { (if (applied) "automatic" else "offered") + "|" + (if (sentenceStart) "start" else "mid") + "|" + it.word }, sentenceStart)
     }
+
+    /** "start" / "mid": the position bucket of the latest composing word [typed] (for the correction log entry), null if unknown */
+    @JvmStatic fun positionFor(typed: String): String? = lastUse?.takeIf { it.typed == typed }?.let { if (it.start) "start" else "mid" }
+
+    // ---- what the user taught on the review screen (dev.vibeboard.collect.ui.CorrectionLogScreen): block list, protected strings, taught pairs
+
+    /**
+     * Whether a corrector must not turn [typed] into [out] (blocked pair, or [typed] protected). Every corrector asks this before it acts: the keyboard's
+     * own autocorrection and its forced corrections (Suggest), the decoder (dev.vibeboard.shadow.LiveDecoder), the missing-space repair
+     * (dev.vibeboard.shadow.SpaceRepair) and the pairs themselves ([CorrectionModel.decision]). [who] names the corrector for the counter
+     * review.blocked_<who> (numbers only). It holds in every field: it stores nothing and only ever leaves the typed string alone.
+     */
+    @JvmStatic fun blocks(typed: String, out: String?, who: String): Boolean {
+        if (out == null || typed.isEmpty()) return false
+        val b = try { model.blocks(typed, out) } catch (_: Throwable) { false }
+        if (b) VbCollect.countOnly("review.blocked_$who")
+        return b
+    }
+
+    /** [blocks] without counting (a second look at the same word) */
+    @JvmStatic fun isBlockedQuiet(typed: String, out: String?): Boolean = out != null && typed.isNotEmpty() && try { model.blocks(typed, out) } catch (_: Throwable) { false }
+    @JvmStatic fun isBlocked(typed: String, word: String) = model.isBlocked(typed, word)
+    @JvmStatic fun isProtected(typed: String) = model.isProtected(typed)
+    @JvmStatic fun blockedPairs(): List<kotlin.Pair<String, String>> = model.blockedPairs()
+    @JvmStatic fun protectedWords(): List<String> = model.protectedWords()
+    @JvmStatic fun blockedCount() = model.blockedCount()
+    @JvmStatic fun protectedCount() = model.protectedCount()
+    @JvmStatic fun taughtCount() = model.taughtCount()
+
+    /** "This correction was wrong, never make it" */
+    @JvmStatic fun block(typed: String, word: String): Boolean = model.block(typed, word).also { if (it) CorrStore.rewrite() }
+    @JvmStatic fun unblock(typed: String, word: String): Boolean = model.unblock(typed, word).also { if (it) CorrStore.rewrite() }
+    /** "Keep this word as typed" */
+    @JvmStatic fun protect(typed: String): Boolean = model.protect(typed).also { if (it) CorrStore.rewrite() }
+    @JvmStatic fun unprotect(typed: String): Boolean = model.unprotect(typed).also { if (it) CorrStore.rewrite() }
+    /** "It should have been [word]": the pair is automatic at once in the entry's position ([sentenceStart]); returns the corrections added, negative if impossible */
+    @JvmStatic fun teach(typed: String, word: String, sentenceStart: Boolean): Double =
+        model.teach(typed, word, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, nowHour()).also { if (it >= 0) CorrStore.rewrite() }
+    @JvmStatic fun untaught(typed: String, word: String, sentenceStart: Boolean, added: Double): Boolean =
+        model.untaught(typed, word, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, added).also { if (it) CorrStore.rewrite() }
 
     /** "automatic|start|word" / "offered|mid|word" for the correction log entry of [typed], or null if no pair acted or was offered */
     @JvmStatic fun noteFor(typed: String): String? = lastUse?.takeIf { it.typed == typed }?.note

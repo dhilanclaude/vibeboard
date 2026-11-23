@@ -298,7 +298,27 @@ class TuningEvent(val day: Long, val fieldClass: Int, val typedLength: Int, val 
                   /** schema 14: how much context the model had, per kind of request that scored this event */
                   val ctx: List<ModelCtx> = emptyList(),
                   /** schema 14: the next-word prediction record (events of predictions only) */
-                  val pred: PredEvent? = null)
+                  val pred: PredEvent? = null) {
+    /** schema 22: the number shared with this event's correction log entry (0: none; only while the log is on) */
+    var ref: Int = 0
+    /** schema 22: what the user taught on the review screen about this word (see [TaughtOutcome]); null nothing */
+    @Volatile var taught: IntArray? = null
+}
+
+/**
+ * Schema 22: the corrected outcome of a word event that the user taught something about on the correction log's review screen, numbers only:
+ * `[label, final_is_typed, committed_is_final, final_index, blocked]`. [label]: 0 nothing about the final word (only blocked), 1 "it should have been"
+ * another word, 2 "keep as typed" (the final word is the typed string), 3 "the final text was right" (the logged final word is confirmed).
+ * The next three restate the decoder's `final_is_typed`, `committed_is_final` and `final_index` with the taught final word (-1 / -1 / -2 when label is 0;
+ * final_index -1: not among the decoder's candidates, -3: the decoder did not run). [blocked] 1: the correction that acted was blocked ("never make it").
+ */
+object TaughtOutcome {
+    const val NONE = 0
+    const val SHOULD = 1
+    const val KEEP = 2
+    const val RIGHT = 3
+    const val SIZE = 5
+}
 
 /**
  * Ring of the last 5000 word-boundary events. An event is opened by [begin] when suggestions for a word are computed
@@ -436,9 +456,28 @@ class TuningLog(private val day: () -> Long) {
         val d = o.decoder
         if (d != null) completeDecoder(o, d, finalWord)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
-        ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred))
+        val ev = TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred)
+        val sink = corrSink
+        // schema 22: a random number shared by this event and its correction log entry, so that what the user teaches on the review screen can be attached here
+        if (sink != null && o.fieldClass == FieldClass.NORMAL.id && !o.typed.isNullOrEmpty()) ev.ref = newRef()
+        ring.add(ev)
         // debug correction log (off by default): gets the strings of this word once, here, and keeps nothing of the event
-        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit)) } catch (_: Throwable) {} }
+        sink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit, ev.ref)) } catch (_: Throwable) {} }
+    }
+
+    private val refRandom = java.util.Random()
+    private fun newRef(): Int { var r: Int; do { r = refRandom.nextInt(Int.MAX_VALUE) } while (r == 0); return r }
+
+    /**
+     * The review screen taught something about the event with [ref] (schema 22): [taught] is its corrected outcome (numbers only, see
+     * [TaughtOutcome]), null to take it back. False if the event is no longer in the ring.
+     */
+    @Synchronized fun teach(ref: Int, taught: IntArray?): Boolean {
+        if (ref == 0) return false
+        val e = ring.toList().lastOrNull { it.ref == ref } ?: return false
+        e.taught = taught
+        changes++
+        return true
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {

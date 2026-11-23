@@ -45,7 +45,9 @@ object CorrHow {
 /** The keyboard's own corrector for an open event: [typedValid] the typed string is one of its dictionary words; [would] what its autocorrection would commit. */
 class CorrHb(val typedValid: Boolean, val would: String?,
              /** a learned correction (dev.vibeboard.typing.LearnedCorrections) for the typed string: "automatic|start|word" or "offered|mid|word"; null none */
-             val learned: String? = null)
+             val learned: String? = null,
+             /** "start" (first word of a sentence or message) or "mid": the position bucket of learned corrections; null unknown */
+             val pos: String? = null)
 
 /** From the decoder thread: the previous words the decoder was given ([context], at most two) and the keyboard's own correction it noted (switch on). */
 class CorrDecoderTexts(val context: List<String>, val stockWord: String?)
@@ -56,13 +58,17 @@ class CorrWord(
     val texts: CorrDecoderTexts?, val outcome: TuningOutcome, val finalWord: String?, val how: Int,
     /** the missing-space repair (dev.vibeboard.shadow.SpaceRepair) committed the typed string as two words */
     val spaceSplit: Boolean = false,
+    /** the number shared with the word event of the numbers-only export (TuningEvent.ref), 0 none */
+    val ref: Int = 0,
 )
 
 fun interface CorrSink { fun word(w: CorrWord) }
 
 /** Turns a finished word into one log entry (a JSON object), or null if nobody changed or wanted to change it. Pure: no Android, no I/O. */
 object CorrEntries {
-    const val FORMAT = 1
+    /** 2: ref, pos, lit and up to five candidates with their index i (the review screen) */
+    const val FORMAT = 2
+    const val MAX_CANDS = 5
 
     fun norm(s: String) = s.lowercase().replace('’', '\'')
     private fun same(a: String?, b: String?) = a != null && b != null && norm(a) == norm(b)
@@ -142,7 +148,9 @@ object CorrEntries {
             put("v", FORMAT)
             put("t", minute(wallMs))
             put("app", versionCode)
+            if (w.ref != 0) put("ref", w.ref)
             put("typed", typed)
+            w.hb?.pos?.let { put("pos", it) }
             put("prev", JsonArray(w.texts?.context?.takeLast(2)?.map { JsonPrimitive(it) } ?: emptyList()))
             put("heliboard", buildJsonObject {
                 put("out", hbOut)
@@ -154,14 +162,16 @@ object CorrEntries {
                 put("decided", d.wouldKind in 0..2)
                 put("rule", d.ruleVersion)   // version of the decoder's decision rule (0: not recorded)
                 put("lm", if (d.lmKind == 1) "ngram" else "unigram")
+                put("lit", d.candidates.indexOfFirst { it.isLiteral })   // index of the typed (literal) string among the decoder's candidates (format 2)
                 // the top three candidates other than the typed string; scores relative to the typed string (which reads 0), rounded to 0.25
                 put("cands", buildJsonArray {
                     var n = 0
                     for ((j, c) in d.candidates.withIndex()) {
                         if (c.isLiteral) continue
-                        if (n++ >= 3) break
+                        if (n++ >= MAX_CANDS) break
                         add(buildJsonObject {
                             put("w", strings.getOrNull(j))
+                            put("i", j)
                             put("touch", num(c.touchLl))
                             put("lm", num(c.ngramLp ?: c.uniLp))
                             put("model", num(c.lmWholeWordLogprob))
@@ -239,15 +249,27 @@ class CorrRow(
     val live: String, val committed: String?, val kept: String?, val how: String,
     /** "learned automatic (start)" / "learned offered (mid)": what a learned correction did, null none */ val learned: String? = null,
     /** the missing-space repair split the typed string ("space-split") */ val spaceSplit: Boolean = false,
+    /** format 2: the number shared with the numbers-only word event (0 none) */ val ref: Int = 0,
+    /** format 2: "start" / "mid", null unknown */ val pos: String? = null,
+    /** the decoder's candidates other than the typed string, with their index among its candidates */ val cands: List<kotlin.Pair<String, Int>> = emptyList(),
+    /** the index of the typed (literal) string among the decoder's candidates, -1 unknown; [decoderRan]: the entry has a decoder part */
+    val lit: Int = -1, val decoderRan: Boolean = false,
+    /** the word a learned correction acted with or offered, null none */ val learnedWord: String? = null,
 ) {
     private fun n(s: String?) = s?.let(CorrEntries::norm)
     /** what each would have put in the text: the decoder defers to the keyboard's rules where it does not decide, the model to the decoder where it says nothing */
-    private val dec get() = decoder ?: heliboard
-    private val decM get() = decoderModel ?: dec
+    val dec get() = decoder ?: heliboard
+    val decM get() = decoderModel ?: dec
     /** the keyboard's corrector, the decoder and the decoder with the model would not all have done the same */
     val disagree: Boolean get() = listOfNotNull(n(heliboard), n(dec), n(decM)).toSet().size > 1
     /** what acted (the committed word) is not what the user finally kept */
     val wrong: Boolean get() = committed != null && kept != null && n(committed) != n(kept)
+    /** the committed word differs from the typed string: a correction acted (the one "never make it" blocks) */
+    val corrected: Boolean get() = committed != null && n(committed) != n(typed)
+    /** identifies the entry for the review marks: the shared number, else time, typed string and previous words (entries of format 1) */
+    val key: String get() = if (ref != 0) "r$ref" else "t|$time|$typed|" + prev.joinToString(" ")
+    /** the position bucket: as logged, else the first word of a message when nothing came before it */
+    val startOfSentence: Boolean get() = pos?.let { it == "start" } ?: prev.isEmpty()
 
     fun headline(): String = "$typed → ${heliboard ?: "?"} / ${decoder ?: "-"} / ${decoderModel ?: "-"} → ${kept ?: "?"} ($how)"
     fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (learned != null) " · $learned" else ""}${if (spaceSplit) " · space-split" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
@@ -264,6 +286,16 @@ class CorrRow(
                 o["live"].str() ?: "", o["committed"].str(), o["kept"].str(), o["how"].str() ?: "",
                 o["learned"].obj()?.let { l -> "learned " + (l["state"].str() ?: "?") + " (" + (l["pos"].str() ?: "?") + ")" },
                 o["space_split"]?.toString() == "true",
+                (o["ref"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0,
+                o["pos"].str(),
+                (o["decoder"].obj()?.get("cands") as? JsonArray)?.mapIndexedNotNull { k, c ->
+                    val co = c.obj() ?: return@mapIndexedNotNull null
+                    val w = co["w"].str() ?: return@mapIndexedNotNull null
+                    w to ((co["i"] as? JsonPrimitive)?.content?.toIntOrNull() ?: k)
+                } ?: emptyList(),
+                (o["decoder"].obj()?.get("lit") as? JsonPrimitive)?.content?.toIntOrNull() ?: -1,
+                o["decoder"].obj() != null,
+                o["learned"].obj()?.get("word").str(),
             )
         } catch (_: Exception) { null }
     }
@@ -276,12 +308,13 @@ object CorrLog {
     const val FILE = "vibeboard/corrlog.bin"
 
     /** The first line of an exported file. */
-    fun exportHeader(entries: Int, untouched: Long, unreadable: Int): String = buildJsonObject {
+    fun exportHeader(entries: Int, untouched: Long, unreadable: Int, taught: Int = 0): String = buildJsonObject {
         put("format", "vibeboard-correction-log")
         put("version", CorrEntries.FORMAT)
         put("entries", entries)
         put("order", "oldest first")
         put("words_only_counted", untouched)
         put("unreadable_entries", unreadable)
+        put("taught_entries", taught) // entries with a "taught" object: what the user taught on the review screen (see CorrReview)
     }.toString()
 }
