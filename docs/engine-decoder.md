@@ -1767,3 +1767,21 @@ The log's file export writes each entry with a `taught` object. Storage and priv
 **Tests.** `CorrectionModelTaughtTest` (block, protect, teach and its exact undo, storage and older readers), `CorrReviewTest` (marks, summary, corrected
 outcome, file export), `VbReviewTest` (each action and its undo through InputLogic, the block respected by HeliBoard, the decoder, the missing-space repair
 and the learned pairs, nothing taught from private fields, the numbers export and the backup copy).
+
+## 38. Enter key width (setting `vb_enter_width`, branch p2-enterwidth)
+
+The bottom row of the Vibeboard layout is 123 (0.15 of the row), comma (0.1), space (the rest), period (0.15), Enter. Enter was 0.15 and the period key
+0.1 until the bottom row was changed to a wider period and a narrower Enter (0.1); the space bar stayed at 0.5 in both. Setting "Enter key width"
+(Settings, Preferences, "Vibeboard layout") is a slider from 0 (narrow, Enter 10% of the row) to 100 (wide, 15%) in steps of 10; the default 50 is halfway
+(12.5%). Installs that never stored a value get the default; nothing was stored before the setting existed, so nobody had chosen the narrow width.
+The width is applied to the "action" key of the swiftkey functional layout in `KeyboardParser.getFunctionalKeysBySide` (`VbLayout.applyEnterWidth`); the
+space bar has a variable width, so it takes the difference when the row is fitted: the period key keeps 0.15 and moves left. The row fills the width at
+every setting on the letters page, both symbols pages, the e-mail and URL variants and with the emoji key (tests `EnterWidthLayoutTest`).
+
+Everything else follows the geometry. Each setting is its own geometry signature and so its own stored profile, but the personal hit regions pool stored
+profiles key by key: letters, digits, 123 and comma did not move, so their taps and offsets carry over unchanged; the period key and Enter moved or changed
+size, so their old taps are not used (their offsets are zero by design); the space bar only changes its width, and its taps feed the boundary to the letters
+above, so `OffsetBuilder` matches the bar by row (centre y and height) alone. Enter and the period key are not letters or digits: they are not in the hit
+table and no offset can shrink them, and they are not candidates of the key-target rule (letters, digits, space), whose space core is the whole bar width
+below its top band at every setting (`EnterWidthProfileTest`, `EnterWidthTouchTest`: real touches across the border at every setting, with learned and random
+offsets, give the period key left of the printed border and Enter right of it). The slider clears the keyboard cache before reloading, because the cache is keyed by layout, not by settings.
