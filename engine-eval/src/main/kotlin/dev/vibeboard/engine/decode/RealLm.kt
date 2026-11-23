@@ -42,8 +42,8 @@ class RealLm(libPath: String, modelPath: String, threads: Int = 4, private val m
                 val idx = missing.subList(from, minOf(missing.size, from + 40))
                 val chunk = idx.map { candidates[it] }
                 val a = NativeLlm.scoreWords(chunk.toTypedArray())
-                if (a.size == 10 + 3 * chunk.size && a[0].toInt() == 0) {
-                    for (j in chunk.indices) { val v = a[11 + 3 * j]; out[idx[j]] = if (v.isFinite()) v else UNSCORABLE }
+                if (ScoreLayout.valid(a, chunk.size)) {
+                    for (j in chunk.indices) { val v = ScoreLayout.logProb(a, j); out[idx[j]] = if (v.isFinite()) v else UNSCORABLE }
                 }
                 from += chunk.size
             }

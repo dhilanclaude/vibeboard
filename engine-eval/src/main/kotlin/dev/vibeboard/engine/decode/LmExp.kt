@@ -93,10 +93,10 @@ object LmExpMain {
                     val idx = missing.subList(from, minOf(missing.size, from + 40))
                     val chunk = idx.map { cands[it] }
                     val r = if (ok) NativeLlm.scoreWords(chunk.toTypedArray()) else DoubleArray(0)
-                    val good = r.size == 10 + 3 * chunk.size && r[0].toInt() == 0
+                    val good = ScoreLayout.valid(r, chunk.size)
                     for (j in chunk.indices) {
-                        val v = if (good) r[11 + 3 * j] else Double.NaN
-                        out[idx[j]] = Sc(if (v.isFinite()) v else UNSCORABLE, if (good) r[12 + 3 * j].toInt() else 0)
+                        val v = if (good) ScoreLayout.logProb(r, j) else Double.NaN
+                        out[idx[j]] = Sc(if (v.isFinite()) v else UNSCORABLE, if (good) ScoreLayout.tokens(r, j) else 0)
                         cache[ctx + "\u0001" + chunk[j]] = out[idx[j]]!!
                     }
                     from += chunk.size

@@ -170,9 +170,9 @@ fun ppredEval(args: List<String>) {
                     val union = LinkedHashSet<String>(); for (j in jobs) for (c in j.g) union.add(c.display)
                     val ul = union.toList()
                     val ts = System.nanoTime(); val sc = NativeLlm.scoreWords(ul.toTypedArray()); scoreNs += System.nanoTime() - ts; unionSum += ul.size
-                    if (sc.size == 10 + 3 * ul.size && sc[0].toInt() == 0) {
+                    if (ScoreLayout.valid(sc, ul.size)) {
                         val lpOf = HashMap<String, Double>(ul.size * 2)
-                        for ((k, w) in ul.withIndex()) { val v = sc[11 + 3 * k]; lpOf[w] = if (v.isFinite()) v else Double.NEGATIVE_INFINITY }
+                        for ((k, w) in ul.withIndex()) { val v = ScoreLayout.logProb(sc, k); lpOf[w] = if (v.isFinite()) v else Double.NEGATIVE_INFINITY }
                         for (j in jobs) {
                             val lp = DoubleArray(j.g.size) { lpOf[j.g[it].display] ?: Double.NEGATIVE_INFINITY }
                             rec(j.hist, j.sys, i, target, j.p.rankByBucket(j.g, lp, LogBuckets.words(i), 3).map { it.display.lowercase() })

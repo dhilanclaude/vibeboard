@@ -209,8 +209,8 @@ private fun pipeEval(a: Map<String, String>, lex: Lexicon, bgLm: LanguageModel, 
             val g = p.gather(ctx, hb, top)
             if (g.isEmpty()) { rec(sys, target, emptyList()); return }
             val sc = NativeLlm.scoreWords(g.map { it.display }.toTypedArray())
-            if (sc.size != 10 + 3 * g.size || sc[0].toInt() != 0) { rec(sys, target, emptyList()); return }
-            val lp = DoubleArray(g.size) { val v = sc[11 + 3 * it]; if (v.isFinite()) v else Double.NEGATIVE_INFINITY }
+            if (!ScoreLayout.valid(sc, g.size)) { rec(sys, target, emptyList()); return }
+            val lp = DoubleArray(g.size) { val v = ScoreLayout.logProb(sc, it); if (v.isFinite()) v else Double.NEGATIVE_INFINITY }
             rec(sys, target, p.rankByBucket(g, lp, dev.vibeboard.engine.predict.LogBuckets.words(i), 3).map { it.display.lowercase() })
         }
         run("pipe-boost", Predictor(idx.first, bgLm, followers, cfg) { disp(it, false) }, any.continuations(ctx, 4).map { HbCand(it, true) } + pairs)

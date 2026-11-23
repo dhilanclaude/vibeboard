@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.llm
 
+import dev.vibeboard.engine.decode.ScoreLayout
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -128,6 +129,17 @@ class NativeBackendHostTest {
                 val s2 = b.scoreWords(words)
                 check(s2.memoHits == words.size && s2.decodes == 0, "the same context again: all from the memo (${s2.memoHits})")
                 check(s1.words.map { it.logProb } == s2.words.map { it.logProb }, "memo values identical")
+                // the raw answer, read through the layout the evaluation tools share (ScoreLayout in :engine)
+                val raw = NativeLlm.scoreWords(words.toTypedArray())
+                check(ScoreLayout.valid(raw, words.size), "raw answer of ${raw.size} numbers is not in ScoreLayout's layout (header ${ScoreLayout.HEADER})")
+                if (ScoreLayout.valid(raw, words.size)) {
+                    val lp = ScoreLayout.logProbs(raw, words.size, -60.0)!!
+                    check(lp.any { it > -60.0 }, "the evaluation tools' reader gets model scores: ${lp.toList()}")
+                    for (k in words.indices) {
+                        val x = ScoreLayout.logProb(raw, k).toFloat(); val y = s2.words[k].logProb
+                        check(x == y && ScoreLayout.tokens(raw, k) == s2.words[k].tokenCount, "tools' reader v NativeBackend for '${words[k]}': $x v $y")
+                    }
+                }
                 b.setContext("We met at the station and so ")
                 val s3 = b.scoreWords(words)
                 check(s3.memoHits == 0, "the last word changed: no hit (${s3.memoHits})")
