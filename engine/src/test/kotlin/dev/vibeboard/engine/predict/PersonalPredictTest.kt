@@ -103,6 +103,11 @@ class PersonalPredictTest {
         on = null
         val c2 = p.gather(listOf("lmao"), emptyList(), emptyList())
         assertTrue(c2.any { it.key == "zzq" && it.sources and Source.PERSONAL != 0 })
+        // the model's settings: the store's weight as before, but only known words among its continuations
+        on = PersonalPredict.WITH_MODEL
+        val c3 = p.gather(listOf("lmao"), listOf(HbCand("you", false)), emptyList())
+        assertFalse(c3.any { it.key == "zzq" })
+        assertTrue(c3.single { it.key == "xd" }.let { it.sources and Source.PERSONAL != 0 && it.personalLn > 0 })
     }
 
     @Test fun topWordsAreKnownWordsByCount() {

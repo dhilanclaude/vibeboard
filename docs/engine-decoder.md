@@ -850,8 +850,8 @@ become protected; the counts start at the first use, a word's weight and known s
 prediction candidates, and the weight
 in place of the rank-based history boost. A word that becomes known marks the first-token index stale; it is rebuilt at the next idle
 moment (with the trie of user words), at most every 5 minutes. In e-mail and address fields the store is neither recorded nor used
-(no weight, no known words, a trie without its words). Limitation: without an installed model there are no personal predictions (the
-store reaches the strip only through the model pipeline); HeliBoard's own history predictions are unchanged.
+(no weight, no known words, a trie without its words). Without the model the store reaches the strip through the personal predictions
+of section 21 (before that, only through the model pipeline); HeliBoard's own history predictions are unchanged.
 
 **Offline evaluation** (`EvalMain personal`, engine-eval `PersonalEval.kt`). Stand-in users: three writers A, B, C, the most active
 participants of one public chat channel's logs for one year (irclogs.ubuntu.com; selection: most words; evaluation only, nothing of the
@@ -903,3 +903,75 @@ Each key's touch region grows or shrinks with how likely that key is next. The k
 **Tests.** Engine (`KeyPriorTest`): sums to one; flat with nothing known and after a long unknown prefix; concentrates on the obvious continuation; an earlier slip does not distort it; the unknown-word floor; n-gram context changes it; the n-gram subtree sums equal the model's word scores; a decode that asks for the prior gives the same one; the decision moves a border tap, keeps a core tap, respects the cap, leaves function keys. App (`KeyPriorsTest`, real keyboard and key detector, fake prior): a border tap goes to the likely key; a centre tap never flips; a stale snapshot is ignored; only the current state's snapshot is used; a second finger gets none; switch off = today's detection exactly; incognito = none; an exception = the decision without the prior. `VbKeyPriorInputTest` (real InputLogic): every event asks with the composing word and previous words; the switch off, a password field and incognito ask nothing.
 
 **Not done.** Drawing the keys differently (a later, separate step). The phone's cost per keystroke is not measured yet (the timing stage will show it). The space edge in the simulation is an approximation of the shipped rule.
+
+## 21. Personal next-word predictions (`vb_personal_predictions`, default on, branch p2-ppred)
+
+**What it does.** The word pairs and triples of the personal store (section 19) feed the next-word strip, as a mixture with the
+background: P(w) = (1 - lambda) P_bg(w | context) + lambda P_user(w | context). P_user is the store's own estimate (Witten-Bell within
+the store over triples, pairs and words) from the words it **knows** (kept at least twice): a word kept once gets 0 and is never a
+candidate, so a single unnoticed typo is never predicted. lambda = 0.7 c / (c + 8), where c is the (faded) count of the last word as a
+context in the store; with no followers of the last word, or at a sentence start (the store keeps no sentence starts), lambda = 0 and
+nothing changes. `PersonalModel.userNext`, `PersonalPredict` (engine). No new data is stored and nothing new is exported or logged:
+it reads the counts the store already has; it is used exactly where the store is (`VbPersonal.modelForUse`: not in password,
+incognito, no-learning, e-mail and address fields, not while locked), and only after a space like every next-word prediction.
+
+- **With the model** (`Predictor`, switch on): the store's personal weight of section 19 stays (the mixture factor in its place measured
+  no better, see below); the store's continuations taken as candidates are restricted to the words it knows.
+- **Without the model** (not installed, not loaded, its switch off, its index not built yet, the start of a field; `PersonalPredict.rankTable`,
+  `PredictController.personalWithoutModel`): the n-gram ranks HeliBoard's own predictions, its followers of the last words and the store's
+  continuations with the factor applied. HeliBoard's strip is replaced only if a word the store lifted is among the best three
+  (`replacesStrip`), so at a sentence start and wherever the store has nothing on the last word, HeliBoard's strip stays exactly as it was.
+  Synchronous on the main thread right after HeliBoard's strip is set (no model: the n-gram's followers of the last words and about 50 scores), so nothing flickers; words
+  HeliBoard showed keep their slot (`StripArranger`). The log records it as a shown strip (arrival 1, 0 ms, no model scores; source 3
+  for a word the store put there, with the store's factor code in the existing personal field).
+
+**Offline evaluation** (`EvalMain ppred`, engine-eval `PersonalPredictEval.kt`). Stand-in users: 24 writers, the most active participants
+of one public chat channel's logs for one year (irclogs.ubuntu.com; 19,000 to 160,000 words each; evaluation only, nothing of the text is
+in the repository). For each: test text = 4,000 words from word 10,000 on; the store (shipped parameters) and a stand-in of HeliBoard's
+own history dictionary learn the 0 / 100 / 1,000 / 10,000 words right before it. *hb* = the stand-in of HeliBoard's strip (the words the
+writer typed after the last word or at a sentence start in the history, most often first, also words typed once; then the n-gram's pair
+followers of the last word); *table* = the n-gram's ranking of those and its followers. A hit among the three saves the word's letters
+(keystrokes saved = letters saved / (letters + spaces)). The settings were chosen on the odd-numbered writers (dev) by the mean top-3
+rate at 100, 1,000 and 10,000 words (grid lambdaMax 0.3-0.9, k 0.5-8, a words-only share 0 or 0.1 with or without the store's most
+frequent words as candidates; and three strip rules: replace when a lifted word is among the three, when the store changed the
+n-gram's three, or always); the numbers below are the even-numbered writers (held out), pooled, top-1 / top-3 / keystrokes saved %.
+
+Without the model (`hb` = today; `hb + personal` = shipped rule; 12 held-out writers, 47,907 positions per history size):
+
+| history | system | all: top-1 / top-3 / saved | 0-1 words of context | 2+ words |
+|---:|---|---|---|---|
+| 0 | hb (today) = hb + personal | 9.30 / 16.30 / 7.66 | 7.52 / 11.55 / 4.49 | 9.97 / 18.10 / 8.87 |
+| 100 | hb (today) | 7.12 / 14.73 / 7.32 | 3.72 / 8.25 / 4.30 | 8.41 / 17.19 / 8.48 |
+| 100 | **hb + personal** | 8.41 / 15.70 / 7.81 | 3.86 / 8.54 / 4.47 | 10.13 / 18.41 / 9.10 |
+| 1,000 | hb (today) | 7.75 / 14.65 / 7.65 | 7.79 / 13.20 / 6.95 | 7.74 / 15.20 / 7.91 |
+| 1,000 | **hb + personal** | 10.38 / 18.54 / 9.47 | 8.50 / 14.82 / 7.64 | 11.10 / 19.95 / 10.18 |
+| 10,000 | hb (today) | 10.11 / 18.10 / 9.67 | 9.74 / 16.70 / 9.32 | 10.26 / 18.62 / 9.80 |
+| 10,000 | **hb + personal** | 11.63 / 20.68 / 11.01 | 9.57 / 17.18 / 9.27 | 12.41 / 22.01 / 11.68 |
+| 0 | table only (reference) | 10.39 / 17.72 / 8.73 | 7.56 / 11.87 / 4.96 | 11.47 / 19.93 / 10.18 |
+| 10,000 | table only | 10.60 / 18.21 / 9.03 | 8.00 / 12.96 / 5.50 | 11.59 / 20.20 / 10.38 |
+| 10,000 | table + personal, always | 11.53 / 20.12 / 10.33 | 9.21 / 15.09 / 6.76 | 12.41 / 22.03 / 11.70 |
+
+With the model (`pipeline` = today, which already has the store's weight and continuations; first 1,000 test positions of each held-out
+writer, 12,000 per history size; at a sentence start both use the strip without the model):
+
+| history | system | all: top-1 / top-3 / saved | 0-1 words of context | 2+ words |
+|---:|---|---|---|---|
+| 0 | pipeline (today) = blend | 14.54 / 24.00 / 12.82 | 8.91 / 13.19 / 5.15 | 16.86 / 28.46 / 16.02 |
+| 100 | pipeline (today) | 13.53 / 22.95 / 12.71 | 5.31 / 9.56 / 4.90 | 16.92 / 28.47 / 15.97 |
+| 100 | pipeline, blend instead of weight | 13.43 / 22.98 / 12.77 | 5.20 / 9.65 / 4.93 | 16.82 / 28.48 / 16.04 |
+| 1,000 | pipeline (today) | 14.71 / 24.79 / 13.52 | 9.71 / 15.59 / 7.74 | 16.77 / 28.59 / 15.93 |
+| 1,000 | pipeline, blend | 14.53 / 24.49 / 13.45 | 9.36 / 15.64 / 7.75 | 16.65 / 28.14 / 15.83 |
+| 10,000 | pipeline (today) | 14.79 / 24.94 / 13.69 | 9.76 / 15.76 / 7.82 | 16.86 / 28.73 / 16.14 |
+| 10,000 | pipeline, blend | 14.54 / 24.70 / 13.66 | 9.68 / 16.07 / 8.06 | 16.55 / 28.26 / 15.99 |
+
+Choice on the dev writers (mean top-3 over 100 / 1,000 / 10,000 words): without the model hb 15.61, hb + personal (lifted word among
+the three; lambdaMax 0.7, k 8) 17.93, "only if the store changed the n-gram's three" at most 17.24, table + personal always 18.26 (18.63
+with a small words-only share and the store's top words as candidates). "Always" would replace HeliBoard's strip even where the store has
+nothing to say, a change judged only against a stand-in of HeliBoard, and it loses at sentence starts (dev, 10,000 words, 0-1 words of
+context: 14.22 against 16.27); the shipped rule keeps HeliBoard's strip there. With the model the best blend was 23.23 against 23.40 for
+today's weight, so the model's pipeline keeps the weight.
+
+**Not measured:** HeliBoard's real dictionaries (its history dictionary and main dictionary pairs are stood in for; the stand-in is
+weak with a short history, which flatters the gain at 100 and 1,000 words), a phone (speed of the synchronous ranking on the main
+thread, the strip in use), the store's fading over months (the test text follows its history directly), sentences after the first
+in a message as context (each sentence starts afresh here), and any writer other than these 24 chat writers.

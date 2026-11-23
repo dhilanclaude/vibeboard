@@ -33,6 +33,11 @@ class PersonalPredictParams(
     val cands: Int = 6,
     /** the store's most frequent known words taken as candidates when the last word gives none (0: none) */
     val topWords: Int = 0,
+    /**
+     * true: the mixture factor ranks the candidates; false: the store's personal weight (section 19) stays and only its continuations are restricted to
+     * known words. With the model the mixture measured no better than the weight (offline, held-out writers), so the model's pipeline keeps the weight.
+     */
+    val blend: Boolean = true,
 )
 
 /** ln f of each candidate, whether the store lifted it (it has a count for it and a share), and the context level of the store (see [PersonalModel.UserNext]). */
@@ -49,9 +54,9 @@ class PersonalFactors(val lnF: DoubleArray, val lifted: BooleanArray, val level:
 class TableRanked(val key: String, val score: Double, val lnF: Double, val lifted: Boolean, val byStore: Boolean, val hbRank: Int, val code: Int)
 
 object PersonalPredict {
-    /** the settings of the strip without the model and of the model's pipeline, chosen offline on development writers (docs/engine-decoder.md, section 21) */
+    /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 21 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
-    val WITH_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
+    val WITH_MODEL = PersonalPredictParams(blend = false)
     private const val MIN_LP = -27.0
     /** ln probability given to a candidate the background cannot score */
     private const val OOV_LP = -20.0
@@ -112,6 +117,10 @@ object PersonalPredict {
         return out.sortedByDescending { it.score }.take(n)
     }
 
-    /** The rule of the strip without the model: the store's ranking replaces the keyboard's own predictions only when the store changed the n-gram's best (see the offline evaluation). */
-    fun replacesStrip(ranked: List<TableRanked>): Boolean = ranked.any { it.byStore }
+    /**
+     * The rule of the strip without the model: the n-gram and store ranking replaces the keyboard's own predictions only when the store has followers of the
+     * last word and one of its known words is among the best three (so never at a sentence start, where the store knows nothing: the keyboard's own
+     * history is better there). Chosen offline on development writers against "only when the store changed the n-gram's best three" and "always".
+     */
+    fun replacesStrip(ranked: List<TableRanked>): Boolean = ranked.any { it.lifted }
 }

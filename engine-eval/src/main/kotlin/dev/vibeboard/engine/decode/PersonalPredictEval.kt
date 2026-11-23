@@ -25,8 +25,8 @@ import java.util.Random
  *            often first (also words typed once), then the n-gram's pair followers of the last word;
  *   tab      the n-gram ranking of hb's words and the n-gram's followers;
  *   tab+pp:C tab with the store blended in (PersonalPredict.rankTable);
- *   hbpp:C   hb, unless tab+pp:C has a word the store lifted among its three: then tab+pp:C;
- *   hbps:C   hb, unless the store changed the n-gram's best three (PersonalPredict.replacesStrip): then tab+pp:C (the rule of the keyboard);
+ *   hbpp:C   hb, unless tab+pp:C has a word the store lifted among its three: then tab+pp:C (PersonalPredict.replacesStrip, the rule of the keyboard);
+ *   hbps:C   hb, unless the store changed the n-gram's best three: then tab+pp:C;
  *  with the model (model= and lib= given; positions with a word of context, every [pipeEvery]-th; at a sentence start the strip is the one without it)
  *   pipe     PredictCore as shipped: hb as the keyboard's list, the store's personal weight and continuations;
  *   pipe+pp:C the same with the personal predictions instead of the weight.
@@ -141,15 +141,15 @@ fun ppredEval(args: List<String>) {
                 val top = r.map { it.key }
                 rec(hist, "tab+pp:$name", i, target, top)
                 val hp = if (r.any { it.lifted }) top else hbTop
-                rec(hist, "hbpp:$name", i, target, hp)
-                val hs2 = if (PersonalPredict.replacesStrip(r)) top else hbTop
+                rec(hist, "hbpp:$name", i, target, hp); noModel["$hist\thbpp:$name"] = hp
+                val hs2 = if (r.any { it.byStore }) top else hbTop
                 rec(hist, "hbps:$name", i, target, hs2); noModel["$hist\thbps:$name"] = hs2
             }
         }
         // with the model
         if (useModel && done % pipeEvery == 0) {
             if (i == 0) {
-                for (hist in hists) { rec(hist, "pipe", i, target, noModel["$hist\thb"]!!); for ((name, _) in cfgs) rec(hist, "pipe+pp:$name", i, target, noModel["$hist\thbps:$name"]!!) }
+                for (hist in hists) { rec(hist, "pipe", i, target, noModel["$hist\thb"]!!); for ((name, _) in cfgs) rec(hist, "pipe+pp:$name", i, target, noModel["$hist\thbpp:$name"]!!) }
             } else {
                 val text = s.subList(0, i).mapIndexed { k, w -> if (w == "i" || w.startsWith("i'")) "I" + w.substring(1) else if (k == 0) w.replaceFirstChar { it.uppercaseChar() } else w }.joinToString(" ") + " "
                 val st = NativeLlm.setContext(text)

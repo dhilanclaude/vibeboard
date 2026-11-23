@@ -183,8 +183,9 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         }
         val pm = personal()
         val pp = if (pm != null) personalPredict() else null
+        val blend = pp != null && pp.blend
         if (pm != null) {
-            val pc = if (pp != null) PersonalPredict.candidates(pm, context, pp) else pm.continuations(context, cfg.personalCands)
+            val pc = if (pp != null && blend) PersonalPredict.candidates(pm, context, pp) else pm.continuations(context, cfg.personalCands, knownOnly = pp != null)
             for (w in pc) if (!blocked(w)) add(w, null, Source.PERSONAL)
         }
         followers?.top(context, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
@@ -200,7 +201,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         if (pm != null) {
             for (c in all) c.personalLn = 0.0
             val uni = DoubleArray(all.size) { index.lp(keys[it]) ?: OOV_LP }
-            if (pp != null) {
+            if (pp != null && blend) {
                 val bg = asset ?: uni
                 PersonalPredict.raiseOwnWords(pm, keys, bg, index.lexicon)
                 PersonalPredict.factors(pm, context, keys, bg, pp)?.let { f -> for ((i, c) in all.withIndex()) { c.personalLn = f.lnF[i]; c.personalCode = f.logCode(i) } }
