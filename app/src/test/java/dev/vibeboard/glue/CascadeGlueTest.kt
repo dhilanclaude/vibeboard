@@ -74,9 +74,12 @@ class CascadeGlueTest {
         assertFalse(core.cascadeReady(), "a new field: cold")
     }
 
-    @Test fun theCascadeRequestGoesBeforeQueuedShadowRequestsAndTheScoresComeBackOnTheWorkerThread() {
+    /** the model-time budget (dev.vibeboard.llm.Purpose): the cascade's request is the decision request, first; log-only shadow scoring is last */
+    @Test fun theCascadeRequestGoesBeforeShadowRequestsAndTheScoresComeBackOnTheWorkerThread() {
         backend.stepDelayMs = 40
         commitWord("one", listOf("one", "ones"))        // in flight
+        val end = System.currentTimeMillis() + 8000
+        while (backend.contexts.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(2)   // "one" is running (after the model loaded)
         commitWord("two", listOf("two", "twos"))        // queued
         val done = CountDownLatch(1)
         var scores: DoubleArray? = null; var thread = ""
@@ -84,7 +87,9 @@ class CascadeGlueTest {
         assertTrue(done.await(8, TimeUnit.SECONDS))
         waitIdle()
         val order = backend.scored.map { it.first() }
-        assertEquals(listOf("one", "cat", "two"), order.take(3), "the running request is not interrupted, the cascade goes before the queued one: $order")
+        val cat = order.indexOf("cat")
+        assertTrue(cat >= 0 && order.indexOf("two") > cat, "the cascade goes before the queued shadow request: $order")
+        assertTrue(order.lastIndexOf("one") >= 0 && order.count { it == "two" } == 1, "the running shadow request is answered (put back if it was aborted): $order")
         assertEquals(2, scores!!.size); assertTrue(scores!!.all { it.isFinite() })
         assertTrue(thread != Thread.currentThread().name, "answered on the model's worker, not on the caller")
         assertEquals(1, stages.count { it == "llm_cascade_score" })
@@ -93,7 +98,9 @@ class CascadeGlueTest {
 
     @Test fun aNewerCascadeRequestReplacesAWaitingOneWhichGetsNoAnswer() {
         backend.stepDelayMs = 40
-        commitWord("one", listOf("one", "ones"))
+        core.submitCascade("z ", listOf("w")) { _, _ -> }   // a running decision request is never interrupted: the next one waits behind it
+        val end = System.currentTimeMillis() + 8000
+        while ("z " !in backend.contexts && System.currentTimeMillis() < end) Thread.sleep(2)
         val first = CopyOnWriteArrayList<DoubleArray?>(); val second = CountDownLatch(1)
         core.submitCascade("a ", listOf("x", "y")) { s, _ -> first += s }
         core.submitCascade("b ", listOf("p", "q")) { _, _ -> second.countDown() }

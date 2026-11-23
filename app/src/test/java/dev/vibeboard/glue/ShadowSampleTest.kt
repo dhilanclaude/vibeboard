@@ -102,8 +102,9 @@ class ShadowSampleTest {
         c.warmForTest()
         repeat(50) { commit(c, "word", "x y ") }
         waitUntil("the queue to drain") { c.pendingCount == 0 }
-        assertEquals(50, sampled().size); assertEquals(0, unsampled())
+        assertEquals(0, sampled().size + unsampled(), "no sampling entries when every word is scored")
         assertEquals(50, backend.scored.size)
+        assertTrue(ctxs.filter { it.kind == 1 }.all { it.sampleWeight == 1 })
     }
 
     @Test fun theDrawKnowsNothingOfTheWord() {
