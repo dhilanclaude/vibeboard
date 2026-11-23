@@ -150,6 +150,8 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         dev.vibeboard.engine.KeyPriors.enabled = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT)
+        dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
+        dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
@@ -529,6 +531,7 @@ object VbCollect {
                 r.data.tuning.setCommitted(ev.id, chosen)
                 // the decoder acting committed a reading as several words: the debug correction log gets its word count and boundary kinds
                 if (autocorrected && chosen.contains(' ') && r.data.tuning.corrSink != null) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> r.data.tuning.markSpaceSplit(ev.id, b.length + 1, b) }
+                if (autocorrected && chosen.contains(' ')) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> dev.vibeboard.shadow.SpaceRepair.noteDecoderSplit(typed, b) }
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)

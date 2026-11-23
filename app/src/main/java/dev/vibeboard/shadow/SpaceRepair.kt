@@ -51,6 +51,10 @@ object SpaceRepair {
     const val C_OFFERED = "spacefix.offered"       // the strip offered a split that the rule did not take
     const val C_SPLIT3 = "spacefix.split_3plus"    // a committed split of three or more words
     const val C_SPLIT_OMIT = "spacefix.split_omitted"  // a committed split with at least one space that was never tapped
+    /** by the kind of its boundaries ([kindOf]): spacefix.split.tap / .omit / .mixed (the repair), spacefix.decoder_split.* (the decoder acting), spacefix.restored.* (either) */
+    const val C_SPLIT_BY = "spacefix.split."
+    const val C_DECODER_SPLIT_BY = "spacefix.decoder_split."
+    const val C_RESTORED_BY = "spacefix.restored."
 
     /** the setting and the decoder switch (read at every field start); the repair acts only with the switch off */
     @Volatile @JvmField var enabled = DEFAULT
@@ -77,13 +81,15 @@ object SpaceRepair {
 
     /** typed strings (lower case) the user restored over a split, newest last: memory only, never stored */
     private val blocked = LinkedHashSet<String>()
+    /** the boundary kinds of recent splits by typed string (lower case), whichever corrector made them, for the restore counters: memory only, never stored */
+    private val recent = LinkedHashMap<String, String>()
     /** the last split committed: (typed string, committed words), for the correction kind of the commit; memory only */
     @Volatile private var lastSplit: Pair<String, String>? = null
 
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no result is current any more. */
     @JvmStatic fun invalidate() { synchronized(lock) { state.incrementAndGet(); ready = null } }
     /** "Erase collected data", or the end of the service: everything held is dropped. */
-    @JvmStatic fun forget() { invalidate(); pending.set(null); note = null; lastSplit = null; synchronized(blocked) { blocked.clear() } }
+    @JvmStatic fun forget() { invalidate(); pending.set(null); note = null; lastSplit = null; synchronized(blocked) { blocked.clear(); recent.clear() } }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] (null: no word, a gesture, a resumed word or a cursor inside the word) and
@@ -220,6 +226,7 @@ object SpaceRepair {
             if (h != null) {
                 if (h.words >= 3) VbCollect.countOnly(C_SPLIT3)
                 if (h.bounds.contains(dev.vibeboard.engine.decode.Hypothesis.BOUNDARY_OMIT)) VbCollect.countOnly(C_SPLIT_OMIT)
+                VbCollect.countOnly(C_SPLIT_BY + kindOf(h.bounds)); remember(typed, h.bounds)
             }
             VbCollect.spaceSplitCommitted(h?.words ?: out.count { it == ' ' } + 1, h?.bounds ?: "")
             return out
@@ -239,12 +246,31 @@ object SpaceRepair {
     @JvmStatic fun onRestore(typed: String) {
         lastSplit = null
         VbCollect.countOnly(C_RESTORED)
+        synchronized(blocked) { recent[typed.lowercase()] }?.let { VbCollect.countOnly(C_RESTORED_BY + kindOf(it)) }
         synchronized(blocked) {
             blocked.remove(typed.lowercase()); blocked.add(typed.lowercase())
             while (blocked.size > BLOCK_MAX) blocked.remove(blocked.first())
         }
     }
 
+
+    /** "tap" (every boundary a space tap that landed on a letter), "omit" (every boundary a space never tapped), "mixed"; "unknown" for none */
+    @JvmStatic fun kindOf(bounds: String): String = when {
+        bounds.isEmpty() -> "unknown"
+        bounds.all { it == dev.vibeboard.engine.decode.Hypothesis.BOUNDARY_TAP } -> "tap"
+        bounds.all { it == dev.vibeboard.engine.decode.Hypothesis.BOUNDARY_OMIT } -> "omit"
+        else -> "mixed"
+    }
+
+    private fun remember(typed: String, bounds: String) = synchronized(blocked) {
+        recent.remove(typed.lowercase()); recent[typed.lowercase()] = bounds
+        while (recent.size > BLOCK_MAX) recent.remove(recent.keys.first())
+    }
+
+    /** The decoder, acting, committed [typed] as several words with the boundary kinds [bounds]: counted by kind, and remembered for the restore counters. */
+    @JvmStatic fun noteDecoderSplit(typed: String, bounds: String) {
+        try { VbCollect.countOnly(C_DECODER_SPLIT_BY + kindOf(bounds)); remember(typed, bounds) } catch (_: Throwable) {}
+    }
     /** tests */
     fun latest(): Ready? = ready
     fun resetForTest() {

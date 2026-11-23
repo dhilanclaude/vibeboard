@@ -198,6 +198,9 @@ class Tap(
     var stockCode = NO_CODE
     var staticCode = NO_CODE
 
+    /** the key prior snapshot (dev.vibeboard.engine.KeyPriors.Snapshot) the touch's first decision used, null if none: memory only, for the model-mixed key-target shadow */
+    var priorSnap: Any? = null
+
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs
 

@@ -59,7 +59,7 @@ class DecoderParams(
     var topK: Int = 20, var touchTopK: Int = 8,
     /** weight of the best unigram log probability below a node in the beam ordering */
     var potentialWeight: Double = 1.0,
-    /** nats added for a hypothesis that hides a space inside the token */
+    /** the prior of a boundary that is a space tap landing on a letter: nats added per such boundary, on top of the space key's touch density at the tap (0: the density alone; kept apart from [pOmitSpace], the prior of a space never tapped) */
     var hiddenSpacePrior: Double = 0.0,
     /** only touches whose space density is within this many nats of their best letter are tried as a hidden space */
     var spaceGateNats: Double = 7.0,
@@ -87,8 +87,13 @@ class DecoderParams(
      * space that was never tapped (an omission, probability [pOmitSpace] per intended space). [allowHiddenSpace] false means one word only.
      */
     var maxWords: Int = 4,
-    /** probability that an intended space between two words gets no tap at all ("helloworld"): the channel's price of an omitted space */
-    var pOmitSpace: Double = 0.01,
+    /**
+     * probability that an intended space between two words gets no tap at all ("helloworld"): the channel's price of an omitted space, ln 0.001 = -6.9 nats per omitted
+     * space (x alpha). Far below the price of a space tap that lands on a letter (its density, a few nats): a split by omissions alone needs strong evidence from the
+     * language model. The public estimate of the rate is about 1% (0.3-3%, indirect); the user expects to miss a space by a wrong letter far more often than by
+     * forgetting it, and in the simulation 0.001 has the fewest false splits of the values tried and the fewest words wrong where omissions are rare.
+     */
+    var pOmitSpace: Double = 0.001,
     /** beam states of multi-word readings, kept apart from (and never displacing) the one-word states, whose search is therefore exactly as before */
     var segBeam: Int = 8,
     /** word ends per layer that may open a boundary (best by touch + unigram of the words so far) */

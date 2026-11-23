@@ -514,6 +514,9 @@ object LlmGlue {
         return LlmRuntime.get(a, prefs).engine.also { it.eventListener = engineEvents }
     }
 
+    /** whether a model is installed and loaded now (no load is started; the key-target shadow of model-mixed key targets counts only then) */
+    @JvmStatic fun modelLoaded(): Boolean = try { val a = app; a != null && LlmRuntime.modelInstalled(a) && engine().state == LlmEngine.State.Ready } catch (_: Throwable) { false }
+
     /** Free of cost: no model, no switch or no collected event means no work at all. */
     private fun enabled(): Boolean {
         val a = app ?: return false

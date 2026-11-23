@@ -75,7 +75,10 @@ fun keyPriorEval(args: List<String>) {
         return alnum[bi].code
     }
 
-    class Sys(val label: String, val base: String, val rule: PriorRuleParams?)
+    // the model-mixed prior (docs/engine-decoder.md, "Model-mixed key targets"): `mix=A,B [floor=F] [k=K]` on a system with a prior. The model is asked once per
+    // word of a sentence after the first, with the intended words before it as the text (as the keyboard's prediction after a space reads the field; a
+    // sentence is a message here, so its first word has no model prior, as at a field start), for its best K word-start tokens.
+    class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024)
     val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
         "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
@@ -84,10 +87,48 @@ fun keyPriorEval(args: List<String>) {
         .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
     val systems = specs.map { l ->
         val t = l.split(Regex("\\s+")); val o = t.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
-        Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble()) })
+        Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
+            o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt())
     }
     val metrics = systems.map { Metrics() }
     val times = ArrayList<Long>()
+    val mixTimes = ArrayList<Long>()
+    val ks = systems.filter { it.mix != null }.map { it.k }.distinct()
+    if (ks.isNotEmpty()) {
+        System.load(a["lib"] ?: error("lib=libvb_llm.so needed for mix= systems"))
+        check(dev.vibeboard.llm.NativeLlm.init("").isNotEmpty()) { "no usable CPU backend" }
+        val err = dev.vibeboard.llm.NativeLlm.load(a["model"] ?: error("model=GGUF needed"), 512, (a["threads"] ?: "1").toInt())
+        check(err.isEmpty()) { "model load: $err" }
+        dev.vibeboard.llm.NativeLlm.setStrategy(1)
+    }
+    val maxK = ks.maxOrNull() ?: 0
+    val modelMetrics = Metrics()
+    /** per word of [sent] (index 1..): the letter table of each K in [ks]; index 0 (the sentence start) none */
+    fun tablesFor(sent: List<String>): Map<Int, Array<ModelLetterTable?>> {
+        if (ks.isEmpty()) return emptyMap()
+        val out = ks.associateWith { arrayOfNulls<ModelLetterTable>(sent.size) }
+        for (wi in 1 until sent.size) {
+            val text = truecase(sent.subList(0, wi)).joinToString(" ") + " "
+            val t0 = System.nanoTime()
+            val st = dev.vibeboard.llm.NativeLlm.setContext(text)
+            if (st.isEmpty() || st[0].toInt() != 0) { modelMetrics.add("context_failed"); continue }
+            val t1 = System.nanoTime()
+            val tt = dev.vibeboard.llm.NativeLlm.topTokens(maxK, true)
+            if (tt.isEmpty() || tt[0].toInt() != 0) { modelMetrics.add("top_failed"); continue }
+            val n = (tt.size - 1) / 2
+            val ids = IntArray(n) { tt[1 + 2 * it].toInt() }; val lps = DoubleArray(n) { tt[2 + 2 * it] }
+            val pieces = dev.vibeboard.llm.NativeLlm.tokenPieces(ids).toList()
+            val t2 = System.nanoTime()
+            for (k in ks) {
+                val tb = System.nanoTime()
+                out[k]!![wi] = ModelLetterTable.build(pieces, lps, k)
+                modelMetrics.add("build_ns_$k", (System.nanoTime() - tb).toDouble()); modelMetrics.add("build_n_$k")
+            }
+            modelMetrics.add("context_ns", (t1 - t0).toDouble()); modelMetrics.add("top_ns", (t2 - t1).toDouble()); modelMetrics.add("words")
+        }
+        return out
+    }
+    val ext = DoubleArray(ModelLetterTable.ALNUM)
     val adjacent: Map<Int, IntArray> = ('a'..'z').associate { c ->
         val ka = geometry.byCode[c.code]!!
         c.code to ('a'..'z').filter { b -> b != c && geometry.byCode[b.code]!!.let { kb -> Math.abs(kb.cx - ka.cx) < 1.6 * geometry.pitch && Math.abs(kb.cy - ka.cy) < 1.2 * ka.h } }.map { it.code }.toIntArray()
@@ -123,11 +164,13 @@ fun keyPriorEval(args: List<String>) {
         // the finger's touches: (aimed code, x, y, word index or -1 for a space)
         val tr = ArrayList<DoubleArray>()
         for ((wi, w) in sent.withIndex()) {
-            for (c in aims(w)) { val p = draw(c); tr += doubleArrayOf(c.toDouble(), p[0], p[1], wi.toDouble()) }
-            if (wi < sent.size - 1) { val p = draw(32); tr += doubleArrayOf(32.0, p[0], p[1], -1.0) }
+            for ((pos, c) in aims(w).withIndex()) { val p = draw(c); tr += doubleArrayOf(c.toDouble(), p[0], p[1], wi.toDouble(), pos.toDouble()) }
+            if (wi < sent.size - 1) { val p = draw(32); tr += doubleArrayOf(32.0, p[0], p[1], -1.0, -1.0) }
         }
         val ool = text.ool[si]
         val cache = HashMap<String, KeyPrior>()
+        val tables = tablesFor(sent)
+        val mixCache = HashMap<String, KeyPrior>()
         for ((s, sys) in systems.withIndex()) {
             val m = metrics[s]
             val out = ArrayList<String>(); val lit = ArrayList<String>()
@@ -139,15 +182,17 @@ fun keyPriorEval(args: List<String>) {
                 out.addAll(r.output.split(' ').filter { it.isNotEmpty() }); lit.add(ts.toString())
                 tx.clear(); ty.clear(); ts.setLength(0)
             }
+            var lastWi = 0
             for ((i, t) in tr.withIndex()) {
-                val aim = t[0].toInt(); val x = t[1]; val y = t[2]; val wi = t[3].toInt()
+                val aim = t[0].toInt(); val x = t[1]; val y = t[2]; val wi = t[3].toInt(); val pos = t[4].toInt()
+                if (wi >= 0) lastWi = wi
                 if (ts.isEmpty()) start = i
                 val st = staticOf(x, y, sys.base)
                 var k = st
                 if (sys.rule != null) {
                     val ctx = out.takeLast(2)
                     val key = "$start|${ts.length}|$ts|${ctx.joinToString(" ")}"
-                    val prior = cache.getOrPut(key) {
+                    val ngPrior = cache.getOrPut(key) {
                         val t0 = System.nanoTime()
                         val p = dec.keyPrior(tx.toDoubleArray(), ty.toDoubleArray(), ctx, mass, kp, ts.toString())
                         val dt = System.nanoTime() - t0
@@ -156,10 +201,28 @@ fun keyPriorEval(args: List<String>) {
                         m.add("prior_len_${minOf(ts.length, 8)}"); m.add("prior_ns_${minOf(ts.length, 8)}", dt.toDouble())
                         p
                     }
+                    val mix = sys.mix
+                    val prior = if (mix == null) ngPrior else {
+                        // the word being typed: the aimed word of a letter, the last one for a space
+                        val table = tables[sys.k]?.getOrNull(lastWi)
+                        if (table == null) ngPrior else mixCache.getOrPut("$key|${sys.k}|${mix.ngram}|${mix.model}|${mix.floor}|$lastWi") {
+                            val t0 = System.nanoTime()
+                            val p = ModelKeyPrior.mix(ngPrior, table, ts, mix, ext)
+                            val dt = System.nanoTime() - t0
+                            if (mixTimes.size < 200000) mixTimes.add(dt)
+                            m.add("mix_calls"); if (p !== ngPrior) m.add("mix_used")
+                            p
+                        }
+                    }
                     k = PriorRule.decide(x, y, st, printedOf(x, y), prior, tm, cands, sys.rule)
                 }
                 val isOol = wi >= 0 && ool[wi]
                 val sfx = if (wi < 0) "" else if (isOol) "_ool" else "_lex"
+                if (aim != 32 && !isOol) {
+                    // word starts (where the n-gram knows least) and words after the first (where the model has a prior)
+                    if (pos == 0) { m.add("taps_first_lex"); if (k != aim) m.add("wrong_first_lex"); if (k != st) { if (st == aim) m.add("flip_bad_first_lex") else if (k == aim) m.add("flip_good_first_lex") } }
+                    if (wi >= 1) { m.add("taps_ctx_lex"); if (k != aim) m.add("wrong_ctx_lex") }
+                }
                 if (aim == 32) {
                     m.add("taps_space")
                     if (k != 32) m.add("space_lost")
@@ -189,6 +252,9 @@ fun keyPriorEval(args: List<String>) {
     }
     times.sort()
     if (times.isNotEmpty()) println("TIME\tcalls=${times.size}\tmean_us=%.1f\tp50_us=%.1f\tp95_us=%.1f\tp99_us=%.1f".format(times.average() / 1e3, times[times.size / 2] / 1e3, times[times.size * 95 / 100] / 1e3, times[times.size * 99 / 100] / 1e3))
+    mixTimes.sort()
+    if (mixTimes.isNotEmpty()) println("TIMEMIX\tcalls=${mixTimes.size}\tmean_us=%.2f\tp50_us=%.2f\tp95_us=%.2f\tp99_us=%.2f".format(mixTimes.average() / 1e3, mixTimes[mixTimes.size / 2] / 1e3, mixTimes[mixTimes.size * 95 / 100] / 1e3, mixTimes[mixTimes.size * 99 / 100] / 1e3))
+    if (modelMetrics.v.isNotEmpty()) println("MODEL\t" + modelMetrics.v.entries.joinToString(";") { "${it.key}=${it.value}" })
     for ((s, sys) in systems.withIndex()) println("RESULT\t${sys.label}\t" + metrics[s].v.entries.joinToString(";") { "${it.key}=${it.value}" })
 }
 
@@ -229,6 +295,8 @@ fun keyPriorMerge(args: List<String>) {
         Triple("flipbad/1000", "flip_bad_lex+flip_bad_ool", listOf("taps_lex", "taps_ool")), Triple("flipbad/1000 ool", "flip_bad_ool", listOf("taps_ool")),
         Triple("flipgood/1000", "flip_good_lex+flip_good_ool", listOf("taps_lex", "taps_ool")),
         Triple("spacelost/1000sp", "space_lost", listOf("taps_space")), Triple("tospace/1000", "to_space_lex+to_space_ool", listOf("taps_lex", "taps_ool")),
+        Triple("wrong/1000 first", "wrong_first_lex", listOf("taps_first_lex")), Triple("flipbad/1000 first", "flip_bad_first_lex", listOf("taps_first_lex")),
+        Triple("wrong/1000 ctx", "wrong_ctx_lex", listOf("taps_ctx_lex")),
         Triple("wrong/100w", "wrong_lex+wrong_ool", listOf("words_lex", "words_ool")),
         Triple("oolword_tap_wrong%", "word_tap_wrong_ool", listOf("words_ool")),
         Triple("lit_wrong% lex", "lit_wrong_lex", listOf("words_lex")), Triple("lit_wrong% ool", "lit_wrong_ool", listOf("words_ool")),

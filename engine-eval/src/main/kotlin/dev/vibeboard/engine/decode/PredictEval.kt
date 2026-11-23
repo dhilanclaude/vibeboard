@@ -155,7 +155,7 @@ private fun iForm(key: String): String? =
     if (key == "i" || key.startsWith("i'") && key.substring(1) in setOf("'m", "'ll", "'ve", "'d")) "I" + key.substring(1) else null
 
 /** What the keyboard's Truecase does to a sentence typed in lower case: its first word capitalised, I forms. */
-private fun truecase(words: List<String>): List<String> =
+internal fun truecase(words: List<String>): List<String> =
     words.mapIndexed { i, w -> iForm(w) ?: if (i == 0) w.replaceFirstChar { it.uppercaseChar() } else w }
 
 /** The words that most often followed [prev] (empty: the sentence start) in the asset's pairs, best first. */

@@ -89,6 +89,11 @@ object HitEngine {
     private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
 
     /** The regions to use for [keyboard] now (main thread), null for the stock detection. Allocation-free when the table did not change. */
+    /** what the personal hit regions of [keyboard] are built from (table and space mode; null: none): equal = the same regions on any keyboard object of that layout */
+    @JvmStatic fun hitIdentity(keyboard: Keyboard): Any? = try {
+        if (!enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { g -> tables[g.profile.signature]?.table?.let { listOf(it, spaceMode) } }
+    } catch (_: Throwable) { null }
+
     @JvmStatic fun keyHitFor(keyboard: Keyboard): KeyHit? {
         if (!enabled || !applicable(keyboard)) return null
         val geometry = VbTouch.geometryFor(keyboard) ?: return null

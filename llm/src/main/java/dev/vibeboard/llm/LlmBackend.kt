@@ -97,6 +97,8 @@ interface LlmBackend {
     fun nextWords(k: Int, prefix: String): List<WordScore>
     /** The [k] best next tokens after the context set by [setContext], best first; [wordStartsOnly]: only tokens that begin a word. Empty on failure. */
     fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> = emptyList()
+    /** The text of each token id as the vocabulary spells it ("" where unknown); context independent. */
+    fun tokenPieces(ids: IntArray): List<String> = List(ids.size) { "" }
     /** First token of [lead] + word for each word (context independent), -1 where the word cannot be tokenised. */
     fun firstTokens(words: List<String>, lead: String): IntArray = IntArray(words.size) { -1 }
     /** Largest log-prob difference (tokens with p > 1e-3) between evaluating [text] in one decode and in chunks; null on failure. Clears the cache. */
@@ -140,6 +142,11 @@ class NativeBackend : LlmBackend {
         val a = NativeLlm.topTokens(k, wordStartsOnly)
         if (a.isEmpty() || a[0].toInt() != LlmStatus.OK || a.size % 2 != 1) return emptyList()
         return List((a.size - 1) / 2) { TokenScore(a[1 + 2 * it].toInt(), a[2 + 2 * it].toFloat()) }
+    }
+
+    override fun tokenPieces(ids: IntArray): List<String> {
+        val a = NativeLlm.tokenPieces(ids)
+        return if (a.size == ids.size) a.toList() else List(ids.size) { "" }
     }
 
     override fun firstTokens(words: List<String>, lead: String): IntArray =

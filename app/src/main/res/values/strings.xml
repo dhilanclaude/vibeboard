@@ -1280,6 +1280,10 @@ New dictionary:
     <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_key_priors_title">Context-aware key targets (experimental)</string>
     <string name="vb_key_priors_summary">Near the border between two keys, give the tap to the key that is more likely next in the word you are typing (the keys look the same). A tap well inside a key always gives that key. Off by default; never in password or incognito fields</string>
+    <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
+    <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. Off by default; while off, the data collection only counts what it would have changed</string>
+    <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
+    <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_show_key_targets_title">Show key targets (debug)</string>
     <string name="vb_show_key_targets_summary">Draws over the keys where each key\'s region is right now, as a tap would be decided: bold lines are the borders in effect, thin dashed lines the borders with the context-aware key targets switched the other way; green is area a key gained beyond its printed cell, orange area a printed cell lost. Updated after every key. Not in password or incognito fields. Nothing is stored.</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
