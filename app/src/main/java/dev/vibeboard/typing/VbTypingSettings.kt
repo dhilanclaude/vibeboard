@@ -108,6 +108,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** swipe typing adapts to the user: parameters fitted from the statistics of kept swipes (see dev.vibeboard.swipe.SwipeFitStore) */
     val swipePersonal = prefs.getBoolean(PREF_SWIPE_PERSONAL, DEFAULT_SWIPE_PERSONAL)
 
+    /** the horizontal space bar swipe moves the cursor once the finger is one key width from where it went down, at any speed (see VbSpaceSwipe) */
+    val spaceSwipeImmediate = prefs.getBoolean(PREF_SPACE_SWIPE_IMMEDIATE, DEFAULT_SPACE_SWIPE_IMMEDIATE)
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 

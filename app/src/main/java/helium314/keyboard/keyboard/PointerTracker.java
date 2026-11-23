@@ -19,6 +19,7 @@ import androidx.annotation.Nullable;
 import dev.vibeboard.collect.Counter; // vibeboard
 import dev.vibeboard.collect.VbTouch; // vibeboard
 import dev.vibeboard.start.SlideOpensPopup; // vibeboard
+import dev.vibeboard.typing.VbSpaceSwipe; // vibeboard
 import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter.BatchInputArbiterListener;
@@ -962,7 +963,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // see https://github.com/openboard-team/openboard/issues/411
         // delete swipe is excluded because it already has a distance threshold,
         // see https://github.com/openboard-team/openboard/pull/566
-        if (code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
+        // vibeboard: with vb_space_swipe_immediate the horizontal space swipe has no timing at all: it waits for a distance (one key width) instead of
+        // the fast-typing delay below, see VbSpaceSwipe
+        final VbSpaceSwipe.Decision vbDecision = code != Constants.CODE_SPACE ? VbSpaceSwipe.Decision.STOCK : VbSpaceSwipe.INSTANCE.decide(
+                sv.mVbTyping.getSpaceSwipeImmediate(), mInHorizontalSwipe || mInVerticalSwipe, x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyWidth);
+        if (vbDecision == VbSpaceSwipe.Decision.WAIT) return;
+        if (vbDecision == VbSpaceSwipe.Decision.STOCK && code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
             return;
         if (code == Constants.CODE_SPACE) {
             int dX = x - mStartX;
