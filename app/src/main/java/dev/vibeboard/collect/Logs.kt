@@ -276,6 +276,8 @@ class TuningLog(private val day: () -> Long) {
         /** debug correction log only (null while it is off): what the keyboard's own corrector knew and the decoder's context words */
         var corrHb: CorrHb? = null
         var corrTexts: CorrDecoderTexts? = null
+        /** debug correction log only: the missing-space repair committed this word as two words */
+        var spaceSplit = false
     }
 
     /** Debug: the correction log ([CorrLog]); null unless its switch is on. It receives each finished word event with its strings, see [finish]. */
@@ -283,6 +285,8 @@ class TuningLog(private val day: () -> Long) {
 
     /** Debug correction log: the keyboard's own view of the typed string of an open event (only called while the log is on). */
     @Synchronized fun attachCorrHb(eventId: Long, hb: CorrHb) { open[eventId]?.corrHb = hb }
+    /** Debug correction log: the missing-space repair split this event's word (only called while the log is on). */
+    @Synchronized fun markSpaceSplit(eventId: Long) { open[eventId]?.spaceSplit = true }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
     private val open = LinkedHashMap<Long, Open>()
@@ -366,7 +370,7 @@ class TuningLog(private val day: () -> Long) {
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred))
         // debug correction log (off by default): gets the strings of this word once, here, and keeps nothing of the event
-        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how)) } catch (_: Throwable) {} }
+        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit)) } catch (_: Throwable) {} }
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {

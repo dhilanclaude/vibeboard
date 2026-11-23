@@ -93,6 +93,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** experimental: the word decoder (see dev.vibeboard.shadow.LiveDecoder) makes the autocorrection decision instead of the keyboard's own */
     val decoderCorrects = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
 
+    /** missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two words is committed as them */
+    val repairMissingSpaces = prefs.getBoolean(PREF_REPAIR_MISSING_SPACES, DEFAULT_REPAIR_MISSING_SPACES)
+
     /**
      * the cascade: with the decoder switch on and a model loaded, the on-device model rescores the decoder's best candidates where the decoder is unsure (see dev.vibeboard.shadow.CascadeLive);
      * it has no effect with the decoder switch off. Hidden preferences (no screen, set through adb or the debug tools): vb_cascade_threshold (nats, default 2.5) and vb_cascade_wait_ms
@@ -189,6 +192,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTOSPACE_SKIP_SINGLE_LETTER = "vb_autospace_skip_single_letter"
         const val PREF_AUTOSPACE_KEEP_DOMAINS = "vb_autospace_keep_domains"
         const val PREF_DECODER_CORRECTS = "vb_decoder_corrects"
+        const val PREF_REPAIR_MISSING_SPACES = dev.vibeboard.shadow.SpaceRepair.PREF
+        const val DEFAULT_REPAIR_MISSING_SPACES = dev.vibeboard.shadow.SpaceRepair.DEFAULT
         const val PREF_DECODER_CASCADE = "vb_decoder_cascade"
         const val DEFAULT_DECODER_CASCADE = true
         /** every-word asking of the model (p2-llmfast): the cascade asks about every word of 3 or more letters, live and in shadow (CascadeLive.askEveryWord) */

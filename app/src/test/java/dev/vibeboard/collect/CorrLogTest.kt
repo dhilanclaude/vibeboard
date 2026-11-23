@@ -71,6 +71,26 @@ class CorrLogTest {
         assertEquals("teh → the / the / the → the (kept)", row.headline())
     }
 
+    @Test fun aMissingSpaceRepairIsMarkedAsASpaceSplit() {
+        val c = Captured()
+        val log = log(c)
+        val id = log.begin(0, 11, hbCands(listOf("hellobworld"), "hellobworld"), "hellobworld", listOf("hellobworld"))
+        log.attachCorrHb(id, CorrHb(false, "hellobworld"))
+        log.markSpaceSplit(id)
+        log.setCommitted(id, "hello world")
+        log.finish(id, TuningOutcome(-1, CommitKind.SPACE, true), "hello world", CorrHow.AUTO)
+        val e = assertNotNull(entry(c.words.single()))
+        assertEquals("true", e.s("space_split"))
+        assertTrue((e["why"] as JsonArray).any { it.jsonPrimitive.content == "space-split" })
+        val row = assertNotNull(CorrRow.parse(e.toString()))
+        assertTrue(row.spaceSplit)
+        assertTrue(row.details().contains("space-split"))
+        // an ordinary entry has no marker
+        val c2 = Captured(); tehEvent(c2)
+        val e2 = assertNotNull(entry(c2.words.single()))
+        assertNull(e2["space_split"]); assertFalse(assertNotNull(CorrRow.parse(e2.toString())).spaceSplit)
+    }
+
     @Test fun aWordNobodyTouchedGivesNoEntry() {
         val c = Captured()
         val log = log(c)
