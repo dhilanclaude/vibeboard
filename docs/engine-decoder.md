@@ -1576,3 +1576,26 @@ shadow's would-be decisions (`cascade.would`, `would_in_time`) call `CascadeRule
 **Not verified.** The simulated store learns every word of the history; the phone learns kept words only, from the second use. The context was the true
 previous words, not the decisions made. The touch model was generic. A larger weight on the user part also makes a learned typo stronger; in the
 simulation the writers' own typos were learned too, and words wrong (which count a typo kept as typed) still fell.
+## 34. Only a key next to the touch (`KeyPriors.REACH`, branch p2-keynear)
+
+After section 31 a tap in the space bar's top band at a word start could still give "a", two rows up. Mechanism: where every key's Gaussian has
+faded, the touch model's densities are all close to its heavy tail and its uniform outlier floor, so they differ by less than the 3-nat cap and the
+prior alone picks the key, wherever it is. With the generic spread (0.30 key) that region is outside the keys; with a narrow fitted spread (very
+regular taps, e.g. an emulator tapping key centres) it covers most of the keyboard outside the cores.
+
+Rule now: the prior may only choose a key whose cell lies within `reach` = 1 letter pitch of the touch point (Euclidean distance from the point to
+the nearest point of the cell, `PriorRule.near`), or the printed or static key itself. The touch model's own choice (k0) and the prior's
+normaliser (its most likely candidate) are still taken over all candidates, so a decision changes only where the former winner lay more than a
+pitch from the touch. Neighbourhood in practice: from a letter's non-core part, the letters across the nearer borders and corners (a key two over in
+the same row is at least a pitch away); from the space bar's top band (a quarter of a row deep), the bottom-row letters above the touch and the one
+beside it on the nearer side, never the row above them (more than a row height away). `PriorRuleParams.reach` defaults to infinity (the former
+rule; the simulations' default); the app uses 1.
+
+Tests (`KeyNearTest`, synthetic geometry, random taps over every candidate cell with random static keys and random priors, 251,440 taps per model):
+with the generic spread 0.30 no decision changes (7,453 flips by the prior, all to keys within a pitch); with spread 0.15, 2,169 taps change (0.86 %
+of taps, 31 % of the former flips); with 0.08, 29 % of taps (90 % of the former flips). Every changed decision had chosen a key more than a pitch
+from the touch (a few of those, from touches at the far side of a cell, were its diagonal neighbours). The top band of the space bar never gives a
+key outside the bottom row within a pitch; before, with the narrow spread, "a" took part of it.
+
+The key-target view (section 30) now also redraws when the personal regions are rebuilt (`HitEngine` installs a new table off the main thread),
+not only after the next key.

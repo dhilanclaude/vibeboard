@@ -39,7 +39,9 @@ object KeyPriors {
     const val CAP_NATS = 3.0
     const val CORE = 0.5
     const val UNKNOWN_FLOOR = 0.05
-    val RULE = PriorRuleParams(GAMMA, CAP_NATS, CORE)
+    /** the prior may only choose a key whose cell is within this many letter pitches of the touch (docs section 34) */
+    const val REACH = 1.0
+    val RULE = PriorRuleParams(GAMMA, CAP_NATS, CORE, REACH)
     val PARAMS = KeyPriorParams(unknownFloor = UNKNOWN_FLOOR)
 
     /** the setting; read from the preferences at the start of a field */

@@ -105,8 +105,10 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
  * nats against the most likely one, so only keys whose touch likelihood is within [capNats] of the best can ever win); [core] is the fraction of
  * a printed cell's half width and half height inside which a tap always keeps the static decision; for a key wider than [PriorRule.WIDE_KEY] letter
  * cells (the space bar) the whole width below a top band of the same relative depth ([PriorRule.inCore]).
+ * [reach] (in letter pitches): the prior may only choose a key whose cell lies within this distance of the touch point (or the printed or the static
+ * key itself): a tap can only have been aimed at a key it is next to. Infinite: any candidate (the rule before; the simulations' default).
  */
-class PriorRuleParams(val gamma: Double = 1.0, val capNats: Double = 3.0, val core: Double = 0.5)
+class PriorRuleParams(val gamma: Double = 1.0, val capNats: Double = 3.0, val core: Double = 0.5, val reach: Double = Double.POSITIVE_INFINITY)
 
 object PriorRule {
     /** a key wider than this many letter cells (the space bar) has a core that spans its whole width: see [inCore] */
@@ -150,11 +152,27 @@ object PriorRule {
         for (c in cands) {
             val l = touch.logDensity(c, x, y)
             if (l > b0) { b0 = l; k0 = c }
+            if (c != printed.code && c != static && !near(touch.geometry, c, x, y, p.reach)) continue   // only a key next to the touch can be chosen
             val s = l + max(p.gamma * (prior.logProb(c) - maxLp), -p.capNats)
             if (s > b1) { b1 = s; k1 = c }
         }
         if (why != null) { why[0] = k0; why[1] = k1 }
         return if (k1 == k0 || k1 < 0) static else k1
+    }
+
+    /**
+     * Whether the cell of [code] lies within [reach] letter pitches of the touch (Euclidean distance from the point to the nearest point of the
+     * cell). With reach 1: from a letter's non-core part its neighbours across the nearer borders and corners (a key two over in the same row is at
+     * least one pitch away); from the space bar's top band (a quarter of a row deep) the letters of the bottom row above and beside the touch, never
+     * the row above them (more than one row height = 1.28 pitches up).
+     */
+    fun near(g: KeyboardGeometry, code: Int, x: Double, y: Double, reach: Double): Boolean {
+        if (reach == Double.POSITIVE_INFINITY) return true
+        val k = g.byCode[code] ?: return false
+        val dx = max(max(k.cx - k.w / 2 - x, x - (k.cx + k.w / 2)), 0.0)
+        val dy = max(max(k.cy - k.h / 2 - y, y - (k.cy + k.h / 2)), 0.0)
+        val r = reach * g.pitch
+        return dx * dx + dy * dy <= r * r
     }
 
     private fun indexIn(a: IntArray, v: Int): Int { for (i in a.indices) if (a[i] == v) return i; return -1 }
