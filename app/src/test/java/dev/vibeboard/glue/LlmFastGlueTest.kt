@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.glue
+
+import dev.vibeboard.engine.decode.DecodeResult
+import dev.vibeboard.engine.decode.Hypothesis
+import dev.vibeboard.llm.FakeBackend
+import dev.vibeboard.llm.LlmEngine
+import dev.vibeboard.llm.ShadowScorer
+import dev.vibeboard.shadow.CascadeLive
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The speed work of p2-llmfast on the glue side: the context prefetch (only with a model, lowest priority, never cancels or delays a question), the
+ * per-word energy entries, and the cascade's answers that a caller may read (only for exactly the word and candidates they were asked for).
+ */
+class LlmFastGlueTest {
+    private lateinit var model: File
+    private lateinit var engine: LlmEngine
+    private val backend = FakeBackend()
+    private val stages = CopyOnWriteArrayList<Pair<String, Int>>()
+    private var enabled = true
+
+    private val sink = object : GlueSink {
+        override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) = false
+        override fun attachStage(eventId: Long, stage: String, ms: Float) = false
+        override fun timing(stage: String, ms: Float, n: Int) { stages += stage to n }
+        override fun overlay(line: String) {}
+    }
+
+    private fun core() = LlmGlueCore({ enabled }, { 0L }, { l -> ShadowScorer(engine, l) }, sink,
+        modelReady = { engine.state == LlmEngine.State.Ready || engine.state == LlmEngine.State.Unloaded },
+        prefetcher = { c -> engine.prefetch(c) }, busy = { engine.busyMs to engine.busyTokens })
+
+    @BeforeTest fun setUp() {
+        model = File.createTempFile("vb-fast", ".gguf").apply { writeText("GGUF") }
+        engine = LlmEngine(backend).also { it.setModel(model.path) }
+        CascadeLive.reset(); CascadeLive.askEveryWord = false
+    }
+
+    @AfterTest fun tearDown() { engine.shutdown(); model.delete(); CascadeLive.reset(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null) }
+
+    private fun waitFor(cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + 8000
+        while (!cond() && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue(cond())
+    }
+
+    @Test fun prefetchEvaluatesTheContextOnlyWithAModelAndTheSwitchOn() {
+        val c = core()
+        enabled = false
+        c.prefetch("hello there ")
+        Thread.sleep(100)
+        assertFalse("setContext" in backend.calls, "no model (switch off): no work at all")
+        assertTrue(stages.none { it.first == "llm_prefetch" })
+        enabled = true
+        c.prefetch("hello there ")
+        waitFor { "hello there " in backend.contexts }
+        assertEquals(1, stages.count { it.first == "llm_prefetch" })
+    }
+
+    @Test fun aRunningPrefetchIsNotCancelledByAQuestionAndTheQuestionComesFirstWhenBothWait() {
+        backend.stepDelayMs = 60
+        val c = core()
+        // the engine loads on the first job; let it be loaded and idle
+        val loaded = CountDownLatch(1); engine.preload { _, _ -> loaded.countDown() }; assertTrue(loaded.await(8, TimeUnit.SECONDS))
+        c.prefetch("first text ")                       // starts running at once
+        waitFor { "first text " in backend.contexts }
+        val cancelsBefore = backend.cancelCount.get()
+        val done = CountDownLatch(1)
+        c.submitCascade("first text ", listOf("cat", "cst")) { _, _ -> done.countDown() }
+        assertTrue(done.await(8, TimeUnit.SECONDS))
+        assertEquals(cancelsBefore, backend.cancelCount.get(), "a question does not cancel the running prefetch (it needs the same context)")
+        // both waiting: a prefetch queued before a question still runs after it
+        backend.stepDelayMs = 60
+        val blocker = CountDownLatch(1)
+        c.submitCascade("blocking text ", listOf("a")) { _, _ -> blocker.countDown() }   // occupies the worker
+        engine.prefetch("later text ")
+        val q = CountDownLatch(1)
+        engine.score(dev.vibeboard.llm.ScoreRequest("question text ", listOf("x"))) { q.countDown() }
+        assertTrue(blocker.await(8, TimeUnit.SECONDS)); assertTrue(q.await(8, TimeUnit.SECONDS))
+        waitFor { "later text " in backend.contexts }
+        val order = backend.contexts.filter { it == "question text " || it == "later text " }
+        assertEquals(listOf("question text ", "later text "), order.take(2), "the prefetch is the lowest priority: $order")
+    }
+
+    @Test fun aNewerPrefetchReplacesAWaitingOne() {
+        backend.stepDelayMs = 60
+        val c = core()
+        val blocker = CountDownLatch(1)
+        c.submitCascade("busy ", listOf("a")) { _, _ -> blocker.countDown() }
+        val first = CopyOnWriteArrayList<Any?>()
+        engine.prefetch("old text ") { first += it }
+        engine.prefetch("new text ")
+        assertTrue(blocker.await(8, TimeUnit.SECONDS))
+        waitFor { "new text " in backend.contexts }
+        waitFor { first.size == 1 }
+        assertNull(first[0], "the replaced prefetch never ran")
+        assertFalse("old text " in backend.contexts)
+    }
+
+    @Test fun everyCommittedWordRecordsTheModelTimeAndTokensSpentSinceThePreviousOne() {
+        val c = core()
+        c.onCommit("one") { "one" }                       // first word: the baseline, nothing recorded yet
+        assertTrue(stages.none { it.first == "llm_word" })
+        val done = CountDownLatch(1)
+        c.submitCascade("some text here ", listOf("cat", "dog")) { _, _ -> done.countDown() }
+        assertTrue(done.await(8, TimeUnit.SECONDS))
+        waitFor { engine.busyTokens > 0 }
+        c.onCommit("two") { "two" }
+        val w = stages.filter { it.first == "llm_word" }
+        assertEquals(1, w.size)
+        assertTrue(w[0].second > 0, "tokens of the request counted: ${w[0]}")
+        enabled = false
+        c.onCommit("three") { "three" }
+        assertEquals(1, stages.count { it.first == "llm_word" }, "switch off / no model: nothing recorded")
+    }
+
+    private fun result(literal: String, vararg hyp: Pair<String, Double>) = DecodeResult(
+        literal, hyp.map { (t, s) -> Hypothesis(t, -1.0, -5.0, s, t == literal, 1) }, hyp.first().first)
+
+    @Test fun cascadeScoresAreOnlyEverGivenForTheExactWordAndCandidatesTheyWereAskedForAndNotAfterAFieldChange() {
+        val c = core(); c.warmForTest(); LlmGlue.setCoreForTest(c)
+        val settings = CascadeLive.Settings(2.5, 40)
+        val r = result("teh", "the" to -1.0, "teh" to -1.5, "tech" to -3.0)
+        val e = CascadeLive.evaluate("teh", r, false, settings)
+        assertEquals(-1, e.status, "unsure: a ticket waits for its request")
+        assertTrue(CascadeLive.wantsRequest("teh"))
+        CascadeLive.submitPending("teh") { "I saw " }
+        waitFor { CascadeLive.scoresFor("teh", listOf("the", "teh", "tech")) != null }
+        assertNull(CascadeLive.scoresFor("teh", listOf("the", "teh")), "another candidate set: no answer")
+        assertNull(CascadeLive.scoresFor("tehh", listOf("the", "teh", "tech")), "another typed word: no answer")
+        CascadeLive.reset()   // what a field change does (LlmGlue.fieldChanged)
+        assertNull(CascadeLive.scoresFor("teh", listOf("the", "teh", "tech")), "after a field change nothing is reused")
+    }
+
+    @Test fun askEveryWordAsksAboutASureWordWithoutChangingItsDecisionAndIsOffByDefault() {
+        val c = core(); c.warmForTest(); LlmGlue.setCoreForTest(c)
+        val settings = CascadeLive.Settings(2.5, 40)
+        val sure = result("hello", "hello" to 0.0, "hells" to -20.0)
+        val off = CascadeLive.evaluate("hello", sure, false, settings)
+        assertEquals(CascadeLive.NOT_NEEDED, off.status); assertNull(off.ticket)
+        assertFalse(CascadeLive.wantsRequest("hello"), "default: no request for a word the decoder is sure of")
+        CascadeLive.askEveryWord = true
+        val on = CascadeLive.evaluate("hello", sure, false, settings)
+        assertEquals(CascadeLive.NOT_NEEDED, on.status, "the decision is the decoder's"); assertNull(on.output)
+        assertNotNull(on.ticket)
+        assertTrue(CascadeLive.wantsRequest("hello"))
+        CascadeLive.submitPending("hello") { "I said " }
+        waitFor { CascadeLive.scoresFor("hello", listOf("hello", "hells")) != null }
+    }
+}

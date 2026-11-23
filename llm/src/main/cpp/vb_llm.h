@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,7 +31,16 @@ typedef int32_t Token;
 //              after it. Every decode has the same shape as the one-word-at-a-time reference, so the scores do not depend
 //              on which other candidates are scored (K-quant models are not batch-size stable).
 //  Auto:       Sequential for small tries (at most auto_nodes nodes), else Batched.
-enum class Strategy { Auto = 0, Batched = 1, Sequential = 2 };
+//  Flat:       ONE llama_decode per group whatever the depth: every candidate path that is not a token prefix of another gets a
+//              sequence of its own and all its tokens, padded to the group's longest path (a hybrid recurrent model splits a batch
+//              into equal-length runs per sequence; equal lengths keep it one graph computation). A decode costs a large fixed
+//              amount on a phone (~30 ms) and little per extra row, so this trades a few padded rows for depth-1 fewer decodes.
+//  Cost:       per group, Flat or Batched, whichever the measured cost of a decode on this device predicts to be faster: a decode
+//              takes about fixed + per_row x rows (fitted from every decode this instance made); Flat saves (depth - 1) fixed
+//              costs and pays for its padding and repeated prefixes. A phone (fixed cost large) gets Flat, a fast desktop core
+//              mostly Batched.
+enum class Strategy { Auto = 0, Batched = 1, Sequential = 2, Flat = 3, Cost = 4 };
+#define VB_LLM_FAST 1   // this core has Strategy::Flat, the word memo and probe_rows (the host test's flow mode checks it)
 
 // How the compute threads of the model are organised (see Llm::configure_threads).
 struct ThreadConfig {
@@ -58,6 +68,13 @@ struct Config {
     Strategy strategy = Strategy::Batched;
     ThreadConfig thread;
     int auto_nodes = 4;          // Strategy::Auto: tries up to this many nodes are walked sequentially (as fast as batched, and exact)
+    // Word memo: whole-word scores kept per evaluated context. Key = the exact token sequence of the context (priming prefix
+    // included) and the word's own tokens, so a score is only ever reused after the very same tokens: any edit, cursor move or
+    // window move that changes one token of the context is a miss. Cleared with the cache, on a strategy or priming change.
+    int memo_contexts = 4;       // contexts kept (least recently used dropped); 0 = off
+    int memo_words = 256;        // words kept per context
+    // Strategy::Cost: a fixed decode cost model (ms) instead of the one fitted from the decodes made; 0 = fit (the default)
+    double cost_fixed_ms = 0, cost_row_ms = 0;
 };
 
 enum class Status { Ok, Cancelled, Error };
@@ -86,6 +103,10 @@ struct WordScore {
 struct ScoreStats {
     double ms = 0, ms_tokenize = 0, ms_copy = 0, ms_decode = 0, ms_post = 0;
     int candidates = 0, unique = 0, nodes = 0, decodes = 0, groups = 0;
+    int memo_hits = 0;           // distinct words answered from the memo (no decode)
+    int rows = 0;                // tokens put through llama_decode (Flat: padding included)
+    int flat_groups = 0;         // groups decoded flat (Strategy::Flat, or chosen by Strategy::Cost)
+    double cost_fixed = 0, cost_row = 0;   // the decode cost model at the end of the call (ms; see Strategy::Cost)
 };
 
 struct NextWord {
@@ -137,7 +158,14 @@ public:
     void unload();
     bool loaded() const { return ctx_ != nullptr; }
     void set_threads(int n);
-    void set_strategy(Strategy s) { cfg_.strategy = s; }
+    void set_strategy(Strategy s) { if (s != cfg_.strategy) clear_memo(); cfg_.strategy = s; }
+    // Word memo (see Config::memo_contexts): drop everything / number of words held / switch on (n contexts) or off (0).
+    void clear_memo() { memo_.clear(); }
+    int memo_size() const;
+    void set_memo(int contexts) { cfg_.memo_contexts = contexts < 0 ? 0 : contexts; if (cfg_.memo_contexts == 0) memo_.clear(); }
+    // Benchmark: one llama_decode of n tokens after the live context, either n separate one-token sequences (a trie level) or
+    // one sequence of n tokens; ms of that call (the median of reps).
+    Status probe_rows(int n, bool one_seq, int reps, double &ms);
     Strategy strategy() const { return cfg_.strategy; }
     // Benchmark: average time of copying the context state to a spare sequence (save) and back (restore), in ms.
     Status time_state_ops(int reps, double &save_ms, double &restore_ms);
@@ -249,6 +277,13 @@ private:
     Status score_group(const std::vector<const std::vector<Token> *> &toks, std::vector<WordScore> &res,
                        ScoreStats *st);
     Status walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, ScoreStats *st);
+    Status score_flat(const std::vector<const std::vector<Token> *> &cands, std::vector<WordScore> &res, ScoreStats *st);
+    struct MemoCtx {
+        std::vector<Token> ctx;
+        std::map<std::vector<Token>, WordScore> words;
+        uint64_t stamp = 0;
+    };
+    MemoCtx *memo_find(bool create);
     int node_budget() const;
     bool continuation_tokens(const std::string &word, std::vector<Token> &out) const;
     void row_stats(const float *logits, float &lse, float &end_lp) const;
@@ -278,6 +313,9 @@ private:
     void drop_pool();
     void free_retired();
     int decode_call(llama_batch b);
+    // decode cost model: exponentially weighted least squares of ms = fixed + per_row * rows over the decodes made
+    double cs0_ = 0, cs1_ = 0, cs2_ = 0, ct0_ = 0, ct1_ = 0;
+    void cost_model(double &fixed, double &per_row) const;
     std::vector<void *> retired_;    // dropped thread pools the backend may still point to
     void *pool_ = nullptr;           // ggml_threadpool_t
     bool affinity_saved_ = false;
@@ -287,6 +325,12 @@ private:
     std::vector<int> free_seqs_;
     std::vector<char> seq_used_;
     std::vector<float> scratch_;
+    std::vector<MemoCtx> memo_;
+    uint64_t memo_stamp_ = 0;
+public:
+    // the decode cost model as fitted so far (defaults until enough decodes of different sizes were seen); tests may feed it
+    void cost_estimate(double &fixed, double &per_row) const { cost_model(fixed, per_row); }
+    void cost_observe(int rows, double ms);
 };
 
 }  // namespace vb

@@ -145,7 +145,8 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEn
     }
 }
 
-// [status, ms, msTokenize, msCopy, msDecode, msPost, nodes, decodes, unique, groups, then 3 per word:
+// [status, ms, msTokenize, msCopy, msDecode, msPost, nodes, decodes, unique, groups, memoHits, rows, flatGroups, costFixedMs,
+//  costRowMs, then 3 per word:
 //  firstLogProb, wholeWordLogProb, tokenCount]; -inf where a word could not be scored.
 JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEnv *env, jclass, jobjectArray words) {
     try {
@@ -163,7 +164,8 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEn
         vb::ScoreStats st;
         vb::Status s = g_llm.score_words(w, res, &st);
         std::vector<double> out = {code(s), st.ms, st.ms_tokenize, st.ms_copy, st.ms_decode, st.ms_post,
-                                   (double)st.nodes, (double)st.decodes, (double)st.unique, (double)st.groups};
+                                   (double)st.nodes, (double)st.decodes, (double)st.unique, (double)st.groups,
+                                   (double)st.memo_hits, (double)st.rows, (double)st.flat_groups, st.cost_fixed, st.cost_row};
         for (size_t i = 0; i < w.size(); i++) {
             const vb::WordScore r = i < res.size() ? res[i] : vb::WordScore();
             out.push_back(r.first_lp);
@@ -208,11 +210,11 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_probeDecode(JNIE
     }
 }
 
-// strategy: 0 auto, 1 batched, 2 sequential
+// strategy: 0 auto, 1 batched, 2 sequential, 3 flat (one decode per group), 4 cost (flat or batched per group, by the measured decode cost)
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setStrategy(JNIEnv *, jclass, jint s) {
     try {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_llm.set_strategy(s == 2 ? vb::Strategy::Sequential : s == 1 ? vb::Strategy::Batched : vb::Strategy::Auto);
+        g_llm.set_strategy(s == 4 ? vb::Strategy::Cost : s == 3 ? vb::Strategy::Flat : s == 2 ? vb::Strategy::Sequential : s == 1 ? vb::Strategy::Batched : vb::Strategy::Auto);
     } catch (...) {
     }
 }
@@ -314,6 +316,16 @@ JNIEXPORT jintArray JNICALL Java_dev_vibeboard_llm_NativeLlm_firstTokens(JNIEnv 
         return a;
     } catch (...) {
         return env->NewIntArray(0);
+    }
+}
+
+// Word memo: contexts kept (0 = off; see vb::Config::memo_contexts). Any change drops what is held.
+JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setMemo(JNIEnv *, jclass, jint contexts) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_llm.clear_memo();
+        g_llm.set_memo(contexts);
+    } catch (...) {
     }
 }
 

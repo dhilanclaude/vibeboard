@@ -14,7 +14,7 @@ object LlmPrefs {
     const val PREDICTIONS = "vb_llm_predictions"
     /** 0 = automatic */
     const val THREADS = "vb_llm_threads"
-    /** 0 auto, 1 batched, 2 sequential: how candidates are decoded (see [LlmStrategy]) */
+    /** 0 auto, 1 batched, 2 sequential, 3 flat: how candidates are decoded (see [LlmStrategy]) */
     const val STRATEGY = "vb_llm_strategy"
     /** index into [ThreadSetup.PRESETS]: pool, worker priority and cpu confinement of the compute threads */
     const val THREAD_PRESET = "vb_llm_thread_preset"
@@ -23,7 +23,7 @@ object LlmPrefs {
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)
     fun predictionsEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREDICTIONS, true)
-    fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, 2)
+    fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, LlmStrategy.COUNT - 1)
     fun threadPreset(prefs: SharedPreferences) = prefs.getInt(THREAD_PRESET, 0).coerceIn(0, ThreadSetup.PRESETS.size - 1)
     fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) autoThreads() else it.coerceAtMost(16) }
 

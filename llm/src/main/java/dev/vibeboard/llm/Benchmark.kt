@@ -5,7 +5,7 @@ import java.util.Locale
 
 class ThreadTiming(val threads: Int, val msPerToken: Double, val scoreMs: Double)
 
-/** Scoring a candidate list with both strategies: milliseconds, token-trie nodes decoded, and llama_decode calls. */
+/** Scoring a candidate list with each strategy: milliseconds, token-trie nodes decoded, and llama_decode calls. */
 class StrategyTiming(
     val candidates: Int,
     val nodes: Int,
@@ -13,6 +13,10 @@ class StrategyTiming(
     val batchedDecodes: Int,
     val sequentialMs: Double,
     val sequentialDecodes: Int,
+    /** flat: every candidate path in its own sequence, one decode per group (0 ms: not measured) */
+    val flatMs: Double = 0.0,
+    val flatDecodes: Int = 0,
+    val flatRows: Int = 0,
 )
 
 /** The fixed cost of a decode that carries one token: 20 in a row, median and slowest, for one thread setup. */
@@ -45,6 +49,9 @@ class BenchmarkResult(
     val strategyDiff: Double? = null,
     val probes: List<ProbeRow> = emptyList(),
     val threadSetup: ThreadSetup = ThreadSetup(),
+    /** the decode cost the native layer fitted over this benchmark's decodes: ms = fixed + perRow x rows (null: not known) */
+    val costFixedMs: Double? = null,
+    val costRowMs: Double? = null,
 ) {
     /** Compact on purpose: it is read off a phone screen and typed back. */
     fun format(): String {
@@ -52,7 +59,8 @@ class BenchmarkResult(
         fun f(x: Double) = String.format(Locale.US, "%.1f", x)
         fun f2(x: Double?) = x?.let { String.format(Locale.US, "%.3f", it) } ?: "n/a"
         fun st(t: StrategyTiming?, n: Int) = if (t == null) "Score $n: n/a" else
-            "Score $n: batched ${f(t.batchedMs)} ms (${t.nodes} tok, ${t.batchedDecodes} dec), sequential ${f(t.sequentialMs)} ms (${t.nodes} tok, ${t.sequentialDecodes} dec)"
+            "Score $n: batched ${f(t.batchedMs)} ms (${t.nodes} tok, ${t.batchedDecodes} dec), sequential ${f(t.sequentialMs)} ms (${t.nodes} tok, ${t.sequentialDecodes} dec)" +
+                (if (t.flatMs > 0) ", flat ${f(t.flatMs)} ms (${t.flatRows} tok, ${t.flatDecodes} dec)" else "")
         val sb = StringBuilder()
         sb.appendLine("CPU: ${features.ifEmpty { "unknown" }.take(120)}")
         sb.appendLine("Load ${loadMs?.let { f(it) + " ms" } ?: "failed"}. Context $evalTokens tokens, $threads threads: ${f(msPerToken)} ms/token. In use: ${LlmStrategy.name(strategy)}")
@@ -65,6 +73,7 @@ class BenchmarkResult(
             sb.appendLine("One-token decode, 20 in a row (median/max ms), now: " + threadLabel(threadSetup))
             probes.chunked(2).forEach { pair -> sb.appendLine("  " + pair.joinToString("   ") { "${it.label} ${f(it.medianMs)}/${f(it.maxMs)}" }) }
         }
+        if (costFixedMs != null && costRowMs != null) sb.appendLine("Decode cost: ${f(costFixedMs)} ms + ${String.format(Locale.US, "%.2f", costRowMs)} ms per token")
         sb.append("Max log-prob difference: one decode vs 13-token chunks ${f2(consistencyDiff)}, vs one token each ${f2(consistencyOneByOne)}; batched vs sequential scores ${f2(strategyDiff)}")
         return sb.toString()
     }
@@ -104,6 +113,15 @@ object Benchmark {
     private fun fail(msg: String) = BenchmarkResult("", null, 0, 0.0, 0, 0.0, 0, 0, 0, emptyList(), null, msg.ifEmpty { "model unavailable" })
 
     internal fun measure(b: LlmBackend, features: String, loadMs: Double, threads: Int, strategy: Int = LlmStrategy.DEFAULT, setup: ThreadSetup = ThreadSetup()): BenchmarkResult {
+        // the word memo would answer the repeated scorings from memory: off while measuring, back on after
+        b.setMemo(0)
+        try { return measureNoMemo(b, features, loadMs, threads, strategy, setup) } finally { b.setMemo(MEMO_CONTEXTS) }
+    }
+
+    /** contexts the native word memo keeps in normal use (vb::Config::memo_contexts) */
+    const val MEMO_CONTEXTS = 4
+
+    private fun measureNoMemo(b: LlmBackend, features: String, loadMs: Double, threads: Int, strategy: Int, setup: ThreadSetup): BenchmarkResult {
         b.setStrategy(strategy)
         fun evalOnce(variant: Int): ContextInfo {
             // a different text every time so that nothing is reused except the priming prefix
@@ -136,12 +154,15 @@ object Benchmark {
         evalOnce(variant++)
         val ten = CANDIDATES.take(10)
         val timed = ArrayList<Pair<ScoreInfo, ScoreInfo>>()
+        val flat = ArrayList<ScoreInfo>()
         for (words in listOf(CANDIDATES, ten)) {
             b.setStrategy(LlmStrategy.BATCHED)
             val bi = medianScore(words)
             b.setStrategy(LlmStrategy.SEQUENTIAL)
             val si = medianScore(words)
             timed += bi to si
+            b.setStrategy(LlmStrategy.FLAT)
+            flat += medianScore(words)
         }
         var worst = 0.0
         for (k in CANDIDATES.indices) {
@@ -149,7 +170,7 @@ object Benchmark {
             val y = timed[0].second.words[k].logProb
             if (x.isFinite() && y.isFinite()) worst = maxOf(worst, Math.abs((x - y).toDouble()))
         }
-        fun st(p: Pair<ScoreInfo, ScoreInfo>, n: Int) = StrategyTiming(n, p.first.nodes, p.first.ms, p.first.decodes, p.second.ms, p.second.decodes)
+        fun st(p: Pair<ScoreInfo, ScoreInfo>, fl: ScoreInfo, n: Int) = StrategyTiming(n, p.first.nodes, p.first.ms, p.first.decodes, p.second.ms, p.second.decodes, fl.ms, fl.decodes, fl.rows)
         b.setStrategy(strategy)
         // appending one word to a context that is already evaluated (what happens per committed word)
         val base = "(${variant++}) " + SAMPLES[0]
@@ -168,8 +189,9 @@ object Benchmark {
         val diff1 = b.consistency(SAMPLES[0], 1)
         return BenchmarkResult(
             features, loadMs, c.tokensEvaluated, perToken, CANDIDATES.size, s.ms, s.nodes, s.decodes, threads, sweep, diff, null, strategy,
-            st(timed[0], CANDIDATES.size), st(timed[1], 10), appendMs.sorted().getOrNull(appendMs.size / 2),
+            st(timed[0], flat[0], CANDIDATES.size), st(timed[1], flat[1], 10), appendMs.sorted().getOrNull(appendMs.size / 2),
             if (appendMs.isEmpty()) 0.0 else appendTokens / appendMs.size, ops?.first, ops?.second, diff1, worst, probes, setup,
+            flat[0].costFixedMs.takeIf { it > 0 }, flat[0].costRowMs.takeIf { it > 0 },
         )
     }
 

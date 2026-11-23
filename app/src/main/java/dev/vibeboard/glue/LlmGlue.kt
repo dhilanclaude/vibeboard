@@ -71,6 +71,10 @@ class LlmGlueCore(
     private val contextTransform: (String, Boolean) -> String = { text, _ -> text },
     /** the model is loaded and answers (the engine's state); the cascade is only asked while it is */
     private val modelReady: () -> Boolean = { true },
+    /** evaluates a context ahead of a question about it (the engine's lowest-priority job; see [prefetch]); null: none */
+    private val prefetcher: ((String) -> Unit)? = null,
+    /** energy proxy: the engine's model milliseconds and tokens so far (null: no engine yet); read per committed word */
+    private val busy: () -> Pair<Double, Long>? = { null },
 ) {
     private class Seen(val id: Long, val typed: String, val words: () -> List<String>)
     /**
@@ -109,6 +113,7 @@ class LlmGlueCore(
      * contains it as composing text.
      */
     fun onCommit(typed: String, source: TextSource) {
+        accountWord()
         val s = seen ?: return
         seen = null
         if (s.typed != typed || s.id != currentEventId()) return   // not the live event of this word
@@ -151,6 +156,30 @@ class LlmGlueCore(
             raw.endsWith(typed) -> raw.dropLast(typed.length)
             else -> { sink.timing("llm_skipped_context", 0f, 1); null }
         }?.takeLast(READ_CHARS)?.let { c -> try { contextTransform(c, raw != null && raw.length < READ_CHARS + typed.length) } catch (_: Throwable) { c } }
+    }
+
+    private var lastBusyMs = -1.0
+    private var lastBusyTokens = 0L
+
+    /**
+     * Energy proxy, once per committed word while the model is on: "llm_word" with ms = model milliseconds spent since the previous committed word
+     * (all requests: shadow scoring, cascade, prediction, prefetch) and n = tokens put through the model in that time. Its mean x 100 is the model
+     * time per 100 words; sum_n / count the tokens per word. Main thread.
+     */
+    private fun accountWord() {
+        if (!enabled()) return
+        val b = try { busy() } catch (_: Throwable) { null } ?: return
+        if (lastBusyMs >= 0 && b.first >= lastBusyMs) sink.timing("llm_word", (b.first - lastBusyMs).toFloat(), (b.second - lastBusyTokens).toInt().coerceAtLeast(0))
+        lastBusyMs = b.first; lastBusyTokens = b.second
+    }
+
+    /**
+     * Asks the model to evaluate [context] (the text before the word being typed, as [readContext] gives it) ahead of a question about that word.
+     * Only while the model is on and loaded; never blocks; the engine runs it after every other request.
+     */
+    fun prefetch(context: String) {
+        if (!enabled() || !modelReady()) return
+        try { prefetcher?.invoke(context); sink.timing("llm_prefetch", 0f, 1) } catch (_: Throwable) {}
     }
 
     /** A field started or ended: what was remembered of the last word (its candidates) must not outlive the field. */
@@ -237,6 +266,12 @@ class LlmGlueCore(
                 val id = result.eventId
                 val req = synchronized(lock) { inFlight?.takeIf { it.id == id } }
                 val cascade = req?.cascade
+                // how the scoring was done (numbers only): decodes and rows per request, words answered from the memo, the device's decode cost
+                sink.timing(if (cascade != null) "llm_cascade_decodes" else "llm_decodes", result.scoreMs.toFloat(), result.decodes)
+                sink.timing("llm_rows", 0f, result.rows)
+                if (result.memoHits > 0) sink.timing("llm_memo_hits", 0f, result.memoHits)
+                if (result.flatGroups > 0) sink.timing("llm_flat_groups", 0f, result.flatGroups)
+                if (result.costFixedMs > 0) { sink.timing("llm_cost_fixed", result.costFixedMs.toFloat(), 1); sink.timing("llm_cost_row", result.costRowMs.toFloat(), 1) }
                 if (cascade != null) {
                     // the cascade's request: its scores go to its own callback; nothing is attached to an event
                     val scores = DoubleArray(req.words.size) { i -> result.candidates.getOrNull(i)?.wholeWordLogProb?.toDouble()?.takeIf { it.isFinite() } ?: Double.NEGATIVE_INFINITY }
@@ -350,7 +385,9 @@ object LlmGlue {
         LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
             hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
             contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }, // vibeboard: the model reads normally capitalised text
-            modelReady = { engine().state == LlmEngine.State.Ready })
+            modelReady = { engine().state == LlmEngine.State.Ready },
+            prefetcher = { c -> engine().prefetch(c) },
+            busy = { engine().let { it.busyMs to it.busyTokens } })
     }
     /** tests: a core on a fake model */
     @Volatile private var testCore: LlmGlueCore? = null
@@ -362,6 +399,9 @@ object LlmGlue {
 
     /** The text before the composing word as the model reads it (main thread), null if not available. */
     @JvmStatic fun cascadeContext(typed: String, source: TextSource): String? = try { core.readContext(typed, source) } catch (_: Throwable) { null }
+
+    /** Evaluates the text before the word being typed ahead of the cascade's question (never blocks); see [LlmGlueCore.prefetch]. */
+    @JvmStatic fun prefetchContext(context: String) { try { core.prefetch(context) } catch (_: Throwable) {} }
 
     /** Queues the cascade's request (never blocks, never runs the model here); see [LlmGlueCore.submitCascade]. */
     @JvmStatic fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
