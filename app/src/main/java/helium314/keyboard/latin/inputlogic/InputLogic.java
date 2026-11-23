@@ -201,6 +201,15 @@ public final class InputLogic {
         mInputLogicHandler.reset();
         mConnection.requestCursorUpdates(true, true);
         setInlineEmojiSearchAction(false);
+        // vibeboard: an empty field asks for next-word predictions too (a message start); they take the place of the hint to set start suggestions, never of
+        // start suggestions the user set (dev.vibeboard.predict.PredictController)
+        try {
+            final EditorInfo vbEi = mLatinIME.getCurrentInputEditorInfo();
+            if (vbEi != null && vbEi.initialSelStart <= 0 && vbEi.initialSelEnd <= 0 && settingsValues.needsToLookupSuggestions() && settingsValues.mBigramPredictionEnabled
+                    && TextUtils.isEmpty(androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextAfterCursor(vbEi, 1, 0)))
+                mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -828,6 +837,10 @@ public final class InputLogic {
                 && processedEvent.getKeyCode() != KeyCode.ALPHA
                 && processedEvent.getKeyCode() != KeyCode.SYMBOL)
             mLastComposedWord.deactivate();
+        // vibeboard: at a sentence start (. ! ? and a space, typed or automatic) or a line start the strip asks for next-word predictions; HeliBoard kept the
+        // punctuation (neutral) strip there (its space branch updates only after a word or with an empty strip, a line break sets the neutral strip)
+        if (!processedEvent.isFunctionalKeyEvent() && !inputTransaction.requiresUpdateSuggestions() && !mSuggestedWords.isPrediction() && vbAtStart(settingsValues))
+            inputTransaction.setRequiresUpdateSuggestions();
         mConnection.endBatchEdit();
         VbCollect.eventDone(); // vibeboard
         vbKeyPrior(); // vibeboard
@@ -1641,9 +1654,6 @@ public final class InputLogic {
         vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
             mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
-        // vibeboard: at a sentence start (. ! ? and a space, typed or automatic) or a line start the strip asks for next-word predictions; HeliBoard kept
-        // the punctuation strip there (the space branch above updates only after a word or with an empty strip, a line break sets the neutral strip)
-        if (vbAtStart(settingsValues)) inputTransaction.setRequiresUpdateSuggestions();
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 

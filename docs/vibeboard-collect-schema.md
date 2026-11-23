@@ -384,6 +384,11 @@ events by `sample_weight` (Horvitz-Thompson); older rows read as 1. (2) `pred.ar
 with the model on (ms = model milliseconds of that purpose since the previous word, n = tokens; mean x 100 = ms per 100 words), `llm_shadow_sampled` (ms =
 the weight) and `llm_shadow_unsampled` once per committed word with the model on, `llm_preempted_<purpose>` (a log-only or prediction job aborted for one
 of a higher priority; ms = what it had run), `predict_pause_asked` / `predict_pause_skipped`.
+From build 77 (branch p2-boundary; no schema change): the pause switch is removed, so `pred.arrival` 7, `predict_pause_*` and the scorecard arm bit 128
+(`predict_pause`) no longer occur (the bit is always 0). New names only: timing stages `predict_start` (a model request at a sentence, line or field start,
+n = 1) and `predict_prev_message` (one with the previous message as context); scorecard counters `sc.<arm>.pred.start_sentence|start_line|start_field`
+(a prediction strip at that kind of start), `sc.<arm>.pred.start_filled` (the table's sentence starts filled empty slots without the model),
+`sc.<arm>.pred.prev_message` (the previous message was the model's context). No text, no words.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 20: the user's words in the decoder's scores** (branch p2-mixstore). Each decoder candidate gains two fields (named in

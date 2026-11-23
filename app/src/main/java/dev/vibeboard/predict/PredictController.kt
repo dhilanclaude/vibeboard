@@ -199,17 +199,31 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words))   // the n-gram weight depends on how much text the model really had (as in the offline table)
                     .let { rk -> if (flags == 0) rk else rk.map { x -> Ranked(shownForm(x.display, flags), x.source, x.modelLp, x.boostLn, x.score, x.historyRank, x.personalCode) } }
             } else null
-            env.postMain { deliver(req, id, start, epoch, before, ranked) }
+            env.postMain { deliver(req, id, start, epoch, before, ranked, if (Boundary.endsAtBoundary(ctxWords)) ctxWords else null) }
         }
     }
 
-    private fun deliver(req: StripRequest, id: Long, start: Long, epoch: Int, before: List<String?>, ranked: List<Ranked>?) {
+    /**
+     * Main thread: the model's answer is in. [startCtx]: the request was at a sentence, line or field start (its context); there, when the model gives
+     * nothing or is late and nothing happened since, the table's starts fill the strip instead ([personalWithoutModel]), since the keyboard's own strip
+     * has little or nothing there.
+     */
+    private fun deliver(req: StripRequest, id: Long, start: Long, epoch: Int, before: List<String?>, ranked: List<Ranked>?, startCtx: List<String>? = null) {
         try {
             val ms = (env.nowMs() - start).toFloat()
             val rounded = Math.round(ms / 5f) * 5f
-            if (ranked == null || ranked.isEmpty()) { record(req, 5, 0f, hbSlots(req.shown)); return }
+            val quiet = id == latest && epoch == touchEpoch.get() && pointersDown == 0 && req.stillCurrent()
+            if (ranked == null || ranked.isEmpty()) {
+                record(req, 5, 0f, hbSlots(req.shown))
+                if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
+                return
+            }
             if (id != latest) { record(req, 4, rounded, hbSlots(req.shown)); return }
-            if (ms > maxAgeMs) { record(req, 3, rounded, hbSlots(req.shown)); sink.timing("predict_late", ms, 1); return }
+            if (ms > maxAgeMs) {
+                record(req, 3, rounded, hbSlots(req.shown)); sink.timing("predict_late", ms, 1)
+                if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
+                return
+            }
             if (epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) { record(req, 4, rounded, hbSlots(req.shown)); return }
             val arranged = StripArranger.arrange(before, ranked.map { it.display })
             val same = arranged.map { it?.lowercase() } == before.map { it?.lowercase() }
@@ -241,7 +255,11 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             val hb = ArrayList<HbCand>(MAX_HB)
             for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
             val before = slotWords(shown)
-            val fillable = atStart && before.any { it == null }
+            // at a start the keyboard's own words stay only when they come from the user's history (its dictionary has no useful sentence starts): empty
+            // slots and dictionary words give way to the table's best
+            val histSlots = BooleanArray(3)
+            for (i in 0 until minOf(3, shown.size)) histSlots[LIST_TO_SLOT[i]] = shown.getInfo(i).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY
+            val fillable = atStart && (0..2).any { before[it] == null || !histSlots[it] }
             val blocked = req.blocked ?: NOT_BLOCKED
             val id = seq.incrementAndGet(); latest = id
             val epoch = touchEpoch.get(); val start = env.nowMs()
@@ -252,7 +270,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                     val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
-                    if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace) }
+                    if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots) }
                 } catch (_: Throwable) {
                 }
             }
@@ -264,15 +282,17 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     /**
      * Main thread: the personal ranking is in; it replaces the strip under the same rule as the model's answer (nothing typed, touched or newer since).
-     * [fillOnly]: the store lifted nothing, the ranking only fills the empty slots (a sentence, line or field start).
+     * [fillOnly]: the store lifted nothing (a sentence, line or field start): the words of the slots in [keep] (the user's history) stay, the ranking fills
+     * the others.
      */
-    private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false) {
+    private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false,
+                                keep: BooleanArray = BooleanArray(3) { true }) {
         try {
             if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) return
             val shown = req.shown
             val own = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
             val words = if (!fillOnly) own else {
-                val kept = before.filterNotNull()
+                val kept = before.filterIndexed { i, w -> w != null && keep[i] }.filterNotNull()
                 kept + own.filter { w -> kept.none { it.equals(w, ignoreCase = true) } }
             }
             val arranged = StripArranger.arrange(before, words)
@@ -331,6 +351,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         /** timing-log stages counting the model requests at a sentence, line or field start (n = 1 each), without and with the previous message as context */
         const val STAGE_START = "predict_start"
         const val STAGE_PREV_MESSAGE = "predict_prev_message"
+        /** the model gave nothing or was late at a start: the table's starts were asked instead (ms = time since the request) */
+        const val STAGE_START_FALLBACK = "predict_start_fallback"
         /** counter names of the boundary kinds ([Boundary] types) */
         private val START_NAMES = arrayOf("sentence", "line", "field")
         /** [askModel] flag: the model scored capitalised forms that the strip shows in the keyboard's lower-case form */

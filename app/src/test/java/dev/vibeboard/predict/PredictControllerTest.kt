@@ -217,18 +217,48 @@ class PredictControllerTest {
     @Test fun withoutTheModelTheTablesSentenceStartsFillTheEmptySlotsAtABoundaryOnly() {
         env.ready = false
         env.startTableValue = startTable(null)
+        val histLol = SuggestedWords(arrayListOf(info("lol", hist)), null, null, false, false, false, InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        startAt(histLol, "That was funny. ")
+        env.runPosted()
+        assertEquals(listOf("i", "lol", "the"), slots(shownSet), "a word of the user's history keeps the middle, the table's starts fill the rest")
+        // a word of the keyboard's dictionary (no useful sentence starts there) gives way
+        shownSet = null
         startAt(words("lol"), "That was funny. ")
         env.runPosted()
-        assertEquals(listOf("i", "lol", "the"), slots(shownSet), "HeliBoard's word keeps the middle, the table's starts fill the rest")
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
         // mid-sentence nothing is filled without the store
         shownSet = null
         startAt(words("lol"), "That was ")
         env.runPosted()
         assertEquals(null, shownSet)
-        // a full strip is left alone
-        startAt(words("lol", "ok", "yes"), "That was funny. ")
+        // a strip full of the user's history words is left alone
+        val hist3 = SuggestedWords(arrayListOf(info("lol", hist), info("ok", hist), info("yes", hist)), null, null, false, false, false, InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        startAt(hist3, "That was funny. ")
         env.runPosted()
         assertEquals(null, shownSet)
+    }
+
+    @Test fun atAStartALateOrMissingModelAnswerGivesWayToTheTablesStarts() {
+        env.startTableValue = startTable(null)
+        assertTrue(startAt(words(), "That was funny. "))
+        answer(mapOf("haha" to -1.0), 300)   // late
+        env.runPosted()
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
+        assertTrue(PredictController.STAGE_START_FALLBACK in sink.timings)
+        // not after something was typed since
+        shownSet = null; sink.timings.clear()
+        startAt(words(), "That was funny. ")
+        current = false
+        answer(mapOf("haha" to -1.0), 300)
+        env.runPosted()
+        assertEquals(null, shownSet)
+        // mid-sentence a late answer stays dropped (HeliBoard's strip is good there)
+        current = true
+        startAt(words("lol"), "That was ")
+        answer(mapOf("haha" to -1.0), 300)
+        env.runPosted()
+        assertEquals(null, shownSet)
+        assertTrue(PredictController.STAGE_START_FALLBACK !in sink.timings)
     }
 
     @Test fun theStoresLineStartsComeThroughTheStripWithoutTheModel() {
