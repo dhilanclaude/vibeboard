@@ -52,6 +52,7 @@ class CorrLogStore(
 
     /** Appends one entry; false if it could not be written (device locked, key unusable, disk error). */
     @Synchronized fun append(plain: ByteArray): Boolean {
+        if (!Keep.allowed()) return false // nothing is kept from a private field ([Keep]); a row of an ordinary field written while one is open is lost too
         readCounts()
         madeKey = false
         val key = openForAppend() ?: return false

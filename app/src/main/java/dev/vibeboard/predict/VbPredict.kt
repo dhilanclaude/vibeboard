@@ -132,7 +132,7 @@ object VbPredict {
      * the app's own fields, the device locked; the field class the logs use must be the normal one), and the field takes suggestions.
      */
     private fun memoryAllowed(sv: SettingsValues?): Boolean {
-        if (sv == null || !prevMessageOn() || locked()) return false
+        if (sv == null || !prevMessageOn() || locked() || !dev.vibeboard.collect.Keep.allowed()) return false   // Keep: the gate of everything kept beyond a word
         if (sv.mIncognitoModeEnabled || sv.mIncognitoWithoutOverride || !sv.needsToLookupSuggestions()) return false
         val ia = sv.mInputAttributes
         if (ia.mIsPasswordField || ia.mNoLearning) return false
@@ -227,10 +227,11 @@ object VbPredict {
             if (!shown.isPrediction) return
             val modelOn = enabled()
             if (!modelOn && personalParams(withModel = false) == null) return
-            if (!sv.needsToLookupSuggestions() || sv.mIncognitoWithoutOverride || sv.mInputAttributes.mNoLearning) return
+            if (!sv.needsToLookupSuggestions()) return
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
-            if (fieldClass != 0 && !(sv.mSuggestionsOverridden && fieldClass == FieldClass.NO_LEARNING.id)) return // overridden fields (app asked for no suggestions): shown, never logged: the collector records nothing there
-            //  // password, no-learning, incognito, email, address and the app's own fields: the same exclusions as the logs
+            // private fields (incognito, no-learning, no suggestions asked for, the incognito switch) as an ordinary field: shown, nothing kept
+            // (the log and the counters refuse there, dev.vibeboard.collect.Keep); password, e-mail, address, the app's own fields: nothing
+            if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val blocked: ((String) -> Boolean)? = if (sv.mBlockPotentiallyOffensive && facilitator != null) { w -> facilitator.vbIsPossiblyOffensive(w) } else null
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
             val text = LlmGlueCoreText.read(source) ?: return

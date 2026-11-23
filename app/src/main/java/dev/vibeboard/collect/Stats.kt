@@ -160,7 +160,9 @@ class StatsStore(private val random: Random = Random()) {
     /** the personal hit offsets in use per profile (profile id -> rows), for the export */
     val hitOffsets = HashMap<Int, List<HitOffsetRow>>()
 
-    @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { changes++; hitOffsets[profile] = rows }
+    @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; changes++; hitOffsets[profile] = rows }
+    /** [setHitOffsets] for the profile of [g], which is registered only when the rows may be kept ([Keep]) */
+    @Synchronized fun setHitOffsets(g: KeyGeometry, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; setHitOffsets(profileId(g), rows) }
 
     /** the id of the profile of [g], which is new when any key moved or changed size; remembers the key table of a new profile */
     @Synchronized fun profileId(g: KeyGeometry): Int {
@@ -177,6 +179,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     @Synchronized fun count(week: Int, name: String, by: Long = 1) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         changes++
         val k = CounterKey(week, name)
         counters[k] = (counters[k] ?: 0L) + by
@@ -186,6 +189,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** A batch of kept swipes (at least [dev.vibeboard.swipe.SwipeFitStore.BATCH]) of profile [profile]: adds their sums. */
     @Synchronized fun addSwipeSums(profile: Int, week: Int, sums: DoubleArray) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         changes++
         val a = swipeSums.getOrPut(SwipeSumKey(profile, week)) { DoubleArray(sums.size) }
         for (i in sums.indices) a[i] += sums[i]
@@ -201,6 +205,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** One finished near-edge observation. */
     @Synchronized fun addNearEdge(k: EdgeKey, deleted: Boolean) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         changes++
         val a = edge.getOrPut(k) { LongArray(2) }
         a[0]++; if (deleted) a[1]++
@@ -208,6 +213,7 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun counterTotal(name: String) = counters.entries.filter { it.key.name == name }.sumOf { it.value }
 
     @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         changes++
         val h = hists.getOrPut(HistKey(profile, spec.name, side)) { LongArray(spec.size) }
         h[spec.bin(value)]++
@@ -215,6 +221,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** Histograms and counters that need no label; called when a tap arrives. */
     @Synchronized fun addTapObservation(tap: Tap, week: Int) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         val pid = profileId(tap.geometry)
         val p = tap.pitch.toDouble()
         val s = tap.side.ordinal
@@ -231,12 +238,14 @@ class StatsStore(private val random: Random = Random()) {
 
     /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). */
     @Synchronized fun addSpecialTap(tap: Tap, week: Int, withSample: Boolean = false) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         if (!Keys.isTargetKey(tap.code) || Keys.isAlignable(tap.code)) return
         addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, withSample && tap.code == Keys.SPACE)
     }
 
     /** A Space press that the stock detection would have given to a letter: only a row of the Space sample, no cell (see [Tap.engineGained]). */
     @Synchronized fun addSpaceSampleOnly(tap: Tap, week: Int) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         val g = tap.geometry
         if (!g.hasKey(Keys.SPACE)) return
         changes++
@@ -248,6 +257,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** Labelled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
     @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         for (l in labels) {
             if (!addLabel(l, tier, week, withSample)) continue
             if (l.target == Keys.SPACE && l.tap.code != Keys.SPACE) count(week, Counter.MISSED_SPACE)
@@ -257,6 +267,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** Statistics of one labelled word. [r].cls null counts the word as untracked. */
     @Synchronized fun addWord(r: LabelResult, week: Int, withSample: Boolean) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         val cls = r.cls
         if (cls == null || r.tier == null) {
             count(week, if (cls == null) Counter.WORDS_UNTRACKED else Counter.wordClass(cls))

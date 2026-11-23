@@ -156,11 +156,11 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals(0L, counter(SpaceRepair.C_SPLIT))
     }
 
-    @Test fun nothingInAnIncognitoField() {
+    @Test fun repairedInAnIncognitoFieldToo() {   // a private field: the repair runs, nothing is kept
         switch(Settings.PREF_ALWAYS_INCOGNITO_MODE, true)
         glued("hello", "world")
         type(" ")
-        assertEquals("hellobworld ", text)
+        assertEquals("hello world ", text)
         switch(Settings.PREF_ALWAYS_INCOGNITO_MODE, false)
     }
 

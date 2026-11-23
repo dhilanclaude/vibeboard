@@ -120,12 +120,24 @@ object VbPersonal {
         dev.vibeboard.shadow.DecoderShadow.userWordLearned()
     }
 
-    /** Whether words typed with [sv] may be recorded and the store used: switch, HeliBoard's learning, the field and the lock. */
+    /**
+     * Whether words typed with [sv] may be recorded: [usable], and a field where something may be kept (not incognito, no-learning, a field that
+     * asked for no suggestions, nor the user's incognito switch; [dev.vibeboard.collect.Keep]).
+     */
     @JvmStatic fun allowed(sv: SettingsValues?): Boolean {
+        if (!usable(sv) || sv!!.mIncognitoModeEnabled || sv.mInputAttributes.mNoLearning) return false
+        return dev.vibeboard.collect.Keep.allowed()
+    }
+
+    /**
+     * Whether the store may be used for words typed with [sv], as read-only knowledge: switch, HeliBoard's personalised suggestions, the field and the
+     * lock. Also in private fields, where nothing is recorded ([allowed]); never in password, e-mail and address fields or the keyboard's own app.
+     */
+    @JvmStatic fun usable(sv: SettingsValues?): Boolean {
         if (sv == null || !enabled() || rt == null || lockedField) return false
-        if (!sv.mUsePersonalizedDicts || sv.mIncognitoModeEnabled) return false
+        if (!sv.mUsePersonalizedDicts) return false
         val ia = sv.mInputAttributes
-        if (ia.mIsPasswordField || ia.mNoLearning) return false
+        if (ia.mIsPasswordField) return false
         val r = rt
         if (r != null && ia.mTargetApplicationPackageName == r.app.packageName) return false
         if (ia.mInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
@@ -137,7 +149,7 @@ object VbPersonal {
     }
 
     /** The store for the suggestion pipeline and the decoder right now, or null (switched off, not loaded, empty, locked, or a field where nothing is used). Any thread, never blocks. */
-    @JvmStatic fun modelForUse(): PersonalModel? = if (loaded && allowed(Settings.getValues())) model else null
+    @JvmStatic fun modelForUse(): PersonalModel? = if (loaded && usable(Settings.getValues())) model else null
 
     /** The store's words with their user-dictionary frequency, for the decoder's trie of user words (background thread; nothing with the switch off or before the file was read). */
     @JvmStatic fun forEachTrieWord(sink: (String, Int) -> Unit) { if (enabled() && loaded) model.forEachWord(sink) }

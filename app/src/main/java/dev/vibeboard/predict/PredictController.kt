@@ -153,7 +153,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         if (shape.field == 0) {
             // no word before the cursor (the start of a field): the model is worse than the table there (offline, casual text: top-1 2.7 % against 12.0 %), and
             // still with the previous message as its context (IRC message starts: hit@1 8.4 % against the table's 10.4 %, hit@3 equal; docs/engine-decoder.md
-            // section 43). No request; the table's sentence starts and the store's field starts fill the strip; the event says so. The previous message is
+            // section 44). No request; the table's sentence starts and the store's field starts fill the strip; the event says so. The previous message is
             // the model's context from the message's second word on.
             sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
             personalWithoutModel(req, ctx, at != null)
