@@ -60,13 +60,13 @@ object Timing {
     @Volatile var enabled = true
 
     @JvmStatic fun record(stage: String, ms: Float, n: Int = 1) {
-        if (!enabled) return
+        if (!enabled || !Keep.allowedLate()) return // nothing is kept from a private field ([Keep])
         try { log?.record(stage, ms, n) } catch (_: Throwable) {}
     }
 
     /** [record] into the histogram only, not the ring of latest events (per-touch and per-job stages) */
     @JvmStatic fun recordHist(stage: String, ms: Float, n: Int = 1) {
-        if (!enabled) return
+        if (!enabled || !Keep.allowedLate()) return // nothing is kept from a private field ([Keep])
         try { log?.record(stage, ms, n, false) } catch (_: Throwable) {}
     }
 
@@ -371,6 +371,7 @@ class TuningLog(private val day: () -> Long) {
 
     /** [typed] and [words] (the keyboard's candidate strings, in the order of [candidates]) are only used to compare with the decoder's strings. */
     @Synchronized fun begin(fieldClass: Int, typedLength: Int, candidates: List<TuningCandidate>, typed: String? = null, words: List<String>? = null): Long {
+        if (!Keep.allowed()) return 0L // nothing is kept from a private field ([Keep]): no event, so nothing can be attached to one
         val id = nextId++
         open[id] = Open(day(), fieldClass, typedLength, candidates.take(MAX_CANDIDATES), typed, words?.take(MAX_CANDIDATES))
         while (open.size > MAX_OPEN) open.remove(open.keys.first())

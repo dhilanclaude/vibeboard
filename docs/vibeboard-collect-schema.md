@@ -32,8 +32,10 @@ Booleans are 0/1.
   `-1` for ctx `first`.
 * A tap is labelled only once its word is final (two further words committed, field left, keyboard hidden, cursor moved
   by the user, or 30 s idle).
-* **Never collected** (nothing buffered): password fields, fields with no-personalized-learning, incognito mode,
-  email-address and URI fields, the app's own fields, a locked device. Words typed there are only counted in
+* **Never collected**: password fields, fields with no-personalized-learning, fields that ask for no suggestions, incognito mode,
+  email-address and URI fields, the app's own fields, a locked device. Private fields (no-personalized-learning, no suggestions
+  asked for, incognito; engine-decoder.md section 43) follow the composing word in memory for the typing machinery and keep nothing,
+  not even a count. Words typed in the others (password, e-mail, URI, own app, locked) are only counted in
   `words_skipped.<class>`.
 
 ## Document

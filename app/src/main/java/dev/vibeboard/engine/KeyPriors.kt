@@ -151,11 +151,11 @@ object KeyPriors {
     /** the snapshot published last (tests, debug) */
     fun latest(): Snapshot? = snapshot
 
-    /** whether priors are in play now: the setting, and a field whose taps are collected (never password, incognito, no-learning, e-mail, URI, the lock screen) */
-    @JvmStatic fun wanted(): Boolean = enabled && VbCollect.collecting()
+    /** whether priors are in play now: the setting, and a field where the machinery runs ([VbCollect.machinery]: also private fields, where nothing is kept; never password, e-mail, URI, the lock screen) */
+    @JvmStatic fun wanted(): Boolean = enabled && VbCollect.machinery()
 
-    /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field that is not collected */
-    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && VbCollect.collecting()
+    /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field where the machinery is off */
+    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && VbCollect.machinery()
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {

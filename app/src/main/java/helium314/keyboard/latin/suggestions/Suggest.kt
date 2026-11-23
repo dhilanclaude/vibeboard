@@ -212,18 +212,18 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !(wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 && !(typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
-        dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && !Settings.getValues().mIncognitoModeEnabled // vibeboard: every-word asking of the model (no effect without a ready model)
+        dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && dev.vibeboard.collect.VbCollect.machinery() // vibeboard: every-word asking of the model (no effect without a ready model)
         val rawDecoderDecision = if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
-                if (vb.decoderCascade && !Settings.getValues().mIncognitoModeEnabled) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
+                if (vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
                 learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
         // vibeboard: every-word asking in shadow (decoder switch off): the same request as a live decision would make, timed for the log; nothing visible changes
-        if (!vb.decoderCorrects && vb.modelEveryWord && decoderEligible && !Settings.getValues().mIncognitoModeEnabled)
+        if (!vb.decoderCorrects && vb.modelEveryWord && decoderEligible && dev.vibeboard.collect.VbCollect.collecting())
             LiveDecoder.shadowAsk(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs))
         if (learnedPairAuto != null && vb.decoderCorrects) LiveDecoder.deferToStock(typedWordString) // vibeboard: a strong learned correction stands like an explicit replacement
         // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
-        if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && !Settings.getValues().mIncognitoModeEnabled)
+        if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && dev.vibeboard.collect.VbCollect.collecting())
             LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), decoderEligible,
                 if (vb.decoderCorrects) (if (hasAutoCorrection) 1 else 0) else -1, if (vb.decoderCorrects && hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null))
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
@@ -256,7 +256,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         }
         // vibeboard: missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two or more words is
         // shown and committed as the two words, like an autocorrection. It only reads a decode made on its own thread; nothing is computed here.
-        val repairSplit = if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && !Settings.getValues().mIncognitoModeEnabled)
+        val repairSplit = if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && dev.vibeboard.collect.VbCollect.machinery())
             dev.vibeboard.shadow.SpaceRepair.inSuggest(typedWordString, if (hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null,
                 forced != null || stockExplicit, vb.autoIActive && mDictionaryFacilitator.mainLocale.language == "en")
         else { if (!resultsArePredictions) dev.vibeboard.shadow.SpaceRepair.noteNone(typedWordString); null }
@@ -264,7 +264,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                 SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             VbTyping.putAutoCorrection(suggestionsList, VbDecoderStrip.correction(repairSplit), typedWordAsSuggestion)
-        } else if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && forced == null && !stockExplicit && !Settings.getValues().mIncognitoModeEnabled) {
+        } else if (!vb.decoderCorrects && vb.repairMissingSpaces && decoderEligible && forced == null && !stockExplicit && dev.vibeboard.collect.VbCollect.machinery()) {
             // a plausible split that the rule does not take is offered next to what Space inserts (tapping it commits it like any suggestion)
             dev.vibeboard.shadow.SpaceRepair.offerFor(typedWordString, vb.autoIActive && mDictionaryFacilitator.mainLocale.language == "en")?.let {
                 VbDecoderStrip.putAlternatives(suggestionsList, listOf(it), 2)

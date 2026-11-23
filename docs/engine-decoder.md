@@ -2043,7 +2043,56 @@ or "." the rest of the handle), then the decoder's near matches; tapping one com
 **Not verified.** The share of the user's handles that are corrected or completed in real use (the counters will show it); handles with digits or
 other characters are completed but not corrected (the decoder's alphabet is letters).
 
-## 43. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
+## 43. Private fields: the machinery runs, nothing is kept (`Keep`, branch p2-everywhere)
+
+**The rule.** Until this change every part of the typing machinery read the taps through the collector, and the collector was switched off in
+every field where nothing may be learned: incognito (the user's switch), fields that ask for no personalised learning, and fields that ask for no
+suggestions where the keyboard shows them anyway ("overridden"). So key targets, the decoder, the model's second opinion, missing-space repair and
+next-word suggestions silently did nothing there. The rule now separates two questions:
+
+* *May the machinery see this field's taps and text, in memory?* (`FieldClass.machinery`, `VbCollect.machinery()`): ordinary fields and the
+  private ones (NO_LEARNING, which includes overridden fields, and INCOGNITO). Not in password fields (including visible and web passwords),
+  e-mail address and URI fields, the keyboard's own app or on the lock screen: a language prior is wrong for what is typed there, so they keep
+  static regions and HeliBoard's behaviour. These classes are decided before the privacy flags (an e-mail field with the incognito switch on
+  stays an e-mail field).
+* *May anything be kept?* (`Keep.allowed()`): only outside private fields, and never while the user's incognito switch is on (then every field is
+  private in this sense).
+
+**Where the coupling was.** The per-field decision is `VbCollect.fieldClassOf` -> `Collector.startField`; `Collector.active` gated both the tap
+buffer and the statistics. Consumers that needed it for the machinery: the touch hooks (`VbTouch`, taps handed to the collector), the composing
+word's taps (`composingTapsWhy`, read by `LiveDecoder`, `KeyPriors`, `SpaceRepair`), `KeyPriors.wanted/computeWanted` (and through them the
+model-mixed key targets), `SpaceRepair.active`, the every-word model request and the cascade in `Suggest` (gated on HeliBoard's
+`mIncognitoModeEnabled`), next-word suggestions in `VbPredict` (field class 0 only), learned corrections and the personal store
+(`allowed()` meant both "apply" and "learn"). The collector now follows the composing word's taps wherever the machinery runs
+(`seeingTaps`); in a field where nothing is kept a commit just drops the buffer (no pending word, no labels, no counters). The others switch to
+`machinery()`, as does the reading of the user dictionaries into the decoder's user-word trie; learned corrections and the personal store split
+into `usable()` (applied as read-only knowledge) and `allowed()` (learned).
+Shadow work stays where something is kept: the shadow decoder, the shadow every-word ask, the key-target shadow and the previous-word check.
+
+**The choke point.** `Keep` is the one gate for everything that is kept, and it is checked by the stores, not by their consumers:
+`StatsStore` (every mutator: counters, tap cells, samples, histograms, near-edge rows, swipe sums, hit offsets), `Timing.record`,
+`TuningLog.begin` (no event, so nothing can be attached to one or exported), `CorrLogStore.append`, the editor trace, the recording entry
+points of the personal store, learned capitals and learned corrections, and the in-memory learning that outlives a word (missing-space
+repair's restore memory; the model's answer-time estimate via a ticket taken when the request is made). The gate closes when a private field's input
+starts (`VbCollect.fieldStarting` at onStartInput: on the phone the keyboard's start for a field was timed before its view started)
+starts (or the incognito switch is turned on) and opens when the next ordinary field starts; a private field's buffer, its word state in the
+live decoder, the repair's per-field block list and the overlay's tap points are dropped when it ends. Timing entries are refused for 2 s after
+a private field so that a late answer (model, background job) from it is not kept. `KeepGateTest` fails when a file of the app's own code
+starts persisting something without being one of the gated stores or a reviewed exception (settings screens, backups of data already kept).
+
+**What is not covered.** HeliBoard's own learning (user history dictionary) keeps HeliBoard's own gating (`mIncognitoModeEnabled`), which
+already learns nothing in these fields. A key-target job that finishes after the next ordinary field has started, more than 2 s after the private
+field ended, could still record its timing entry (the jobs take milliseconds). Counters `words_skipped.incognito` and `words_skipped.no_learning`
+stop counting (nothing is kept from those fields); `words_skipped.password/email/uri/...` count as before. No export field and no decision
+rule changed (no schema or rule-version bump).
+
+**Tests.** `VbPrivateFieldsTest` types a scripted session (slips, a decoder correction, a missed space, Backspace, a pick, a capital, an
+undone correction) through the real InputLogic with every feature on, in each private class, and compares the export, every file of the app,
+the editor trace and the learned data byte for byte before and after; the same session must get a decoder decision (`LiveWhy.DECIDED`) and
+key-target computations. Password, e-mail and address fields (with and without the incognito switch) get neither. `KeepGateTest` checks the
+stores refuse and the source scan above.
+
+## 44. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
 
 The context-aware key targets (section 20) need, at the moment a finger goes down, the prior of the state the keyboard is in: the letters typed so far,
 the positions of their taps and the previous words. Until now the prior of a state was computed only after the state began, that is after the previous

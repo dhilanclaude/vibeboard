@@ -18,7 +18,8 @@ import javax.crypto.spec.SecretKeySpec
  * fingerprints of texts, no text as such, though a key code can be a letter) plus the package name of the app of each text field and
  * the keyboard's own state at each entry (expected selection, batch nesting depth, slow-connection mode, composing length, cache),
  * in a RAM ring of the last [CAPACITY] entries. Written out only by an explicit export; cleared when the setting is off.
- * Never active in password fields, in fields that ask for no personalized learning, or with the always-incognito setting on.
+ * Never active in password fields, in fields that ask for no personalized learning or for no suggestions, or with the always-incognito setting on;
+ * every entry also passes [dev.vibeboard.collect.Keep] (nothing is kept from a private field).
  * Disabled it costs one boolean read per connection lookup.
  *
  * Fingerprints are keyed with a random secret made for each process and again at every clear, kept in RAM only and never exported:
@@ -123,6 +124,7 @@ object EditorTrace {
     /** one entry: d= is the duration of a call in ms (wall clock on the calling thread); cursor= is the keyboard's expected selection
      *  (start, and ..end when it is a range; -1 = unknown), nest= its batch-edit depth, slow=1 while it is in the slow-connection mode */
     @Synchronized private fun add(kind: String, name: String, args: String, result: String, nanos: Long) {
+        if (!dev.vibeboard.collect.Keep.allowed()) return // nothing is kept from a private field (the gate also covers the incognito switch turned on in an open field)
         val now = SystemClock.uptimeMillis()
         if (t0 < 0) t0 = now
         val b = belief

@@ -62,6 +62,8 @@ object CascadeLive {
                  val shadow: Boolean = false) : dev.vibeboard.collect.ModelAnswer {
         @Volatile var lm: DoubleArray? = null
         @Volatile var finished = false
+        /** where it was made ([dev.vibeboard.collect.Keep.ticket]): an answer to a private field's word teaches the adaptive wait nothing */
+        val keepTicket = dev.vibeboard.collect.Keep.ticket()
         @Volatile var submitted = false
         @Volatile var modelMs = 0.0
         @Volatile var waitedMs = -1f
@@ -207,7 +209,7 @@ object CascadeLive {
         t.finished = true
         t.latch.countDown()
         // the device's answer times for the adaptive wait: answered after T, or ended without an answer after d (all we know: T > d)
-        if (t.submittedAt != 0L) {
+        if (t.submittedAt != 0L && dev.vibeboard.collect.Keep.allowed(t.keepTicket)) {
             val ms = (now - t.submittedAt) / 1e6f
             if (scores != null) answerTimes.answered(ms) else answerTimes.noAnswer(ms)
         }

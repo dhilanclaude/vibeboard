@@ -83,9 +83,14 @@ class Collector(
     var fieldClass = FieldClass.NORMAL; private set
     /** the always-incognito switch was turned on in the open field (see [setSuspended]) */
     @Volatile var suspended = false; private set
-    /** false in excluded fields and while incognito is on: every event is ignored (and only words are counted by privacy class) */
+    /** false in excluded fields and while incognito is on: nothing is kept (only words are counted by privacy class, outside private fields) */
     val active get() = fieldClass.collected && !suspended
     val collectingTaps get() = active && config.touch
+    /** the typing machinery runs in the field ([FieldClass.machinery]): the composing word's taps are followed in memory for it, also where nothing is kept */
+    val seeing get() = fieldClass.machinery
+    val seeingTaps get() = seeing && config.touch
+    /** nothing may be kept from the open field, yet the machinery may run there ([Keep]): private fields, and every field while incognito is on */
+    val keepsNothing get() = !active && (seeing || suspended)
 
     private val linker = TapLinker()
     /** the near-edge log (see [NearEdge]); the edge setting active now comes from the engine */
@@ -121,23 +126,27 @@ class Collector(
     // ---- field lifecycle
 
     fun startField(cls: FieldClass) {
-        flush()
+        leaveField()
         fieldClass = cls
         publish()
         linker.reset(); inbox = null; buf = null
     }
 
-    fun endField() { flush(); inbox = null }
+    fun endField() { leaveField(); inbox = null }
+
+    /** the open field ends: its pending words become statistics, or, in a field where nothing is kept, everything held for it is dropped */
+    private fun leaveField() { if (keepsNothing) reset() else flush() }
 
     /**
      * Incognito was switched on (or off) in the open field: from this moment on nothing is collected, and what is held in memory for the open
      * word and the pending ones is dropped without becoming statistics (the user declared the field private; the words typed before the switch
-     * are not labelled afterwards). Main thread, like the taps.
+     * are not labelled afterwards). Switched off: the taps followed while it was on are dropped too, so they never become a collected word.
+     * Main thread, like the taps.
      */
     fun setSuspended(on: Boolean) {
         if (on == suspended) return
         suspended = on
-        if (on) reset()
+        reset()
         publish()
     }
 
@@ -184,7 +193,8 @@ class Collector(
 
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
+        if (!collectingTaps) { linker.link(tap); inbox = tap; return } // a private field: the tap is followed for the composing word only, nothing is counted
         closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
         lastActivity = now()
         linker.link(tap)
@@ -282,7 +292,7 @@ class Collector(
 
     /** A character was added to the composing word. */
     fun letterTyped(code: Int) {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
         composingLettersLeft = 0
         lastActivity = now()
         val b = buf ?: Buf().also { buf = it }
@@ -308,7 +318,7 @@ class Collector(
 
     /** The last character of the composing word was deleted. */
     fun backspaceComposing() {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
         bsSaw(BsKind.LETTER)
         lastActivity = now()
         val b = buf ?: return
@@ -329,7 +339,7 @@ class Collector(
      * touching it. If it is one of the pending words, its original taps are kept for fix-retype labelling.
      */
     fun composingRestarted(word: CharSequence) {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
         bsSaw(BsKind.REOPEN)
         composingLettersLeft = 0
         lastActivity = now()
@@ -367,7 +377,7 @@ class Collector(
      * taken from the pending list only if it is that commit.
      */
     fun lastCommitReverted() {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
         bsSaw(BsKind.RESTORE)
         lastActivity = now()
         val w = week()
@@ -417,7 +427,7 @@ class Collector(
      * when committed any more, so it must not be labelled as such.
      */
     fun composingDeleted(letters: Int = 0) {
-        if (!collectingTaps) return
+        if (!seeingTaps) return
         bsSaw(BsKind.WORD)
         buf?.let { if (it.orig != null) it.edited = true }
         discardBuf(deleted = true)
@@ -431,7 +441,7 @@ class Collector(
     private fun publish() {
         val b = buf
         published = when {
-            !collectingTaps || b == null || b.entries.isEmpty() && b.orig == null -> Published(null, TapsWhy.NO_TAPS)
+            !seeingTaps || b == null || b.entries.isEmpty() && b.orig == null -> Published(null, TapsWhy.NO_TAPS)
             b.orig != null -> Published(null, TapsWhy.RESUMED)
             b.tainted || !b.positionsKnown -> Published(null, TapsWhy.NON_TAP)
             else -> {
@@ -470,7 +480,9 @@ class Collector(
     fun onCommit(finalText: CharSequence, source: CommitSource, autocorrected: Boolean, pickSlot: Int = -1, outcome: TuningOutcome? = null,
                  typed: CharSequence? = null, corrKind: Int = if (autocorrected) CorrKind.HB else CorrKind.NONE) {
         if (!active) {
-            store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass))
+            store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass)) // refused by the store where nothing is kept ([Keep])
+            // a private field: the word's taps were followed for the machinery only; they are dropped with the commit, no pending word is made
+            buf = null; currentTuningId = 0; composingLettersLeft = 0; lastCommit = null; lastCommitAuto = false; lastCommitKind = CorrKind.NONE
             return
         }
         lastActivity = now()
