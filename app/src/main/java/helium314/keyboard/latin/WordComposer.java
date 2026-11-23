@@ -87,6 +87,7 @@ public final class WordComposer {
         mAutoCorrection = other.mAutoCorrection;
         mIsResumed = other.mIsResumed;
         mVbResumedFromMemory = other.mVbResumedFromMemory;
+        mVbHandle = other.mVbHandle;
         mIsBatchMode = other.mIsBatchMode;
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
@@ -125,6 +126,7 @@ public final class WordComposer {
         mDigitsCount = 0;
         mIsOnlyFirstCharCapitalized = false;
         mVbResumedFromMemory = false;
+        mVbHandle = false;
         mIsResumed = false;
         mIsBatchMode = false;
         mRejectedBatchModeSuggestion = null;
@@ -441,6 +443,12 @@ public final class WordComposer {
     public boolean isResumed() {
         return mIsResumed;
     }
+
+    // vibeboard: the word directly follows "@" (since the last whitespace: a handle such as @name or @first_last, or the part after the @ of an
+    // address): no corrector replaces it, nothing splits it, nothing capitalises it (dev.vibeboard.typing.Handles). Set when the word starts or is resumed.
+    private boolean mVbHandle;
+    public void setVbHandle(final boolean handle) { mVbHandle = handle; }
+    public boolean isVbHandle() { return mVbHandle; }
 
     // vibeboard
     public void markResumedFromMemory() {

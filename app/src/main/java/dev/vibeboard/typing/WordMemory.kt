@@ -159,10 +159,11 @@ class WordMemory {
     /**
      * The split of a typed string into several words ("hello world" for "helloworld", dev.vibeboard.shadow.SpaceRepair) is restored like any autocorrection,
      * by tapping the typed string in the strip. The composing word is then only the last of its words: this many characters in front of it (the other words
-     * and their spaces) belong to the split and are replaced with it (InputLogic widens the composing region before the pick). 0: not a split.
+     * and their spaces) belong to the split and are replaced with it when [picked] is the typed string or the split itself (InputLogic widens the composing region
+     * before the pick). 0: not a split, or another pick.
      */
-    fun splitPrefixLength(composer: WordComposer): Int =
-        if (resumedEntry != null && composer.isResumedFromMemory && resumedText == composer.typedWord) resumedSplitBefore else 0
+    fun splitPrefixLength(composer: WordComposer, picked: String): Int =
+        resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0
 
     /**
      * Resume of the last word of a split, with the cursor at its end (Backspace over the space after it, or a tap at its end): the split's words must stand
@@ -181,7 +182,10 @@ class WordMemory {
             composer.markResumedFromMemory()
             val inEditor = SuggestedWordInfo(wordText, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             val typedInfo = SuggestedWordInfo(e.typed, "", 0, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
-            val display = SuggestedWords(arrayListOf(inEditor, typedInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+            // the strip shows size - 1 items (SuggestedWords.wordCountToShow): the split itself comes third, so that the word and the typed string are both shown;
+            // picking the split rewrites the same text (InputLogic widens the composing region over it as for the typed string)
+            val splitInfo = SuggestedWordInfo(e.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            val display = SuggestedWords(arrayListOf(inEditor, typedInfo, splitInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
             resumedEntry = e; resumedText = wordText; resumedSuggestions = display; resumedSplitBefore = prefix.length
             return display
         }
