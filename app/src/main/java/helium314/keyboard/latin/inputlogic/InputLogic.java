@@ -596,7 +596,7 @@ public final class InputLogic {
     private boolean vbInsertAutoSpace(final SettingsValues settingsValues, final boolean fromPick) {
         dev.vibeboard.typing.EditorTrace.tag("autospace");
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
-        if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) return false;
+        if (after != null && after.length() > 0 && (after.charAt(0) == ' ' || after.charAt(0) == '\t')) return false; // vibeboard: a space or tab follows; a line break does not stop the space
         final int cursorBefore = mConnection.getExpectedSelectionEnd();
         mConnection.beginBatchEdit();
         insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
