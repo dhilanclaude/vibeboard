@@ -20,6 +20,7 @@ import dev.vibeboard.collect.Counter; // vibeboard
 import dev.vibeboard.collect.VbTouch; // vibeboard
 import dev.vibeboard.start.SlideOpensPopup; // vibeboard
 import dev.vibeboard.typing.VbSpaceSwipe; // vibeboard
+import dev.vibeboard.typing.SpaceSwipeMode; // vibeboard
 import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter;
 import helium314.keyboard.keyboard.internal.BatchInputArbiter.BatchInputArbiterListener;
@@ -719,7 +720,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
         mVbBackspaceSent = false; // vibeboard
-        mVbArmedX = false; mVbArmedY = false; // vibeboard
+        mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
@@ -962,27 +963,37 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private static final int VB_DEAD_Y = KtxKt.dpToPx(36, Resources.getSystem()); // vertical dead zone before the first line move
     private static final int VB_STEP_Y = KtxKt.dpToPx(28, Resources.getSystem()); // one line per this much vertical travel after that
 
-    private void vbSwipe2D(final int x, final int y) {
-        final VbSpaceSwipe.Plan p = VbSpaceSwipe.INSTANCE.plan(mVbArmedX, mVbArmedY, x - mStartX, y - mStartY,
-                mKeyboard.mMostCommonKeyWidth, sPointerStep, VB_DEAD_Y, VB_STEP_Y);
+    private int mVbDownX, mVbTravel; // horizontal travel of a touch on the space bar (counter space_slide_typed_space)
+    private boolean mVbCursorMoved; // the cursor really moved during this touch (counter space_swipe_cursor_moved)
+
+    // the sensitivity mode of the space bar swipe; the horizontal action None (cursor movement off) turns all of Vibeboard's handling off
+    private SpaceSwipeMode vbSwipeMode(final SettingsValues sv) {
+        return sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.NONE ? SpaceSwipeMode.OFF : sv.mVbTyping.getSpaceSwipeMode();
+    }
+
+    private void vbSwipe2D(final int x, final int y, final SpaceSwipeMode mode) {
+        final VbSpaceSwipe.Plan p = VbSpaceSwipe.INSTANCE.plan(mode, mVbArmedX, mVbArmedY, x - mStartX, y - mStartY,
+                mKeyboard.mMostCommonKeyWidth, sPointerStep, VB_DEAD_Y, VB_STEP_Y, SystemClock.elapsedRealtime() - mStartTime);
         if (!p.getArmedX() && !p.getArmedY()) return; // still a tap
         if (!mVbArmedX && !mVbArmedY) sTimerProxy.cancelKeyTimersOf(this); // the swipe starts: no long press, no key repeat
         mVbArmedX = p.getArmedX();
         mVbArmedY = p.getArmedY();
         mInHorizontalSwipe = true; // "a swipe is running": the release types no space (both flags are only read together)
-        if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) mStartX += p.getStepsX() * sPointerStep;
+        if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) { mStartX += p.getStepsX() * sPointerStep; mVbCursorMoved = true; }
         if (p.getStepsY() != 0) {
-            sListener.onVbCursorLines(p.getStepsY());
+            if (sListener.onVbCursorLines(p.getStepsY())) mVbCursorMoved = true;
             mStartY += p.getStepsY() * VB_STEP_Y; // used up whether or not the field could move (single line, first or last line)
         }
     }
 
     private void onKeySwipe(final int code, final int x, final int y, final long eventTime) {
         final SettingsValues sv = Settings.getValues();
+        final SpaceSwipeMode vbMode = vbSwipeMode(sv);
+        if (code == Constants.CODE_SPACE) mVbTravel = Math.max(mVbTravel, abs(x - mVbDownX));
         if (code == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.twoDimensional(sv.mVbTyping.getSpaceSwipeVertical(),
-                sv.mVbTyping.getSpaceSwipeImmediate(), sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.MOVE_CURSOR,
+                vbMode, sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.MOVE_CURSOR,
                 sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.NONE || sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.MOVE_CURSOR)) {
-            vbSwipe2D(x, y);
+            vbSwipe2D(x, y, vbMode);
             return;
         }
         final int fastTypingTimeout = 2 * sv.mKeyLongpressTimeout / 3;
@@ -993,7 +1004,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // vibeboard: with vb_space_swipe_immediate the horizontal space swipe has no timing at all: it waits for a distance (one key width) instead of
         // the fast-typing delay below, see VbSpaceSwipe
         final VbSpaceSwipe.Decision vbDecision = code != Constants.CODE_SPACE ? VbSpaceSwipe.Decision.STOCK : VbSpaceSwipe.INSTANCE.decide(
-                sv.mVbTyping.getSpaceSwipeImmediate(), mInHorizontalSwipe || mInVerticalSwipe, x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyWidth);
+                vbMode, mInHorizontalSwipe || mInVerticalSwipe, x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyWidth, sPointerStep,
+                SystemClock.elapsedRealtime() - mStartTime);
         if (vbDecision == VbSpaceSwipe.Decision.WAIT) return;
         if (vbDecision == VbSpaceSwipe.Decision.STOCK && code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
             return;
@@ -1012,6 +1024,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                     mInVerticalSwipe = true;
                 } else if (oneShotSwipe(sv.mSpaceSwipeVertical)) return;
                 if (sListener.onVerticalSpaceSwipe(stepsY)) {
+                    mVbCursorMoved = true; // vibeboard
                     mStartY += stepsY * sPointerStep;
                 }
                 return;
@@ -1025,6 +1038,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                     mInHorizontalSwipe = true;
                 } else if (oneShotSwipe(sv.mSpaceSwipeHorizontal)) return;
                 if (sListener.onHorizontalSpaceSwipe(stepsX)) {
+                    mVbCursorMoved = true; // vibeboard
                     mStartX += stepsX * sPointerStep;
                 }
             }
@@ -1161,9 +1175,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 mInHorizontalSwipe = false;
                 mInVerticalSwipe = false;
                 VbTouch.counted(currentKey != null && currentKey.getCode() == KeyCode.DELETE ? Counter.SWIPE_BACKSPACE : Counter.SWIPE_SPACE); // vibeboard
+                if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.swipeMovedCursor(true, mVbCursorMoved)) VbTouch.counted(Counter.SPACE_SWIPE_CURSOR_MOVED); // vibeboard
                 sListener.onEndSpaceSwipe();
                 return;
             }
+            // vibeboard: a touch that slid at least one step on the space bar and still types a space (how often Instant would have swallowed it)
+            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.slideEndedAsSpace(mVbTravel, sPointerStep, false)) VbTouch.counted(Counter.SPACE_SLIDE_TYPED_SPACE);
         }
 
         if (sInGesture) {
