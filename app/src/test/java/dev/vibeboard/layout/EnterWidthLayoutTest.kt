@@ -43,6 +43,8 @@ class EnterWidthLayoutTest {
             .setSubtypeMode("keyboard").setSubtypeExtraValue(extra).build()
     }
 
+    @kotlin.test.AfterTest fun restore() = latinIME.prefs().edit { remove(Settings.PREF_VB_ENTER_WIDTH); remove(Settings.PREF_SHOW_NUMBER_ROW); remove(Settings.PREF_SHOW_EMOJI_KEY) }
+
     private fun setting(v: Int?) = latinIME.prefs().edit { if (v == null) remove(Settings.PREF_VB_ENTER_WIDTH) else putInt(Settings.PREF_VB_ENTER_WIDTH, v) }
     private fun numberRow(on: Boolean) = latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_NUMBER_ROW, on) }
 
