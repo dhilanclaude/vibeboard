@@ -1726,3 +1726,38 @@ address fields. The debug correction log marks splits with their word count and 
 **Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect) and of this user (their exports hold no taps); the share
 of the user's own glued look-alikes (usernames, tags); the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`,
 `decoder_live` and `space_repair` stages will show it).
+
+## 37. One next-character rule for the automatic space (`NextChar`, branch p2-pickspace)
+
+The automatic (weak) space after a tapped suggestion, after a swiped word and right after `. , ; : ! ?` looks at the character after
+the cursor. The pick path had a test of its own, `Character.isWhitespace`, which is also true for a line break: a pick right before a
+line break got no space at all (space state NONE, so not even the phantom space). The mark path (since 0.2.45) and the swipe path
+stopped only at a space or tab. Some apps keep characters after the end of the message (line breaks, placeholders), so in those apps
+every pick lost its space.
+
+One rule now serves all three (`dev.vibeboard.typing.NextChar`, called by `InputLogic.vbInsertAutoSpace`):
+
+| next character | class | automatic space |
+|---|---|---|
+| space, tab, other horizontal spaces (no-break, thin, ideographic) | `space` | no |
+| `. , ; : ! ? ) ] } " '` ellipsis, closing quotes and other closing punctuation | `mark` | no |
+| letter, digit, combining mark (the cursor is inside a word) | `word` | no |
+| nothing (end of the text) | `end` | yes |
+| the read failed | `read-failed` | yes |
+| `\n`, `\r`, U+2028, U+2029, U+0085, VT, FF | `line-break` | yes |
+| format and control characters, U+FFFC (object), U+FFFD | `invisible` | yes |
+| anything else: opening brackets, symbols, emoji | `other` | yes |
+
+Blocked after a pick: space state NONE, as before for a following space. Blocked after a swipe: the phantom space, as before.
+Whether the space went in is now the answer of `insertAutomaticSpaceIfOptionsAndTextAllow` (URL and email fields, settings), no
+longer a comparison of the expected cursor before and after: while the cursor position is unknown after a failed read (0.2.50 on) both
+are -1, so the comparison said "no space" although one had been committed, and the pick path then set the phantom space as well, which
+put a second space before the next word.
+
+Other changes in behaviour: a pick or a mark right before a closing mark no longer puts a space in front of it (`(we.)`, not
+`(we. )`); none is added before a no-break space or a letter. A space typed right after the automatic space stays a real second space
+(unchanged decision: a typed space is never absorbed).
+
+Editor trace: one line per decision, `cb=pick-space|swipe-space|mark-space args=[added:CLASS]`, `[skipped:CLASS]` (the next character)
+or `[skipped:not-allowed:CLASS]` (the field or the settings take no automatic space). CLASS carries the code point only for spaces,
+line breaks and invisible characters (`line-break:u+000a`, `invisible:u+200b`, `space:u+0020`), never for letters, digits or marks.
