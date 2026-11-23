@@ -128,7 +128,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
             // segmentation (SegEval.kt): words=1..4, pomit=P(space never tapped), legacy=1 the earlier two-word extension, splitmargin=class margin of a multi-word reading
-            maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.01").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
+            maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.001").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),
             legacyHiddenSpace = o["legacy"] == "1",
             // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)

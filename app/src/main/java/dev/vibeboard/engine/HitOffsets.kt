@@ -153,6 +153,10 @@ object OffsetBuilder {
     }
 
     private fun sameKey(stored: KeyCell?, now: KeyCell?): Boolean =
+        // the space bar is what a change of the bottom row's widths (the Enter key setting) stretches: its taps are used for the vertical
+        // boundary to the letters above, which does not depend on its width, so for the bar only the row (centre y, height) has to be the same
+        if (stored != null && now != null && stored.code == Keys.SPACE) abs(stored.cy - now.cy) <= CENTRE_TOLERANCE_PX && abs(stored.height - now.height) <= SIZE_TOLERANCE_PX
+        else
         stored != null && now != null &&
             abs(stored.cx - now.cx) <= CENTRE_TOLERANCE_PX && abs(stored.cy - now.cy) <= CENTRE_TOLERANCE_PX &&
             abs(stored.width - now.width) <= SIZE_TOLERANCE_PX && abs(stored.height - now.height) <= SIZE_TOLERANCE_PX
