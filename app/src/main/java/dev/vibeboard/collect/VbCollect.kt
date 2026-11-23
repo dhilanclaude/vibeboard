@@ -395,9 +395,29 @@ object VbCollect {
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
             withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
+            // schema 23: what the user taught on the review screen, counts only (never the strings)
+            withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
+            withDay["learned_corrections_protected"] = lc.protectedCount().toString()
+            withDay["learned_corrections_taught"] = lc.taughtCount().toString()
         } catch (_: Throwable) {}
         CollectCodec.writeGzip(r.data, withDay, out)
         return true
+    }
+
+    /**
+     * The review screen taught something about the word event shared with a correction log entry ([ref]): [taught] its corrected outcome (numbers
+     * only, [TaughtOutcome]), null to take it back. Any thread; the collected data is read first if needed and saved at once. False: the event is
+     * gone (older than the ring) or collection is not set up.
+     */
+    @JvmStatic fun teachEvent(ref: Int, taught: IntArray?): Boolean {
+        val r = rt ?: return false
+        if (ref == 0) return false
+        return try {
+            r.store().load()
+            val ok = r.data.tuning.teach(ref, taught)
+            if (ok) r.executor.execute { save(r, force = true) }
+            ok
+        } catch (_: Throwable) { false }
     }
 
     /** Deletes everything collected, in memory and on disk; call on a background thread. */
@@ -436,6 +456,8 @@ object VbCollect {
     @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
     @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+    /** a count of an action on a settings screen (no field open), numbers only, with collection switched on */
+    @JvmStatic fun countOutsideField(name: String) = safe { it.collector.countOutsideField(name) }
     /** A scorecard counter of the open field's arm (`sc.<arm>.<metric>`; same gating as the taps). */
     @JvmStatic fun countArm(metric: String) = safe { it.collector.countArm(metric) }
     /** InputLogic: a Backspace press is being handled ([repeat]: a key repeat of a held Backspace); what it did is counted when the event is done. */
@@ -563,7 +585,7 @@ object VbCollect {
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
                 r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
-                    dev.vibeboard.typing.LearnedCorrections.noteFor(typed))) // vibeboard: what a learned correction did for this word
+                    dev.vibeboard.typing.LearnedCorrections.noteFor(typed), dev.vibeboard.typing.LearnedCorrections.positionFor(typed))) // vibeboard: what a learned correction did for this word, and its position bucket
             // vibeboard: an event that carries a next-word prediction record is a result in itself: finished (nothing chosen), not dropped
             latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)

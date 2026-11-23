@@ -45,7 +45,7 @@ class PredictLogTest {
         val id = open(log, "x", listOf("x")); log.finish(id, outcome)
         val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, log), mapOf("app_version" to "t"))
         // an event row of schema 13 ends after the decoder element: cut the two new elements and the schema number
-        val old = text.replaceFirst("\"schema\":14", "\"schema\":13").replace(",[],null]", "]")
+        val old = text.replaceFirst("\"schema\":14", "\"schema\":13").replace(",[],null,0,null]", "]")   // (schema 23 added ref and taught after pred)
         assertTrue(old != text)
         val back = CollectCodec.fromText(old, { 20779L }).tuning.ring.toList().single()
         assertTrue(back.ctx.isEmpty() && back.pred == null)

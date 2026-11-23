@@ -1726,3 +1726,44 @@ address fields. The debug correction log marks splits with their word count and 
 **Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect) and of this user (their exports hold no taps); the share
 of the user's own glued look-alikes (usernames, tags); the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`,
 `decoder_live` and `space_repair` stages will show it).
+## 37. Review my corrections: the correction log teaches (branch p2-review)
+
+**The row.** The viewer of the correction log (`vb_correction_log`, debug, off by default) used to print `typed → keyboard / decoder / decoder + model →
+kept (how)` and `acted: heliboard (X) · after: …`, which needed a legend and read wrongly ("after" were the words before). Each row now explains itself:
+line 1 `… previous words [typed]  →  final word` (the final word taught on this screen if there is one, marked "(taught)"); line 2 three labelled chips
+`HeliBoard: …`, `Decoder: …`, `Decoder + model: …`, each what that corrector would have put in the text ("no change" when it would leave the typed string,
+"as HeliBoard" / "as Decoder" where it defers), with ✓ (green) when that is the final word and ✗ (red) when not; line 3 in words what acted and what the
+user did ("HeliBoard changed it to typing · you picked typing in the strip · 2026-11-23 16:59 UTC"); line 4 what was taught. A header over the current
+filter: entries shown, with a known final word, taught; how often each corrector gave the final word, and how often each was the only one right
+(`CorrReview.summary`). Plain Compose (FlowRow for the chips, so a narrow phone wraps them).
+
+**Teaching** (tap a row; `CorrTeach`, all on the log's background thread, each undoable from the entry; the list on the Text correction screen shows
+taught pairs, blocked pairs and protected strings, each with Forget):
+(a) "This correction was wrong: never change X to Y" (only where a correction acted): blocks X -> Y.
+(b) "It should have been …": one-tap candidates (the final word, what was committed, each corrector's output, the decoder's candidates, a learned
+pair's word; the typed string left out) or a typed word: creates or strengthens the learned pair X -> W in the entry's position bucket so that it is
+automatic at once (`CorrectionModel.teach`: corrections there at least `TAUGHT_CORRECTIONS` = 4, which fades to the threshold 2.5 in about 60 days without
+use, and at least three times the count against it); the entry's final word becomes W, the label nothing else can give for a typo sent unnoticed.
+(c) "Keep X as typed": X is protected (no corrector changes it); on confirmation also a kept and known personal word, as after a restore.
+(d) "The final text was right": confirms the logged final word as the label.
+The newest instruction wins: teaching a pair unblocks it and unprotects X; an undo takes back exactly what its action added (`CorrectionModel.untaught`
+subtracts the corrections it added; the pair goes if nothing is left).
+
+**The block list reaches every corrector** through one question, `LearnedCorrections.blocks(typed, out, who)` (a hash lookup, any thread, counter
+`review.blocked_<who>`): HeliBoard's own autocorrection (Suggest: `hasAutoCorrection` is false when its first suggestion is blocked; the same place where
+learned corrections hook in), the forced corrections (automatic I, text replacements), the decoder (`LiveDecoder.decide`: a blocked output becomes the
+typed string, so the strip keeps the typed string in the middle), the missing-space repair (`SpaceRepair.inSuggest` and `atCommit`: no split) and the
+learned pairs (`CorrectionModel.decision` skips a blocked pair and `observe` does not learn it again). A protected string blocks every output. Equal
+strings (capitals only) are never blocked, so learned capitals are unaffected. The block applies in every field: it stores nothing and only ever leaves
+the typed string. It is not a change of the decoder's decision rule (`RULE_VERSION` unchanged): with an empty list everything is as before, and the shadow
+decoder's would-be decisions in the export still show what the rule alone would do.
+
+**For the analysis.** The log entry (format 2) gains `ref` (shared with the word event of the numbers-only export, schema 23), `pos`, the decoder's
+candidates up to five with their index `i`, and `lit` (the typed string's index among them). On each action the phone compares the taught final word with
+the entry's strings and writes the corrected outcome `[label, final_is_typed, committed_is_final, final_index, blocked]` into the event (`taught`), so the
+judgement of the correctors can use labels that only the user can give; scripts/ analysis: `taught` rows replace the event's final-word fields.
+The log's file export writes each entry with a `taught` object. Storage and privacy: docs/vibeboard-collect-schema.md, "Review my corrections".
+
+**Tests.** `CorrectionModelTaughtTest` (block, protect, teach and its exact undo, storage and older readers), `CorrReviewTest` (marks, summary, corrected
+outcome, file export), `VbReviewTest` (each action and its undo through InputLogic, the block respected by HeliBoard, the decoder, the missing-space repair
+and the learned pairs, nothing taught from private fields, the numbers export and the backup copy).
