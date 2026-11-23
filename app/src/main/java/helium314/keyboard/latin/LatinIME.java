@@ -1506,8 +1506,11 @@ public class LatinIME extends InputMethodService implements
             // No need to feedback while finger is dragging.
             return;
         }
-        if (code == KeyCode.DELETE) { // vibeboard: a deletion has its feedback from the deletion itself (vbDeletionFeedback), not from key repeats
-            if (repeatCount > 0 || !mInputLogic.mConnection.canDeleteCharacters()) return;
+        // vibeboard: every press of Backspace has the key feedback once, also when there is nothing to delete or what goes is a selection
+        // (an empty field, the start of the text, a selection from the start, a field that gets key events). Held repeats have theirs from
+        // each deletion step (vbDeletionFeedback), not from the raw key repeat.
+        if (code == KeyCode.DELETE) {
+            if (repeatCount > 0) return;
         }
         if (repeatCount > 0) {
             // No need to feedback when repeat delete/cursor keys will have no effect.
