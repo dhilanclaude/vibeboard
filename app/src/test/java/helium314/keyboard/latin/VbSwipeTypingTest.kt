@@ -223,4 +223,15 @@ class VbSwipeTypingTest : VbInputHarness() {
         val ms = (System.nanoTime() - t0) / 1e6 / 5
         assertTrue(ms < 250, "$ms ms per swipe")
     }
+
+    @Test fun aSwipedWordGetsItsSpaceBeforeALineBreakButNotBeforeAMark() {
+        setText("\n")
+        setCursorPosition(0)
+        swipe("hello")
+        assertEquals("hello \n", text)
+        setText(".")
+        setCursorPosition(0)
+        swipe("hello")
+        assertEquals("hello.", text)
+    }
 }
