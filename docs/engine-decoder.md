@@ -1363,7 +1363,35 @@ during a block as `llm_refused_blocked`; a prediction whose candidate gathering 
 threshold, so it read 0 after automatic corrections that were undone. It now counts committed words replaced automatically by a pair (stats counter
 `corrections.automatic`), with `learned_corrections_offered` and `learned_corrections_undone` beside it and the old number as
 `learned_corrections_automatic_pairs` (schema 18).
-## 29. Seeing the key targets: a debug overlay (`vb_show_key_targets`, default off, branch p2-keyviz)
+
+## 29. Swipe typing in the app: word bubble switch, timings in private fields, the app path on real traces (branch p2-swipefix)
+
+**Word bubble.** After a finished gesture HeliBoard draws its first word in a floating bubble for a moment (above the keyboard, or at the
+finger with the "dynamic" variant), governed by its own "floating preview" switch. That switch sits on HeliBoard's gesture-typing screen,
+which is hidden without the gesture library, so with Vibeboard's swipe typing the bubble was always shown and could not be turned off.
+New switch `vb_swipe_preview_text` ("Show the swiped word in a bubble", Text correction, next to the swipe-typing switch), **off by
+default**. With `vb_swipe_typing` on it alone decides `SettingsValues.mGestureFloatingPreviewTextEnabled` (both variants); when it was never
+set, an explicitly stored value of HeliBoard's switch is taken over (only reachable with the gesture library), else off, so existing
+installs read off without any write. Swipe typing off: HeliBoard's value as before. The trail is unchanged. While the finger moves nothing
+else is drawn: the gesture updates carry no words, so neither the bubble nor the strip shows anything until lift-off.
+
+**Timings in private fields.** `swipe_decode` and `swipe_failed` are recorded only where data is collected (`VbCollect.collecting()`, the
+rule of the `suggest` stage), so a swipe in an incognito or no-learning field, with "Force incognito" or with collection off leaves no
+count; password fields were never decoded. The swipe counters and the swipe-fit sums were already gated.
+
+**The app path against the offline decoder.** 400 swipes of test users of How-We-Swipe (section 2 of engine-swipe.md), mapped in key
+units onto a 1080 px keyboard and replayed on an emulator as touch streams with their recorded timing (points at most 16 ms apart), each
+after its sentence context: the app's first word was right for 293 (73.2%), its three strip words for 329 (82.2%); the offline decoder
+with the app's settings (beam 400) on exactly the replayed points: 293 (73.2%) top-1, and the two agree on 390 of the 400 items; on the
+original traces 295 (73.8%), at beam 600 300 (75.0%) (77.6 is beam 600 on all 17,057 test swipes; beam 400 gives 76.9 there). The
+remaining differences are the keyboard's own gesture handling, not the decoder: the stroke keeps a point only when it is more than 1/6 key
+from the last one (offline with that thinning: 297), a start that creeps (about 1 key/s for 150-300 ms) gets the letter's long-press popup
+or a late gesture start (3 of 400: an accented letter, two wrong words), and a trace that starts on Backspace is a delete swipe (2 of 400).
+Finger-up to committed text: 71 ms median, 97 ms p90 (emulator; decode alone 12.6 ms mean). A swipe that starts on the space bar is the
+cursor swipe (no word); a word swipe that runs on to the space bar is decoded with that tail (a wrong word). With the switch off, swipes
+type what they typed before swipe typing existed (12 of 12 identical to a build without it).
+
+## 30. Seeing the key targets: a debug overlay (`vb_show_key_targets`, default off, branch p2-keyviz)
 
 What decides the key of a tap is invisible: the printed cells, the personal hit regions (section on `vb_personal_hit_regions`), the space bar's
 edge (`vb_space_edge`) and, when switched on, the context-aware key targets (`vb_key_priors`). The switch "Show key targets (debug)" on the
