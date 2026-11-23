@@ -10,6 +10,8 @@ import dev.vibeboard.collect.ModelCtx
 import dev.vibeboard.collect.PredEvent
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.predict.PersonalPredict
+import dev.vibeboard.engine.predict.PersonalPredictParams
 import dev.vibeboard.engine.predict.Predictor
 import dev.vibeboard.glue.LlmGlueCore
 import dev.vibeboard.glue.TextSource
@@ -42,6 +44,8 @@ object VbPredict {
     @Volatile private var app: Context? = null
     @Volatile private var prefs: SharedPreferences? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    /** the personal ranking without the model: one worker thread, so the main thread never ranks (PredictController.personalWithoutModel) */
+    private val personalWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vb-personal-predict").apply { isDaemon = true } } }
     @Volatile private var user: UserDict? = null
 
     private val env = object : PredictEnv {
@@ -61,6 +65,14 @@ object VbPredict {
         }
         @Volatile private var lastPreload = 0L
         override fun predictor(lead: String, capitalize: Boolean): Predictor? = engine()?.let { PredictIndexStore.predictor(it, lead, capitalize, user) }
+        override fun personalTable(): PersonalTable? {
+            val params = personalParams(withModel = false) ?: return null
+            val store = dev.vibeboard.personal.VbPersonal.modelForUse() ?: return null
+            val t = PredictIndexStore.tables() ?: return null
+            return PersonalTable(store, params, t.lm, t.lexicon, t.followers)
+        }
+        override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
+        override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             engine()?.predict(text, 50, gather, done) ?: done(LlmOutcome.NoModel)
         }
@@ -70,7 +82,8 @@ object VbPredict {
         override fun attachPred(eventId: Long, pred: PredEvent) = eventId != 0L && VbCollect.attachPred(eventId, pred)
         override fun attachCtx(eventId: Long, ctx: ModelCtx) = eventId != 0L && VbCollect.attachCtx(eventId, ctx)
         override fun tapPred(slot: Int) = VbCollect.tapPred(slot)
-        override fun timing(stage: String, ms: Float, n: Int) = Timing.record(stage, ms, n)
+        // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
+        override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }
     }
 
     /** tests: the field class the collect package would report */
@@ -91,6 +104,16 @@ object VbPredict {
     private fun enabled(): Boolean = prefs?.let { LlmPrefs.predictionsEnabled(it) } == true
 
     /**
+     * The settings of the personal next-word predictions when their switch is on (default on), else null: [withModel] for the model's pipeline, otherwise
+     * for the strip without the model. The store itself is used only where [dev.vibeboard.personal.VbPersonal.modelForUse] allows it.
+     */
+    @JvmStatic fun personalParams(withModel: Boolean): PersonalPredictParams? {
+        val p = prefs ?: return null
+        if (!p.getBoolean(VbTypingSettings.PREF_PERSONAL_PREDICTIONS, VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS)) return null
+        return if (withModel) PersonalPredict.WITH_MODEL else PersonalPredict.WITHOUT_MODEL
+    }
+
+    /**
      * Every touch on the keyboard view (keys and strip): [action] = MotionEvent.getActionMasked, [pointerCount]. A touch that goes down voids the request
      * that is running, and nothing replaces the strip while a finger is down.
      */
@@ -107,7 +130,9 @@ object VbPredict {
     @JvmStatic fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
                                 stillCurrent: CurrentCheck, show: StripSetter) {
         try {
-            if (!enabled() || !shown.isPrediction) return
+            if (!shown.isPrediction) return
+            val modelOn = enabled()
+            if (!modelOn && personalParams(withModel = false) == null) return
             if (!sv.needsToLookupSuggestions() || sv.mIncognitoWithoutOverride || sv.mInputAttributes.mNoLearning) return
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
             if (fieldClass != 0 && !(sv.mSuggestionsOverridden && fieldClass == FieldClass.NO_LEARNING.id)) return // overridden fields (app asked for no suggestions): shown, never logged: the collector records nothing there
@@ -115,7 +140,7 @@ object VbPredict {
             val blocked: ((String) -> Boolean)? = if (sv.mBlockPotentiallyOffensive && facilitator != null) { w -> facilitator.vbIsPossiblyOffensive(w) } else null
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
             val text = LlmGlueCoreText.read(source) ?: return
-            controller.onStripShown(StripRequest(shown, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId()))
+            controller.onStripShown(StripRequest(shown, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId()), modelOn)
         } catch (_: Throwable) {
         }
     }

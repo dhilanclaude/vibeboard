@@ -539,7 +539,7 @@ object DecoderShadow : DecoderHook {
             val cascadeLog = c.cascade ?: dev.vibeboard.collect.CascadeLog()
             if (!notDecided) {
                 val set = dev.vibeboard.engine.decode.CascadeRule.candidateSet(r)
-                cascadeLog.unsure = if (dev.vibeboard.engine.decode.CascadeRule.unsure(r, CascadeLive.marginFor(asset != null), LiveDecoder.APOSTROPHE_MARGIN, CascadeLive.thresholdNow)) 1 else 0
+                cascadeLog.unsure = if (dev.vibeboard.engine.decode.CascadeRule.unsure(r, CascadeLive.marginFor(asset != null), LiveDecoder.APOSTROPHE_MARGIN, CascadeLive.thresholdNow, CascadeLive.unknownMarginFor(asset != null))) 1 else 0
                 var mask = 0
                 for ((j, h) in picked.withIndex()) if (j < 31 && set.any { it.text == h.text && it.isLiteral == h.isLiteral }) mask = mask or (1 shl j)
                 cascadeLog.setMask = mask
@@ -548,6 +548,7 @@ object DecoderShadow : DecoderHook {
                 lmKind = if (asset != null) 1 else 0, ngramStatus = status, knownViaUser = knownUser,
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
+            event.ruleVersion = LiveDecoder.RULE_VERSION
             event.personalStore = if (plm == null || dev.vibeboard.personal.VbPersonal.modelForUse() == null) -1 else plm.logCodeOf(r.output.substringBefore(' '))
             // debug correction log only (switch on): the previous words Suggest noted for this word (the decoder's context) and the keyboard's own correction
             val texts = if (VbCollect.corrLogOn()) dev.vibeboard.collect.CorrDecoderTexts(note?.ngram?.let { LiveDecoder.contextFrom(it.extractPrevWordsContextArray()) } ?: emptyList(), note?.stockWord) else null

@@ -74,8 +74,9 @@ object CascadeLive {
     /** whether the decoder's latest decision for [typed] noted a ticket that has no request yet (main thread) */
     fun wantsRequest(typed: String): Boolean = pending?.let { it.typed == typed && !it.submitted } == true
 
-    /** the decoder's margin of the decision the rule looks at: the live decoder's own ([LiveDecoder.MARGIN] / [LiveDecoder.MARGIN_NGRAM]) */
+    /** the decoder's margins of the decision the rule looks at: the live decoder's own ([LiveDecoder.MARGIN] / [LiveDecoder.MARGIN_NGRAM]; for a typed string outside the lexicon [unknownMarginFor]) */
     fun marginFor(ngram: Boolean) = if (ngram) LiveDecoder.MARGIN_NGRAM else LiveDecoder.MARGIN
+    fun unknownMarginFor(ngram: Boolean) = if (ngram) LiveDecoder.UNKNOWN_MARGIN_NGRAM else LiveDecoder.MARGIN
 
     /**
      * The cascade's say for [typed] after the decoder decided ([r]): status NOT_NEEDED (the decoder is sure), UNAVAILABLE (unsure, no model or cold context or no answer), USED_READY /
@@ -83,7 +84,7 @@ object CascadeLive {
      */
     fun evaluate(typed: String, r: DecodeResult, ngram: Boolean, s: Settings): Eval {
         thresholdNow = s.threshold
-        if (typed.count { it.isLetter() } < MIN_LETTERS || !CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, s.threshold)) { pending = null; return Eval(NOT_NEEDED, null, null) }
+        if (typed.count { it.isLetter() } < MIN_LETTERS || !CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, s.threshold, unknownMarginFor(ngram))) { pending = null; return Eval(NOT_NEEDED, null, null) }
         if (!LlmGlue.cascadeReady()) return Eval(UNAVAILABLE, null, null)
         val set = CascadeRule.candidateSet(r)
         val strings = set.map { it.text }

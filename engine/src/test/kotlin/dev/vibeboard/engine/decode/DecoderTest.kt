@@ -194,6 +194,43 @@ class DecoderTest {
         assertEquals("cst", tight.output)
     }
 
+    // ---- a typed string outside the lexicon can need less evidence to be replaced (DecoderParams.unknownMargin)
+
+    @Test fun anUnknownLiteralIsDecidedByTheUnknownMarginAndEveryOtherLiteralByTheMargin() {
+        val (x, y) = type("cst")
+        val lead = decoder().decode(x, y, emptyList()).let { r -> r.ranked.first { it.text == "cat" }.score - r.ranked.first { it.isLiteral }.score }
+        assertTrue(lead > 1.0 && lead < 39.0, "cat leads the literal cst by a few nats: $lead")
+        assertEquals("cst", decoder(DecoderParams(margin = 40.0)).decode(x, y, emptyList()).output, "a margin of 40 nats keeps the literal")
+        val r = decoder(DecoderParams(margin = 40.0, unknownMargin = lead - 1.0)).decode(x, y, emptyList())
+        assertTrue(r.literalUnknown); assertEquals("cat", r.output, "outside the lexicon the unknown margin decides")
+        assertEquals("cst", decoder(DecoderParams(margin = 40.0, unknownMargin = lead + 1.0)).decode(x, y, emptyList()).output, "and it is a margin like the other")
+        assertEquals("cat", decoder(DecoderParams(margin = lead - 1.0, unknownMargin = null)).decode(x, y, emptyList()).output, "null: the ordinary margin")
+        // a string the caller knows as a word (a user dictionary gave it a probability, here one too small to raise its score) has the ordinary margin
+        val known = decoder(DecoderParams(margin = 40.0, unknownMargin = lead - 1.0)).decode(x, y, emptyList(), -100.0)
+        assertTrue(!known.literalUnknown); assertEquals("cst", known.output)
+        // a lexicon word as the literal: the ordinary margin, whatever the unknown margin says
+        val (cx, cy) = type("cut")
+        val w = decoder(DecoderParams(unknownMargin = -100.0)).decode(cx, cy, emptyList())
+        assertTrue(!w.literalUnknown); assertEquals("cut", w.output)
+        // an apostrophe-only replacement of an unknown literal keeps the apostrophe margin
+        val (dx, dy) = type("dont")
+        assertEquals("dont", decoder(DecoderParams(apostropheMargin = 40.0, unknownMargin = -100.0)).decode(dx, dy, emptyList()).output)
+        assertEquals("don't", decoder(DecoderParams(apostropheMargin = -100.0, unknownMargin = 40.0)).decode(dx, dy, emptyList()).output)
+    }
+
+    @Test fun theCascadeMeasuresAnUnknownLiteralAgainstTheUnknownMargin() {
+        val p = DecoderParams(alpha = 1.6, margin = 3.0, beam = 32, unknownMargin = 1.0)
+        val (x, y) = type("cst")
+        val r = decoder(p).decode(x, y, emptyList())
+        assertTrue(r.literalUnknown)
+        val lead = r.ranked.first { !it.isLiteral && it.text != r.literal }.score - r.ranked.first { it.isLiteral }.score
+        val runner = r.ranked[0].score - r.ranked[1].score
+        val t = minOf(0.5, runner / 2)
+        assertTrue(CascadeRule.unsure(r, p.margin, p.apostropheMargin, t, unknownMargin = lead), "the lead sits on the unknown margin: unsure")
+        assertTrue(!CascadeRule.unsure(r, lead, p.apostropheMargin, t, unknownMargin = lead - 20.0), "far from the unknown margin: sure, whatever the ordinary margin")
+        assertTrue(CascadeRule.unsure(r, lead, p.apostropheMargin, t), "without an unknown margin the ordinary one counts, as before")
+    }
+
     // ---- swaps of i and e (recieve, wierd, freind) are likelier than other swaps
 
     @Test fun aSwapOfIAndEIsLikelierThanAnotherSwapAndFollowsTheListsStatistics() {
