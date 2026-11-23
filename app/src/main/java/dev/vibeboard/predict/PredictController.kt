@@ -35,6 +35,8 @@ interface PredictEnv {
     fun nowMs(): Long
     /** runs [r] on the main thread (the keyboard's UI thread) */
     fun postMain(r: Runnable)
+    /** runs [r] on the main thread after [ms] milliseconds (model predictions only after a pause) */
+    fun postMainDelayed(r: Runnable, ms: Long) { postMain(r) }
     /** the model is installed, the switch is on and the model is loaded */
     fun modelReady(): Boolean
     /** the pipeline for words that follow [lead] (" " or "", see [ContextWords.lead]) shown capitalised or not; null while its index is being built */
@@ -58,6 +60,8 @@ interface PredictSink {
     fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean
     fun tapPred(slot: Int): Boolean
     fun timing(stage: String, ms: Float, n: Int)
+    /** a scorecard counter of the open field ([dev.vibeboard.collect.VbCollect.countArm]) */
+    fun count(metric: String) {}
 }
 
 /** A strip of predictions that was just shown, and what is needed to replace it. */
@@ -87,7 +91,9 @@ class StripRequest(
  * Words HeliBoard already showed stay in their slot where possible ([StripArranger]); a result that equals the strip changes nothing (no flicker).
  * Every model call runs on the model's worker: this class runs on the main thread and in the worker's callbacks and never calls native code.
  */
-class PredictController(private val env: PredictEnv, private val sink: PredictSink, val maxAgeMs: Long = MAX_AGE_MS) {
+class PredictController(private val env: PredictEnv, private val sink: PredictSink, val maxAgeMs: Long = MAX_AGE_MS,
+                        /** model predictions only after this many ms without a touch, a key or a change (0: at once, as always; the switch vb_model_predict_pause) */
+                        private val pauseMs: () -> Long = { 0L }) {
     private val seq = AtomicLong()
     private val touchEpoch = AtomicInteger()
     @Volatile private var pointersDown = 0
@@ -127,6 +133,31 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         val lead = ContextWords.lead(text)
         val predictor = env.predictor(lead, req.capitalize) ?: run { personalWithoutModel(req); return false }
         val id = seq.incrementAndGet(); latest = id
+        val pause = try { pauseMs() } catch (_: Throwable) { 0L }
+        if (pause > 0) {
+            // Model predictions only after a pause (switch vb_model_predict_pause, off by default). HeliBoard's strip is shown at once as always and stays; the model is
+            // asked only when nothing was touched, typed or changed for [pause] ms after the strip appeared, and its answer then replaces the strip under the usual rule
+            // ([deliver]). Otherwise the model does no work for this strip and the event says so (arrival 7).
+            sink.attachPred(req.eventId, PredEvent(5, 0f, hbSlots(shown), -1))
+            val epoch0 = touchEpoch.get()
+            env.postMainDelayed(Runnable {
+                try {
+                    if (id != latest || epoch0 != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+                        record(req, ARRIVAL_PAUSE_INTERRUPTED, 0f, hbSlots(shown)); sink.timing("predict_pause_skipped", 0f, 1)
+                    } else { sink.timing("predict_pause_asked", pause.toFloat(), 1); askModel(req, id, predictor, shape) }
+                } catch (_: Throwable) {
+                }
+            }, pause)
+            return true
+        }
+        askModel(req, id, predictor, shape)
+        return true
+    }
+
+    /** The model's request for the predictions of [req] (main thread; [id] = its sequence number): one job on the model's worker, then [deliver] on the main thread. */
+    private fun askModel(req: StripRequest, id: Long, predictor: Predictor, shape: ContextShape) {
+        val shown = req.shown
+        val text = req.text
         val start = env.nowMs(); val epoch = touchEpoch.get()
         val hb = ArrayList<HbCand>(MAX_HB)
         for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
@@ -151,7 +182,6 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             } else null
             env.postMain { deliver(req, id, start, epoch, before, ranked) }
         }
-        return true
     }
 
     private fun deliver(req: StripRequest, id: Long, start: Long, epoch: Int, before: List<String?>, ranked: List<Ranked>?) {
@@ -171,6 +201,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             req.show(build(req.shown, arranged))
             record(req, 1, rounded, logSlots)
             sink.timing("predict_shown", ms, 1)
+            sink.count("pred.model_shown")
         } catch (_: Throwable) {
         }
     }
@@ -266,6 +297,10 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         const val STAGE_PERSONAL = "predict_personal_table"
         /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */
         const val ARRIVAL_SKIPPED_NO_CONTEXT = 6
+        /** [PredEvent.arrival] (schema 21): model predictions only after a pause, and a touch, a key or a change came before the pause was over: the model was not asked */
+        const val ARRIVAL_PAUSE_INTERRUPTED = 7
+        /** the pause of the switch vb_model_predict_pause (the model's answer then takes another ~100-165 ms on the phone) */
+        const val PAUSE_MS = 350L
         const val TARGET_MS = 120L
         private const val MAX_HB = 10
         private const val MODEL_SCORE = 1_000_000

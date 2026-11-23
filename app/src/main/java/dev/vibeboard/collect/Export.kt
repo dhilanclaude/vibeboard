@@ -44,7 +44,8 @@ object CollectCodec {
     /** 18: export-only keys learned_corrections_automatic (now: automatic replacements made), _offered, _undone, _automatic_pairs; timing stages of the adaptive commit wait and the model engine's failures and blocks */
     /** 19: decoder.prev_check (the right-context check of the word once the next one was committed: status, alternatives, leads, would-propose, what was kept) */
     /** 20: each decoder candidate gains user_lp (what the user's own words add to its n-gram score, nats, rounded to 0.25; null without the n-gram) and user_word (a word of the user's dictionaries or the personal store outside the lexicon) */
-    const val SCHEMA = 20
+    /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
+    const val SCHEMA = 21
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -233,7 +234,7 @@ object CollectCodec {
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
-                    raw("["); i(c.kind); raw(","); i(c.tokens); raw(","); i(c.words); raw(","); i(c.warmth); raw(","); i(c.fieldPos); raw(","); i(c.sentencePos); raw("]")
+                    raw("["); i(c.kind); raw(","); i(c.tokens); raw(","); i(c.words); raw(","); i(c.warmth); raw(","); i(c.fieldPos); raw(","); i(c.sentencePos); raw(","); i(c.sampleWeight); raw("]")
                 }
                 raw(",")
                 val pr = e.pred
@@ -543,9 +544,9 @@ object CollectCodec {
                             decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog }
                         }
                         11 -> if (!p.isNull()) p.array {
-                            val v = IntArray(6)
-                            p.array { j -> if (j in 0..5) v[j] = p.int() else p.skip() }
-                            mctx.add(ModelCtx(v[0], v[1], v[2], v[3], v[4], v[5]))
+                            val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1
+                            p.array { j -> if (j in 0..6) v[j] = p.int() else p.skip() }
+                            mctx.add(ModelCtx(v[0], v[1], v[2], v[3], v[4], v[5], v[6].coerceAtLeast(1)))
                         }
                         12 -> if (!p.isNull()) {
                             var arrival = 5; var ms = 0f; var tapped = -1; val slots = ArrayList<PredSlot?>()

@@ -51,6 +51,7 @@ object VbPredict {
     private val env = object : PredictEnv {
         override fun nowMs() = android.os.SystemClock.uptimeMillis()
         override fun postMain(r: Runnable) { main.post(r) }
+        override fun postMainDelayed(r: Runnable, ms: Long) { main.postDelayed(r, ms) }
         override fun modelReady(): Boolean {
             val a = app ?: return false
             if (!LlmRuntime.modelInstalled(a)) return false
@@ -82,6 +83,7 @@ object VbPredict {
         override fun attachPred(eventId: Long, pred: PredEvent) = eventId != 0L && VbCollect.attachPred(eventId, pred)
         override fun attachCtx(eventId: Long, ctx: ModelCtx) = eventId != 0L && VbCollect.attachCtx(eventId, ctx)
         override fun tapPred(slot: Int) = VbCollect.tapPred(slot)
+        override fun count(metric: String) { VbCollect.countArm(metric) }
         // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
         override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }
     }
@@ -89,7 +91,10 @@ object VbPredict {
     /** tests: the field class the collect package would report */
     @Volatile @JvmField var fieldClassForTest: (() -> Int)? = null
     @Volatile private var testController: PredictController? = null
-    private val realController by lazy { PredictController(env, sink) }
+    private val realController by lazy {
+        PredictController(env, sink, pauseMs = {
+            if (prefs?.getBoolean(VbTypingSettings.PREF_MODEL_PREDICT_PAUSE, VbTypingSettings.DEFAULT_MODEL_PREDICT_PAUSE) == true) PredictController.PAUSE_MS else 0L })
+    }
     private val controller: PredictController get() = testController ?: realController
     @JvmStatic fun setControllerForTest(c: PredictController?) { testController = c }
 

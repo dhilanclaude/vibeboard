@@ -63,7 +63,8 @@ class EnginePredictTest {
         assertTrue(r.value.words.isEmpty() && b.scored.isEmpty())
     }
 
-    @Test fun aPredictionNeverCancelsOrReplacesAScoreRequest() {
+    /** the model-time budget (Purpose): a prediction goes before log-only shadow scoring; the running shadow request is put back, never lost */
+    @Test fun aPredictionNeverLosesAScoreRequest() {
         val b = FakeBackend().apply { topTokenList = listOf(TokenScore(1, -1f)); stepDelayMs = 60 }
         val e = engine(b); e.setModel(model.path)
         val order = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -72,7 +73,7 @@ class EnginePredictTest {
         Thread.sleep(30)   // the score request is running now
         e.predict("hello ", 50, { listOf("a") }) { order += if (it is LlmOutcome.Done) "predict" else "predict-lost"; done.countDown() }
         assertTrue(done.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("score", "predict"), order.toList(), "the running score request finished, the prediction ran after it")
+        assertEquals(listOf("predict", "score"), order.toList(), "the running shadow request was put back, ran after the prediction and was answered")
     }
 
     @Test fun aNewerPredictionSupersedesAnOlderOne() {

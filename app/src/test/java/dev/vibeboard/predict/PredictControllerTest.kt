@@ -36,6 +36,8 @@ class PredictControllerTest {
         var now = 1000L
         var ready = true
         val posted = ArrayList<Runnable>()
+        val delayed = ArrayList<Pair<Runnable, Long>>()
+        override fun postMainDelayed(r: Runnable, ms: Long) { delayed.add(r to ms) }
         class Job(val text: String, val gather: (List<TokenScore>) -> List<String>, val done: (LlmOutcome<PredictResult>) -> Unit, val callerThread: Thread)
         val jobs = ArrayList<Job>()
         lateinit var predictor: Predictor
@@ -145,6 +147,52 @@ class PredictControllerTest {
         answer(mapOf("haha" to -1.0), 50)
         assertEquals(null, shownSet)
         assertEquals(4, sink.preds.last().second.arrival)
+    }
+
+    @Test fun withoutThePauseSwitchTheModelIsAskedAtOnceAsBefore() {
+        assertTrue(start(words("lol")))
+        assertEquals(1, env.jobs.size)
+        assertTrue(env.delayed.isEmpty())
+    }
+
+    @Test fun withThePauseSwitchTheModelIsAskedOnlyAfterAQuietPause() {
+        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
+        assertTrue(start(words("lol")))
+        assertTrue(env.jobs.isEmpty(), "no model work before the pause is over")
+        assertEquals(null, shownSet, "HeliBoard's strip stays meanwhile")
+        assertEquals(350L, env.delayed.single().second)
+        env.delayed.removeAt(0).first.run()
+        assertEquals(1, env.jobs.size, "nothing happened during the pause: the model is asked")
+        assertTrue("predict_pause_asked" in sink.timings)
+        answer(mapOf("haha" to -1.0), 50)
+        assertNotNull(shownSet)
+        assertEquals(1, sink.preds.last().second.arrival)
+    }
+
+    @Test fun withThePauseSwitchATouchDuringThePauseMeansNoModelWorkForThatStrip() {
+        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
+        start(words("lol"))
+        c.onTouch(PredictController.ACTION_DOWN, 1)
+        c.onTouch(PredictController.ACTION_UP, 1)
+        env.delayed.removeAt(0).first.run()
+        assertTrue(env.jobs.isEmpty())
+        assertEquals(null, shownSet)
+        assertEquals(PredictController.ARRIVAL_PAUSE_INTERRUPTED, sink.preds.last().second.arrival)
+        assertTrue("predict_pause_skipped" in sink.timings)
+    }
+
+    @Test fun withThePauseSwitchAKeyOrAFingerStillDownMeansNoModelWorkEither() {
+        c = PredictController(env, sink, pauseMs = { PredictController.PAUSE_MS })
+        start(words("lol"))
+        current = false   // a key was typed during the pause
+        env.delayed.removeAt(0).first.run()
+        assertTrue(env.jobs.isEmpty())
+        current = true
+        start(words("lol"))
+        c.onTouch(PredictController.ACTION_DOWN, 1)   // a finger went down and is still down
+        env.delayed.removeAt(0).first.run()
+        assertTrue(env.jobs.isEmpty())
+        assertEquals(PredictController.ARRIVAL_PAUSE_INTERRUPTED, sink.preds.last().second.arrival)
     }
 
     @Test fun aTouchDownSinceTheRequestVoidsItEvenAfterTheFingerWentUp() {
