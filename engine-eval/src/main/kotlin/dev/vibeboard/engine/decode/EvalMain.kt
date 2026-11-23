@@ -163,7 +163,17 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
                 val casc = Cascade(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["alpha2"] ?: "1.3").toDouble(), (o["margin2"] ?: "3.0").toDouble(),
                     (o["apos2"] ?: "2.0").toDouble(), (o["t"] ?: "3").toDouble(), (o["k"] ?: "4").toInt(), (o["tu"] ?: o["t"] ?: "3").toDouble(), o["ask"] ?: "unsure", (o["w"] ?: "1.0").toDouble(), (o["wo"] ?: o["w"] ?: "1.0").toDouble(), (o["alphao"] ?: o["alpha2"] ?: "1.3").toDouble(), (o["margino"] ?: o["margin2"] ?: "3.0").toDouble())
+                casc.mix = o["mix"] == "1"   // mix=1: the second decision by the mixture (CascadeRule.decide)
                 EvalSystem(label) { t, ctx -> casc.run(t, ctx) }
+            }
+            "dump" -> {   // feature dump for fitting the decision rule offline (FeatureDump.kt): the decoder decides, the model scores its top k and the literal
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("dump: out=PREFIX")}-$seed.tsv"), true)
+                val fd = FeatureDump(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["k"] ?: "8").toInt(), (o["t"] ?: "2.5").toDouble(),
+                    (o["tu"] ?: o["t"] ?: "2.5").toDouble(), pw)
+                EvalSystem(label) { t, ctx -> fd.run(t, ctx) }
             }
             else -> error("system kind $kind")
         }

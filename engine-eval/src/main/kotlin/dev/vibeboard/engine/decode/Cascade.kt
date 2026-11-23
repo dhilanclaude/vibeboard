@@ -36,6 +36,8 @@ class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private v
               /** the rule when the model was asked only because the literal is unknown (not unsure): weight, touch weight, margin */
               private val wOov: Double = w, private val alphaOov: Double = alpha2, private val marginOov: Double = margin2) {
     private fun norm(s: String) = s.replace("'", "")
+    /** the second decision by the mixture of rule version 4 (CascadeRule.decide) instead of [w] / [alpha2] / [margin2] */
+    var mix = false
 
     fun run(tok: SimToken, ctx: List<String>): Pair<String, List<String>> {
         val r = d1.decode(tok.xs, tok.ys, ctx)
@@ -58,6 +60,10 @@ class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private v
         for (i in set.indices) if (set[i].words == 2) {
             val (a, b) = set[i].text.split(' ')
             lm[i] = lm2.score(ctx, listOf(a))[0] + lm2.score(ctx + a, listOf(b))[0]
+        }
+        if (mix) {
+            val ms = DoubleArray(set.size) { CascadeRule.mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it]) }
+            return Pair(CascadeRule.decide(set, r.literal, lm) ?: r.output, set.indices.sortedByDescending { ms[it] }.take(3).map { set[it].text })
         }
         val (ww, aa, mm) = if (unsure) Triple(w, alpha2, margin2) else Triple(wOov, alphaOov, marginOov)
         val sc = DoubleArray(set.size) { (if (ww >= 1.0) lm[it] else ww * lm[it] + (1 - ww) * set[it].lmLogProb) + aa * set[it].touchLogLik }

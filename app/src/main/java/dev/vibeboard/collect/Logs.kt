@@ -363,7 +363,7 @@ class TuningLog(private val day: () -> Long) {
     }
 
     /**
-     * What the cascade would have decided, from the model's scores that arrived after the commit (the same rule as the live cascade, [dev.vibeboard.engine.decode.CascadeRule]):
+     * What the cascade would have decided, from the model's scores that arrived after the commit (the same rule as the live cascade, [dev.vibeboard.engine.decode.CascadeRule.decide]; the mixture since rule version 4):
      * for every word whose decoder decision was unsure, whatever the switch says, so that normal typing already shows whether the cascade would help. Nothing is changed in the text.
      */
     private fun cascadeLook(d: DecoderEvent, strings: List<String>) {
@@ -374,17 +374,19 @@ class TuningLog(private val day: () -> Long) {
         if (lit < 0) return
         fun lm(j: Int): Double? = d.candidates[j].lmWholeWordLogprob?.takeIf { it.isFinite() }?.toDouble()
         val litLm = lm(lit) ?: return
-        val litScore = litLm + dev.vibeboard.engine.decode.CascadeRule.MODEL_ALPHA * d.candidates[lit].touchLl
+        // the live rule since rule version 4 (CascadeRule.decide): touch + MIX_NGRAM x the decoder's language model (n-gram, else unigram) + MIX_MODEL x the model
+        fun mix(j: Int, model: Double): Double { val c = d.candidates[j]; return dev.vibeboard.engine.decode.CascadeRule.mixScore(c.touchLl.toDouble(), (c.ngramLp ?: c.uniLp).toDouble(), model) }
+        val litScore = mix(lit, litLm)
         var best = -1; var bestScore = Double.NEGATIVE_INFINITY
         for (j in d.candidates.indices) {
             if (j == lit || (c.setMask shr j) and 1 == 0) continue
             if (strings.getOrNull(j) == strings.getOrNull(lit)) continue
             val l = lm(j) ?: continue
-            val s = l + dev.vibeboard.engine.decode.CascadeRule.MODEL_ALPHA * d.candidates[j].touchLl
+            val s = mix(j, l)
             if (s > bestScore) { best = j; bestScore = s }
         }
         val apostropheOnly = best >= 0 && strings.getOrNull(best)?.replace("'", "") == strings.getOrNull(lit)?.replace("'", "")
-        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MODEL_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MODEL_MARGIN
+        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MIX_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN
         val out = if (best >= 0 && bestScore - litScore > need) best else lit
         val decoderOut = if (d.wouldKind == 0) lit else d.wouldIndex
         c.wouldIndex = out
