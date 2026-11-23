@@ -130,6 +130,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_MODEL_EVERY_WORD,
         VbTypingSettings.PREF_LEARN_ON_RESTORE,
         VbTypingSettings.PREF_SWIPE_TYPING,
+        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
         VbTypingSettings.PREF_SWIPE_PERSONAL,
     )
     SearchSettingsScreen(
@@ -464,6 +465,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_swipe_typing, R.string.vb_swipe_typing_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SWIPE_TYPING)
+    },
+    Setting(context, VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
+        R.string.vb_swipe_preview_text, R.string.vb_swipe_preview_text_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.swipePreviewText(LocalContext.current.prefs()))
     },
     Setting(context, VbTypingSettings.PREF_SWIPE_PERSONAL,
         R.string.vb_swipe_personal, R.string.vb_swipe_personal_summary
