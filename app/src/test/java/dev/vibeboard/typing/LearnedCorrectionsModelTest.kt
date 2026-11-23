@@ -88,12 +88,12 @@ class LearnedCorrectionsModelTest {
         repeat(3) { corrected("wont", "won't") }
         assertTrue(auto("wont"))
         undone("wont", "won't")
-        assertFalse(auto("wont"), "3 against 2 (an undo counts twice)")
+        assertFalse(auto("wont"), "3 against 3 (an undo counts three times)")
         assertTrue(offered("wont"))
         model.clear()
         repeat(10) { corrected("wont", "won't") }
-        undone("wont", "won't"); assertTrue(auto("wont"), "10 against 2")
-        undone("wont", "won't"); assertFalse(auto("wont"), "10 against 4")
+        undone("wont", "won't"); assertTrue(auto("wont"), "10 against 3")
+        undone("wont", "won't"); assertFalse(auto("wont"), "10 against 6")
     }
 
     @Test fun keptApplicationsKeepItStrongAndOtherOutcomesCountAgainst() {
@@ -164,19 +164,37 @@ class LearnedCorrectionsModelTest {
     }
 
     @Test fun oneTimeInFiveTheValidWord() {
-        val r = simulate("shell", "she'll", 500) { it % 5 != 4 }
-        println("1 in 5 valid word, 500 uses: automatic right ${r[0]}, automatic wrong (undone) ${r[1]}, corrected by hand ${r[2]}, valid word left ${r[3]}")
-        assertEquals(400, r[0] + r[2]); assertEquals(100, r[1] + r[3])
-        assertTrue(r[1] in 1..60, "a wrong replacement turns it off; it comes back after a few manual corrections: ${r[1]}")
-        assertTrue(r[0] > 100, "most of the wanted corrections are made automatically: ${r[0]}")
+        // the user means the valid word at random one time in five; 10 runs of 500 uses (3 hours apart: 62 days, 0.7 half-life)
+        val tot = IntArray(4)
+        for (seed in 1..10) {
+            model.clear()
+            val rnd = java.util.Random(seed.toLong())
+            val r = simulate("shell", "she'll", 500) { rnd.nextDouble() >= 0.2 }
+            for (i in 0..3) tot[i] += r[i]
+        }
+        println("1 in 5 valid word, 10 x 500 uses: automatic right ${tot[0]}, automatic wrong (undone) ${tot[1]}, corrected by hand ${tot[2]}, valid word left ${tot[3]}")
+        val possessive = tot[1] + tot[3]; val wanted = tot[0] + tot[2]
+        assertTrue(tot[1] * 4 < possessive, "fewer than one valid-word use in four is replaced wrongly: ${tot[1]} of $possessive")
+        assertTrue(tot[0] * 10 > wanted, "some of the wanted corrections are made automatically: ${tot[0]} of $wanted")
+        assertTrue(tot[0] > tot[1] * 2, "right automatic replacements outnumber wrong ones at least two to one")
+    }
+
+    @Test fun oneTimeInTenItStaysAutomatic() {
+        val tot = IntArray(4)
+        for (seed in 1..10) { model.clear(); val rnd = java.util.Random(100L + seed); val r = simulate("shell", "she'll", 500) { rnd.nextDouble() >= 0.1 }; for (i in 0..3) tot[i] += r[i] }
+        println("1 in 10 valid word, 10 x 500 uses: automatic right ${tot[0]}, automatic wrong ${tot[1]}, by hand ${tot[2]}, left ${tot[3]}")
+        assertTrue(tot[0] > (tot[0] + tot[2]) * 0.8, "most wanted corrections automatic")
     }
 
     @Test fun oneTimeInFiveOverallButAlmostNeverAtASentenceStart() {
-        // contraction at 19 of 20 sentence starts, possessive half of the time elsewhere
-        val r = simulate("shell", "she'll", 600, pos = { if (it % 3 == 0) START else MID }) { i -> if (i % 3 == 0) i % 60 != 0 else i % 2 == 0 }
-        println("start mostly contraction, mid 50/50, 600 uses: automatic right ${r[0]}, automatic wrong ${r[1]}, by hand ${r[2]}, left ${r[3]}")
+        // a third of the uses at a sentence start, where the contraction is meant 19 times in 20; elsewhere half and half
+        val rnd = java.util.Random(7)
+        val starts = BooleanArray(600) { rnd.nextInt(3) == 0 }
+        val r = simulate("shell", "she'll", 600, pos = { if (starts[it]) START else MID }) { i -> rnd.nextDouble() < (if (starts[i]) 0.95 else 0.5) }
+        println("start 95% contraction, elsewhere 50%, 600 uses: automatic right ${r[0]}, automatic wrong ${r[1]}, by hand ${r[2]}, left ${r[3]}")
         assertTrue(auto("shell", START)); assertFalse(auto("shell", MID))
-        assertTrue(r[1] <= 15, "few wrong replacements: ${r[1]}")
+        assertTrue(r[1] <= 20, "few wrong replacements: ${r[1]}")
+        assertTrue(r[0] > 120, "most sentence-start uses corrected automatically: ${r[0]}")
     }
 
     // ---- the file

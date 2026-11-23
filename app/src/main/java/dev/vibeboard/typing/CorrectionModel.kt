@@ -295,8 +295,11 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
         /** offered in the strip: at least one correction, and corrected at least one time in four */
         const val OFFER_MIN = 0.75
         const val OFFER_SHARE = 0.25
-        /** restoring the typed string after the pair (or the keyboard) replaced it: counts as two "left" */
-        const val UNDO_WEIGHT = 2.0
+        /**
+         * restoring the typed string after the pair (or the keyboard) replaced it: counts as three "left". A new pair (3 corrections) is off after one
+         * undo; for someone who means the typed word one time in five, about one such use in six is replaced wrongly in the long run (two would give one in three)
+         */
+        const val UNDO_WEIGHT = 3.0
         const val MIN_MASS = 0.2
         const val MAX_PAIRS = 1000
         const val MAX_WORDS_PER_KEY = 3
