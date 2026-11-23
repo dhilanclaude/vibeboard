@@ -164,6 +164,7 @@ class Collector(
 
     /** Finalises all pending words and drops the composing buffer. */
     fun flush() {
+        closeBackspace()
         discardBuf()
         nearEdge.flush()
         priorWatch.flush()
@@ -175,7 +176,7 @@ class Collector(
     fun reset() {
         swipeBatch.clear()
         generation++
-        buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear(); priorWatch.clear()
+        buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear(); priorWatch.clear(); bsOpen = -1
         linker.reset()
     }
 
@@ -184,6 +185,7 @@ class Collector(
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
         if (!collectingTaps) return
+        closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
         lastActivity = now()
         linker.link(tap)
         val w = week()
@@ -203,7 +205,12 @@ class Collector(
     }
 
     /** Called when the keyboard has finished handling one key event, so a tap cannot be matched with a later event. */
-    fun eventDone() { closeBackspace(); inbox = null; publish() }
+    fun eventDone() {
+        // HeliBoard re-opens the word before the cursor a moment after a Backspace deleted the space after it (a posted message): a Backspace that so far only
+        // deleted committed text, or nothing seen, waits for that until the next key
+        if (bsOpen != BsKind.NONE && bsOpen != BsKind.COMMITTED) closeBackspace()
+        inbox = null; publish()
+    }
 
     // ---- the scorecard (see [Scorecard]): same gating as the taps
 

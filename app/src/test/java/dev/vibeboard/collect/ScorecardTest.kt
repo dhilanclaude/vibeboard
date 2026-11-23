@@ -76,6 +76,23 @@ class ScorecardTest {
         assertEquals(7L, r.counter(Counter.BACKSPACES), "the old counter still counts every Backspace tap")
     }
 
+    @Test fun aWordReOpenedJustAfterTheBackspaceIsAReopen() {
+        val r = Rig()
+        r.type("hello"); r.tapKey(Keys.SPACE); r.c.onCommit("hello", CommitSource.TYPED, false, typed = "hello"); r.c.eventDone()
+        // the Backspace deletes the space; HeliBoard re-opens the word a moment later (a posted message), after the key event is done
+        r.tapKey(Keys.BACKSPACE); r.c.backspaceKey(false); r.c.committedTextDeleted(0); r.c.eventDone()
+        assertEquals(0L, r.sc("bs.committed") + r.sc("bs.reopen"), "not decided yet")
+        r.c.composingRestarted("hello")
+        r.tapKey('s'.code)   // the next key decides it
+        assertEquals(1L, r.sc("bs.reopen")); assertEquals(0L, r.sc("bs.committed"))
+        // a Backspace that deleted a space and nothing re-opened: committed text, decided by the next key or when the field ends
+        r.c.letterTyped('s'.code); r.c.eventDone()
+        r.tapKey(Keys.SPACE); r.c.onCommit("hellos", CommitSource.TYPED, false, typed = "hellos"); r.c.eventDone()
+        r.tapKey(Keys.BACKSPACE); r.c.backspaceKey(false); r.c.committedTextDeleted(0); r.c.eventDone()
+        r.c.endField()
+        assertEquals(1L, r.sc("bs.committed"))
+    }
+
     @Test fun wrongLettersShownAreCountedWhenTheWordIsFinal() {
         val r = Rig()
         r.type("hwllo"); r.tapKey(Keys.SPACE); r.c.onCommit("hello", CommitSource.TYPED, true, typed = "hwllo"); r.c.eventDone()

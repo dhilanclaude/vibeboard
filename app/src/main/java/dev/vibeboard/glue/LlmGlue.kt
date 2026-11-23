@@ -269,7 +269,8 @@ class LlmGlueCore(
 
     private fun scorerNow(): ShadowScorer = synchronized(lock) { scorer ?: scorerFactory(listener).also { scorer = it } }
 
-    val pendingCount: Int get() = synchronized(lock) { queue.size + if (inFlight != null) 1 else 0 }
+    /** requests not answered yet: the shadow's queued and in-flight ones and the cascade's at the engine */
+    val pendingCount: Int get() = synchronized(lock) { queue.size + (if (inFlight != null) 1 else 0) + cascadeOut.size }
     val scorerCreated: Boolean get() = scorer != null
 
     private fun enqueue(r: Request) {
