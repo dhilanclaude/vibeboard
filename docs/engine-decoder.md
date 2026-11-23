@@ -1824,7 +1824,7 @@ comma or period the user meant is never a label: the zone shows letters the punc
 **View: Shift and other redraws.** A picture now stays on screen until a new one is ready, also on another keyboard object with the same keys
 (Shift, a reload: `KeyViz.fingerprint` = geometry signature plus every key's case-folded code and hit box). A request whose regions are certainly
 the same as the last picture's (same keys, the same personal regions table and space mode, a prior with the same numbers and touch model, the same
-switches) reuses the picture instead of rendering it again.
+switches) reuses the picture instead of rendering it again. While the prior of a new state is not yet there (Shift and any event that leaves the word as it was get a new state), the last picture with a prior stays on screen until it is published, at most 1.5 s, after which the picture is drawn without it.
 
 **Simulation** (`EvalMain keyprior` with `mix=A,B [floor=F] [k=K]` systems; the model LFM2.5-350M Q4_K_M on the host library, asked once per word of a
 sentence after the first with the intended words before it as text, so a sentence's first word has no model prior, as at a field start). Simulated
