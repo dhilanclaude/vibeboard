@@ -67,6 +67,8 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
     fun prob(code: Int): Double { val i = indexOf(code); return if (i < 0) 0.0 else p[i] }
     fun logProb(code: Int): Double = ln(prob(code))
     fun sum(): Double = p.sum()
+    /** the same distribution, unknown share and taps (the key-target view reuses a picture when nothing it depends on changed) */
+    fun sameAs(o: KeyPrior): Boolean = this === o || (unknownShare == o.unknownShare && touches == o.touches && p.contentEquals(o.p))
     /** the most likely code and its probability */
     fun best(): Int { var b = 0; for (i in p.indices) if (p[i] > p[b]) b = i; return CODES[b] }
 

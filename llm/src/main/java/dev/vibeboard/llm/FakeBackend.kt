@@ -96,10 +96,16 @@ class FakeBackend(
     /** tests: the next tokens the fake model proposes (id, log-prob); default none */
     @Volatile var topTokenList: List<TokenScore> = emptyList()
     @Volatile var firstTokenOf: ((String) -> Int)? = null
+    @Volatile var pieceOf: ((Int) -> String)? = null
     override fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> {
         calls += "topTokens"
         if (!loaded) { callsWithoutModel.incrementAndGet(); return emptyList() }
         return topTokenList.take(k)
+    }
+    override fun tokenPieces(ids: IntArray): List<String> {
+        calls += "tokenPieces"
+        if (!loaded) { callsWithoutModel.incrementAndGet(); return List(ids.size) { "" } }
+        return List(ids.size) { pieceOf?.invoke(ids[it]) ?: "" }
     }
     override fun firstTokens(words: List<String>, lead: String): IntArray {
         calls += "firstTokens"

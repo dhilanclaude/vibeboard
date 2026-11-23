@@ -309,4 +309,27 @@ class LlmEngineTest {
         assertEquals(LlmEngine.State.Ready, e.state)
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("after", listOf("a")))
     }
+
+    @Test fun theBoundaryTapGetsTheLongerListOfTheSameDistributionAndThePredictionItsOwnTopK() {
+        val b = FakeBackend().apply { topTokenList = List(30) { TokenScore(it, -1f - it) }; pieceOf = { " w$it" } }
+        val e = engine(b)
+        e.setModel(model.path)
+        // no tap: the prediction reads its own k only, no texts
+        val r0 = e.await<PredictResult> { cb -> e.predict("a b ", 4, { listOf("x") }, cb) }
+        assertEquals(4, (r0 as LlmOutcome.Done<PredictResult>).value.topTokens.size)
+        assertTrue("tokenPieces" !in b.calls, "${b.calls}")
+        val got = AtomicReference<Triple<String, List<TokenScore>, List<String>>>()
+        e.boundaryTokens = 20
+        e.boundaryTap = LlmEngine.BoundaryTap { text, tokens, pieces -> got.set(Triple(text, tokens, pieces)) }
+        val seen = AtomicReference<List<TokenScore>>()
+        val r = e.await<PredictResult> { cb -> e.predict("c d ", 4, { t -> seen.set(t); listOf("x") }, cb) }
+        assertEquals(4, (r as LlmOutcome.Done<PredictResult>).value.topTokens.size)
+        assertEquals(4, seen.get().size)
+        assertEquals("c d ", got.get().first)
+        assertEquals(20, got.get().second.size)
+        assertEquals((0 until 20).map { " w$it" }, got.get().third)
+        // a tap that throws: the prediction is unaffected
+        e.boundaryTap = LlmEngine.BoundaryTap { _, _, _ -> throw IllegalStateException("x") }
+        assertIs<LlmOutcome.Done<PredictResult>>(e.await<PredictResult> { cb -> e.predict("e f ", 4, { listOf("x") }, cb) })
+    }
 }

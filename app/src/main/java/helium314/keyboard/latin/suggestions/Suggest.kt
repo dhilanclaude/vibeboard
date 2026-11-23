@@ -147,7 +147,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             firstOccurrenceOfTypedWordInSuggestions,
             typedWordFirstOccurrenceWordInfo
         )
-        val hasAutoCorrection = vbHasAutoCorrection && !isNumber // vibeboard
+        // vibeboard: a correction the user blocked on the review screen, or a protected typed string, is never made (LearnedCorrections.blocks)
+        val hasAutoCorrection = vbHasAutoCorrection && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
+            (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word, "heliboard"))
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
             SuggestedWordInfo.NOT_AN_INDEX , SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -192,6 +194,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
+                ?.takeUnless { LearnedCorrections.blocks(typedWordString, it.word, "forced") } // vibeboard: blocked on the review screen
         // vibeboard: a learned correction of the typed string (dev.vibeboard.typing.LearnedCorrections): automatic for this position -> applied like a
         // text replacement (autocorrection switch on); weaker -> offered in the strip and given to the decoder with its prior
         val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord

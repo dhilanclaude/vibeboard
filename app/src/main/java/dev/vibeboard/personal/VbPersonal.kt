@@ -246,6 +246,26 @@ object VbPersonal {
         run { if (model.removeWord(f)) rewrite(r) }
     }
 
+    /**
+     * The review screen's "keep this word as typed" when the user also adds it to their words: [word] is kept and known at once, as after a restore.
+     * [done] runs on the store's thread with true if the word was not in the store before (so that an undo may remove it again), false if it was or
+     * cannot be added (store switched off or not readable).
+     */
+    @JvmStatic fun addWord(word: String, done: (Boolean) -> Unit) {
+        val r = rt
+        if (r == null || !enabled()) { done(false); return }
+        val f = PersonalFilter.fold(word)
+        run {
+            if (!loaded) load(r)
+            if (!loaded) { done(false); return@run }
+            val before = model.countOf(f)
+            model.observe(f, null, null, nowHour())
+            if (model.markKnown(f)) wordBecameKnown()
+            rewrite(r)
+            done(before <= 0.0)
+        }
+    }
+
     /** after a forget: the file and (if switched on) the backup copy are rewritten at once */
     private fun rewrite(r: Rt) {
         if (!loaded) return

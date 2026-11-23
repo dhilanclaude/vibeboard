@@ -25,8 +25,9 @@ import helium314.keyboard.settings.preferences.Preference
 import java.util.Locale
 
 /**
- * "Learned corrections" on the Text correction screen: the number of pairs; a tap opens the list (typed -> corrected, its state and counts) with
- * "Forget" for each pair and "Forget all". The pairs are shown only here, on the device.
+ * "Learned corrections" on the Text correction screen: the number of pairs; a tap opens the list with "Forget" for each entry and "Forget all": the
+ * pairs (typed -> corrected, taught by hand or not, state and counts), the corrections blocked and the strings kept as typed on the correction log's
+ * review screen. They are shown only here, on the device.
  */
 @Composable
 fun LearnedCorrectionsList(title: String) {
@@ -36,13 +37,19 @@ fun LearnedCorrectionsList(title: String) {
     var version by remember { mutableIntStateOf(0) }
     val count = remember(version, show) { LearnedCorrections.pairCount() }
     val auto = remember(version, show) { LearnedCorrections.automaticCount() }
+    val blockedN = remember(version, show) { LearnedCorrections.blockedCount() }
+    val protectedN = remember(version, show) { LearnedCorrections.protectedCount() }
     Preference(
         name = title,
-        description = stringResource(R.string.vb_learned_corrections_list_summary, count, auto),
+        description = if (blockedN + protectedN == 0) stringResource(R.string.vb_learned_corrections_list_summary, count, auto)
+            else stringResource(R.string.vb_learned_corrections_list_summary_taught, count, auto, blockedN, protectedN),
         onClick = { show = true },
     )
     if (!show) return
     val pairs = remember(version) { LearnedCorrections.pairs() }
+    val blocked = remember(version) { LearnedCorrections.blockedPairs() }
+    val protectedWords = remember(version) { LearnedCorrections.protectedWords() }
+    val nothing = pairs.isEmpty() && blocked.isEmpty() && protectedWords.isEmpty()
     ThreeButtonAlertDialog(
         onDismissRequest = { show = false },
         onConfirmed = { show = false },
@@ -50,11 +57,13 @@ fun LearnedCorrectionsList(title: String) {
         scrollContent = true,
         cancelButtonText = stringResource(android.R.string.ok),
         confirmButtonText = null,
-        neutralButtonText = if (pairs.isEmpty()) null else stringResource(R.string.vb_learned_corrections_forget_all),
+        neutralButtonText = if (nothing) null else stringResource(R.string.vb_learned_corrections_forget_all),
         onNeutral = { LearnedCorrections.forgetAll(); version++ },
         content = {
             Column {
-                if (pairs.isEmpty()) Text(stringResource(R.string.vb_learned_corrections_none))
+                if (nothing) Text(stringResource(R.string.vb_learned_corrections_none))
+                if (pairs.isNotEmpty() && (blocked.isNotEmpty() || protectedWords.isNotEmpty()))
+                    Text(stringResource(R.string.vb_learned_corrections_pairs_title), style = MaterialTheme.typography.titleSmall)
                 for (p in pairs) {
                     val state = when (LearnedCorrections.statusOf(p)) {
                         3 -> R.string.vb_learned_corrections_auto
@@ -62,18 +71,31 @@ fun LearnedCorrectionsList(title: String) {
                         1 -> R.string.vb_learned_corrections_offered
                         else -> R.string.vb_learned_corrections_inactive
                     }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${p.typed} → ${p.word}", style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(state) + " · " + stringResource(R.string.vb_learned_corrections_counts,
-                                fmt(p.correctedTotal), fmt(p.leftTotal)), style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { LearnedCorrections.forget(p); version++ }) { Text(stringResource(R.string.vb_learned_corrections_forget)) }
+                    ForgetRow("${p.typed} → ${p.word}", (if (p.taught) stringResource(R.string.vb_learned_corrections_taught) + " · " else "") +
+                        stringResource(state) + " · " + stringResource(R.string.vb_learned_corrections_counts, fmt(p.correctedTotal), fmt(p.leftTotal))) {
+                        LearnedCorrections.forget(p); version++
                     }
                 }
+                if (blocked.isNotEmpty()) Text(stringResource(R.string.vb_learned_corrections_blocked_title), style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp))
+                for ((t, w) in blocked) ForgetRow("$t → $w", null) { LearnedCorrections.unblock(t, w); version++ }
+                if (protectedWords.isNotEmpty()) Text(stringResource(R.string.vb_learned_corrections_protected_title), style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp))
+                for (x in protectedWords) ForgetRow(x, null) { LearnedCorrections.unprotect(x); version++ }
             }
         },
     )
+}
+
+@Composable
+private fun ForgetRow(main: String, sub: String?, onForget: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(main, style = MaterialTheme.typography.bodyLarge)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onForget) { Text(stringResource(R.string.vb_learned_corrections_forget)) }
+    }
 }
 
 private fun fmt(v: Double) = if (v >= 10) String.format(Locale.ROOT, "%.0f", v) else String.format(Locale.ROOT, "%.1f", v)
