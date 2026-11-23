@@ -411,7 +411,7 @@ public final class InputLogic {
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
     private void vbKeyPrior() {
-        final boolean prior = dev.vibeboard.engine.KeyPriors.wanted();
+        final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
         if (!prior) dev.vibeboard.engine.KeyPriors.stateChanged(null, null);
         if (!repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(null, null);

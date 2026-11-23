@@ -114,7 +114,16 @@ object PriorRule {
      * The prior only acts where it changes the touch model's own choice: with a flat prior, or where the prior and the touch model agree, the
      * static decision stands, so the rule composes with whatever the static regions are. Returns [static] for any tap outside [cands] or in a core.
      */
-    fun decide(x: Double, y: Double, static: Int, printed: Key, prior: KeyPrior, touch: TouchModel, cands: IntArray, p: PriorRuleParams): Int {
+    fun decide(x: Double, y: Double, static: Int, printed: Key, prior: KeyPrior, touch: TouchModel, cands: IntArray, p: PriorRuleParams): Int =
+        decide(x, y, static, printed, prior, touch, cands, p, null)
+
+    /**
+     * [decide], and if [why] (size >= 2) is given, what it weighed: why[0] the touch model's own choice, why[1] the choice with the prior (both -1 when
+     * the rule returned [static] before weighing: outside [cands], in a core, no prior). For a debug view that samples the rule: these are the smooth
+     * inputs of the last step, so a block of taps where they and [static] do not change gets one answer.
+     */
+    fun decide(x: Double, y: Double, static: Int, printed: Key, prior: KeyPrior, touch: TouchModel, cands: IntArray, p: PriorRuleParams, why: IntArray?): Int {
+        if (why != null) { why[0] = -1; why[1] = -1 }
         if (indexIn(cands, printed.code) < 0 || indexIn(cands, static) < 0) return static
         if (Math.abs(x - printed.cx) <= p.core * printed.w / 2 && Math.abs(y - printed.cy) <= p.core * printed.h / 2) return static
         var maxLp = Double.NEGATIVE_INFINITY
@@ -127,6 +136,7 @@ object PriorRule {
             val s = l + max(p.gamma * (prior.logProb(c) - maxLp), -p.capNats)
             if (s > b1) { b1 = s; k1 = c }
         }
+        if (why != null) { why[0] = k0; why[1] = k1 }
         return if (k1 == k0 || k1 < 0) static else k1
     }
 

@@ -129,5 +129,13 @@ object HitGuard {
     @JvmStatic fun prior(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
         try { if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock) } catch (_: Throwable) { failed(); decided }
 
+    // the same two steps for the key-target view (KeyDetector.vbDecideAt, any thread): the same functions and the same fallbacks, but nothing is counted
+    @JvmStatic fun detectQuiet(hit: KeyHit, x: Int, y: Int, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
+        try { hit.detect(x, y, stock) } catch (_: Throwable) { stock }
+
+    /** what [PriorTouch.detect] decides for the first decision of a touch with snapshot [s] */
+    @JvmStatic fun priorQuiet(s: KeyPriors.Snapshot, keyboard: helium314.keyboard.keyboard.Keyboard, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key, why: IntArray?): helium314.keyboard.keyboard.Key =
+        try { KeyPriors.decide(s, keyboard, x, y, decided, stock, why) } catch (_: Throwable) { if (why != null) { why[0] = -1; why[1] = -1 }; decided }
+
     @PublishedApi internal fun failed() { try { dev.vibeboard.collect.VbTouch.counted(dev.vibeboard.collect.Counter.HIT_FAILED) } catch (_: Throwable) {} }
 }

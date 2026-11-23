@@ -114,17 +114,33 @@ public class KeyDetector {
         return dev.vibeboard.engine.HitGuard.prior(mVbPrior, mKeyboard, getTouchX(x), getTouchY(y), decided, stock); // vibeboard: the key prior (vb_key_priors) or the decision as it is
     }
 
+    // vibeboard: the key the FIRST decision of a touch going down at (touchX, touchY) (keyboard coordinates) gets, with the regions [hit] (null: stock)
+    // and the prior snapshot [prior] (null: none in play): the same three steps as detectHitKey for a new touch (stock cell, HitGuard.detect, then
+    // PriorTouch.detect -> KeyPriors.decide), from the same functions, without the counters. Any thread (the keyboard, the regions and the snapshot are
+    // immutable). Used by the key-target view (dev.vibeboard.engine.KeyViz), so that what it draws is what a tap gets.
+    // [why] (null or size >= 2): what the prior's rule weighed there (dev.vibeboard.engine.decode.PriorRule.decide), -1 -1 if it did not weigh
+    public static Key vbDecideAt(final Keyboard keyboard, final KeyHit hit, final dev.vibeboard.engine.KeyPriors.Snapshot prior,
+            final int touchX, final int touchY, final int[] why) {
+        if (why != null) { why[0] = -1; why[1] = -1; }
+        final Key stock = stockKeyAt(keyboard, touchX, touchY);
+        if (stock == null) return null;
+        final Key decided = hit == null ? stock : dev.vibeboard.engine.HitGuard.detectQuiet(hit, touchX, touchY, stock);
+        return prior == null ? decided : dev.vibeboard.engine.HitGuard.priorQuiet(prior, keyboard, touchX, touchY, decided, stock, why);
+    }
+
     /** The stock detection: the key whose hitbox the touch point is in. */
     public Key detectStockHitKey(final int x, final int y) {
         if (mKeyboard == null) {
             return null;
         }
-        final int touchX = getTouchX(x);
-        final int touchY = getTouchY(y);
+        return stockKeyAt(mKeyboard, getTouchX(x), getTouchY(y)); // vibeboard: the body moved to stockKeyAt, unchanged
+    }
 
+    // vibeboard: the stock detection in keyboard coordinates (any thread: the keyboard's geometry does not change)
+    public static Key stockKeyAt(final Keyboard keyboard, final int touchX, final int touchY) {
         int minDistance = Integer.MAX_VALUE;
         Key primaryKey = null;
-        for (final Key key: mKeyboard.getNearestKeys(touchX, touchY)) {
+        for (final Key key: keyboard.getNearestKeys(touchX, touchY)) {
             // An edge key always has its enlarged hitbox to respond to an event that occurred in
             // the empty area around the key. (@see Key#markAsLeftEdge(KeyboardParams)} etc.)
             if (!key.isOnKey(touchX, touchY)) {

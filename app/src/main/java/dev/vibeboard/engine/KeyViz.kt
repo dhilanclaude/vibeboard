@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import dev.vibeboard.collect.Keys
+import dev.vibeboard.collect.VbTouch
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import java.lang.ref.WeakReference
+import java.util.IdentityHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * "Show key targets (debug)" (setting [PREF], off by default): draws over the keys where each key's region is at this moment, i.e. which key a new
+ * tap at every point would give, with everything that decides it: the printed cells, the personal hit regions, the space bar's edge and, with the
+ * context-aware key targets on ([KeyPriors]), the prior of the current state.
+ *
+ * Exact by construction: every pixel's key comes from [KeyDetector.vbDecideAt], the same steps (and the same functions) as the first decision of a real
+ * touch ([KeyDetector.detectHitKey]); the view only samples it, on a grid of [STEP] px and then pixel by pixel in every block whose corners disagree.
+ *
+ * Picture: bold lines are the borders in effect; the thin dashed lines the other rule (switch off: where the context-aware borders would be; switch
+ * on: the static borders); a green tint is the part of a key's region beyond its printed cell, orange the part of a printed cell that another key took
+ * (a strip that moved from key B to key A is green on A's side and orange on B's side); one line of text says what is in effect.
+ *
+ * Cost: with the setting off, one volatile read in the keyboard view's onDraw and in [KeyPriors]; nothing else runs. With it on, the map is computed
+ * on its own low-priority thread after every input event (and when the prior for the state arrives) and drawn as one cached bitmap; onDraw never
+ * waits (it draws the last finished picture of the same keyboard, or nothing). Nothing is stored or exported. In fields that are not collected
+ * (password, incognito, no-learning) no prior exists, so only the static regions are drawn.
+ */
+object KeyViz {
+    const val PREF = "vb_show_key_targets"
+    const val DEFAULT = false
+    /** coarse sampling step, px */
+    const val STEP = 4
+    /** how long the render thread waits for the prior of a new state before it draws what a tap would get without it */
+    private const val WAIT_MS = 150L
+
+    @Volatile @JvmField var enabled = DEFAULT
+
+    /** the setting (read at the start of a field): with it on, the prior is also computed with the key targets off ([KeyPriors.preview]) */
+    @JvmStatic fun setEnabled(on: Boolean) {
+        if (on == enabled) return
+        enabled = on
+        KeyPriors.preview = on
+        if (!on) { picture = null; pending.set(null); last = null; baseCache = null }
+    }
+
+    // ---- the decision map (any thread)
+
+    /** The key a new touch gets at every pixel of a [w] x [h] view: index + 1 into [keys], 0 for none. */
+    class Labels(val w: Int, val h: Int, val keys: Array<Key>, val grid: IntArray) {
+        fun keyAt(x: Int, y: Int): Key? {
+            if (x < 0 || y < 0 || x >= w || y >= h) return null
+            val i = grid[y * w + x]
+            return if (i == 0) null else keys[i - 1]
+        }
+    }
+
+    fun keysOf(keyboard: Keyboard): Array<Key> = keyboard.sortedKeys.filter { !it.isSpacer }.toTypedArray()
+
+    /**
+     * What does not depend on the prior, for one keyboard, set of regions and view (cached by the render thread): the printed cells ([stock],
+     * [KeyDetector.stockKeyAt]) and the static decision ([static], [KeyDetector.vbDecideAt] without a prior) at EVERY pixel (both are cheap, and
+     * the static regions can have features of one pixel), and per [STEP] block whether either of them changes inside it.
+     */
+    class Base(val keyboard: Keyboard, val hit: KeyHit?, val cx: Int, val cy: Int, val w: Int, val h: Int, val keys: Array<Key>,
+               val index: IdentityHashMap<Key, Int>, val stock: Labels, val static: Labels, val nx: Int, val ny: Int, val mixed: BooleanArray) {
+        fun matches(keyboard: Keyboard, hit: KeyHit?, cx: Int, cy: Int, w: Int, h: Int) =
+            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h
+    }
+
+    fun base(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, w: Int, h: Int): Base {
+        val keys = keysOf(keyboard)
+        val index = IdentityHashMap<Key, Int>(keys.size * 2)
+        for (i in keys.indices) index[keys[i]] = i + 1
+        val stock = IntArray(maxOf(0, w * h)); val static = IntArray(maxOf(0, w * h))
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x
+            val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
+            stock[p] = if (s == null) 0 else index[s] ?: 0
+            val d = KeyDetector.vbDecideAt(keyboard, hit, null, x + cx, y + cy, null)
+            static[p] = if (d == null) 0 else index[d] ?: 0
+        }
+        val nx = maxOf(0, (w + STEP - 1) / STEP); val ny = maxOf(0, (h + STEP - 1) / STEP)
+        val mixed = BooleanArray(nx * ny)
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val x0 = i * STEP; val x1 = minOf(x0 + STEP, w); val y0 = j * STEP; val y1 = minOf(y0 + STEP, h)
+            val a = stock[y0 * w + x0]; val b = static[y0 * w + x0]
+            var m = false
+            for (y in y0 until y1) { for (x in x0 until x1) { val p = y * w + x; if (stock[p] != a || static[p] != b) { m = true; break } }; if (m) break }
+            mixed[j * nx + i] = m
+        }
+        return Base(keyboard, hit, cx, cy, w, h, keys, index, Labels(w, h, keys, stock), Labels(w, h, keys, static), nx, ny, mixed)
+    }
+
+    /**
+     * The decision map with the prior [prior] (null: [Base.static]): touch = view + ([Base.cx], [Base.cy]) (the key detector's correction). Every value
+     * is [KeyDetector.vbDecideAt] at that pixel, or at the four corners of a [STEP] block that agree, inside which the printed cell and the static
+     * decision do not change, and at whose corners the rule weighed the same two choices (its smooth inputs: the touch model's choice and the choice
+     * with the prior, each an argmax of smooth scores over regions much wider than a block); a block next to one decided pixel by pixel is decided
+     * pixel by pixel too, so a border that only grazes a block is not missed.
+     */
+    fun labels(b: Base, prior: KeyPriors.Snapshot?): Labels {
+        if (prior == null) return b.static
+        val w = b.w; val h = b.h; val grid = IntArray(w * h)
+        if (w <= 0 || h <= 0) return Labels(w, h, b.keys, grid)
+        val why = IntArray(2)
+        fun at(x: Int, y: Int): Int { val k = KeyDetector.vbDecideAt(b.keyboard, b.hit, prior, x + b.cx, y + b.cy, why); return if (k == null) 0 else b.index[k] ?: 0 }
+        val nx = b.nx; val ny = b.ny; val cw = nx + 1
+        val xs = IntArray(nx + 1) { minOf(it * STEP, w - 1) }; val ys = IntArray(ny + 1) { minOf(it * STEP, h - 1) }
+        val corner = IntArray(cw * (ny + 1)); val k0 = IntArray(cw * (ny + 1)); val k1 = IntArray(cw * (ny + 1))
+        for (j in 0..ny) for (i in 0..nx) { val c = j * cw + i; corner[c] = at(xs[i], ys[j]); k0[c] = why[0]; k1[c] = why[1] }
+        fun agree(c: Int, d: Int) = corner[c] == corner[d] && k0[c] == k0[d] && k1[c] == k1[d]
+        val fine = BooleanArray(nx * ny)
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val c = j * cw + i
+            if (b.mixed[j * nx + i]) fine[j * nx + i] = true            // the static map has its own pixels here: no neighbours needed
+            if (!agree(c, c + 1) || !agree(c, c + cw) || !agree(c, c + cw + 1)) {
+                for (jj in maxOf(0, j - 1)..minOf(ny - 1, j + 1)) for (ii in maxOf(0, i - 1)..minOf(nx - 1, i + 1)) fine[jj * nx + ii] = true
+            }
+        }
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val x0 = i * STEP; val x1 = minOf(x0 + STEP, w); val y0 = j * STEP; val y1 = minOf(y0 + STEP, h)
+            if (!fine[j * nx + i]) { val a = corner[j * cw + i]; for (y in y0 until y1) java.util.Arrays.fill(grid, y * w + x0, y * w + x1, a) }
+            else for (y in y0 until y1) for (x in x0 until x1) grid[y * w + x] = at(x, y)
+        }
+        return Labels(w, h, b.keys, grid)
+    }
+
+    /** one map from scratch (tests): [stockOnly] gives the printed cells */
+    fun labels(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, stockOnly: Boolean = false): Labels {
+        val b = base(keyboard, cx, cy, hit, w, h)
+        return if (stockOnly) b.stock else labels(b, prior)
+    }
+
+    /** What one picture shows, also returned for tests and the legend. [reach]: how far (px) a region reaches at most beyond its printed cell. */
+    class Summary(val reach: Int, val altReach: Int, val spaceReach: Int, val altSpaceReach: Int, val changedPx: Int, val altChangedPx: Int)
+
+    class Picture(val keyboard: Keyboard, val w: Int, val h: Int, val bitmap: Bitmap, val summary: Summary, val effective: Labels)
+
+    private const val GAINED = 0x7000E676
+    private const val LOST = 0x70FF9100
+    private const val BOLD = 0xFFFF2BD6.toInt()
+    private const val THIN = 0xFF00E5FF.toInt()
+    private const val LIMIT = 200
+
+    /** steps along the four axes from (x, y) to the nearest pixel of [g] labelled [target] (Int.MAX_VALUE: none within [LIMIT]) */
+    private fun axisDist(g: IntArray, w: Int, h: Int, x: Int, y: Int, target: Int): Int {
+        var best = Int.MAX_VALUE
+        for (d in 1..LIMIT) {
+            if (d >= best) break
+            if ((x + d < w && g[y * w + x + d] == target) || (x - d >= 0 && g[y * w + x - d] == target) ||
+                (y + d < h && g[(y + d) * w + x] == target) || (y - d >= 0 && g[(y - d) * w + x] == target)) best = d
+        }
+        return best
+    }
+
+    private fun ruleKeys(keys: Array<Key>): BooleanArray = BooleanArray(keys.size + 1) { i ->
+        i > 0 && VbTouch.mapKey(keys[i - 1].code).let { Keys.isAlignable(it) || it == 32 }
+    }
+
+    /** reach of [eff] beyond the printed cells [stock] (max px into another key's printed cell), and that of the space bar; marks tints into [px] if given */
+    private fun reach(stock: Labels, eff: Labels, rule: BooleanArray, space: Int, px: IntArray?): IntArray {
+        val w = stock.w; val h = stock.h; var maxR = 0; var maxS = 0; var n = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x; val e = eff.grid[p]; val s = stock.grid[p]
+            if (e == s || e == 0 || s == 0 || !(rule[e] || rule[s])) continue
+            n++
+            val dA = axisDist(stock.grid, w, h, x, y, e)          // into the printed cell of the key that lost it, from the gaining key's printed cell
+            if (dA != Int.MAX_VALUE) { if (dA > maxR) maxR = dA; if (e == space && dA > maxS) maxS = dA }
+            if (px != null) px[p] = if (dA <= axisDist(eff.grid, w, h, x, y, s)) GAINED else LOST
+        }
+        return intArrayOf(maxR, maxS, n)
+    }
+
+    private fun borders(l: Labels, rule: BooleanArray, px: IntArray, color: Int, dashed: Boolean) {
+        val w = l.w; val h = l.h; val g = l.grid
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x; val a = g[p]
+            val right = x + 1 < w && g[p + 1] != a && (rule[a] || rule[g[p + 1]])
+            val down = y + 1 < h && g[p + w] != a && (rule[a] || rule[g[p + w]])
+            if (!right && !down) continue
+            if (dashed) { if (((x + y) / 6) % 2 == 0) px[p] = color }
+            else { px[p] = color; if (right) px[p + 1] = color; if (down) px[p + w] = color }
+        }
+    }
+
+    /** the picture for one state (render thread) */
+    fun render(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, priorInEffect: Boolean, priorExpected: Boolean, w: Int, h: Int): Picture {
+        val b = baseCache?.takeIf { it.matches(keyboard, hit, cx, cy, w, h) } ?: base(keyboard, cx, cy, hit, w, h).also { baseCache = it }
+        val keys = b.keys
+        val rule = ruleKeys(keys)
+        var space = 0
+        for (i in keys.indices) if (VbTouch.mapKey(keys[i].code) == 32 && (space == 0 || keys[i].width > keys[space - 1].width)) space = i + 1
+        val stock = b.stock
+        val eff = labels(b, if (priorInEffect) prior else null)
+        val alt = if (prior == null) null else labels(b, if (priorInEffect) null else prior)
+        val px = IntArray(w * h)
+        val r = reach(stock, eff, rule, space, px)
+        val ra = if (alt == null) intArrayOf(0, 0, 0) else reach(stock, alt, rule, space, null)
+        if (alt != null) borders(alt, rule, px, THIN, dashed = true)
+        borders(eff, rule, px, BOLD, dashed = false)
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bm.setPixels(px, 0, w, 0, 0, w, h)
+        val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
+        fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
+        val mode = when {
+            priorInEffect && prior != null -> "Key targets ON, context in effect; dashed: static"
+            priorInEffect -> "Key targets ON, no prior for this state: static"
+            prior != null -> "Key targets OFF: static in effect; dashed: with context"
+            priorExpected -> "Key targets OFF; no prior for this state"
+            else -> "No prior in this field: static regions"
+        }
+        // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
+        val text = "$mode | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
+        try {
+            val c = Canvas(bm)
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
+            while (tp.measureText(text) > w - 12 && tp.textSize > 12f) tp.textSize = tp.textSize - 1f
+            val bg = Paint().apply { color = Color.argb(170, 0, 0, 0) }
+            c.drawRect(0f, 0f, minOf(w.toFloat(), tp.measureText(text) + 12f), tp.textSize + 7f, bg)
+            c.drawText(text, 6f, tp.textSize + 1f, tp)
+        } catch (_: Throwable) {}
+        return Picture(keyboard, w, h, bm, Summary(r[0], ra[0], r[1], ra[1], r[2], ra[2]), eff)
+    }
+
+    // ---- requests (main thread), the render thread, drawing
+
+    private class Req(val view: WeakReference<View>, val keyboard: Keyboard, val signature: String?, val cx: Int, val cy: Int, val hit: KeyHit?,
+                      val state: Long, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int)
+
+    /** what the last picture was made from (render thread): an identical request draws nothing new */
+    private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int)
+
+    private val pending = AtomicReference<Req?>()
+    @Volatile private var picture: Picture? = null
+    @Volatile private var last: Made? = null
+    /** the prior-independent maps of the last keyboard/regions (render thread) */
+    @Volatile private var baseCache: Base? = null
+    private var viewRef: WeakReference<View>? = null
+    private var detector: KeyDetector? = null
+    private var askedFor: Keyboard? = null
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "vb-key-viz").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } } }
+    private val requestRunnable = Runnable { request() }
+
+    /** the composing state changed (any thread; [KeyPriors]): a new picture after this event */
+    @JvmStatic fun changed() { if (enabled) try { main.post(requestRunnable) } catch (_: Throwable) {} }
+
+    /** the prior for the current state was published (prior thread) */
+    @JvmStatic fun published() = changed()
+
+    private fun request() {
+        if (!enabled) return
+        try {
+            val v = viewRef?.get() ?: return
+            val d = detector ?: return
+            val kb = d.keyboard ?: return
+            askedFor = kb
+            if (!KeyPriors.applicable(kb)) { if (picture != null) { picture = null; v.invalidate() }; return }
+            val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
+            if (v.width <= 0 || v.height <= 0) return
+            pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
+                KeyPriors.wanted(), KeyPriors.computeWanted(), v.width, v.height))
+            executor.execute { runPending() }
+        } catch (_: Throwable) {}
+    }
+
+    private fun runPending() {
+        val r = pending.getAndSet(null) ?: return
+        try {
+            var snap = if (r.signature == null) null else KeyPriors.snapshotFor(r.state, r.signature)
+            if (snap == null && r.expected && r.signature != null) {
+                val until = SystemClock.uptimeMillis() + WAIT_MS
+                while (snap == null && SystemClock.uptimeMillis() < until && pending.get() == null && KeyPriors.currentState() == r.state) {
+                    Thread.sleep(4)
+                    snap = KeyPriors.snapshotFor(r.state, r.signature)
+                }
+            }
+            if (pending.get() != null) return                       // a newer request follows: skip this picture
+            val l = last
+            if (l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
+                && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy) return
+            val t0 = SystemClock.uptimeMillis()
+            val pic = render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h)
+            last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy)
+            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms, reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px")
+            main.post { if (enabled) { picture = pic; r.view.get()?.invalidate() } }
+        } catch (_: Throwable) {}
+    }
+
+    /** From the main keyboard view's onDraw: the last finished picture of the keyboard shown, never waiting for one. */
+    @JvmStatic fun draw(canvas: Canvas, view: View, detector: KeyDetector) {
+        if (!enabled) return
+        try {
+            if (viewRef?.get() !== view || this.detector !== detector) { viewRef = WeakReference(view); this.detector = detector; askedFor = null }
+            val kb = detector.keyboard ?: return
+            val p = picture
+            if ((p == null || p.keyboard !== kb) && askedFor !== kb) request()
+            if (p == null || p.keyboard !== kb || p.w != view.width || p.h != view.height) return
+            canvas.drawBitmap(p.bitmap, 0f, 0f, null)
+        } catch (_: Throwable) {}
+    }
+
+    /** tests */
+    fun resetForTest() { enabled = false; KeyPriors.preview = false; picture = null; pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
+}

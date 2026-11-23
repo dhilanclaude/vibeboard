@@ -586,6 +586,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     protected void onDraw(@NonNull final Canvas canvas) {
         super.onDraw(canvas);
         VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
+        dev.vibeboard.engine.KeyViz.draw(canvas, this, mKeyDetector); // vibeboard: key targets (debug; one volatile read when off)
     }
 
     @SuppressLint("ClickableViewAccessibility")
