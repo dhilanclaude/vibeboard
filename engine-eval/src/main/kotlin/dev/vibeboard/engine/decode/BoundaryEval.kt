@@ -249,6 +249,7 @@ fun boundaryEval(args: List<String>) {
             val p1 = pipe(contextText(r.p1 + "\n", sofar), lmCtx, pairs, i)
             val p2 = if (hasP2) pipe(contextText(r.p2 + "\n" + r.p1 + "\n", sofar), lmCtx, pairs, i) else null
             val p1sp = pipe(contextText(r.p1 + " ", sofar), lmCtx, pairs, i)
+            if (a["debug"] != null && i == 0 && done < 8) System.err.println("pos1 table=${tri.take(3)} model0=${m0?.first} prev1=${p1?.first} prev1sp=${p1sp?.first}")
             fun h(top: List<String>?) = if (top == null) "-1\t-1" else "${if (top.firstOrNull() == target) 1 else 0}\t${if (target in top.take(3)) 1 else 0}"
             out.println("P\t${r.id}\t${i + 1}\t$cls\t${if (lexicon.indexOf(target) >= 0) 1 else 0}\t${if (hasP2) 1 else 0}\t${h(tri.take(3))}\t${h(pairs)}\t${h(m0?.first)}\t" +
                 "${h(p1?.first)}\t${h(p1?.second)}\t${h(p2?.first)}\t${h(p2?.second)}\t${h(p1sp?.first)}")
