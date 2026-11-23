@@ -480,8 +480,11 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      * Decodes one token. [xs], [ys]: touch points in keyboard px, in order. [literalText]: the string the keyboard actually typed for these touches
      * (lower case, one letter or digit per touch: the key each touch was assigned to, which can differ from the printed key under it where the keyboard shifts
      * its hit regions); the literal hypothesis, the one a replacement has to beat, is then that string. Without it (the simulator) the literal is the printed key under each touch.
+     * [extra]: a candidate the caller adds with a prior (a learned correction of the typed string): its language-model score gets extra.second nats on top.
+     * It is added if the search did not find it and it is the literal with apostrophes or has one letter per touch; otherwise it changes nothing.
      */
-    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null, literalText: String? = null, prior: PriorRequest? = null): DecodeResult {
+    fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null, literalText: String? = null, prior: PriorRequest? = null,
+               extra: Pair<String, Double>? = null): DecodeResult {
         setMoves()
         prior?.result = null
         val m = xs.size
@@ -502,6 +505,16 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
         val literalIdx = texts.indexOf(literal)
+        // a learned correction of the typed string: one more candidate, with its prior (see [extra])
+        var extraIdx = -1
+        if (extra != null) {
+            val e = extra.first.lowercase()
+            extraIdx = texts.indexOf(e)
+            if (extraIdx < 0) {
+                val ll = if (normAp(e) == literal) litLl else if (e.length == m) literalTouchLlOf(e, xs, ys) else null
+                if (ll != null) { texts += e; tl += ll; nw += 1; extraIdx = texts.size - 1 }
+            }
+        }
         // a space hidden inside the token: touch j was aimed at the space bar
         val pairs = ArrayList<Triple<String, String, Double>>()
         if (p.allowHiddenSpace && m >= 3 && spaceIdx >= 0 && m <= maxTouches) {
@@ -524,6 +537,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         // the caller knows the typed string as a word (a user dictionary): its probability is at least the stored one
         if (literalLp != null && literalLp > lmOne[literalIdx]) lmOne[literalIdx] = literalLp
         else if (p.shortUnknownBonus != 0.0 && literal.length <= p.shortUnknownMaxLen && lex.indexOf(literal) < 0) lmOne[literalIdx] += p.shortUnknownBonus
+        if (extraIdx >= 0 && extraIdx != literalIdx) lmOne[extraIdx] += extra!!.second
         val hyps = ArrayList<Hypothesis>()
         for (i in texts.indices) hyps += Hypothesis(texts[i], tl[i], lmOne[i], lmOne[i] + p.alpha * tl[i], i == literalIdx, nw[i])
         if (pairs.isNotEmpty()) {

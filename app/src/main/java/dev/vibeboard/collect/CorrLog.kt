@@ -43,7 +43,9 @@ object CorrHow {
 }
 
 /** The keyboard's own corrector for an open event: [typedValid] the typed string is one of its dictionary words; [would] what its autocorrection would commit. */
-class CorrHb(val typedValid: Boolean, val would: String?)
+class CorrHb(val typedValid: Boolean, val would: String?,
+             /** a learned correction (dev.vibeboard.typing.LearnedCorrections) for the typed string: "automatic|start|word" or "offered|mid|word"; null none */
+             val learned: String? = null)
 
 /** From the decoder thread: the previous words the decoder was given ([context], at most two) and the keyboard's own correction it noted (switch on). */
 class CorrDecoderTexts(val context: List<String>, val stockWord: String?)
@@ -127,6 +129,8 @@ object CorrEntries {
         if (differs(w.committed, typed)) why.add("live")
         if (how == CorrHow.RESTORED || how == CorrHow.RETYPED || how == CorrHow.EDITED || how == CorrHow.DELETED ||
             (how == CorrHow.PICKED && differs(w.finalWord, typed))) why.add("user")
+        val learned = w.hb?.learned?.split('|')?.takeIf { it.size == 3 }
+        if (learned != null) why.add("learned")
         if (why.isEmpty()) return null
         return buildJsonObject {
             put("v", FORMAT)
@@ -170,6 +174,8 @@ object CorrEntries {
             put("live", liveSystem(d))
             put("committed", w.committed)
             put("kept", w.finalWord)
+            // a learned correction acted (automatic: it replaced the typed string) or was offered in the strip, with its position bucket
+            if (learned != null) put("learned", buildJsonObject { put("state", learned[0]); put("pos", learned[1]); put("word", learned[2]) })
             put("how", CorrHow.name(how))
             put("why", JsonArray(why.map { JsonPrimitive(it) }))
         }
@@ -223,6 +229,7 @@ class CorrLogger(
 class CorrRow(
     val time: String, val typed: String, val prev: List<String>, val heliboard: String?, val decoder: String?, val decoderModel: String?,
     val live: String, val committed: String?, val kept: String?, val how: String,
+    /** "learned automatic (start)" / "learned offered (mid)": what a learned correction did, null none */ val learned: String? = null,
 ) {
     private fun n(s: String?) = s?.let(CorrEntries::norm)
     /** what each would have put in the text: the decoder defers to the keyboard's rules where it does not decide, the model to the decoder where it says nothing */
@@ -234,7 +241,7 @@ class CorrRow(
     val wrong: Boolean get() = committed != null && kept != null && n(committed) != n(kept)
 
     fun headline(): String = "$typed → ${heliboard ?: "?"} / ${decoder ?: "-"} / ${decoderModel ?: "-"} → ${kept ?: "?"} ($how)"
-    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
+    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (learned != null) " · $learned" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
 
     companion object {
         private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -246,6 +253,7 @@ class CorrRow(
                 o["t"].str() ?: "", o["typed"].str() ?: return null, (o["prev"] as? JsonArray)?.mapNotNull { it.str() } ?: emptyList(),
                 o["heliboard"].obj()?.get("out").str(), o["decoder"].obj()?.get("out").str(), o["decoder_model"].str(),
                 o["live"].str() ?: "", o["committed"].str(), o["kept"].str(), o["how"].str() ?: "",
+                o["learned"].obj()?.let { l -> "learned " + (l["state"].str() ?: "?") + " (" + (l["pos"].str() ?: "?") + ")" },
             )
         } catch (_: Exception) { null }
     }

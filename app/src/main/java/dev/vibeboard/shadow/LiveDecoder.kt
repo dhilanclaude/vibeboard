@@ -76,9 +76,10 @@ object LiveDecoder {
     /**
      * Version of the decision rule (margins, touch weight, bonuses, the decoder's moves as far as they change decisions), logged with every would-be decision
      * (export decoder.rule_version, schema 16) so that exports which mix versions can be judged per version. Bump it whenever the live rule changes
-     * (docs/engine-decoder.md section 21). 1: up to schema 15, one margin per language model; 2: the unknown-literal margin.
+     * (docs/engine-decoder.md section 21). 1: up to schema 15, one margin per language model; 2: the unknown-literal margin;
+     * 3: learned corrections (section 24): a strong pair stands like an explicit replacement, a weaker one is a candidate with its prior.
      */
-    const val RULE_VERSION = 2
+    const val RULE_VERSION = 3
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -187,7 +188,9 @@ object LiveDecoder {
      * frequency; the lookup is made now, so a word learned a moment ago counts. (b) The words of those dictionaries are candidates too, from a small trie
      * built in the background ([DecoderShadow.userWords]), so a slip on a personal word can be corrected to it.
      */
-    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null): LiveDecision? {
+    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null,
+               /** a learned correction of [typed] (dev.vibeboard.typing.LearnedCorrections) that is not automatic here: (word, prior in nats), a candidate like the others */
+               pair: Pair<String, Double>? = null): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -208,13 +211,13 @@ object LiveDecoder {
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
-                if (c != null && !userKnown && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
+                if (c != null && !userKnown && pair == null && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
                     cacheHits++
                     c.result
                 } else {
                     val t0 = System.nanoTime()
                     d.userWords = uw
-                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase(), extra = pair).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
                 }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)

@@ -106,6 +106,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTO_I,
         VbTypingSettings.PREF_KEEP_LOWERCASE,
         VbTypingSettings.PREF_LEARNED_CAPITALS,
+        VbTypingSettings.PREF_LEARNED_CORRECTIONS,
+        VbTypingSettings.KEY_LEARNED_CORRECTIONS_LIST,
         VbTypingSettings.PREF_BEST_IN_MIDDLE,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
@@ -347,6 +349,14 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_learned_capitals, R.string.vb_learned_capitals_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_LEARNED_CAPITALS)
+    },
+    Setting(context, VbTypingSettings.PREF_LEARNED_CORRECTIONS,
+        R.string.vb_learned_corrections, R.string.vb_learned_corrections_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS)
+    },
+    Setting(context, VbTypingSettings.KEY_LEARNED_CORRECTIONS_LIST, R.string.vb_learned_corrections_list) {
+        dev.vibeboard.typing.LearnedCorrectionsList(it.title)
     },
     Setting(context, VbTypingSettings.PREF_BEST_IN_MIDDLE,
         R.string.vb_best_in_middle, R.string.vb_best_in_middle_summary

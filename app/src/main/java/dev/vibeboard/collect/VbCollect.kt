@@ -117,6 +117,7 @@ object VbCollect {
             r.executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} }
             dev.vibeboard.typing.CapsStore.backupPrefChanged()
             dev.vibeboard.personal.VbPersonal.backupPrefChanged() // vibeboard: the personal store's copy (its tables only)
+            dev.vibeboard.typing.CorrStore.backupPrefChanged() // vibeboard: the learned corrections' copy
         }
     }
 
@@ -305,6 +306,7 @@ object VbCollect {
             st.transportBytes()?.let { parts[BackupTransport.Part.STATS] = it }
             dev.vibeboard.typing.CapsStore.transportBytes()?.let { parts[BackupTransport.Part.CAPS] = it }
             dev.vibeboard.personal.VbPersonal.transportBytes()?.let { parts[BackupTransport.Part.PERSONAL] = it } // vibeboard
+            dev.vibeboard.typing.CorrStore.transportBytes()?.let { parts[BackupTransport.Part.CORRECTIONS] = it } // vibeboard
             return BackupFile.encode(passphrase, parts, iterations) to BackupResult.OK
         } catch (_: Throwable) { return null to BackupResult.FAILED }
     }
@@ -324,6 +326,8 @@ object VbCollect {
             if (caps != null && !dev.vibeboard.typing.CapsStore.canImport()) return BackupResult.NOT_READY
             val personal = parts[BackupTransport.Part.PERSONAL] // vibeboard
             if (personal != null && !dev.vibeboard.personal.VbPersonal.canImport()) return BackupResult.NOT_READY
+            val corrections = parts[BackupTransport.Part.CORRECTIONS] // vibeboard
+            if (corrections != null && !dev.vibeboard.typing.CorrStore.canImport()) return BackupResult.NOT_READY
             val stats = parts[BackupTransport.Part.STATS]
             if (stats != null) when (st.importOlder(stats)) {
                 SecureStore.ImportResult.INVALID -> return BackupResult.DAMAGED
@@ -332,6 +336,7 @@ object VbCollect {
             }
             if (caps != null && dev.vibeboard.typing.CapsStore.importOlder(caps) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED
             if (personal != null && dev.vibeboard.personal.VbPersonal.importOlder(personal) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
+            if (corrections != null && dev.vibeboard.typing.CorrStore.importOlder(corrections) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
             return BackupResult.OK
         } catch (_: Throwable) { return BackupResult.FAILED }
     }
@@ -362,6 +367,10 @@ object VbCollect {
         val r = rt ?: return false
         try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
         val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
+        try { // vibeboard: learned corrections, numbers only (never the pairs)
+            withDay["learned_corrections_pairs"] = dev.vibeboard.typing.LearnedCorrections.pairCount().toString()
+            withDay["learned_corrections_automatic"] = dev.vibeboard.typing.LearnedCorrections.automaticCount().toString()
+        } catch (_: Throwable) {}
         CollectCodec.writeGzip(r.data, withDay, out)
         return true
     }
@@ -379,6 +388,7 @@ object VbCollect {
             r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
+            try { dev.vibeboard.typing.LearnedCorrections.forgetAll() } catch (_: Throwable) {} // vibeboard: and the learned corrections
         }
     }
 
@@ -504,7 +514,8 @@ object VbCollect {
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
-                r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed))
+                r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
+                    dev.vibeboard.typing.LearnedCorrections.noteFor(typed))) // vibeboard: what a learned correction did for this word
             // vibeboard: an event that carries a next-word prediction record is a result in itself: finished (nothing chosen), not dropped
             latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)

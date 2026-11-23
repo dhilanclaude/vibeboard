@@ -39,6 +39,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** a word the user keeps typing with capitals (GPU, NASA, a name) comes out in that form when typed in lower case (see LearnedCapitals) */
     val learnedCapitals = prefs.getBoolean(PREF_LEARNED_CAPITALS, DEFAULT_LEARNED_CAPITALS)
 
+    /** a typed string the user keeps correcting by hand the same way is corrected for them (see LearnedCorrections) */
+    val learnedCorrections = prefs.getBoolean(PREF_LEARNED_CORRECTIONS, DEFAULT_LEARNED_CORRECTIONS)
+
     /** the word that Space will insert is the middle suggestion */
     val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
 
@@ -132,6 +135,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the learned capital forms apply in this field (ordinary text, like automatic I) */
     val learnedCapitalsActive get() = learnedCapitals && fieldAllowsForcedCorrections
 
+    /** the learned corrections apply in this field (ordinary text, like automatic I) */
+    val learnedCorrectionsActive get() = learnedCorrections && fieldAllowsForcedCorrections
+
     /** the learned form of [typedWord] if it is typed in lower case and the learned form differs; null otherwise */
     fun learnedFormFor(typedWord: String): String? =
         if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else LearnedCapitals.formFor(typedWord)?.takeIf { it != typedWord }
@@ -156,6 +162,10 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_PERSONAL_PREDICTIONS = "vb_personal_predictions"
         const val PREF_LEARNED_CAPITALS = "vb_learned_capitals"
+        const val PREF_LEARNED_CORRECTIONS = "vb_learned_corrections"
+        const val DEFAULT_LEARNED_CORRECTIONS = true
+        /** the list of learned corrections on the Text correction screen (no stored value) */
+        const val KEY_LEARNED_CORRECTIONS_LIST = "vb_learned_corrections_list"
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_BACKSPACE_ON_PRESS = "vb_backspace_on_press"
