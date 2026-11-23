@@ -1165,6 +1165,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         if (mKeySwipeAllowed) {
+            // vibeboard: the lift position is the last point of the travel (the touch-up event is not a move): the cursor ends where the travel says
+            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE && vbSwipeMode(Settings.getValues()) != SpaceSwipeMode.OFF) onKeySwipe(Constants.CODE_SPACE, x, y, eventTime);
             mKeySwipeAllowed = false;
             sInKeySwipe = false;
 
