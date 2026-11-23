@@ -752,6 +752,7 @@ public final class InputLogic {
         // vibeboard: any other key ends held deletion (the release callback may not have arrived)
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
+        if (!event.isKeyRepeat()) vbRelearnCursor(); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -2642,6 +2643,31 @@ public final class InputLogic {
      * @param newSelEnd the new selection end, in java characters.
      * @param clearSuggestionStrip whether this method should clear the suggestion strip.
      */
+    /**
+     * vibeboard: a key press while the cursor is unknown (a read of the text failed after the editor reported a cursor move) tries once
+     * to read the text again at the selection the editor last reported, so the key acts with the text around the editor's cursor known
+     * (the typed word is composed as one word). If the read fails again the key still acts at the editor's cursor: the connection
+     * addresses nothing by position while the cursor is unknown and no composing region is left in the editor.
+     */
+    private int mVbRelearnTriedStart = -1;
+    private int mVbRelearnTriedEnd = -1;
+    private void vbRelearnCursor() {
+        if (mConnection.isCursorPositionKnown() || mWordComposer.isComposingWord()) return;
+        final int start = mConnection.vbRetrySelStart();
+        final int end = mConnection.vbRetrySelEnd();
+        if (start < 0 || end < 0) return;
+        if (start == mVbRelearnTriedStart && end == mVbRelearnTriedEnd) return; // one try per reported selection: a slow editor costs one read, not one per key
+        mVbRelearnTriedStart = start;
+        mVbRelearnTriedEnd = end;
+        if (mConnection.resetCachesUponCursorMoveAndReturnSuccess(start, end, true)) {
+            mVbRelearnTriedStart = mVbRelearnTriedEnd = -1;
+            mConnection.tryFixIncorrectCursorPosition(); // the text before the cursor decides when the reported position is stale
+            dev.vibeboard.typing.EditorTrace.tag("cursor-relearned");
+        } else {
+            dev.vibeboard.typing.EditorTrace.tag("cursor-still-unknown");
+        }
+    }
+
     // TODO: how is this different from startInput ?!
     private void resetEntireInputState(final int newSelStart, final int newSelEnd,
             final boolean clearSuggestionStrip) {
@@ -2651,7 +2677,12 @@ public final class InputLogic {
         if (clearSuggestionStrip) {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         }
-        mConnection.resetCachesUponCursorMoveAndReturnSuccess(newSelStart, newSelEnd, shouldFinishComposition);
+        if (!mConnection.resetCachesUponCursorMoveAndReturnSuccess(newSelStart, newSelEnd, shouldFinishComposition)
+                && !shouldFinishComposition) {
+            // vibeboard: the text could not be read and the composer was just reset: no composing region may stay in the editor either
+            // (the next letter would replace it wherever it is). The connection already ended it when we were composing.
+            mConnection.finishComposingText();
+        }
     }
 
     /**

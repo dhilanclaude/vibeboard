@@ -126,6 +126,13 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
         return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / profile.pitch
     }
 
+    /** whether (x, y) lies in the central [core] part (that fraction of the half width and half height) of the cell of [code]; null if the layout has no such key or no size for it */
+    fun inCore(code: Int, x: Float, y: Float, core: Float): Boolean? {
+        val c = centres[code] ?: return null
+        if (c.size < 4 || c[2] <= 0f || c[3] <= 0f) return null
+        return Math.abs(x - c[0]) <= core * c[2] / 2f && Math.abs(y - c[1]) <= core * c[3] / 2f
+    }
+
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
     fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
 
@@ -184,6 +191,11 @@ class Tap(
     /** what the key prior did for this press ([dev.vibeboard.engine.KeyPriors]: NOT_IN_PLAY, NOT_READY, READY_SAME, READY_CHANGED); memory only, counted, never stored per tap */
     var priorState = 0
 
+    /** the printed key under the touch (the stock detection's key, [VbTouch.mapKey] code; [NO_CODE] if not known) and, when the key prior changed the key
+     *  (priorState READY_CHANGED), the key the static rule gave ([NO_CODE] otherwise): memory only, for the key-target shadow ([KeyTargetTally]) */
+    var stockCode = NO_CODE
+    var staticCode = NO_CODE
+
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs
 
@@ -194,6 +206,7 @@ class Tap(
 
     companion object {
         const val NO_TIME = Long.MIN_VALUE
+        const val NO_CODE = Int.MIN_VALUE
         const val CONTEXT_MS = 1500L
         private val SPEED_LIMITS = longArrayOf(100, 170, 260, 400)
         const val SPEED_BINS = 5

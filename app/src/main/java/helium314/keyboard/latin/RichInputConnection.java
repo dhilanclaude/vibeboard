@@ -168,6 +168,23 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     public int vbRetrySelStart() { return mExpectedSelStart != INVALID_CURSOR_POSITION ? mExpectedSelStart : mVbReportedSelStart; }
     public int vbRetrySelEnd() { return mExpectedSelEnd != INVALID_CURSOR_POSITION ? mExpectedSelEnd : mVbReportedSelEnd; }
 
+    // vibeboard: while the cursor is unknown (a read of the text failed) the keyboard addresses no text by absolute position. Edits
+    // go to the editor's own cursor (commit, compose, delete before the cursor) and leave the position unknown: counting from -1 made
+    // up a cursor near the start of the text (-1 + 1 = 0, and a deletion set 0) that later calls would have used. Only a read of the
+    // text, the editor's report of its selection, or the keyboard's own setSelection make the position known again.
+    // The counting is kept only for a cursor that is unknown without a failed read (no input started yet, as in some unit tests).
+    private boolean mVbReadFailed = false;
+    private boolean vbCursorKnown() { return mExpectedSelStart != INVALID_CURSOR_POSITION && mExpectedSelEnd != INVALID_CURSOR_POSITION; }
+    private boolean vbUnknownAfterFailedRead() {
+        if (vbCursorKnown()) mVbReadFailed = false;
+        return mVbReadFailed;
+    }
+    private void vbMoveExpectedTo(final int newCursor) {
+        if (vbUnknownAfterFailedRead()) return;
+        mExpectedSelStart = newCursor;
+        mExpectedSelEnd = newCursor;
+    }
+
     public boolean isConnected() {
         return mIC != null;
     }
@@ -268,6 +285,10 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             mVbReportedSelStart = newSelStart; // vibeboard: where the editor says the selection is, for the retry
             mVbReportedSelEnd = newSelEnd;
             // selection is set to INVALID_CURSOR_POSITION if reloadTextCache return false
+            // vibeboard: the composition ends even if the text could not be read. Returning before this left the editor's composing
+            // region in place (e.g. on a word the user tapped before); the keyboard had already forgotten it, so the next letter's
+            // setComposingText replaced that word instead of going in at the cursor.
+            if (isConnected() && shouldFinishComposition) mIC.finishComposingText();
             return false;
         }
         if (mExpectedSelStart != newSelStart || mExpectedSelEnd != newSelEnd) {
@@ -309,6 +330,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             mExpectedSelStart = INVALID_CURSOR_POSITION;
             mExpectedSelEnd = INVALID_CURSOR_POSITION;
             dev.vibeboard.typing.EditorTrace.callback("reload-failed", ""); // vibeboard
+            mVbReadFailed = true; // vibeboard
             Log.e(TAG, "Unable to connect to the editor to retrieve text.");
             return false;
         }
@@ -405,8 +427,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // TODO: the following is exceedingly error-prone. Right now when the cursor is in the
         //  middle of the composing word mComposingText only holds the part of the composing text
         //  that is before the cursor, so this actually works, but it's terribly confusing. Fix this.
-        mExpectedSelStart += text.length() - mComposingText.length();
-        mExpectedSelEnd = mExpectedSelStart;
+        vbMoveExpectedTo(mExpectedSelStart + text.length() - mComposingText.length()); // vibeboard: stays unknown when unknown
         mComposingText.setLength(0);
         if (isConnected()) {
             mTempObjectForCommitText.clear();
@@ -668,7 +689,9 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                     + remainingChars, 0);
             mCommittedTextBeforeComposingText.setLength(len);
         }
-        if (mExpectedSelStart > beforeLength) {
+        if (vbUnknownAfterFailedRead()) {
+            // vibeboard: unknown stays unknown (the branch below made it 0,0)
+        } else if (mExpectedSelStart > beforeLength) {
             mExpectedSelStart -= beforeLength;
             mExpectedSelEnd -= beforeLength;
         } else {
@@ -705,7 +728,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             switch (keyEvent.getKeyCode()) {
             case KeyEvent.KEYCODE_ENTER:
                 mCommittedTextBeforeComposingText.append("\n");
-                mExpectedSelStart += 1;
+                vbMoveExpectedTo(mExpectedSelStart + 1); // vibeboard: stays unknown when unknown
                 mExpectedSelEnd = mExpectedSelStart;
                 break;
             case KeyEvent.KEYCODE_DEL:
@@ -727,7 +750,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             case KeyEvent.KEYCODE_UNKNOWN:
                 if (null != keyEvent.getCharacters()) {
                     mCommittedTextBeforeComposingText.append(keyEvent.getCharacters());
-                    mExpectedSelStart += keyEvent.getCharacters().length();
+                    vbMoveExpectedTo(mExpectedSelStart + keyEvent.getCharacters().length()); // vibeboard
                     mExpectedSelEnd = mExpectedSelStart;
                 }
                 break;
@@ -737,7 +760,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                     break; // don't append text if there is no actual text
                 final String text = StringUtils.newSingleCodePointString(codePoint);
                 mCommittedTextBeforeComposingText.append(text);
-                mExpectedSelStart += text.length();
+                vbMoveExpectedTo(mExpectedSelStart + text.length()); // vibeboard
                 mExpectedSelEnd = mExpectedSelStart;
                 break;
             }
@@ -751,6 +774,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
+        if (!vbCursorKnown()) { dev.vibeboard.typing.EditorTrace.tag("refused:region-cursor-unknown"); return; } // vibeboard: positions would be made up
         final int moveBy = mExpectedSelStart - start; // determine now, as mExpectedSelStart may change in getTextBeforeCursor
         final CharSequence textBeforeCursor =
                 getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE + (end - start), 0);
@@ -785,7 +809,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
-        mExpectedSelStart += text.length() - mComposingText.length();
+        vbMoveExpectedTo(mExpectedSelStart + text.length() - mComposingText.length()); // vibeboard: stays unknown when unknown
         mExpectedSelEnd = mExpectedSelStart;
         mComposingText.setLength(0);
         mComposingText.append(text);
@@ -829,6 +853,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (DebugFlags.DEBUG_ENABLED)
             Log.d(TAG, "setting selection from "+start+" to "+end);
 
+        if (!vbCursorKnown()) { dev.vibeboard.typing.EditorTrace.tag("refused:selection-cursor-unknown"); return false; } // vibeboard: computed from an unknown cursor
         if (start < 0 || end < 0) {
             return false;
         }
@@ -856,6 +881,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void selectWord(SpacingAndPunctuations spacingAndPunctuations) {
+        if (!vbCursorKnown()) return; // vibeboard: the word would be selected around a made-up position
         if (!isConnected()) return;
         if (mExpectedSelStart != mExpectedSelEnd) { // already something selected
             mIC.setSelection(mExpectedSelEnd, mExpectedSelEnd);
@@ -895,7 +921,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         // This has no effect on the text field and does not change its content. It only makes
         // TextView flash the text for a second based on indices contained in the argument.
-        if (isConnected()) {
+        if (isConnected() && vbCursorKnown()) { // vibeboard: its offset is counted from the cursor; none while it is unknown
             mIC.commitCorrection(correctionInfo);
         }
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -910,7 +936,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // text should never be null, but just in case, it's better to insert nothing than to crash
         if (null == text) text = "";
         mCommittedTextBeforeComposingText.append(text);
-        mExpectedSelStart += text.length() - mComposingText.length();
+        vbMoveExpectedTo(mExpectedSelStart + text.length() - mComposingText.length()); // vibeboard: stays unknown when unknown
         mExpectedSelEnd = mExpectedSelStart;
         mComposingText.setLength(0);
         if (isConnected()) {

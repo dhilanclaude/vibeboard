@@ -118,4 +118,51 @@ class VbEditorStallTest : VbInputHarness() {
         assertEquals("worl", composer.typedWord, "the word before the cursor is resumed")
         assertTrue(strip.isNotEmpty(), "suggestions are shown")
     }
+
+    /** one key; the editor then reports its new selection and composing region, like a real one does */
+    private fun keyAndReport(c: Char) {
+        val before = ShadowInputMethodService.selectionStart
+        key(c.code)
+        val after = ShadowInputMethodService.selectionStart
+        if (after != before) {
+            latinIME.onUpdateSelection(before, before, after, after, ShadowInputMethodService.composingStart, ShadowInputMethodService.composingEnd)
+            handleMessages()
+        }
+    }
+
+    /** a tap into "the" (its suggestions come back, so the editor marks it as composing), then a tap at the end the editor does not answer */
+    private fun tapIntoWordThenTapEndWithoutAnswer() {
+        setText("leaving the city for two weeks ")
+        setCursorPosition(9)
+        assertEquals("the", ShadowInputMethodService.composingText, "precondition: the tapped word is the editor's composing region")
+        tapWithoutAnswer(31)
+    }
+
+    @Test fun `a word typed after a tap the editor did not answer goes in at the tapped position and nothing else changes`() {
+        tapIntoWordThenTapEndWithoutAnswer()
+        "good".forEach { keyAndReport(it) }
+        assertEquals("good", composer.typedWord, "typed as one word")
+        keyAndReport(' ')
+        assertEquals("leaving the city for two weeks good ", text)
+        assertEquals(36, ShadowInputMethodService.selectionStart)
+    }
+
+    @Test fun `when the editor does not answer the next read either, the letters still go in at its cursor`() {
+        tapIntoWordThenTapEndWithoutAnswer()
+        ShadowInputMethodService.nullReadsLeft = 1 // the read at the first letter fails too
+        "good ".forEach { keyAndReport(it) }
+        ShadowInputMethodService.nullReadsLeft = 0
+        assertEquals("leaving the city for two weeks good ", text)
+    }
+
+    @Test fun `no composing region stays and nothing is addressed by position while the cursor is unknown`() {
+        tapIntoWordThenTapEndWithoutAnswer()
+        assertEquals(-1, ShadowInputMethodService.composingStart, "the tapped word is no longer composing")
+        log.clear()
+        assertFalse(connection.setSelection(4, 4))
+        connection.setComposingRegion(8, 11)
+        assertEquals(31, ShadowInputMethodService.selectionStart)
+        assertEquals(-1, ShadowInputMethodService.composingStart)
+        assertFalse(log.contains("setComposingRegion"), "$log")
+    }
 }

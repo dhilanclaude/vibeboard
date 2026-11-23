@@ -1018,6 +1018,22 @@ New dictionary:
     <string name="vb_debug_editor_trace_copy_summary">Copies the recorded calls, one per line, to the clipboard</string>
     <string name="vb_debug_editor_trace_file">Save editor trace to a file</string>
     <string name="vb_debug_editor_trace_clear">Clear editor trace</string>
+    <string name="vb_corrlog_title">Correction log (debug, stores text)</string>
+    <string name="vb_corrlog_summary">Default off. Keeps, on this device only, the text of each word that was corrected or that a corrector wanted to change, with the two words before it. Encrypted; never in the data export or any backup; nothing from password, private, email or web address fields.</string>
+    <string name="vb_corrlog_view">View correction log</string>
+    <string name="vb_corrlog_view_summary">Newest first, with filters; export to a file you choose; clear. Switching the log off keeps what is stored.</string>
+    <string name="vb_corrlog_loading">Reading…</string>
+    <string name="vb_corrlog_locked">The phone is locked: the log cannot be read now.</string>
+    <string name="vb_corrlog_unreadable">The log cannot be read (its key is gone). It starts again with the next entry.</string>
+    <string name="vb_corrlog_counts">%1$d entries stored, %2$d words nobody changed (only counted). Showing %3$d.</string>
+    <string name="vb_corrlog_cost">Cost in this session: %1$s µs per word to build, %2$s µs per entry to append (%3$d entries, %4$d failed); starting the file took %5$s ms once</string>
+    <string name="vb_corrlog_legend">typed → keyboard / decoder / decoder + model → kept (how). - means it would not decide, ? not known.</string>
+    <string name="vb_corrlog_filter_disagree">Disagreements only (the three would not all have done the same)</string>
+    <string name="vb_corrlog_filter_wrong">Wrong ones only (what acted differs from what was kept)</string>
+    <string name="vb_corrlog_export">Export to file</string>
+    <string name="vb_corrlog_clear">Clear correction log</string>
+    <string name="vb_corrlog_reload">Reload</string>
+    <string name="vb_corrlog_clear_confirm">Delete every entry of the correction log?</string>
     <string name="vb_hide_composing_underline">No underline while typing</string>
     <string name="vb_hide_composing_underline_summary">Some apps underline the word being typed. The keyboard tells them not to. Apps that ignore this may still show it. The word being typed may then also be shown without the underline some apps add.</string>
     <string name="vb_underline_only_in_text">Underline only in text fields</string>
@@ -1044,6 +1060,12 @@ New dictionary:
     <string name="vb_spellcheck_underline_summary">Apps draw a red underline under words that the keyboard spell checker does not know. Off: the spell checker reports every word as correct, so no app underlines anything. Suggestions while typing are not affected</string>
     <string name="vb_space_swipe_immediate">Space bar swipe starts at once</string>
     <string name="vb_space_swipe_immediate_summary">Sliding along the space bar moves the cursor as soon as your finger has moved about one key width, however fast. Off: the slide starts only after the usual hold time. Needs the horizontal spacebar swipe gesture set to Move cursor</string>
+    <string name="vb_space_swipe_vertical">Space bar cursor swipe also moves up and down</string>
+    <string name="vb_space_swipe_vertical_summary">While you slide on the space bar, moving the finger up or down moves the cursor by lines (not in single-line fields), in the same gesture as left and right. Off, or with the vertical spacebar swipe gesture set to anything but None or Move cursor, only left and right move the cursor</string>
+    <string name="vb_space_long_press">Holding the space bar</string>
+    <string name="vb_space_long_press_summary">Nothing: holding does nothing and you can slide at once to move the cursor. Input method picker: holding opens the keyboard picker, as in HeliBoard (needs the long press space to change language setting)</string>
+    <string name="vb_space_long_press_nothing">Nothing (cursor control)</string>
+    <string name="vb_space_long_press_picker">Input method picker</string>
     <string name="vb_autospace_keep_domains">Keep domain endings attached</string>
     <string name="vb_autospace_keep_domains_summary">When you type com, org, net, edu, gov or io after a period, the automatic space before it is removed, so google.com stays as typed (needs the autospace after punctuation setting)</string>
 

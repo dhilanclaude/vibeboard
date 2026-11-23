@@ -719,6 +719,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
         mVbBackspaceSent = false; // vibeboard
+        mVbArmedX = false; mVbArmedY = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
@@ -956,8 +957,34 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         };
     }
 
+    // vibeboard: the space bar cursor swipe in two dimensions (see VbSpaceSwipe.plan): both axes are decided on their own, each by a distance
+    private boolean mVbArmedX = false, mVbArmedY = false;
+    private static final int VB_DEAD_Y = KtxKt.dpToPx(36, Resources.getSystem()); // vertical dead zone before the first line move
+    private static final int VB_STEP_Y = KtxKt.dpToPx(28, Resources.getSystem()); // one line per this much vertical travel after that
+
+    private void vbSwipe2D(final int x, final int y) {
+        final VbSpaceSwipe.Plan p = VbSpaceSwipe.INSTANCE.plan(mVbArmedX, mVbArmedY, x - mStartX, y - mStartY,
+                mKeyboard.mMostCommonKeyWidth, sPointerStep, VB_DEAD_Y, VB_STEP_Y);
+        if (!p.getArmedX() && !p.getArmedY()) return; // still a tap
+        if (!mVbArmedX && !mVbArmedY) sTimerProxy.cancelKeyTimersOf(this); // the swipe starts: no long press, no key repeat
+        mVbArmedX = p.getArmedX();
+        mVbArmedY = p.getArmedY();
+        mInHorizontalSwipe = true; // "a swipe is running": the release types no space (both flags are only read together)
+        if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) mStartX += p.getStepsX() * sPointerStep;
+        if (p.getStepsY() != 0) {
+            sListener.onVbCursorLines(p.getStepsY());
+            mStartY += p.getStepsY() * VB_STEP_Y; // used up whether or not the field could move (single line, first or last line)
+        }
+    }
+
     private void onKeySwipe(final int code, final int x, final int y, final long eventTime) {
         final SettingsValues sv = Settings.getValues();
+        if (code == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.twoDimensional(sv.mVbTyping.getSpaceSwipeVertical(),
+                sv.mVbTyping.getSpaceSwipeImmediate(), sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.MOVE_CURSOR,
+                sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.NONE || sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.MOVE_CURSOR)) {
+            vbSwipe2D(x, y);
+            return;
+        }
         final int fastTypingTimeout = 2 * sv.mKeyLongpressTimeout / 3;
         // we don't want keyswipes to start immediately if the user is fast-typing,
         // see https://github.com/openboard-team/openboard/issues/411
@@ -1187,6 +1214,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         final int code = key.getCode();
+        // vibeboard: holding the space bar does nothing (the finger may go on to slide: the cursor swipe takes over without a jump, and a release
+        // types one space, as for a tap). The input method picker only with vb_space_long_press = picker. A space bar with popup keys keeps them.
+        if (code == Constants.CODE_SPACE && key.getPopupKeys() == null && !Settings.getValues().mVbTyping.getSpaceLongPressPicker()) return;
         sListener.onLongPressKey(code);
         VbTouch.counted(Counter.POPUP_LONGPRESS); // vibeboard
         if (key.hasNoPanelAutoPopupKey()) {
@@ -1198,7 +1228,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         if (code == KeyCode.LANGUAGE_SWITCH
-                || (code == Constants.CODE_SPACE && key.getPopupKeys() == null && Settings.getValues().mSpaceForLangChange)
+                || (code == Constants.CODE_SPACE && key.getPopupKeys() == null && Settings.getValues().mSpaceForLangChange && Settings.getValues().mVbTyping.getSpaceLongPressPicker())
         ) {
             // Long pressing the space key invokes IME switcher dialog.
             if (sListener.onCustomRequest(KeyboardActionListener.CustomAction.SHOW_INPUT_METHOD_PICKER)) {

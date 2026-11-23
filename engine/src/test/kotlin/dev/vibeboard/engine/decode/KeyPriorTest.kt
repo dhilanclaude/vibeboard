@@ -161,4 +161,32 @@ class KeyPriorTest {
         assertEquals(shift.code, PriorRule.decide(x, y, shift.code, shift, peaked('a'.code, 0.999), model, cands, rp))
         assertTrue(abs(1.0 - peaked('a'.code, 0.999).sum()) < 1e-9)
     }
+
+    @Test fun thePriorsOfEveryPrefixFromOneSearchAreThoseOfEachPrefixAlone() {
+        val mass = SubtreeMass.of(uni, lex, chars)
+        val user = Lexicon.of("zorbix" to 40L, "thew" to 30L)
+        for (withUser in listOf(false, true)) for (w in listOf("a", "the", "hello", "rhe", "quiet", "xqzv", "thw", "dont", "therethere")) {
+            val t = taps(w)
+            // some scatter, so that the beam holds competing hypotheses at every layer
+            val xs = DoubleArray(w.length) { t.first[it] + (if (it % 2 == 0) 0.3 else -0.25) * geo.pitch }
+            val ys = DoubleArray(w.length) { t.second[it] + (if (it % 3 == 0) 0.2 else 0.0) * geo.pitch }
+            val d = decoder(); if (withUser) d.userWords = user
+            val all = d.keyPriorsOfPrefixes(xs, ys, emptyList(), mass, KeyPriorParams(), w)
+            assertEquals(w.length, all.size)
+            for (i in 0 until w.length) {
+                val d1 = decoder(); if (withUser) d1.userWords = user
+                val one = d1.keyPrior(xs.copyOf(i), ys.copyOf(i), emptyList(), mass, KeyPriorParams(), w.substring(0, i))
+                assertEquals(i, all[i].touches)
+                assertEquals(one.unknownShare, all[i].unknownShare, 1e-12, "'$w' prefix $i user $withUser")
+                for (c in KeyPrior.CODES) assertEquals(one.prob(c), all[i].prob(c), 1e-12, "'$w' prefix $i code $c user $withUser")
+            }
+        }
+        // the same decoder answers a plain key prior afterwards exactly as a fresh one (no state is left behind)
+        val t = taps("th"); val d = decoder()
+        d.keyPriorsOfPrefixes(t.first, t.second, emptyList(), mass, KeyPriorParams(), "th")
+        val again = d.keyPrior(t.first, t.second, emptyList(), mass, KeyPriorParams(), "th")
+        val fresh = decoder().keyPrior(t.first, t.second, emptyList(), mass, KeyPriorParams(), "th")
+        for (c in KeyPrior.CODES) assertEquals(fresh.prob(c), again.prob(c), 1e-12)
+        assertEquals(0, d.keyPriorsOfPrefixes(DoubleArray(0), DoubleArray(0), emptyList(), mass).size)
+    }
 }

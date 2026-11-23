@@ -39,6 +39,8 @@ class Collector(
     private class Orig(
         val taps: List<Tap>, val word: String, val source: CommitSource, val autocorrected: Boolean, val undone: Boolean,
         val tuningId: Long, val outcome: TuningOutcome?,
+        /** the key-target shadow: the taps are the whole composing state of each tap ([keyClean]) and what the hook captured at the commit */
+        val keyClean: Boolean = false, val keyCtx: Any? = null,
     )
 
     private class Replacement(val deleted: Tap, val new: Tap, val index: Int)
@@ -64,6 +66,8 @@ class Collector(
         val tuningOnly: Boolean = false,
         /** the Space tap that committed the word, if one did (it can turn out to have been aimed at a letter of the word) */
         val sep: Tap? = null,
+        /** see [Orig.keyClean] */
+        val keyClean: Boolean = false, val keyCtx: Any? = null,
     ) {
         var later = 0
         var dirty = false
@@ -84,6 +88,10 @@ class Collector(
     private val nearEdge = NearEdge(store) { dev.vibeboard.engine.HitEngine.spaceMode.index }
     /** what the key prior did, as counters (see [PriorWatch]) */
     private val priorWatch = PriorWatch { w, name -> store.count(w, name) }
+    /** the key-target shadow (see [KeyTargetTally]); null: off (tests, and before the runtime sets it) */
+    @Volatile var keyTargets: KeyTargetHook? = null
+    /** bumped by [reset]: counts of a word that was in flight when the data was erased (or incognito switched on) are dropped */
+    @Volatile private var generation = 0
     private var inbox: Tap? = null
     private var buf: Buf? = null
         set(v) { field = v; publish() }
@@ -156,6 +164,7 @@ class Collector(
     /** Forgets everything in memory without turning it into statistics (the user erased the data). */
     fun reset() {
         swipeBatch.clear()
+        generation++
         buf = null; pending.clear(); inbox = null; lastCommit = null; currentTuningId = 0; nearEdge.clear(); priorWatch.clear()
         linker.reset()
     }
@@ -264,6 +273,9 @@ class Collector(
         buf?.let { b ->
             // after an autocorrection revert the typed word is already open for editing: keep it
             if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isAlignable(it) }.toIntArray().contentEquals(letters)) return
+            // the same re-opened word resumed again, unchanged (the editor's cursor report after the resume does this on a phone): keep its original
+            // taps, or a restore that follows would be lost (the original would be finished as kept)
+            if (b.orig != null && !b.edited && Aligner.letters(b.orig!!.word).contentEquals(letters)) return
         }
         discardBuf()
         val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }
@@ -279,7 +291,7 @@ class Collector(
         if (known) b.entries.addAll(p.entries)
         // the Space that ended the word was deleted right away: whatever letter is typed in its place replaces that tap
         if (known && immediate && p.sep != null) b.deleted.add(p.sep to p.entries.size)
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx)
         buf = b
         // a pending word that had been re-opened before keeps its own original labelling chance
         p.orig?.let { finalizeOrig(it) }
@@ -308,7 +320,7 @@ class Collector(
         val b = Buf()
         b.entries.addAll(p.entries) // the text is what was typed again
         b.typedLetters = p.entries.size
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome, p.keyClean, p.keyCtx)
         buf = b
     }
 
@@ -341,7 +353,7 @@ class Collector(
     fun composingDeleted(letters: Int = 0) {
         if (!collectingTaps) return
         buf?.let { if (it.orig != null) it.edited = true }
-        discardBuf()
+        discardBuf(deleted = true)
         composingLettersLeft = letters
     }
 
@@ -434,7 +446,7 @@ class Collector(
         var orig = b.orig
         if (undoing && orig != null) {
             store.count(w, Counter.AC_UNDONE)
-            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome)
+            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome, orig.keyClean, orig.keyCtx)
         }
         // Space right after the letters, where a letter tap was deleted: that letter tap was the Space the user meant
         val sep = inbox?.takeIf { it.code == Keys.SPACE }
@@ -443,8 +455,12 @@ class Collector(
             val at = b.entries.size
             b.deleted.lastOrNull { it.second == at && reps.none { r -> r.deleted === it.first } }?.let { reps.add(Replacement(it.first, sep, at)) }
         }
+        // the key-target shadow: every letter's tap is there, so the taps before each one are the composing state it was typed in
+        val keyClean = orig == null && b.positionsKnown && spellsTyped && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null && Keys.isAlignable(it.code) }
+        val kt = keyTargets
+        val keyCtx = if (keyClean && kt != null && typed != null) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
-            reps, epochDay(), tid, oc, sep = sep)
+            reps, epochDay(), tid, oc, sep = sep, keyClean = keyClean, keyCtx = keyCtx)
         pending.add(p)
         lastCommit = p
     }
@@ -462,22 +478,32 @@ class Collector(
 
     // ---- finalising
 
-    private fun discardBuf() {
+    private fun discardBuf(deleted: Boolean = false) {
         val b = buf ?: return
         buf = null
         val o = b.orig ?: return
         if (b.edited) {
             // a re-opened word whose text was changed and never committed again: what is in the field is not that word
             store.count(week(), Counter.WORDS_EDITED)
-            endTuning(o.tuningId, o.outcome, o.undone, false)
+            endTuning(o.tuningId, o.outcome, o.undone, false, how = if (deleted) CorrHow.DELETED else CorrHow.EDITED)
         } else finalizeOrig(o)
     }
 
-    /** [finalWord]: the word that finally stands in the text for this event, null if not known (compared in memory only). */
-    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean, finalWord: String? = null) {
+    /**
+     * [finalWord]: the word that finally stands in the text for this event, null if not known (compared in memory only). [how]: what the user did to the word
+     * afterwards, for the debug correction log only ([CorrHow]; AUTO: derived from the flags).
+     */
+    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean, finalWord: String? = null, how: Int = CorrHow.AUTO) {
         if (id == 0L) return
         if (outcome == null || !config.tuning) tuning.discard(id)
-        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater), finalWord)
+        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater), finalWord, how)
+    }
+
+    /** correction log: how a re-opened word [o] came to be [p] (AUTO when it is unchanged or its autocorrection was undone: derived from the flags) */
+    private fun laterHow(o: Orig, p: Pending): Int = when {
+        Aligner.letters(p.word).let { it.contentEquals(Aligner.letters(o.word)) || (o.undone && it.contentEquals(Aligner.letters(origFinal(o)))) } -> CorrHow.AUTO
+        p.source == CommitSource.PICK -> CorrHow.PICKED
+        else -> CorrHow.RETYPED
     }
 
     /** An original word whose re-opened buffer was dropped: label as it was originally (or not at all if it was undone). */
@@ -488,6 +514,7 @@ class Collector(
         // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
         val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
         store.addWord(r, w, config.tapSample)
+        keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o))
     }
 
@@ -505,19 +532,20 @@ class Collector(
         val w = IsoWeek.of(p.day)
         val sample = config.tapSample
         if (!config.touch) {
-            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, p.word) }
+            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, p.word, laterHow(it, p)) }
             endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
         if (p.dirty) {
             store.count(w, Counter.WORDS_EDITED)
-            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false) }
-            endTuning(p.tuningId, p.outcome, false, false)
+            val how = if (p.lettersLeft == 0) CorrHow.DELETED else CorrHow.EDITED
+            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, how = how) }
+            endTuning(p.tuningId, p.outcome, false, false, how = how)
             return
         }
         val o = p.orig
         if (o != null && o.taps.isEmpty() && p.taps.isEmpty()) { // a word that came back without taps (a pick that was resumed again)
-            endTuning(o.tuningId, o.outcome, o.undone, false, p.word)
+            endTuning(o.tuningId, o.outcome, o.undone, false, p.word, laterHow(o, p))
             endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
@@ -535,9 +563,10 @@ class Collector(
                 else -> { fixed = true; Labeller.fixRetype(o.taps, p.word) }
             }
             if (fixed && o.autocorrected) store.count(w, Counter.AC_FIXED_RETYPE)
-            endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word)
+            endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word, if (fixed) laterHow(o, p) else CorrHow.AUTO)
         }
         store.addWord(r, w, sample)
+        if (o == null) keyTargetsFor(p.taps, p.keyClean, p.keyCtx, r.labels, null, r.tier, w) else keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         addMidWordFixes(p, w, sample, o?.taps, r.labels.map { it.tap })
         endTuning(p.tuningId, p.outcome, false, false, p.word)
     }
@@ -553,19 +582,41 @@ class Collector(
         val cps = p.word.codePoints().toArray()
         if (cps.size != p.entries.size) return // positions cannot be trusted
         val labels = ArrayList<TapLabel>()
+        /** the key-target shadow: per label, the taps of the word before the replaced tap if they are the state it was typed in (-1: not known) */
+        val states = ArrayList<Int>()
         for (rep in p.replacements) {
             if (rep.new.code == Keys.SPACE) { // a letter tap replaced by the Space that ends the word, which is still in the text
-                if (rep.index == cps.size && labelledByWord.none { it === rep.deleted }) Labeller.replacement(rep.deleted, Keys.SPACE, cps.size, PosClass.INNER)?.let { labels.add(it) }
+                if (rep.index == cps.size && labelledByWord.none { it === rep.deleted }) Labeller.replacement(rep.deleted, Keys.SPACE, cps.size, PosClass.INNER)?.let { labels.add(it); states.add(-1) }
                 continue
             }
             if (alreadyLabelled != null && alreadyLabelled.any { it === rep.deleted }) continue // labelled by the retype alignment of the original taps
             if (rep.index >= cps.size || Keys.fold(cps[rep.index]) != rep.new.code) continue
             val pos = when { cps.size == 1 || rep.index == 0 -> PosClass.FIRST; rep.index == cps.size - 1 -> PosClass.LAST; else -> PosClass.INNER }
-            Labeller.replacement(rep.deleted, rep.new.code, cps.size, pos)?.let { labels.add(it) }
+            Labeller.replacement(rep.deleted, rep.new.code, cps.size, pos)?.let { labels.add(it); states.add(intactBefore(p.taps, rep.index, rep.deleted)) }
         }
         if (labels.isEmpty()) return
         store.addLabelled(labels, Tier.GOLD, week, sample)
+        if (p.keyClean) keyTargetsFor(p.taps, true, p.keyCtx, labels, states.toIntArray(), Tier.GOLD, week)
         store.count(week, Counter.MIDWORD_FIX, labels.size.toLong())
+    }
+
+    /**
+     * [index] if the first [index] taps of the word are the composing state [deleted] was typed in, else -1: they are if all of them went down before it
+     * (a tap among them that is newer was typed after [deleted] was deleted together with what followed it, so the state then was another).
+     */
+    private fun intactBefore(taps: List<Tap>, index: Int, deleted: Tap): Int {
+        if (index > taps.size) return -1
+        for (j in 0 until index) if (taps[j].downMs >= deleted.downMs) return -1
+        return index
+    }
+
+    /** Hands a labelled word to the key-target shadow ([states]: per label, how many of [taps] came before its tap; null: its position in [taps]). Main thread, constant work. */
+    private fun keyTargetsFor(taps: List<Tap>, clean: Boolean, ctx: Any?, labels: List<TapLabel>, states: IntArray?, tier: Tier?, week: Int) {
+        val h = keyTargets ?: return
+        if (!clean || tier == null || labels.isEmpty() || taps.isEmpty()) return
+        val st = states ?: IntArray(labels.size) { k -> val t = labels[k].tap; taps.indexOfFirst { it === t } }
+        val gen = generation
+        try { h.evaluate(KeyTargetJob(taps, labels, st, tier, ctx) { name, n -> if (gen == generation) store.count(week, name, n) }) } catch (_: Throwable) {}
     }
 
     companion object { const val IDLE_MS = 30_000L }
