@@ -177,10 +177,32 @@ object VbPersonal {
     @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean) {
         try {
             if (!allowed(sv)) { recorder.reset(); return }
-            val prev = if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString()
+            val prev = (if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString())?.takeIf { !it.contains('@') }   // a handle is no context
             recorder.onLearn(word, prev, restored)
         } catch (_: Throwable) {}
     }
+
+    /**
+     * InputLogic commits the handle [name] (the text typed after a leading "@", without it; see dev.vibeboard.typing.Handles) instead of learning a word: kept
+     * as a handle (the store's own class: PersonalModel.forEachHandle), same gating as words; [restored]: the user restored it over a correction (known at once).
+     * Never a word of the store, of HeliBoard's history or of the decoder's user words.
+     */
+    @JvmStatic fun onHandle(sv: SettingsValues, name: String, restored: Boolean) {
+        try {
+            if (!allowed(sv)) return
+            val key = PersonalModel.HANDLE_PREFIX + name.lowercase()
+            if (key.length < 2 || key.length > 64 || key.any { it.isWhitespace() }) return
+            recorder.endOfField()   // the pending word is kept with what it had: the handle is no context for it, nor it for the handle
+            kept(key, null, null, restored)
+            VbCollect.countOnly(if (restored) "handles.restored" else "handles.kept")
+        } catch (_: Throwable) {}
+    }
+
+    /** The known handles (without "@") with their stored frequency, for the handle correction and completions (any thread; nothing unless the store may be used here). */
+    @JvmStatic fun forEachHandle(sink: (String, Int) -> Unit) { modelForUse()?.forEachHandle(sink) }
+
+    /** how often the handle [name] was kept (0: never, or the store may not be used here) */
+    @JvmStatic fun handleUses(name: String): Int = modelForUse()?.handleUses(name.lowercase()) ?: 0
 
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }

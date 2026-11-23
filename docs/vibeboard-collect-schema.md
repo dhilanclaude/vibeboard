@@ -34,7 +34,7 @@ Booleans are 0/1.
   by the user, or 30 s idle).
 * **Never collected**: password fields, fields with no-personalized-learning, fields that ask for no suggestions, incognito mode,
   email-address and URI fields, the app's own fields, a locked device. Private fields (no-personalized-learning, no suggestions
-  asked for, incognito; engine-decoder.md section 42) follow the composing word in memory for the typing machinery and keep nothing,
+  asked for, incognito; engine-decoder.md section 43) follow the composing word in memory for the typing machinery and keep nothing,
   not even a count. Words typed in the others (password, e-mail, URI, own app, locked) are only counted in
   `words_skipped.<class>`.
 
