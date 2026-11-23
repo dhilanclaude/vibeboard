@@ -1662,7 +1662,7 @@ multi-word reading.
 state, so the one-word part of the search is the same as without them: the same states, scores and pruning. The key prior (section 15ff.) reads only
 one-word states. Per layer only the best `segCutsPerLayer` (2) word ends open a boundary; multi-word states more than `segPrune` (15) nats below the best
 one-word state (touch + unigram) leave the beam; at most `segTopK` (4) readings are scored by the n-gram. Tokens of fewer than 3 taps are never split.
-Checked: on 600 random noisy tokens (unit test `SegmentTest`) and on 202,000 simulated tokens of public text (engine-eval `seg ... check=1`), the
+Checked: on 600 random noisy tokens (unit test `SegmentTest`) and on about 270,000 simulated tokens of public text (engine-eval `seg ... check=1`), the
 one-word hypotheses, their scores, the key prior and every one-word decision are identical to those of the decoder with `maxWords = 1`, which runs the code
 path of the previous build; `legacy=1` keeps the previous two-word extension for comparisons.
 
@@ -1674,7 +1674,7 @@ grid (0.001 / 0.003 / 0.01 / 0.03). The rate of space taps that land on a letter
 the touch model (generic or personal).
 
 **Cost per token** (decoder alone, engine-eval, live operating point: n-gram asset, alpha 1.6, beam 32, spelling model; build VM): previous decoder
-0.665 ms, one word only 0.53 ms, with the segmentation 0.86 ms at low load (8 processes on 30 cores); under a load of 28 processes 0.83 / 1.27 ms.
+0.58 ms, with the segmentation 0.78 ms at low load; under a load of 28 processes 0.83 / 1.27 ms. `LiveSpeedTest` (150k words, beam 32, 4-8 touches, idle VM): mean 0.545 ms on main, 0.760 ms with the segmentation (median 0.42 / 0.70, p99 2.06 / 2.10); its bound is 1 ms.
 Multi-word readings were generated for 10% of tokens. On the phone the decoder runs on its own thread (live decision, shadow, repair), never on the
 typing path.
 
