@@ -133,6 +133,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),
             legacyHiddenSpace = o["legacy"] == "1",
             // short words: shortmargins=E1,E2 extra margins for literals of 1, 2 letters (DecoderParams.shortMargins; default none)
+            chatLetterBonus = (o["chatbonus"] ?: "0").toDouble(),
             shortMargins = o["shortmargins"]?.let { v -> doubleArrayOf(0.0) + v.split(',').map { it.toDouble() } } ?: DoubleArray(0),
             // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)
             moves = (if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble())).let { m ->

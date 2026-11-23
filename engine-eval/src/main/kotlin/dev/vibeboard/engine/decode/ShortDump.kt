@@ -8,7 +8,7 @@ import kotlin.random.Random
 /**
  * Short words (docs/engine-decoder.md, section "Short words"): a feature dump like [FeatureDump] with what a replay of the short-word rules needs, one
  * tab-separated line per token (public text only: the lines carry no text):
- * `taps literalUnknown literalLetters intendedLetters intendedClass typedCorrect bonusApplied target literal decoderOut unsure hidden ctxWords modelMs`, then per
+ * `taps literalUnknown literalLetters intendedLetters intendedClass typedCorrect bonusApplied target literal decoderOut unsure hidden ctxWords modelMs chatLetter`, then per
  * hypothesis of the set (the decoder's top [k] and the literal) `touch,lm,lmBase,model,words,aposOnly,isLiteral,sameAsLiteral,letters`.
  * intendedClass: 0 a lexicon word, 1 a string that must stay ([ShortWords.KEEP]: chat abbreviations and interjections), 2 a single letter other than a / i,
  * 3 another out-of-lexicon string (names, slang). bonusApplied: the literal's language-model score carries [DecoderParams.shortUnknownBonus].
@@ -59,6 +59,7 @@ class ShortDump(private val d1: Decoder, private val lm2: LanguageModel, private
             .append('\t').append(cls).append('\t').append(if (typedCorrect) 1 else 0).append('\t').append(if (bonus) 1 else 0)
             .append('\t').append(target).append('\t').append(li).append('\t').append(di).append('\t').append(if (unsure) 1 else 0)
             .append('\t').append(tok.hiddenSpaces).append('\t').append(ctx.size).append('\t').append("%.2f".format(modelMs))
+            .append('\t').append(if (r.literal in PhoneLexicon.CHAT_LETTERS) 1 else 0)
         for ((i, x) in set.withIndex()) {
             val apos = !x.isLiteral && x.text != r.literal && norm(x.text) == norm(r.literal)
             sb.append('\t').append("%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%d".format(x.touchLogLik, x.lmLogProb, x.lmBase, lm[i], x.words, if (apos) 1 else 0,

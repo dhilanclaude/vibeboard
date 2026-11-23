@@ -41,7 +41,7 @@ import kotlin.test.assertEquals
 class VbShortWordsTest : VbInputHarness() {
     private var t = 100_000L
     private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "i" to 80000L, "a" to 70000L, "it" to 50000L, "is" to 60000L, "in" to 50000L,
-        "think" to 20000L, "so" to 40000L, "to" to 90000L, "on" to 40000L, "hello" to 20000L, "cat" to 8000L)
+        "think" to 20000L, "so" to 40000L, "to" to 90000L, "on" to 40000L, "hello" to 20000L, "cat" to 8000L, "see" to 30000L, "soon" to 9000L)
 
     @BeforeTest fun decoderOn() {
         FakeDictionary.valid["the"] = 5000
@@ -88,6 +88,15 @@ class VbShortWordsTest : VbInputHarness() {
         setText("")
         tapKey('a'); type(" ")
         assertEquals("a ", text)
+    }
+
+    @Test fun aOneLetterChatAbbreviationTypedCleanlyStays() {
+        tapKey('s'); tapKey('e'); tapKey('e'); type(" ")
+        tapKey('u'); type(" ")
+        assertEquals("see u ", text, "u for you next to i: protected as a chat letter")
+        setText("")
+        tapKey('k'); type(" ")
+        assertEquals("k ", text)
     }
 
     @Test fun withTheSwitchOffNothingChanges() {

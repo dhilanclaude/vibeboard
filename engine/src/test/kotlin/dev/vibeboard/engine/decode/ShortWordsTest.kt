@@ -55,6 +55,26 @@ class ShortWordsTest {
         assertEquals("i'm", r.output)
     }
 
+    @Test fun aOneLetterChatAbbreviationGetsItsOwnBonusAndIsNeverACandidate() {
+        fun litLm(letter: Char, bonus: Double): Double {
+            val (x, y) = between(letter, 'i', 0.4)
+            val r = decoder(DecoderParams(alpha = 1.6, margin = 3.5, unknownMargin = 2.0, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, chatLetterBonus = bonus))
+                .decode(x, y, emptyList(), literalText = letter.toString())
+            assertEquals(false, r.ranked.any { !it.isLiteral && it.text == "u" }, "nothing is corrected to a chat letter")
+            return r.ranked.first { it.isLiteral }.lmLogProb
+        }
+        assertEquals(6.0, litLm('u', 6.0) - litLm('u', 0.0), 1e-9, "u: the chat-letter bonus on top of the short-unknown bonus")
+        assertEquals(0.0, litLm('j', 6.0) - litLm('j', 0.0), 1e-9, "j is not a chat letter")
+        // the bonus protects the typed u where the plain rule would take i
+        val (x, y) = between('u', 'i', 0.4)
+        val p = DecoderParams(alpha = 1.6, margin = 3.5, unknownMargin = 2.0, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, shortMargins = doubleArrayOf(0.0, 2.5, 1.0))
+        val plain = decoder(p).decode(x, y, emptyList(), literalText = "u")
+        val lead = plain.ranked.first { it.text == "i" }.score - plain.ranked.first { it.isLiteral }.score
+        p.chatLetterBonus = maxOf(0.0, lead) + 0.5
+        assertEquals("u", decoder(p).decode(x, y, emptyList(), literalText = "u").output)
+        assertEquals(true, "u" in PhoneLexicon.CHAT_LETTERS && "j" !in PhoneLexicon.CHAT_LETTERS && PhoneLexicon.accept("u") == null)
+    }
+
     private fun h(text: String, touch: Double, lm: Double, lit: Boolean) = Hypothesis(text, touch, lm, lm + touch, lit, 1)
 
     @Test fun theMixtureNeedsTheShortMarginForOneAndTwoLetterLiterals() {

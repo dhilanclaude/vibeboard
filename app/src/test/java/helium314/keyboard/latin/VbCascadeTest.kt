@@ -130,7 +130,7 @@ class VbCascadeTest : VbInputHarness() {
         modelLikes("cst")                                                  // the decoder alone corrects the slip to cat; the model, asked about the same candidates, likes the typed string
         slippedCat()
         waitModel()                                                        // the answer arrives while the user is still on the word
-        assertEquals(2, cascadeCalls(), "the two-letter prefix and the word (the model is asked from two letters)")
+        assertTrue(cascadeCalls() in 1..2, "the word, and its two-letter prefix unless the word's request superseded it while it waited (${cascadeCalls()})")
         assertEquals("cst", strip[1], "the strip shows the model's decision in the middle: the literal is what Space will insert")
         type(" ")
         assertEquals("cst ", text, "the model's choice (keep the literal) replaced the decoder's correction")
@@ -260,7 +260,7 @@ class VbCascadeTest : VbInputHarness() {
         modelLikes("the")
         typeTaps("the"); waitModel(); type(" ")
         assertEquals("the ", text)
-        assertEquals(2, cascadeCalls(), "a word the decoder is sure of is asked about too (and its two-letter prefix)")
+        assertTrue(cascadeCalls() in 1..2, "a word the decoder is sure of is asked about too (and its two-letter prefix, unless superseded: ${cascadeCalls()})")
         val c = lastCascade()!!
         assertTrue(c.status == CascadeLive.USED_READY || c.status == CascadeLive.USED_WAITED, "status ${c.status}")
         assertEquals(1, c.asked); assertEquals(1, c.inTime)
@@ -294,7 +294,8 @@ class VbCascadeTest : VbInputHarness() {
         slippedCat(); waitModel(); type(" ")
         assertEquals("cst ", text, "the keyboard's own rules: nothing visible changes")
         waitModel()
-        assertEquals(2, cascadeCalls(), "the same requests as live (the two-letter prefix and the word), made in shadow")
+        assertTrue(cascadeCalls() in 1..2, "the same requests as live (the word, and its two-letter prefix unless superseded), made in shadow")
+        val asked = cascadeCalls()
         VbCollect.keyboardHidden()
         val c = events().last().decoder!!.cascade!!
         assertEquals(-1, c.status, "no live decision")
@@ -304,7 +305,7 @@ class VbCascadeTest : VbInputHarness() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, false) }
         setText(""); core.warmForTest()
         slippedCat(); waitModel(); type(" "); waitModel()
-        assertEquals(2, cascadeCalls(), "setting off: no new request")
+        assertEquals(asked, cascadeCalls(), "setting off: no new request")
     }
 
     @Test fun withoutAReadyModelEveryWordAskingDoesNothing() {

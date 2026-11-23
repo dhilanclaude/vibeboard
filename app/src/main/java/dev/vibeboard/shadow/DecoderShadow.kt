@@ -573,6 +573,9 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
+            // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus
+            event.shortKind = if (knownUser || ls.lexicon.indexOf(r.literal) >= 0) 0 else
+                (if (r.literal.length <= LiveDecoder.SHORT_UNKNOWN_MAX_LEN) 1 else 0) or (if (r.literal in dev.vibeboard.engine.decode.PhoneLexicon.CHAT_LETTERS) 2 else 0)
             // schema 22: the best multi-word reading, numbers only (its string stays in memory until the event closes, for the comparison with what was kept)
             event.segment = segLogOf(r)
             event.personalStore = if (plm == null || dev.vibeboard.personal.VbPersonal.modelForUse() == null) -1 else plm.logCodeOf(r.output.substringBefore(' '))

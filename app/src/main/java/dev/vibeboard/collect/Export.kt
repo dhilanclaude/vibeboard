@@ -46,7 +46,8 @@ object CollectCodec {
     /** 20: each decoder candidate gains user_lp (what the user's own words add to its n-gram score, nats, rounded to 0.25; null without the n-gram) and user_word (a word of the user's dictionaries or the personal store outside the lexicon) */
     /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
     /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
-    const val SCHEMA = 23
+    /** 24: decoder.short_kind (the typed string's short-word class for rule version 8: bit 1 the short-unknown bonus was added to it, bit 2 it is a one-letter chat abbreviation, LiveDecoder.CHAT_LETTER_BONUS); decoder_fields also names segment (written since 22) */
+    const val SCHEMA = 24
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -56,7 +57,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp", "user_lp", "user_word")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -233,6 +234,7 @@ object CollectCodec {
                     raw(","); i(dec.personalStore); raw(","); i(dec.ruleVersion)
                     raw(","); dec.prev.let { pl -> if (pl == null) raw("null") else { raw("["); i(pl.status); raw(","); i(pl.alts); raw(","); f(pl.leadLeft); raw(","); f(pl.leadRight); raw(","); f(pl.touchLead); raw(","); f(pl.score); raw(","); i(pl.source); raw(","); i(pl.would); raw(","); i(pl.finalIs); raw(","); i(pl.version); raw("]") } }
                     raw(","); dec.segment.let { sl -> if (sl == null) raw("null") else { raw("["); i(sl.words); raw(","); i(sl.tapBounds); raw(","); i(sl.omitBounds); raw(","); f(sl.leadOne); raw(","); f(sl.leadTyped); raw(","); i(sl.rank); raw(","); i(sl.committed); raw(","); i(sl.finalIs); raw("]") } }
+                    raw(","); i(dec.shortKind)
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -456,6 +458,7 @@ object CollectCodec {
                         10 -> if (!p.isNull()) {
                             var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1; var cascade: CascadeLog? = null; var personalStore = -1
                             var ruleVersion = 0
+                            var shortKind = 0
                             var prevLog: PrevLog? = null
                             var segLog: SegLog? = null
                             val dc = ArrayList<DecoderCandidate>()
@@ -562,10 +565,11 @@ object CollectCodec {
                                         }
                                         segLog = sl
                                     }
+                                    26 -> shortKind = p.int()
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1

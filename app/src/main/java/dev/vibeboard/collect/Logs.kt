@@ -183,6 +183,8 @@ class DecoderEvent(
     var prev: PrevLog? = null,
     /** schema 22: the best reading of the token as two to four words (the segmentation); null: none was generated */
     var segment: SegLog? = null,
+    /** schema 24: the typed string's short-word class (rule version 8): bit 1 the decoder added the short-unknown bonus to it, bit 2 it is a one-letter chat abbreviation (u, r, y, k, n, c, b) */
+    var shortKind: Int = 0,
 )
 
 /**

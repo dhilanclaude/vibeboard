@@ -1935,6 +1935,28 @@ length: 2.181 / 3.134 / 3.713 %), and a request at every word's first letter wou
 does not need to depend on an abbreviation list: the chat abbreviations are lexicon words (`PhoneLexicon.CHAT_WORDS`) and the user's own words are protected
 as words (`literalLp`), so the bonus only ever applies to strings that are neither.
 
+**One-letter chat abbreviations.** On the emulator (fresh install, generic touch model, no model) "see u soon" typed with clean taps became "see I soon":
+"u" (you) sits next to "i" and is not a lexicon word. (5) `PhoneLexicon.CHAT_LETTERS` = u, r, y, k, n, c, b (you, are, why, ok, and, see, be) get
+`DecoderParams.chatLetterBonus` = `LiveDecoder.CHAT_LETTER_BONUS` 4.0 nats on top of the short-unknown bonus when typed as a whole token. They stay out of the
+lexicon, so nothing is ever corrected to them. A second dump (`sdump` with a `chatLetter` column; own 6 x 2,000 words, casual 6 x 2,000, must-stay 9 x 2,000 with
+111 chat letters typed correctly) on rule 8:
+
+| chat-letter bonus | own wrong | casual wrong | must-stay wrong | chat letters changed (casual / must-stay) | other single letters changed (must-stay) |
+|---|---|---|---|---|---|
+| 0 | 2.230 % | 3.222 % | 3.686 % | 2 of 12 / 2 of 111 | 11 of 306 |
+| 2 | 2.230 | 3.205 | 3.686 | 0 / 0 | 11 |
+| **4** | 2.230 | 3.222 | 3.686 | 0 / 0 | 11 |
+| 6 | 2.230 | 3.239 | 3.698 | 0 / 0 | 11 |
+| 9 | 2.255 | 3.273 | 3.732 | 0 / 0 | 11 |
+
+2 is enough for the simulated typist (whose touch model is the personal one); 4 leaves room for the wider generic touch model of a fresh install and costs nothing
+measurable. This is the only place where the short-unknown protection depends on the string rather than its length: the longer chat abbreviations are lexicon words
+already.
+
+**Export (schema 24).** `decoder.short_kind`: bit 1 the typed string got the short-unknown bonus, bit 2 it is a chat letter (got the chat-letter bonus), so the
+next export replays rule 8 exactly (before, "not a lexicon word" could only be read from HeliBoard's candidate rows, which disagree for the chat words of
+`PhoneLexicon.CHAT_WORDS`). `segment` (schema 22) is now named in `decoder_fields` too: it was written but not named, so readers by name never saw it.
+
 **With the automatic I.** A typed "i" stays a forced correction to "I" (the decoder is not asked); a "j" the decoder reads as "i" goes through
 `VbDecoderStrip.decoderWord` with the automatic-I switch and is committed as "I" (VbShortWordsTest).
 

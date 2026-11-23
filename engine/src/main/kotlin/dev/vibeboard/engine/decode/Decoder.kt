@@ -113,6 +113,12 @@ class DecoderParams(
      * longer one at the same margin, and such a replacement is very visible. Empty: none (the rule before rule version 8).
      */
     var shortMargins: DoubleArray = DoubleArray(0),
+    /**
+     * nats added to the language-model score of a literal that is one of [PhoneLexicon.CHAT_LETTERS] ("u" for you, "k" for ok), on top of
+     * [shortUnknownBonus]: these letters are typed as words in chat far more often than other single letters, and "u" and "k" sit next to "i"
+     * (section "Short words"). They are not lexicon words, so nothing is ever corrected to them. 0: off.
+     */
+    var chatLetterBonus: Double = 0.0,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -738,11 +744,14 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val lmOne = lmScore(context, texts)
         val baseOne = lastBase; val userOne = lastUser
         val shortUnknown = p.shortUnknownBonus != 0.0 && literal.length <= p.shortUnknownMaxLen && lex.indexOf(literal) < 0
+        // a one-letter chat abbreviation typed as such ("u" for you): its own bonus on top (see [DecoderParams.chatLetterBonus])
+        val chatLetter = p.chatLetterBonus != 0.0 && literal.length == 1 && literal in PhoneLexicon.CHAT_LETTERS && lex.indexOf(literal) < 0
+        val bonus = (if (shortUnknown) p.shortUnknownBonus else 0.0) + (if (chatLetter) p.chatLetterBonus else 0.0)
         // the caller knows the typed string as a word (a user dictionary): its probability is at least the stored one
         if (literalLp != null && literalLp > lmOne[literalIdx]) lmOne[literalIdx] = literalLp
-        else if (shortUnknown) lmOne[literalIdx] += p.shortUnknownBonus
+        else if (shortUnknown || chatLetter) lmOne[literalIdx] += bonus
         // without the user's words the typed string would have had the short-unknown bonus
-        if (shortUnknown) baseOne[literalIdx] += p.shortUnknownBonus
+        if (shortUnknown || chatLetter) baseOne[literalIdx] += bonus
         if (literalLp != null) userOne[literalIdx] = true
         if (extraIdx >= 0 && extraIdx != literalIdx) { lmOne[extraIdx] += extra!!.second; baseOne[extraIdx] += extra.second }
         val hyps = ArrayList<Hypothesis>()
