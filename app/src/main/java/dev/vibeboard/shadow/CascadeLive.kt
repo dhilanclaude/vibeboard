@@ -48,7 +48,11 @@ object CascadeLive {
 
     class Settings(val threshold: Double, val waitMs: Long)
 
-    class Ticket(val key: String, val typed: String, val strings: List<String>) {
+    class Ticket(val key: String, val typed: String, val strings: List<String>,
+                 /** the wait budget of the decision that made it: an answer within it after the commit counts as in time */
+                 val waitMs: Long = 40L,
+                 /** made by [shadowEvaluate] (decoder switch off): nothing waits for it and its answer never refreshes the suggestions */
+                 val shadow: Boolean = false) : dev.vibeboard.collect.ModelAnswer {
         @Volatile var lm: DoubleArray? = null
         @Volatile var finished = false
         @Volatile var submitted = false
@@ -59,10 +63,18 @@ object CascadeLive {
         @Volatile var used = false
         @Volatile var change = -1
         internal val latch = CountDownLatch(1)
-        /** System.nanoTime() of the request being queued, of the answer, and of the space or mark that committed the word (0: not yet) */
+        /** System.nanoTime() of the ticket being made (the suggestion computation of the key that made this word and candidate set), of the request being queued, of the answer, and of the space or mark that committed the word (0: not yet) */
+        val createdAt = System.nanoTime()
         @Volatile var submittedAt = 0L
         @Volatile var answeredAt = 0L
         @Volatile var committedAt = 0L
+        // dev.vibeboard.collect.ModelAnswer: read when the word's log event is completed (memory only, the strings and scores never leave the device)
+        override val answerStrings: List<String> get() = strings
+        override val askedNs: Long get() = if (submitted && submittedAt != 0L) createdAt else 0L
+        override val answeredNs: Long get() = if (lm != null) answeredAt else 0L
+        override val committedNs: Long get() = committedAt
+        override val budgetMs: Long get() = waitMs
+        override val scores: DoubleArray? get() = lm
     }
 
     class Eval(val status: Int, val output: String?, val ticket: Ticket?)
@@ -87,36 +99,24 @@ object CascadeLive {
     fun unknownMarginFor(ngram: Boolean) = if (ngram) LiveDecoder.UNKNOWN_MARGIN_NGRAM else LiveDecoder.MARGIN
 
     /**
-     * The cascade's say for [typed] after the decoder decided ([r]): status NOT_NEEDED (the decoder is sure), UNAVAILABLE (unsure, no model or cold context or no answer), USED_READY /
-     * USED_WAITED (output = the model's decision, a lower-case string), or -1 while the answer is still on its way (the decoder's decision stands).
+     * The cascade's say for [typed] after the decoder decided ([r]): status NOT_NEEDED (the decoder is sure and [askEveryWord] is off or no model is ready), UNAVAILABLE
+     * (unsure, no model or cold context or no answer), USED_READY / USED_WAITED (output = the mixture's decision, a lower-case string), or -1 while the answer is still on
+     * its way (the decoder's decision stands; the commit waits for it at most the budget).
      */
     fun evaluate(typed: String, r: DecodeResult, ngram: Boolean, s: Settings): Eval {
         thresholdNow = s.threshold
         activeAt = System.currentTimeMillis()
-        val sure = typed.count { it.isLetter() } < MIN_LETTERS || !CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, s.threshold, unknownMarginFor(ngram))
-        if (sure && !(askEveryWord && typed.count { it.isLetter() } >= MIN_LETTERS && LlmGlue.cascadeReady())) { pending = null; return Eval(NOT_NEEDED, null, null) }
+        val letters = typed.count { it.isLetter() }
+        // every word (vb_model_every_word): the model is asked about every word of MIN_LETTERS letters or more, and its answer, when it is there in time, decides by the
+        // mixture (CascadeRule.decide) exactly as for an unsure word; otherwise only where the decoder is unsure
+        val unsure = letters >= MIN_LETTERS && CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, s.threshold, unknownMarginFor(ngram))
+        // without a ready model a word the decoder is sure of stays NOT_NEEDED (log and text as without every-word asking)
+        val sure = letters < MIN_LETTERS || (!unsure && !(askEveryWord && LlmGlue.cascadeReady()))
+        if (sure) { pending = null; return Eval(NOT_NEEDED, null, null) }
         if (!LlmGlue.cascadeReady()) return Eval(UNAVAILABLE, null, null)
         val set = CascadeRule.candidateSet(r)
-        val strings = set.map { it.text }
-        val key = typed + "\u0001" + strings.joinToString("\u0001")
-        var t: Ticket? = null
-        var created = false
-        synchronized(lock) {
-            t = tickets[key]
-            if (t == null) {
-                t = Ticket(key, typed, strings)
-                tickets[key] = t!!
-                created = true
-                while (tickets.size > MAX_TICKETS) { val k = tickets.keys.first(); tickets.remove(k) }
-            }
-        }
-        val ticket = t!!
+        val ticket = ticketFor(typed, set.map { it.text }, s.waitMs, false)
         current = ticket
-        if (sure) {
-            // askEveryWord: the model is asked about a word the decoder is sure of; its decision stands, the scores land in the ticket ([scoresFor])
-            if (!ticket.finished && !ticket.submitted) pending = ticket
-            return Eval(NOT_NEEDED, null, ticket)
-        }
         if (!ticket.finished) {
             if (!ticket.submitted) pending = ticket
             return Eval(-1, null, ticket)
@@ -126,6 +126,40 @@ object CascadeLive {
         ticket.used = true
         ticket.change = when { out == r.output -> SAME; out == r.literal -> LITERAL; else -> OTHER }
         return Eval(if (ticket.waitedMs >= 0f) USED_WAITED else USED_READY, out, ticket)
+    }
+
+    private fun ticketFor(typed: String, strings: List<String>, waitMs: Long, shadow: Boolean): Ticket {
+        val key = typed + "\u0001" + strings.joinToString("\u0001")
+        synchronized(lock) {
+            tickets[key]?.let { return it }
+            val t = Ticket(key, typed, strings, waitMs, shadow)
+            tickets[key] = t
+            while (tickets.size > MAX_TICKETS) { val k = tickets.keys.first(); tickets.remove(k) }
+            return t
+        }
+    }
+
+    /**
+     * Shadow of every-word asking, the decoder switch off (LiveDecoder.shadowAsk, suggestion thread): the model is asked about the decoder's top hypotheses and the
+     * typed string of [typed] (at least [MIN_LETTERS] letters) exactly as a live decision would ask, and the answer is timed against the commit, but nothing waits
+     * for it and nothing the user sees changes. Returns whether a ticket is there for the word.
+     */
+    fun shadowEvaluate(typed: String, r: DecodeResult, s: Settings): Boolean {
+        if (typed.count { it.isLetter() } < MIN_LETTERS || r.ranked.size < 1 || !LlmGlue.cascadeReady()) { pending = null; return false }
+        val ticket = ticketFor(typed, CascadeRule.candidateSet(r).map { it.text }, s.waitMs, true)
+        current = ticket
+        if (!ticket.finished && !ticket.submitted) pending = ticket
+        return true
+    }
+
+    /**
+     * Main thread, as the word [typed] is committed (live or shadow; the decoder's capture calls it): the commit time of its ticket, if the newest ticket is this word's;
+     * that ticket is returned for the word's log event (read when the event is completed: was the model asked, was its answer there within the wait budget).
+     */
+    fun noteCommit(typed: String): Ticket? {
+        val t = current?.takeIf { it.typed == typed } ?: return null
+        if (t.committedAt == 0L) t.committedAt = System.nanoTime()
+        return t
     }
 
     /**
@@ -163,13 +197,13 @@ object CascadeLive {
             val c = t.committedAt
             if (c != 0L) Timing.record("cascade_answer_after_end", (now - c) / 1e6f, 1)
         }
-        if (!t.timedOut && current === t) try { refresh?.run() } catch (_: Throwable) {}
+        if (!t.timedOut && !t.shadow && current === t) try { refresh?.run() } catch (_: Throwable) {}
     }
 
     /**
-     * For a decision rule that wants the model's opinion on every word (not only where the decoder is unsure): when true, [evaluate] also makes and
-     * queues a ticket for a word the decoder is sure of (at least [MIN_LETTERS] letters, model ready). The returned status stays NOT_NEEDED, so what is
-     * committed does not change; the rule reads the scores with [scoresFor]. Default false: no request is made for sure words.
+     * Every-word asking (the setting vb_model_every_word, set by Suggest before each decision): when true, [evaluate] treats every word of at least [MIN_LETTERS]
+     * letters like an unsure one while a model is ready (request at the key, the mixture decides when the answer is there, the commit waits at most the budget),
+     * and with the decoder switch off LiveDecoder.shadowAsk makes the same request in shadow ([shadowEvaluate]). False: only unsure words (live) and nothing in shadow.
      */
     @Volatile @JvmField var askEveryWord = false
 

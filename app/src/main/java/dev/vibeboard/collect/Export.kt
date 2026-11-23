@@ -40,7 +40,8 @@ object CollectCodec {
     /** 14: tuning events gain model_ctx (how much context the model had when it scored the event: buckets of tokens and words, warm or rebuilt, position in the field and the sentence) and pred (next-word prediction events: source and relative score of each shown slot, when the model answered, the tapped slot); 13: touch.swipe_fit (the personal swipe statistics, 25 sums per profile and week, whole batches of kept swipes); 12: cascade (the on-device model as a second opinion) on the decoder element; 11: touch.near_edge (counts of taps near the space bar's printed top edge); 10: every log-probability-like number of the tuning log is relative to the typed string's own value and rounded to 0.25 nat (RelativeScores); 9: would_kind, would_index, stock_autocorrect, stock_index, live_index on the decoder element (the shadow decoder now scores as the live one would, whatever the switch says); 8: known_user on the decoder element; 7: lm_kind, ngram_status, ngram_lp; 6: late_change, late_gain; 5: live_reason; 4: the decoder element has live_decision; 3: tuning events carry the shadow decoder's numbers (element 10); 2: profiles have a geometry signature and a key table (version 1 documents load: no signature, no table) */
     /** 15: decoder.personal_store and the third element of each pred slot (the personal language store's capped weight, as round(log2) + 10; 0 none, -1 not in use), pred slot source 3 (the store's continuations) */
     /** 16: decoder.rule_version (the version of the live decision rule the would-be decision was taken with, LiveDecoder.RULE_VERSION; 0 or absent: older, version 1) */
-    const val SCHEMA = 16
+    /** 17: the cascade element of the decoder gains asked, in_time, answer_ms, commit_ms, would_in_time, would_in_time_index (every-word asking of the model, live and shadow) */
+    const val SCHEMA = 17
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -223,7 +224,7 @@ object CollectCodec {
                         raw(","); b(c.isLiteral); raw(","); b(c.equalsTyped); raw(","); b(c.equalsCommitted); raw(","); i(c.hbIndex); raw(","); f(c.ngramLp); raw("]")
                     }
                     raw(","); b(dec.live); raw(","); i(dec.liveReason); raw(","); b(dec.lateChange); raw(","); f(dec.lateGain); raw(","); i(dec.lmKind); raw(","); i(dec.ngramStatus); raw(","); b(dec.knownViaUser); raw(","); i(dec.wouldKind); raw(","); i(dec.wouldIndex); raw(","); i(dec.stockAutocorrect); raw(","); i(dec.stockIndex); raw(","); i(dec.liveIndex); raw(",")
-                    dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw("]") } }
+                    dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw(","); i(cl.asked); raw(","); i(cl.inTime); raw(","); f(cl.answerMs); raw(","); f(cl.commitMs); raw(","); i(cl.wouldInTime); raw(","); i(cl.wouldInTimeIndex); raw("]") } }
                     raw(","); i(dec.personalStore); raw(","); i(dec.ruleVersion)
                     raw("]")
                 }
@@ -497,6 +498,12 @@ object CollectCodec {
                                                 4 -> cl.setMask = p.int()
                                                 5 -> cl.would = p.int()
                                                 6 -> cl.wouldIndex = p.int()
+                                                7 -> cl.asked = p.int()
+                                                8 -> cl.inTime = p.int()
+                                                9 -> cl.answerMs = if (p.isNull()) null else p.float()
+                                                10 -> cl.commitMs = if (p.isNull()) null else p.float()
+                                                11 -> cl.wouldInTime = p.int()
+                                                12 -> cl.wouldInTimeIndex = p.int()
                                                 else -> p.skip()
                                             }
                                         }

@@ -1209,8 +1209,8 @@ more for the previous word when no next-word prediction had evaluated it, plus t
 **What a caller can ask, and by when it gets an answer** (for the decision rule): `LlmGlue.submitCascade(context, words, done)` scores whole words
 after the text; with the context evaluated (prediction or prefetch) it costs one decode on a phone (~55-65 ms for five words, less for words the
 memo knows), started at the key that made the candidate set; the answer comes on the model's worker. `CascadeLive.evaluate` makes and queues that
-request for every unsure word; with `CascadeLive.askEveryWord = true` also for words the decoder is sure of (status stays NOT_NEEDED: the decision
-does not change; the scores are read with `CascadeLive.scoresFor(typed, strings)`, null until answered, never for another word or candidate set or
+request for every unsure word; with `CascadeLive.askEveryWord = true` also for words the decoder is sure of (since every-word asking they are decided like unsure ones, see below;
+the scores can also be read with `CascadeLive.scoresFor(typed, strings)`, null until answered, never for another word or candidate set or
 after a field change). `beforeCommit` waits at most the budget (40 ms) as before.
 
 **Timing entries for the next export** (numbers only): `cascade_answer_before_end` (ms the answer was there before the Space) and
@@ -1260,6 +1260,14 @@ letter at phone pace. Projected share in time: nearly every word (main: ~60 %, 4
 and no phone run exists yet. The cost: about one decode per key from the third letter (~2.5 per word, ~140 ms of model time per word on a
 phone, roughly +60 % over the ~200 ms that prediction and shadow scoring take now).
 
+
+**Every-word asking (`vb_model_every_word`, default on, Text correction screen).** Suggest sets `CascadeLive.askEveryWord` before every decision. With
+the decoder switch and the cascade on, every word of three or more letters is treated like an unsure one while a model is ready: the request leaves at
+the key, the commit waits at most the budget, and an answer there in time decides by the mixture (section 25). With the decoder switch off,
+`LiveDecoder.shadowAsk` decodes the composing word as the live path would (read-only touch state, no live-decision state touched) and
+`CascadeLive.shadowEvaluate` makes the same request; nothing waits for it and its answer never refreshes the strip. Without a ready model nothing is asked
+and a sure word stays NOT_NEEDED. The export (schema 17, docs/vibeboard-collect-schema.md) records per word whether the model was asked, whether its
+answer was in time, the latencies and the mixture's decision from in-time scores only.
 **Risks.** A memo hit returns the score of an earlier batch shape (K-quant files: ~0.08 nats typical, 0.5 max); a stale context is
 impossible by construction (exact token key) and tested. Memory: the memo holds at most 4 x 256 small entries; flat decodes use at most 64
 extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with

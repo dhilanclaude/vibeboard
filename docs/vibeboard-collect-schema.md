@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 16)
+# Vibeboard collected data: export schema (schema 17)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -284,6 +284,17 @@ split as Space. The decoder does not change what the collector labels.
 **Schema 15: the personal language store.** Each slot is `[source, score, personal]`: `source` 3 means the word came from the personal store's continuations; `personal` is the store's capped weight of the word as `round(log2(weight)) + 10` (1..17, 10 = factor 1), 0 when no entry of the store contributed or the store is not in use. The decoder element has a last element `personal_store` (named in `decoder_fields`): -1 the store was not in use for the decision (switched off, not loaded, locked, or a field where it is not used), 0 no entry contributed to the output, else the same code for the output string. Never a word. Readers of schema 14 documents treat a missing third slot element as 0 and a missing `personal_store` as -1.
 
 **Schema 16: the version of the decision rule.** The decoder element has a last element `rule_version` (named in `decoder_fields`): the version of the live decision rule (`LiveDecoder.RULE_VERSION`) that the would-be decision (`would_kind`, `would_index`) was taken with. 1: the rule up to schema 15 (one margin per language model: 3.5 nats with the n-gram, 3 with the unigram, 2 for apostrophe-only changes); 2: a literal outside the lexicon and the user's dictionaries needs only 2 nats with the n-gram (docs/engine-decoder.md section 21). It is bumped whenever the live rule changes. Readers of older documents treat a missing `rule_version` as 0 = recorded before schema 16, i.e. version 1. The candidates' scores do not depend on it; a judgement over a document that mixes versions either replays one stated rule from the logged scores or splits the logged decisions by version.
+
+**Schema 17: every-word asking of the model** (setting `vb_model_every_word`, default on; branch p2-llmfast). The `cascade` element grows from seven to
+thirteen numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index, asked, in_time, answer_ms, commit_ms, would_in_time, would_in_time_index]`.
+They describe the model's request for exactly this word and candidate set (the decoder's top 4 hypotheses and the typed string), live (decoder switch
+on: the answer decides by the mixture when it is there in time) and shadow (decoder switch off: the same request is made and timed; nothing visible changes).
+`asked` 1 / 0 (-1 not recorded: no model ready, setting off, an older build); `in_time` 1 the answer was there by the commit plus the wait budget
+(`vb_cascade_wait_ms`, default 40 ms), 0 not, -1 not asked; `answer_ms` ms from the suggestion computation of the key that made the word and set to the
+answer (null: none), `commit_ms` from the same moment to the commit; `would_in_time` the mixture (CascadeRule.decide) from in-time scores only: 0 no in-time
+answer, the decoder's own decision stands, 1 it agrees with the decoder, 2 another candidate, 3 the typed string where the decoder replaced it (-1 not
+computed: the decoder does not decide the token); `would_in_time_index` the candidate that would stand (the decoder's when 0). `would` / `would_index` stay
+the replay from the scores as logged (late scores included, unsure words only). Readers of older documents find seven numbers.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.

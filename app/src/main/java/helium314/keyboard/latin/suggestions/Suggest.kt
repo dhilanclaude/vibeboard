@@ -207,10 +207,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !(wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 && !(typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
+        dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && !Settings.getValues().mIncognitoModeEnabled // vibeboard: every-word asking of the model (no effect without a ready model)
         val rawDecoderDecision = if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 if (vb.decoderCascade && !Settings.getValues().mIncognitoModeEnabled) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
                 learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
+        // vibeboard: every-word asking in shadow (decoder switch off): the same request as a live decision would make, timed for the log; nothing visible changes
+        if (!vb.decoderCorrects && vb.modelEveryWord && decoderEligible && !Settings.getValues().mIncognitoModeEnabled)
+            LiveDecoder.shadowAsk(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
+                dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs))
         if (learnedPairAuto != null && vb.decoderCorrects) LiveDecoder.deferToStock(typedWordString) // vibeboard: a strong learned correction stands like an explicit replacement
         // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
         if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && !Settings.getValues().mIncognitoModeEnabled)

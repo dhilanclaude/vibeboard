@@ -76,6 +76,7 @@ class VbCascadeTest : VbInputHarness() {
             putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
             putBoolean(VbTypingSettings.PREF_DECODER_CASCADE, true)
             putString(VbTypingSettings.PREF_CASCADE_THRESHOLD, "20")      // every word is "unsure": the mechanism is under test here, not the threshold
+            putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, false)     // the unsure-word cascade; every-word asking has its own tests below
         }
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); CascadeLive.reset(); DecoderShadow.setAppForTest(null); DecoderShadow.ngramLoadRequests = 0
         DecoderShadow.installLexiconForTest(lexicon)
@@ -230,5 +231,84 @@ class VbCascadeTest : VbInputHarness() {
         backend.scoreOf = { c, w -> threads += Thread.currentThread().name; orig?.invoke(c, w) }
         slippedCat(); waitModel(); type(" "); waitModel()
         assertTrue(threads.isNotEmpty() && threads.none { it == Thread.currentThread().name }, "model calls on ${threads.toSet()}, the test thread is ${Thread.currentThread().name}")
+    }
+
+    // ---- every-word asking (vb_model_every_word, p2-llmfast) and its in-time bookkeeping (schema 17)
+
+    @Test fun everyWordAskingIsOnByDefault() {
+        assertTrue(VbTypingSettings.DEFAULT_MODEL_EVERY_WORD)
+        latinIME.prefs().edit { remove(VbTypingSettings.PREF_MODEL_EVERY_WORD) }
+        setText("")
+        typeTaps("the"); type(" ")
+        assertTrue(CascadeLive.askEveryWord, "the default drives CascadeLive.askEveryWord")
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, false) }
+        setText("")
+        typeTaps("the"); type(" ")
+        assertTrue(!CascadeLive.askEveryWord)
+    }
+
+    @Test fun everyWordAsksAboutASureWordAndAnInTimeAnswerDecidesByTheMixture() {
+        latinIME.prefs().edit { putString(VbTypingSettings.PREF_CASCADE_THRESHOLD, "2.5"); putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, true) }
+        setText("")
+        core.warmForTest()
+        modelLikes("the")
+        typeTaps("the"); waitModel(); type(" ")
+        assertEquals("the ", text)
+        assertEquals(1, cascadeCalls(), "a word the decoder is sure of is asked about too")
+        val c = lastCascade()!!
+        assertTrue(c.status == CascadeLive.USED_READY || c.status == CascadeLive.USED_WAITED, "status ${c.status}")
+        assertEquals(1, c.asked); assertEquals(1, c.inTime)
+        assertNotNull(c.answerMs); assertNotNull(c.commitMs); assertTrue(c.answerMs!! <= c.commitMs!! + 40f)
+        assertEquals(1, c.wouldInTime, "the mixture agrees with the decoder")
+    }
+
+    @Test fun aLateAnswerIsNotInTimeAndTheDecodersDecisionIsTheInTimeDecision() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, true) }
+        setText("")
+        core.warmForTest()
+        modelLikes("cst")
+        backend.stepDelayMs = 400                                          // far beyond the 40 ms budget
+        slippedCat(); type(" ")
+        assertEquals("cat ", text)
+        waitModel()                                                        // the answer arrives late, before the event is completed
+        val c = lastCascade()!!
+        assertEquals(1, c.asked); assertEquals(0, c.inTime, "answered after the commit + budget")
+        assertEquals(0, c.wouldInTime, "fallback: the decoder's own decision")
+        val d = events().last().decoder!!
+        assertEquals(d.wouldIndex, c.wouldInTimeIndex)
+        assertTrue(c.would >= 0, "the replay from the late scores is still logged next to it (${c.would})")
+        backend.stepDelayMs = 0
+    }
+
+    @Test fun withTheDecoderSwitchOffEveryWordAskingIsShadowOnly() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false); putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, true) }
+        setText("")
+        core.warmForTest()
+        modelLikes("cst")
+        slippedCat(); waitModel(); type(" ")
+        assertEquals("cst ", text, "the keyboard's own rules: nothing visible changes")
+        waitModel()
+        assertEquals(1, cascadeCalls(), "the same request as live, made in shadow")
+        VbCollect.keyboardHidden()
+        val c = events().last().decoder!!.cascade!!
+        assertEquals(-1, c.status, "no live decision")
+        assertEquals(1, c.asked); assertEquals(1, c.inTime)
+        assertTrue(c.wouldInTime in 1..3, "the mixture from the in-time answer (${c.wouldInTime})")
+        // the same with the setting off: no request
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, false) }
+        setText(""); core.warmForTest()
+        slippedCat(); waitModel(); type(" "); waitModel()
+        assertEquals(1, cascadeCalls(), "setting off: no new request")
+    }
+
+    @Test fun withoutAReadyModelEveryWordAskingDoesNothing() {
+        latinIME.prefs().edit { putString(VbTypingSettings.PREF_CASCADE_THRESHOLD, "2.5"); putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, true) }
+        setText("")                                                        // cold: no answer in this field yet = no ready model for the cascade
+        typeTaps("the"); waitModel(); type(" ")
+        assertEquals("the ", text)
+        assertEquals(0, cascadeCalls())
+        val c = lastCascade()!!
+        assertEquals(CascadeLive.NOT_NEEDED, c.status, "a sure word stays NOT_NEEDED")
+        assertEquals(-1, c.asked, "not recorded: asking was not on")
     }
 }

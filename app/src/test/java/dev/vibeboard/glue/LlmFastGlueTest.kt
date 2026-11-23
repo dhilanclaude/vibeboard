@@ -145,19 +145,38 @@ class LlmFastGlueTest {
         assertNull(CascadeLive.scoresFor("teh", listOf("the", "teh", "tech")), "after a field change nothing is reused")
     }
 
-    @Test fun askEveryWordAsksAboutASureWordWithoutChangingItsDecisionAndIsOffByDefault() {
+    @Test fun askEveryWordTreatsASureWordLikeAnUnsureOneAndIsOffByDefaultHere() {
         val c = core(); c.warmForTest(); LlmGlue.setCoreForTest(c)
         val settings = CascadeLive.Settings(2.5, 40)
         val sure = result("hello", "hello" to 0.0, "hells" to -20.0)
         val off = CascadeLive.evaluate("hello", sure, false, settings)
         assertEquals(CascadeLive.NOT_NEEDED, off.status); assertNull(off.ticket)
-        assertFalse(CascadeLive.wantsRequest("hello"), "default: no request for a word the decoder is sure of")
+        assertFalse(CascadeLive.wantsRequest("hello"), "off: no request for a word the decoder is sure of")
         CascadeLive.askEveryWord = true
         val on = CascadeLive.evaluate("hello", sure, false, settings)
-        assertEquals(CascadeLive.NOT_NEEDED, on.status, "the decision is the decoder's"); assertNull(on.output)
-        assertNotNull(on.ticket)
+        assertEquals(-1, on.status, "on: the answer is awaited like an unsure word's"); assertNotNull(on.ticket)
         assertTrue(CascadeLive.wantsRequest("hello"))
         CascadeLive.submitPending("hello") { "I said " }
         waitFor { CascadeLive.scoresFor("hello", listOf("hello", "hells")) != null }
+        val used = CascadeLive.evaluate("hello", sure, false, settings)
+        assertEquals(CascadeLive.USED_READY, used.status, "the answer decides by the mixture")
+        assertEquals("hello", used.output)
+    }
+
+    @Test fun theShadowAskTimesTheAnswerAgainstTheCommitAndNeverRefreshesTheSuggestions() {
+        val c = core(); c.warmForTest(); LlmGlue.setCoreForTest(c)
+        var refreshes = 0
+        CascadeLive.refresh = Runnable { refreshes++ }
+        try {
+            val r = result("hello", "hello" to 0.0, "hells" to -20.0)
+            assertTrue(CascadeLive.shadowEvaluate("hello", r, CascadeLive.Settings(2.5, 40)))
+            CascadeLive.submitPending("hello") { "I said " }
+            waitFor { CascadeLive.scoresFor("hello", listOf("hello", "hells")) != null }
+            val t = CascadeLive.noteCommit("hello")!!
+            assertEquals(0, refreshes, "a shadow answer changes nothing on screen")
+            assertTrue(t.askedNs != 0L && t.answeredNs != 0L && t.committedNs >= t.answeredNs, "answered before the commit")
+            assertNull(CascadeLive.noteCommit("other"), "another word: no ticket")
+            assertFalse(CascadeLive.shadowEvaluate("hi", result("hi", "hi" to 0.0), CascadeLive.Settings(2.5, 40)), "fewer than 3 letters: not asked")
+        } finally { CascadeLive.refresh = null }
     }
 }

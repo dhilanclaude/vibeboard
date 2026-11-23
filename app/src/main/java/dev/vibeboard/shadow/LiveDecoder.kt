@@ -236,6 +236,34 @@ object LiveDecoder {
         }
     }
 
+    /**
+     * Every-word asking in shadow (decoder switch off, vb_model_every_word on, a model ready): decodes the composing word exactly as [decide] would and lets the
+     * cascade ask the model about its top hypotheses and the typed string ([CascadeLive.shadowEvaluate]), so that the export can tell whether the answer would have
+     * been in time. Nothing of the live decision's state is touched and nothing is returned: what the user sees does not change. Suggestion thread.
+     */
+    fun shadowAsk(typed: String, context: List<String>, user: UserDict?, s: CascadeLive.Settings) {
+        if (typed.count { it.isLetter() } < CascadeLive.MIN_LETTERS || !dev.vibeboard.glue.LlmGlue.cascadeReady()) return
+        try {
+            val taps = VbCollect.composingTapsWhy(typed).first ?: return
+            if (taps.size < MIN_TAPS) return
+            val g = taps[0].geometry
+            if (taps.any { it.geometry.profile != g.profile }) return
+            val st = DecoderShadow.shadowState(g) ?: return   // read-only: asks for and stores no touch model (the shadow must not change what the live path would use)
+            val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+            val uc = userContext(st.lexicon, typed, user)
+            val r = synchronized(lock) {
+                val d = decoderFor(st)
+                val t0 = System.nanoTime()
+                d.userWords = uc.words
+                d.decode(xs, ys, if (st.asset != null) context else emptyList(), if (uc.knownF >= 1) UserWords.lpOf(st.lexicon, uc.knownF) else null, typed.lowercase())
+                    .also { Timing.record("decoder_shadow_ask", (System.nanoTime() - t0) / 1e6f, taps.size) }
+            }
+            if (r.ranked.isNotEmpty()) CascadeLive.shadowEvaluate(typed, r, s)
+        } catch (_: Throwable) {
+            Timing.record("decoder_shadow_ask_failed", 0f, 1)
+        }
+    }
+
     /** the live decoder for [st] (call with [lock] held): rebuilt when the lexicon, touch model or asset changed */
     private fun decoderFor(st: LiveState): Decoder {
         var d = decoder

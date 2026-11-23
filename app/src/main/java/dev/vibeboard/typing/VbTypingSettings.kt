@@ -99,6 +99,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
      * (the most that committing a word may wait for the model, default 40).
      */
     val decoderCascade = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
+    /** ask the on-device model about every word of 3 or more letters (no effect without an imported model): with the decoder switch and the cascade on its in-time answer decides by the mixture; with the decoder switch off the same request is made and timed in shadow, nothing visible changes */
+    val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
     val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
 
@@ -184,6 +186,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_DECODER_CORRECTS = "vb_decoder_corrects"
         const val PREF_DECODER_CASCADE = "vb_decoder_cascade"
         const val DEFAULT_DECODER_CASCADE = true
+        /** every-word asking of the model (p2-llmfast): the cascade asks about every word of 3 or more letters, live and in shadow (CascadeLive.askEveryWord) */
+        const val PREF_MODEL_EVERY_WORD = "vb_model_every_word"
+        const val DEFAULT_MODEL_EVERY_WORD = true
         const val PREF_CASCADE_THRESHOLD = "vb_cascade_threshold"
         const val DEFAULT_CASCADE_THRESHOLD = 2.5
         const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"

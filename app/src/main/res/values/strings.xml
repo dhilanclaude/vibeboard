@@ -1147,6 +1147,8 @@ New dictionary:
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
     <string name="vb_decoder_cascade">Language model as a second opinion (experimental)</string>
     <string name="vb_decoder_cascade_summary">With the word decoder switched on and a language model installed: where the decoder is unsure whether to correct a word, the on-device model looks at its best candidates and decides. Only has an effect together with the word decoder switch.</string>
+    <string name="vb_model_every_word">Ask the language model about every word</string>
+    <string name="vb_model_every_word_summary">With a language model installed: asks it about every word of three or more letters, not only where the word decoder is unsure. With the word decoder on, its answer helps decide the correction when it comes in time; with the decoder off nothing changes on screen, the answer is only timed for the collected data. Costs some extra battery.</string>
     <string name="vb_correct_in_overridden">Also correct in fields that asked for no suggestions</string>
     <string name="vb_correct_in_overridden_summary">Where an app asks for no suggestions and the keyboard shows them anyway, correct typos and apply automatic I and spacing as in other text fields. Off: the word stays as typed. Nothing is learned or recorded in those fields either way.</string>
     <string name="vb_learn_on_restore">A restored word is learned at once</string>
