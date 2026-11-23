@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit
  */
 object LearnedCorrections {
     val model = CorrectionModel()
-    private val tracker = CorrectionTracker(::finished) { SystemClock.uptimeMillis() }
+    private val tracker = CorrectionTracker(::finished, { SystemClock.uptimeMillis() }) { VbCollect.countOnly("corrections.path_$it") }
     @Volatile private var lockedField = false
 
     // ---- tests
@@ -83,7 +83,7 @@ object LearnedCorrections {
     @JvmStatic fun onCommit(sv: SettingsValues, typed: String, chosen: String, pick: Boolean, wouldCorrectTo: String?, sentenceStart: Boolean,
                             textBefore: (Int) -> CharSequence?, textAfter: (Int) -> CharSequence?) {
         try {
-            if (!allowed(sv)) { tracker.reset(); return }
+            if (!allowed(sv)) { tracker.reset(); VbCollect.countOnly("corrections.path_not_allowed"); return }
             tracker.onCommit(typed, chosen, pick, wouldCorrectTo, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, textBefore, textAfter)
         } catch (_: Throwable) {}
     }

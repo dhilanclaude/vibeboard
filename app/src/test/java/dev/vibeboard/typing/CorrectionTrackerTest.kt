@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class CorrectionTrackerTest {
     private val out = ArrayList<CorrectionTracker.Outcome>()
     private var clock = 0L
-    private val t = CorrectionTracker({ out.add(it) }) { clock }
+    private val t = CorrectionTracker({ out.add(it) }, { clock })
     private var field = StringBuilder()
 
     private fun before(n: Int): CharSequence = field.toString().takeLast(n)
@@ -90,6 +90,15 @@ class CorrectionTrackerTest {
         t.onCommit("the", "the", false, null, MID, { n -> "so the".takeLast(n) }) { " teh " }
         t.endField()
         assertEquals(listOf("so", "teh", "the"), out.map { it.outcome })
+    }
+
+    @Test fun theSameWordReopenedTwiceStaysOpen() {
+        commit("form", pos = START)
+        reopenLast()
+        t.onResume("form", "") // the keyboard resumes the same word once more
+        commit("from")
+        t.endField()
+        assertEquals("from", out.single().outcome); assertTrue(out.single().create)
     }
 
     @Test fun editingInPlaceAndTappingAwayIsACorrection() {

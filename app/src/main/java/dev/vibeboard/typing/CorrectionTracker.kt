@@ -15,7 +15,8 @@ package dev.vibeboard.typing
  * A word's occurrence ends ([finish]) when it is older than [WINDOW_MS] and not open, when more than [MAX_ENTRIES] newer words came, or when the
  * field ends. Its final word is the last one committed at its place after a re-opening; then [sink] gets one [Outcome].
  */
-class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: () -> Long) {
+class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: () -> Long,
+                        /** which path each hook took, for numbers-only counters (no text) */ private val note: (String) -> Unit = {}) {
     enum class Origin { TYPED, AUTO, PICK, COMPLETION }
 
     /**
@@ -58,19 +59,20 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
             openUntracked = false
             if (o != null) {
                 val before = textBefore(typed.length + CONTEXT + 1)
-                if (before != null && atPlace(o, before, typed)) { o.final = committed; o.closed = false; o.via = "reopen"; return }
-            } else if (untracked) return
+                if (before != null && atPlace(o, before, typed)) { o.final = committed; o.closed = false; o.via = "reopen"; note("commit_reopened"); return }
+                note("commit_elsewhere")
+            } else if (untracked) { note("commit_untracked"); return }
         }
         if (!CorrectionRules.isWordish(typed) || committed.isEmpty()) return
         val before = textBefore(typed.length + CONTEXT + 1)?.toString() ?: return
-        if (!before.endsWith(typed)) return // the cursor is not at the end of the word: its place cannot be told
+        if (!before.endsWith(typed)) { note("commit_noplace"); return } // the cursor is not at the end of the word: its place cannot be told
         val ctx = before.dropLast(typed.length)
         // Retyped without a re-opening (the word was deleted with Backspace faster than the keyboard re-opens it, or selected and typed over): the latest
         // word stood exactly here and is no longer right after the cursor
         entries.lastOrNull()?.let { last ->
             if (last.current.isNotEmpty() && contextMatches(last, ctx)) {
                 val after = textAfter(last.current.length + 1)?.toString()
-                if (after != null && !after.trimStart().startsWith(last.current)) { last.final = committed; last.via = "retype"; return }
+                if (after != null && !after.trimStart().startsWith(last.current)) { last.final = committed; last.via = "retype"; note("commit_retyped"); return }
             }
         }
         val full = ctx.length > CONTEXT
@@ -81,6 +83,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
             else -> Origin.AUTO
         }
         val restored = if (pick && same && wouldCorrectTo != null && CorrectionRules.norm(wouldCorrectTo) != CorrectionRules.norm(typed)) wouldCorrectTo else null
+        note("commit_new")
         entries.add(Entry(typed, committed, origin, pos, now(), if (full) ctx.takeLast(CONTEXT) else ctx, full, restored))
         while (entries.size > MAX_ENTRIES) finish(entries.removeAt(0))
     }
@@ -101,13 +104,14 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     /** [word] (text in the field) was re-opened as the composing word; [textBeforeWord]: the text in front of it (null: unknown) */
     fun onResume(word: String, textBeforeWord: CharSequence?) {
         expire()
+        val before = textBeforeWord?.toString()
+        val e = if (before == null) null else entries.lastOrNull { it.current == word && contextMatches(it, before) }
+        if (e != null && e === open) { note("resume_again"); return } // the same word re-opened again (the keyboard can resume a word twice): it stays open
         // another word is re-opened while ours was open and not finished in place: Backspace went on through it, so it was deleted
         open?.let { if (!it.closed) it.final = "" }
         open = null
         openUntracked = false
-        val before = textBeforeWord?.toString()
-        val e = if (before == null) null else entries.lastOrNull { it.current == word && contextMatches(it, before) }
-        if (e != null) open = e else openUntracked = true
+        if (e != null) { open = e; note("resume_ours") } else { openUntracked = true; note(if (before == null) "resume_nocontext" else "resume_other") }
     }
 
     /** the composing word was finished where it is (the cursor moved away): [word] is its text, empty if it had been deleted */
@@ -121,7 +125,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     fun onRevert(typed: String, committed: String) {
         open = null; openUntracked = false
         val e = entries.lastOrNull() ?: return
-        if (e.current.isNotEmpty() && committed.startsWith(e.current)) { e.final = typed; e.via = "revert" }
+        if (e.current.isNotEmpty() && committed.startsWith(e.current)) { e.final = typed; e.via = "revert"; note("revert") }
     }
 
     /** the field ends: every occurrence is finished */
