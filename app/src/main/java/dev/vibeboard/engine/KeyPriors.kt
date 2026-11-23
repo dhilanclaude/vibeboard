@@ -162,14 +162,17 @@ object KeyPriors {
     const val READY_SAME = 2
     const val READY_CHANGED = 3
     private var downState = NOT_IN_PLAY
-    fun noteDown(st: Int) { downState = st }
+    /** the static rule's key code of the touch whose prior changed the key ([READY_CHANGED]), for the key-target shadow with the switch on */
+    private var downStatic = dev.vibeboard.collect.Tap.NO_CODE
+    fun noteDown(st: Int, static: Int = dev.vibeboard.collect.Tap.NO_CODE) { downState = st; downStatic = static }
     @JvmStatic fun takeDownState(): Int { val s = downState; downState = NOT_IN_PLAY; return s }
+    @JvmStatic fun takeDownStatic(): Int { val s = downStatic; downStatic = dev.vibeboard.collect.Tap.NO_CODE; return s }
 
     /** the composing word and previous words of the last state a prior was wanted for (tests; memory only) */
     @Volatile var lastAsk: Pair<String, List<String>>? = null
 
     /** tests */
-    fun resetForTest() { lastAsk = null; snapshot = null; pending.set(null); state.set(0); downState = NOT_IN_PLAY; keysOf = null; keyByCode.clear(); compute = ::computeLive; runner = { executor.execute(it) } }
+    fun resetForTest() { lastAsk = null; snapshot = null; pending.set(null); state.set(0); downState = NOT_IN_PLAY; downStatic = dev.vibeboard.collect.Tap.NO_CODE; keysOf = null; keyByCode.clear(); compute = ::computeLive; runner = { executor.execute(it) } }
     fun publishForTest(s: Snapshot) { snapshot = s }
 }
 
@@ -205,7 +208,7 @@ class PriorTouch {
         val out = KeyPriors.decide(s, keyboard, x, y, static, stock)
         if (first) {
             first = false; kept = out; keptX = x; keptY = y
-            KeyPriors.noteDown(if (out !== static) KeyPriors.READY_CHANGED else KeyPriors.READY_SAME)
+            if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code) else KeyPriors.noteDown(KeyPriors.READY_SAME)
         }
         return out
     }
