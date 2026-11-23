@@ -142,6 +142,7 @@ object CorrEntries {
             if (d == null) put("decoder", JsonNull) else put("decoder", buildJsonObject {
                 put("out", decOut)
                 put("decided", d.wouldKind in 0..2)
+                put("rule", d.ruleVersion)   // version of the decoder's decision rule (0: not recorded)
                 put("lm", if (d.lmKind == 1) "ngram" else "unigram")
                 // the top three candidates other than the typed string; scores relative to the typed string (which reads 0), rounded to 0.25
                 put("cands", buildJsonArray {

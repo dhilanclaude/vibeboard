@@ -264,6 +264,7 @@ class VbCorrLogTest : VbInputHarness() {
         assertEquals("decoder", e.s("live").let { if (it == "decoder+model") "decoder" else it })
         val dec = e["decoder"] as JsonObject
         assertEquals("cat", dec.s("out"))
+        assertTrue(dec.s("rule")!!.toInt() >= 1, "the decision rule version is recorded: $dec")
         val cands = dec["cands"] as kotlinx.serialization.json.JsonArray
         assertTrue(cands.size in 1..3)
         assertEquals("cat", (cands[0] as JsonObject).s("w"))
