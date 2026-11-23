@@ -73,6 +73,12 @@ object LiveDecoder {
      * docs/engine-decoder.md section 21); the unigram fallback keeps [MARGIN] for every literal
      */
     const val UNKNOWN_MARGIN_NGRAM = 2.0
+    /**
+     * Version of the decision rule (margins, touch weight, bonuses, the decoder's moves as far as they change decisions), logged with every would-be decision
+     * (export decoder.rule_version, schema 16) so that exports which mix versions can be judged per version. Bump it whenever the live rule changes
+     * (docs/engine-decoder.md section 21). 1: up to schema 15, one margin per language model; 2: the unknown-literal margin.
+     */
+    const val RULE_VERSION = 2
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03

@@ -148,12 +148,12 @@ class DecoderLogTest {
         val tuning = TuningLog { 20779L }
         val id = open(tuning, "hello", listOf("hello", "help"))
         tuning.attachDecoder(id, DecoderEvent(0.31f, 98765, true, 5, false,
-            listOf(DecoderCandidate(-2.25f, -8.5f, 5, 1, false, -6.75f), DecoderCandidate(-4f, -12f, 5, 1, true, null)), knownViaUser = true, wouldKind = 1, wouldIndex = 0, stockAutocorrect = 1, stockIndex = 0, liveIndex = 0, cascade = CascadeLog(status = 2, change = 1, waitMs = 12.5f, unsure = 1, setMask = 3, would = 2, wouldIndex = 0)), listOf("hello", "hellp"))
+            listOf(DecoderCandidate(-2.25f, -8.5f, 5, 1, false, -6.75f), DecoderCandidate(-4f, -12f, 5, 1, true, null)), knownViaUser = true, wouldKind = 1, wouldIndex = 0, stockAutocorrect = 1, stockIndex = 0, liveIndex = 0, cascade = CascadeLog(status = 2, change = 1, waitMs = 12.5f, unsure = 1, setMask = 3, would = 2, wouldIndex = 0), ruleVersion = 2), listOf("hello", "hellp"))
         tuning.setCommitted(id, "hello"); tuning.finish(id, outcome, finalWord = "hello")
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":15") || text.contains("\"schema\": 15"))
+        assertTrue(text.contains("\"schema\":16") || text.contains("\"schema\": 16"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -163,14 +163,14 @@ class DecoderLogTest {
         assertNull(back.tuning.ring.toList().last().decoder)
         val (e1, e2) = back.tuning.ring.toList()
         val d = assertNotNull(e1.decoder)
-        assertEquals(0.31f, d.ms); assertEquals(98765, d.lexiconSize); assertTrue(d.personal); assertEquals(5, d.taps)
+        assertEquals(0.31f, d.ms); assertEquals(98765, d.lexiconSize); assertTrue(d.personal); assertEquals(5, d.taps); assertEquals(2, d.ruleVersion, "schema 16: the rule version")
         assertEquals(0, d.finalIndex); assertEquals(1, d.committedIsFinal); assertEquals(1, d.finalIsTyped); assertTrue(d.knownViaUser); assertEquals(listOf(1, 0, 1, 0, 0), listOf(d.wouldKind, d.wouldIndex, d.stockAutocorrect, d.stockIndex, d.liveIndex))
         assertEquals(listOf(1.75f, 0f), d.candidates.map { it.touchLl }, "relative to the literal, 0.25 nat steps"); assertEquals(listOf(3.5f, 0f), d.candidates.map { it.uniLp })
         assertEquals(0f, d.candidates[0].lmWholeWordLogprob, "the literal has no model score: relative to the first entry that has one"); assertNull(d.candidates[1].lmWholeWordLogprob)
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":15", "\"schema\":2").replace("\"schema\": 15", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":16", "\"schema\":2").replace("\"schema\": 16", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
     }

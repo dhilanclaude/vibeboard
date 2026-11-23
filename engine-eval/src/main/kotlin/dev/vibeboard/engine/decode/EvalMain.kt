@@ -151,7 +151,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val litLp = if (userF > 0 && userMode != "overlay") UserWords.lpOf(lex, userF) else null
                 EvalSystem(label) { t, ctx ->
                     val r = dec.decode(t.xs, t.ys, ctx, if (litLp != null && dec.literalOf(t.xs, t.ys) in userTypeSet) litLp else null)
-                    Pair(r.output, r.top(3))
+                    // cands=all: every hypothesis instead of the top 3 (the "top3" metrics then say whether the intended word was a candidate at all)
+                    Pair(r.output, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
                 }
             }
             "casc" -> {   // cascade: the decoder with the cheap model decides; where it is unsure the real model rescores the top few (Cascade.kt)
