@@ -76,7 +76,7 @@ class CorrLogTest {
         val log = log(c)
         val id = log.begin(0, 11, hbCands(listOf("hellobworld"), "hellobworld"), "hellobworld", listOf("hellobworld"))
         log.attachCorrHb(id, CorrHb(false, "hellobworld"))
-        log.markSpaceSplit(id)
+        log.markSpaceSplit(id, 3, "ot")
         log.setCommitted(id, "hello world")
         log.finish(id, TuningOutcome(-1, CommitKind.SPACE, true), "hello world", CorrHow.AUTO)
         val e = assertNotNull(entry(c.words.single()))
@@ -84,7 +84,9 @@ class CorrLogTest {
         assertTrue((e["why"] as JsonArray).any { it.jsonPrimitive.content == "space-split" })
         val row = assertNotNull(CorrRow.parse(e.toString()))
         assertTrue(row.spaceSplit)
-        assertTrue(row.details().contains("space-split"))
+        assertTrue(row.details().contains("space-split (3 words, ot)"), row.details())
+        // the entry carries the reading's word count and boundary kinds
+        assertEquals("3", (e["segment"] as kotlinx.serialization.json.JsonObject)["words"].toString()); assertEquals("ot", (e["segment"] as kotlinx.serialization.json.JsonObject)["bounds"]!!.jsonPrimitive.content)
         // an ordinary entry has no marker
         val c2 = Captured(); tehEvent(c2)
         val e2 = assertNotNull(entry(c2.words.single()))

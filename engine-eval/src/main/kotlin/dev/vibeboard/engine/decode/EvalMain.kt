@@ -111,8 +111,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
     val rates = SimRates.fromCounters(ex::counter)
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
-    val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
-    val sim = Simulator(geometry, truth, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble() }
+    val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
+    val sim = Simulator(geometry, truth, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble() }
+    SegBook.reset(a["segbase"])
     val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
     val rnd = Random(seed * 7919 + 17)
 
@@ -126,6 +127,10 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
+            // segmentation (SegEval.kt): words=1..4, pomit=P(space never tapped), legacy=1 the earlier two-word extension, splitmargin=class margin of a multi-word reading
+            maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.01").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
+            segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),
+            legacyHiddenSpace = o["legacy"] == "1",
             // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)
             moves = (if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble())).let { m ->
                 val f = (o["omit"] ?: "1").toDouble()
@@ -158,6 +163,15 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     // cands=all: every hypothesis instead of the top 3 (the "top3" metrics then say whether the intended word was a candidate at all)
                     Pair(r.output, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
                 }
+            }
+            "seg" -> {   // segmentation (SegEval.kt): mode=hb (a plain corrector acts, the decoder's split rule on top: rule=new|old, M= the old rule's margin) or mode=dec (the decoder acts)
+                val od = o.filterKeys { it !in setOf("mode", "rule", "M", "base", "check") }
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val dec = Decoder(lex, tm, CountingLm(lm(o["lm"] ?: "uni"), label), decParams(od))
+                val chk = if (o["check"] == "1") Decoder(lex, tm, lm(o["lm"] ?: "uni"), decParams(od + ("words" to "1"))) else null
+                val ss = SegSystem(label, dec, if (o["mode"] == "dec") null else PlainCorrector(lex, if (o["base"] == "plain2") 2 else 1), geometry,
+                    if (o["rule"] == "old") (o["M"] ?: "10").toDouble() else null, chk)
+                EvalSystem(label) { t, ctx -> ss.run(t, ctx) }
             }
             "spacefix" -> {   // space repair on top of a plain corrector (SpaceFix.kt): M=margin prior=hiddenSpacePrior base=plain1|plain2 check=1 (verify the prior equals a margin shift by decoding with it)
                 val od = o.filterKeys { it !in setOf("M", "prior", "base", "check") }
@@ -244,6 +258,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         println("RESULT\t${inst.label}\t" + (metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" }) + LmCounts.suffix(inst.label))
     }
     spaceCores.values.forEach { println(it.info()) }
+    SegBook.print()
     if (spaceStats.v.isNotEmpty()) println("INFO\tspacefix prior check: " + spaceStats.v)
     (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
     oovDump?.close()
