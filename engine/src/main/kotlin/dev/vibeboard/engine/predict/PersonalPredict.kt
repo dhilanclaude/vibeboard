@@ -54,7 +54,7 @@ class PersonalFactors(val lnF: DoubleArray, val lifted: BooleanArray, val level:
 class TableRanked(val key: String, val score: Double, val lnF: Double, val lifted: Boolean, val byStore: Boolean, val hbRank: Int, val code: Int)
 
 object PersonalPredict {
-    /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 21 */
+    /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 22 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
     val WITH_MODEL = PersonalPredictParams(blend = false)
     private const val MIN_LP = -27.0

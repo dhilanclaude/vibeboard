@@ -22,15 +22,15 @@ object CascadeRule {
 
     /**
      * Is the decoder's decision for [r] unsure? Either the best hypothesis is less than [t] nats above the runner-up, or the best non-literal hypothesis is
-     * within [t] nats of the margin that decides about the literal, on either side ([margin], [apostropheMargin]: the decoder's own).
+     * within [t] nats of the margin that decides about the literal, on either side ([margin], [unknownMargin] for a literal outside the lexicon (DecodeResult.literalUnknown), [apostropheMargin]: the decoder's own).
      */
-    fun unsure(r: DecodeResult, margin: Double, apostropheMargin: Double, t: Double): Boolean {
+    fun unsure(r: DecodeResult, margin: Double, apostropheMargin: Double, t: Double, unknownMargin: Double = margin): Boolean {
         val h = r.ranked
         if (h.size < 2) return false
         val lit = h.firstOrNull { it.isLiteral } ?: return false
         if (h[0].score - h[1].score < t) return true
         val bestOther = h.firstOrNull { !it.isLiteral && it.text != r.literal } ?: return false
-        val need = if (norm(bestOther.text) == norm(r.literal)) apostropheMargin else margin
+        val need = if (norm(bestOther.text) == norm(r.literal)) apostropheMargin else if (r.literalUnknown) unknownMargin else margin
         return abs(bestOther.score - lit.score - need) < t
     }
 

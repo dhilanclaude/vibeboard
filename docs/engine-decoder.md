@@ -851,7 +851,7 @@ prediction candidates, and the weight
 in place of the rank-based history boost. A word that becomes known marks the first-token index stale; it is rebuilt at the next idle
 moment (with the trie of user words), at most every 5 minutes. In e-mail and address fields the store is neither recorded nor used
 (no weight, no known words, a trie without its words). Without the model the store reaches the strip through the personal predictions
-of section 21 (before that, only through the model pipeline); HeliBoard's own history predictions are unchanged.
+of section 22 (before that, only through the model pipeline); HeliBoard's own history predictions are unchanged.
 
 **Offline evaluation** (`EvalMain personal`, engine-eval `PersonalEval.kt`). Stand-in users: three writers A, B, C, the most active
 participants of one public chat channel's logs for one year (irclogs.ubuntu.com; selection: most words; evaluation only, nothing of the
@@ -904,7 +904,48 @@ Each key's touch region grows or shrinks with how likely that key is next. The k
 
 **Not done.** Drawing the keys differently (a later, separate step). The phone's cost per keystroke is not measured yet (the timing stage will show it). The space edge in the simulation is an approximation of the shipped rule.
 
-## 21. Personal next-word predictions (`vb_personal_predictions`, default on, branch p2-ppred)
+## 21. A margin of its own for a typed string outside the lexicon (`LiveDecoder.UNKNOWN_MARGIN_NGRAM`, branch p2-decoder5)
+
+**What changed.** `DecoderParams.unknownMargin`: the margin a replacement needs when the literal is neither a lexicon word nor given a probability by the caller (the user's dictionaries, `literalLp`); null = `margin`, as before. `DecodeResult.literalUnknown` says which margin applied. The live decoder uses 2.0 nats with the n-gram (`UNKNOWN_MARGIN_NGRAM`); every other literal keeps 3.5, apostrophe-only replacements keep 2.0, the unigram fallback keeps 3.0 for everything. The cascade measures "unsure" against the margin that applies (`CascadeRule.unsure(..., unknownMargin)`, used by `CascadeLive` and by the shadow's cascade log), so the model is asked around the decision the decoder actually takes.
+
+**Why.** A string outside the lexicon and the typist's own dictionaries is mostly a slip, not a word meant as typed: in the simulation, of the one-word tokens whose literal is outside the lexicon, 92 % (own text) and 85 % (casual text) are slips (metric `litunk_intended` / `litunk_slip` of `EvalMain run`). Replacing such a string needs less evidence than replacing a real word. The cases this is about are one-letter typos whose correction leads the literal by a little less than the ordinary margin. (The maintainer's export was used as a check of the direction; its numbers are not recorded in this repository.)
+
+**Measurements without the on-device model** (phone lexicon of 150,000 words, live operating point, simulated taps with the personal touch model; own text 14 shards, 54,768 tokens; casual GoEmotions text 14 shards, 54,751 tokens; every rule scored on the same taps). Words wrong after correction % / correctly typed words wrongly changed % / out-of-lexicon words typed right and changed % / cost3 = words wrong + 2 x false corrections per token (a false correction counts three times, section 3). Paired differences against the old rule have standard errors (across shards) of 0.015 to 0.04 points for words wrong and 0.02 to 0.06 for cost3.
+
+| rule | own text | casual |
+|---|---|---|
+| before: margin 3.5 for every literal | 2.841 / 0.201 / 7.0 / 3.126 | 4.144 / 0.557 / 17.7 / 4.959 |
+| unknown margin 3.0 | 2.768 / 0.216 / 7.7 / 3.075 | 4.088 / 0.587 / 18.9 / 4.946 |
+| unknown margin 2.5 | 2.721 / 0.267 / 9.8 / 3.100 | 4.022 / 0.636 / 21.0 / 4.953 |
+| **unknown margin 2.0 (taken)** | **2.662 / 0.306 / 11.5 / 3.097** | **3.925 / 0.661 / 21.9 / 4.893** |
+| unknown margin 1.5 | 2.604 / 0.357 / 13.7 / 3.111 | 3.839 / 0.696 / 23.4 / 4.858 |
+| unknown margin 1.0 | 2.587 / 0.414 / 16.1 / 3.175 | 3.770 / 0.744 / 25.2 / 4.858 |
+| unknown margin 0 | 2.580 / 0.512 / 20.2 / 3.307 | 3.682 / 0.816 / 28.2 / 4.877 |
+| margin 3.0 for every literal | 2.741 / 0.221 / 7.7 / 3.055 | 4.053 / 0.607 / 18.9 / 4.941 |
+| margin 2.0 for every literal | 2.611 / 0.337 / 11.5 / 3.089 | 3.832 / 0.699 / 21.9 / 4.855 |
+| short-unknown bonus 1.5 / 0 (instead of 2.5) | 2.794 / 0.231 / 8.3 / 3.122; 2.719 / 0.314 / 11.8 / 3.164 | 4.075 / 0.607 / 19.7 / 4.962; 3.874 / 0.674 / 22.3 / 4.860 |
+| missed letter 3 / 10 times likelier in the decoder (`omit=`) | 2.828 / 0.226 / 7.9 / 3.150; 2.874 / 0.296 / 10.8 / 3.294 | 4.142 / 0.607 / 19.1 / 5.030; 4.170 / 0.674 / 21.4 / 5.156 |
+
+Held-out misspellings of the Wikipedia list (part B, `spelleval`) corrected to the right word, clean / noisy taps: 65.9 / 72.1 % before, 73.3 / 76.6 % with the unknown margin 2.0 (a misspelling is a literal outside the lexicon); chat abbreviations kept (`abbrev`, 51 words, noisy and clean taps): 99.9 % in both.
+
+**With the on-device model** (LFM2.5-350M through the host library, capitalised context as in section 16; 7 + 7 shards of 1,200 words, 8,208 and 8,226 tokens, the same seeds for every rule). Paired difference against the cascade as shipped (model asked when unsure, 4 to 6 % of tokens), words wrong / cost3, own text; casual:
+
+| rule | own text | casual | tokens that ask the model |
+|---|---|---|---|
+| cascade as shipped | 2.083 / 2.449 | 3.319 / 4.097 | 4 % / 6 % |
+| + unknown margin 2.0 | -0.025 +- 0.025 / 0.000 +- 0.037 | 0.000 +- 0.032 / +0.048 +- 0.036 | 3.5 % / 5.9 % |
+| + the model asked for every unknown literal, its score mixed half and half with the decoder's (touch weight 1.6, margin 2.0) | -0.012 +- 0.012 / -0.012 +- 0.012 | -0.049 +- 0.017 / -0.073 +- 0.034 | 31 % / 32 % |
+| + the model asked for every unknown literal, its own rule (1.3, margin 3.0) | +0.073 +- 0.051 / +0.098 +- 0.086 | +0.073 +- 0.094 / +0.122 +- 0.143 | 31 % / 32 % |
+
+**Judgement.** Without the model, 2.0 is the point where the objective of both texts is at or below the old rule's (own text -0.03, casual -0.07) while words wrong fall by 0.18 / 0.22 points; the price is 0.10 points more false corrections of correctly typed words, almost all on out-of-lexicon words (+4.5 points of them changed). With the cascade answering, the change is invisible: it matters where the model does not answer (not loaded, cold context, timed out, cascade switched off) and for the shadow's would-be decision, which is the decoder's without the cascade. Not taken: a smaller short-unknown bonus and a cheaper missed letter (worse by the objective); asking the model for every unknown literal (no gain beyond the noise on own text, a small one on casual text, at five to eight times the model calls; the model's own rule alone is worse).
+
+**The shadow log and the rule version.** No field changes its meaning: `would_kind` / `would_index` are the decision of the live rule, which now applies the unknown margin; a replay of logged scores has to apply 2.0 to a literal outside the lexicon. Because exports are cumulative and would mix decisions of the old and the new rule, every decoder element now carries `rule_version` (schema 16): `LiveDecoder.RULE_VERSION`, 1 for the rule before this section (and for older logs, which have no such element), 2 from here on. **Bump `RULE_VERSION` whenever the live decision rule changes** (a margin, the touch weight, a bonus, the moves as far as they change decisions), in the same commit, and say in this document what the new version means. The model's whole-word scores of the decoder's candidates (`lm_whole_word_logprob`) are already logged for every word the model scores in the background, so the question "what would the model say about an unknown literal" is answered by the existing exports.
+
+**Tools.** `EvalMain run` keys `oovmargin=` (unknown margin), `omit=F` (missed letters F times likelier in the decoder, other moves unchanged); metrics `litunk_intended`, `litunk_slip`; `casc` keys `ask=unsure|oov|oovunsure|always`, `w=` (weight of the model in the second decision, the rest the decoder's own language model), `wo=`, `alphao=`, `margino=` (the rule when the model was asked only because the literal is unknown); `spelleval` and `abbrev` take `oovmargin=`. Tests: `DecoderTest.anUnknownLiteralIsDecidedByTheUnknownMarginAndEveryOtherLiteralByTheMargin`, `DecoderTest.theCascadeMeasuresAnUnknownLiteralAgainstTheUnknownMargin`.
+
+**Tried after the unknown margin, not taken** (same simulation, 14 + 14 shards of 4,000 words, every rule on the same taps; paired differences against the rule of this section, own text / casual): a missed letter 2, 3 or 5 times likelier in the decoder (`omit=`): words wrong -0.007 / +0.004, +0.011 / -0.004, +0.031 / +0.011 points, false corrections 0.306 % -> 0.337, 0.355, 0.391 % (own text), objective +0.037 / +0.055, +0.080 / +0.066, +0.152 / +0.128: worse. The public misspellings list already makes a missed letter likelier than an extra one in the spelling channel (`SpellingModel.DEFAULT_SHARES`, section 10); there is no public record of thumb-typing mistakes on the dev VM to set the motor rate from. Candidate generation: beam 64 / 128 (live 32) puts the intended word among the candidates of a mistyped word 97.20 / 97.27 % of the time instead of 97.04 % (casual 96.51 / 96.56 % instead of 96.29 %), words wrong -0.037 +- 0.007 / -0.049 +- 0.009 points (casual -0.016 / -0.027), at 22 % / 53 % more time per token (0.94 -> 1.14 / 1.44 ms on the dev VM); a third edit per word (`edits=3`) and 40 candidates for the language model (`topk=40`) change no decision. The beam is left at 32: the gain is a few hundredths of a point and the live budget is a millisecond. (`cands=all` in a `dec` system line makes the "top 3" metrics count every hypothesis: candidate recall.)
+
+## 22. Personal next-word predictions (`vb_personal_predictions`, default on, branch p2-ppred)
 
 **What it does.** The word pairs and triples of the personal store (section 19) feed the next-word strip, as a mixture with the
 background: P(w) = (1 - lambda) P_bg(w | context) + lambda P_user(w | context). P_user is the store's own estimate (Witten-Bell within
