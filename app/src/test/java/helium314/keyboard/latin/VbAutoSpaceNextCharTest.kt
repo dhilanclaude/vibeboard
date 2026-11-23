@@ -66,14 +66,25 @@ class VbAutoSpaceNextCharTest : VbInputHarness() {
         }
     }
 
-    @Test fun `a pick before a space or a mark gets none`() {
+    @Test fun `a pick before a space or a mark gets none, but a word typed right there still gets its space`() {
         helo()
         listOf(" world", ". And", ", and", ")").forEach { tail ->
             setText("helo$tail")
             setCursorPosition(4)
             pick("hello")
             assertEquals("hello$tail", text, "tail '$tail'")
+            type("x")
+            assertEquals("hello x$tail", text, "tail '$tail'")
         }
+    }
+
+    @Test fun `a mark typed after a pick before a space goes against the word`() {
+        helo()
+        setText("helo world")
+        setCursorPosition(4)
+        pick("hello")
+        type(",")
+        assertEquals("hello, world", text)
     }
 
     @Test fun `the space after a pick before a line break is still weak`() {

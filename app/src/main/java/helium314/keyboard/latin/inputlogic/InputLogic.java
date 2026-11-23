@@ -531,8 +531,10 @@ public final class InputLogic {
     // vibeboard: the automatic space after a tapped suggestion, in the place of the phantom space
     private void vbInsertSpaceAfterPick(final SettingsValues settingsValues) {
         final int r = vbInsertAutoSpace(settingsValues, VB_SPACE_PICK, false);
-        if (r == VB_SPACE_BLOCKED) mSpaceState = SpaceState.NONE; // a space, a mark or a word follows the cursor
-        else if (r == VB_SPACE_REFUSED) mSpaceState = SpaceState.PHANTOM; // no automatic space here (URL, email...): as before
+        if (r == VB_SPACE_BLOCKED_WORD) mSpaceState = SpaceState.NONE; // the cursor is inside a word
+        // a space or a mark follows (a word typed right here still gets its space, as with the phantom space before the real one),
+        // or no automatic space here (URL, email...): as before
+        else if (r != VB_SPACE_ADDED) mSpaceState = SpaceState.PHANTOM;
     }
 
     // vibeboard: swipe typing (vb_swipe_typing, see dev.vibeboard.swipe.SwipeTyping). The first word is committed at once with a real automatic
@@ -606,12 +608,12 @@ public final class InputLogic {
     // vibeboard: what asked for an automatic space (vbInsertAutoSpace), and what came of it
     private static final int VB_SPACE_PICK = 0, VB_SPACE_SWIPE = 1, VB_SPACE_MARK = 2;
     private static final String[] VB_SPACE_TRACE = { "pick-space", "swipe-space", "mark-space" };
-    private static final int VB_SPACE_ADDED = 0, VB_SPACE_BLOCKED = 1, VB_SPACE_REFUSED = 2;
+    private static final int VB_SPACE_ADDED = 0, VB_SPACE_BLOCKED = 1, VB_SPACE_REFUSED = 2, VB_SPACE_BLOCKED_WORD = 3;
 
     // vibeboard: inserts a real automatic space (after a pick, a swiped word or a mark) where the phantom space would have been inserted later,
     // and puts the input in the WEAK space state. What follows the cursor decides, with one rule for all three (dev.vibeboard.typing.NextChar):
     // a space, a mark such as . or ) or a letter blocks it; the end of the text, a line break, invisible characters and a failed read do not.
-    // Returns VB_SPACE_ADDED, VB_SPACE_BLOCKED (by the next character) or VB_SPACE_REFUSED (the settings or the text before allow none: URL...).
+    // Returns VB_SPACE_ADDED, VB_SPACE_BLOCKED (by a space or mark after the cursor), VB_SPACE_BLOCKED_WORD (by a letter: the cursor is inside a\n    // word) or VB_SPACE_REFUSED (the settings or the text before allow none: URL...).
     // The editor trace gets one line per decision: cb=pick-space|swipe-space|mark-space args=[added:CLASS] or [skipped:CLASS|not-allowed:CLASS].
     // movedSpace: the mark took the space that stood before it, which goes back after the mark even before the next word
     private int vbInsertAutoSpace(final SettingsValues settingsValues, final int kind, final boolean movedSpace) {
@@ -621,7 +623,7 @@ public final class InputLogic {
         final String described = dev.vibeboard.typing.NextChar.describe(after, nextClass);
         if (dev.vibeboard.typing.NextChar.blocksSpace(nextClass, movedSpace)) {
             dev.vibeboard.typing.EditorTrace.callback(VB_SPACE_TRACE[kind], "skipped:" + described);
-            return VB_SPACE_BLOCKED;
+            return dev.vibeboard.typing.NextChar.WORD.equals(nextClass) ? VB_SPACE_BLOCKED_WORD : VB_SPACE_BLOCKED;
         }
         mConnection.beginBatchEdit();
         final boolean inserted = insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues); // its own answer: the cursor position may be unknown

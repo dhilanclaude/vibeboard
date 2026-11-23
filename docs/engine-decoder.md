@@ -1748,7 +1748,9 @@ One rule now serves all three (`dev.vibeboard.typing.NextChar`, called by `Input
 | format and control characters, U+FFFC (object), U+FFFD | `invisible` | yes |
 | anything else: opening brackets, symbols, emoji | `other` | yes |
 
-Blocked after a pick: space state NONE, as before for a following space. Blocked after a swipe: the phantom space, as before.
+Blocked after a pick by a space or a mark: the phantom space, so a word typed right there still gets its space with its first letter
+(as before the real space existed; until now the state was NONE and that word was glued to the pick); by a letter: NONE. Blocked after
+a swipe: the phantom space, as before.
 Whether the space went in is now the answer of `insertAutomaticSpaceIfOptionsAndTextAllow` (URL and email fields, settings), no
 longer a comparison of the expected cursor before and after: while the cursor position is unknown after a failed read (0.2.50 on) both
 are -1, so the comparison said "no space" although one had been committed, and the pick path then set the phantom space as well, which
