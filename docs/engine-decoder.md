@@ -2013,6 +2013,36 @@ typed is a guess (natural text: 4 % of one-letter tokens; the must-stay set: a t
 Tests: engine `ShortWordsTest` (one-tap decoding and the margin, letters and digits counted, apostrophe forms, the mixture's short margin, the model-only rule
 unchanged), app `VbShortWordsTest` (a slipped "j" becomes "I"; k, x, a tapped cleanly stay; switch off: nothing changes; a typed i is still the automatic I).
 
+## 42. Handles: a word after "@" is corrected only toward handles typed before (rule version 9, branch p2-handles)
+
+Since section 36 a word typed directly after "@" (and, since section 39, after a backslash: the same mechanism, `Handles.follows`) (since the last whitespace) is a handle: no corrector replaces it, nothing splits it or capitalises
+it, and "@" starts nothing else (it is neither a word separator nor followed by an automatic space). The user's rule on top: "@blah should still be
+potentially corrected to other @blahs I've typed before".
+
+**What is stored.** A *username* is a handle whose "@" starts its chunk (after whitespace, an opening bracket or quote, or at the start of the text); the
+part after the @ of an address (name@example) stays protected but is not learned. When a username ends (the commit's separator is not "_", "." or
+"-"), the whole text after the "@" (for "@john_smith" the string "john_smith", lower case) is kept by the personal store as the entry "@john_smith":
+the store's own file and encryption, fading counts, known from the second use (or at once when the user restores it over a correction), the same
+gating as words (nothing in password, incognito, no-learning, e-mail or address fields, with learning or the store switched off, or while the phone is
+locked), forgotten with the store, in the learned-data backup only with that option on. A handle is its own class: it has no pairs or triples, is no
+context for the next word, is not part of the words' mass, and the readers of words (the decoder's user words, predictions, the store's weights)
+never see it (`PersonalModel.forEachHandle` is its only reader); HeliBoard's history never learns a handle. Ordinary words are never handle
+candidates. The numbers-only export gets counters only: `handles.kept`, `handles.restored`, `handles.corrected`.
+
+**Correction** (`dev.vibeboard.shadow.HandleCorrect`). The taps of a handle typed right after the "@" are decoded against the known handles alone, by
+the decoder with the live touch model, moves, alpha (1.6) and beam: a known handle's prior is its share of the known handles' use (x 0.95), the typed
+string's prior is a flat 0.05 (a new handle: no character model, any spelling of a new handle is as likely as another), and the margin is 1.5 nats.
+So the typed string wins unless the touch model itself reads the taps as a known handle: in the unit test a tap 0.05 key across the h|j border
+gives a lead of 2.0 and is corrected; a tap at the centre of another key, a new handle, and any handle kept even once before are left alone. A
+correction is shown and committed like any autocorrection and restored through the strip; a restore makes the typed handle known at once. It works
+whichever corrector acts (both leave handles to it), only with autocorrection on, never for a resumed word.
+
+**Completions.** While a username is typed, the strip offers known handles that begin with what was typed of it so far (most used first; after "_"
+or "." the rest of the handle), then the decoder's near matches; tapping one commits it like any suggestion.
+
+**Not verified.** The share of the user's handles that are corrected or completed in real use (the counters will show it); handles with digits or
+other characters are completed but not corrected (the decoder's alphabet is letters).
+
 ## 43. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
 
 The context-aware key targets (section 20) need, at the moment a finger goes down, the prior of the state the keyboard is in: the letters typed so far,
