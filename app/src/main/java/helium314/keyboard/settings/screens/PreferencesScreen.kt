@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import dev.vibeboard.feedback.HapticPlanner
+import dev.vibeboard.layout.VbLayout
 import dev.vibeboard.feedback.VbHaptics
 import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardSwitcher
@@ -88,6 +89,7 @@ fun PreferencesScreen(
         Settings.PREF_REMOVE_REDUNDANT_POPUPS,
         R.string.vb_category_layout, // vibeboard
         Settings.PREF_VB_GREEK_POPUPS, // vibeboard
+        Settings.PREF_VB_ENTER_WIDTH, // vibeboard
         Settings.PREF_VB_SLIDE_POPUP, // vibeboard
         if (prefs.getBoolean(Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP)) Settings.PREF_VB_SLIDE_POPUP_LETTERS else null, // vibeboard
         R.string.settings_category_clipboard_history,
@@ -152,6 +154,16 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_VB_GREEK_POPUPS, R.string.vb_greek_popups, R.string.vb_greek_popups_summary) {
         SwitchPreference(it, Defaults.PREF_VB_GREEK_POPUPS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+    },
+    Setting(context, Settings.PREF_VB_ENTER_WIDTH, R.string.vb_enter_width, R.string.vb_enter_width_summary) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = Defaults.PREF_VB_ENTER_WIDTH,
+            description = { VbLayout.enterWidthDescription(it.toInt()) },
+            range = 0f..100f,
+            stepSize = 10,
+        ) { KeyboardLayoutSet.onKeyboardThemeChanged(); KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
     },
     Setting(context, Settings.PREF_SAVE_SUBTYPE_PER_APP, R.string.save_subtype_per_app) {
         SwitchPreference(it, Defaults.PREF_SAVE_SUBTYPE_PER_APP)

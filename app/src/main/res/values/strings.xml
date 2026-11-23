@@ -1320,6 +1320,8 @@ New dictionary:
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>
+    <string name="vb_enter_width">Enter key width</string>
+    <string name="vb_enter_width_summary">Bottom row: the extra width comes from the space bar. Left end: narrow; right end: wide; the middle is the default</string>
     <string name="vb_greek_popups">Greek letters in long-press menus</string>
     <string name="vb_greek_popups_summary">Adds Greek letters after the symbol and accents of Latin letters (capital with Shift)</string>
     <string name="popup_keys_greek" tools:keep="@string/popup_keys_greek">Greek letters</string>
