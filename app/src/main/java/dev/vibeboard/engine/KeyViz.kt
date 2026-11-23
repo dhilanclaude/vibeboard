@@ -220,6 +220,9 @@ object KeyViz {
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
         val mode = when {
+            modelAlt != null && prior!!.modelLive -> "Key targets ON, model-mixed in effect; dashed: n-gram only"
+            modelAlt != null -> "Key targets ON, n-gram context in effect; dashed: model-mixed"
+            priorInEffect && prior != null && compareModel -> "Key targets ON, context in effect; no model prior for this word; dashed: static"
             priorInEffect && prior != null -> "Key targets ON, context in effect; dashed: static"
             priorInEffect -> "Key targets ON, no prior for this state: static"
             prior != null -> "Key targets OFF: static in effect; dashed: with context"
@@ -378,5 +381,5 @@ object KeyViz {
     }
 
     /** tests */
-    fun resetForTest() { enabled = false; KeyPriors.preview = false; picture = null; heldFor = -1L; held.set(0); fpA = null; fpB = null; reused.set(0); pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
+    fun resetForTest() { enabled = false; KeyPriors.preview = false; picture = null; fpA = null; fpB = null; reused.set(0); pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
 }
