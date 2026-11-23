@@ -144,11 +144,11 @@ class VbPrivateFieldsTest : VbInputHarness() {
     /** the scripted session in [setup]'s field: slips, a correction, a missed space, Backspace, a pick, a capital, a revert */
     private fun privateSession(name: String, setup: () -> Unit) {
         ordinaryData()
+        val before = fingerprint()   // before the private field starts: its start (timing, the trace) is part of what must not be kept
         setup()
         assertTrue(Keep.isPrivate(), "$name: the field is private")
         assertTrue(VbCollect.machinery(), "$name: the machinery runs")
         assertFalse(VbCollect.collecting(), "$name: nothing is collected")
-        val before = fingerprint()
         val refusedBefore = Keep.refusedCount()
         computed = 0
 
@@ -243,5 +243,19 @@ class VbPrivateFieldsTest : VbInputHarness() {
         val before = fingerprint()
         Timing.record("test_stage", 1f, 1)
         assertEquals(before, fingerprint())
+    }
+
+    @Test fun aFieldThatWillBePrivateClosesTheGateWhenItsInputStarts() {
+        field(normal)
+        assertFalse(Keep.isPrivate())
+        VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
+        assertFalse(Keep.isPrivate(), "a password field is not private (the machinery is off there)")
+        VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal })
+        assertFalse(Keep.isPrivate())
+        VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
+        assertTrue(Keep.isPrivate(), "closed before the keyboard view starts for the field")
+        field(normal)
+        VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal; imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })
+        assertTrue(Keep.isPrivate())
     }
 }

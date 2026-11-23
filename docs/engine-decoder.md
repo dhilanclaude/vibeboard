@@ -2073,7 +2073,8 @@ Shadow work stays where something is kept: the shadow decoder, the shadow every-
 `StatsStore` (every mutator: counters, tap cells, samples, histograms, near-edge rows, swipe sums, hit offsets), `Timing.record`,
 `TuningLog.begin` (no event, so nothing can be attached to one or exported), `CorrLogStore.append`, the editor trace, the recording entry
 points of the personal store, learned capitals and learned corrections, and the in-memory learning that outlives a word (missing-space
-repair's restore memory; the model's answer-time estimate via a ticket taken when the request is made). The gate closes when a private field
+repair's restore memory; the model's answer-time estimate via a ticket taken when the request is made). The gate closes when a private field's input
+starts (`VbCollect.fieldStarting` at onStartInput: on the phone the keyboard's start for a field was timed before its view started)
 starts (or the incognito switch is turned on) and opens when the next ordinary field starts; a private field's buffer, its word state in the
 live decoder, the repair's per-field block list and the overlay's tap points are dropped when it ends. Timing entries are refused for 2 s after
 a private field so that a late answer (model, background job) from it is not kept. `KeepGateTest` fails when a file of the app's own code

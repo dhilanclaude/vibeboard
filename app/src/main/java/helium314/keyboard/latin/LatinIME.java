@@ -718,6 +718,7 @@ public class LatinIME extends InputMethodService implements
                         || (editorInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0 // vibeboard: a field that asks for no suggestions is private too (nothing kept)
                         || helium314.keyboard.latin.utils.KtxKt.prefs(this).getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE),
                 editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
+        VbCollect.fieldStarting(this, editorInfo); // vibeboard: a private field closes the gate before its start is timed (dev.vibeboard.collect.Keep)
         mHandler.onStartInput(editorInfo, restarting);
     }
 

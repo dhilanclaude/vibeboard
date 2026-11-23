@@ -192,6 +192,26 @@ object VbCollect {
         }
     }
 
+    /**
+     * onStartInput, before the keyboard view starts for the field (and before anything of that start is timed): a field that will be private
+     * (asks for no personalised learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
+     * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
+     */
+    @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
+        if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true)
+    }
+
+    private fun willBePrivate(context: Context, ei: EditorInfo): Boolean {
+        if (context.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)) return true
+        if (ei.packageName == context.packageName) return false
+        if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
+            val v = ei.inputType and InputType.TYPE_MASK_VARIATION
+            if (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI) return false
+        }
+        return (ei.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0 || (ei.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+    }
+
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
