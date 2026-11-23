@@ -102,8 +102,10 @@ class VbCascadeTest : VbInputHarness() {
 
     private fun waitModel() {
         val end = System.currentTimeMillis() + 8000
-        while (core.pendingCount != 0 && System.currentTimeMillis() < end) Thread.sleep(5)
-        handleMessages()
+        do {
+            while (core.pendingCount != 0 && System.currentTimeMillis() < end) Thread.sleep(5)
+            handleMessages()   // may submit the next request (since rule version 8 a words two-letter prefix is asked about too: its answer can come before the words own request is queued)
+        } while (core.pendingCount != 0 && System.currentTimeMillis() < end)
     }
 
     private fun events() = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }

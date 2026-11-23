@@ -179,7 +179,7 @@ class LlmFastGlueTest {
             assertEquals(0, refreshes, "a shadow answer changes nothing on screen")
             assertTrue(t.askedNs != 0L && t.answeredNs != 0L && t.committedNs >= t.answeredNs, "answered before the commit")
             assertNull(CascadeLive.noteCommit("other"), "another word: no ticket")
-            assertFalse(CascadeLive.shadowEvaluate("hi", result("hi", "hi" to 0.0), CascadeLive.Settings(2.5, 40)), "fewer than 3 letters: not asked")
+            assertFalse(CascadeLive.shadowEvaluate("a", result("a", "a" to 0.0), CascadeLive.Settings(2.5, 40)), "fewer than 2 letters (CascadeLive.MIN_LETTERS): not asked")
         } finally { CascadeLive.refresh = null }
     }
 
