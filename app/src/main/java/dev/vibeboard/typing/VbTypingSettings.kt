@@ -171,9 +171,13 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
         const val PREF_SWIPE_TYPING = "vb_swipe_typing"
         const val PREF_SWIPE_PERSONAL = "vb_swipe_personal"
+        const val PREF_SPELLCHECK_UNDERLINE = "vb_spellcheck_underline"
+        const val PREF_SPACE_SWIPE_IMMEDIATE = "vb_space_swipe_immediate"
         const val DEFAULT_LEARN_ON_RESTORE = true
         const val DEFAULT_SWIPE_TYPING = false
         const val DEFAULT_SWIPE_PERSONAL = true
+        const val DEFAULT_SPELLCHECK_UNDERLINE = false
+        const val DEFAULT_SPACE_SWIPE_IMMEDIATE = true
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true

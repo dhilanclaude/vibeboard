@@ -34,6 +34,7 @@ import helium314.keyboard.latin.utils.StatsUtils
 import helium314.keyboard.latin.utils.SubtypeLocaleUtils
 import helium314.keyboard.latin.utils.SubtypeSettings.getSelectedSubtype
 import helium314.keyboard.latin.utils.prefs
+import dev.vibeboard.typing.VbSpellcheck
 import java.util.Locale
 import java.util.TreeMap
 import kotlin.math.min
@@ -132,7 +133,12 @@ abstract class AndroidWordLevelSpellCheckerSession(private val mService: Android
     private fun onGetSuggestionsInternal(textInfo: TextInfo, suggestionsLimit: Int) =
         onGetSuggestionsInternal(textInfo, null, suggestionsLimit)
 
+    /** vibeboard: vb_spellcheck_underline, read on every request so a change takes effect at once */
+    protected fun vbUnderlineEnabled() = VbSpellcheck.underlineEnabled(mService.prefs())
+
     protected fun onGetSuggestionsInternal(textInfo: TextInfo, ngramContext: NgramContext?, suggestionsLimit: Int): SuggestionsInfo {
+        // vibeboard: with the underline switched off every word is "no typo": no lookup, no suggestions (both the word and the sentence path end here)
+        if (!vbUnderlineEnabled()) return VbSpellcheck.noTypo()
         try {
             updateLocale()
             // It's good to keep this not local specific since the standard ones may show up in other languages also.

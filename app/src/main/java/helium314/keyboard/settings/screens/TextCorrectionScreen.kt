@@ -99,6 +99,7 @@ fun TextCorrectionScreen(
             Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             Settings.PREF_SPELLCHECK_SUGGEST else null,
+        VbTypingSettings.PREF_SPELLCHECK_UNDERLINE,
         // vibeboard typing
         R.string.vb_settings_category_typing,
         VbTypingSettings.PREF_AUTO_I,
@@ -319,6 +320,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.spell_check_suggestions, R.string.spell_check_suggestions_summary
     ) {
         SwitchPreference(it, Defaults.PREF_SPELLCHECK_SUGGEST)
+    },
+    Setting(context, VbTypingSettings.PREF_SPELLCHECK_UNDERLINE,
+        R.string.vb_spellcheck_underline, R.string.vb_spellcheck_underline_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE)
     },
     // vibeboard typing
     Setting(context, VbTypingSettings.PREF_AUTO_I,

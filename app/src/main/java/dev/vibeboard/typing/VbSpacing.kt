@@ -63,6 +63,13 @@ object AutospaceExceptions {
     /** no space after the period of "e.g.", "i.e.", "J.R.R." and "a.b.c" */
     fun noSpaceAfter(typedWordBeforeMark: String, codePoint: Int) = codePoint == '.'.code && isSingleLetterWord(typedWordBeforeMark)
 
+    /**
+     * A period that follows no word (nothing, a space typed twice, another mark such as an opening bracket) gets no automatic space while the
+     * switch vb_autospace_skip_single_letter is on (the default, as in HeliBoard, where the automatic space only ever follows a word). Off: it gets one.
+     */
+    fun spaceAfterBarePeriod(skipSwitchOn: Boolean, wasComposingWord: Boolean, swappedPickSpace: Boolean, codePoint: Int) =
+        !skipSwitchOn && codePoint == '.'.code && !wasComposingWord && !swappedPickSpace
+
     fun isDomainEnding(word: String) = word.lowercase(Locale.ROOT) in DOMAIN_ENDINGS
 
     /**
