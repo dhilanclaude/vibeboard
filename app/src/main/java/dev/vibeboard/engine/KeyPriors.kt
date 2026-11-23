@@ -45,12 +45,19 @@ object KeyPriors {
     /** the setting; read from the preferences at the start of a field */
     @Volatile @JvmField var enabled = DEFAULT
 
+    /**
+     * The key-target view ([KeyViz]) is on: the prior is also computed with the setting off, so that the view can show where the borders would be.
+     * A touch never uses it then ([PriorTouch.begin] asks [wanted], which is the setting), and nothing is recorded for such a job.
+     */
+    @Volatile @JvmField var preview = false
+
     /** What a touch needs: the prior, the touch model and geometry it is applied with, and the state it was computed for. Immutable. */
     class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry) {
         val cands: IntArray = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
     }
 
-    class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry)
+    /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded */
+    class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry, val preview: Boolean = false)
 
     private val state = AtomicLong()
     private val publishLock = Any()
@@ -72,16 +79,19 @@ object KeyPriors {
     /** whether priors are in play now: the setting, and a field whose taps are collected (never password, incognito, no-learning, e-mail, URI, the lock screen) */
     @JvmStatic fun wanted(): Boolean = enabled && VbCollect.collecting()
 
+    /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field that is not collected */
+    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && VbCollect.collecting()
+
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
         try { shownGeometry = if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { shownGeometry = null }
     }
 
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no snapshot is current any more. */
-    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet() } }
+    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet() }; KeyViz.changed() }
 
     /** "Erase collected data": the touch models fitted from the erased statistics are dropped, so is the snapshot that holds one (and any job in flight is stale). */
-    @JvmStatic fun forget() { synchronized(publishLock) { state.incrementAndGet(); snapshot = null }; pending.set(null) }
+    @JvmStatic fun forget() { synchronized(publishLock) { state.incrementAndGet(); snapshot = null }; pending.set(null); KeyViz.changed() }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] ("" at a word start; null: unknown, no prior) and [prevWords] the previous
@@ -90,7 +100,8 @@ object KeyPriors {
     @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) {
         val id = synchronized(publishLock) { state.incrementAndGet() }
         try {
-            if (typed == null || !wanted()) return
+            if (typed == null || !computeWanted()) return
+            val preview = !enabled
             val t = typed.toString()
             val context = if (prevWords == null) emptyList() else LiveDecoder.contextFrom(prevWords)
             lastAsk = Pair(t, context)
@@ -99,9 +110,10 @@ object KeyPriors {
             if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else { taps = VbCollect.composingTaps(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
             if (taps.any { it.geometry.profile != geometry.profile }) return
-            pending.set(Request(id, t, taps, context, geometry))
+            pending.set(Request(id, t, taps, context, geometry, preview))
             runner(Runnable { runPending() })
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+        } finally { KeyViz.changed() }   // a no-op unless the key-target view is on
     }
 
     private fun runPending() {
@@ -110,11 +122,12 @@ object KeyPriors {
         try {
             val t0 = System.nanoTime()
             val s = compute(r) ?: return
-            Timing.record("key_prior", (System.nanoTime() - t0) / 1e6f, r.taps.size)
+            if (!r.preview) Timing.record("key_prior", (System.nanoTime() - t0) / 1e6f, r.taps.size)
             // checked and set under the lock that every new state takes: a state that has moved on (a commit, an erase) never gets this snapshot
-            synchronized(publishLock) { if (r.stateId == state.get()) snapshot = s }
+            val published = synchronized(publishLock) { if (r.stateId == state.get()) { snapshot = s; true } else false }
+            if (published) KeyViz.published()
         } catch (_: Throwable) {
-            Timing.record("key_prior_failed", 0f, 1)
+            if (!r.preview) Timing.record("key_prior_failed", 0f, 1)
         }
     }
 
@@ -134,24 +147,36 @@ object KeyPriors {
         return if (g.profile.signature == s.signature) s else null
     }
 
+    /** The snapshot for state [stateId] of the geometry [signature] if it is published and that state is still the current one (any thread; [KeyViz]). */
+    fun snapshotFor(stateId: Long, signature: String): Snapshot? {
+        val s = snapshot ?: return null
+        return if (s.stateId == stateId && state.get() == stateId && s.signature == signature) s else null
+    }
+
     /** The key with the prior for a touch at ([x], [y]) (keyboard coordinates) that the static rule gives to [static] and the printed cells to [stock]. */
-    fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key {
+    fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key = decide(s, keyboard, x, y, static, stock, null)
+
+    /** [decide]; [why]: see [PriorRule.decide] (the key-target view) */
+    fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key {
+        if (why != null) { why[0] = -1; why[1] = -1 }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         val printed = s.geometry.byCode[pc] ?: return static
-        val code = PriorRule.decide(x.toDouble(), y.toDouble(), sc, printed, s.prior, s.touch, s.cands, RULE)
+        val code = PriorRule.decide(x.toDouble(), y.toDouble(), sc, printed, s.prior, s.touch, s.cands, RULE, why)
         if (code == sc) return static
         return keyFor(keyboard, code) ?: static
     }
 
-    private var keysOf: Keyboard? = null
-    private val keyByCode = HashMap<Int, Key>()
+    /** the keys of one keyboard by mapped code; built once per keyboard and then only read, so [decide] may run on any thread (the key-target view) */
+    private class KeyIndex(val keyboard: Keyboard, val byCode: HashMap<Int, Key>)
+    @Volatile private var keyIndex: KeyIndex? = null
     private fun keyFor(keyboard: Keyboard, code: Int): Key? {
-        if (keysOf !== keyboard) {
-            keyByCode.clear()
-            for (k in keyboard.sortedKeys) if (!k.isSpacer) { val c = VbTouch.mapKey(k.code); if (!keyByCode.containsKey(c) || (c == 32 && k.width > keyByCode[c]!!.width)) keyByCode[c] = k }
-            keysOf = keyboard
+        var ix = keyIndex
+        if (ix == null || ix.keyboard !== keyboard) {
+            val m = HashMap<Int, Key>()
+            for (k in keyboard.sortedKeys) if (!k.isSpacer) { val c = VbTouch.mapKey(k.code); if (!m.containsKey(c) || (c == 32 && k.width > m[c]!!.width)) m[c] = k }
+            ix = KeyIndex(keyboard, m); keyIndex = ix
         }
-        return keyByCode[code]
+        return ix.byCode[code]
     }
 
     // ---- what the touch did, for the collector (main thread): taken by VbTouch when the key of the touch is known
@@ -172,7 +197,7 @@ object KeyPriors {
     @Volatile var lastAsk: Pair<String, List<String>>? = null
 
     /** tests */
-    fun resetForTest() { lastAsk = null; snapshot = null; pending.set(null); state.set(0); downState = NOT_IN_PLAY; downStatic = dev.vibeboard.collect.Tap.NO_CODE; keysOf = null; keyByCode.clear(); compute = ::computeLive; runner = { executor.execute(it) } }
+    fun resetForTest() { lastAsk = null; snapshot = null; pending.set(null); state.set(0); downState = NOT_IN_PLAY; downStatic = dev.vibeboard.collect.Tap.NO_CODE; keyIndex = null; compute = ::computeLive; runner = { executor.execute(it) } }
     fun publishForTest(s: Snapshot) { snapshot = s }
 }
 

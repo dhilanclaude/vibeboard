@@ -149,6 +149,7 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         dev.vibeboard.engine.KeyPriors.enabled = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT)
+        dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING))

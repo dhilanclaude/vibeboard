@@ -1272,3 +1272,43 @@ answer was in time, the latencies and the mixture's decision from in-time scores
 impossible by construction (exact token key) and tested. Memory: the memo holds at most 4 x 256 small entries; flat decodes use at most 64
 extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with
 typing for the cores during every decode; priority and thread count are unchanged (Language model screen presets).
+
+## 28. Seeing the key targets: a debug overlay (`vb_show_key_targets`, default off, branch p2-keyviz)
+
+What decides the key of a tap is invisible: the printed cells, the personal hit regions (section on `vb_personal_hit_regions`), the space bar's
+edge (`vb_space_edge`) and, when switched on, the context-aware key targets (`vb_key_priors`). The switch "Show key targets (debug)" on the
+Vibeboard data screen, directly under the key-targets switch, draws over the keys where each key's region is at this moment.
+
+**What it draws.** Bold lines: the borders in effect now, i.e. where the key a new tap would get changes. Thin dashed lines: the borders of the
+other rule: with the key targets off, where the context-aware borders would be for the current state; with them on, the static borders.
+Tint: green where a key's region reaches beyond its printed cell, orange where a printed cell lost area to another key; a strip that moved from
+key B to key A is green on A's side and orange on B's side (every such point is gained by one key and lost by another, so a single colour could not
+say both). Only borders that touch a letter, a digit or the space bar are drawn. One line of text says what is in effect and how far the regions
+reach at most beyond their printed cells (px and key widths), overall and for the space bar.
+
+**Exact by construction.** There is no second copy of the rule. `KeyDetector.vbDecideAt(keyboard, regions, snapshot, x, y)` runs the same three
+steps as the first decision of a real touch (`detectHitKey`): the stock cell (`stockKeyAt`, the former body of `detectStockHitKey`), the personal
+regions (`KeyHit.detect`) and the prior (`KeyPriors.decide`, which `PriorTouch` calls), with the same fallbacks and no counters. The overlay
+evaluates it per pixel of the keyboard view (touch = view + the detector's correction):
+- the printed cells and the static decision at every pixel (cheap; the static regions can have features of a single pixel where moved cells
+  meet), cached per keyboard, regions and view size;
+- with a prior: on a 4 px grid, and pixel by pixel in every 4 px block whose four corners differ or inside which the printed cell or the static
+  decision changes. Elsewhere the rule's inputs are smooth, so a uniform block is uniform.
+The snapshot used is the one a touch beginning now would use: the current state's (`KeyPriors.snapshotFor`, same state id and geometry), and only
+if `KeyPriors.wanted()` (setting on, field collected), exactly as `PriorTouch.begin`. Test `KeyVizTest`: 12 random contexts (random priors over
+1-4 letters and the space bar, random personal offsets with a moved space edge, with and without regions, key targets on and off, random detector
+corrections) x 4000 random points: the drawn key is the key the real detector gives a new touch there, every time, the printed map is
+`detectStockHitKey`, and the core of a printed letter never moves; one whole map is compared pixel by pixel (0 differences); with the key targets
+off the drawn map is the static decision and the dashed map is what the detector gives with them on.
+
+**With the key targets off.** The prior is computed for the overlay only (`KeyPriors.preview`, set by the overlay switch;
+`KeyPriors.computeWanted()`), on the prior's own thread as usual; no timing is recorded for such a job, and no touch uses it (`PriorTouch.begin`
+asks `wanted()`, the setting). In fields that are not collected (password, incognito, no-learning) nothing is computed, so only the static regions
+are drawn.
+
+**Cost and safety.** Switch off: one volatile read in the keyboard view's `onDraw` and in `KeyPriors.stateChanged`; nothing is computed, rendering
+is unchanged. Switch on: after every input event (`KeyPriors.stateChanged`, `invalidate`, `forget`) and when the prior for the state is published,
+the main thread posts one request (keyboard, regions, state id, the detector's correction); a single low-priority thread renders the newest request
+only (it waits up to 150 ms for the prior of that state, then draws what a tap would get without it) into one bitmap; `onDraw` draws the last
+finished picture of the keyboard shown and never waits. Nothing is stored or exported; logcat gets one debug line per picture (time, reach).
+Decision rule, export schema: unchanged.

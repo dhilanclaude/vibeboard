@@ -411,7 +411,7 @@ public final class InputLogic {
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
     private void vbKeyPrior() {
-        if (!dev.vibeboard.engine.KeyPriors.wanted()) { dev.vibeboard.engine.KeyPriors.stateChanged(null, null); return; }
+        if (!dev.vibeboard.engine.KeyPriors.computeWanted()) { dev.vibeboard.engine.KeyPriors.stateChanged(null, null); return; }
         String[] prev = null;
         try {
             prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
