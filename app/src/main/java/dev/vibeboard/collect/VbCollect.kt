@@ -65,6 +65,9 @@ object VbCollect {
             }
         @Volatile var saveScheduled = false
         @Volatile var overlay = false
+        /** the debug correction log (see [CorrLog]): its own file and keys; logging only while its switch is on */
+        val corrStore by lazy { CorrLogStore(File(credentialFilesDir(app), CorrLog.FILE), corrCipherForTest ?: KeystoreCipher(app, "vb_corrlog_v1", "vb_corrlog_open_v1")) }
+        val corrLogger by lazy { CorrLogger(corrStore, { job -> executor.execute(job) }, { System.currentTimeMillis() }, helium314.keyboard.latin.BuildConfig.VERSION_CODE, { collector.active }) }
         val warn: Runnable = Runnable { try { warnIfDue(this) } catch (_: Throwable) {} }
     }
 
@@ -141,6 +144,7 @@ object VbCollect {
         r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
         Timing.enabled = p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
         r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
+        r.data.tuning.corrSink = if (p.getBoolean(CorrLog.PREF, CorrLog.DEFAULT)) r.corrLogger else null
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         dev.vibeboard.engine.KeyPriors.enabled = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT)
@@ -255,7 +259,7 @@ object VbCollect {
     // ---- persistence (background thread)
 
     private fun saveNow(r: Rt) {
-        r.executor.execute { save(r, force = false) }
+        r.executor.execute { save(r, force = false); if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {} }
     }
 
     private fun save(r: Rt, force: Boolean) {
@@ -372,6 +376,7 @@ object VbCollect {
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
             r.executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
+            r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
         }
@@ -498,6 +503,8 @@ object VbCollect {
                     editDistance(w.word, typed), w.word == typed))
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
+            if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
+                r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed))
             // vibeboard: an event that carries a next-word prediction record is a result in itself: finished (nothing chosen), not dropped
             latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)
@@ -543,9 +550,30 @@ object VbCollect {
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
 
     /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */
-    @JvmStatic fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>): Boolean {
-        return try { rt?.data?.tuning?.attachDecoder(eventId, event, strings) == true } catch (_: Throwable) { false }
+    @JvmStatic fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>, texts: CorrDecoderTexts? = null): Boolean {
+        return try { rt?.data?.tuning?.attachDecoder(eventId, event, strings, texts) == true } catch (_: Throwable) { false }
     }
+
+    // ---- debug correction log (see CorrLog)
+
+    /** tests: the cipher of the correction log's file key (Robolectric has no Android Keystore); read when the log's store is first used */
+    @Volatile var corrCipherForTest: BlobCipher? = null
+
+    /** whether the correction log is recording (its switch is on); the decoder thread then passes its context words along */
+    @JvmStatic fun corrLogOn(): Boolean = rt?.data?.tuning?.corrSink != null
+
+    /** The log's file, for the viewer (null before [init]); read it on a background thread. */
+    @JvmStatic fun corrLogStore(): CorrLogStore? = rt?.corrStore
+
+    /** What the log costs per word so far in this process: mean microseconds to build an entry and to append it, and how many of each. */
+    class CorrCost(val buildUs: Double, val builds: Int, val appendUs: Double, val appends: Int, val failures: Int, val keyMs: Double = 0.0)
+    @JvmStatic fun corrLogCost(): CorrCost? = rt?.let { r ->
+        val l = r.corrLogger
+        CorrCost(if (l.builds > 0) l.buildNanos / 1e3 / l.builds else 0.0, l.builds, if (l.appends > 0) l.appendNanos / 1e3 / l.appends else 0.0, l.appends, l.appendFailures, if (l.keys > 0) l.keyNanos / 1e6 / l.keys else 0.0)
+    }
+
+    /** Runs [block] on the collection's background thread (the one that appends to the log), so that a clear or a read never races an append. */
+    @JvmStatic fun corrLogTask(block: () -> Unit) { val r = rt ?: return; r.executor.execute { try { block() } catch (_: Throwable) {} } }
 
     /** The on-device model's whole-word log probability of decoder candidate [index] of an event. */
     @JvmStatic fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean {
