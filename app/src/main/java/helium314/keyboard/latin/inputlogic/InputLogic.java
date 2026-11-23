@@ -902,12 +902,13 @@ public final class InputLogic {
     // TODO: on the long term, this method should become private, but it will be difficult.
     // Especially, how do we deal with InputMethodService.onDisplayCompletions?
     // vibeboard: the cascade. After the suggestions of the composing word were shown, if the decoder was unsure about it and the model could be asked, the request is queued
-    // (main thread, never blocking: the model runs on its own worker) a moment after the last key, so that a word that is still being typed makes one request, not one per key.
+    // (main thread, never blocking: the model runs on its own worker) right after the key (CascadeLive.debounceMs, 0 since p2-llmfast), so that the answer can come before the space.
     private final android.os.Handler mVbCascadeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mVbCascadeSubmit = this::vbCascadeSubmit;
 
     private void vbCascadeAfterSuggestions() {
         if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
+        dev.vibeboard.shadow.CascadeLive.INSTANCE.maybePrefetch(mWordComposer.getTypedWord(), () -> vbCascadeContext(mWordComposer.getTypedWord())); // vibeboard: at a word's first letter the model evaluates the text before it (p2-llmfast)
         if (!dev.vibeboard.shadow.CascadeLive.INSTANCE.wantsRequest(mWordComposer.getTypedWord())) return;
         mVbCascadeHandler.removeCallbacks(mVbCascadeSubmit);
         if (dev.vibeboard.shadow.CascadeLive.debounceMs <= 0) vbCascadeSubmit();

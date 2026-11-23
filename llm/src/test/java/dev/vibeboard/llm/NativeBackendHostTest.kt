@@ -104,4 +104,51 @@ class NativeBackendHostTest {
             engine.shutdown()
         }
     }
+
+    /** p2-llmfast: the word memo answers a repeated scoring only after exactly the same text, and flat scoring agrees with batched. */
+    @Test fun theWordMemoIsUsedOnlyForTheSameContextAndFlatScoringAgreesWithBatched() {
+        assumeTrue("no host model configured", model != null)
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 2))
+        try {
+            engine.setModel(model)
+            val done = CountDownLatch(1)
+            val err = AtomicReference<String?>(null)
+            engine.exclusive({ b ->
+                val words = listOf("the", "there", "restaurant", "teh", "don't")
+                val a = "We met at the station and then"
+                fun check(ok: Boolean, what: String) { if (!ok && err.get() == null) err.set(what) }
+                b.setStrategy(LlmStrategy.BATCHED)
+                check(b.setContext("$a ").status == LlmStatus.OK, "context")
+                val w0 = System.nanoTime()
+                val s1 = b.scoreWords(words)
+                val wall = (System.nanoTime() - w0) / 1e6
+                // JNI and marshalling: wall time around the call minus the native timer (printed for the speed notes)
+                println("JNI_OVERHEAD_MS " + String.format(java.util.Locale.US, "%.3f", wall - s1.ms) + " native_ms " + String.format(java.util.Locale.US, "%.2f", s1.ms))
+                check(s1.status == LlmStatus.OK && s1.memoHits == 0 && s1.decodes > 0, "first scoring decodes: ${s1.memoHits} ${s1.decodes}")
+                val s2 = b.scoreWords(words)
+                check(s2.memoHits == words.size && s2.decodes == 0, "the same context again: all from the memo (${s2.memoHits})")
+                check(s1.words.map { it.logProb } == s2.words.map { it.logProb }, "memo values identical")
+                b.setContext("We met at the station and so ")
+                val s3 = b.scoreWords(words)
+                check(s3.memoHits == 0, "the last word changed: no hit (${s3.memoHits})")
+                b.setContext("$a ")
+                check(b.scoreWords(words).memoHits == words.size, "back to the first text: its memo is used")
+                b.setStrategy(LlmStrategy.FLAT)   // clears the memo
+                val f = b.scoreWords(words)
+                check(f.memoHits == 0 && f.decodes == 1 && f.flatGroups == 1, "flat: one decode, no stale memo (${f.memoHits} ${f.decodes})")
+                for (k in words.indices) {
+                    val x = s1.words[k].logProb; val y = f.words[k].logProb
+                    check(x.isFinite() == y.isFinite() && (!x.isFinite() || Math.abs(x - y) < 0.1), "flat vs batched '${words[k]}': $x vs $y")
+                }
+                b.setStrategy(LlmStrategy.COST)
+                val c = b.scoreWords(words + listOf("tomorrow"))
+                check(c.status == LlmStatus.OK && c.costFixedMs > 0 && c.costRowMs > 0, "cost strategy scores and reports its model")
+                b.setStrategy(LlmStrategy.DEFAULT)
+            }) { done.countDown() }
+            assertTrue(done.await(300, TimeUnit.SECONDS), "did not finish")
+            assertEquals(null, err.get())
+        } finally {
+            engine.shutdown()
+        }
+    }
 }

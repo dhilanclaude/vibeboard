@@ -51,19 +51,34 @@ class ScoreInfo(
     val msPost: Double = 0.0,
     /** distinct token-trie nodes that were decoded */
     val nodes: Int = 0,
-    /** llama_decode calls (one per trie depth and group) */
+    /** llama_decode calls (one per trie depth and group; flat: one per group) */
     val decodes: Int = 0,
     val words: List<WordScore> = emptyList(),
+    /** distinct words answered from the native word memo (scored before after exactly the same context tokens: no decode) */
+    val memoHits: Int = 0,
+    /** tokens put through the model for the scoring (flat: padding included); groups decoded flat */
+    val rows: Int = 0,
+    val flatGroups: Int = 0,
+    /** the device's decode cost as the native layer has measured it so far: ms = costFixedMs + costRowMs x rows (see vb::Strategy::Cost) */
+    val costFixedMs: Double = 0.0,
+    val costRowMs: Double = 0.0,
 )
 
-/** How candidate scoring decodes the token trie (see vb::Strategy): all depths batched, or one token per decode in one sequence. */
+/**
+ * How candidate scoring decodes the token trie (see vb::Strategy): all depths batched (one decode per depth), one token per decode in one sequence,
+ * or flat (every candidate path in its own sequence, padded to the longest: one decode for the whole set).
+ */
 object LlmStrategy {
     const val AUTO = 0
     const val BATCHED = 1
     const val SEQUENTIAL = 2
+    const val FLAT = 3
+    /** flat or batched per group, whichever the measured decode cost of this device predicts to be faster */
+    const val COST = 4
+    const val COUNT = 5
     /** what the keyboard uses unless the preference says otherwise */
-    const val DEFAULT = BATCHED
-    fun name(s: Int) = when (s) { SEQUENTIAL -> "sequential"; BATCHED -> "batched"; else -> "auto" }
+    const val DEFAULT = COST
+    fun name(s: Int) = when (s) { SEQUENTIAL -> "sequential"; BATCHED -> "batched"; FLAT -> "flat"; COST -> "cost"; else -> "auto" }
 }
 
 /** What [LlmEngine] needs from a model runtime. [NativeBackend] is the real one, [FakeBackend] is for tests. */
@@ -98,6 +113,8 @@ interface LlmBackend {
     fun setStrategy(strategy: Int) {}
     /** Average milliseconds to copy the context state to a spare sequence and to restore it; null on failure. */
     fun stateOps(): Pair<Double, Double>? = null
+    /** The native word memo: contexts kept (0 = off); any call drops what it holds. */
+    fun setMemo(contexts: Int) {}
 }
 
 class NativeBackend : LlmBackend {
@@ -130,12 +147,21 @@ class NativeBackend : LlmBackend {
 
     override fun scoreWords(words: List<String>): ScoreInfo {
         val a = NativeLlm.scoreWords(words.toTypedArray())
-        if (a.size < 10 || a.size != 10 + 3 * words.size) return ScoreInfo(a.firstOrNull()?.toInt() ?: LlmStatus.ERROR)
+        val h = SCORE_HEADER
+        if (a.size < h || a.size != h + 3 * words.size) return ScoreInfo(a.firstOrNull()?.toInt() ?: LlmStatus.ERROR)
         val status = a[0].toInt()
         val scores = words.mapIndexed { i, w ->
-            WordScore(w, a[10 + 3 * i].toFloat(), a[11 + 3 * i].toFloat(), a[12 + 3 * i].toInt())
+            WordScore(w, a[h + 3 * i].toFloat(), a[h + 1 + 3 * i].toFloat(), a[h + 2 + 3 * i].toInt())
         }
-        return ScoreInfo(status, a[1], a[2], a[3], a[4], a[5], a[6].toInt(), a[7].toInt(), scores)
+        return ScoreInfo(status, a[1], a[2], a[3], a[4], a[5], a[6].toInt(), a[7].toInt(), scores, memoHits = a[10].toInt(), rows = a[11].toInt(),
+            flatGroups = a[12].toInt(), costFixedMs = a[13], costRowMs = a[14])
+    }
+
+    override fun setMemo(contexts: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setMemo(contexts) }
+
+    private companion object {
+        /** numbers before the per-word triples in NativeLlm.scoreWords (see vb_llm_jni.cpp) */
+        const val SCORE_HEADER = 15
     }
 
     override fun setStrategy(strategy: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setStrategy(strategy) }

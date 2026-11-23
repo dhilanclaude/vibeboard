@@ -29,6 +29,7 @@ constexpr int SEQ_SCRATCH = 6;         // reference scoring
 constexpr int SEQ_BRANCH_FIRST = 7;    // scoring branches
 constexpr int MAX_WORD_TOKENS = 24;
 constexpr int MAX_BODY_BYTES = 4096;
+constexpr int FLAT_MAX_OUTPUTS = 64;   // = n_outputs_max of the context: logits rows one decode can return
 
 double now_ms() {
     using namespace std::chrono;
@@ -271,6 +272,7 @@ void Llm::unload() {
     has_anchor_ = false;
     drop_pool();
     snaps_.clear();
+    memo_.clear();
     cache_.clear();
     root_.clear();
     root_valid_ = false;
@@ -329,9 +331,29 @@ void Llm::free_retired() {
 }
 
 int Llm::decode_call(llama_batch b) {
+    const double t0 = now_ms();
     int rc = llama_decode(ctx_, b);
+    if (rc == 0) cost_observe(b.n_tokens, now_ms() - t0);
     free_retired();
     return rc;
+}
+
+// ms = fixed + per_row * rows, weighted least squares with a forgetting factor (recent decodes count most: thermal state, other load)
+void Llm::cost_observe(int rows, double ms) {
+    if (rows <= 0 || !(ms >= 0) || ms > 5000) return;
+    const double f = 0.98, x = rows;
+    cs0_ = cs0_ * f + 1; cs1_ = cs1_ * f + x; cs2_ = cs2_ * f + x * x; ct0_ = ct0_ * f + ms; ct1_ = ct1_ * f + x * ms;
+}
+
+void Llm::cost_model(double &fixed, double &per_row) const {
+    fixed = 6.0; per_row = 2.0;   // until there is enough data: a desktop core's numbers (host test rowcost)
+    if (cfg_.cost_fixed_ms > 0 && cfg_.cost_row_ms > 0) { fixed = cfg_.cost_fixed_ms; per_row = cfg_.cost_row_ms; return; }
+    const double det = cs0_ * cs2_ - cs1_ * cs1_;
+    if (cs0_ < 8 || det <= 1e-6 * cs0_ * cs2_ || det <= 0) return;   // too few decodes, or all of the same size
+    double b = (cs0_ * ct1_ - cs1_ * ct0_) / det;
+    double a = (ct0_ - b * cs1_) / cs0_;
+    per_row = std::max(0.01, b);
+    fixed = std::max(0.1, a);
 }
 
 Status Llm::configure_threads(const ThreadConfig &c, std::string *note) {
@@ -444,6 +466,7 @@ void Llm::build_vocab() {
 bool Llm::build_prefix() {
     llama_memory_clear(llama_get_memory(ctx_), true);
     snaps_.clear();
+    memo_.clear();   // the priming prefix may have changed: scores of the old one must not be reused
     cache_.clear();
     root_valid_ = false;
     prefix_.clear();
@@ -484,6 +507,7 @@ void Llm::reset_cache() {
     if (!ctx_) return;
     llama_memory_clear(llama_get_memory(ctx_), true);
     snaps_.clear();
+    memo_.clear();
     cache_.clear();
     root_.clear();
     root_valid_ = false;
@@ -917,7 +941,7 @@ Status Llm::eval_nodes(Tree &t, const std::vector<int> &idx, const std::function
     double t1 = now_ms();
     int rc = decode_call(b.view());
     double t2 = now_ms();
-    if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += (int)idx.size(); }
+    if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += (int)idx.size(); st->rows += (int)idx.size(); }
     if (rc == 2) return Status::Cancelled;
     if (rc != 0) return Status::Error;
     for (size_t k = 0; k < idx.size(); k++) {
@@ -1020,7 +1044,7 @@ Status Llm::walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, 
         double t1 = now_ms();
         int rc = decode_call(b.view());
         double t2 = now_ms();
-        if (st) { st->ms_decode += t2 - t1; st->decodes++; st->nodes++; }
+        if (st) { st->ms_decode += t2 - t1; st->decodes++; st->nodes++; st->rows++; }
         if (rc == 2) return Status::Cancelled;
         if (rc != 0) return Status::Error;
         const float *row = llama_get_logits_ith(ctx_, 0);
@@ -1091,35 +1115,215 @@ Status Llm::score_words(const std::vector<std::string> &words, std::vector<WordS
     }
     st->ms_tokenize = now_ms() - t1;
     st->unique = (int)uniq.size();
+    // Words already scored after exactly these context tokens come from the memo.
+    MemoCtx *mc = memo_find(false);
     // Lexicographic order keeps candidates with shared token prefixes in the same group.
     std::vector<const std::vector<Token> *> keys;
-    for (auto &kv : uniq) keys.push_back(&kv.first);
+    for (auto &kv : uniq) {
+        if (mc) {
+            auto it = mc->words.find(kv.first);
+            if (it != mc->words.end()) {
+                for (size_t idx : kv.second) out[idx] = it->second;
+                st->memo_hits++;
+                continue;
+            }
+        }
+        keys.push_back(&kv.first);
+    }
+    if (keys.empty()) { cost_model(st->cost_fixed, st->cost_row); st->ms = now_ms() - t0; return Status::Ok; }
     const int budget = node_budget();
     if (budget < 8) return Status::Error;
+    const bool flat = cfg_.strategy == Strategy::Flat || cfg_.strategy == Strategy::Cost;   // groups that a flat decode can hold
     size_t at = 0;
     while (at < keys.size()) {
         if (cancelled()) return Status::Cancelled;
         std::vector<const std::vector<Token> *> group;
         int nodes = 0;
+        // Flat: every leaf path is a sequence padded to the longest one; the decode holds leaves * longest tokens (n_batch),
+        // one output row per trie node (n_outputs_max 64) and that many KV cells (budget).
+        int leaves = 0;
+        size_t longest = 0;
         while (at < keys.size() && (int)group.size() < cfg_.max_group) {
             const std::vector<Token> &k = *keys[at];
             int add;
             // count nodes this candidate would add: tokens beyond the longest shared prefix with the previous one
             size_t shared = group.empty() ? 0 : lcp(*group.back(), k);
             add = (int)(k.size() - shared);
+            if (flat && !group.empty()) {
+                // the previous candidate stops being a leaf when this one extends it
+                const bool extends = shared == group.back()->size();
+                const int lv = leaves + (extends ? 0 : 1);
+                const size_t lg = std::max(longest, k.size());
+                const long cells = (long)lv * (long)lg;
+                if (nodes + add > FLAT_MAX_OUTPUTS || cells > n_batch_ || cells > budget || lv > cfg_.max_group) break;
+                leaves = lv; longest = lg;
+            } else if (flat) {
+                leaves = 1; longest = k.size();
+            }
             if (!group.empty() && nodes + add > budget) break;
             nodes += add;
             group.push_back(keys[at]);
             at++;
         }
         std::vector<WordScore> res(group.size());
-        Status s = score_group(group, res, st);
+        bool as_flat = flat;
+        if (cfg_.strategy == Strategy::Cost) {
+            // predicted ms of the two ways: Batched = one decode per depth over the trie nodes; Flat = one decode over leaves x longest
+            double a, b;
+            cost_model(a, b);
+            size_t depth = 0;
+            for (const std::vector<Token> *g : group) depth = std::max(depth, g->size());
+            as_flat = a + b * (double)(leaves * (long)longest) < a * (double)depth + b * (double)nodes;
+        }
+        Status s = as_flat ? score_flat(group, res, st) : score_group(group, res, st);
+        if (as_flat) st->flat_groups++;
         if (s != Status::Ok) return s;
         st->groups++;
         for (size_t g = 0; g < group.size(); g++)
             for (size_t idx : uniq[*group[g]]) out[idx] = res[g];
+        if (cfg_.memo_contexts > 0) {
+            MemoCtx *m = mc ? mc : (mc = memo_find(true));
+            if (m && (int)m->words.size() + (int)group.size() <= cfg_.memo_words)
+                for (size_t g = 0; g < group.size(); g++) m->words.emplace(*group[g], res[g]);
+        }
     }
+    cost_model(st->cost_fixed, st->cost_row);
     st->ms = now_ms() - t0;
+    return Status::Ok;
+}
+
+// The memo of the live context (cache_), compared token by token; create: make one (dropping the least recently used).
+Llm::MemoCtx *Llm::memo_find(bool create) {
+    if (cfg_.memo_contexts <= 0 || !root_valid_) return nullptr;
+    for (MemoCtx &m : memo_)
+        if (m.ctx == cache_) { m.stamp = ++memo_stamp_; return &m; }
+    if (!create) return nullptr;
+    if ((int)memo_.size() >= cfg_.memo_contexts) {
+        size_t old = 0;
+        for (size_t i = 1; i < memo_.size(); i++) if (memo_[i].stamp < memo_[old].stamp) old = i;
+        memo_.erase(memo_.begin() + (long)old);
+    }
+    memo_.emplace_back();
+    memo_.back().ctx = cache_;
+    memo_.back().stamp = ++memo_stamp_;
+    return &memo_.back();
+}
+
+int Llm::memo_size() const {
+    int n = 0;
+    for (const MemoCtx &m : memo_) n += (int)m.words.size();
+    return n;
+}
+
+// Strategy::Flat: the group's candidates (sorted, unique token paths) in ONE decode. A candidate whose path is a token prefix of
+// the next one rides along in that one's sequence (its rows are the same). Every other path (a leaf) gets its own copy of the
+// context and all of its tokens, padded with its last token to the group's longest path, so that every sequence carries the same
+// number of tokens and the hybrid memory's equal split keeps the batch in one ubatch. Each trie node is output once, by the first
+// leaf that passes through it.
+Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std::vector<WordScore> &res, ScoreStats *st) {
+    llama_memory_t mem = llama_get_memory(ctx_);
+    const size_t n = cands.size();
+    std::vector<size_t> leaves;            // candidates that are no token prefix of the next one (rows are found by path)
+    for (size_t i = 0; i < n; i++)
+        if (!(i + 1 < n && starts_with(*cands[i + 1], *cands[i]))) leaves.push_back(i);
+    size_t longest = 0;
+    for (size_t li : leaves) longest = std::max(longest, cands[li]->size());
+    double t0 = now_ms();
+    std::vector<int> seqs;
+    auto free_all = [&]() { for (int s : seqs) free_seq(s); };
+    for (size_t k = 0; k < leaves.size(); k++) {
+        int s = alloc_seq();
+        if (s < 0) { free_all(); return Status::Error; }
+        llama_memory_seq_cp(mem, SEQ_MAIN, s, -1, -1);
+        seqs.push_back(s);
+    }
+    // batch: leaf by leaf; the row of a trie node (path prefix of length j+1) is output by its first leaf
+    std::map<std::vector<Token>, int> row_of;   // path prefix -> batch index
+    Batch b;
+    const int base = (int)cache_.size();
+    int outputs = 0;
+    for (size_t k = 0; k < leaves.size(); k++) {
+        const std::vector<Token> &p = *cands[leaves[k]];
+        std::vector<Token> pre;
+        for (size_t j = 0; j < longest; j++) {
+            if (j < p.size()) {
+                pre.push_back(p[j]);
+                const bool out = row_of.find(pre) == row_of.end();
+                if (out) { row_of.emplace(pre, (int)b.tok.size()); outputs++; }
+                b.add(p[j], base + (int)j, seqs[k], out);
+            } else {
+                b.add(p.back(), base + (int)j, seqs[k], false);   // padding: after the path, never read
+            }
+        }
+    }
+    double t1 = now_ms();
+    int rc = decode_call(b.view());
+    double t2 = now_ms();
+    if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += outputs; st->rows += (int)b.tok.size(); }
+    if (rc != 0) { free_all(); return rc == 2 ? Status::Cancelled : Status::Error; }
+    // per output row: log-normaliser and P(word ends here)
+    std::map<int, std::pair<float, float>> stats;   // batch index -> (lse, end_lp)
+    Status result = Status::Ok;
+    for (size_t c = 0; c < n && result == Status::Ok; c++) {
+        const std::vector<Token> &p = *cands[c];
+        WordScore w;
+        w.n_tokens = (int)p.size();
+        double cum = root_[(size_t)p[0]];
+        w.first_lp = (float)cum;
+        std::vector<Token> pre;
+        float end_lp = -INFINITY;
+        for (size_t j = 0; j < p.size(); j++) {
+            pre.push_back(p[j]);
+            auto r = row_of.find(pre);
+            if (r == row_of.end()) { result = Status::Error; break; }
+            const float *row = llama_get_logits_ith(ctx_, (int32_t)r->second);
+            if (!row) { result = Status::Error; break; }
+            auto sit = stats.find(r->second);
+            if (sit == stats.end()) {
+                float lse, el;
+                row_stats(row, lse, el);
+                sit = stats.emplace(r->second, std::make_pair(lse, el)).first;
+            }
+            if (j + 1 < p.size()) cum += (double)(row[p[j + 1]] - sit->second.first);
+            else end_lp = sit->second.second;
+        }
+        w.lp = std::isfinite(end_lp) ? (float)(cum + end_lp) : -INFINITY;
+        res[c] = w;
+    }
+    free_all();
+    if (st) st->ms_post += now_ms() - t2;
+    return result;
+}
+
+Status Llm::probe_rows(int n, bool one_seq, int reps, double &ms) {
+    ms = 0;
+    if (!ctx_ || !root_valid_ || n < 1 || n > n_batch_ || reps < 1) return Status::Error;
+    if (!one_seq && n > cfg_.max_group) return Status::Error;
+    llama_memory_t mem = llama_get_memory(ctx_);
+    std::vector<Token> tok = tokenize(" the");
+    if (tok.empty()) return Status::Error;
+    std::vector<double> t;
+    for (int r = 0; r <= reps; r++) {
+        std::vector<int> seqs;
+        for (int k = 0; k < (one_seq ? 1 : n); k++) {
+            int s = alloc_seq();
+            if (s < 0) break;
+            llama_memory_seq_cp(mem, SEQ_MAIN, s, -1, -1);
+            seqs.push_back(s);
+        }
+        if ((int)seqs.size() != (one_seq ? 1 : n)) { for (int s : seqs) free_seq(s); return Status::Error; }
+        Batch b;
+        for (int i = 0; i < n; i++)
+            b.add(tok[0], (int)cache_.size() + (one_seq ? i : 0), one_seq ? seqs[0] : seqs[(size_t)i], true);
+        double t0 = now_ms();
+        int rc = decode_call(b.view());
+        double t1 = now_ms();
+        for (int s : seqs) free_seq(s);
+        if (rc != 0) return rc == 2 ? Status::Cancelled : Status::Error;
+        if (r > 0) t.push_back(t1 - t0);   // the first is a warm-up
+    }
+    std::sort(t.begin(), t.end());
+    ms = t[t.size() / 2];
     return Status::Ok;
 }
 

@@ -173,7 +173,32 @@ class DecoderEvent(
 class CascadeLog(
     var status: Int = -1, var change: Int = -1, var waitMs: Float? = null,
     var unsure: Int = -1, var setMask: Int = 0, var would: Int = -1, var wouldIndex: Int = -1,
-)
+    /** schema 17 (every-word asking, live and shadow): the model was asked about exactly this word (1 / 0; -1 not recorded: no model, setting off, older log) */
+    var asked: Int = -1,
+    /** schema 17: its answer for exactly this word and candidate set was there by the commit plus the wait budget (1 / 0; -1 not asked) */
+    var inTime: Int = -1,
+    /** schema 17: ms from the key that made the word and candidate set (its suggestion computation) to the model's answer (null: no answer) and to the commit (null: unknown) */
+    var answerMs: Float? = null, var commitMs: Float? = null,
+    /** schema 17: the mixture's decision (CascadeRule.decide) from in-time scores only: 0 no in-time answer, the decoder's own decision stands; 1 agrees with the decoder;
+     *  2 another candidate; 3 the literal where the decoder replaced it; -1 not computed. [wouldInTimeIndex]: the candidate that would stand (the decoder's when 0) */
+    var wouldInTime: Int = -1, var wouldInTimeIndex: Int = -1,
+) {
+    /** memory only, never stored: the model's answer for the word (read when the event is completed) */
+    @Transient var answer: ModelAnswer? = null
+    /** memory only: every-word asking was on (setting on, model ready) when the word was committed */
+    @Transient var askingOn: Boolean = false
+}
+
+/** What the log needs of a request of the cascade (dev.vibeboard.shadow.CascadeLive.Ticket): times in System.nanoTime(), 0 = not (yet); the strings and scores stay in memory. */
+interface ModelAnswer {
+    val answerStrings: List<String>
+    /** the ticket was made (0: never asked: no request queued) */
+    val askedNs: Long
+    val answeredNs: Long
+    val committedNs: Long
+    val budgetMs: Long
+    val scores: DoubleArray?
+}
 
 /**
  * Schema 10: no absolute model score leaves the device. Every log-probability-like number of an event is stored relative to the typed string's own
@@ -360,6 +385,8 @@ class TuningLog(private val day: () -> Long) {
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
         if (d.live) lateLook(d)
         try { cascadeLook(d, o.decoderStrings) } catch (_: Throwable) {}
+        // schema 17: every-word asking, from in-time scores only (the decoder does not decide would_kind 3 tokens: nothing to compute)
+        try { d.cascade?.let { c -> if (d.wouldKind in 0..2) InTimeLook.fill(c, d.candidates, o.decoderStrings, if (d.wouldKind == 0) d.candidates.indexOfFirst { it.isLiteral } else d.wouldIndex) } } catch (_: Throwable) {}
     }
 
     /**
@@ -428,5 +455,52 @@ class TuningLog(private val day: () -> Long) {
         private const val LATE_MARGIN = 3.0
         const val MAX_CANDIDATES = 10
         private const val MAX_OPEN = 64
+    }
+}
+
+/**
+ * Schema 17: what the every-word asking did for one word, from its [CascadeLog.answer] (the model's request for exactly this word and candidate set), filled when
+ * the word's event is completed: asked, in time (answer by the commit + the wait budget), latencies, and the mixture's decision from in-time scores only (late or
+ * missing scores: the decoder's own decision, [decoderOut], stands). [strings]: the decoder candidates' strings (aligned with [cands]). Pure, for tests.
+ */
+object InTimeLook {
+    fun fill(c: CascadeLog, cands: List<DecoderCandidate>, strings: List<String>, decoderOut: Int) {
+        val a = c.answer ?: run {
+            // asking was on (setting on, model ready) but this word had no request (fewer than MIN_LETTERS letters, not decided by the decoder at the key, model busy with nothing): not asked
+            if (c.askingOn) { c.asked = 0; c.wouldInTime = 0; c.wouldInTimeIndex = decoderOut }
+            return
+        }
+        val asked = a.askedNs
+        c.asked = if (asked != 0L) 1 else 0
+        if (asked == 0L) { c.inTime = -1; c.wouldInTime = 0; c.wouldInTimeIndex = decoderOut; return }
+        val ans = a.answeredNs; val com = a.committedNs
+        c.answerMs = if (ans != 0L) (ans - asked) / 1e6f else null
+        c.commitMs = if (com != 0L) (com - asked) / 1e6f else null
+        val ok = ans != 0L && com != 0L && ans <= com + a.budgetMs * 1_000_000L
+        c.inTime = if (ok) 1 else 0
+        c.wouldInTime = 0; c.wouldInTimeIndex = decoderOut
+        val lm = a.scores
+        if (!ok || lm == null) return
+        val lit = cands.indexOfFirst { it.isLiteral }
+        if (lit < 0) return
+        fun modelOf(j: Int): Double? {
+            val k = a.answerStrings.indexOf(strings.getOrNull(j) ?: return null)
+            return if (k < 0) null else lm.getOrNull(k)?.takeIf { it.isFinite() }
+        }
+        val litModel = modelOf(lit) ?: return
+        fun mix(j: Int, model: Double): Double { val d = cands[j]; return dev.vibeboard.engine.decode.CascadeRule.mixScore(d.touchLl.toDouble(), (d.ngramLp ?: d.uniLp).toDouble(), model) }
+        val litScore = mix(lit, litModel)
+        var best = -1; var bestScore = Double.NEGATIVE_INFINITY
+        for (j in cands.indices) {
+            if (j == lit || strings.getOrNull(j) == strings.getOrNull(lit)) continue
+            val m = modelOf(j) ?: continue
+            val s = mix(j, m)
+            if (s > bestScore) { best = j; bestScore = s }
+        }
+        val apostropheOnly = best >= 0 && strings.getOrNull(best)?.replace("'", "") == strings.getOrNull(lit)?.replace("'", "")
+        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MIX_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN
+        val out = if (best >= 0 && bestScore - litScore > need) best else lit
+        c.wouldInTimeIndex = out
+        c.wouldInTime = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }
     }
 }

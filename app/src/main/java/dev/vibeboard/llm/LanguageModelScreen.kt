@@ -150,7 +150,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 name = stringResource(R.string.vb_llm_strategy),
                 description = stringResource(R.string.vb_llm_strategy_summary, LlmStrategy.name(strategy)),
                 onClick = {
-                    val next = (strategy + 1) % 3
+                    val next = (strategy + 1) % LlmStrategy.COUNT
                     strategy = next
                     prefs.edit { putInt(LlmPrefs.STRATEGY, next) }
                     runtime.engine.setStrategy(next)

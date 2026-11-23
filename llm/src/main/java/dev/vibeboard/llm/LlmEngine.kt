@@ -94,6 +94,9 @@ class LlmEngine(
     /** a prediction waits in a slot of its own: it neither replaces a waiting score request (the shadow scoring must not lose words) nor is replaced by one; it goes first */
     private var pendingPredict: Job? = null
     private var runningPredict = false
+    /** a context prefetch waits in the lowest slot: behind every request, replaced by a newer prefetch only */
+    private var pendingPrefetch: Job? = null
+    private var runningPrefetch = false
     private var running = false
     private var stopped = false
 
@@ -195,6 +198,7 @@ class LlmEngine(
             if (s.status != LlmStatus.OK || s.words.size != request.candidates.size) {
                 deliver(callback, LlmOutcome.Failed("scoring failed")); return false
             }
+            account(ctx, s)
             deliver(callback, LlmOutcome.Done(ScoreResult(request.eventId, ctx, s)))
             return true
         }
@@ -239,11 +243,43 @@ class LlmEngine(
                 if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
                 if (s.status != LlmStatus.OK || s.words.size != words.size) { deliver(callback, LlmOutcome.Failed("scoring failed")); return false }
                 val t3 = System.nanoTime()
+                account(ctx, s)
                 deliver(callback, LlmOutcome.Done(PredictResult(ctx, top, words, s, (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6)))
                 return true
             }
             override fun drop(outcome: String) = deliver(callback, dropped(outcome))
         })
+
+    /**
+     * Evaluates [textBeforeCursor] as the context now, so that a request that comes later for the same text finds it ready and only decodes its
+     * candidates (the cascade asks at the end of the word, the context is the text before it). Lowest priority: it waits behind every other
+     * request, a newer prefetch replaces a waiting one, and a running prefetch is not cancelled by a score request (that request needs the same
+     * context and would evaluate it anyway). [done] (worker thread) gets the context info, null if it did not run.
+     */
+    fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = submitPrefetch(object : Job {
+        override fun run(): Boolean {
+            val ctx = backend.setContext(textBeforeCursor)
+            if (ctx.status == LlmStatus.CANCELLED) { deliver(done, null); return true }
+            if (ctx.status != LlmStatus.OK) { deliver(done, null); return false }
+            account(ctx, null)
+            deliver(done, ctx)
+            return true
+        }
+        override fun drop(outcome: String) = deliver(done, null)
+    })
+
+    /**
+     * Energy proxy: milliseconds the worker spent in model jobs (scoring, prediction, prefetch; not loading) since the engine was made, and the
+     * tokens they put through the model (context tokens evaluated + scoring rows). Any thread; the glue reads differences per committed word.
+     */
+    @Volatile var busyMs = 0.0
+        private set
+    @Volatile var busyTokens = 0L
+        private set
+    /** called by the jobs on the worker thread */
+    private fun account(ctx: ContextInfo?, score: ScoreInfo?) {
+        busyTokens += (ctx?.tokensEvaluated ?: 0) + (score?.rows?.takeIf { it > 0 } ?: score?.nodes ?: 0)
+    }
 
     /**
      * Runs [task] with exclusive access to a loaded backend on the worker thread (benchmarks). Waits behind and
@@ -282,7 +318,23 @@ class LlmEngine(
             else {
                 replaced = pending
                 pending = job
-                if (running && !runningPredict) backend.cancelSafely()
+                if (running && !runningPredict && !runningPrefetch) backend.cancelSafely()
+                wake.signalAll()
+            }
+        }
+        if (refused) job.drop("stopped")
+        replaced?.drop("superseded")
+    }
+
+    /** A prefetch: replaces a waiting prefetch, cancels nothing (a running prefetch is short and evaluates a context that is needed anyway). */
+    private fun submitPrefetch(job: Job) {
+        var replaced: Job? = null
+        var refused = false
+        lock.withLock {
+            if (stopped) refused = true
+            else {
+                replaced = pendingPrefetch
+                pendingPrefetch = job
                 wake.signalAll()
             }
         }
@@ -334,6 +386,7 @@ class LlmEngine(
                     if (task != null) { running = true; break }
                     if (pendingPredict != null) { job = pendingPredict; pendingPredict = null; running = true; runningPredict = true; break }
                     if (pending != null) { job = pending; pending = null; running = true; break }
+                    if (pendingPrefetch != null) { job = pendingPrefetch; pendingPrefetch = null; running = true; runningPrefetch = true; break }
                     if (loaded) {
                         val remaining = lastUse + settings.idleUnloadMs - nowMs()
                         if (remaining <= 0) { idleUnload = true; running = true; break }
@@ -352,7 +405,7 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false; runningPredict = false }
+                lock.withLock { running = false; runningPredict = false; runningPrefetch = false }
             }
         }
         unloadModel("shutdown")
@@ -360,6 +413,7 @@ class LlmEngine(
         val left = lock.withLock { pending.also { pending = null } }
         left?.drop("stopped")
         lock.withLock { pendingPredict.also { pendingPredict = null } }?.drop("stopped")
+        lock.withLock { pendingPrefetch.also { pendingPrefetch = null } }?.drop("stopped")
     }
 
     // ---- worker-thread helpers ----
@@ -374,7 +428,9 @@ class LlmEngine(
             job.drop(lastError.ifEmpty { "model unavailable" })
             return
         }
+        val t0 = System.nanoTime()
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; false }
+        busyMs += (System.nanoTime() - t0) / 1e6
         lastUse = nowMs()
         if (ok) failures = 0
         else if (++failures >= settings.maxConsecutiveFailures) {

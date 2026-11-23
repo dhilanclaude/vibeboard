@@ -126,6 +126,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_DECODER_CASCADE,
+        VbTypingSettings.PREF_MODEL_EVERY_WORD,
         VbTypingSettings.PREF_LEARN_ON_RESTORE,
         VbTypingSettings.PREF_SWIPE_TYPING,
         VbTypingSettings.PREF_SWIPE_PERSONAL,
@@ -447,6 +448,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_decoder_cascade, R.string.vb_decoder_cascade_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CASCADE)
+    },
+    Setting(context, VbTypingSettings.PREF_MODEL_EVERY_WORD,
+        R.string.vb_model_every_word, R.string.vb_model_every_word_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_MODEL_EVERY_WORD)
     },
     Setting(context, VbTypingSettings.PREF_SWIPE_TYPING,
         R.string.vb_swipe_typing, R.string.vb_swipe_typing_summary

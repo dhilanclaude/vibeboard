@@ -1172,3 +1172,103 @@ replay the every-word rule exactly.
 (s about 1). On real typing it need not be: if the touch is over-confident, the best weights of both language models relative to touch are larger. The margin of 0
 gives the typed string no prior beyond the language models; real typists may keep unusual strings more or less often than the simulated 2.5 % out-of-lexicon words.
 Judge both on exports, by rule version.
+
+## 26. The model's answer in time: word memo, flat scoring, context prefetch (branch p2-llmfast)
+
+**The problem.** On a phone one scoring call of the shadow (about 11 candidates) took 122 ms on average, and the cascade (section 16) waits at
+most 40 ms at Space for its answer. Its request left 60 ms after the last key; on about a third of the unsure words the answer came too late.
+
+**Where the time goes.** A call is: reading the text (from the connection's cache, ~0.01 ms), tokenising it (~0.1 ms), making the model state
+match it (sticky window and snapshots: about 2 new tokens per word, the rest reused), then decoding the candidates' token trie, one `llama_decode`
+per token depth (2.7 for the cascade's five candidates, 3.1 for the shadow's eleven), every candidate's first token read for free from the
+context's own next-token row. JNI, copying the state to branch sequences and the log-softmax of each row cost well under a millisecond each. A
+decode costs a fixed amount plus an amount per token it carries: on a desktop core (4 threads on 4 cores, host test `rowcost`) 4.3 ms + 1.9 ms per
+token; on the phone, fitted from the export's means with the host's decode and token counts and in line with its benchmark (one-token decode
+~30 ms), about 24-30 ms + 2.5-3 ms per token. So on the phone the number of decodes decides: the cascade's call was ~2.7 decodes ≈ 90 ms, plus one
+more for the previous word when no next-word prediction had evaluated it, plus the 60 ms debounce, plus waiting behind a running request.
+
+**What changed.**
+- *Flat scoring* (`Strategy::Flat`): every candidate path that is not a token prefix of another gets a sequence of its own and all of its tokens in
+  ONE decode, padded to the longest path (the hybrid memory splits a batch into equal-length runs per sequence; equal lengths keep it one
+  computation). It trades padding and repeated prefixes (12 tokens instead of 7 for the cascade's five words) for the decodes of the depths.
+- *Cost-chosen scoring* (`Strategy::Cost`, the new default, `vb_llm_strategy` = 4): every decode the model makes feeds a weighted least-squares
+  fit of ms = fixed + per-token × tokens; each group of candidates is scored flat or batched, whichever the fit predicts to be faster. A phone
+  (large fixed cost) gets flat, a desktop core mostly batched. The fit is reported with every scoring (timing `llm_cost_fixed`, `llm_cost_row`)
+  and in the benchmark ("Decode cost"), which also times flat next to batched and sequential.
+- *Word memo* (native): whole-word scores kept for the last 4 evaluated contexts, 256 words each. The key is the exact token sequence of the
+  context (priming prefix included) and the word's own tokens, so a score is only reused after the very same tokens: any edit, cursor move,
+  field change or window move that changes one token is a miss; the memo is cleared with the cache, on a priming change and on a strategy change.
+  What it saves: the prediction after a space scores its ~24 likeliest next words, so a cascade candidate that is one of them costs nothing; the
+  shadow scoring at the commit finds the cascade's words (literal and top hypotheses).
+- *Context prefetch*: at the first letter of a word, while the cascade is in use and the model loaded, the text before the word is evaluated as the
+  engine's lowest-priority job (`LlmEngine.prefetch`; a question never cancels it, it never delays a question). With next-word predictions on the
+  prediction has usually done it already and the prefetch costs no decode.
+- *No debounce* (`CascadeLive.DEBOUNCE_MS` 60 -> 0): keys come 100-300 ms apart, so the delay never saved a request (each key makes a new typed word
+  and a new ticket anyway); it only moved the answer 60 ms towards the Space.
+
+**What a caller can ask, and by when it gets an answer** (for the decision rule): `LlmGlue.submitCascade(context, words, done)` scores whole words
+after the text; with the context evaluated (prediction or prefetch) it costs one decode on a phone (~55-65 ms for five words, less for words the
+memo knows), started at the key that made the candidate set; the answer comes on the model's worker. `CascadeLive.evaluate` makes and queues that
+request for every unsure word; with `CascadeLive.askEveryWord = true` also for words the decoder is sure of (since every-word asking they are decided like unsure ones, see below;
+the scores can also be read with `CascadeLive.scoresFor(typed, strings)`, null until answered, never for another word or candidate set or
+after a field change). `beforeCommit` waits at most the budget (40 ms) as before.
+
+**Timing entries for the next export** (numbers only): `cascade_answer_before_end` (ms the answer was there before the Space) and
+`cascade_answer_after_end` (ms after it; within the 40 ms wait or too late), `cascade_turnaround` (request queued -> answer), the existing
+`cascade_ready/waited/timeout/unavailable` (share answered in time), `llm_word` per committed word (ms = model time since the previous word, n =
+tokens through the model: its mean × 100 is the model time per 100 words), `llm_decodes` / `llm_cascade_decodes` / `predict_decodes` (n =
+decodes per call), `llm_rows`, `llm_memo_hits`, `predict_memo_hits`, `llm_flat_groups`, `llm_prefetch`, `llm_cost_fixed` / `llm_cost_row`.
+
+**Measured on a desktop core** (host test `flow`, 160 words of running text, 4 threads on 4 physical cores of an x86 server, the app's order of
+calls per word: prediction after the space, the cascade's question at the end of the word (asked here for every word, five candidates: the
+word, a typo of it, an inflection, two others), the shadow's scoring at the commit (eleven candidates); means):
+
+| call | before: ms | decodes | tokens decoded | after (cost): ms | decodes | tokens decoded | memo hits |
+|---|---|---|---|---|---|---|---|
+| prediction (context + 24 words) | 72.6 | 1 | 24 | 72.5 | 1 | 24 | 0 |
+| cascade question, predictions on | 30.2 | 2.66 | 7.0 | 27.6 | 1.69 | 8.6 | 0.81 of 5 |
+| cascade question, predictions off | 38.4 (8.6 of it the context) | 2.66 | 7.0 + 2 context | 29.8 (context prefetched) | 1.90 | 9.2 | 0 |
+| shadow scoring | 56.7 | 3.12 | 16.2 | 47.8 | 3.01 | 13.1 | 3.25 of 11.5 |
+
+On this machine a decode costs 4.3 ms + 1.9 ms per token (`rowcost`: 1 token 6.0 ms, 8: 20.8, 16: 32.6, 32: 64.1, 48: 95.7; the same for a trie
+level and a context chunk), so few decodes buy little and the cost strategy picks flat for about half of the cascade's groups only. With a
+phone's cost pinned (`--cost 30,1.8` and `--cost 24,3`) it picks flat for 96 % of the cascade's groups and all of the shadow's: 1.00 decode
+and 10.8 tokens for the cascade (25.4 for the shadow). Flat agrees with batched as well as batched agrees with naive scoring (host test `acc`,
+60 contexts, 1,020 scorings; plausible candidates, lp > -10: Q8_0 max difference 0.0000 for both; Q4_K_M p50 0.084 / max 0.48 nats for both,
+the batch-shape effect of K-quant files, llm/NOTICE).
+
+**Projected for the phone** (decode ≈ 24-30 ms + 1.8-3 ms per token; these numbers reproduce the export's 122 ms shadow mean from 3.12
+decodes and 16.2 tokens): the cascade's call goes from 2.66 decodes ≈ 85-92 ms (≈ 120 ms when the previous word's tokens had to be evaluated
+too) to one decode ≈ 50-57 ms, and it starts at the last key instead of 60 ms after it: the answer is due about 50-60 ms after the last key
+instead of 145-190 ms, against a deadline of the next key interval (100-300 ms) + 40 ms. The shadow's scoring goes from ~123 ms to 76-100 ms.
+Model time per word (predictions on, cascade on 6 % of words): ~230-260 ms before, ~180-235 ms after. `askEveryWord` would add about one
+more call per word (~50-60 ms; a word typed with pauses can make several).
+
+**On the emulator** (x86-64 AVD with 4 cores, model imported, decoder switch on, a simulated tap script replayed at ~8 taps/s, the
+same text for main and this branch): the model is far too slow there to be in time in either build: the app's own cost fit says ~140 ms per
+decode + ~48 ms per token with 2 threads (with the default 4 threads on 4 cores, seconds per decode: the AVD's own threads and ggml's spinning
+threads starve each other), so no answer came within the 40 ms wait in either build (11 timeouts each, 250 words). What it does show: no
+native or Java crash in 800 replayed words per build (three replays); the decoder-off text identical (16 of 16 replayed sentences); all new timing
+entries are written; the branch asked the cascade 140 times instead of 25 (a request per key without the debounce; waiting requests that are
+replaced cost nothing) and got 32 answers instead of 16; the cost strategy chose flat for 24 of 57 groups at that device's costs.
+
+**Against the decision rule's need** (section 25: the model's scores for the top 4 hypotheses and the typed string, for every word of 3
+or more letters, at the commit): `askEveryWord` asks exactly that set (`CascadeRule.candidateSet`) at every key from the third letter on. On
+a phone the answer for the last key is due ~50-60 ms after it (one decode on a warm context), against a deadline of the next key interval +
+40 ms; the work queued at the start of the word (prediction ~100-130 ms, previous word's shadow scoring ~75-100 ms) is done before a third
+letter at phone pace. Projected share in time: nearly every word (main: ~60 %, 43 of ~70 unsure words); NOT measured: the emulator is too slow
+and no phone run exists yet. The cost: about one decode per key from the third letter (~2.5 per word, ~140 ms of model time per word on a
+phone, roughly +60 % over the ~200 ms that prediction and shadow scoring take now).
+
+
+**Every-word asking (`vb_model_every_word`, default on, Text correction screen).** Suggest sets `CascadeLive.askEveryWord` before every decision. With
+the decoder switch and the cascade on, every word of three or more letters is treated like an unsure one while a model is ready: the request leaves at
+the key, the commit waits at most the budget, and an answer there in time decides by the mixture (section 25). With the decoder switch off,
+`LiveDecoder.shadowAsk` decodes the composing word as the live path would (read-only touch state, no live-decision state touched) and
+`CascadeLive.shadowEvaluate` makes the same request; nothing waits for it and its answer never refreshes the strip. Without a ready model nothing is asked
+and a sure word stays NOT_NEEDED. The export (schema 17, docs/vibeboard-collect-schema.md) records per word whether the model was asked, whether its
+answer was in time, the latencies and the mixture's decision from in-time scores only.
+**Risks.** A memo hit returns the score of an earlier batch shape (K-quant files: ~0.08 nats typical, 0.5 max); a stale context is
+impossible by construction (exact token key) and tested. Memory: the memo holds at most 4 x 256 small entries; flat decodes use at most 64
+extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with
+typing for the cores during every decode; priority and thread count are unchanged (Language model screen presets).

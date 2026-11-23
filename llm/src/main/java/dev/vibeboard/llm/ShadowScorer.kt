@@ -38,6 +38,14 @@ data class LlmResult(
     val prefixTokens: Int = 0,
     val contextWords: Int = 0,
     val restored: Boolean = false,
+    /** words answered from the native word memo, llama_decode calls and tokens decoded for the scoring */
+    val memoHits: Int = 0,
+    val decodes: Int = 0,
+    val rows: Int = 0,
+    val flatGroups: Int = 0,
+    /** the decode cost model of the device so far (ms = costFixedMs + costRowMs x rows), 0 if unknown */
+    val costFixedMs: Double = 0.0,
+    val costRowMs: Double = 0.0,
 )
 
 fun interface LlmResultListener {
@@ -95,6 +103,12 @@ class ShadowScorer(
                         prefixTokens = r.context.prefixTokens,
                         contextWords = r.context.words,
                         restored = r.context.restored,
+                        memoHits = r.score.memoHits,
+                        decodes = r.score.decodes,
+                        rows = r.score.rows,
+                        flatGroups = r.score.flatGroups,
+                        costFixedMs = r.score.costFixedMs,
+                        costRowMs = r.score.costRowMs,
                     )
                 )
             } else {

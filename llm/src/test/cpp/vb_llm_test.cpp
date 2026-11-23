@@ -10,7 +10,12 @@
 // dbg   : score of one word as a function of the number of candidates scored with it
 // probe : fixed cost of a decode of one token, with and without a persistent thread pool, 1/2/4 threads, poll levels
 // grow  : tokens evaluated per word while a text grows, as the keyboard reads it (--read chars, --window 0 = old behaviour)
+// flow  : the per-word model calls in the app's order (prediction, cascade question, shadow scoring): time, decodes, memo hits
+//         (--nopred, --prefetch, --words N, --nomemo, --strategy 3 = flat)
+// rowcost: one decode as a function of its rows (trie level vs context chunk)
+// memo  : the word memo is used only after identical context tokens, and cleared when it must be
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -647,6 +652,190 @@ static int test_probe(Llm &m) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------
+// flow: the model calls the keyboard makes per word, in the app's order, over a growing text (like grow):
+//   after the space before word k: prediction (context through word k-1, 24 next tokens, their words scored)
+//   at the end of word k (the cascade's question, here asked for EVERY word): context through word k-1, 5 candidates
+//   at the commit of word k (shadow scoring): the same context, 11 candidates
+// --nopred: no prediction; --prefetch: (with --nopred) the context is evaluated right after the commit (the new design's
+// prefetch at the next word's first key), timed separately. Candidates are synthetic but shaped like the real ones: the
+// word, a typo of it (often several tokens), inflections, capitalised form, lexicon words.
+
+static bool g_nopred = false, g_prefetch = false;
+static int g_flow_words = 160;
+
+static std::string typo_of(const std::string &w, std::mt19937 &rng) {
+    if (w.size() < 3) return w + "h";
+    std::string t = w;
+    size_t i = 1 + rng() % (t.size() - 2);
+    switch (rng() % 3) {
+        case 0: std::swap(t[i], t[i + 1]); break;                          // transposition
+        case 1: t[i] = "qwertyuiopasdfghjklzxcvbnm"[rng() % 26]; break;   // substitution
+        default: t.erase(i, 1);                                           // omission
+    }
+    return t == w ? w + "e" : t;
+}
+
+struct FlowAcc {
+    const char *name;
+    std::vector<double> ms, ctx_ms, ctx_tok, decodes, nodes, rows, hits, cands, flat;
+};
+
+static void flow_print(const FlowAcc &a) {
+    auto mean = [](const std::vector<double> &v) { double s = 0; for (double x : v) s += x; return v.empty() ? 0.0 : s / (double)v.size(); };
+    std::printf("%-9s calls %4zu | total ms mean %6.2f p50 %6.2f p90 %6.2f | context ms mean %5.2f, tokens evaluated mean %4.2f | score: decodes %4.2f  nodes %5.2f  rows %5.2f  memo hits %4.2f of %4.2f words  flat groups %4.2f\n",
+                a.name, a.ms.size(), mean(a.ms), percentile(a.ms, .5), percentile(a.ms, .9), mean(a.ctx_ms), mean(a.ctx_tok), mean(a.decodes), mean(a.nodes),
+                mean(a.rows), mean(a.hits), mean(a.cands), mean(a.flat));
+}
+
+static void flow_call(Llm &m, const std::string &text, const std::vector<std::string> &cands, FlowAcc &acc) {
+    double t0 = now_ms();
+    ContextStats cs;
+    if (m.set_context(text, &cs) != Status::Ok) die("flow set_context");
+    std::vector<WordScore> r;
+    ScoreStats ss;
+    if (!cands.empty() && m.score_words(cands, r, &ss) != Status::Ok) die("flow score_words");
+    acc.ms.push_back(now_ms() - t0);
+    acc.ctx_ms.push_back(cs.ms); acc.ctx_tok.push_back(cs.n_evaluated);
+    acc.decodes.push_back(ss.decodes); acc.nodes.push_back(ss.nodes); acc.cands.push_back(ss.unique);
+#ifdef VB_LLM_FAST
+    acc.rows.push_back(ss.rows); acc.hits.push_back(ss.memo_hits); acc.flat.push_back(ss.flat_groups);
+#endif
+}
+
+static int test_flow(Llm &m) {
+    std::printf("== FLOW: per-word model calls (threads=%d, strategy=%d, pred=%s, prefetch=%s, words=%d)\n", m.threads(), (int)m.strategy(),
+                g_nopred ? "off" : "on", g_prefetch ? "on" : "off", g_flow_words);
+    std::string text;
+    for (int i = 0; i < N_CORPUS && text.size() < 9000; i++) text += std::string(CORPUS[i]) + (i % 4 == 3 ? "\n" : " ");
+    std::vector<size_t> starts;   // start of every word
+    for (size_t i = 0; i < text.size(); i++) if ((i == 0 || text[i - 1] == ' ' || text[i - 1] == '\n') && text[i] != ' ' && text[i] != '\n') starts.push_back(i);
+    std::mt19937 rng(11);
+    FlowAcc pred{"predict"}, casc{"cascade"}, shad{"shadow"}, pre{"prefetch"};
+    const size_t first = 30;   // warm up on the first words (window, snapshots)
+    for (size_t k = 1; k < starts.size() && k < first + (size_t)g_flow_words; k++) {
+        std::string before = text.substr(0, starts[k]);
+        if (before.size() > (size_t)g_read) before = before.substr(before.size() - (size_t)g_read);
+        size_t e = text.find_first_of(" \n", starts[k]);
+        std::string word = strip_punct(text.substr(starts[k], (e == std::string::npos ? text.size() : e) - starts[k]));
+        if (word.empty()) continue;
+        std::string lw = word;
+        for (char &c : lw) c = (char)std::tolower((unsigned char)c);
+        const bool measure = k >= first;
+        FlowAcc dummy{"x"};
+        if (g_prefetch) flow_call(m, before, {}, measure ? pre : dummy);
+        if (!g_nopred) {
+            // prediction: context, the 24 best word-start tokens, their words (the piece without the space) scored
+            double t0 = now_ms();
+            ContextStats cs;
+            if (m.set_context(before, &cs) != Status::Ok) die("flow pred context");
+            std::vector<TokenLp> top;
+            m.top_tokens(24, true, top);
+            std::vector<std::string> pw;
+            for (const TokenLp &t : top) {
+                std::string p = m.piece(t.tok);
+                size_t a = p.find_first_not_of(' ');
+                if (a != std::string::npos) pw.push_back(p.substr(a));
+            }
+            std::vector<WordScore> r;
+            ScoreStats ss;
+            if (!pw.empty() && m.score_words(pw, r, &ss) != Status::Ok) die("flow pred score");
+            FlowAcc &a = measure ? pred : dummy;
+            a.ms.push_back(now_ms() - t0); a.ctx_ms.push_back(cs.ms); a.ctx_tok.push_back(cs.n_evaluated);
+            a.decodes.push_back(ss.decodes); a.nodes.push_back(ss.nodes); a.cands.push_back(ss.unique);
+#ifdef VB_LLM_FAST
+            a.rows.push_back(ss.rows); a.hits.push_back(ss.memo_hits); a.flat.push_back(ss.flat_groups);
+#endif
+        }
+        std::vector<std::string> cc = {lw, typo_of(lw, rng), lw + "s", LEXICON[rng() % N_LEX], COMMON[rng() % N_COMMON]};
+        flow_call(m, before, cc, measure ? casc : dummy);
+        std::vector<std::string> sc = {lw, typo_of(lw, rng), lw + "s", lw + "ing", lw + "ed", cap(lw)};
+        while (sc.size() < 11) sc.push_back(LEXICON[rng() % N_LEX]);
+        sc.push_back(cc[1]);   // the cascade's typo is among the keyboard's candidates too (its literal)
+        flow_call(m, before, sc, measure ? shad : dummy);
+    }
+    if (!g_nopred) flow_print(pred);
+    if (g_prefetch) flow_print(pre);
+    flow_print(casc);
+    flow_print(shad);
+#ifdef VB_LLM_FAST
+    { double a, b; m.cost_estimate(a, b); std::printf("decode cost model: %.2f ms + %.3f ms per row\n", a, b); }
+#endif
+    return 0;
+}
+
+#ifdef VB_LLM_FAST
+// rowcost: what one llama_decode costs as a function of the rows it carries (n one-token sequences = a trie level, or one
+// sequence of n tokens = a context chunk), and Flat vs Batched on the same candidate sets
+static int test_rowcost(Llm &m) {
+    std::printf("== ROWCOST: one llama_decode after a ~60-token context, median of 15 (threads=%d)\n%6s %14s %14s\n", m.threads(), "rows", "n seqs x 1", "1 seq x n");
+    std::string t = text_with_tokens(m, 54);
+    m.set_context(t, nullptr);
+    for (int n : {1, 2, 4, 8, 12, 16, 24, 32, 48}) {
+        double a = 0, b = 0;
+        Status sa = m.probe_rows(n, false, 15, a), sb = m.probe_rows(n, true, 15, b);
+        std::printf("%6d %14.2f %14.2f%s\n", n, a, b, sa != Status::Ok || sb != Status::Ok ? "  (failed)" : "");
+    }
+    return 0;
+}
+
+// memo: a word score is reused only after exactly the same context tokens (an edit, a cursor move, another field: never)
+static int test_memo(Llm &m, Llm &ref) {
+    std::printf("== MEMO: reuse only after identical context tokens\n");
+    int fails = 0;
+    auto check = [&](bool ok, const char *what) { if (!ok) { fails++; std::printf("  FAIL %s\n", what); } else std::printf("  ok   %s\n", what); };
+    ref.set_memo(0);
+    const std::vector<std::string> W = {"the", "there", "then", "restaurant", "teh", "tomorrow", "don't"};
+    auto score = [&](Llm &x, const std::string &ctx, std::vector<WordScore> &r, ScoreStats &ss) {
+        if (x.set_context(ctx, nullptr) != Status::Ok || x.score_words(W, r, &ss) != Status::Ok) die("memo score");
+    };
+    const std::string A = std::string(CORPUS[0]) + " " + CORPUS[1] + " and then ";
+    std::string Aedit = A;   // one word in the middle changed (inside the window)
+    size_t p = Aedit.find(' ', Aedit.size() / 2);
+    Aedit.insert(p, " really");
+    std::vector<WordScore> r1, r2, r3, r4, rr;
+    ScoreStats s1, s2, s3, s4, sr;
+    score(m, A, r1, s1);
+    check(s1.memo_hits == 0 && s1.decodes > 0, "first scoring decodes, no hits");
+    score(m, A, r2, s2);
+    bool same = true;
+    for (size_t i = 0; i < W.size(); i++) same = same && r1[i].lp == r2[i].lp && r1[i].first_lp == r2[i].first_lp;
+    check(s2.memo_hits == (int)W.size() && s2.decodes == 0 && same, "same text again: all from the memo, identical values, no decode");
+    score(m, A + "and", r3, s3);   // a word being typed after the context: the context tokens are unchanged
+    check(s3.memo_hits == (int)W.size(), "typing the next word (partial split off): context unchanged, memo used");
+    score(m, Aedit, r3, s3);
+    check(s3.memo_hits == 0 && s3.decodes > 0, "edit in the middle of the text: no hit");
+    score(ref, Aedit, rr, sr);
+    double md = 0;
+    for (size_t i = 0; i < W.size(); i++) if (std::isfinite(rr[i].lp)) md = std::max(md, (double)std::fabs(rr[i].lp - r3[i].lp));
+    std::printf("       edited text vs a memo-less instance: max |diff| %.4f nats\n", md);
+    check(md < 0.05, "edited text scored afresh (agrees with a memo-less instance)");
+    std::string Acur = A.substr(0, A.size() - 9) + " ";   // cursor moved back two words
+    score(m, Acur, r4, s4);
+    check(s4.memo_hits == 0, "cursor moved back: no hit");
+    score(m, A, r4, s4);
+    same = true;
+    for (size_t i = 0; i < W.size(); i++) same = same && r1[i].lp == r4[i].lp;
+    check(s4.memo_hits == (int)W.size() && same, "back at the first text: its memo is still valid and used");
+    m.set_context(std::string("Totally different field. ") + CORPUS[3] + " ", nullptr);
+    std::vector<WordScore> r5; ScoreStats s5;
+    m.score_words(W, r5, &s5);
+    check(s5.memo_hits == 0, "another field: no hit");
+    const int held = m.memo_size();
+    m.set_strategy(m.strategy() == Strategy::Flat ? Strategy::Batched : Strategy::Flat);
+    check(held > 0 && m.memo_size() == 0, "strategy change clears the memo");
+    score(m, A, r1, s1);
+    m.set_priming("Notes:\n");
+    check(m.memo_size() == 0, "priming change clears the memo");
+    score(m, A, r1, s1);
+    m.reset_cache();
+    check(m.memo_size() == 0, "reset_cache clears the memo");
+    // Flat vs a memo-less Batched instance over many contexts: same numbers within the K-quant shape noise
+    std::printf("== MEMO: %s\n", fails ? "FAILED" : "passed");
+    return fails ? 1 : 0;
+}
+#endif
+
 static long rss_mb() {
     FILE *f = std::fopen("/proc/self/status", "r");
     char line[256];
@@ -815,6 +1004,13 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--nosnap")) cfg.snapshots = false;
         else if (!std::strcmp(argv[i], "--group") && i + 1 < argc) cfg.max_group = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--contexts") && i + 1 < argc) n_ctx = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--nopred")) g_nopred = true;
+        else if (!std::strcmp(argv[i], "--prefetch")) g_prefetch = true;
+        else if (!std::strcmp(argv[i], "--words") && i + 1 < argc) g_flow_words = std::atoi(argv[++i]);
+#ifdef VB_LLM_FAST
+        else if (!std::strcmp(argv[i], "--nomemo")) cfg.memo_contexts = 0;
+        else if (!std::strcmp(argv[i], "--cost") && i + 1 < argc) { double a = 0, b = 0; std::sscanf(argv[++i], "%lf,%lf", &a, &b); cfg.cost_fixed_ms = a; cfg.cost_row_ms = b; }
+#endif
         else mode = argv[i];
     }
     if (mode == "rows") return test_rows(path, ref_path, cfg.n_threads);
@@ -839,6 +1035,11 @@ int main(int argc, char **argv) {
     if (mode == "dbg") return test_dbg(m);
     if (mode == "grow") return test_grow(m);
     if (mode == "probe") return test_probe(m);
+    if (mode == "flow") return test_flow(m);
+#ifdef VB_LLM_FAST
+    if (mode == "rowcost") return test_rowcost(m);
+    if (mode == "memo" || mode == "all") rc |= test_memo(m, ref);
+#endif
     if (mode == "acc" || mode == "all") rc |= test_acc(m, ref, n_ctx);
     if (mode == "edit" || mode == "all") rc |= test_edit(m, path, cfg);
     if (mode == "time" || mode == "all") rc |= test_time(m);

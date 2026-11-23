@@ -49,8 +49,9 @@ class EngineStrategyTest {
         assertEquals(2, backend.loadCount.get())
     }
 
-    @Test fun theDefaultIsTheBatchedStrategy() {
-        assertEquals(LlmStrategy.BATCHED, LlmStrategy.DEFAULT)
+    @Test fun theDefaultIsTheCostStrategy() {
+        assertEquals(LlmStrategy.COST, LlmStrategy.DEFAULT)   // p2-llmfast: flat or batched per group by the measured decode cost
+        assertEquals("flat", LlmStrategy.name(LlmStrategy.FLAT)); assertEquals("cost", LlmStrategy.name(LlmStrategy.COST))
         assertEquals("sequential", LlmStrategy.name(LlmStrategy.SEQUENTIAL))
     }
 

@@ -144,6 +144,9 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 sink.timing("predict_context", r.msContext.toFloat(), c.tokensEvaluated)
                 sink.timing("predict_gather", r.msTop.toFloat(), cands.size)
                 sink.timing("predict_score", r.msScore.toFloat(), cands.size)
+                // how the scoring was done: decodes, words answered from the native memo
+                sink.timing("predict_decodes", r.msScore.toFloat(), r.score.decodes)
+                if (r.score.memoHits > 0) sink.timing("predict_memo_hits", 0f, r.score.memoHits)
                 predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words))   // the n-gram weight depends on how much text the model really had (as in the offline table)
             } else null
             env.postMain { deliver(req, id, start, epoch, before, ranked) }
