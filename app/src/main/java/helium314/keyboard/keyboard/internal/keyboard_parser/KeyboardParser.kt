@@ -266,8 +266,12 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         // functional keys from top rows are the outermost, if there are some in the same row
         functionalKeysFromTopLeft.addAll(functionalKeysFromBottomLeft)
         functionalKeysFromBottomRight.addAll(functionalKeysFromTopRight)
-        val functionalKeysLeft = functionalKeysFromTopLeft.map { it.toKeyParams(params) }
-        val functionalKeysRight = functionalKeysFromBottomRight.map { it.toKeyParams(params) }
+        val functionalKeysLeft = functionalKeysFromTopLeft.map { // vibeboard: the Enter key's width is a setting (the bottom row has no placeholder: all its keys are on this side)
+            it.toKeyParams(params).also { kp -> if (it.label == KeyLabel.ACTION) VbLayout.applyEnterWidth(params, kp) }
+        }
+        val functionalKeysRight = functionalKeysFromBottomRight.map { // vibeboard: the Enter key's width is a setting
+            it.toKeyParams(params).also { kp -> if (it.label == KeyLabel.ACTION) VbLayout.applyEnterWidth(params, kp) }
+        }
         return functionalKeysLeft to functionalKeysRight
     }
 
