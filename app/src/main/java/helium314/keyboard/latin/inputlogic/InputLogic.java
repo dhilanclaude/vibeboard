@@ -138,6 +138,7 @@ public final class InputLogic {
     private long mDoubleSpacePeriodCountdownStart;
 
     private boolean mJustRevertedACommit = false;
+    private String mVbCommitSeparator = null; // vibeboard: the separator of the commit in progress (Handles.endsHandle)
     private boolean mVbRestoring = false; // vibeboard: the word being committed is one the user restored (rejected the autocorrection of): learned at once, see vbRestoreLearning
 
     private long mCursorMoveExpectedUntil = 0L;
@@ -1448,7 +1449,9 @@ public final class InputLogic {
             // If it's the first letter, make note of auto-caps state
             if (mWordComposer.isSingleLetter()) {
                 mWordComposer.setCapitalizedModeAtStartComposingTime(inputTransaction.getShiftState());
-                mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.follows(mConnection.getTextBeforeCursor(dev.vibeboard.typing.Handles.WINDOW, 0))); // vibeboard: a word right after "@" is a handle
+                { final CharSequence vbBefore = mConnection.getTextBeforeCursor(dev.vibeboard.typing.Handles.WINDOW, 0); // vibeboard: a word right after "@" is a handle
+                  mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.follows(vbBefore));
+                  mWordComposer.setVbHandlePrefix(dev.vibeboard.typing.Handles.usernamePrefix(vbBefore)); }
             }
             setComposingTextInternal(getTextWithUnderline(mWordComposer.getTypedWord()), 1);
         } else {
@@ -2213,6 +2216,14 @@ public final class InputLogic {
             return;
         }
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
+        // vibeboard: a handle (a word typed right after "@") is never a word of HeliBoard's history or of the personal store; a username is kept as a handle when
+        // it ends (not at the "_" or "." inside it), with what was typed of it before this word (dev.vibeboard.typing.Handles, VbPersonal.onHandle)
+        if (mWordComposer.isComposingWord() && mWordComposer.isVbHandle()) {
+            final String vbPrefix = mWordComposer.getVbHandlePrefix();
+            if (vbPrefix != null && dev.vibeboard.typing.Handles.endsHandle(mVbCommitSeparator))
+                dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, vbPrefix + word, mVbRestoring);
+            return;
+        }
         dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
@@ -2436,6 +2447,8 @@ public final class InputLogic {
             final CharSequence vbBefore = mConnection.getTextBeforeCursor(numberOfCharsInWordBeforeCursor + dev.vibeboard.typing.Handles.WINDOW, 0);
             mWordComposer.setVbHandle(vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
                     && dev.vibeboard.typing.Handles.follows(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor)));
+            mWordComposer.setVbHandlePrefix(vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
+                    ? dev.vibeboard.typing.Handles.usernamePrefix(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor)) : null);
         }
         VbCollect.composingRestarted(typedWordString); // vibeboard
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
@@ -3003,6 +3016,7 @@ public final class InputLogic {
         }
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
+        if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly("handles.corrected"); // vibeboard: toward a handle typed before
         boolean isBatchMode = mWordComposer.isBatchMode();
         commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
         if (!typedWord.equals(stringToCommit)) {
@@ -3063,6 +3077,7 @@ public final class InputLogic {
      */
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
+        mVbCommitSeparator = separatorString; // vibeboard: whether a handle ends with this commit
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
         vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard

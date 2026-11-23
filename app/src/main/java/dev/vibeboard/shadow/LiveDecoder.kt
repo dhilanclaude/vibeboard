@@ -87,8 +87,9 @@ object LiveDecoder {
      * 8: short words (section "Short words"): a token of one tap is decoded too ([MIN_TAPS] 1), the model is asked about words from two letters
      * (CascadeLive.MIN_LETTERS 2), and replacing a typed string of one or two letters needs an extra margin ([SHORT_MARGINS] in the decoder,
      * CascadeRule.SHORT_MARGINS in the mixture); a typed one-letter chat abbreviation (u, r, y, k, n, c, b) gets [CHAT_LETTER_BONUS].
+     * 9: a handle (a word typed after "@") is corrected toward handles the user typed before (dev.vibeboard.shadow.HandleCorrect, section "Handles").
      */
-    const val RULE_VERSION = 8
+    const val RULE_VERSION = 9
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03

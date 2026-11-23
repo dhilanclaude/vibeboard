@@ -119,12 +119,13 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val amt = scale()
         val day = (hour / 24).toInt()
         val a = idOf(w, true) ?: return@write false
+        val handle = isHandle(w)
         val fresh = add(wordKey(a), amt, day)
         val becameKnown = t.uses[t.find(wordKey(a))] == KNOWN_USES
-        if (fresh) nWords++
-        total += amt
+        if (fresh && !handle) nWords++
+        if (!handle) total += amt   // a handle is its own class: it is not part of the words' mass
         touch(hour, wordKey(a), amt)
-        if (c1 != null) idOf(c1, true)?.let { b ->
+        if (c1 != null && !handle && !isHandle(c1)) idOf(c1, true)?.let { b ->   // a handle has no context and is no context
             if (t.find(wordKey(b)) < 0) return@let   // the previous word is not in the store (removed a moment ago): no pair
             val pk = pairKey(b, a)
             val newPair = add(pk, amt, day)
@@ -288,7 +289,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun topWords(n: Int): List<String> = read {
         val s = scale()
         val l = ArrayList<Pair<String, Double>>()
-        for ((w, id) in ids) { val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to t.cnt[sl] / s) }
+        for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to t.cnt[sl] / s) }
         l.sortedByDescending { it.second }.take(n).map { it.first }
     } ?: emptyList()
 
@@ -311,11 +312,27 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun forEachWord(sink: (String, Int) -> Unit) {
         val list = readBlocking {
             val s = scale()
-            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to fOf(t.cnt[sl] / s)) } }
+            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to fOf(t.cnt[sl] / s)) } }
         }
         for ((w, f) in list) sink(w, f)
     }
 
+
+    /**
+     * Handles (a username typed after "@", see dev.vibeboard.typing.Handles in the app) are kept as their own class: entries named "@" + the handle, counted
+     * and faded like words and known from the second use, but without pairs or triples, outside the words' mass, and never given out by the readers of words
+     * ([forEachWord], [topWords], [continuations], [userNext], [lnWeights]). Every handle the store KNOWS with its frequency (without the "@"), as [userF].
+     */
+    fun forEachHandle(sink: (String, Int) -> Unit) {
+        val list = readBlocking {
+            val s = scale()
+            ArrayList<Pair<String, Int>>().also { l -> for ((w, id) in ids) { if (!isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w.substring(1) to fOf(t.cnt[sl] / s)) } }
+        }
+        for ((w, f) in list) sink(w, f)
+    }
+
+    /** how many times the handle [name] (without the "@") was kept, known or not (0: never) */
+    fun handleUses(name: String): Int = readBlocking { ids[HANDLE_PREFIX + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) t.uses[s] else 0 } ?: 0 }
     /** the faded count of [w] after [c1] (and [c2] before that); 0 if not stored */
     fun countOf(w: String, c1: String? = null, c2: String? = null): Double = readBlocking {
         val a = ids[w] ?: return@readBlocking 0.0
@@ -423,7 +440,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         for (key in keys) {
             val s = t.find(key)
             when (tagOf(key)) {
-                0 -> { total += t.cnt[s]; nWords++ }
+                0 -> { if (!isHandle(words.getOrNull(key.toInt()) ?: "")) { total += t.cnt[s]; nWords++ } }
                 1 -> { nPairs++; val c = t.find(wordKey(idA(key))); if (c >= 0) { t.tot[c] += t.cnt[s]; t.types[c]++ }; followers.getOrPut(wordKey(idA(key))) { IntBag() }.add(idB(key)) }
                 2 -> { nTriples++; val ck = pairKey(idA(key), idB(key)); val c = t.find(ck); if (c >= 0) { t.tot[c] += t.cnt[s]; t.types[c]++ }; followers.getOrPut(ck) { IntBag() }.add(idC(key)) }
                 TAG_START, TAG_START2 -> {
@@ -555,6 +572,9 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     companion object {
         /** kept uses after which a word is known to the decoder (protected as typed, in the user-word trie) */
         const val KNOWN_USES = 2
+        /** the key of a handle in the store: "@" + the handle (see [forEachHandle]) */
+        const val HANDLE_PREFIX = "@"
+        @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX)
         private const val MAGIC = 0x56425053   // "VBPS"
         private const val VERSION = 2
         /** key tags: 0 word, 1 pair, 2 triple, then the start entries (boundary, word) and (word before, boundary, word); from [TAG_BCTX] on context slots of starts (never stored in files) */
