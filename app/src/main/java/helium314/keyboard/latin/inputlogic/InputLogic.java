@@ -173,6 +173,7 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
+        vbMessageStart(settingsValues); // vibeboard: before the connection forgets the previous text (an app that restarts its field at a send)
         mConnection.onStartInput();
         if (!mWordComposer.getTypedWord().isEmpty()) {
             // For messaging apps that offer send button, the IME does not get the opportunity
@@ -681,6 +682,9 @@ public final class InputLogic {
         mVbWordMemory.onCursorJump(); // vibeboard
         mVbSwipeWord = null; // vibeboard
         if (newSelStart == 0 && newSelEnd == 0) { // vibeboard: the field is empty or the cursor is at its start: nothing of earlier text may act on what comes next
+            // the editor emptied the field after it held text (a send): the text, from the connection's cache, may stay in memory as the model's context
+            if (oldSelStart > 0 && dev.vibeboard.predict.VbPredict.prevMessageWanted() && !mConnection.hasTextAfterCursor())
+                dev.vibeboard.predict.VbPredict.onFieldEmptied(settingsValues, mConnection.vbCachedTextBeforeCursor());
             mVbWordMemory.clear();
             mVbAutoSpace.disarm();
             mVbAutoSpaceWordStart = -1;
@@ -1634,6 +1638,9 @@ public final class InputLogic {
         vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
             mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
+        // vibeboard: at a sentence start (. ! ? and a space, typed or automatic) or a line start the strip asks for next-word predictions; HeliBoard kept
+        // the punctuation strip there (the space branch above updates only after a word or with an empty strip, a line break sets the neutral strip)
+        if (vbAtStart(settingsValues)) inputTransaction.setRequiresUpdateSuggestions();
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 
@@ -2206,7 +2213,7 @@ public final class InputLogic {
             return;
         }
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
-        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring); // vibeboard: the personal store, same gating (a restored word is known at once)
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
         else
@@ -2307,6 +2314,29 @@ public final class InputLogic {
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
                 words -> mSuggestionStripViewAccessor.setSuggestions(words));
+    }
+
+    // vibeboard: the text before the cursor ends at a sentence or line start (dev.vibeboard.engine.personal.Boundary) and predictions are on
+    private boolean vbAtStart(final SettingsValues settingsValues) {
+        if (!settingsValues.needsToLookupSuggestions() || !settingsValues.mBigramPredictionEnabled || mWordComposer.isComposingWord()) return false;
+        final CharSequence before = mConnection.getTextBeforeCursor(48, 0);
+        return before != null && dev.vibeboard.engine.personal.Boundary.INSTANCE.at(before.toString(), false) != null;
+    }
+
+    // vibeboard: a field starts; the message memory (dev.vibeboard.predict.VbPredict) learns which field it is and whether the same field started again
+    // empty after it held text (a send). The previous text comes from the connection's cache only, never from the editor.
+    private void vbMessageStart(final SettingsValues settingsValues) {
+        try {
+            final EditorInfo ei = mLatinIME.getCurrentInputEditorInfo();
+            if (ei == null || !dev.vibeboard.predict.VbPredict.prevMessageWanted()) {
+                dev.vibeboard.predict.VbPredict.onFieldStart(null, null, 0, 0, -1, -1, null, null);
+                return;
+            }
+            final CharSequence after = androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextAfterCursor(ei, 1, 0);
+            dev.vibeboard.predict.VbPredict.onFieldStart(settingsValues, ei.packageName, ei.fieldId, ei.inputType, ei.initialSelStart, ei.initialSelEnd,
+                    after, mConnection.vbCachedTextBeforeCursor());
+        } catch (Throwable ignored) {
+        }
     }
 
     /**

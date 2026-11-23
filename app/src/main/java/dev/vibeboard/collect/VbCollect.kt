@@ -197,7 +197,7 @@ object VbCollect {
             sv.mVbTyping.modelEveryWord,
             p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT),
             sv.mVbTyping.repairMissingSpaces, sv.mVbTyping.learnedCorrections, sv.mAutoCorrectEnabled,
-            p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_MODEL_PREDICT_PAUSE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_MODEL_PREDICT_PAUSE),
+            false, // predict_pause: that switch was removed (the bit stays in the export, always 0 from build 77 on)
             p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT))
     } catch (_: Throwable) { 0 }
 

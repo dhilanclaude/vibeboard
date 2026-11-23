@@ -12,6 +12,7 @@ import dev.vibeboard.collect.LearnedBackup
 import dev.vibeboard.collect.SecureStore
 import dev.vibeboard.collect.StorePayload
 import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.engine.personal.PersonalFilter
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.personal.PersonalRecorder
@@ -68,7 +69,7 @@ object VbPersonal {
     private val waiting = ArrayList<Array<Any?>>()
     @Volatile private var lockedField = false
     @Volatile private var enabledCache: Boolean? = null
-    private val recorder = PersonalRecorder { w, c1, c2, restored -> kept(w, c1, c2, restored) }
+    private val recorder = PersonalRecorder(sinkAt = { w, c1, c2, restored, b, before -> kept(w, c1, c2, restored, b, before) }) { w, c1, c2, restored -> kept(w, c1, c2, restored) }
 
     private val executor: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-personal").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
@@ -103,7 +104,7 @@ object VbPersonal {
         loaded = true
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
-            for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long); if (e[4] == true) model.markKnown(e[0] as String) }
+            for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long, e[5] as Int, e[6] as String?); if (e[4] == true) model.markKnown(e[0] as String) }
             waiting.clear()
             scheduleSave(r)
         }
@@ -162,23 +163,40 @@ object VbPersonal {
     }
 
     /** InputLogic learns [word] (after HeliBoard's own gating) with [ngram] as its previous words; [restored]: the user restored it (vb_learn_on_restore: kept and known at once). */
-    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean) {
+    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean) = onLearn(sv, word, ngram, restored, null)
+
+    /**
+     * As above; [before] reads the text before the cursor (the word just committed is at its end): at a sentence start it tells which boundary came before
+     * the word (sentence end, line break, field start) and the word before that boundary, kept with the word as a start count (see Boundary). At a field
+     * start the word before is the last word of the previous message when the message memory holds one (VbPredict, memory only).
+     */
+    @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean, before: dev.vibeboard.glue.TextSource?) {
         try {
             if (!allowed(sv)) { recorder.reset(); return }
             val prev = if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString()
-            recorder.onLearn(word, prev, restored)
+            var at: Boundary.At? = null
+            if (prev == null && before != null) {
+                val text = before.textBeforeCursor(START_READ)?.toString()
+                if (text != null) at = Boundary.beforeWord(text, word, text.length < START_READ)
+                if (at != null && at.type == Boundary.FIELD) at = Boundary.At(Boundary.FIELD, dev.vibeboard.predict.VbPredict.previousMessageLastWord())
+            }
+            recorder.onLearn(word, prev, restored, at?.type ?: -1, at?.before)
         } catch (_: Throwable) {}
     }
+
+    /** characters read before a word that starts a sentence (to find the boundary before it) */
+    private const val START_READ = 200
 
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }
 
-    private fun kept(w: String, c1: String?, c2: String?, restored: Boolean) {
+    /** a kept word; [boundary] >= 0: it is the first word after that boundary, [before] the word before the boundary (both kept as start counts) */
+    private fun kept(w: String, c1: String?, c2: String?, restored: Boolean, boundary: Int = -1, before: String? = null) {
         val r = rt ?: return
         val hour = nowHour()
         run {
-            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored)); return@run }
-            val becameKnown = model.observe(w, c1, c2, hour) or (restored && model.markKnown(w))
+            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored, boundary, before)); return@run }
+            val becameKnown = model.observe(w, c1, c2, hour, boundary, before) or (restored && model.markKnown(w))
             if (becameKnown) wordBecameKnown()
             scheduleSave(r)
         }
@@ -210,8 +228,8 @@ object VbPersonal {
 
     // ---- what the user can do (settings screen, any thread)
 
-    class Counts(val words: Int, val pairs: Int, val triples: Int)
-    @JvmStatic fun counts(): Counts = model.counts().let { Counts(it.words, it.pairs, it.triples) }
+    class Counts(val words: Int, val pairs: Int, val triples: Int, val starts: Int = 0)
+    @JvmStatic fun counts(): Counts = model.counts().let { Counts(it.words, it.pairs, it.triples, it.starts) }
     @JvmStatic fun hasData(): Boolean = !model.isEmpty() || (rt?.storeIfCreated()?.fileBytes ?: 0L) > 0L
 
     /** "Forget everything I typed" (and "Erase collected data"): memory, file and backup copy, at once. */

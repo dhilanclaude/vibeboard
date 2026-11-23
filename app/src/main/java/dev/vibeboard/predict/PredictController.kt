@@ -7,6 +7,7 @@ import dev.vibeboard.collect.PredSlot
 import dev.vibeboard.collect.RelativeScores
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.predict.AssetFollowers
 import dev.vibeboard.engine.predict.Cand
@@ -35,8 +36,6 @@ interface PredictEnv {
     fun nowMs(): Long
     /** runs [r] on the main thread (the keyboard's UI thread) */
     fun postMain(r: Runnable)
-    /** runs [r] on the main thread after [ms] milliseconds (model predictions only after a pause) */
-    fun postMainDelayed(r: Runnable, ms: Long) { postMain(r) }
     /** the model is installed, the switch is on and the model is loaded */
     fun modelReady(): Boolean
     /** the pipeline for words that follow [lead] (" " or "", see [ContextWords.lead]) shown capitalised or not; null while its index is being built */
@@ -45,6 +44,11 @@ interface PredictEnv {
     fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit)
     /** what the personal predictions without the model need, or null (switch off, the store not usable in this field, no n-gram) */
     fun personalTable(): PersonalTable? = null
+    /**
+     * At a sentence, line or field start: the same with the store only where it is usable (null store: the n-gram's sentence starts alone), so that empty
+     * slots of the strip can be filled; null when the personal predictions are switched off or the n-gram is not ready.
+     */
+    fun startTable(): PersonalTable? = personalTable()
     /** runs the personal ranking off the main thread (one worker, in order); tests run it at once */
     fun runPersonal(job: Runnable) { job.run() }
     /** the form a lower-case word is shown in (the keyboard's capital rules), capitalised at a sentence start if [capitalize] */
@@ -52,7 +56,7 @@ interface PredictEnv {
 }
 
 /** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
-class PersonalTable(val store: PersonalModel, val params: PersonalPredictParams, val lm: LanguageModel, val lexicon: Lexicon?, val followers: AssetFollowers?)
+class PersonalTable(val store: PersonalModel?, val params: PersonalPredictParams, val lm: LanguageModel, val lexicon: Lexicon?, val followers: AssetFollowers?)
 
 /** Where the numbers go (the collect package in the keyboard). All calls are cheap and never throw. */
 interface PredictSink {
@@ -80,7 +84,21 @@ class StripRequest(
     val show: (SuggestedWords) -> Unit,
     /** the tuning event of these predictions (0: none) */
     val eventId: Long,
-)
+    /** [text] starts where the field starts (it is shorter than what was read) */
+    val whole: Boolean = text.length < dev.vibeboard.glue.LlmGlueCore.READ_CHARS,
+    /**
+     * Text the model reads before [text]: the previous message(s) of this field, each followed by a line break (see [MessageMemory]); empty when there
+     * are none. Only the model reads it; the store and the n-gram never do.
+     */
+    val prefix: String = "",
+) {
+    /** the same request for another strip object (the start-suggestions hint counts as an empty strip) */
+    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix)
+}
+
+/** A strip of next-word predictions made here: in an empty field the start suggestions do not take its place (dev.vibeboard.start.VbStart.apply). */
+class PredictedWords(infos: List<SuggestedWordInfo>, raw: List<SuggestedWordInfo>?, style: helium314.keyboard.latin.InputStyle, seq: Int) :
+    SuggestedWords(infos, raw, null, false, false, false, style, seq)
 
 /**
  * Next-word predictions from the model on top of HeliBoard's own: HeliBoard's strip is shown at once ([onStripShown] is called after that); the model's
@@ -91,9 +109,7 @@ class StripRequest(
  * Words HeliBoard already showed stay in their slot where possible ([StripArranger]); a result that equals the strip changes nothing (no flicker).
  * Every model call runs on the model's worker: this class runs on the main thread and in the worker's callbacks and never calls native code.
  */
-class PredictController(private val env: PredictEnv, private val sink: PredictSink, val maxAgeMs: Long = MAX_AGE_MS,
-                        /** model predictions only after this many ms without a touch, a key or a change (0: at once, as always; the switch vb_model_predict_pause) */
-                        private val pauseMs: () -> Long = { 0L }) {
+class PredictController(private val env: PredictEnv, private val sink: PredictSink, val maxAgeMs: Long = MAX_AGE_MS) {
     private val seq = AtomicLong()
     private val touchEpoch = AtomicInteger()
     @Volatile private var pointersDown = 0
@@ -116,48 +132,50 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      * True if a model request was made. Main thread, after the keyboard's own predictions were put on the strip. [modelAllowed]: the model's switch is on.
      * Whenever no model request is made, the personal predictions without the model may replace the strip ([personalWithoutModel]).
      */
-    fun onStripShown(req: StripRequest, modelAllowed: Boolean = true): Boolean {
+    fun onStripShown(req0: StripRequest, modelAllowed: Boolean = true): Boolean {
+        val s0 = req0.shown
+        if (!s0.isPrediction) return false
+        // an empty field: the user's own start suggestions stay; the hint to set some (none set) gives way to predictions, as an empty strip
+        if (s0 is dev.vibeboard.start.StartSuggestions && !s0.isHint) return false
+        val req = if (s0 is dev.vibeboard.start.StartSuggestions) req0.withShown(SuggestedWords(ArrayList(), null, null, false, false, false,
+            helium314.keyboard.latin.InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, s0.sequenceNumber)) else req0
         val shown = req.shown
-        if (!shown.isPrediction || shown is dev.vibeboard.start.StartSuggestions) return false
         val text = req.text
         if (text.isNotEmpty() && ContextWords.endsInWord(text)) return false   // a word is being typed or resumed: not a next-word prediction
-        if (!modelAllowed || !env.modelReady()) { personalWithoutModel(req); return false }
-        val shape = ContextShape.of(text, text.length < dev.vibeboard.glue.LlmGlueCore.READ_CHARS)
-        if (shape.field == 0) {
-            // no word before the cursor (the start of a field): the model has nothing to go on and is worse than the table (offline, casual text: top-1 2.7 % against 12.0 %).
-            // No request, HeliBoard's strip stays; the event says so.
+        // the context of the store and the n-gram: the last words, or at a sentence, line or field start the word before the boundary and its marker
+        // (the n-gram then reads its sentence start, the store its starts); at a message start the word before is the previous message's last word
+        val at = Boundary.at(text, req.whole)
+        val ctx = if (at != null && at.type == Boundary.FIELD && req.prefix.isNotEmpty()) Boundary.At(Boundary.FIELD, Boundary.at(req.prefix, false)?.before).context()
+            else at?.context() ?: ContextWords.last(text)
+        if (at != null) sink.count("pred.start_" + START_NAMES[at.type])
+        if (!modelAllowed || !env.modelReady()) { personalWithoutModel(req, ctx, at != null); return false }
+        val shape = ContextShape.of(text, req.whole)
+        if (shape.field == 0 && req.prefix.isEmpty()) {
+            // no word before the cursor (the start of a field) and no previous message: the model has nothing to go on and is worse than the table (offline, casual
+            // text: top-1 2.7 % against 12.0 %). No request; the table's sentence starts and the store's field starts fill the strip; the event says so.
             sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
-            personalWithoutModel(req)
+            personalWithoutModel(req, ctx, at != null)
             return false
         }
-        val lead = ContextWords.lead(text)
-        val predictor = env.predictor(lead, req.capitalize) ?: run { personalWithoutModel(req); return false }
+        val modelText = req.prefix + text
+        val lead = ContextWords.lead(modelText)
+        // The model reads Truecased text, in which the word after a sentence end, a line break or at the field start is capitalised: there it scores (and its
+        // index maps) the capitalised forms. What the strip shows follows the keyboard's own capitalisation (req.capitalize, i.e. the user's settings):
+        // with auto-capitalisation off a sentence start is shown in lower case, a word with a learned capital keeps it (see [shownForm]).
+        val modelCap = req.capitalize || at != null
+        val predictor = env.predictor(lead, modelCap) ?: run { personalWithoutModel(req, ctx, at != null); return false }
         val id = seq.incrementAndGet(); latest = id
-        val pause = try { pauseMs() } catch (_: Throwable) { 0L }
-        if (pause > 0) {
-            // Model predictions only after a pause (switch vb_model_predict_pause, off by default). HeliBoard's strip is shown at once as always and stays; the model is
-            // asked only when nothing was touched, typed or changed for [pause] ms after the strip appeared, and its answer then replaces the strip under the usual rule
-            // ([deliver]). Otherwise the model does no work for this strip and the event says so (arrival 7).
-            sink.attachPred(req.eventId, PredEvent(5, 0f, hbSlots(shown), -1))
-            val epoch0 = touchEpoch.get()
-            env.postMainDelayed(Runnable {
-                try {
-                    if (id != latest || epoch0 != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
-                        record(req, ARRIVAL_PAUSE_INTERRUPTED, 0f, hbSlots(shown)); sink.timing("predict_pause_skipped", 0f, 1)
-                    } else { sink.timing("predict_pause_asked", pause.toFloat(), 1); askModel(req, id, predictor, shape) }
-                } catch (_: Throwable) {
-                }
-            }, pause)
-            return true
-        }
-        askModel(req, id, predictor, shape)
+        if (req.prefix.isNotEmpty()) sink.count("pred.prev_message")
+        askModel(req, id, predictor, shape, ctx, modelText, if (modelCap && !req.capitalize) START_LOWER else 0)
         return true
     }
 
+    /** the form a word the model scored capitalised is shown in when the keyboard does not capitalise now: the keyboard's own form of the lower-case word */
+    private fun shownForm(display: String, flags: Int): String = if (flags and START_LOWER != 0) env.display(display.lowercase(), false) else display
+
     /** The model's request for the predictions of [req] (main thread; [id] = its sequence number): one job on the model's worker, then [deliver] on the main thread. */
-    private fun askModel(req: StripRequest, id: Long, predictor: Predictor, shape: ContextShape) {
+    private fun askModel(req: StripRequest, id: Long, predictor: Predictor, shape: ContextShape, ctxWords: List<String>, text: String, flags: Int) {
         val shown = req.shown
-        val text = req.text
         val start = env.nowMs(); val epoch = touchEpoch.get()
         val hb = ArrayList<HbCand>(MAX_HB)
         for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
@@ -165,7 +183,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         // a provisional record: the event is kept (and says "no result") even if the user types on before the model answers
         sink.attachPred(req.eventId, PredEvent(5, 0f, hbSlots(shown), -1))
         var cands: List<Cand> = emptyList()
-        val ctxWords = ContextWords.last(text)
+        if (ctxWords.isNotEmpty() && Boundary.endsAtBoundary(ctxWords)) sink.timing(if (req.prefix.isNotEmpty()) STAGE_PREV_MESSAGE else STAGE_START, 0f, 1)
         env.submit(text, { top -> predictor.gather(ctxWords, hb, top.map { TokenLp(it.id, it.logProb) }, req.blocked ?: NOT_BLOCKED).also { cands = it }.map { it.display } }) { outcome ->
             val ranked: List<Ranked>? = if (outcome is LlmOutcome.Done) {
                 val r = outcome.value
@@ -179,6 +197,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 sink.timing("predict_decodes", r.msScore.toFloat(), r.score.decodes)
                 if (r.score.memoHits > 0) sink.timing("predict_memo_hits", 0f, r.score.memoHits)
                 predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words))   // the n-gram weight depends on how much text the model really had (as in the offline table)
+                    .let { rk -> if (flags == 0) rk else rk.map { x -> Ranked(shownForm(x.display, flags), x.source, x.modelLp, x.boostLn, x.score, x.historyRank, x.personalCode) } }
             } else null
             env.postMain { deliver(req, id, start, epoch, before, ranked) }
         }
@@ -211,16 +230,18 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      * HeliBoard's words, its own followers and the store's continuations with the store blended in ([PersonalPredict.rankTable]). The ranking runs on
      * its own worker ([PredictEnv.runPersonal]), never on the main thread; its cost goes to the timing log ([STAGE_PERSONAL], n = candidates scored).
      * The strip is replaced only when a word the store lifted is among the best three ([PersonalPredict.replacesStrip]) and, as for the model's answer,
-     * only if it is still the right moment ([deliverPersonal]); until then, and otherwise, HeliBoard's strip stays. True if a ranking was started.
+     * only if it is still the right moment ([deliverPersonal]); until then, and otherwise, HeliBoard's strip stays. At a sentence, line or field start
+     * ([atStart]) the ranking also runs without a usable store ([PredictEnv.startTable]: the n-gram's sentence starts) and fills the strip's empty slots
+     * with its best words even when the store lifted nothing (HeliBoard's own words keep their slots). True if a ranking was started.
      */
-    private fun personalWithoutModel(req: StripRequest): Boolean {
+    private fun personalWithoutModel(req: StripRequest, ctx: List<String>, atStart: Boolean): Boolean {
         try {
-            val pt = env.personalTable() ?: return false
+            val pt = (if (atStart) env.startTable() else env.personalTable()) ?: return false
             val shown = req.shown
             val hb = ArrayList<HbCand>(MAX_HB)
             for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
-            val ctx = ContextWords.last(req.text)
             val before = slotWords(shown)
+            val fillable = atStart && before.any { it == null }
             val blocked = req.blocked ?: NOT_BLOCKED
             val id = seq.incrementAndGet(); latest = id
             val epoch = touchEpoch.get(); val start = env.nowMs()
@@ -231,7 +252,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                     val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
-                    if (replace) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked) }
+                    if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace) }
                 } catch (_: Throwable) {
                 }
             }
@@ -241,18 +262,27 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         }
     }
 
-    /** Main thread: the personal ranking is in; it replaces the strip under the same rule as the model's answer (nothing typed, touched or newer since). */
-    private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>) {
+    /**
+     * Main thread: the personal ranking is in; it replaces the strip under the same rule as the model's answer (nothing typed, touched or newer since).
+     * [fillOnly]: the store lifted nothing, the ranking only fills the empty slots (a sentence, line or field start).
+     */
+    private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false) {
         try {
             if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) return
             val shown = req.shown
-            val words = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
+            val own = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
+            val words = if (!fillOnly) own else {
+                val kept = before.filterNotNull()
+                kept + own.filter { w -> kept.none { it.equals(w, ignoreCase = true) } }
+            }
             val arranged = StripArranger.arrange(before, words)
             if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) return
             req.show(build(shown, arranged))
+            if (fillOnly) sink.count("pred.start_filled")
             // the log: shown (arrival 1), each slot with its source (history, table or personal store) and the store's factor code; no model scores
-            val slots = arranged.map { w -> ranked.getOrNull(words.indexOf(w))?.let { r ->
-                PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) } }
+            val slots = arranged.map { w -> ranked.getOrNull(own.indexOfFirst { it.equals(w, ignoreCase = true) })?.let { r ->
+                PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) }
+                ?: if (w != null) shown.suggestedWordInfoList.firstOrNull { it.word.equals(w, ignoreCase = true) }?.let { PredSlot(if (it.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null) } else null }
             sink.attachPred(req.eventId, PredEvent(1, Math.round((env.nowMs() - start) / 5f) * 5f, slots, -1))
         } catch (_: Throwable) {
         }
@@ -288,7 +318,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             infos.add(keep ?: SuggestedWordInfo(w, "", MODEL_SCORE - infos.size, SuggestedWordInfo.KIND_PREDICTION, Dictionary.DICTIONARY_USER_TYPED,
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
         }
-        return SuggestedWords(infos, shown.rawSuggestions, null, false, false, false, shown.inputStyle, shown.sequenceNumber)
+        return PredictedWords(infos, shown.rawSuggestions, shown.inputStyle, shown.sequenceNumber)
     }
 
     companion object {
@@ -297,10 +327,14 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         const val STAGE_PERSONAL = "predict_personal_table"
         /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */
         const val ARRIVAL_SKIPPED_NO_CONTEXT = 6
-        /** [PredEvent.arrival] (schema 21): model predictions only after a pause, and a touch, a key or a change came before the pause was over: the model was not asked */
-        const val ARRIVAL_PAUSE_INTERRUPTED = 7
-        /** the pause of the switch vb_model_predict_pause (the model's answer then takes another ~100-165 ms on the phone) */
-        const val PAUSE_MS = 350L
+        // (arrival 7, "model predictions only after a pause", schema 21, is no longer produced: that switch was removed)
+        /** timing-log stages counting the model requests at a sentence, line or field start (n = 1 each), without and with the previous message as context */
+        const val STAGE_START = "predict_start"
+        const val STAGE_PREV_MESSAGE = "predict_prev_message"
+        /** counter names of the boundary kinds ([Boundary] types) */
+        private val START_NAMES = arrayOf("sentence", "line", "field")
+        /** [askModel] flag: the model scored capitalised forms that the strip shows in the keyboard's lower-case form */
+        private const val START_LOWER = 1
         const val TARGET_MS = 120L
         private const val MAX_HB = 10
         private const val MODEL_SCORE = 1_000_000

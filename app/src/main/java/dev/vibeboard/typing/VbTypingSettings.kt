@@ -171,9 +171,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_PERSONAL_PREDICTIONS = "vb_personal_predictions"
-        /** model next-word predictions only after a pause without touches (PredictController.PAUSE_MS); off: at once after the strip appears, as before */
-        const val PREF_MODEL_PREDICT_PAUSE = "vb_model_predict_pause"
-        const val DEFAULT_MODEL_PREDICT_PAUSE = false
+        /** the previous message(s) of a chat field as the model's context at the start of the next one, in memory only (dev.vibeboard.predict.MessageMemory) */
+        const val PREF_PREV_MESSAGE_CONTEXT = "vb_prev_message_context"
+        const val DEFAULT_PREV_MESSAGE_CONTEXT = false
         const val PREF_LEARNED_CAPITALS = "vb_learned_capitals"
         const val PREF_LEARNED_CORRECTIONS = "vb_learned_corrections"
         const val DEFAULT_LEARNED_CORRECTIONS = true
