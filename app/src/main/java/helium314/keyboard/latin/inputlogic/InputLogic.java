@@ -373,7 +373,14 @@ public final class InputLogic {
         final boolean vbMemoryRestore = settingsValues.mVbTyping.getLearnOnRestore() && mVbWordMemory.isRestore(mWordComposer, suggestion);
         final boolean vbRestore = vbMemoryRestore || (settingsValues.mVbTyping.getLearnOnRestore() && mSuggestedWords.getWillAutoCorrect()
                 && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && suggestion.equals(mWordComposer.getTypedWord()));
-        if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
+        // vibeboard: a split of the typed string into words (dev.vibeboard.shadow.SpaceRepair) is restored the same way: the composing word is its last word, so the
+        // composing region is widened over the other words first, and the pick replaces the whole split; nothing was learned as one word to unlearn
+        final int vbSplitBefore = mVbWordMemory.isRestore(mWordComposer, suggestion) ? mVbWordMemory.splitPrefixLength(mWordComposer) : 0;
+        if (vbSplitBefore > 0) {
+            final int vbEnd = mConnection.getExpectedSelectionStart();
+            mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - vbSplitBefore, vbEnd);
+            dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion);
+        } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
         mVbRestoring = vbRestore;
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
@@ -1698,8 +1705,7 @@ public final class InputLogic {
             inputTransaction.setRequiresUpdateSuggestions();
             return;
         }
-        if (mLastComposedWord.canRevertCommit() && (sv.mBackspaceRevertsAutocorrect // vibeboard: Backspace right after a missing-space repair restores the typed string
-                || dev.vibeboard.shadow.SpaceRepair.revertsOnBackspace(mLastComposedWord.mTypedWord, mLastComposedWord.mCommittedWord))) {
+        if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             revertCommit(inputTransaction);
             VbCollect.commitReverted(); // vibeboard
@@ -2469,7 +2475,7 @@ public final class InputLogic {
         }
         vbRestoreLearning(inputTransaction.getSettingsValues(), originallyTypedWord.toString()); // vibeboard
         dev.vibeboard.typing.LearnedCorrections.onRevert(originallyTypedWord.toString(), committedWordString); // vibeboard
-        dev.vibeboard.shadow.SpaceRepair.onRevert(originallyTypedWord.toString(), committedWordString); // vibeboard: a restored split counts against it
+        if (dev.vibeboard.shadow.SpaceRepair.isSplit(originallyTypedWord, committedWordString)) dev.vibeboard.shadow.SpaceRepair.onRestore(originallyTypedWord.toString()); // vibeboard: HeliBoard's own "Backspace reverts autocorrection" (off for this user) restores a split like any autocorrection, and it counts against it
         final String stringToCommit = originallyTypedWord +
                 (usePhantomSpace ? "" : separatorString);
         final SpannableString textToCommit = new SpannableString(stringToCommit);
@@ -2947,8 +2953,8 @@ public final class InputLogic {
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
         }
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
-        // vibeboard: missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two words
-        // (a tap meant for the space bar landed on a letter) is committed as the two words, like an autocorrection; it only reads a decode made off this thread
+        // vibeboard: missing spaces (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two to four words
+        // (a tap meant for the space bar landed on a letter, or a space was never tapped) is committed as those words, like an autocorrection; it only reads a decode made off this thread
         if (!settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !settingsValues.mIncognitoModeEnabled) {
             final String vbSplit = dev.vibeboard.shadow.SpaceRepair.atCommit(mWordComposer.getTypedWord(),
