@@ -173,7 +173,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_PERSONAL_PREDICTIONS = "vb_personal_predictions"
         /** the previous message(s) of a chat field as the model's context at the start of the next one, in memory only (dev.vibeboard.predict.MessageMemory) */
         const val PREF_PREV_MESSAGE_CONTEXT = "vb_prev_message_context"
-        const val DEFAULT_PREV_MESSAGE_CONTEXT = false
+        const val DEFAULT_PREV_MESSAGE_CONTEXT = true
         const val PREF_LEARNED_CAPITALS = "vb_learned_capitals"
         const val PREF_LEARNED_CORRECTIONS = "vb_learned_corrections"
         const val DEFAULT_LEARNED_CORRECTIONS = true

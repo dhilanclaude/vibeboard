@@ -73,7 +73,7 @@ no order of your words** beyond the pairs, triples and starts themselves, no tim
 the counts. The word you are typing and the link to the word before it exist only in memory.
 
 **Previous message as context (`vb_prev_message_context`).** When an app empties its text field after you send a message and you type the
-next message in the same field, the keyboard can give the language model the last one or two messages (each on its own line) as context for
+next message in the same field, the keyboard gives the language model (switch on by default) the last one or two messages (each on its own line) as context for
 its next-word suggestions. Those messages are held **in memory only**: never written to a file, a log, a backup or an export; dropped five
 minutes after the last use, when you switch to another app or field, when the screen turns off or the phone is locked, and when the switch is
 turned off; never taken from or used in the fields listed above. The store is never written to a log, logcat, the editor

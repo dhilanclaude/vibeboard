@@ -195,14 +195,17 @@ class PredictControllerTest {
         // no word in the field and no previous message: no request (the table is better there)
         assertFalse(startAt(words(), ""))
         assertTrue(env.jobs.isEmpty())
-        // the previous message is the context, separated by a line break
-        assertTrue(startAt(words(), "", prefix = "See you at noon\n"))
-        assertEquals("See you at noon\n", env.jobs.single().text)
-        assertTrue(PredictController.STAGE_PREV_MESSAGE in sink.timings)
-        // and while the new message is typed
-        env.jobs.clear()
+        // nor with the previous message (the table is better for the first word, offline)
+        assertFalse(startAt(words(), "", prefix = "See you at noon\n"))
+        assertTrue(env.jobs.isEmpty())
+        // from the second word on the previous message is the context, separated by a line break
         assertTrue(startAt(words(), "Ok ", prefix = "See you at noon\n"))
         assertEquals("See you at noon\nOk ", env.jobs.single().text)
+        // and at a sentence start inside the new message
+        env.jobs.clear()
+        assertTrue(startAt(words(), "Ok. ", prefix = "See you at noon\n"))
+        assertEquals("See you at noon\nOk. ", env.jobs.single().text)
+        assertTrue(PredictController.STAGE_PREV_MESSAGE in sink.timings)
     }
 
     private fun startTable(store: dev.vibeboard.engine.personal.PersonalModel?): PersonalTable {
@@ -277,10 +280,11 @@ class PredictControllerTest {
 
     @Test fun theStartSuggestionsHintGivesWayTheUsersOwnStartSuggestionsStay() {
         val hint = dev.vibeboard.start.StartSuggestions(listOf(info("Tap to set")), true)
-        assertTrue(startAt(hint, "", prefix = "See you at noon\n"), "the hint counts as an empty strip")
-        answer(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0), 40)
-        assertTrue(shownSet is PredictedWords, "kept by the start suggestions (VbStart.apply)")
-        assertEquals(3, shownSet!!.size)
+        env.startTableValue = startTable(null)
+        startAt(hint, "", prefix = "See you at noon\n")
+        env.runPosted()
+        assertTrue(shownSet is PredictedWords, "the hint counts as an empty strip; the table's starts are kept by the start suggestions (VbStart.apply)")
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
         val own = dev.vibeboard.start.StartSuggestions(listOf(info("hey"), info("hi"), info("yo")), false)
         env.jobs.clear()
         assertFalse(startAt(own, "", prefix = "See you at noon\n"))
