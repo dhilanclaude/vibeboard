@@ -220,13 +220,15 @@ object KeyViz {
             priorExpected -> "Key targets OFF; no prior for this state"
             else -> "No prior in this field: static regions"
         }
-        val text = "$mode | reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) " | dashed reach ${f(ra[0])}, space ${f(ra[1])}" else "")
+        // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
+        val text = "$mode | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f; color = Color.WHITE }
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
+            while (tp.measureText(text) > w - 12 && tp.textSize > 12f) tp.textSize = tp.textSize - 1f
             val bg = Paint().apply { color = Color.argb(170, 0, 0, 0) }
-            c.drawRect(0f, 0f, minOf(w.toFloat(), tp.measureText(text) + 16f), 30f, bg)
-            c.drawText(text, 8f, 23f, tp)
+            c.drawRect(0f, 0f, minOf(w.toFloat(), tp.measureText(text) + 12f), tp.textSize + 7f, bg)
+            c.drawText(text, 6f, tp.textSize + 1f, tp)
         } catch (_: Throwable) {}
         return Picture(keyboard, w, h, bm, Summary(r[0], ra[0], r[1], ra[1], r[2], ra[2]), eff)
     }
