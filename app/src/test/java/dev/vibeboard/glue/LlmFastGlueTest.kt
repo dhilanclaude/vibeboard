@@ -6,6 +6,9 @@ import dev.vibeboard.engine.decode.Hypothesis
 import dev.vibeboard.llm.FakeBackend
 import dev.vibeboard.llm.LlmEngine
 import dev.vibeboard.llm.ShadowScorer
+import dev.vibeboard.collect.Timing
+import dev.vibeboard.collect.TimingLog
+import dev.vibeboard.shadow.AdaptiveWait
 import dev.vibeboard.shadow.CascadeLive
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -46,10 +49,10 @@ class LlmFastGlueTest {
         model = File.createTempFile("vb-fast", ".gguf").apply { writeText("GGUF") }
         engine = LlmEngine(backend).also { it.setModel(model.path) }
         waitFor { engine.state != LlmEngine.State.NoModel }   // setModel runs on the worker: the cascade asks only a model that is there
-        CascadeLive.reset(); CascadeLive.askEveryWord = false
+        CascadeLive.resetForTest(); CascadeLive.askEveryWord = false
     }
 
-    @AfterTest fun tearDown() { engine.shutdown(); model.delete(); CascadeLive.reset(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null) }
+    @AfterTest fun tearDown() { engine.shutdown(); model.delete(); CascadeLive.resetForTest(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null) }
 
     private fun waitFor(cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 8000
@@ -178,5 +181,68 @@ class LlmFastGlueTest {
             assertNull(CascadeLive.noteCommit("other"), "another word: no ticket")
             assertFalse(CascadeLive.shadowEvaluate("hi", result("hi", "hi" to 0.0), CascadeLive.Settings(2.5, 40)), "fewer than 3 letters: not asked")
         } finally { CascadeLive.refresh = null }
+    }
+
+    /** the cascade's question for [w] at the key, queued at once; the answer takes [backend].stepDelayMs of real time per model call */
+    private fun ask(w: String): CascadeLive.Eval {
+        val e = CascadeLive.evaluate(w, result(w, w to 0.0, w + "s" to -20.0), false, CascadeLive.Settings(2.5, 40))
+        CascadeLive.submitPending(w) { "I said " }
+        return e
+    }
+
+
+    @Test fun theCommitDoesNotWaitForAnAnswerThatCannotComeInTimeAndTheLateAnswerIsKeptForTheLog() {
+        val c = core(); c.warmForTest(); LlmGlue.setCoreForTest(c)
+        CascadeLive.resetForTest(); CascadeLive.askEveryWord = true
+        val log = TimingLog { 0L }
+        Timing.log = log
+        // fake clock: the test moves it; the model's answers (worker thread "vb-llm") arrive answerDelay after the test's "now"
+        var fake = 1_000_000_000L
+        var answerDelay = 3_000_000_000L
+        CascadeLive.clockNs = { if (Thread.currentThread().name == "vb-llm") fake + answerDelay else fake }
+        try {
+            // no history yet: the commit waits the whole budget (as before the adaptive wait); the answer comes 3 s after the question
+            backend.stepDelayMs = 150
+            ask("first")
+            fake += 10_000_000L
+            var t0 = System.nanoTime()
+            assertFalse(CascadeLive.beforeCommit("first", 40) { "I said " })
+            assertTrue((System.nanoTime() - t0) / 1e6 >= 35, "no history: the full wait")
+            waitFor { CascadeLive.scoresFor("first", listOf("first", "firsts")) != null }
+            assertEquals(1, log.stages["cascade_wait_nohistory"]?.count)
+            // three more answers of 3 s: on this device the answer comes long after any commit
+            backend.stepDelayMs = 0
+            for (w in listOf("second", "third", "fourth")) { ask(w); waitFor { CascadeLive.scoresFor(w, listOf(w, w + "s")) != null } }
+            // the next word is committed 60 ms after its question: no wait at all
+            backend.stepDelayMs = 150
+            val e = ask("fifth")
+            fake += 60_000_000L
+            t0 = System.nanoTime()
+            assertFalse(CascadeLive.beforeCommit("fifth", 40) { "I said " })
+            val waited = (System.nanoTime() - t0) / 1e6
+            assertTrue(waited < 20, "skipped: no wait ($waited ms)")
+            assertEquals(1, log.stages["cascade_wait_skipped"]?.count)
+            val ticket = e.ticket!!
+            assertEquals(AdaptiveWait.Kind.SKIP, ticket.waitPlan)
+            // the late answer still arrives and is kept: the log times it against the commit
+            waitFor { ticket.answeredNs != 0L }
+            assertTrue(ticket.scores != null && ticket.answeredNs > ticket.committedNs)
+            val logged = CascadeLive.finalLog(-1, ticket, -1)
+            assertEquals(CascadeLive.TIMED_OUT, logged.status); assertEquals(0f, logged.waitMs)
+            // the device speeds up: answers within 20 ms push the slow ones out; a commit 5 ms after its question then waits, and only a little
+            backend.stepDelayMs = 0; answerDelay = 20_000_000L
+            repeat(AdaptiveWait.SIZE) { i -> val w = "fast$i"; ask(w); waitFor { CascadeLive.scoresFor(w, listOf(w, w + "s")) != null } }
+            backend.stepDelayMs = 150
+            val f = ask("sixth")
+            fake += 5_000_000L
+            assertFalse(CascadeLive.beforeCommit("sixth", 40) { "I said " })
+            assertEquals(AdaptiveWait.Kind.WAIT, f.ticket!!.waitPlan)
+            assertEquals(19L, f.ticket!!.plannedWaitMs, "until the latest recent answer time (20 ms) + 4 ms, counted from 5 ms")
+            assertEquals(1, log.stages["cascade_wait_taken"]?.count)
+        } finally {
+            Timing.log = null
+            backend.stepDelayMs = 0
+            CascadeLive.resetForTest()
+        }
     }
 }

@@ -371,8 +371,15 @@ object VbCollect {
         try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
         val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
         try { // vibeboard: learned corrections, numbers only (never the pairs)
-            withDay["learned_corrections_pairs"] = dev.vibeboard.typing.LearnedCorrections.pairCount().toString()
-            withDay["learned_corrections_automatic"] = dev.vibeboard.typing.LearnedCorrections.automaticCount().toString()
+            // pairs: stored now; automatic / offered / undone: how often the pairs acted on committed words since the data was last erased (the stats
+            // counters corrections.*); automatic_pairs: pairs that are automatic now (an undo can take a pair below the threshold again)
+            val lc = dev.vibeboard.typing.LearnedCorrections
+            val s = r.data.stats
+            withDay["learned_corrections_pairs"] = lc.pairCount().toString()
+            withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
+            withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
+            withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
+            withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
         } catch (_: Throwable) {}
         CollectCodec.writeGzip(r.data, withDay, out)
         return true

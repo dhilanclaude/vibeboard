@@ -41,7 +41,8 @@ object CollectCodec {
     /** 15: decoder.personal_store and the third element of each pred slot (the personal language store's capped weight, as round(log2) + 10; 0 none, -1 not in use), pred slot source 3 (the store's continuations) */
     /** 16: decoder.rule_version (the version of the live decision rule the would-be decision was taken with, LiveDecoder.RULE_VERSION; 0 or absent: older, version 1) */
     /** 17: the cascade element of the decoder gains asked, in_time, answer_ms, commit_ms, would_in_time, would_in_time_index (every-word asking of the model, live and shadow) */
-    const val SCHEMA = 17
+    /** 18: export-only keys learned_corrections_automatic (now: automatic replacements made), _offered, _undone, _automatic_pairs; timing stages of the adaptive commit wait and the model engine's failures and blocks */
+    const val SCHEMA = 18
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",

@@ -648,7 +648,8 @@ Status Llm::sync_tokens(const std::vector<Token> &want, ContextStats *st) {
     llama_memory_t mem = llama_get_memory(ctx_);
     if (want.empty()) return Status::Error;
     if ((cfg_.snapshots && snaps_.empty()) || !root_valid_) {
-        if (!build_prefix()) return Status::Error;
+        // a cancel while the priming prefix is evaluated again is a cancellation, not an error (the app counts errors towards blocking the model)
+        if (!build_prefix()) return cancelled() ? Status::Cancelled : Status::Error;
     }
     // The best starting point: the live state if it is a prefix of `want`, else the longest matching snapshot.
     long best = -1;
