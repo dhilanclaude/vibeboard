@@ -80,10 +80,11 @@ object LearnedCorrections {
      * A typed word is committed: [typed] as typed, [chosen] what goes into the field, [pick] a tap on the strip, [wouldCorrectTo] the autocorrection
      * that was pending when the strip was tapped (null if none), [sentenceStart] the word starts a sentence or message.
      */
-    @JvmStatic fun onCommit(sv: SettingsValues, typed: String, chosen: String, pick: Boolean, wouldCorrectTo: String?, sentenceStart: Boolean, textBefore: (Int) -> CharSequence?) {
+    @JvmStatic fun onCommit(sv: SettingsValues, typed: String, chosen: String, pick: Boolean, wouldCorrectTo: String?, sentenceStart: Boolean,
+                            textBefore: (Int) -> CharSequence?, textAfter: (Int) -> CharSequence?) {
         try {
             if (!allowed(sv)) { tracker.reset(); return }
-            tracker.onCommit(typed, chosen, pick, wouldCorrectTo, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, textBefore)
+            tracker.onCommit(typed, chosen, pick, wouldCorrectTo, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, textBefore, textAfter)
         } catch (_: Throwable) {}
     }
 
@@ -104,6 +105,7 @@ object LearnedCorrections {
     @JvmStatic fun onRevert(typed: String, committed: String) { try { tracker.onRevert(typed, committed) } catch (_: Throwable) {} }
 
     private fun finished(o: CorrectionTracker.Outcome) {
+        if (o.create && o.via.isNotEmpty()) VbCollect.countOnly("corrections.via_" + o.via) // how corrections are seen (numbers only)
         val effect = model.observe(o.typed, o.outcome, o.pos, o.create, o.undoOf, nowHour())
         when (effect) {
             CorrectionModel.Effect.NONE -> return

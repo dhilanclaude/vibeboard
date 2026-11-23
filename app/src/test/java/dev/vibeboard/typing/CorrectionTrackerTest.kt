@@ -76,6 +76,22 @@ class CorrectionTrackerTest {
         assertTrue(out.none { it.typed == "go" }, "the deleted word says nothing")
     }
 
+    @Test fun retypedWithoutAReopeningCountsOnlyIfTheOldWordIsGone() {
+        commit("so"); commit("teh")
+        field.setLength(field.length - 4) // "teh " deleted by Backspace without the keyboard re-opening it
+        field.append("the")
+        t.onCommit("the", "the", false, null, MID, ::before) { "" }
+        t.endField()
+        assertEquals("the", out.single { it.typed == "teh" }.outcome)
+        assertTrue(out.none { it.typed == "the" }, "no occurrence of its own")
+        // a word typed in front of the last one (the cursor moved before it) is a new word, not a retype
+        out.clear(); field.setLength(0)
+        commit("so"); commit("teh")
+        t.onCommit("the", "the", false, null, MID, { n -> "so the".takeLast(n) }) { " teh " }
+        t.endField()
+        assertEquals(listOf("so", "teh", "the"), out.map { it.outcome })
+    }
+
     @Test fun editingInPlaceAndTappingAwayIsACorrection() {
         commit("so"); commit("teh"); commit("cat")
         // tap into teh: the editor's text before it is "so "

@@ -1026,3 +1026,38 @@ today's weight, so the model's pipeline keeps the weight.
 weak with a short history, which flatters the gain at 100 and 1,000 words), a phone (the ranking's real cost there: see the timing stage; the
 thread, the strip in use), the store's fading over months (the test text follows its history directly), sentences after the first
 in a message as context (each sentence starts afresh here), and any writer other than these 24 chat writers.
+
+## 23. Learned corrections (`vb_learned_corrections`, default on, branch p2-corrmem)
+
+A typed string the user keeps correcting by hand the same way (dont -> don't, teh -> the) is corrected automatically once that is clearly
+what they want, and offered in the strip before. Code: `dev.vibeboard.typing` (`CorrectionModel`, `CorrectionTracker`, `LearnedCorrections`).
+
+**What counts as a correction.** Only the user's own: picking a strip word instead of the typed string (not a completion: hel -> hello is
+none), or re-opening a committed word (Backspace or a tap) within 120 s, among the last 16 words of the same field, and picking, editing or
+retyping it in place (same 24 characters in front). The new word must be a small edit of the typed string: the same letters with
+apostrophes or hyphens changed, or at most 0 / 1 / 2 letter edits (insert, delete, replace, swap) for 2 / 3-4 / 5+ letters; a change of
+capitals only is left to learned capitals. A correction the keyboard (HeliBoard or the decoder) made by itself never creates a pair.
+A word's fate is counted when it ends (120 s, pushed out, field end): typed and left counts once against every pair of the typed string;
+restoring the typed string over an automatic correction (Backspace revert, tapping the typed string after re-opening, or before Space)
+counts three times against; an automatic correction kept counts for its pair.
+
+**Thresholds.** Counts are kept apart for the first word of a sentence or message and for every other position, and fade with a 90-day
+half-life. Automatic in a position with at least 2.5 uses of evidence there: at least 2.5 corrections (3, less half a correction of
+fading) and corrected at least 3 times in 4 there. With less evidence in the position, the pooled counts decide (same thresholds) but
+only if the user corrected it at least once in that position and the position's own share is at least one half. Offered (strip) from one
+correction while corrected at least one time in four.
+
+**With each acting system.** HeliBoard (default): a strong pair is a forced correction like a text replacement (only with
+autocorrection on): middle of the strip, typed string next to it, Space commits it, Backspace or a tap undoes it. The decoder switch on:
+the same, and the decoder notes `STOCK_EXPLICIT`; a weaker pair is given to `Decoder.decode(extra = word to prior)`, a candidate whose
+language-model score gets the log-odds of the corrected share (clipped to 0.05..0.95, at most 2.94 nats), so the n-gram decides in context
+whether it beats the literal by the usual margin. This changes the live rule: `RULE_VERSION` 3. The shadow decoder does not add the pair
+(its would-be decisions are the rule without learned corrections).
+
+**Why no language model on HeliBoard's path.** The decision is taken at Space, before the following word exists, and the following word is
+what mostly separates a possessive from a contraction; the position buckets carry the part of the context that is known.
+
+**Simulation** (`LearnedCorrectionsModelTest`, random intentions): someone who means the valid typed word one time in five gets about one
+in six of those uses replaced wrongly (and undoes them), and about one in six of the wanted corrections made automatically, the rest
+offered in the strip; one time in ten: about four in five of the wanted corrections automatic. A pair that is meant at sentence starts
+(95%) but half and half elsewhere is automatic at sentence starts only.

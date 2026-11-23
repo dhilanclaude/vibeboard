@@ -23,7 +23,8 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
      * [outcome] themselves (a pick instead of the typed string, or re-opening and editing, picking or retyping it) and [outcome] is a small edit of it.
      * [undoOf]: the user restored the typed string over this automatic correction.
      */
-    class Outcome(val typed: String, val outcome: String, val pos: Int, val create: Boolean, val undoOf: String?)
+    class Outcome(val typed: String, val outcome: String, val pos: Int, val create: Boolean, val undoOf: String?,
+                  /** how the change was seen: "pick", "reopen", "retype" or "revert" (numbers-only counters) */ val via: String = "")
 
     private class Entry(
         val typed: String, val committed: String, val origin: Origin, val pos: Int, val time: Long,
@@ -36,6 +37,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
         var final: String? = null
         /** the re-opened word was finished in place (cursor moved away) */
         var closed = false
+        var via = ""
         val current get() = final ?: committed
     }
 
@@ -46,7 +48,8 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
 
     val size get() = entries.size
 
-    fun onCommit(typed: String, committed: String, pick: Boolean, wouldCorrectTo: String?, pos: Int, textBefore: (Int) -> CharSequence?) {
+    fun onCommit(typed: String, committed: String, pick: Boolean, wouldCorrectTo: String?, pos: Int, textBefore: (Int) -> CharSequence?,
+                 textAfter: (Int) -> CharSequence? = { null }) {
         expire()
         val o = open
         if (o != null || openUntracked) {
@@ -55,13 +58,21 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
             openUntracked = false
             if (o != null) {
                 val before = textBefore(typed.length + CONTEXT + 1)
-                if (before != null && atPlace(o, before, typed)) { o.final = committed; o.closed = false; return }
+                if (before != null && atPlace(o, before, typed)) { o.final = committed; o.closed = false; o.via = "reopen"; return }
             } else if (untracked) return
         }
         if (!CorrectionRules.isWordish(typed) || committed.isEmpty()) return
         val before = textBefore(typed.length + CONTEXT + 1)?.toString() ?: return
         if (!before.endsWith(typed)) return // the cursor is not at the end of the word: its place cannot be told
         val ctx = before.dropLast(typed.length)
+        // Retyped without a re-opening (the word was deleted with Backspace faster than the keyboard re-opens it, or selected and typed over): the latest
+        // word stood exactly here and is no longer right after the cursor
+        entries.lastOrNull()?.let { last ->
+            if (last.current.isNotEmpty() && contextMatches(last, ctx)) {
+                val after = textAfter(last.current.length + 1)?.toString()
+                if (after != null && !after.trimStart().startsWith(last.current)) { last.final = committed; last.via = "retype"; return }
+            }
+        }
         val full = ctx.length > CONTEXT
         val same = CorrectionRules.norm(committed) == CorrectionRules.norm(typed)
         val origin = when {
@@ -102,7 +113,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     /** the composing word was finished where it is (the cursor moved away): [word] is its text, empty if it had been deleted */
     fun onFinishComposing(word: String) {
         val o = open ?: return
-        o.final = word
+        o.final = word; o.via = "reopen"
         o.closed = true
     }
 
@@ -110,7 +121,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     fun onRevert(typed: String, committed: String) {
         open = null; openUntracked = false
         val e = entries.lastOrNull() ?: return
-        if (e.current.isNotEmpty() && committed.startsWith(e.current)) e.final = typed
+        if (e.current.isNotEmpty() && committed.startsWith(e.current)) { e.final = typed; e.via = "revert" }
     }
 
     /** the field ends: every occurrence is finished */
@@ -147,7 +158,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
                 val undone = e.restoredFrom ?: e.committed.takeIf { norm(it) != norm(x) }
                 sink(Outcome(x, x, e.pos, false, undone))
             }
-            changedByUser -> if (CorrectionRules.isSmallEdit(x, f)) sink(Outcome(x, f, e.pos, true, null)) // otherwise a rephrase: says nothing
+            changedByUser -> if (CorrectionRules.isSmallEdit(x, f)) sink(Outcome(x, f, e.pos, true, null, if (e.origin == Origin.PICK) "pick" else e.via)) // otherwise a rephrase: says nothing
             else -> sink(Outcome(x, f, e.pos, false, null)) // an automatic correction that was kept
         }
     }

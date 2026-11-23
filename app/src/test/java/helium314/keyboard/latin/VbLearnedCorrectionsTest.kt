@@ -117,6 +117,20 @@ class VbLearnedCorrectionsTest : VbInputHarness() {
         assertEquals(1.0, LearnedCorrections.pairs().single().correctedTotal, 1e-9)
     }
 
+    @Test fun backspacingIntoTheWordAndRetypingItCounts() {
+        for (prefix in listOf("", "so ")) {
+            LearnedCorrections.model.clear()
+            newField(); type(prefix + "vexqo ")
+            repeat(6) { backspace() }
+            assertEquals(prefix, text, "the word and its space are gone")
+            type("vexqa ")
+            assertEquals(prefix + "vexqa ", text)
+            newField()
+            assertEquals(1, LearnedCorrections.pairCount(), "prefix '$prefix'")
+            assertEquals(1.0, LearnedCorrections.pairs().single().correctedTotal, 1e-9)
+        }
+    }
+
     @Test fun typingAndLeavingWeakensAndAnUndoWeakensTwice() {
         repeat(3) { pickCorrection() }
         assertEquals("so won't ", typeAndSpace("so won"+"t").also { newField() })

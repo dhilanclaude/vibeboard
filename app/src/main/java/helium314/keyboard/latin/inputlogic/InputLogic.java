@@ -2940,7 +2940,7 @@ public final class InputLogic {
             final boolean start = mConnection.getNgramContextFromNthPreviousWord(sp, 2).isBeginningOfSentenceContext();
             dev.vibeboard.typing.LearnedCorrections.onCommit(settingsValues,
                     StringUtilsKt.stripTrailingSeparatorsAndConnectors(mWordComposer.getTypedWord(), sp),
-                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp), pick, pending, start, n -> mConnection.getTextBeforeCursor(n, 0));
+                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp), pick, pending, start, n -> mConnection.getTextBeforeCursor(n, 0), n -> mConnection.getTextAfterCursor(n, 0));
         } catch (final Throwable ignored) { }
     }
 
