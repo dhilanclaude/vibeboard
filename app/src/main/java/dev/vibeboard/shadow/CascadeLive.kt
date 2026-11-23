@@ -44,8 +44,14 @@ object CascadeLive {
     /** tests set 0: the request is queued at once, not after a delay on the main looper */
     @Volatile @JvmField var debounceMs = DEBOUNCE_MS
 
-    /** a word with fewer letters is not asked about */
-    const val MIN_LETTERS = 3
+    /**
+     * a word with fewer letters is not asked about. 2 since rule version 8 (section "Short words" of docs/engine-decoder.md): two-letter words are a sixth of
+     * what is typed and a large share of what goes wrong ("us" for "is", "bt" for "by"). One-letter words gained nothing measurable from the model on public text
+     * (their candidates are few: the decoder with its short margin decides), so they are not asked about: every request at a word's first letter would be work
+     * for nothing on most words. A request costs about one decode (whole-word scores need the row after the word: the context's next-token distribution alone
+     * does not give them).
+     */
+    const val MIN_LETTERS = 2
 
     class Settings(val threshold: Double, val waitMs: Long)
 

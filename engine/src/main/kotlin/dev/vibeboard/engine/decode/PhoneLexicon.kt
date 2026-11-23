@@ -41,6 +41,12 @@ object PhoneLexicon {
         "wtf" to 105, "wth" to 65, "fyi" to 90, "asap" to 100, "bc" to 100, "cuz" to 105, "tho" to 135, "tbf" to 80, "afaik" to 60, "iirc" to 95,
         "nah" to 130, "yep" to 115, "lmfao" to 125, "bruh" to 110)
 
+    /**
+     * One-letter chat abbreviations (you, are, why, ok, and, see, be). Not lexicon words (a single letter other than a / i is never one, see [accept]): the
+     * decoder protects them as typed strings only (DecoderParams.chatLetterBonus), so a slip is never corrected to one of them.
+     */
+    val CHAT_LETTERS: Set<String> = setOf("u", "r", "y", "k", "n", "c", "b")
+
     private val shape = Regex("^[a-z]+('[a-z]+)?$")
 
     /** The decoder's form of a dictionary word: lower case, curly apostrophe straightened; null if it is not a-z with at most one inner apostrophe, is too long, or a single letter other than a / i. */

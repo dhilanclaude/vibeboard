@@ -1915,3 +1915,97 @@ Other changes in behaviour: a pick or a mark right before a closing mark no long
 Editor trace: one line per decision, `cb=pick-space|swipe-space|mark-space args=[added:CLASS]`, `[skipped:CLASS]` (the next character)
 or `[skipped:not-allowed:CLASS]` (the field or the settings take no automatic space). CLASS carries the code point only for spaces,
 line breaks and invisible characters (`line-break:u+000a`, `invisible:u+200b`, `space:u+0020`), never for letters, digits or marks.
+
+## 41. Short words: one-tap tokens, the model from two letters, extra margins (rule version 8, branch p2-shortwords)
+
+**Before.** Three rules kept the decoder away from the shortest words: a token of one tap was not decoded at all (`LiveDecoder.MIN_TAPS` 2: the keyboard's own
+decision stood, so a lone "j" meant as "I" stayed "j"), the model was asked only about words of three letters or more (`CascadeLive.MIN_LETTERS` 3), and a typed
+string outside the lexicon and the user's words of up to three letters gets +2.5 nats (`SHORT_UNKNOWN_BONUS`, section 14). Words of one and two letters are about
+a fifth of what is typed (public text: about 5 % one letter, 16 % two letters).
+
+**Evaluation.** `EvalMain` (via `LmExpMain sim`) system kind `sdump` (`ShortDump.kt`): the decoder at the live operating point (alpha 1.6, margins 3.5 / 2.0 /
+apostrophe 2.0, bonus 2.5 up to 3 letters) decodes every token, one-tap tokens included, and the model scores its top 4 and the literal of every token; one line per
+token with the typed and intended lengths, the class of the intended string and whether the literal carries the bonus. Option `shortinject=R` replaces a random
+word of a share R of the sentences by a string that must stay (`ShortWords.INJECT`: idk, tbh, ok, hm, hmm, lol, ty, np, jk, ... and the single letters other
+than a and i, used as variables or initials). Rules are replayed from the dump (host script, `vb_short_sim.py`): the decoder rule, the mixture of rule version 5,
+and the phone's gates. Three sets on held-out text, simulated typist, model in the loop: own text (8 x 3,000 words, 23,288 tokens), casual (8 x 3,000, 23,324),
+casual with must-stay strings in half the sentences (6 x 3,000, 17,506; 443 keep-list strings and 413 single letters typed correctly).
+
+Words wrong per 1,000 tokens of the bucket / false corrections per 1,000 correctly typed tokens of the bucket (bucket = typed letters), all tokens wrong:
+
+| rule | set | 1 letter | 2 letters | 3 letters | 4+ | 1-2 letters | must-stay changed: keep-list / single letters | all wrong |
+|---|---|---|---|---|---|---|---|---|
+| rule 7 (one tap not decoded, model from 3 letters) | own | 92.7 / 0.0 | 27.1 / 1.3 | 18.7 / 4.9 | 21.6 / 4.0 | 42.0 / 1.0 | 0 / 0 of 42 | 2.619 % |
+| **rule 8** | own | 27.2 / 1.0 | 19.0 / 3.0 | 18.7 / 4.9 | 21.6 / 4.0 | 20.8 / 2.5 | 0 / 1 of 42 | **2.186 %** |
+| rule 7 | casual | 87.2 / 0.0 | 42.9 / 4.2 | 30.4 / 8.5 | 28.1 / 10.6 | 54.3 / 3.1 | 0 of 139 / 0 of 42 | 3.597 % |
+| **rule 8** | casual | 27.4 / 2.8 | 34.0 / 4.8 | 30.4 / 8.5 | 28.1 / 10.6 | 32.6 / 4.3 | 1 / 3 | **3.138 %** |
+| rule 7 | must-stay | 102.8 / 0.0 | 55.7 / 7.0 | 29.5 / 11.5 | 27.1 / 6.7 | 71.3 / 4.7 | 13 of 443 / 0 of 413 | 4.176 % |
+| **rule 8** | must-stay | 60.5 / 12.7 | 46.7 / 7.0 | 29.5 / 11.5 | 27.1 / 6.7 | 51.4 / 8.9 | 15 / 15 | **3.696 %** |
+
+Against rule 7 on identical tokens: own +115 / -14 words, casual +126 / -19, must-stay +121 / -37.
+
+The steps, all tokens wrong (own / casual / must-stay):
+
+| | own | casual | must-stay |
+|---|---|---|---|
+| rule 7 | 2.619 % | 3.597 % | 4.176 % |
+| (a) one-tap tokens decoded, no extra margin | 2.297 | 3.263 | 4.147 (single letters changed 79 of 413) |
+| (b) + the model for words of every length | 2.134 | 3.074 | 3.976 (70 of 413; keep-list 31 of 443) |
+| (d) (b) + extra margin 2.5 for one letter, 1.0 for two | 2.181 | 3.134 | 3.713 (10; 15) |
+| (d) without the model below 3 letters | 2.340 | 3.310 | 3.879 |
+| **rule 8: (d) with the model from 2 letters** | **2.186** | **3.138** | **3.696** (15; 15) |
+| (d) without the short-unknown bonus | 2.168 | 3.083 | 3.742 (15; 26) |
+| (d) with the bonus only for 3 letters | 2.173 | 3.083 | 3.742 (15; 25) |
+| (d) with the bonus 4.0 | 2.207 | 3.164 | 3.724 (8; 14) |
+
+Margins (one letter / two letters) on (b), must-stay set: 2 / 1: 3.713 %, 15 single letters changed; 2.5 / 1: 3.713 %, 10; 3 / 1: 3.702 %, 4; on the natural sets 2.5 / 1
+costs 2-3 words against 2 / 1 and 3 / 1 another 4. A false correction counts three times in this project's objective, and the must-stay set has single letters
+about eight times as often as natural text: 2.5 / 1.
+
+**Rule version 8.** (1) `LiveDecoder.MIN_TAPS` 1: a token of one tap is decoded like any other (its candidates are the one-letter words a and i, the literal and
+words reachable with a missed letter). (2) An extra margin for replacing a literal of one or two letters (letters and digits counted, so "5he" is a three-key
+word): `DecoderParams.shortMargins` = `LiveDecoder.SHORT_MARGINS` (0, 2.5, 1.0) decoder nats on top of the class margin, and `CascadeRule.SHORT_MARGINS`
+(0, 2.5, 1.0) touch nats on top of `MIX_MARGIN` in the mixture; apostrophe-only forms keep their own margins. (3) `CascadeLive.MIN_LETTERS` 2: the model is asked
+from the second letter (live, and in shadow with every-word asking). One-letter words gain nothing measurable from the model (rule 8 with the model for every
+length: 2.181 / 3.134 / 3.713 %), and a request at every word's first letter would be work for nothing on nearly every word. (4) The short-unknown bonus stays
+(2.5 up to three letters): without it (on (d)) the natural sets gain 0.01-0.05 points, but keep-list strings are changed 1.7 times as often (26 against 15 of 443). It
+does not need to depend on an abbreviation list: the chat abbreviations are lexicon words (`PhoneLexicon.CHAT_WORDS`) and the user's own words are protected
+as words (`literalLp`), so the bonus only ever applies to strings that are neither.
+
+**One-letter chat abbreviations.** On the emulator (fresh install, generic touch model, no model) "see u soon" typed with clean taps became "see I soon":
+"u" (you) sits next to "i" and is not a lexicon word. (5) `PhoneLexicon.CHAT_LETTERS` = u, r, y, k, n, c, b (you, are, why, ok, and, see, be) get
+`DecoderParams.chatLetterBonus` = `LiveDecoder.CHAT_LETTER_BONUS` 4.0 nats on top of the short-unknown bonus when typed as a whole token. They stay out of the
+lexicon, so nothing is ever corrected to them. A second dump (`sdump` with a `chatLetter` column; own 6 x 2,000 words, casual 6 x 2,000, must-stay 9 x 2,000 with
+111 chat letters typed correctly) on rule 8:
+
+| chat-letter bonus | own wrong | casual wrong | must-stay wrong | chat letters changed (casual / must-stay) | other single letters changed (must-stay) |
+|---|---|---|---|---|---|
+| 0 | 2.230 % | 3.222 % | 3.686 % | 2 of 12 / 2 of 111 | 11 of 306 |
+| 2 | 2.230 | 3.205 | 3.686 | 0 / 0 | 11 |
+| **4** | 2.230 | 3.222 | 3.686 | 0 / 0 | 11 |
+| 6 | 2.230 | 3.239 | 3.698 | 0 / 0 | 11 |
+| 9 | 2.255 | 3.273 | 3.732 | 0 / 0 | 11 |
+
+2 is enough for the simulated typist (whose touch model is the personal one); 4 leaves room for the wider generic touch model of a fresh install and costs nothing
+measurable. This is the only place where the short-unknown protection depends on the string rather than its length: the longer chat abbreviations are lexicon words
+already.
+
+**Export (schema 24).** `decoder.short_kind`: bit 1 the typed string got the short-unknown bonus, bit 2 it is a chat letter (got the chat-letter bonus), so the
+next export replays rule 8 exactly (before, "not a lexicon word" could only be read from HeliBoard's candidate rows, which disagree for the chat words of
+`PhoneLexicon.CHAT_WORDS`). `segment` (schema 22) is now named in `decoder_fields` too: it was written but not named, so readers by name never saw it.
+
+**With the automatic I.** A typed "i" stays a forced correction to "I" (the decoder is not asked); a "j" the decoder reads as "i" goes through
+`VbDecoderStrip.decoderWord` with the automatic-I switch and is committed as "I" (VbShortWordsTest).
+
+**Cost.** One more model request per word of two letters or more (at its second letter; for a longer word the answer is superseded by the next letter's).
+In the simulation a request for a 1-2 letter string costs about two thirds of one for a longer word (4.1 strings, mostly single tokens). A whole-word score
+needs the row after the word's last token (the probability that the word ends there), so the context's next-token distribution, which the prediction pass
+and the context prefetch already have, does not make these requests free: each is about one decode. At the phone's measured cost of a decision request
+(about 43 ms for 4 strings) that is about 3 to 4 s of model time per 100 words. Asking at the first letter as well would double it for no measured gain.
+
+**What the simulation cannot show.** The simulated typist has no context-aware key targets (section 20): on the phone they already move many one-tap slips to
+the likelier letter before the decoder sees them, so the one-letter gain on the phone is smaller than 93 -> 27 per 1,000. The share of single letters meant as
+typed is a guess (natural text: 4 % of one-letter tokens; the must-stay set: a third).
+
+Tests: engine `ShortWordsTest` (one-tap decoding and the margin, letters and digits counted, apostrophe forms, the mixture's short margin, the model-only rule
+unchanged), app `VbShortWordsTest` (a slipped "j" becomes "I"; k, x, a tapped cleanly stay; switch off: nothing changes; a typed i is still the automatic I).

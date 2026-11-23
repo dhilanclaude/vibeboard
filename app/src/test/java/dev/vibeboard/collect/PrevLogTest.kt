@@ -54,7 +54,7 @@ class PrevLogTest {
         assertEquals(-1f, p.leadLeft); assertEquals(9.5f, p.leadRight); assertNull(p.touchLead); assertEquals(1.25f, p.score)
         assertNull(p.best, "memory only")
         assertEquals(CollectCodec.toText(d), CollectCodec.toText(back))
-        assertTrue(CollectCodec.DECODER_FIELDS.last() == "prev_check")
+        assertEquals("prev_check", CollectCodec.DECODER_FIELDS[CollectCodec.DECODER_FIELDS.indexOf("rule_version") + 1], "named right after rule_version, in the order written")
     }
 
     @Test fun aProposedRevisionIsInTheCorrectionLogEntryAndANotProposedOneIsNot() {

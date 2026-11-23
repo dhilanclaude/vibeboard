@@ -423,6 +423,12 @@ Stages of the model-mixed key targets: `key_prior_model` (the letter-table looku
 `stages`: per stage `{count, sum_ms, sum_n, bins}` with log-scale bins, 4 per octave starting at `bin_min_ms` (bin i covers
 `bin_min_ms * 2^(i/4)` up to the next); `ring`: the last 2000 events, rows `[day, stage, ms, n]`.
 
+**Schema 24: short words** (branch p2-shortwords; docs/engine-decoder.md, "Short words"). The decoder element gains `short_kind` (named in
+`tuning.decoder_fields` after `segment`, which is now named there as well; it was written since schema 22): the typed string's class for the short-word rule
+of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown bonus to it (not a lexicon word, not known through the user's dictionaries,
+at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
+No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
+
 ## How taps are captured (frame of the offsets)
 
 * A tap is recorded when a key press on the alphabet layout is sent to the input logic: the finger must have gone down on the

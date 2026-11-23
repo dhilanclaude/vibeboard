@@ -65,6 +65,19 @@ object CascadeRule {
      */
     const val MIX_USER = 0.5
 
+    /**
+     * Since rule version 8 (docs/engine-decoder.md, section "Short words"): the model is asked about words from two letters, and replacing a literal of one
+     * or two letters needs [SHORT_MARGINS][letters] touch nats more than [MIX_MARGIN] (apostrophe-only forms keep [MIX_APOSTROPHE_MARGIN]). Chosen on public
+     * text with the model in the loop and must-stay short strings (abbreviations, interjections, single letters used as variables or initials) mixed in.
+     */
+    val SHORT_MARGINS = doubleArrayOf(0.0, 2.5, 1.0)
+
+    /** the extra margin of [margins] for replacing [literal] (by its letters and digits; none beyond the array) */
+    fun shortMargin(literal: String, margins: DoubleArray = SHORT_MARGINS): Double {
+        val n = literal.count { it.isLetterOrDigit() }
+        return if (n >= 1 && n < margins.size) margins[n] else 0.0
+    }
+
     /** The mixture's score; [lmBase] (default: [lmLogProb], no user part) is the background's share of [lmLogProb], weighed [ngramWeight]; the rest is weighed [userWeight]. */
     fun mixScore(touchLogLik: Double, lmLogProb: Double, model: Double, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
                  lmBase: Double = lmLogProb, userWeight: Double = MIX_USER): Double =
@@ -75,11 +88,12 @@ object CascadeRule {
      * [mixScore]: the text to commit, or null if the model could not score the literal (then the decoder's own decision stands).
      */
     fun decide(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
-               margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER): String? {
+               margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER,
+               shortMargins: DoubleArray = SHORT_MARGINS): String? {
         val li = set.indexOfFirst { it.isLiteral }
         if (li < 0 || !lm[li].isFinite()) return null
         val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
-        return pick(set, literal, lm, sc, li, margin, apostropheMargin)
+        return pick(set, literal, lm, sc, li, margin + shortMargin(literal, shortMargins), apostropheMargin)
     }
 
     /**

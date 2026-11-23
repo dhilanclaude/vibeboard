@@ -84,15 +84,29 @@ object LiveDecoder {
      * compete under the same decision rule as one-word readings (DecoderParams.maxWords, pOmitSpace; section "One to four words in one search").
      * 7: an omitted space costs ln 0.001 instead of ln 0.01 (a split by omissions alone needs strong evidence), and a word right after "@" is never
      * corrected or split (dev.vibeboard.typing.Handles).
+     * 8: short words (section "Short words"): a token of one tap is decoded too ([MIN_TAPS] 1), the model is asked about words from two letters
+     * (CascadeLive.MIN_LETTERS 2), and replacing a typed string of one or two letters needs an extra margin ([SHORT_MARGINS] in the decoder,
+     * CascadeRule.SHORT_MARGINS in the mixture); a typed one-letter chat abbreviation (u, r, y, k, n, c, b) gets [CHAT_LETTER_BONUS].
      */
-    const val RULE_VERSION = 7
+    const val RULE_VERSION = 8
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
     /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
     const val SHORT_UNKNOWN_BONUS = 2.5
     const val SHORT_UNKNOWN_MAX_LEN = 3
-    const val MIN_TAPS = 2
+    /** a token of fewer taps is not decoded (the keyboard's own decision stands); 1 since rule version 8: "j" for "I" is a one-tap slip */
+    const val MIN_TAPS = 1
+    /**
+     * extra margin (decoder nats) for replacing a typed string of 1 / 2 letters (index = letters; DecoderParams.shortMargins): a one-letter string meant as typed
+     * (a variable, an initial) or a two-letter one ("hm", "ty") is wrongly replaced far more often than a longer one at the same margin (section "Short words")
+     */
+    val SHORT_MARGINS = doubleArrayOf(0.0, 2.5, 1.0)
+    /**
+     * nats added to the language-model score of a typed one-letter chat abbreviation (engine PhoneLexicon.CHAT_LETTERS: u, r, y, k, n, c, b; DecoderParams.chatLetterBonus):
+     * with one-tap tokens decoded, "u" (you) and "k" (ok) next to "i" would otherwise be taken for slips (section "Short words")
+     */
+    const val CHAT_LETTER_BONUS = 4.0
     private const val ALTERNATIVES = 2
 
     private val lock = Any()
@@ -345,7 +359,8 @@ object LiveDecoder {
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
-                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null))
+                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
+                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */
