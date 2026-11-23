@@ -1278,8 +1278,8 @@ typing for the cores during every decode; priority and thread count are unchange
 **The adaptive wait** (`AdaptiveWait`, used by `CascadeLive.beforeCommit`). In live mode a word whose model answer is not there at the commit used to wait
 the whole budget (`vb_cascade_wait_ms`, 40 ms). Where the model is usually late that is 40 ms on nearly every word for nothing. Now every request of the
 cascade (live and shadow) leaves an answer time: answered after T ms (request queued to answer, also when the answer came after the commit), or ended
-without an answer after d ms (replaced by a newer request, failed: all that is known is T > d). The last 16 are kept for the process (a field change keeps
-them: they describe the device). At a commit whose answer is still out, with the request queued `age` ms ago and the budget `max`:
+without an answer after d ms (replaced by a newer request, failed: all that is known is T > d). The last 16 of each are kept for the process (a field change keeps
+them: they describe the device; the two kinds are kept apart, so that the many short unanswered times of a slow device, where each key's request replaces the waiting one, cannot push the answer times out). At a commit whose answer is still out, with the request queued `age` ms ago and the budget `max`:
 - hits = answers with age < T <= age + max; misses = answers with T > age + max and requests without an answer whose d > age + max (answers faster than
   `age`, and unanswered requests that ended inside the window, say nothing about this request);
 - fewer than 4 requests seen: wait up to max (as before); fewer than 2 hits + misses: wait at most 10 ms (this request is slower than every recent one);

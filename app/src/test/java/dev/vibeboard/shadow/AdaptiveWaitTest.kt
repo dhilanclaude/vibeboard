@@ -32,6 +32,14 @@ class AdaptiveWaitTest {
         assertEquals(10L, v.plan(50f, 40).waitMs)
     }
 
+    @Test fun manyShortUnansweredRequestsDoNotCrowdOutTheAnswerTimes() {
+        // a slow device: every key's request replaces the waiting one ~150 ms later, and the one that runs answers after ~3 s
+        val w = of(3000f, 3100f, 2900f)
+        repeat(40) { w.noAnswer(150f) }
+        val p = w.plan(150f, 40)
+        assertEquals(Kind.SKIP, p.kind); assertEquals(3, p.misses)
+    }
+
     @Test fun aFastDeviceWaitsOnlyUntilTheAnswerIsDue() {
         val w = of(60f, 70f, 80f, 65f)
         val p = w.plan(50f, 40)             // all four would arrive within 50..90 ms: wait until 80 + 4

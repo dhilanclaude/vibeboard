@@ -4,7 +4,7 @@ package dev.vibeboard.shadow
 /**
  * How long a commit waits for the model's answer ([CascadeLive.beforeCommit]), from this device's recent answer times.
  *
- * Every request of the cascade ends in one of two ways, and both are kept (the last [SIZE]): answered after T ms (queued -> answer, also when the
+ * Every request of the cascade ends in one of two ways, and both are kept (the last [SIZE] of each): answered after T ms (queued -> answer, also when the
  * answer came after the commit), or ended without an answer after d ms (replaced by a newer request, failed): then all we know is T > d.
  *
  * At a commit whose answer is not there yet, the request was queued [ageMs] ago, and the longest wait allowed is [maxMs] (the setting; 40 ms):
@@ -18,33 +18,37 @@ package dev.vibeboard.shadow
  * The wait ends as soon as the answer is there, so a wait costs the time until the answer or the planned wait, whichever is shorter; never more than max.
  */
 class AdaptiveWait(private val size: Int = SIZE) {
-    /** > 0: answered after this many ms; < 0: ended without an answer after -value ms */
-    private val ring = FloatArray(size)
-    private var n = 0
-    private var at = 0
+    /**
+     * Answer times and times of requests that ended without an answer, each in a ring of its own: on a slow device every key's request replaces the
+     * waiting one after a key interval, and those many short "no answer" times must not push the few real answer times out.
+     */
+    private class Ring(size: Int) {
+        val v = FloatArray(size); var n = 0; var at = 0
+        fun put(x: Float) { v[at] = x; at = (at + 1) % v.size; if (n < v.size) n++ }
+        fun clear() { n = 0; at = 0 }
+    }
+    private val answers = Ring(size)
+    private val unanswered = Ring(size)
 
     enum class Kind { NO_HISTORY, GRACE, SKIP, WAIT }
     class Plan(val kind: Kind, val waitMs: Long, val hits: Int, val misses: Int)
 
-    @Synchronized fun answered(ms: Float) = put(ms.coerceAtLeast(0.001f))
-    @Synchronized fun noAnswer(ms: Float) = put(-ms.coerceAtLeast(0.001f))
+    @Synchronized fun answered(ms: Float) = answers.put(ms.coerceAtLeast(0.001f))
+    @Synchronized fun noAnswer(ms: Float) = unanswered.put(ms.coerceAtLeast(0.001f))
 
-    private fun put(v: Float) { ring[at] = v; at = (at + 1) % size; if (n < size) n++ }
-
-    @Synchronized fun reset() { n = 0; at = 0 }
+    @Synchronized fun reset() { answers.clear(); unanswered.clear() }
 
     @Synchronized fun plan(ageMs: Float, maxMs: Long): Plan {
         if (maxMs <= 0) return Plan(Kind.SKIP, 0, 0, 0)
-        if (n < MIN_SAMPLES) return Plan(Kind.NO_HISTORY, maxMs, 0, 0)
+        if (answers.n + unanswered.n < MIN_SAMPLES) return Plan(Kind.NO_HISTORY, maxMs, 0, 0)
         val end = ageMs + maxMs
         var hits = 0; var misses = 0; var latestHit = 0f
-        for (i in 0 until n) {
-            val v = ring[i]
-            if (v > 0f) {
-                if (v > ageMs && v <= end) { hits++; if (v > latestHit) latestHit = v }
-                else if (v > end) misses++
-            } else if (-v > end) misses++
+        for (i in 0 until answers.n) {
+            val v = answers.v[i]
+            if (v > ageMs && v <= end) { hits++; if (v > latestHit) latestHit = v }
+            else if (v > end) misses++
         }
+        for (i in 0 until unanswered.n) if (unanswered.v[i] > end) misses++
         if (hits + misses < MIN_INFORMATIVE) return Plan(Kind.GRACE, minOf(maxMs, GRACE_MS), hits, misses)
         if (hits < MIN_HIT_SHARE * (hits + misses)) return Plan(Kind.SKIP, 0, hits, misses)
         val w = kotlin.math.ceil(latestHit - ageMs + SLACK_MS).toLong().coerceIn(1L, maxMs)
