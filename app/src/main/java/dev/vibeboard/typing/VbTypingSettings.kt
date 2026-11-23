@@ -113,6 +113,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** swipe typing adapts to the user: parameters fitted from the statistics of kept swipes (see dev.vibeboard.swipe.SwipeFitStore) */
     val swipePersonal = prefs.getBoolean(PREF_SWIPE_PERSONAL, DEFAULT_SWIPE_PERSONAL)
 
+    /** vb_swipe_preview_text: the swiped word shown in a bubble over the keyboard (HeliBoard's gesture floating preview), off by default */
+    val swipePreviewText = swipePreviewText(prefs)
+
     /** how soon the horizontal space bar swipe starts (see SpaceSwipeMode and VbSpaceSwipe); Off is HeliBoard timing. The horizontal action None switches it all off */
     val spaceSwipeMode = SpaceSwipeMode.migrate(
         if (prefs.contains(PREF_SPACE_SWIPE_SENSITIVITY)) prefs.getString(PREF_SPACE_SWIPE_SENSITIVITY, null) else null,
@@ -198,6 +201,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
         const val PREF_SWIPE_TYPING = "vb_swipe_typing"
         const val PREF_SWIPE_PERSONAL = "vb_swipe_personal"
+        const val PREF_SWIPE_PREVIEW_TEXT = "vb_swipe_preview_text"
         const val PREF_SPELLCHECK_UNDERLINE = "vb_spellcheck_underline"
         /** the old on/off switch, only read when PREF_SPACE_SWIPE_SENSITIVITY was never set (off becomes "off", on becomes the default) */
         const val PREF_SPACE_SWIPE_IMMEDIATE = "vb_space_swipe_immediate"
@@ -209,6 +213,17 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_LEARN_ON_RESTORE = true
         const val DEFAULT_SWIPE_TYPING = false
         const val DEFAULT_SWIPE_PERSONAL = true
+        const val DEFAULT_SWIPE_PREVIEW_TEXT = false
+
+        /** The word preview of Vibeboard's swipe typing: the stored value, else what the user explicitly stored for HeliBoard's own
+         *  "floating preview" switch (only reachable with the gesture library), else off. Nothing is written: an install that never
+         *  touched either switch reads off. */
+        @JvmStatic fun swipePreviewText(prefs: android.content.SharedPreferences): Boolean = when {
+            prefs.contains(PREF_SWIPE_PREVIEW_TEXT) -> prefs.getBoolean(PREF_SWIPE_PREVIEW_TEXT, DEFAULT_SWIPE_PREVIEW_TEXT)
+            prefs.contains(helium314.keyboard.latin.settings.Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT) ->
+                prefs.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT, DEFAULT_SWIPE_PREVIEW_TEXT)
+            else -> DEFAULT_SWIPE_PREVIEW_TEXT
+        }
         const val DEFAULT_SPELLCHECK_UNDERLINE = false
         const val DEFAULT_SPACE_SWIPE_VERTICAL = true
         const val DEFAULT_SPACE_LONG_PRESS = SPACE_LONG_PRESS_NOTHING

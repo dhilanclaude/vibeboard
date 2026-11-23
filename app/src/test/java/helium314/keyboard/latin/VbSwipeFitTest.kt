@@ -136,6 +136,27 @@ class VbSwipeFitTest : VbInputHarness() {
         assertEquals(0, VbCollect.swipeBatchSizeForTest() + storedSwipes())
     }
 
+    @Test fun decodeTimingOnlyWhereDataIsCollected() {
+        fun timed() = VbCollect.data()!!.timing.stages[SwipeTyping.T_DECODE]?.count ?: 0L
+        swipe("hello")
+        assertEquals(1L, timed())
+        val decodes = SwipeTyping.decodesForTest
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
+        setText("")
+        swipe("world"); swipe("money")
+        assertEquals(decodes + 2, SwipeTyping.decodesForTest)            // still decoded and committed
+        assertEquals(1L, timed())                                        // but not timed
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        setText("")
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        swipe("quiet")
+        assertEquals(1L, timed())
+        setInputType(InputType.TYPE_CLASS_TEXT)
+        setText("")
+        swipe("hello")
+        assertEquals(2L, timed())
+    }
+
     @Test fun theFitFollowsTheStoredSumsAndEraseForgetsBoth() {
         keptSwipes(30, dyP = 0.35)
         assertEquals(30, storedSwipes())

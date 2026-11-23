@@ -132,7 +132,7 @@ object SwipeTyping {
         val sv = Settings.getValues()
         last = null
         if (sv.mInputAttributes.mIsPasswordField) return SuggestedWords.emptyInstance
-        val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { Timing.record("swipe_failed", 0f, 1); null }
+        val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { timing("swipe_failed", 0f); null }
         if (d == null || d.words.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
         val out = ArrayList<SuggestedWordInfo>(d.words.size)
         val raw = ArrayList<String>(d.words.size)
@@ -185,11 +185,15 @@ object SwipeTyping {
             val trace = SwipeTrace(xs, ys, ts)
             val t0 = System.nanoTime()
             val r = d.decode(trace, context, m, SUGGESTIONS)
-            Timing.record(T_DECODE, (System.nanoTime() - t0) / 1e6f, 1)
+            timing(T_DECODE, (System.nanoTime() - t0) / 1e6f)
             decodesForTest++
             Decoded(trace, kg, if (geometryForTest != null) keyGeometryForTest else keyGeom, params, r.map { it.word })
         }
     }
+
+    /** Decode timings only where data is collected (numbers only, as for "suggest"): a swipe in a password, incognito or no-learning
+     *  field, or with collection off, leaves no trace in the statistics, not even a count. */
+    private fun timing(stage: String, ms: Float) { if (VbCollect.collecting()) Timing.record(stage, ms, 1) }
 
     /** tests: the collection's geometry that goes with [geometryForTest] */
     @Volatile @JvmField var keyGeometryForTest: KeyGeometry? = null

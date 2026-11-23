@@ -177,6 +177,24 @@ class VbSwipeTypingTest : VbInputHarness() {
         assertTrue(SwipeTyping.outcomesForTest.isEmpty())
     }
 
+    @Test fun theWordBubbleIsOffByDefaultAndHasItsOwnSwitch() {
+        assertFalse(Settings.getValues().mGestureFloatingPreviewTextEnabled)     // swipe typing on, the bubble switch never touched: off
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT, true) }
+        setText("")
+        assertTrue(Settings.getValues().mGestureFloatingPreviewTextEnabled)
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT, false); putBoolean(Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT, true) }
+        setText("")
+        assertFalse(Settings.getValues().mGestureFloatingPreviewTextEnabled)     // the own switch decides
+        latinIME.prefs().edit { remove(VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT) }
+        setText("")
+        assertTrue(Settings.getValues().mGestureFloatingPreviewTextEnabled)      // never set: an explicit choice on HeliBoard's switch carries over
+        latinIME.prefs().edit { remove(Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT); putBoolean(VbTypingSettings.PREF_SWIPE_TYPING, false) }
+        setText("")
+        assertTrue(Settings.getValues().mGestureFloatingPreviewTextEnabled)      // swipe typing off: HeliBoard's value as before (default on)
+        swipe("hello")
+        assertEquals(0, SwipeTyping.decodesForTest)
+    }
+
     @Test fun slidePopupIsSuspendedOnlyOnLettersAndOnlyWhileGesturesAreHandled() {
         assertTrue(SlideOpensPopup.inputModeFree('a'.code, gesturesHandled = false, keySwipeAllowed = false))
         assertFalse(SlideOpensPopup.inputModeFree('a'.code, gesturesHandled = true, keySwipeAllowed = false))
