@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 18)
+# Vibeboard collected data: export schema (schema 19)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -310,6 +310,14 @@ request at the commit), `cascade_wait_taken`, `cascade_wait_nohistory`, `cascade
 ms = the call), `llm_blocked` (ms = length of the block that starts), `llm_refused_blocked` (a request dropped during a block; ms = time left) and
 `llm_gather_error`. Events are unchanged.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
+
+**Schema 19: the user's words in the decoder's scores** (branch p2-mixstore). Each decoder candidate gains two fields (named in
+`decoder_candidate_fields`): `user_lp`, what the user's own words add to the candidate's language-model score (`ngram_lp` minus the same score without
+anything learned from the user: the personal store's weight, the stored frequency of a user word, the protection of a typed string the user's dictionaries
+know; nats, rounded to 0.25; not made relative, it is a difference already; null without the n-gram), and `user_word` (1: a word of the user's dictionaries
+or of the personal store that the lexicon lacks, or a typed string they know). Rule version 5 weighs `user_lp` on its own in the mixture
+(docs/engine-decoder.md section 32), so with these fields an export can replay versions 4 and 5 side by side. Readers of older documents find ten
+candidate fields.
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.
 *Live decisions* (the decoder switch on, the decoder decided; `live_decision` 1): `status` 0 the decoder was sure (the on-device model was not asked), 1 the model's answer was ready when the word was committed and its decision was used, 2 it was waited for (at most the wait budget, default 40 ms) and used, 3 timed out (the decoder's own decision stood; `wait_ms` is how long the commit waited), 4 unsure but no cascade possible (no model, model not loaded, the context not warm for the field, the cascade switch `vb_decoder_cascade` off, no answer); -1 where the cascade was not in play. `change` (status 1 and 2): 0 the model agreed with the decoder, 1 it chose another candidate, 2 it kept the typed string where the decoder replaced it; -1 otherwise. `wait_ms`: the wait at commit, null if there was none.

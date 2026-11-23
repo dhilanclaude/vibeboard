@@ -542,7 +542,8 @@ object DecoderShadow : DecoderHook {
             fun uniLp(text: String): Double = text.split(' ').sumOf { w -> val u = uw?.indexOf(w) ?: -1; maxOf(uni.lp(w), if (u >= 0) uw!!.lp[u] else Double.NEGATIVE_INFINITY) }
             val cands = picked.map { h ->
                 DecoderCandidate(h.touchLogLik.toFloat(), (if (h.isLiteral && knownUser) maxOf(uniLp(h.text), UserWords.lpOf(ls.lexicon, uc.knownF)) else uniLp(h.text)).toFloat(), h.text.count { it in 'a'..'z' }, h.words, h.isLiteral).also {
-                    if (asset != null) it.ngramLp = h.lmLogProb.toFloat()
+                    if (asset != null) { it.ngramLp = h.lmLogProb.toFloat(); it.userLp = (h.lmLogProb - h.lmBase).toFloat() }
+                    it.userWord = h.userWord
                 }
             }
             val strings = picked.map { it.text }

@@ -114,7 +114,28 @@ class DecoderCandidate(
     var hbIndex: Int = -1,
     /** the bundled n-gram's log probability of the candidate given the previous words (null: no n-gram or no context) */
     var ngramLp: Float? = null,
+    /** what the user's own words add to [ngramLp] (Hypothesis.lmLogProb - Hypothesis.lmBase: the personal store's weight, a user word's stored frequency, a known typed string's protection; null: no n-gram) */
+    var userLp: Float? = null,
+    /** the candidate is a word of the user's dictionaries or the personal store that the lexicon lacks (Hypothesis.userWord) */
+    var userWord: Boolean = false,
 )
+
+/**
+ * The mixture's choice ([dev.vibeboard.engine.decode.CascadeRule.decide], the live rule) among the logged decoder candidates [idx] (the typed string [lit] among them),
+ * from their logged numbers and the model's scores [model] (null: none): an index into [cands], or null when the typed string has no model score.
+ */
+internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, model: (Int) -> Double?): Int? {
+    val litText = strings.getOrNull(lit) ?: return null
+    val set = idx.map { j ->
+        val c = cands[j]; val lm = (c.ngramLp ?: c.uniLp).toDouble()
+        dev.vibeboard.engine.decode.Hypothesis(strings.getOrNull(j) ?: "\u0000$j", c.touchLl.toDouble(), lm, 0.0, j == lit, c.words, lm - (c.userLp ?: 0f).toDouble(), c.userWord)
+    }
+    val m = DoubleArray(idx.size) { model(idx[it]) ?: Double.NEGATIVE_INFINITY }
+    val out = dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m) ?: return null
+    if (out == litText) return lit
+    val k = set.indexOfFirst { !it.isLiteral && it.text == out }
+    return if (k < 0) lit else idx[k]
+}
 
 /**
  * What the shadow decoder did for a word. [finalIndex]: index of the candidate equal to the word that finally stood in the text,
@@ -226,6 +247,7 @@ object RelativeScores {
         for (c in cs) {
             c.touchLl = rel(c.touchLl, touch) ?: Float.NaN; c.uniLp = rel(c.uniLp, uni) ?: Float.NaN   // NaN is written as null
             c.lmWholeWordLogprob = rel(c.lmWholeWordLogprob, lm); c.ngramLp = rel(c.ngramLp, ng)
+            c.userLp = c.userLp?.let { round(it) }
         }
         d.lateGain = d.lateGain?.let { round(it) }
     }
@@ -404,21 +426,10 @@ class TuningLog(private val day: () -> Long) {
         val lit = d.candidates.indexOfFirst { it.isLiteral }
         if (lit < 0) return
         fun lm(j: Int): Double? = d.candidates[j].lmWholeWordLogprob?.takeIf { it.isFinite() }?.toDouble()
-        val litLm = lm(lit) ?: return
-        // the live rule since rule version 4 (CascadeRule.decide): touch + MIX_NGRAM x the decoder's language model (n-gram, else unigram) + MIX_MODEL x the model
-        fun mix(j: Int, model: Double): Double { val c = d.candidates[j]; return dev.vibeboard.engine.decode.CascadeRule.mixScore(c.touchLl.toDouble(), (c.ngramLp ?: c.uniLp).toDouble(), model) }
-        val litScore = mix(lit, litLm)
-        var best = -1; var bestScore = Double.NEGATIVE_INFINITY
-        for (j in d.candidates.indices) {
-            if (j == lit || (c.setMask shr j) and 1 == 0) continue
-            if (strings.getOrNull(j) == strings.getOrNull(lit)) continue
-            val l = lm(j) ?: continue
-            val s = mix(j, l)
-            if (s > bestScore) { best = j; bestScore = s }
-        }
-        val apostropheOnly = best >= 0 && strings.getOrNull(best)?.replace("'", "") == strings.getOrNull(lit)?.replace("'", "")
-        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MIX_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN
-        val out = if (best >= 0 && bestScore - litScore > need) best else lit
+        lm(lit) ?: return
+        // the live rule (CascadeRule.decide: the mixture; since rule version 5 with the user's own words weighed on their own)
+        val idx = d.candidates.indices.filter { j -> j == lit || (j < 31 && (c.setMask shr j) and 1 != 0) }
+        val out = mixtureIndex(d.candidates, strings, idx, lit) { j -> lm(j) } ?: return
         val decoderOut = if (d.wouldKind == 0) lit else d.wouldIndex
         c.wouldIndex = out
         c.would = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }
@@ -491,19 +502,8 @@ object InTimeLook {
             val k = a.answerStrings.indexOf(strings.getOrNull(j) ?: return null)
             return if (k < 0) null else lm.getOrNull(k)?.takeIf { it.isFinite() }
         }
-        val litModel = modelOf(lit) ?: return
-        fun mix(j: Int, model: Double): Double { val d = cands[j]; return dev.vibeboard.engine.decode.CascadeRule.mixScore(d.touchLl.toDouble(), (d.ngramLp ?: d.uniLp).toDouble(), model) }
-        val litScore = mix(lit, litModel)
-        var best = -1; var bestScore = Double.NEGATIVE_INFINITY
-        for (j in cands.indices) {
-            if (j == lit || strings.getOrNull(j) == strings.getOrNull(lit)) continue
-            val m = modelOf(j) ?: continue
-            val s = mix(j, m)
-            if (s > bestScore) { best = j; bestScore = s }
-        }
-        val apostropheOnly = best >= 0 && strings.getOrNull(best)?.replace("'", "") == strings.getOrNull(lit)?.replace("'", "")
-        val need = if (apostropheOnly) dev.vibeboard.engine.decode.CascadeRule.MIX_APOSTROPHE_MARGIN else dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN
-        val out = if (best >= 0 && bestScore - litScore > need) best else lit
+        modelOf(lit) ?: return
+        val out = mixtureIndex(cands, strings, cands.indices.toList(), lit) { j -> modelOf(j) } ?: return
         c.wouldInTimeIndex = out
         c.wouldInTime = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }
     }
