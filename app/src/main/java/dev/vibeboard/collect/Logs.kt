@@ -156,6 +156,8 @@ class DecoderEvent(
     var cascade: CascadeLog? = null,
     /** schema 15: the personal store for the output: -1 not in use, 0 no entry contributed, else round(log2 of its capped weight) + 10 (numbers only, never the word) */
     var personalStore: Int = -1,
+    /** schema 16: the version of the decision rule the would-be decision ([wouldKind], [wouldIndex]) was taken with (LiveDecoder.RULE_VERSION); 0: not recorded (older logs, the rule of version 1) */
+    var ruleVersion: Int = 0,
 )
 
 /**

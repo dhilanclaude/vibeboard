@@ -29,10 +29,12 @@ class CountingLm(private val inner: LanguageModel, private val label: String) : 
 /**
  * Cascade: decoder [d1] (trigram) decides; when it is unsure the model [lm2] rescores the top [k] hypotheses and the literal, and the decision rule
  * (margin over the literal) is applied again with the model's scores. Unsure = the best hypothesis is less than [tu] nats above the runner-up, or the best
- * non-literal hypothesis is within [t] nats of the margin that decides about the literal (on either side).
+ * non-literal hypothesis is within [t] nats of the margin that decides about the literal (on either side). [ask]: when the model is asked: "unsure" (the cascade), "oov" (the literal is not a lexicon word), "oovunsure" (either), "always". [w]: the language-model term of the second decision is w x the model + (1 - w) x the decoder's own (n-gram and out-of-lexicon prior); 1 = the model alone.
  */
 class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private val p1: DecoderParams, private val alpha2: Double, private val margin2: Double,
-              private val apos2: Double, private val t: Double, private val k: Int, private val tu: Double) {
+              private val apos2: Double, private val t: Double, private val k: Int, private val tu: Double, private val ask: String = "unsure", private val w: Double = 1.0,
+              /** the rule when the model was asked only because the literal is unknown (not unsure): weight, touch weight, margin */
+              private val wOov: Double = w, private val alphaOov: Double = alpha2, private val marginOov: Double = margin2) {
     private fun norm(s: String) = s.replace("'", "")
 
     fun run(tok: SimToken, ctx: List<String>): Pair<String, List<String>> {
@@ -44,10 +46,11 @@ class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private v
         val runner = if (h.size >= 2) h[0].score - h[1].score else Double.POSITIVE_INFINITY
         var unsure = runner < tu
         if (bestOther != null) {
-            val need = if (norm(bestOther.text) == norm(r.literal)) p1.apostropheMargin else p1.margin
+            val need = if (norm(bestOther.text) == norm(r.literal)) p1.apostropheMargin else if (r.literalUnknown) (p1.unknownMargin ?: p1.margin) else p1.margin
             if (abs(bestOther.score - lit.score - need) < t) unsure = true
         }
-        if (!unsure) return Pair(r.output, r.top(3))
+        val asked = when (ask) { "always" -> true; "oov" -> r.literalUnknown; "oovunsure" -> r.literalUnknown || unsure; else -> unsure }
+        if (!asked) return Pair(r.output, r.top(3))
         val set = ArrayList<Hypothesis>(); set.addAll(h.take(k)); if (set.none { it.isLiteral }) set += lit
         val lm = DoubleArray(set.size)
         val single = set.indices.filter { set[it].words == 1 }
@@ -56,13 +59,14 @@ class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private v
             val (a, b) = set[i].text.split(' ')
             lm[i] = lm2.score(ctx, listOf(a))[0] + lm2.score(ctx + a, listOf(b))[0]
         }
-        val sc = DoubleArray(set.size) { lm[it] + alpha2 * set[it].touchLogLik }
+        val (ww, aa, mm) = if (unsure) Triple(w, alpha2, margin2) else Triple(wOov, alphaOov, marginOov)
+        val sc = DoubleArray(set.size) { (if (ww >= 1.0) lm[it] else ww * lm[it] + (1 - ww) * set[it].lmLogProb) + aa * set[it].touchLogLik }
         val order = set.indices.sortedByDescending { sc[it] }
         val li = set.indexOfFirst { it.isLiteral }
         val bi = order.firstOrNull { !set[it].isLiteral && set[it].text != r.literal }
         var out = r.literal
         if (bi != null) {
-            val need = if (norm(set[bi].text) == norm(r.literal)) apos2 else margin2
+            val need = if (norm(set[bi].text) == norm(r.literal)) apos2 else mm
             if (sc[bi] - sc[li] > need) out = set[bi].text
         }
         return Pair(out, order.take(3).map { set[it].text })

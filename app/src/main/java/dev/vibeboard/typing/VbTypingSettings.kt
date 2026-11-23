@@ -154,6 +154,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTO_I = "vb_auto_i"
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
+        const val PREF_PERSONAL_PREDICTIONS = "vb_personal_predictions"
         const val PREF_LEARNED_CAPITALS = "vb_learned_capitals"
         const val PREF_LEARNED_CORRECTIONS = "vb_learned_corrections"
         const val DEFAULT_LEARNED_CORRECTIONS = true
@@ -195,6 +196,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true
         const val DEFAULT_BEST_IN_MIDDLE = true
+        const val DEFAULT_PERSONAL_PREDICTIONS = true
         const val DEFAULT_LEARNED_CAPITALS = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true

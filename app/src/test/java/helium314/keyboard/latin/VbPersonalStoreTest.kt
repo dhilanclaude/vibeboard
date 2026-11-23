@@ -217,6 +217,7 @@ class VbPersonalStoreTest : VbInputHarness() {
         val ev = VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }
         assertTrue(ev.last().decoder!!.knownViaUser)
         assertTrue(ev.last().decoder!!.personalStore >= 0, "the store was in use")
+        assertEquals(dev.vibeboard.shadow.LiveDecoder.RULE_VERSION, ev.last().decoder!!.ruleVersion, "the shadow logs the version of the live rule")
         // switched off: today's decision exactly
         latinIME.prefs().edit { putBoolean(PersonalPrefs.PREF, false) }
         VbPersonal.prefChanged(false)

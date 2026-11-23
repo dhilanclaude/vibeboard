@@ -75,6 +75,12 @@ class DecoderParams(
      */
     var shortUnknownBonus: Double = 0.0,
     var shortUnknownMaxLen: Int = 4,
+    /**
+     * margin for replacing a literal that is not a lexicon word and that the caller does not know as a word (no literalLp); null: [margin]. A string outside
+     * the lexicon and the typist's own dictionaries is more often a slip than a word meant as typed, so its replacement can need less evidence than the
+     * replacement of a real word (docs/engine-decoder.md section 21). Apostrophe-only replacements keep [apostropheMargin].
+     */
+    var unknownMargin: Double? = null,
 )
 
 private const val IDX_I = 'i' - 'a'
@@ -91,6 +97,8 @@ class DecodeResult(
     val output: String,
     /** a two-word hypothesis (a space hidden inside the token) was generated */
     val hiddenSpaceTried: Boolean = false,
+    /** the literal is not a lexicon word and the caller did not give it a probability as a word (see [DecoderParams.unknownMargin]) */
+    val literalUnknown: Boolean = false,
 ) {
     val changed get() = output != literal
     fun top(k: Int): List<String> = ranked.take(k).map { it.text }
@@ -507,13 +515,14 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         // decision
         val lit = hyps.first { it.isLiteral }
         var out = literal
+        val unknown = literalLp == null && lex.indexOf(literal) < 0
         val bestOther = hyps.firstOrNull { !it.isLiteral && it.text != literal }
         if (bestOther != null) {
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
-            val need = if (onlyApostrophes) p.apostropheMargin else p.margin
+            val need = if (onlyApostrophes) p.apostropheMargin else if (unknown) (p.unknownMargin ?: p.margin) else p.margin
             if (bestOther.score - lit.score > need) out = bestOther.text
         }
-        return DecodeResult(literal, hyps, out, pairs.isNotEmpty())
+        return DecodeResult(literal, hyps, out, pairs.isNotEmpty(), unknown)
     }
 }
 

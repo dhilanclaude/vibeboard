@@ -68,6 +68,17 @@ object LiveDecoder {
     const val MARGIN = 3.0
     const val MARGIN_NGRAM = 3.5
     const val APOSTROPHE_MARGIN = 2.0
+    /**
+     * with the n-gram: the margin for replacing a typed string that is neither a lexicon word nor one of the user's words (DecoderParams.unknownMargin,
+     * docs/engine-decoder.md section 21); the unigram fallback keeps [MARGIN] for every literal
+     */
+    const val UNKNOWN_MARGIN_NGRAM = 2.0
+    /**
+     * Version of the decision rule (margins, touch weight, bonuses, the decoder's moves as far as they change decisions), logged with every would-be decision
+     * (export decoder.rule_version, schema 16) so that exports which mix versions can be judged per version. Bump it whenever the live rule changes
+     * (docs/engine-decoder.md section 21). 1: up to schema 15, one margin per language model; 2: the unknown-literal margin.
+     */
+    const val RULE_VERSION = 2
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -274,7 +285,7 @@ object LiveDecoder {
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
-                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN))
+                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */
