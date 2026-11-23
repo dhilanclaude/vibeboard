@@ -103,9 +103,13 @@ class PredictGatingTest {
 
     @Test fun switchOffMeansTodaysStripNothingIsAskedOrRead() {
         field(InputType.TYPE_CLASS_TEXT)
-        latinIME.prefs().edit { putBoolean(LlmPrefs.PREDICTIONS, false) }
+        latinIME.prefs().edit { putBoolean(LlmPrefs.PREDICTIONS, false); putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, false) }
         strip()
         assertEquals(0, requests); assertEquals(0, textReads)
+        // the model off, the personal predictions on: the text is read for them, the model is never asked
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, true) }
+        strip()
+        assertEquals(0, requests)
         latinIME.prefs().edit { putBoolean(LlmPrefs.PREDICTIONS, true) }
         strip()
         assertEquals(1, requests)
