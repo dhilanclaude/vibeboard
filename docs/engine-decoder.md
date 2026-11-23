@@ -1777,25 +1777,6 @@ The log's file export writes each entry with a `taught` object. Storage and priv
 outcome, file export), `VbReviewTest` (each action and its undo through InputLogic, the block respected by HeliBoard, the decoder, the missing-space repair
 and the learned pairs, nothing taught from private fields, the numbers export and the backup copy).
 
-## 39. Enter key width (setting `vb_enter_width`, branch p2-enterwidth)
-
-The bottom row of the Vibeboard layout is 123 (0.15 of the row), comma (0.1), space (the rest), period (0.15), Enter. Enter was 0.15 and the period key
-0.1 until the bottom row was changed to a wider period and a narrower Enter (0.1); the space bar stayed at 0.5 in both. Setting "Enter key width"
-(Settings, Preferences, "Vibeboard layout") is a slider from 0 (narrow, Enter 10% of the row) to 100 (wide, 15%) in steps of 10; the default 50 is halfway
-(12.5%). Installs that never stored a value get the default; nothing was stored before the setting existed, so nobody had chosen the narrow width.
-The width is applied to the "action" key of the swiftkey functional layout in `KeyboardParser.getFunctionalKeysBySide` (`VbLayout.applyEnterWidth`); the
-space bar has a variable width, so it takes the difference when the row is fitted: the period key keeps 0.15 and moves left. The row fills the width at
-every setting on the letters page, both symbols pages, the e-mail and URL variants and with the emoji key (tests `EnterWidthLayoutTest`).
-
-Everything else follows the geometry. Each setting is its own geometry signature and so its own stored profile, but the personal hit regions pool stored
-profiles key by key: letters, digits, 123 and comma did not move, so their taps and offsets carry over unchanged; the period key and Enter moved or changed
-size, so their old taps are not used (their offsets are zero by design); the space bar only changes its width, and its taps feed the boundary to the letters
-above, so `OffsetBuilder` matches the bar by row (centre y and height) alone. Enter and the period key are not letters or digits: they are not in the hit
-table and no offset can shrink them, and they are not candidates of the key-target rule (letters, digits, space), whose space core is the whole bar width
-below its top band at every setting (`EnterWidthProfileTest`, `EnterWidthTouchTest`: real touches across the border at every setting, with learned and random
-offsets, give the period key left of the printed border and Enter right of it). The slider clears the keyboard cache before reloading, because the cache is keyed by layout, not by settings.
-
-
 ## 38. Model-mixed key targets, in shadow (`vb_key_priors_model`, branch p2-keymodel)
 
 The key prior of section 20 takes P(next key) from the n-gram table. The on-device model knows more about the next word, most of all at its first
@@ -1851,7 +1832,7 @@ comma or period the user meant is never a label: the zone shows letters the punc
 **View: Shift and other redraws.** A picture now stays on screen until a new one is ready, also on another keyboard object with the same keys
 (Shift, a reload: `KeyViz.fingerprint` = geometry signature plus every key's case-folded code and hit box). A request whose regions are certainly
 the same as the last picture's (same keys, the same personal regions table and space mode, a prior with the same numbers and touch model, the same
-switches) reuses the picture instead of rendering it again.
+switches) reuses the picture instead of rendering it again. While the prior of a new state is not yet there (Shift and any event that leaves the word as it was get a new state), the last picture with a prior stays on screen until it is published, at most 1.5 s, after which the picture is drawn without it.
 
 **Simulation** (`EvalMain keyprior` with `mix=A,B [floor=F] [k=K]` systems; the model LFM2.5-350M Q4_K_M on the host library, asked once per word of a
 sentence after the first with the intended words before it as text, so a sentence's first word has no model prior, as at a field start). Simulated
@@ -1879,6 +1860,24 @@ The model adds about a tenth to what the n-gram rule removes (1.3-1.4 of 14), mo
 ends barely changes (the n-gram already knows most word ends; the model's word-end evidence is weak by construction: a token equal to the prefix may
 continue). The proposal's estimate of 2-5 per 1,000 on real typing assumed a larger share of context-dependent slips; real typing differs from the
 simulated typist (and the model's context in the simulation is the intended text, a little optimistic). The shadow counters decide.
+
+## 39. Enter key width (setting `vb_enter_width`, branch p2-enterwidth)
+
+The bottom row of the Vibeboard layout is 123 (0.15 of the row), comma (0.1), space (the rest), period (0.15), Enter. Enter was 0.15 and the period key
+0.1 until the bottom row was changed to a wider period and a narrower Enter (0.1); the space bar stayed at 0.5 in both. Setting "Enter key width"
+(Settings, Preferences, "Vibeboard layout") is a slider from 0 (narrow, Enter 10% of the row) to 100 (wide, 15%) in steps of 10; the default 50 is halfway
+(12.5%). Installs that never stored a value get the default; nothing was stored before the setting existed, so nobody had chosen the narrow width.
+The width is applied to the "action" key of the swiftkey functional layout in `KeyboardParser.getFunctionalKeysBySide` (`VbLayout.applyEnterWidth`); the
+space bar has a variable width, so it takes the difference when the row is fitted: the period key keeps 0.15 and moves left. The row fills the width at
+every setting on the letters page, both symbols pages, the e-mail and URL variants and with the emoji key (tests `EnterWidthLayoutTest`).
+
+Everything else follows the geometry. Each setting is its own geometry signature and so its own stored profile, but the personal hit regions pool stored
+profiles key by key: letters, digits, 123 and comma did not move, so their taps and offsets carry over unchanged; the period key and Enter moved or changed
+size, so their old taps are not used (their offsets are zero by design); the space bar only changes its width, and its taps feed the boundary to the letters
+above, so `OffsetBuilder` matches the bar by row (centre y and height) alone. Enter and the period key are not letters or digits: they are not in the hit
+table and no offset can shrink them, and they are not candidates of the key-target rule (letters, digits, space), whose space core is the whole bar width
+below its top band at every setting (`EnterWidthProfileTest`, `EnterWidthTouchTest`: real touches across the border at every setting, with learned and random
+offsets, give the period key left of the printed border and Enter right of it). The slider clears the keyboard cache before reloading, because the cache is keyed by layout, not by settings.
 
 ## 40. Short words: one-tap tokens, the model from two letters, extra margins (rule version 8, branch p2-shortwords)
 
