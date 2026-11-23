@@ -19,6 +19,7 @@ import dev.vibeboard.engine.predict.LogBuckets
 import dev.vibeboard.engine.predict.Predictor
 import dev.vibeboard.engine.predict.Ranked
 import dev.vibeboard.engine.predict.StripArranger
+import dev.vibeboard.engine.predict.TableRanked
 import dev.vibeboard.engine.predict.TokenLp
 import dev.vibeboard.llm.LlmOutcome
 import dev.vibeboard.llm.PredictResult
@@ -42,6 +43,8 @@ interface PredictEnv {
     fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit)
     /** what the personal predictions without the model need, or null (switch off, the store not usable in this field, no n-gram) */
     fun personalTable(): PersonalTable? = null
+    /** runs the personal ranking off the main thread (one worker, in order); tests run it at once */
+    fun runPersonal(job: Runnable) { job.run() }
     /** the form a lower-case word is shown in (the keyboard's capital rules), capitalised at a sentence start if [capitalize] */
     fun display(word: String, capitalize: Boolean): String = if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
 }
@@ -171,9 +174,10 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     /**
      * The personal predictions when the model gives none (not installed, not loaded, switched off, no index yet, the start of a field): the n-gram ranks
-     * HeliBoard's words, its own followers and the store's continuations with the store blended in ([PersonalPredict.rankTable]); the strip is replaced
-     * only when the store changed the n-gram's best three ([PersonalPredict.replacesStrip]), otherwise HeliBoard's strip stays as it is. Synchronous and
-     * cheap (no model): the strip is replaced in the same main-thread step as HeliBoard's, so nothing flickers. True if the strip was replaced.
+     * HeliBoard's words, its own followers and the store's continuations with the store blended in ([PersonalPredict.rankTable]). The ranking runs on
+     * its own worker ([PredictEnv.runPersonal]), never on the main thread; its cost goes to the timing log ([STAGE_PERSONAL], n = candidates scored).
+     * The strip is replaced only when a word the store lifted is among the best three ([PersonalPredict.replacesStrip]) and, as for the model's answer,
+     * only if it is still the right moment ([deliverPersonal]); until then, and otherwise, HeliBoard's strip stays. True if a ranking was started.
      */
     private fun personalWithoutModel(req: StripRequest): Boolean {
         try {
@@ -181,20 +185,42 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             val shown = req.shown
             val hb = ArrayList<HbCand>(MAX_HB)
             for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
-            val ranked = PersonalPredict.rankTable(ContextWords.last(req.text), hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, req.blocked ?: NOT_BLOCKED)
-            if (!PersonalPredict.replacesStrip(ranked)) return false
+            val ctx = ContextWords.last(req.text)
             val before = slotWords(shown)
-            val words = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
-            val arranged = StripArranger.arrange(before, words)
-            if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) return false
-            req.show(build(shown, arranged))
-            // the log: shown at once (0 ms), each slot with its source (history, table or personal store) and the store's factor code; no model scores
-            val slots = arranged.map { w -> ranked.getOrNull(words.indexOf(w))?.let { r ->
-                PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) } }
-            sink.attachPred(req.eventId, PredEvent(1, 0f, slots, -1))
+            val blocked = req.blocked ?: NOT_BLOCKED
+            val id = seq.incrementAndGet(); latest = id
+            val epoch = touchEpoch.get(); val start = env.nowMs()
+            env.runPersonal {
+                try {
+                    val t0 = System.nanoTime()
+                    val stats = IntArray(1)
+                    val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    val replace = PersonalPredict.replacesStrip(ranked)
+                    sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
+                    if (replace) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked) }
+                } catch (_: Throwable) {
+                }
+            }
             return true
         } catch (_: Throwable) {
             return false
+        }
+    }
+
+    /** Main thread: the personal ranking is in; it replaces the strip under the same rule as the model's answer (nothing typed, touched or newer since). */
+    private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>) {
+        try {
+            if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) return
+            val shown = req.shown
+            val words = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
+            val arranged = StripArranger.arrange(before, words)
+            if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) return
+            req.show(build(shown, arranged))
+            // the log: shown (arrival 1), each slot with its source (history, table or personal store) and the store's factor code; no model scores
+            val slots = arranged.map { w -> ranked.getOrNull(words.indexOf(w))?.let { r ->
+                PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) } }
+            sink.attachPred(req.eventId, PredEvent(1, Math.round((env.nowMs() - start) / 5f) * 5f, slots, -1))
+        } catch (_: Throwable) {
         }
     }
 
@@ -233,6 +259,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     companion object {
         const val MAX_AGE_MS = 250L
+        /** the timing-log stage of the personal ranking without the model (ms of the ranking on its worker, n = candidates scored) */
+        const val STAGE_PERSONAL = "predict_personal_table"
         /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */
         const val ARRIVAL_SKIPPED_NO_CONTEXT = 6
         const val TARGET_MS = 120L

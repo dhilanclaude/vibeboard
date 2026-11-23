@@ -45,6 +45,10 @@ class PersonalStripTest {
         override fun predictor(lead: String, capitalize: Boolean): Predictor? = predictor
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { jobs.add(text) }
         override fun personalTable(): PersonalTable? = table
+        var defer = false
+        val personalJobs = ArrayList<Runnable>()
+        val personalThreads = ArrayList<Thread>()
+        override fun runPersonal(job: Runnable) { if (defer) personalJobs.add(job) else { personalThreads.add(Thread.currentThread()); job.run() } }
     }
 
     private class Sink : PredictSink {
@@ -52,7 +56,8 @@ class PersonalStripTest {
         override fun attachPred(eventId: Long, pred: PredEvent): Boolean { preds.add(pred); return true }
         override fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean = true
         override fun tapPred(slot: Int): Boolean = true
-        override fun timing(stage: String, ms: Float, n: Int) {}
+        val timings = ArrayList<Pair<String, Int>>()
+        override fun timing(stage: String, ms: Float, n: Int) { timings.add(stage to n) }
     }
 
     private val dict = Dictionary.PhonyDictionary("null")
@@ -65,6 +70,7 @@ class PersonalStripTest {
     private lateinit var sink: Sink
     private lateinit var c: PredictController
     private var shownSet: SuggestedWords? = null
+    private var current = true
 
     private fun store(vararg sentences: String): PersonalModel {
         val m = PersonalModel()
@@ -75,9 +81,9 @@ class PersonalStripTest {
     private fun words(vararg w: String) = SuggestedWords(ArrayList(w.map { info(it) }), null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
     private fun table(m: PersonalModel) = PersonalTable(m, PersonalPredict.WITHOUT_MODEL, tableLm, lex, followers)
     private fun start(text: String = "lmao ", blocked: ((String) -> Boolean)? = null, modelAllowed: Boolean = true) =
-        c.onStripShown(StripRequest(words("you", "yes", "ok"), text, false, blocked, { true }, { shownSet = it }, 77L), modelAllowed)
+        c.onStripShown(StripRequest(words("you", "yes", "ok"), text, false, blocked, { current }, { shownSet = it }, 77L), modelAllowed)
 
-    @BeforeTest fun setUp() { env = Env(); sink = Sink(); c = PredictController(env, sink); shownSet = null }
+    @BeforeTest fun setUp() { env = Env(); sink = Sink(); c = PredictController(env, sink); shownSet = null; current = true }
 
     @Test fun withoutTheModelTheUsersRepeatedWordJoinsTheStrip() {
         env.table = table(store("lmao xd", "lmao xd", "lmao xd"))
@@ -89,6 +95,32 @@ class PersonalStripTest {
         assertEquals(3, ev.slots[2]!!.source, "the personal store")
         assertTrue(ev.slots[2]!!.personal > 10)
         assertNull(ev.slots[2]!!.score, "no model scores")
+    }
+
+    @Test fun theRankingRunsOnTheWorkerIsTimedAndALateResultIsDropped() {
+        env.table = table(store("lmao xd", "lmao xd", "lmao xd"))
+        env.defer = true
+        start()
+        assertNull(shownSet, "HeliBoard's strip stays until the ranking is in")
+        assertTrue(env.personalThreads.isEmpty(), "nothing ranked on the calling (main) thread")
+        env.personalJobs.removeAt(0).run()
+        assertEquals("xd", PredictController.slotWords(assertNotNull(shownSet))[2])
+        val t = sink.timings.single { it.first == PredictController.STAGE_PERSONAL }
+        assertTrue(t.second >= 5, "n = candidates scored (HeliBoard's three, the store's one, the n-gram's followers)")
+        // something was typed before the ranking came back: the strip is not touched, the cost is still timed
+        shownSet = null
+        start(); current = false
+        env.personalJobs.removeAt(0).run()
+        assertNull(shownSet)
+        assertEquals(2, sink.timings.count { it.first == PredictController.STAGE_PERSONAL })
+        // a newer request voids the older one; a touch that went down voids it too
+        current = true
+        start(); start()
+        env.personalJobs.removeAt(0).run(); assertNull(shownSet, "an older ranking never replaces the strip")
+        env.personalJobs.removeAt(0).run(); assertNotNull(shownSet)
+        shownSet = null
+        start(); c.onTouch(PredictController.ACTION_DOWN, 1)
+        env.personalJobs.removeAt(0).run(); assertNull(shownSet)
     }
 
     @Test fun nothingChangesWhenTheStoreHasNothingOnTheContext() {

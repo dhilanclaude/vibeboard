@@ -99,12 +99,14 @@ object PersonalPredict {
      * [pp] null: the n-gram alone). [blocked]: offensive words if that is to be filtered. Best first, at most [n].
      */
     fun rankTable(context: List<String>, hb: List<HbCand>, followers: AssetFollowers?, lm: LanguageModel, lexicon: Lexicon?, pm: PersonalModel?,
-                  pp: PersonalPredictParams?, blocked: (String) -> Boolean = { false }, n: Int = 3, top: (() -> List<String>)? = null): List<TableRanked> {
+                  pp: PersonalPredictParams?, blocked: (String) -> Boolean = { false }, n: Int = 3, top: (() -> List<String>)? = null,
+                  /** when given, [0] is set to the number of candidates scored */ stats: IntArray? = null): List<TableRanked> {
         val keys = ArrayList<String>(); val hbRank = HashMap<String, Int>()
         fun add(w: String) { if (w.isNotEmpty() && !blocked(w) && w !in hbRank && w !in keys) keys.add(w) }
         for ((r, h) in hb.withIndex()) { val k = h.word.lowercase().replace('’', '\''); if (k.isEmpty() || blocked(k) || k in hbRank) continue; hbRank[k] = r; keys.add(k) }
         if (pm != null && pp != null) for (w in if (top != null) candidates(pm, context, pp, top) else candidates(pm, context, pp)) add(w)
         followers?.top(context, 15, 25)?.forEach { add(it) }
+        stats?.set(0, keys.size)
         if (keys.isEmpty()) return emptyList()
         val bg = lm.score(context, keys)
         for (i in bg.indices) if (!bg[i].isFinite()) bg[i] = OOV_LP

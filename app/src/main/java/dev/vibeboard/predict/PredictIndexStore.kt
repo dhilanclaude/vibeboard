@@ -28,7 +28,8 @@ object PredictIndexStore {
     private const val CHUNK = 8000
     private val builder = Executors.newSingleThreadExecutor { r -> Thread(r, "vb-predict-index").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 
-    private class State(val lexicon: Any, val asset: Any?, val lm: LanguageModel?, val followers: AssetFollowers?) {
+    /** [personalLm]: a second n-gram model for the personal ranking's own worker (an [AssetLm] keeps scratch state: one instance per thread) */
+    private class State(val lexicon: Any, val asset: Any?, val lm: LanguageModel?, val followers: AssetFollowers?, val personalLm: LanguageModel?) {
         val ready = ConcurrentHashMap<String, Predictor>()
         val building = ConcurrentHashMap.newKeySet<String>()
     }
@@ -96,7 +97,8 @@ object PredictIndexStore {
         if (s == null || s.lexicon !== parts.lexicon || s.asset !== parts.asset) {
             if (creating.compareAndSet(false, true)) builder.execute {
                 try {
-                    state = State(parts.lexicon, parts.asset, parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) }, parts.asset?.let { AssetFollowers(it) })
+                    state = State(parts.lexicon, parts.asset, parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) }, parts.asset?.let { AssetFollowers(it) },
+                        parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) })
                 } catch (_: Throwable) {
                 } finally { creating.set(false) }
             }
@@ -108,11 +110,11 @@ object PredictIndexStore {
     /** The bundled n-gram over the keyboard's lexicon, for the personal predictions without the model. */
     class Tables(val lexicon: Lexicon, val lm: LanguageModel, val followers: AssetFollowers?)
 
-    /** [Tables] of the current lexicon, or null without an n-gram (a language other than English) or while they are being made (no model needed). Any thread; never blocks. */
+    /** [Tables] of the current lexicon (its language model only for the personal worker), or null without an n-gram (a language other than English) or while they are being made (no model needed). Any thread; never blocks. */
     fun tables(): Tables? {
         val parts = DecoderShadow.lexiconParts() ?: return null
         val s = current(parts) ?: return null
-        return Tables(parts.lexicon, s.lm ?: return null, s.followers)
+        return Tables(parts.lexicon, s.personalLm ?: return null, s.followers)
     }
 
     /** A word became known to the personal store: the indexes are rebuilt at the next idle moment ([idleRebuild]), not before. Any thread. */

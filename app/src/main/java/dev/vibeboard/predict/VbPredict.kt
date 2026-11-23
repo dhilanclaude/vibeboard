@@ -44,6 +44,8 @@ object VbPredict {
     @Volatile private var app: Context? = null
     @Volatile private var prefs: SharedPreferences? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    /** the personal ranking without the model: one worker thread, so the main thread never ranks (PredictController.personalWithoutModel) */
+    private val personalWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vb-personal-predict").apply { isDaemon = true } } }
     @Volatile private var user: UserDict? = null
 
     private val env = object : PredictEnv {
@@ -70,6 +72,7 @@ object VbPredict {
             return PersonalTable(store, params, t.lm, t.lexicon, t.followers)
         }
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
+        override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             engine()?.predict(text, 50, gather, done) ?: done(LlmOutcome.NoModel)
         }
@@ -79,7 +82,8 @@ object VbPredict {
         override fun attachPred(eventId: Long, pred: PredEvent) = eventId != 0L && VbCollect.attachPred(eventId, pred)
         override fun attachCtx(eventId: Long, ctx: ModelCtx) = eventId != 0L && VbCollect.attachCtx(eventId, ctx)
         override fun tapPred(slot: Int) = VbCollect.tapPred(slot)
-        override fun timing(stage: String, ms: Float, n: Int) = Timing.record(stage, ms, n)
+        // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
+        override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }
     }
 
     /** tests: the field class the collect package would report */
