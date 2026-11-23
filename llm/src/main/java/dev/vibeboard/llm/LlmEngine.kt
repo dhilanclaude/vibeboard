@@ -254,7 +254,7 @@ class LlmEngine(
         }
         override fun drop(outcome: String) =
             deliver(callback, dropped(outcome))
-    }
+    })
 
     /** The model's own best whole-word continuations of [textBeforeCursor] for the typed [prefix]. */
     fun nextWords(textBeforeCursor: String, prefix: String, k: Int, callback: (LlmOutcome<NextWordsResult>) -> Unit) =
