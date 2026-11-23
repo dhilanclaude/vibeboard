@@ -182,19 +182,63 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         DoubleArray(cands.size) { ln((w[it] / z).coerceIn(p.floor, p.cap)) }
     }
 
-    /** The words the user continued [context] with most (triple followers of the last two words first, then pair followers of the last word), at most [n]. */
-    fun continuations(context: List<String>, n: Int): List<String> = read {
+    /**
+     * The words the user continued [context] with most (triple followers of the last two words first, then pair followers of the last word), at most [n].
+     * [knownOnly]: only words the store knows (kept at least [KNOWN_USES] times), as the personal next-word predictions require.
+     */
+    fun continuations(context: List<String>, n: Int, knownOnly: Boolean = false): List<String> = read {
         val out = LinkedHashSet<String>()
         val v = context.lastOrNull()?.let { ids[it] } ?: return@read emptyList<String>()
         val u = if (context.size >= 2) ids[context[context.size - 2]] else null
         fun take(ctx: Long, key: (Int) -> Long) {
             val bag = followers[ctx] ?: return
-            val ranked = (0 until bag.n).map { bag.a[it] }.filter { t.find(key(it)) >= 0 }.sortedByDescending { cntOf(key(it)) }
+            val ranked = (0 until bag.n).map { bag.a[it] }.filter { t.find(key(it)) >= 0 && (!knownOnly || isKnownId(it)) }.sortedByDescending { cntOf(key(it)) }
             for (x in ranked) { if (out.size >= n) return; words.getOrNull(x)?.let { out.add(it) } }
         }
         if (u != null) take(pairKey(u, v)) { tripleKey(u, v, it) }
         take(wordKey(v)) { pairKey(v, it) }
         out.toList()
+    } ?: emptyList()
+
+    private fun isKnownId(id: Int): Boolean { val s = t.find(wordKey(id)); return s >= 0 && t.uses[s] >= KNOWN_USES }
+
+    /** The store's own next-word estimate of a list of candidates ([userNext]). */
+    class UserNext(val lambda: Double, val p: DoubleArray, val level: Int)
+
+    /**
+     * For the next-word predictions (dev.vibeboard.engine.predict.PersonalPredict): P_user(w | context) of each candidate (folded) after [context]
+     * (folded words, oldest first; the last two are used), Witten-Bell within the store over triples, pairs and words, from the words the store KNOWS
+     * only (any other word gets 0: a word kept once is never lifted); and lambda, the share of the store next to the background:
+     * [lambdaMax] * c / (c + [k]) where c is the faded count of the last word as a context, or, with no such count, [lambdaWords] * N / (N + [kWords])
+     * (N = faded kept words). [UserNext.level]: 2 the pair before has followers, 1 the last word has, 0 words only. Null when the store is empty or busy.
+     */
+    fun userNext(context: List<String>, cands: List<String>, lambdaMax: Double, k: Double, lambdaWords: Double, kWords: Double): UserNext? = read {
+        if (total <= 0.0 || cands.isEmpty()) return@read null
+        val s = scale()
+        val n0 = total / s
+        val v = context.lastOrNull()?.let { ids[it] }
+        val u = if (v != null && context.size >= 2) ids[context[context.size - 2]] else null
+        var cv = 0.0; var tv = 0.0; var cuv = 0.0; var tuv = 0.0
+        if (v != null) { val sl = t.find(wordKey(v)); if (sl >= 0) { cv = t.tot[sl] / s; tv = t.types[sl].toDouble() } }
+        if (u != null && v != null) { val sl = t.find(pairKey(u, v)); if (sl >= 0) { cuv = t.tot[sl] / s; tuv = t.types[sl].toDouble() } }
+        val p = DoubleArray(cands.size)
+        for (i in cands.indices) {
+            val id = ids[cands[i]]?.takeIf { isKnownId(it) } ?: continue
+            var pr = cntOf(wordKey(id)) / s / n0
+            if (v != null && cv > 0 && tv > 0) pr = (cntOf(pairKey(v, id)) / s + tv * pr) / (cv + tv)
+            if (u != null && v != null && cuv > 0 && tuv > 0) pr = (cntOf(tripleKey(u, v, id)) / s + tuv * pr) / (cuv + tuv)
+            p[i] = pr
+        }
+        val lambda = if (cv > 0) lambdaMax * cv / (cv + k) else if (kWords >= 0) lambdaWords * n0 / (n0 + kWords) else 0.0
+        UserNext(lambda, p, if (cuv > 0) 2 else if (cv > 0) 1 else 0)
+    }
+
+    /** The [n] known words with the highest faded counts (most first). Scans the store: callers cache it by [changeCount]. Empty when busy. */
+    fun topWords(n: Int): List<String> = read {
+        val s = scale()
+        val l = ArrayList<Pair<String, Double>>()
+        for ((w, id) in ids) { val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to t.cnt[sl] / s) }
+        l.sortedByDescending { it.second }.take(n).map { it.first }
     } ?: emptyList()
 
     /** The stored frequency (on the scale of the keyboard's user dictionaries, 100..140) of a word the store KNOWS (kept twice, or restored by the user), -1 otherwise (or busy). A word kept once is counted but not known: a single unnoticed typo must not become protected. */

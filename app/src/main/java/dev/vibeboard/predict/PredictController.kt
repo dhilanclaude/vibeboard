@@ -5,7 +5,13 @@ import dev.vibeboard.collect.ModelCtx
 import dev.vibeboard.collect.PredEvent
 import dev.vibeboard.collect.PredSlot
 import dev.vibeboard.collect.RelativeScores
+import dev.vibeboard.engine.decode.LanguageModel
+import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.personal.PersonalModel
+import dev.vibeboard.engine.predict.AssetFollowers
 import dev.vibeboard.engine.predict.Cand
+import dev.vibeboard.engine.predict.PersonalPredict
+import dev.vibeboard.engine.predict.PersonalPredictParams
 import dev.vibeboard.engine.predict.ContextShape
 import dev.vibeboard.engine.predict.ContextWords
 import dev.vibeboard.engine.predict.HbCand
@@ -34,7 +40,14 @@ interface PredictEnv {
     fun predictor(lead: String, capitalize: Boolean): Predictor?
     /** one model request on the model's worker; [gather] runs there. Never blocks the caller. */
     fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit)
+    /** what the personal predictions without the model need, or null (switch off, the store not usable in this field, no n-gram) */
+    fun personalTable(): PersonalTable? = null
+    /** the form a lower-case word is shown in (the keyboard's capital rules), capitalised at a sentence start if [capitalize] */
+    fun display(word: String, capitalize: Boolean): String = if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
 }
+
+/** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
+class PersonalTable(val store: PersonalModel, val params: PersonalPredictParams, val lm: LanguageModel, val lexicon: Lexicon?, val followers: AssetFollowers?)
 
 /** Where the numbers go (the collect package in the keyboard). All calls are cheap and never throw. */
 interface PredictSink {
@@ -90,22 +103,26 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     /** Something other than a touch changed the field (a key, a pick, a cursor move): the pending request is void. */
     fun invalidate() { latest = 0L }
 
-    /** True if a model request was made. Main thread, after the keyboard's own predictions were put on the strip. */
-    fun onStripShown(req: StripRequest): Boolean {
+    /**
+     * True if a model request was made. Main thread, after the keyboard's own predictions were put on the strip. [modelAllowed]: the model's switch is on.
+     * Whenever no model request is made, the personal predictions without the model may replace the strip ([personalWithoutModel]).
+     */
+    fun onStripShown(req: StripRequest, modelAllowed: Boolean = true): Boolean {
         val shown = req.shown
         if (!shown.isPrediction || shown is dev.vibeboard.start.StartSuggestions) return false
         val text = req.text
         if (text.isNotEmpty() && ContextWords.endsInWord(text)) return false   // a word is being typed or resumed: not a next-word prediction
-        if (!env.modelReady()) return false
+        if (!modelAllowed || !env.modelReady()) { personalWithoutModel(req); return false }
         val shape = ContextShape.of(text, text.length < dev.vibeboard.glue.LlmGlueCore.READ_CHARS)
         if (shape.field == 0) {
             // no word before the cursor (the start of a field): the model has nothing to go on and is worse than the table (offline, casual text: top-1 2.7 % against 12.0 %).
             // No request, HeliBoard's strip stays; the event says so.
             sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
+            personalWithoutModel(req)
             return false
         }
         val lead = ContextWords.lead(text)
-        val predictor = env.predictor(lead, req.capitalize) ?: return false
+        val predictor = env.predictor(lead, req.capitalize) ?: run { personalWithoutModel(req); return false }
         val id = seq.incrementAndGet(); latest = id
         val start = env.nowMs(); val epoch = touchEpoch.get()
         val hb = ArrayList<HbCand>(MAX_HB)
@@ -149,6 +166,35 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             record(req, 1, rounded, logSlots)
             sink.timing("predict_shown", ms, 1)
         } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * The personal predictions when the model gives none (not installed, not loaded, switched off, no index yet, the start of a field): the n-gram ranks
+     * HeliBoard's words, its own followers and the store's continuations with the store blended in ([PersonalPredict.rankTable]); the strip is replaced
+     * only when the store changed the n-gram's best three ([PersonalPredict.replacesStrip]), otherwise HeliBoard's strip stays as it is. Synchronous and
+     * cheap (no model): the strip is replaced in the same main-thread step as HeliBoard's, so nothing flickers. True if the strip was replaced.
+     */
+    private fun personalWithoutModel(req: StripRequest): Boolean {
+        try {
+            val pt = env.personalTable() ?: return false
+            val shown = req.shown
+            val hb = ArrayList<HbCand>(MAX_HB)
+            for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
+            val ranked = PersonalPredict.rankTable(ContextWords.last(req.text), hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, req.blocked ?: NOT_BLOCKED)
+            if (!PersonalPredict.replacesStrip(ranked)) return false
+            val before = slotWords(shown)
+            val words = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
+            val arranged = StripArranger.arrange(before, words)
+            if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) return false
+            req.show(build(shown, arranged))
+            // the log: shown at once (0 ms), each slot with its source (history, table or personal store) and the store's factor code; no model scores
+            val slots = arranged.map { w -> ranked.getOrNull(words.indexOf(w))?.let { r ->
+                PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) } }
+            sink.attachPred(req.eventId, PredEvent(1, 0f, slots, -1))
+            return true
+        } catch (_: Throwable) {
+            return false
         }
     }
 

@@ -158,7 +158,9 @@ class AssetFollowers(private val asset: NgramAsset) {
 class Predictor(private val index: PredictIndex, private val lm: LanguageModel?, private val followers: AssetFollowers?,
                 private val cfg: PredictConfig = PredictConfig(),
                 /** the personal store to use now (null: switched off, locked or not loaded; then the history boost applies as before) */
-                private val personal: () -> PersonalModel? = { null }, private val display: (String) -> String = { it }) {
+                private val personal: () -> PersonalModel? = { null },
+                /** the personal next-word predictions (null: off; then the store's personal weight applies as before, see [PersonalPredict]) */
+                private val personalPredict: () -> PersonalPredictParams? = { null }, private val display: (String) -> String = { it }) {
     /** candidates found by the last [gather] call before the cheap score cut them to [PredictConfig.keep] (for the timing tables) */
     @Volatile var lastGathered = 0; private set
 
@@ -180,7 +182,11 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             if (h.history && c.historyRank < 0) c.historyRank = histRank++
         }
         val pm = personal()
-        if (pm != null) for (w in pm.continuations(context, cfg.personalCands)) if (!blocked(w)) add(w, null, Source.PERSONAL)
+        val pp = if (pm != null) personalPredict() else null
+        if (pm != null) {
+            val pc = if (pp != null) PersonalPredict.candidates(pm, context, pp) else pm.continuations(context, cfg.personalCands)
+            for (w in pc) if (!blocked(w)) add(w, null, Source.PERSONAL)
+        }
         followers?.top(context, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
         for (t in top) for (w in index.wordsFor(t.id)) if (!blocked(w)) add(w, null, Source.MODEL)
         val all = map.values.toList()
@@ -194,7 +200,11 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         if (pm != null) {
             for (c in all) c.personalLn = 0.0
             val uni = DoubleArray(all.size) { index.lp(keys[it]) ?: OOV_LP }
-            PersonalWeigher.weigh(pm, context, keys, asset ?: uni, uni, index.lexicon)?.let { w ->
+            if (pp != null) {
+                val bg = asset ?: uni
+                PersonalPredict.raiseOwnWords(pm, keys, bg, index.lexicon)
+                PersonalPredict.factors(pm, context, keys, bg, pp)?.let { f -> for ((i, c) in all.withIndex()) { c.personalLn = f.lnF[i]; c.personalCode = f.logCode(i) } }
+            } else PersonalWeigher.weigh(pm, context, keys, asset ?: uni, uni, index.lexicon)?.let { w ->
                 for ((i, c) in all.withIndex()) { c.personalLn = w.lnW[i]; c.personalCode = w.logCode(i); if (asset != null) asset[i] = w.bg[i] }
             }
         }

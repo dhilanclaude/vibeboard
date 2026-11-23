@@ -4,6 +4,7 @@ package dev.vibeboard.predict
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.LanguageModel
+import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.predict.AssetFollowers
 import dev.vibeboard.engine.predict.PredictConfig
 import dev.vibeboard.engine.predict.PredictIndex
@@ -46,17 +47,7 @@ object PredictIndexStore {
     /** The pipeline for words that follow [lead], or null while its index is not built (a build is started on the builder thread). Any thread; never blocks, never builds anything itself. */
     fun predictor(engine: LlmEngine, lead: String, capitalize: Boolean, user: UserDict?): Predictor? {
         val parts = DecoderShadow.lexiconParts() ?: return null
-        val s = state
-        if (s == null || s.lexicon !== parts.lexicon || s.asset !== parts.asset) {
-            // the n-gram's language model and followers are made on the builder thread too (tens of milliseconds)
-            if (creating.compareAndSet(false, true)) builder.execute {
-                try {
-                    state = State(parts.lexicon, parts.asset, parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) }, parts.asset?.let { AssetFollowers(it) })
-                } catch (_: Throwable) {
-                } finally { creating.set(false) }
-            }
-            return null
-        }
+        val s = current(parts) ?: return null
         lastEngine = engine; lastUser = user
         val key = "$lead|$capitalize"
         s.ready[key]?.let { return it }
@@ -78,7 +69,8 @@ object PredictIndexStore {
                     try {
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
-                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() }) { w -> display(w, capitalize) }
+                        s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() },
+                            { VbPredict.personalParams(withModel = true) }) { w -> display(w, capitalize) }
                         s.building.remove(key)   // (a rebuild: the next idle rebuild may start again)
                         builds++
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
@@ -96,6 +88,31 @@ object PredictIndexStore {
             }
         }
         step(0)
+    }
+
+    /** The state of the current lexicon and n-gram, or null while it is being made (started here: the n-gram's language model and followers take tens of milliseconds, on the builder thread). */
+    private fun current(parts: DecoderShadow.LexiconParts): State? {
+        val s = state
+        if (s == null || s.lexicon !== parts.lexicon || s.asset !== parts.asset) {
+            if (creating.compareAndSet(false, true)) builder.execute {
+                try {
+                    state = State(parts.lexicon, parts.asset, parts.asset?.let { AssetLm(it, parts.lexicon, parts.chars) }, parts.asset?.let { AssetFollowers(it) })
+                } catch (_: Throwable) {
+                } finally { creating.set(false) }
+            }
+            return null
+        }
+        return s
+    }
+
+    /** The bundled n-gram over the keyboard's lexicon, for the personal predictions without the model. */
+    class Tables(val lexicon: Lexicon, val lm: LanguageModel, val followers: AssetFollowers?)
+
+    /** [Tables] of the current lexicon, or null without an n-gram (a language other than English) or while they are being made (no model needed). Any thread; never blocks. */
+    fun tables(): Tables? {
+        val parts = DecoderShadow.lexiconParts() ?: return null
+        val s = current(parts) ?: return null
+        return Tables(parts.lexicon, s.lm ?: return null, s.followers)
     }
 
     /** A word became known to the personal store: the indexes are rebuilt at the next idle moment ([idleRebuild]), not before. Any thread. */

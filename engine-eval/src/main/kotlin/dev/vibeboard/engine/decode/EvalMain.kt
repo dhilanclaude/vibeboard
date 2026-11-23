@@ -33,6 +33,7 @@ fun main(args: Array<String>) {
         "keyprior-merge" -> keyPriorMerge(args.drop(1))
         "predict" -> predictEval(args.drop(1))
         "personal" -> personalEval(args.drop(1))
+        "ppred" -> ppredEval(args.drop(1))
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
