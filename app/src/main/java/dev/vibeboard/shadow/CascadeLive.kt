@@ -19,8 +19,9 @@ import java.util.concurrent.TimeUnit
  *  2. [submitPending] (main thread, right after the suggestions were shown; the typed word must not change within [DEBOUNCE_MS], see InputLogic) reads the text before the word from the
  *     connection's cache and queues the request on the model's one worker through the glue, which puts it in front of the shadow scoring that is still queued. The answer arrives on the
  *     worker, finishes the ticket and asks for the suggestions to be computed again ([refresh]), which now uses the model's decision.
- *  3. [beforeCommit] (main thread, the user pressed Space or a mark) uses a finished ticket at once, otherwise waits at most the budget (default 40 ms) for it, then lets the decoder's own
- *     decision stand; the late answer is dropped (the shadow's late look has the model's scores for the log).
+ *  3. [beforeCommit] (main thread, the user pressed Space or a mark) uses a finished ticket at once, otherwise waits for it as long as [AdaptiveWait] plans from this device's recent
+ *     answer times and the age of this request (no wait when the answer cannot plausibly come in time; never longer than the budget, default 40 ms), then lets the decoder's own
+ *     decision stand; the late answer is not used for the text (the log still gets it).
  */
 object CascadeLive {
     // codes of CascadeLog.status
@@ -59,12 +60,15 @@ object CascadeLive {
         @Volatile var modelMs = 0.0
         @Volatile var waitedMs = -1f
         @Volatile var timedOut = false
+        /** what the adaptive wait planned at the commit (null: the answer was there, or no commit yet) and for how long (ms) */
+        @Volatile var waitPlan: AdaptiveWait.Kind? = null
+        @Volatile var plannedWaitMs = -1L
         /** a decision (a suggestion computation) used this ticket's scores */
         @Volatile var used = false
         @Volatile var change = -1
         internal val latch = CountDownLatch(1)
-        /** System.nanoTime() of the ticket being made (the suggestion computation of the key that made this word and candidate set), of the request being queued, of the answer, and of the space or mark that committed the word (0: not yet) */
-        val createdAt = System.nanoTime()
+        /** [now] (System.nanoTime() outside tests) of the ticket being made (the suggestion computation of the key that made this word and candidate set), of the request being queued, of the answer, and of the space or mark that committed the word (0: not yet) */
+        val createdAt = now()
         @Volatile var submittedAt = 0L
         @Volatile var answeredAt = 0L
         @Volatile var committedAt = 0L
@@ -78,6 +82,13 @@ object CascadeLive {
     }
 
     class Eval(val status: Int, val output: String?, val ticket: Ticket?)
+
+    /** the clock of the tickets' times (ns); tests replace it */
+    @Volatile @JvmField var clockNs: () -> Long = System::nanoTime
+    fun now(): Long = clockNs()
+
+    /** this device's recent answer times: how long a commit waits for an answer that is not there yet ([beforeCommit]) */
+    @JvmField val answerTimes = AdaptiveWait()
 
     private val lock = Any()
     private val tickets = LinkedHashMap<String, Ticket>()
@@ -158,7 +169,7 @@ object CascadeLive {
      */
     fun noteCommit(typed: String): Ticket? {
         val t = current?.takeIf { it.typed == typed } ?: return null
-        if (t.committedAt == 0L) t.committedAt = System.nanoTime()
+        if (t.committedAt == 0L) { t.committedAt = now(); shadowPlan(t) }
         return t
     }
 
@@ -178,17 +189,25 @@ object CascadeLive {
         t.submitted = true
         if (context == null) { finish(t, null, 0.0); return }
         Timing.record("cascade_call", 0f, t.strings.size)
-        t.submittedAt = System.nanoTime()
+        t.submittedAt = now()
         LlmGlue.submitCascade(context, t.strings) { scores, ms -> finish(t, scores, ms) }
     }
 
     private fun finish(t: Ticket, scores: DoubleArray?, ms: Double) {
         if (t.finished) return
         t.lm = scores; t.modelMs = ms
-        val now = System.nanoTime()
+        val now = now()
         t.answeredAt = now
         t.finished = true
         t.latch.countDown()
+        // the device's answer times for the adaptive wait: answered after T, or ended without an answer after d (all we know: T > d)
+        if (t.submittedAt != 0L) {
+            val ms = (now - t.submittedAt) / 1e6f
+            if (scores != null) answerTimes.answered(ms) else answerTimes.noAnswer(ms)
+        }
+        // the commit did not wait (the rule expected the answer too late) but it came within the longest wait: what skipping cost
+        if (scores != null && t.waitPlan == AdaptiveWait.Kind.SKIP && t.committedAt != 0L && now - t.committedAt <= t.waitMs * 1_000_000L)
+            Timing.record(if (t.shadow) "cascade_wait_shadow_skip_lost" else "cascade_wait_skip_lost", (now - t.committedAt) / 1e6f, 1)
         if (scores != null) {
             Timing.record("cascade_model", ms.toFloat(), t.strings.size)
             // request queued -> answer: the queue (another request running) plus the model's own time
@@ -239,25 +258,55 @@ object CascadeLive {
     private const val PREFETCH_ACTIVE_MS = 120_000L
 
     /**
-     * Main thread, a space or mark commits the composing word [typed]. A finished answer is used at once; one that is still on its way is waited for, at most [waitMs] (the only place
-     * where typing can wait for the model); then the decoder's own decision stands. Returns whether the suggestions must be computed again (an answer is there that no decision used yet).
+     * Main thread, a space or mark commits the composing word [typed]. A finished answer is used at once; one that is still on its way is waited for as [answerTimes] plans:
+     * not at all, a few ms, or at most [waitMs] (the only place where typing can wait for the model); then the decoder's own decision stands. Timing entries:
+     * cascade_wait_skipped (ms = the request's age), cascade_wait_taken / _nohistory / _grace (ms = the wait; n = 1 if the answer came within it), cascade_wait_skip_lost. Returns whether the suggestions must be computed again (an answer is there that no decision used yet).
      */
     fun beforeCommit(typed: String, waitMs: Long, readContext: () -> String?): Boolean {
         val t = current ?: return false
         if (t.typed != typed) return false
-        t.committedAt = System.nanoTime()
+        t.committedAt = now()
         if (!t.submitted) { pending = null; submit(t, readContext()) }
         if (t.finished) {
             // the answer was there before the word ended: by how much (the margin the speed work is about)
             if (t.lm != null && t.answeredAt != 0L) Timing.record("cascade_answer_before_end", (t.committedAt - t.answeredAt) / 1e6f, 1)
             return t.lm != null && !t.used
         }
+        // the adaptive wait: from how long ago this exact request was queued and this device's recent answer times (AdaptiveWait)
+        val age = if (t.submittedAt != 0L) ((t.committedAt - t.submittedAt) / 1e6f).coerceAtLeast(0f) else 0f
+        val plan = answerTimes.plan(age, waitMs)
+        t.plannedWaitMs = plan.waitMs
+        t.waitPlan = plan.kind
+        if (plan.waitMs <= 0L) {
+            // not plausibly in time: no wait at all; the answer still comes for the shadow log
+            t.waitedMs = 0f
+            t.timedOut = true
+            Timing.record("cascade_wait_skipped", age, 1)
+            return false
+        }
         val t0 = System.nanoTime()
-        val ok = try { t.latch.await(waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
+        val ok = try { t.latch.await(plan.waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
         val w = (System.nanoTime() - t0) / 1e6f
         t.waitedMs = w
+        Timing.record(when (plan.kind) {
+            AdaptiveWait.Kind.NO_HISTORY -> "cascade_wait_nohistory"
+            AdaptiveWait.Kind.GRACE -> "cascade_wait_grace"
+            else -> "cascade_wait_taken"
+        }, w, if (ok) 1 else 0)   // n = 1: the answer came within the wait
         if (!ok) { t.timedOut = true; return false }
         return t.lm != null
+    }
+
+    /**
+     * The shadow of the adaptive wait (decoder switch off: nothing waits), at the commit of a shadow ticket whose answer is not there: what [beforeCommit]
+     * would plan. Timing "cascade_wait_shadow_skip" (ms = the request's age) or "cascade_wait_shadow_wait" (ms = the planned wait).
+     */
+    private fun shadowPlan(t: Ticket) {
+        if (!t.shadow || t.finished || t.waitPlan != null) return
+        val age = if (t.submittedAt != 0L) ((t.committedAt - t.submittedAt) / 1e6f).coerceAtLeast(0f) else 0f
+        val plan = answerTimes.plan(age, t.waitMs)
+        t.waitPlan = plan.kind; t.plannedWaitMs = plan.waitMs
+        if (plan.waitMs <= 0L) Timing.record("cascade_wait_shadow_skip", age, 1) else Timing.record("cascade_wait_shadow_wait", plan.waitMs.toFloat(), 1)
     }
 
     /**
@@ -283,7 +332,11 @@ object CascadeLive {
         return CascadeLog(status = status, change = if (used) change else -1, waitMs = if (status == USED_WAITED || status == TIMED_OUT) wait else null)
     }
 
+    /** a field change: the tickets go; the device's answer times stay (they describe the device, not the field) */
     fun reset() { synchronized(lock) { tickets.clear() }; pending = null; current = null; prefetched = null }
+
+    /** tests: also forget the answer times and use the real clock */
+    fun resetForTest() { reset(); answerTimes.reset(); clockNs = System::nanoTime }
 
     private const val MAX_TICKETS = 6
 }

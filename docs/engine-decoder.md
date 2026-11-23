@@ -1272,3 +1272,39 @@ answer was in time, the latencies and the mixture's decision from in-time scores
 impossible by construction (exact token key) and tested. Memory: the memo holds at most 4 x 256 small entries; flat decodes use at most 64
 extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with
 typing for the cores during every decode; priority and thread count are unchanged (Language model screen presets).
+
+## 27. The commit waits only for an answer that can come; failures, cancellations and the block (branch p2-llmwait)
+
+**The adaptive wait** (`AdaptiveWait`, used by `CascadeLive.beforeCommit`). In live mode a word whose model answer is not there at the commit used to wait
+the whole budget (`vb_cascade_wait_ms`, 40 ms). Where the model is usually late that is 40 ms on nearly every word for nothing. Now every request of the
+cascade (live and shadow) leaves an answer time: answered after T ms (request queued to answer, also when the answer came after the commit), or ended
+without an answer after d ms (replaced by a newer request, failed: all that is known is T > d). The last 16 are kept for the process (a field change keeps
+them: they describe the device). At a commit whose answer is still out, with the request queued `age` ms ago and the budget `max`:
+- hits = answers with age < T <= age + max; misses = answers with T > age + max and requests without an answer whose d > age + max (answers faster than
+  `age`, and unanswered requests that ended inside the window, say nothing about this request);
+- fewer than 4 requests seen: wait up to max (as before); fewer than 2 hits + misses: wait at most 10 ms (this request is slower than every recent one);
+- hits below 20 % of hits + misses: no wait;
+- else wait until the latest hit would have arrived plus 4 ms, at most max.
+The wait ends when the answer arrives. Added commit latency per word: no wait 0 ms (the plan is a pass over 16 numbers, microseconds); otherwise at most
+min(max, latest hit - age + 4 ms), 10 ms in the grace case; worst case max = 40 ms, as before, which only the first 4 requests after the keyboard starts and
+a device whose recent answers are mostly within reach can cost. Expected per word = share of commits whose answer is still out x mean wait among them: on a
+device where answers come seconds late (the emulator) it is 0 after the first 4 requests; on a fast device it is at most what it was, because each wait
+stops at the time the recent answers came. The late answer is kept for the log (in_time, answer_ms as in schema 17; `in_time` still means "within the full
+budget", so words that were skipped although the answer came within 40 ms are visible as `cascade_wait_skip_lost`). With the decoder switch off nothing
+waits; the shadow records what the rule would do (`cascade_wait_shadow_skip` / `_wait`). Timing entries: schema 18 in docs/vibeboard-collect-schema.md.
+
+**The five-minute block.** `LlmEngine` blocked the model for 5 minutes after 3 failed calls in a row. A cancelled call is not supposed to count, and the
+Kotlin side maps the native status CANCELLED to a superseded request. But the native `sync_tokens` turned one kind of cancellation into ERROR: a cancel
+during a context evaluation resets the cache (`reset_cache`), so the next call evaluates the priming prefix again (`build_prefix`); a cancel there made
+`build_prefix` return false and `sync_tokens` return ERROR. On a slow device, where a newer prediction cancels the running one every word, three of these
+in a row block the model. The host test `vb_llm_test MODEL cancel` shows it: a cancel during the priming prefix returned ERROR before the fix, CANCELLED
+after; with a second thread cancelling every 2-100 ms, 59 of 400 context calls returned ERROR before the fix, 0 after. Changes: `sync_tokens` returns
+CANCELLED when the prefix evaluation was cancelled; the block starts at 30 s and doubles with each further block that follows without a successful call
+between (30 s, 1, 2, 4, then 5 min at most); every failed call is logged as `llm_fail_<reason>`, a block as `llm_blocked` (its length), a request refused
+during a block as `llm_refused_blocked`; a prediction whose candidate gathering (app code) throws fails that request without counting as a model failure
+(`llm_gather_error`). A slow answer never counted: the engine has no timeout (the glue's 30 s stall guard logs `llm_stalled` and does not block).
+
+**Learned corrections in the export.** `learned_corrections_automatic` was the number of pairs automatic at export time; an undo takes a pair back below the
+threshold, so it read 0 after automatic corrections that were undone. It now counts committed words replaced automatically by a pair (stats counter
+`corrections.automatic`), with `learned_corrections_offered` and `learned_corrections_undone` beside it and the old number as
+`learned_corrections_automatic_pairs` (schema 18).

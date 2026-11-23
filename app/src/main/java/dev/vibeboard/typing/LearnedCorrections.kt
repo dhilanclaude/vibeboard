@@ -84,6 +84,11 @@ object LearnedCorrections {
                             textBefore: (Int) -> CharSequence?, textAfter: (Int) -> CharSequence?) {
         try {
             if (!allowed(sv)) { tracker.reset(); VbCollect.countOnly("corrections.path_not_allowed"); return }
+            // what the pairs did for this word (numbers only): replaced it automatically, or offered a correction in the strip
+            noteFor(typed)?.let { n ->
+                if (n.startsWith("automatic|") && !pick && chosen.equals(n.substringAfterLast('|'), ignoreCase = true)) VbCollect.countOnly(COUNT_AUTOMATIC)
+                else if (n.startsWith("offered|")) VbCollect.countOnly(COUNT_OFFERED)
+            }
             tracker.onCommit(typed, chosen, pick, wouldCorrectTo, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, textBefore, textAfter)
         } catch (_: Throwable) {}
     }
@@ -203,6 +208,10 @@ object LearnedCorrections {
     const val COUNT_CORRECTED = "corrections.corrected"
     const val COUNT_APPLIED = "corrections.applied_kept"
     const val COUNT_UNDONE = "corrections.undone"
+    /** a committed word was replaced by a learned pair automatically (kept or undone later) */
+    const val COUNT_AUTOMATIC = "corrections.automatic"
+    /** a committed word had a learned pair's correction offered in the strip (whatever the user then chose) */
+    const val COUNT_OFFERED = "corrections.offered"
 }
 
 /**

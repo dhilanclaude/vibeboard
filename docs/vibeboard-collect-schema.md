@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 17)
+# Vibeboard collected data: export schema (schema 18)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -295,6 +295,19 @@ answer (null: none), `commit_ms` from the same moment to the commit; `would_in_t
 answer, the decoder's own decision stands, 1 it agrees with the decoder, 2 another candidate, 3 the typed string where the decoder replaced it (-1 not
 computed: the decoder does not decide the token); `would_in_time_index` the candidate that would stand (the decoder's when 0). `would` / `would_index` stay
 the replay from the scores as logged (late scores included, unsure words only). Readers of older documents find seven numbers.
+
+**Schema 18: what the learned corrections did; the adaptive commit wait and the model's failures** (branch p2-llmwait). Export-only top-level keys (strings,
+like `exported_day`): `learned_corrections_pairs` pairs stored now; `learned_corrections_automatic` committed words that a learned pair replaced automatically
+(kept or undone later) since the data was last erased; `learned_corrections_offered` committed words for which a pair's correction was in the strip, whatever
+was chosen; `learned_corrections_undone` automatic replacements the user undid; `learned_corrections_automatic_pairs` pairs that are automatic now. Before
+schema 18 `learned_corrections_automatic` was the number of pairs automatic at export time (an undo takes a pair back below the threshold, so it was often 0
+although automatic corrections had happened). The three event counts are the stats counters `corrections.automatic`, `corrections.offered` and
+`corrections.undone` (counted, like every counter, only while taps are collected). New timing stages (numbers only): `cascade_wait_skipped` (ms = age of the
+request at the commit), `cascade_wait_taken`, `cascade_wait_nohistory`, `cascade_wait_grace` (ms = the wait, n = 1 if the answer came within it),
+`cascade_wait_skip_lost` (a skipped wait whose answer came within the budget after the commit; ms = how long after), the shadow's `cascade_wait_shadow_skip`,
+`cascade_wait_shadow_wait`, `cascade_wait_shadow_skip_lost`; and the model engine's `llm_fail_<reason>` (context, score, no_tokens, prefetch, exception;
+ms = the call), `llm_blocked` (ms = length of the block that starts), `llm_refused_blocked` (a request dropped during a block; ms = time left) and
+`llm_gather_error`. Events are unchanged.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.

@@ -194,7 +194,31 @@ class VbLearnedCorrectionsTest : VbInputHarness() {
         assertTrue(VbCollect.export(out, emptyMap()))
         val json = String(GZIPInputStream(out.toByteArray().inputStream()).readBytes(), Charsets.UTF_8)
         assertTrue(json.contains("\"learned_corrections_pairs\":\"1\""), json.take(300))
-        assertTrue(json.contains("\"learned_corrections_automatic\":\"1\""))
+        assertTrue(json.contains("\"learned_corrections_automatic_pairs\":\"1\""), "automatic now")
+        assertTrue(json.contains("\"learned_corrections_automatic\":\"0\""), "but it has not corrected anything yet")
+        assertFalse(json.contains("won't") || json.contains("wont"), "no text of a pair")
+    }
+
+    private fun exportJson(): String {
+        val out = ByteArrayOutputStream()
+        assertTrue(VbCollect.export(out, emptyMap()))
+        return String(GZIPInputStream(out.toByteArray().inputStream()).readBytes(), Charsets.UTF_8)
+    }
+
+    private fun meta(json: String, key: String): String? = Regex("\"$key\":\"([^\"]*)\"").find(json)?.groupValues?.get(1)
+
+    @Test fun theExportCountsWhatThePairsDidNotOnlyWhatTheyAreAtTheEnd() {
+        repeat(3) { pickCorrection() }                                    // the 2nd and 3rd time the pair is already offered
+        assertEquals("so won't ", typeAndSpace("so wont")); newField()    // automatic, kept
+        newField(); type("so wont "); assertEquals("so won't ", text)       // automatic ...
+        backspace(); assertEquals("so wont", text.trimEnd()); newField()  // ... and undone: the pair is below the automatic threshold again
+        assertEquals("so wont ", typeAndSpace("so wont")); newField()     // offered, left
+        val json = exportJson()
+        assertEquals("1", meta(json, "learned_corrections_pairs"))
+        assertEquals("2", meta(json, "learned_corrections_automatic"), "two automatic corrections happened (one undone)")
+        assertEquals("3", meta(json, "learned_corrections_offered"), "offered for three committed words")
+        assertEquals("1", meta(json, "learned_corrections_undone"))
+        assertEquals("0", meta(json, "learned_corrections_automatic_pairs"), "after the undo no pair is automatic")
         assertFalse(json.contains("won't") || json.contains("wont"), "no text of a pair")
     }
 
