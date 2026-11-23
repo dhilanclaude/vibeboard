@@ -1430,3 +1430,24 @@ the main thread posts one request (keyboard, regions, state id, the detector's c
 only (it waits up to 150 ms for the prior of that state, then draws what a tap would get without it) into one bitmap; `onDraw` draws the last
 finished picture of the keyboard shown and never waits. Nothing is stored or exported; logcat gets one debug line per picture (time, reach).
 Decision rule, export schema: unchanged.
+
+## 31. The core of a wide key: the space bar is protected across its whole width (branch p2-keycore)
+
+The key-target overlay (section 30) showed a flaw in the core of the context-aware key targets (`PriorRule`): the core was the central half of a
+printed cell's width and height for every key. For a letter that leaves a quarter of a cell next to each neighbour open to the prior. For the space
+bar, five cells wide, it left the outer cell and a quarter at each end open: when a space was unlikely (a second space for the double-space
+period, a space right after another, a space at a word start) the letters above took those ends down to the bar's bottom edge.
+
+Rule now (`PriorRule.inCore`, used by `PriorRule.decide` and by the key-shadow zones): a key up to `WIDE_KEY` = 1.5 letter cells wide keeps the
+central half of its width and height, exactly as before; a wider key (the space bar) is a core everywhere at least (1 - core) / 2 = a quarter of
+its height below its top edge, across its whole width. The protected depth from the shared border is then the same on both sides of the
+letter/space border (a quarter of a row height), and the bar's ends need no margin of their own: the keys beside it are function or punctuation
+keys, which the prior never chooses. Function and punctuation keys were and are untouched: a tap whose printed cell or static key is not a
+candidate (letters, digits, space) keeps the static key before anything is weighed.
+
+Tests (`KeyCoreTest`, synthetic geometry and priors): 200,000 random taps on letter and digit cells with random static keys and random priors decide
+exactly as the former rule; the space bar holds across its width at every depth from a quarter of its height down with the prior on any letter of the
+row above, where the former rule gave some of those taps to the letters; in the top band the prior still acts; a second space at either end stays a
+space; function and punctuation keys never move. `KeyVizTest` adds the real key detector and the overlay's map on the space bar and function keys.
+The key-shadow counters' zone `core` follows the rule's core, so a space-bar tap below the top band now counts as `core` (it counted as `edge`
+outside the central half of the bar before); counter names are unchanged. The decoder's and the cascade's rule are untouched (no rule version bump).

@@ -126,11 +126,13 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
         return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / profile.pitch
     }
 
-    /** whether (x, y) lies in the central [core] part (that fraction of the half width and half height) of the cell of [code]; null if the layout has no such key or no size for it */
+    /** whether (x, y) lies in the core of the cell of [code] as the context-aware key targets define it (PriorRule.inCore with fraction [core]: for a letter the central part, that fraction of the half width and half height; for the space bar its whole width below a top band) -- formerly: the central [core] part (that fraction of the half width and half height) of the cell of [code]; null if the layout has no such key or no size for it */
     fun inCore(code: Int, x: Float, y: Float, core: Float): Boolean? {
         val c = centres[code] ?: return null
         if (c.size < 4 || c[2] <= 0f || c[3] <= 0f) return null
-        return Math.abs(x - c[0]) <= core * c[2] / 2f && Math.abs(y - c[1]) <= core * c[3] / 2f
+        // the rule's own core (a letter: the central part; the space bar: its whole width below a top band), so that the key-shadow zones follow the rule
+        return dev.vibeboard.engine.decode.PriorRule.inCore(x.toDouble(), y.toDouble(),
+            dev.vibeboard.engine.decode.Key(code, c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), c[3].toDouble()), profile.pitch.toDouble(), core.toDouble())
     }
 
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
