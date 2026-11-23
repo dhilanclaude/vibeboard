@@ -7,23 +7,35 @@ import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.security.SecureRandom
 import java.util.function.IntSupplier
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
- * Editor trace (setting vb_debug_editor_trace, off by default): every call the keyboard makes on the editor's InputConnection and every
- * callback it gets, as numbers (lengths, positions, flags, key codes of key events and 16-bit fingerprints of texts, no text as such, though a key code can be a letter)
- * plus the package name of the app of each text field, in a RAM
- * ring of the last [CAPACITY] entries. Written out only by an explicit export; cleared when the setting is off. Never active in
- * password, incognito and no-learning fields. Disabled it costs one boolean read per connection lookup.
+ * Editor trace (setting vb_debug_editor_trace, off by default): every call the keyboard makes on the editor's InputConnection (with
+ * how long it took) and every callback it gets, as numbers (lengths, positions, flags, key codes of key events and 16-bit keyed
+ * fingerprints of texts, no text as such, though a key code can be a letter) plus the package name of the app of each text field and
+ * the keyboard's own state at each entry (expected selection, batch nesting depth, slow-connection mode, composing length, cache),
+ * in a RAM ring of the last [CAPACITY] entries. Written out only by an explicit export; cleared when the setting is off.
+ * Never active in password fields, in fields that ask for no personalized learning, or with the always-incognito setting on.
+ * Disabled it costs one boolean read per connection lookup.
+ *
+ * Fingerprints are keyed with a random secret made for each process and again at every clear, kept in RAM only and never exported:
+ * equal texts have equal fingerprints within one trace, but a fingerprint in an exported trace cannot be matched against guesses.
  */
 object EditorTrace {
-    const val CAPACITY = 600
+    /** a full ring of typical entries (~120 characters) is about 0.7 MB and lasts two to three minutes of typing */
+    const val CAPACITY = 4000
 
     /** what the keyboard itself believes, read for every entry */
     interface Belief {
         fun cursor(): Int
+        fun selectionEnd(): Int
         fun cacheLength(): Int
         fun cacheFingerprint(): Int
+        fun nestLevel(): Int
+        fun slow(): Boolean
     }
 
     @Volatile @JvmField var active = false
@@ -38,15 +50,25 @@ object EditorTrace {
     private var lastTarget: InputConnection? = null
     private var lastProxy: InputConnection? = null
 
-    /** 16-bit fingerprint of a text; 0 for no text. Short texts could be guessed by trying candidates, so it is not a way to hide a text. */
-    @JvmStatic fun fingerprint(text: CharSequence?): Int {
-        if (text == null || text.isEmpty()) return 0
-        var h = 0x811C9DC5.toInt()
-        for (i in text.indices) { h = (h xor text[i].code) * 16777619 }
-        return (h xor (h ushr 16)) and 0xFFFF
+    private val random = SecureRandom()
+    private var mac = newMac()
+    private fun newMac(): Mac = Mac.getInstance("HmacSHA256").apply {
+        val key = ByteArray(32).also { random.nextBytes(it) }
+        init(SecretKeySpec(key, "HmacSHA256"))
+        key.fill(0)
     }
 
-    /** which of our features issues the next calls ("key", "repeat", "held-release", "resume", "mem-resume", "update", ...) */
+    /** 16-bit fingerprint of a text, keyed with the secret of this trace (see the class comment); 0 for no text */
+    @Synchronized @JvmStatic fun fingerprint(text: CharSequence?): Int {
+        if (text == null || text.isEmpty()) return 0
+        val bytes = ByteArray(text.length * 2)
+        for (i in text.indices) { val c = text[i].code; bytes[2 * i] = (c ushr 8).toByte(); bytes[2 * i + 1] = c.toByte() }
+        val h = mac.doFinal(bytes)
+        return ((h[0].toInt() and 0xFF) shl 8) or (h[1].toInt() and 0xFF)
+    }
+
+    /** which of our features issues the next calls ("key", "repeat", "held-release", "resume", "mem-resume", "update",
+     *  "no-resume:REASON" when the strip is set neutral instead of resuming, ...) */
     @JvmStatic fun tag(name: String) { if (active) tag = name }
 
     /** called at every onStartInput: switches the trace on or off for this field */
@@ -57,21 +79,22 @@ object EditorTrace {
         callback("onStartInput", "restarting=$restarting pkg=${packageName ?: "?"} inputType=0x${Integer.toHexString(inputType)} imeOptions=0x${Integer.toHexString(imeOptions)}")
     }
 
-    @Synchronized @JvmStatic fun clear() { ring.fill(null); next = 0; count = 0; t0 = -1L; tag = "" }
+    @Synchronized @JvmStatic fun clear() { ring.fill(null); next = 0; count = 0; t0 = -1L; tag = ""; mac = newMac() }
 
-    @JvmStatic fun callback(name: String, numbers: String) { if (active) add("cb", name, numbers, "") }
+    @JvmStatic fun callback(name: String, numbers: String) { if (active) add("cb", name, numbers, "", -1) }
 
     @JvmStatic fun wrap(ic: InputConnection?): InputConnection? {
         if (!active || ic == null) return ic
         if (ic === lastTarget) return lastProxy
         val proxy = Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
+            val start = System.nanoTime()
             val result = try {
                 method.invoke(ic, *(args ?: emptyArray()))
             } catch (e: InvocationTargetException) {
-                if (active) add("call", method.name, describeArgs(args), "threw")
+                if (active) add("call", method.name, describeArgs(args), "threw", System.nanoTime() - start)
                 throw e.cause ?: e
             }
-            if (active) add("call", method.name, describeArgs(args), describeResult(result))
+            if (active) add("call", method.name, describeArgs(args), describeResult(result), System.nanoTime() - start)
             result
         } as InputConnection
         lastTarget = ic; lastProxy = proxy
@@ -97,13 +120,24 @@ object EditorTrace {
         else -> r.javaClass.simpleName
     }
 
-    @Synchronized private fun add(kind: String, name: String, args: String, result: String) {
+    /** one entry: d= is the duration of a call in ms (wall clock on the calling thread); cursor= is the keyboard's expected selection
+     *  (start, and ..end when it is a range; -1 = unknown), nest= its batch-edit depth, slow=1 while it is in the slow-connection mode */
+    @Synchronized private fun add(kind: String, name: String, args: String, result: String, nanos: Long) {
         val now = SystemClock.uptimeMillis()
         if (t0 < 0) t0 = now
         val b = belief
-        val line = "t=${now - t0} $kind=$name args=[$args] res=[$result] | cursor=${b?.cursor() ?: -1} composing=${composerLength?.asInt ?: -1} " +
-            "cache=${b?.cacheLength() ?: -1}/${Integer.toHexString(b?.cacheFingerprint() ?: 0)} tag=$tag"
-        ring[next] = line
+        val start = b?.cursor() ?: -1
+        val end = b?.selectionEnd() ?: start
+        val sb = StringBuilder(200)
+        sb.append("t=").append(now - t0).append(' ').append(kind).append('=').append(name).append(" args=[").append(args).append("] res=[").append(result).append(']')
+        if (nanos >= 0) sb.append(" d=").append((nanos + 500_000) / 1_000_000)
+        sb.append(" | cursor=").append(start)
+        if (end != start) sb.append("..").append(end)
+        sb.append(" composing=").append(composerLength?.asInt ?: -1)
+            .append(" cache=").append(b?.cacheLength() ?: -1).append('/').append(Integer.toHexString(b?.cacheFingerprint() ?: 0))
+            .append(" nest=").append(b?.nestLevel() ?: -1).append(" slow=").append(if (b?.slow() == true) 1 else 0)
+            .append(" tag=").append(tag)
+        ring[next] = sb.toString()
         next = (next + 1) % CAPACITY
         if (count < CAPACITY) count++
     }

@@ -643,6 +643,7 @@ public final class InputLogic {
              int newSelEnd, int composingSpanStart, int composingSpanEnd, SettingsValues settingsValues) {
         boolean expectCursorMove = mightBeExpectedCursorMove(); // reset the timer
         if (mConnection.isBelatedExpectedUpdate(oldSelStart, newSelStart, oldSelEnd, newSelEnd, composingSpanStart, composingSpanEnd)) {
+            dev.vibeboard.typing.EditorTrace.callback("update-belated", ""); // vibeboard
             // return whether we expect a user-initiated explicit cursor move (i.e. not as result of other input, but e.g. space swipe)
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
@@ -1903,6 +1904,7 @@ public final class InputLogic {
 
     private void restartSuggestionsAfterDelete(InputTransaction inputTransaction) {
         if (mConnection.hasSlowInputConnection()) {
+            dev.vibeboard.typing.EditorTrace.tag("no-resume:slow"); // vibeboard
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         } else if (inputTransaction.getSettingsValues().needsToLookupSuggestions()
             && inputTransaction.getSettingsValues().mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator) {
@@ -2285,7 +2287,7 @@ public final class InputLogic {
         // vibeboard: no resume of any kind while Backspace is held, and none inside a batch that holds edits of ours (an editor that applies
         // a batch at its end answers reads with the old text): it is posted again and runs after the batch
         if (mVbHeldBackspace.getActive()) { mLatinIME.mHandler.cancelResumeSuggestions(); return; }
-        if (mConnection.vbEditedInBatch()) { mLatinIME.mHandler.postResumeSuggestions(false); return; }
+        if (mConnection.vbEditedInBatch()) { dev.vibeboard.typing.EditorTrace.tag("resume-deferred"); mLatinIME.mHandler.postResumeSuggestions(false); return; }
         // HACK: We may want to special-case some apps that exhibit bad behavior in case of
         // recorrection. This is a temporary, stopgap measure that will be removed later.
         // TODO: remove this.
@@ -2300,6 +2302,8 @@ public final class InputLogic {
                 || mConnection.hasSelection()
                 // If we don't know the cursor location, return.
                 || mConnection.getExpectedSelectionStart() < 0) {
+            dev.vibeboard.typing.EditorTrace.tag(mConnection.getExpectedSelectionStart() < 0 ? "no-resume:cursor-unknown" // vibeboard
+                    : mConnection.hasSelection() ? "no-resume:selection" : "no-resume:other");
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
             return;
         }
@@ -3032,7 +3036,7 @@ public final class InputLogic {
         final boolean shouldFinishComposition = mConnection.hasSelection()
                 || !mConnection.isCursorPositionKnown();
         if (!mConnection.resetCachesUponCursorMoveAndReturnSuccess(
-                mConnection.getExpectedSelectionStart(), mConnection.getExpectedSelectionEnd(),
+                mConnection.vbRetrySelStart(), mConnection.vbRetrySelEnd(), // vibeboard: not -1 when the first attempt failed
                 shouldFinishComposition)) {
             if (0 < remainingTries) {
                 handler.postResetCaches(tryResumeSuggestions, remainingTries - 1);

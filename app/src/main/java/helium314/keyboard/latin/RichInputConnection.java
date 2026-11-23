@@ -94,7 +94,10 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * The amount of time the keyboard will persist in the {@link #hasSlowInputConnection} state
      * after observing a slow InputConnection event.
      */
-    private static final long SLOW_INPUTCONNECTION_PERSIST_MS = TimeUnit.MINUTES.toMillis(10);
+    // vibeboard: 10 seconds instead of AOSP's 10 minutes. While it lasts, backspacing into a word brings no suggestions back and
+    // nothing is learned or unlearned; one slow answer (an app or the phone busy for a moment) must not cost that for ten minutes.
+    // Every slow call starts it again, so an editor that stays slow keeps the keyboard in the slow mode.
+    private static final long SLOW_INPUTCONNECTION_PERSIST_MS = TimeUnit.SECONDS.toMillis(10);
 
     /**
      * This variable contains an expected value for the selection start position. This is where the
@@ -152,8 +155,18 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             @Override public int cursor() { return mExpectedSelStart; }
             @Override public int cacheLength() { return mCommittedTextBeforeComposingText.length() + mComposingText.length(); }
             @Override public int cacheFingerprint() { return dev.vibeboard.typing.EditorTrace.fingerprint(mCommittedTextBeforeComposingText) ^ dev.vibeboard.typing.EditorTrace.fingerprint(mComposingText); }
+            @Override public int selectionEnd() { return mExpectedSelEnd; }
+            @Override public int nestLevel() { return mNestLevel; }
+            @Override public boolean slow() { return hasSlowInputConnection(); }
         };
     }
+
+    // vibeboard: the selection a retry of resetCachesUponCursorMoveAndReturnSuccess uses: ours if known, else the last one the editor
+    // reported (the retry used to pass -1, so a successful retry still left the cursor unknown when the text before it was long)
+    private int mVbReportedSelStart = INVALID_CURSOR_POSITION;
+    private int mVbReportedSelEnd = INVALID_CURSOR_POSITION;
+    public int vbRetrySelStart() { return mExpectedSelStart != INVALID_CURSOR_POSITION ? mExpectedSelStart : mVbReportedSelStart; }
+    public int vbRetrySelEnd() { return mExpectedSelEnd != INVALID_CURSOR_POSITION ? mExpectedSelEnd : mVbReportedSelEnd; }
 
     public boolean isConnected() {
         return mIC != null;
@@ -252,6 +265,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         final boolean didReloadTextSuccessfully = reloadTextCache();
         if (!didReloadTextSuccessfully) {
             Log.d(TAG, "Will try to retrieve text later.");
+            mVbReportedSelStart = newSelStart; // vibeboard: where the editor says the selection is, for the retry
+            mVbReportedSelEnd = newSelEnd;
             // selection is set to INVALID_CURSOR_POSITION if reloadTextCache return false
             return false;
         }
@@ -293,6 +308,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             // framework bug... Fall back to ground state and return false.
             mExpectedSelStart = INVALID_CURSOR_POSITION;
             mExpectedSelEnd = INVALID_CURSOR_POSITION;
+            dev.vibeboard.typing.EditorTrace.callback("reload-failed", ""); // vibeboard
             Log.e(TAG, "Unable to connect to the editor to retrieve text.");
             return false;
         }
@@ -625,9 +641,11 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             Log.w(TAG, "Slow InputConnection: " + operationName + " took " + duration + " ms.");
             StatsUtils.onInputConnectionLaggy(operation, duration);
             mLastSlowInputConnectionTime = SystemClock.uptimeMillis();
+            dev.vibeboard.typing.EditorTrace.callback("slow", "op=" + operationName + " d=" + duration); // vibeboard
         } else if (duration < timeout / 5 && hasSlowInputConnection()) {
             // we have a fast connection now, maybe the slowness was just a hickup
             mLastSlowInputConnectionTime -= SLOW_INPUTCONNECTION_PERSIST_MS / 2;
+            dev.vibeboard.typing.EditorTrace.callback("slow-eased", "d=" + duration); // vibeboard
             Log.d(TAG, "InputConnection: much faster now, reducing persist time");
         }
     }
@@ -1055,6 +1073,11 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public boolean isBelatedExpectedUpdate(final int oldSelStart, final int newSelStart,
             final int oldSelEnd, final int newSelEnd, final int composingSpanStart, final int composingSpanEnd) {
+        // vibeboard: with the cursor position unknown nothing is expected, so no update is belated. Without this, every update that
+        // moves the cursor to the left (each Backspace sent as a key event, a tap before the cursor) passed the last test below against
+        // -1 and was ignored: the cursor stayed unknown, Backspace deleted one character at a time (held too) and no suggestions came
+        // back until something moved the cursor to the right.
+        if (mExpectedSelStart == INVALID_CURSOR_POSITION || mExpectedSelEnd == INVALID_CURSOR_POSITION) return false;
         // This update is "belated" if we are expecting it. That is, mExpectedSelStart and
         // mExpectedSelEnd match the new values that the TextView is updating TO.
         if (mExpectedSelStart == newSelStart && mExpectedSelEnd == newSelEnd) {

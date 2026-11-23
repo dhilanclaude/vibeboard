@@ -47,7 +47,7 @@ class VbEditorTraceTest : VbInputHarness() {
         assertTrue(lines.any { it.contains("call=setComposingText") && Regex("args=\\[len=\\d+,1]").containsMatchIn(it) })
         assertTrue(lines.any { it.contains("call=deleteSurroundingText") || it.contains("call=sendKeyEvent") })
         assertTrue(lines.any { it.contains("call=getTextBeforeCursor") && Regex("res=\\[len=\\d+ fp=[0-9a-f]+]").containsMatchIn(it) })
-        assertTrue(lines.all { Regex("^t=\\d+ (call|cb)=\\w+ args=\\[[^\\]]*] res=\\[[^\\]]*] \\| cursor=-?\\d+ composing=-?\\d+ cache=-?\\d+/[0-9a-f]+ tag=\\S*$").matches(it) }, lines.firstOrNull { !Regex("^t=\\d+ (call|cb)=\\w+ ").containsMatchIn(it) })
+        assertTrue(lines.all { Regex("^t=\\d+ (call|cb)=[\\w-]+ args=\\[[^\\]]*] res=\\[[^\\]]*]( d=\\d+)? \\| cursor=-?\\d+(\\.\\.-?\\d+)? composing=-?\\d+ cache=-?\\d+/[0-9a-f]+ nest=-?\\d+ slow=[01] tag=\\S*$").matches(it) }, lines.firstOrNull { !Regex("^t=\\d+ (call|cb)=\\w+ ").containsMatchIn(it) })
         assertFalse(EditorTrace.export().contains("qzx"), "typed text must not be in the trace")
         assertTrue(lines.any { it.contains("tag=key") })
     }
@@ -70,10 +70,39 @@ class VbEditorTraceTest : VbInputHarness() {
         assertEquals(0, EditorTrace.size())
     }
 
-    @Test fun `the ring keeps the last 600 entries`() {
+    @Test fun `the ring keeps the last CAPACITY entries, in well under a megabyte`() {
         EditorTrace.start(true, false, null, 0, 0, false)
-        repeat(400) { key('a'.code) }
+        repeat(400) { type("ab ") }
+        val chars = EditorTrace.export().length
+        assertTrue(chars + EditorTrace.CAPACITY * 64 < 1_000_000, "$chars characters in ${EditorTrace.CAPACITY} entries") // Latin-1 strings: a byte per character plus the object
+        println("trace ring: $chars characters in ${EditorTrace.size()} entries")
         assertEquals(EditorTrace.CAPACITY, EditorTrace.size())
         assertEquals(EditorTrace.CAPACITY, EditorTrace.export().lines().count { it.isNotEmpty() })
+    }
+
+    @Test fun `fingerprints are keyed, equal within a trace, different after a clear`() {
+        EditorTrace.start(true, false, null, 0, 0, false)
+        val texts = listOf("a", "b", "hello", "hello world", "x y", "qz", "the", "and")
+        val first = texts.map { EditorTrace.fingerprint(it) }
+        assertEquals(first, texts.map { EditorTrace.fingerprint(it) })
+        EditorTrace.clear()
+        assertTrue(first != texts.map { EditorTrace.fingerprint(it) }, "a new secret after a clear")
+        assertEquals(0, EditorTrace.fingerprint(""))
+    }
+
+    @Test fun `calls carry their duration, and every entry the batch depth and the slow mode`() {
+        EditorTrace.start(true, false, null, 0, 0, false)
+        setText("hello world")
+        type("ab, ")
+        val lines = EditorTrace.export().lines().filter { it.isNotEmpty() }
+        assertTrue(lines.filter { it.contains(" call=") }.all { Regex(" d=\\d+ \\|").containsMatchIn(it) })
+        assertTrue(lines.any { it.contains(" call=") && it.contains("nest=1") })
+        assertTrue(lines.any { it.contains("cb=strip") })
+        helium314.keyboard.ShadowInputMethodService.readDelayMs = 300
+        setCursorPosition(3)
+        helium314.keyboard.ShadowInputMethodService.readDelayMs = 0
+        val after = EditorTrace.export().lines()
+        assertTrue(after.any { it.contains("cb=slow") && it.contains("op=") }, after.takeLast(10).joinToString("\n"))
+        assertTrue(after.any { it.contains("slow=1") })
     }
 }
