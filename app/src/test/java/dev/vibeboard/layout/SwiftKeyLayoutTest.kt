@@ -306,7 +306,7 @@ class SwiftKeyLayoutTest {
         // second symbols page key: functional shift key (code SHIFT), not a character
         assertEquals("{&=", r[2].first().mLabel)
         assertEquals(KeyCode.SHIFT, r[2].first().mCode)
-        assertEquals("\" * ' : / ! ? +".split(" "), r[2].drop(1).dropLast(1).labels())
+        assertEquals("\" * ' : / \\ ! ?".split(" "), r[2].drop(1).dropLast(1).labels()) // backslash beside the slash; the plus sign moved to the second page
         assertEquals(KeyCode.DELETE, r[2].last().mCode)
         assertEquals("abc", r[3].first().mLabel)
         assertEquals(KeyCode.SYMBOL_ALPHA, r[3].first().mCode)
@@ -325,7 +325,7 @@ class SwiftKeyLayoutTest {
         assertEquals("[ ] { } < > ^ ¡".split(" "), r[1].drop(1).labels())
         assertEquals("123", r[2].first().mLabel)
         assertEquals(KeyCode.SHIFT, r[2].first().mCode) // back to the first symbols page
-        assertEquals("` ; ÷ \\ | ¦ ¬".split(" "), r[2].drop(1).dropLast(1).labels())
+        assertEquals("` ; ÷ + | ¦ ¬".split(" "), r[2].drop(1).dropLast(1).labels())
         assertEquals(KeyCode.DELETE, r[2].last().mCode)
         assertEquals("abc", r[3].first().mLabel)
         assertEquals(KeyCode.SYMBOL_ALPHA, r[3].first().mCode)
