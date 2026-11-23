@@ -53,15 +53,35 @@ object KeyPriors {
      */
     @Volatile @JvmField var preview = false
 
-    /** What a touch needs: the prior, the touch model and geometry it is applied with, and the state it was computed for. Immutable. */
-    class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry) {
-        val cands: IntArray = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
+    /**
+     * What a touch needs: the prior ([prior], the one in effect), the touch model and geometry it is applied with, and the state it was computed for.
+     * [ngram]: the n-gram's prior; [model]: the model-mixed prior ([ModelKeyPriors]) when the model's letter table of this word was there in time (it is
+     * [ngram] itself where the table had nothing consistent with the typed letters), null otherwise; [modelLive]: [prior] is [model] (switch
+     * [ModelKeyPriors.PREF]). Immutable.
+     */
+    class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry,
+                   val ngram: KeyPrior = prior, val model: KeyPrior? = null, val modelLive: Boolean = false,
+                   cands: IntArray? = null) {
+        val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
+        /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
+        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands)
+        /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
+        fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
 
-    /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded */
-    class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry, val preview: Boolean = false)
+    /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded; [slot]: the word slot ([slot]) of the state */
+    class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry, val preview: Boolean = false,
+                  val slot: Long = -1)
 
     private val state = AtomicLong()
+    /**
+     * The word slot: changes whenever the word being typed may follow other text than before (the previous words changed, the composing word was emptied
+     * after letters, the state is unknown, a pick, a cursor move, a field change, an erase). A model letter table belongs to one slot ([ModelKeyPriors]).
+     */
+    private val slotCounter = AtomicLong()
+    private var lastCtxKey: String? = null
+    private var lastTyped = ""
+    @JvmStatic fun slot(): Long = slotCounter.get()
     private val publishLock = Any()
     @Volatile private var snapshot: Snapshot? = null
     private val pending = AtomicReference<Request?>()
@@ -90,17 +110,26 @@ object KeyPriors {
     }
 
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no snapshot is current any more. */
-    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet() }; KeyViz.changed() }
+    @JvmStatic fun invalidate() { synchronized(publishLock) { state.incrementAndGet(); slotCounter.incrementAndGet(); lastCtxKey = null }; KeyViz.changed() }
 
     /** "Erase collected data": the touch models fitted from the erased statistics are dropped, so is the snapshot that holds one (and any job in flight is stale). */
-    @JvmStatic fun forget() { synchronized(publishLock) { state.incrementAndGet(); snapshot = null }; pending.set(null); KeyViz.changed() }
+    @JvmStatic fun forget() {
+        synchronized(publishLock) { state.incrementAndGet(); slotCounter.incrementAndGet(); lastCtxKey = null; snapshot = null }; pending.set(null); ModelKeyPriors.forget(); KeyViz.changed()
+    }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] ("" at a word start; null: unknown, no prior) and [prevWords] the previous
      * words as HeliBoard's NgramContext gives them. Starts the job for the new state; never blocks.
      */
     @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) {
-        val id = synchronized(publishLock) { state.incrementAndGet() }
+        val ctxKey = prevWords?.joinToString("\u0001")
+        val id: Long; val slot: Long
+        synchronized(publishLock) {
+            id = state.incrementAndGet()
+            val t = typed?.toString()
+            slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet() else slotCounter.get()
+            lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
+        }
         try {
             if (typed == null || !computeWanted()) return
             val preview = !enabled
@@ -112,10 +141,24 @@ object KeyPriors {
             if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else { taps = VbCollect.composingTaps(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
             if (taps.any { it.geometry.profile != geometry.profile }) return
-            pending.set(Request(id, t, taps, context, geometry, preview))
+            val req = Request(id, t, taps, context, geometry, preview, slot)
+            lastRequest = req
+            pending.set(req)
             runner(Runnable { runPending() })
         } catch (_: Throwable) {
         } finally { KeyViz.changed() }   // a no-op unless the key-target view is on
+    }
+
+    @Volatile private var lastRequest: Request? = null
+
+    /**
+     * The model's letter table of word slot [slot] arrived ([ModelKeyPriors], model worker): if the state now is still the one of the last request and of
+     * that slot, its snapshot is computed again so that the next touch has the model-mixed prior (a burst: the word started before the table came).
+     */
+    fun modelArrived(slot: Long) {
+        val r = lastRequest ?: return
+        if (r.slot != slot || r.stateId != state.get()) return
+        if (pending.compareAndSet(null, r)) runner(Runnable { runPending() })
     }
 
     private fun runPending() {
@@ -136,7 +179,10 @@ object KeyPriors {
     private fun computeLive(r: Request): Snapshot? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
         val prior = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
-        return Snapshot(r.stateId, r.geometry.profile.signature, prior, st.touch.model, st.touch.model.geometry)
+        // the model-mixed prior: a lookup in the word's letter table when it is there (never waited for), timed apart from the n-gram's prior
+        val model = ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
+        val live = model != null && ModelKeyPriors.live
+        return Snapshot(r.stateId, r.geometry.profile.signature, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live)
     }
 
     fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
@@ -191,15 +237,21 @@ object KeyPriors {
     private var downState = NOT_IN_PLAY
     /** the static rule's key code of the touch whose prior changed the key ([READY_CHANGED]), for the key-target shadow with the switch on */
     private var downStatic = dev.vibeboard.collect.Tap.NO_CODE
-    fun noteDown(st: Int, static: Int = dev.vibeboard.collect.Tap.NO_CODE) { downState = st; downStatic = static }
+    /** the snapshot the touch's first decision used (READY_SAME, READY_CHANGED), for the model-mixed key-target shadow (Tap.priorSnap) */
+    private var downSnap: Snapshot? = null
+    fun noteDown(st: Int, static: Int = dev.vibeboard.collect.Tap.NO_CODE, snap: Snapshot? = null) { downState = st; downStatic = static; downSnap = snap }
     @JvmStatic fun takeDownState(): Int { val s = downState; downState = NOT_IN_PLAY; return s }
     @JvmStatic fun takeDownStatic(): Int { val s = downStatic; downStatic = dev.vibeboard.collect.Tap.NO_CODE; return s }
+    @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
 
     /** the composing word and previous words of the last state a prior was wanted for (tests; memory only) */
     @Volatile var lastAsk: Pair<String, List<String>>? = null
 
     /** tests */
-    fun resetForTest() { lastAsk = null; snapshot = null; pending.set(null); state.set(0); downState = NOT_IN_PLAY; downStatic = dev.vibeboard.collect.Tap.NO_CODE; keyIndex = null; compute = ::computeLive; runner = { executor.execute(it) } }
+    fun resetForTest() {
+        lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
+        downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; lastRequest = null; keyIndex = null; compute = ::computeLive; runner = { executor.execute(it) }
+    }
     fun publishForTest(s: Snapshot) { snapshot = s }
 }
 
@@ -235,7 +287,7 @@ class PriorTouch {
         val out = KeyPriors.decide(s, keyboard, x, y, static, stock)
         if (first) {
             first = false; kept = out; keptX = x; keptY = y
-            if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code) else KeyPriors.noteDown(KeyPriors.READY_SAME)
+            if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
         }
         return out
     }

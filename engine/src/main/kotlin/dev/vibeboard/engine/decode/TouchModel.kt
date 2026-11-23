@@ -102,6 +102,9 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     }
 
     /** log density (per P^2) of a touch at (x, y) px given the intended key [code]. */
+    /** whether [code] has a key model here (logDensity throws otherwise) */
+    fun covers(code: Int): Boolean = index.containsKey(code)
+
     fun logDensity(code: Int, x: Double, y: Double): Double = logDensityIdx(index[code]!!, x / pitch, y / pitch)
 
     fun logDensityIdx(i: Int, xp: Double, yp: Double): Double {

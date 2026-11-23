@@ -96,8 +96,12 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
                 SwitchPreference(stringResource(R.string.vb_key_priors_title), key = dev.vibeboard.engine.KeyPriors.PREF, default = dev.vibeboard.engine.KeyPriors.DEFAULT,
                     description = stringResource(R.string.vb_key_priors_summary))
+                SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
+                    description = stringResource(R.string.vb_key_priors_model_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_title), key = dev.vibeboard.engine.KeyViz.PREF, default = dev.vibeboard.engine.KeyViz.DEFAULT,
                     description = stringResource(R.string.vb_show_key_targets_summary))
+                SwitchPreference(stringResource(R.string.vb_show_key_targets_model_title), key = dev.vibeboard.engine.KeyViz.PREF_MODEL, default = dev.vibeboard.engine.KeyViz.DEFAULT_MODEL,
+                    description = stringResource(R.string.vb_show_key_targets_model_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_touch_title), key = CollectPrefs.TOUCH, default = CollectPrefs.DEF_TOUCH,
                     description = stringResource(R.string.vb_collect_touch_summary))
                 SwitchPreference(stringResource(R.string.vb_collect_tuning_title), key = CollectPrefs.TUNING, default = CollectPrefs.DEF_TUNING,
