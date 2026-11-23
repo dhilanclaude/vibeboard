@@ -33,6 +33,9 @@ object VbTouch {
         var downCode = Int.MIN_VALUE
         /** what the key prior did for this touch (KeyPriors.takeDownState) */
         var priorState = 0
+        /** the stock key under the touch and the static rule's key where the prior changed it (Tap.stockCode, Tap.staticCode) */
+        var stockCode = Tap.NO_CODE
+        var staticCode = Tap.NO_CODE
     }
 
     private const val MAX_POINTERS = 16
@@ -76,12 +79,15 @@ object VbTouch {
     /** [stockKey] is what the stock hit detection would have chosen at the touch point, null if the personal hit regions are not in use. */
     @JvmStatic fun downKey(pointerId: Int, key: Key?, stockKey: Key?) {
         val prior = try { dev.vibeboard.engine.KeyPriors.takeDownState() } catch (_: Throwable) { 0 }
+        val static = try { dev.vibeboard.engine.KeyPriors.takeDownStatic() } catch (_: Throwable) { Tap.NO_CODE }
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
             if (!s.valid) return
             if (key == null) s.valid = false else s.downCode = key.code
             s.priorState = prior
+            s.staticCode = if (prior == dev.vibeboard.engine.KeyPriors.READY_CHANGED && static != Tap.NO_CODE) mapKey(static) else Tap.NO_CODE
+            s.stockCode = (stockKey ?: key)?.let { mapKey(it.code) } ?: Tap.NO_CODE
             s.engineActive = key != null && stockKey != null
             s.engineDiffers = s.engineActive && stockKey!!.code != key!!.code
         } catch (_: Throwable) {}
@@ -107,6 +113,7 @@ object VbTouch {
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
             tap.priorState = s.priorState
+            tap.stockCode = s.stockCode; tap.staticCode = s.staticCode
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
             if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {

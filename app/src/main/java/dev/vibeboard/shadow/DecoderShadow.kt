@@ -414,7 +414,7 @@ object DecoderShadow : DecoderHook {
      * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-centre
      * model (before this, a model fitted from the erased taps kept deciding for up to [REBUILD_MS], which made a run's first minutes depend on what had been typed before the erase).
      */
-    @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear() }
+    @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear(); shadowDefaults.clear() }
     /** tests: how many touch models are held */
     @JvmStatic fun touchModelCountForTest() = touchModels.size
 
@@ -431,6 +431,21 @@ object DecoderShadow : DecoderHook {
         val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
         return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus)
     }
+    /** the printed-centre touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
+    private val shadowDefaults = ConcurrentHashMap<String, ShadowTouchModel>()
+
+    /**
+     * What the key-target shadow ([KeyTargetShadow]) decodes with, from any thread: the same lexicon, n-gram and touch model as [liveState], but it only
+     * reads (it neither asks for a touch model nor stores one): with the key prior off nothing about the live decision may change.
+     */
+    fun shadowState(g: KeyGeometry): LiveState? {
+        val ls = lex ?: return null
+        val kg = usableGeometry(g) ?: return null
+        val sig = g.profile.signature
+        val touch = touchModels[sig]?.touch ?: shadowDefaults.getOrPut(sig) { ShadowTouch.default(kg, SystemClock.uptimeMillis()) }
+        return LiveState(ls.lexicon, ls.chars, touch, ls.asset, ls.ngramStatus)
+    }
+
     // ---- DecoderHook
 
     override fun wanted(): Boolean {
@@ -559,8 +574,9 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; touchModels.clear(); touchRequested.clear(); usable.clear(); lastCheckMs = 0L
+        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; touchModels.clear(); touchRequested.clear(); shadowDefaults.clear(); usable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
+        KeyTargetShadow.reset()
     }
 
     /** Installs a ready lexicon (tests). */

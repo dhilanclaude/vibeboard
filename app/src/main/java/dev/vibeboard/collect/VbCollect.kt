@@ -49,7 +49,7 @@ object VbCollect {
     private class Rt(val app: Context) {
         val config = CollectConfig()
         val data = CollectData(StatsStore(), TimingLog { today() }, TuningLog { today() })
-        val collector = Collector(data.stats, data.tuning, config, { SystemClock.uptimeMillis() }, { today() })
+        val collector = Collector(data.stats, data.tuning, config, { SystemClock.uptimeMillis() }, { today() }).also { it.keyTargets = dev.vibeboard.shadow.KeyTargetShadow }
         val main = Handler(Looper.getMainLooper())
         val executor: ScheduledExecutorService by lazy {
             Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-collect").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
