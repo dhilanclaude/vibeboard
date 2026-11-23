@@ -153,7 +153,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":19") || text.contains("\"schema\": 19"))
+        assertTrue(text.contains("\"schema\":20") || text.contains("\"schema\": 20"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -195,5 +195,31 @@ class DecoderLogTest {
         assertEquals(-1, event(1, 1, 0, null, -6f).would)
         // a token the live path does not decide (would_kind 3): nothing
         assertEquals(-1, event(1, 3, 1, -6f, -20f).would)
+    }
+
+    @Test fun theUserPartOfEachDecoderCandidateIsExportedAndTheShadowMixtureUsesIt() {
+        val tuning = TuningLog { 20779L }
+        val hb = listOf(TuningCandidate(100, 0, 0, 3, 0, true, -3.1f, -7.3f, 2))
+        val id = tuning.begin(0, 3, hb, "ngl", listOf("ngl"))
+        tuning.attachDecoder(id, DecoderEvent(0.5f, 1, true, 3, false,
+            listOf(DecoderCandidate(-3f, -5f, 3, 1, false, -6f, ngramLp = -5f, userLp = 0f),
+                DecoderCandidate(0f, -14f, 3, 1, true, -16f, ngramLp = -9f, userLp = 5.1f, userWord = true))), listOf("not", "ngl"))
+        tuning.setCommitted(id, "ngl"); tuning.finish(id, TuningOutcome(0, 0, false), finalWord = "ngl")
+        val d = assertNotNull(tuning.ring.toList().single().decoder)
+        assertEquals(listOf(0f, 5f), d.candidates.map { it.userLp }, "a difference already: rounded to 0.25 nat, not made relative")
+        assertEquals(listOf(false, true), d.candidates.map { it.userWord })
+        val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, tuning))
+        assertTrue(text.contains("\"user_lp\"") && text.contains("\"user_word\""))
+        assertEquals(text, CollectCodec.toText(CollectCodec.fromText(text, { 20779L })))
+        // the shadow replay is CascadeRule.decide on the logged numbers: the user's slang the model dislikes is kept ...
+        val cands = listOf(DecoderCandidate(-3f, -5f, 3, 1, false, null, ngramLp = -5f, userLp = 0f),
+            DecoderCandidate(0f, -9f, 3, 1, true, null, ngramLp = -6f, userLp = 8f, userWord = true))
+        val model = { j: Int -> if (j == 0) -6.0 else -16.0 }
+        assertEquals(1, mixtureIndex(cands, listOf("not", "ngl"), listOf(0, 1), 1, model))
+        // ... and without the user part (a document before the field existed) the rule is version 4's: replaced
+        val v4 = cands.map { DecoderCandidate(it.touchLl, it.uniLp, it.letters, it.words, it.isLiteral, null, ngramLp = it.ngramLp) }
+        assertEquals(0, mixtureIndex(v4, listOf("not", "ngl"), listOf(0, 1), 1, model))
+        // no model score for the typed string: no decision
+        assertNull(mixtureIndex(cands, listOf("not", "ngl"), listOf(0, 1), 1) { j -> if (j == 0) -6.0 else null })
     }
 }

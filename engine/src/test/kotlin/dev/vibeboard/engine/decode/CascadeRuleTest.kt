@@ -46,4 +46,28 @@ class CascadeRuleTest {
         assertEquals(null, CascadeRule.decide(set, "cst", lmOf(set, "cat" to -3.0)), "the literal cannot be scored: the decoder's decision stands")
         assertEquals("cut", CascadeRule.decide(set, "cst", lmOf(set, "cst" to -12.0, "cut" to -4.0)), "a word the model cannot score is no candidate")
     }
+
+    // rule version 5: the user's own words in the mixture (docs/engine-decoder.md, "The user's words in the mixture")
+    private fun hu(text: String, touch: Double, lm: Double, base: Double, literal: Boolean = false) = Hypothesis(text, touch, lm, lm + 1.6 * touch, literal, 1, base, base != lm)
+
+    @Test fun theUserPartOfTheLanguageModelScoreHasItsOwnWeight() {
+        val u = CascadeRule.MIX_USER
+        assertEquals(0.5, u)
+        assertEquals(-1.0 + 0.2 * -10.0 + u * 3.0 + 0.45 * -20.0, CascadeRule.mixScore(-1.0, -7.0, -20.0, lmBase = -10.0), 1e-12)
+        // without a user part the score is the rule version 4 score, and the user weight equal to the n-gram's is version 4 too
+        assertEquals(-1.0 + 0.2 * -10.0 + 0.45 * -20.0, CascadeRule.mixScore(-1.0, -10.0, -20.0, lmBase = -10.0), 1e-12)
+        assertEquals(CascadeRule.mixScore(-1.0, -7.0, -20.0, lmBase = -10.0, userWeight = CascadeRule.MIX_NGRAM), CascadeRule.mixScore(-1.0, -7.0, -20.0, lmBase = -7.0), 1e-12)
+    }
+
+    @Test fun aUserWordTheModelDislikesIsKeptWhereVersionFourReplacedIt() {
+        // the user's slang typed cleanly: touch favours it by 3, the model prefers the common word by 10 nats, the user's words lift it by 8 in the n-gram
+        val set = listOf(hu("ngl", 0.0, -6.0, -14.0, literal = true), hu("not", -3.0, -5.0, -5.0))
+        val lm = doubleArrayOf(-16.0, -6.0)
+        // version 4: typed -1.2 - 7.2 = -8.4, other -3 - 1.0 - 2.7 = -6.7: replaced; version 5: typed -2.8 + 4.0 - 7.2 = -6.0: kept
+        assertEquals("not", CascadeRule.decide(set, "ngl", lm, userWeight = CascadeRule.MIX_NGRAM))
+        assertEquals("ngl", CascadeRule.decide(set, "ngl", lm))
+        // a slip next to a word the user does not use is still corrected (no user part: nothing changes)
+        val plain = listOf(h("teh", 0.0, -12.0, true), h("the", -2.0, -4.0))
+        assertEquals("the", CascadeRule.decide(plain, "teh", lmOf(plain, "teh" to -14.0, "the" to -3.0)))
+    }
 }

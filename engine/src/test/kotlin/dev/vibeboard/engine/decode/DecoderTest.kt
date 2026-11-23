@@ -290,4 +290,24 @@ class DecoderTest {
         assertEquals(null, CascadeRule.decideModelOnly(set, r.literal, lm { if (it.isLiteral) Double.NEGATIVE_INFINITY else 0.0 }), "the literal cannot be scored: the decoder's decision stands")
         assertEquals("cst", CascadeRule.decideModelOnly(set, r.literal, lm { if (it.text == "cat") Double.NEGATIVE_INFINITY else if (it.isLiteral) 0.0 else -5.0 }), "a word the model cannot score is no candidate")
     }
+
+    @Test fun hypothesesCarryTheBackgroundScoreAndTheUserWordFlag() {
+        // user words: the user part is the raise to the stored frequency, the background keeps the model's own score
+        val words = UserWords.build(lex, listOf("zebra" to 111))
+        val d = decoder(); d.userWords = words
+        val (x, y) = touches(centre('z'), centre('r'), centre('b'), centre('r'), centre('a'))
+        val r = d.decode(x, y, emptyList())
+        val z = r.ranked.first { it.text == "zebra" }
+        assertTrue(z.userWord); assertEquals(uni.score(emptyList(), listOf("zebra"))[0], z.lmBase, 1e-9)
+        assertEquals(words!!.lp[words.indexOf("zebra")], z.lmLogProb, 1e-9); assertTrue(z.lmLogProb > z.lmBase)
+        // a lexicon word has no user part
+        val plain = decode(type("cst")).ranked.first { it.text == "cat" }
+        assertTrue(!plain.userWord); assertEquals(plain.lmLogProb, plain.lmBase, 1e-12)
+        // a typed string the caller knows: flagged, and its user part is the protection (the short-unknown bonus is in the background too)
+        val p = DecoderParams(shortUnknownBonus = 2.5, shortUnknownMaxLen = 3)
+        val k = decoder(p).decode(type("cst").first, type("cst").second, emptyList(), UserWords.lpOf(lex, 111)).ranked.first { it.isLiteral }
+        assertTrue(k.userWord); assertEquals(uni.score(emptyList(), listOf("cst"))[0] + 2.5, k.lmBase, 1e-9)
+        val u = decoder(p).decode(type("cst").first, type("cst").second, emptyList()).ranked.first { it.isLiteral }
+        assertTrue(!u.userWord); assertEquals(u.lmLogProb, u.lmBase, 1e-12)
+    }
 }

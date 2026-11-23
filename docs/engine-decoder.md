@@ -1517,3 +1517,62 @@ event closes, what the user finally kept for N: the committed word, the best alt
 final-word logic: a word the user re-opened and changed within the two-word window is the label; a fix made later than that is not seen). The opt-in
 correction log (`vb_correction_log`, text) gets the proposed alternative in the word's entry (`prev_check`, why "prev-check"). Timing stages:
 `prev_check_call` (n = strings), `prev_check_model`, `prev_check_dropped`, `prev_check_late`, `prev_check_busy`, `prev_check_stale`, `prev_check_none`.
+
+## 33. The user's words in the mixture (`CascadeRule.MIX_USER`, rule version 5, branch p2-mixstore)
+
+**Question.** The personal store (section 19) and the user's dictionaries reach a decision through the decoder's language-model score. `PersonalLm` puts
+the store's weight on top of the n-gram. The store's words outside the lexicon are candidates (user-word trie) and are raised to their stored frequency,
+and so is a typed string the store or the dictionaries know. Where the decoder alone decides, that score weighs 1/1.6 = 0.625 of a touch nat. A known
+typed string also keeps the margin of a dictionary word (3.5/1.6) instead of the smaller margin for unknown strings (2.0/1.6). The mixture (section 25,
+rule version 4) weighs the whole language-model score 0.2, uses one margin (0) for every typed string, and adds 0.45 x the model, which knows nothing about
+the user. Its weights were fitted without a store. So inside the mixture the store's part weighs about a third of what it weighed when its gain was
+measured (section 19, no model), and the model can vote against the user's own words. Two changes were tested: (b) the user part of the score gets its
+own weight; (c) the model abstains on user words (a user word's model score moves part of the way to the best model score of the set).
+
+**What the decoder now reports.** `Hypothesis.lmBase` is the language-model score without anything learned from the user. It is the background
+model's score (`PersonalLm.lastBase`, before the personal weight), plus the typed string's short-unknown bonus, before the user-word raise and before
+the known typed string's protection. So `lmLogProb - lmBase` is what the user's own words add. `Hypothesis.userWord` marks a word of the user-word trie
+and a typed string the caller knows. The decoder's own decisions do not change.
+
+**Rule (version 5).** For each hypothesis of the cascade's set (top 4 and the typed string):
+
+    score = touch + 0.2 x lmBase + MIX_USER x (lmLogProb - lmBase) + 0.45 x model,   MIX_USER = 0.5
+
+The margin is unchanged (0; apostrophe-only forms 1.25). Without a user part, or with MIX_USER = 0.2, the score is version 4's exactly.
+
+**Method.** `EvalMain mixstore` (:engine-eval) used 29 public writers: everyone with at least 15,000 words in one public IRC channel's 2012 logs, bots
+excluded. For each writer the store learns 0, 1,000 or 10,000 words of their own history (the same learning as `EvalMain personal`). A simulated
+typist (standard geometry, generic touch model, sd 0.30, nothing from any real user) types their next 3,000 words once. At each history size the live
+decoder (the phone's operating point with the bundled n-gram) decodes every token. The on-device model (host library, case mode b) scores each set,
+with the sentence's true previous words as context. One line of numbers per token and history size is written, with no text: 81,459 tokens per history
+size. The Python replay of version 4 matches `CascadeRule.decide` on all 189,777 decided tokens. As on the phone, words of fewer than 3 letters are left
+to the decoder, and the model's answer is taken as in time for every word. The weights were fitted on the odd-ranked writers (words wrong, summed over
+the 1,000 and 10,000 histories, centre of the minimum) and judged on the 14 even-ranked writers.
+
+**Fit (development writers, words wrong relative to version 4, histories 1,000 + 10,000).** MIX_USER 0.3: -83, 0.4: -136, **0.5: -157**, 0.6: -126,
+0.7: -80, 0.8: +8. Abstention alone (MIX_USER 0.2): gamma 0.5: -64, 1: -85. On top of MIX_USER 0.5 abstention never helped (best joint point: gamma 0).
+So only (b) was built.
+
+**Held-out writers** (14 writers, 39,345 tokens per history size). Each cell: words wrong % / false corrections as % of correctly typed tokens.
+
+| rule | history 0 | 1,000 | 10,000 |
+|---|---|---|---|
+| decoder alone | 8.77 / 1.91 | 7.61 / 1.64 | 6.16 / 1.04 |
+| (a) mixture, version 4 | 7.28 / 1.63 | 6.46 / 1.53 | 5.39 / 1.18 |
+| (b) user term 0.5 (version 5) | 7.28 / 1.63 | **6.34** / 1.51 | **5.17** / 1.15 |
+| (c) model abstains on user words (gamma 1) | 7.28 / 1.63 | 6.42 / 1.51 | 5.26 / 1.10 |
+
+Against (a), (b) is -49 words at 1,000 (tokens only (b) right 70, only (a) right 21; per writer -3.5 +- 2.6, 2 SE) and -87 words at 10,000 (140 against
+53; per writer -6.2 +- 4.3). (c) is -18 (27/9) and -49 (69/20). At history 0 nothing changes, by construction.
+The store's own gain (words wrong at 10,000 minus at 0): decoder alone -2.61 points, version 4 -1.89, version 5 -2.12. So under the version 4
+mixture the store kept about 73 % of its effect, not a third: it still chooses the candidates and protects known strings through the decoder's ranking.
+On tokens whose typed string is a store word outside the lexicon (841 held-out tokens at 10,000), words wrong were 62 (decoder alone), 75 (version 4)
+and 59 (version 5).
+
+**Export (schema 20).** Exports before schema 20 cannot replay version 5: `ngram_lp` holds the user part, and no background score was logged. Each
+decoder candidate now gains `user_lp` (lmLogProb - lmBase, rounded to 0.25) and `user_word`, so exports can judge versions 4 and 5 side by side. The
+shadow's would-be decisions (`cascade.would`, `would_in_time`) call `CascadeRule.decide` on the logged numbers instead of repeating its formula.
+
+**Not verified.** The simulated store learns every word of the history; the phone learns kept words only, from the second use. The context was the true
+previous words, not the decisions made. The touch model was generic. A larger weight on the user part also makes a learned typo stronger; in the
+simulation the writers' own typos were learned too, and words wrong (which count a typo kept as typed) still fell.
