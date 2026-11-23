@@ -176,7 +176,9 @@ object LiveDecoder {
      * frequency; the lookup is made now, so a word learned a moment ago counts. (b) The words of those dictionaries are candidates too, from a small trie
      * built in the background ([DecoderShadow.userWords]), so a slip on a personal word can be corrected to it.
      */
-    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null): LiveDecision? {
+    fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null,
+               /** a learned correction of [typed] (dev.vibeboard.typing.LearnedCorrections) that is not automatic here: (word, prior in nats), a candidate like the others */
+               pair: Pair<String, Double>? = null): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -197,13 +199,13 @@ object LiveDecoder {
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
-                if (c != null && !userKnown && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
+                if (c != null && !userKnown && pair == null && c.decoder === d && c.taps === taps && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
                     cacheHits++
                     c.result
                 } else {
                     val t0 = System.nanoTime()
                     d.userWords = uw
-                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase()).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase(), extra = pair).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
                 }
             }
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)

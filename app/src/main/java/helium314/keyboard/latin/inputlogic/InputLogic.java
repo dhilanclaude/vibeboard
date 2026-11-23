@@ -185,6 +185,7 @@ public final class InputLogic {
         resetComposingState(true /* alsoResetLastComposedWord */);
         mVbWordMemory.clear(); // vibeboard: new field
         dev.vibeboard.personal.VbPersonal.startField(); // vibeboard: the personal store keeps the previous field's last word
+        dev.vibeboard.typing.LearnedCorrections.startField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
@@ -240,6 +241,7 @@ public final class InputLogic {
         mInputLogicHandler.reset();
         mVbWordMemory.clear(); // vibeboard: keyboard hides
         dev.vibeboard.personal.VbPersonal.endField(); // vibeboard
+        dev.vibeboard.typing.LearnedCorrections.endField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
         mSpaceState = SpaceState.NONE;
     }
@@ -2374,6 +2376,7 @@ public final class InputLogic {
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
+        dev.vibeboard.typing.LearnedCorrections.onResume(Settings.getValues(), typedWordString, numberOfCharsInWordBeforeCursor, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         // vibeboard: a word that is in the word memory comes back with the suggestions it had
         dev.vibeboard.typing.EditorTrace.tag("mem-resume");
         final SuggestedWords remembered = mVbWordMemory.resume(Settings.getValues(), mWordComposer, typedWordString, mConnection,
@@ -2444,6 +2447,7 @@ public final class InputLogic {
             unlearnWord(committedWordString, inputTransaction.getSettingsValues(), DictionaryFacilitator.UnlearnEvent.REVERT);
         }
         vbRestoreLearning(inputTransaction.getSettingsValues(), originallyTypedWord.toString()); // vibeboard
+        dev.vibeboard.typing.LearnedCorrections.onRevert(originallyTypedWord.toString(), committedWordString); // vibeboard
         final String stringToCommit = originallyTypedWord +
                 (usePhantomSpace ? "" : separatorString);
         final SpannableString textToCommit = new SpannableString(stringToCommit);
@@ -2642,6 +2646,7 @@ public final class InputLogic {
     private void resetEntireInputState(final int newSelStart, final int newSelEnd,
             final boolean clearSuggestionStrip) {
         final boolean shouldFinishComposition = mWordComposer.isComposingWord();
+        dev.vibeboard.typing.LearnedCorrections.onFinishComposing(shouldFinishComposition ? mWordComposer.getTypedWord() : ""); // vibeboard
         resetComposingState(true /* alsoResetLastComposedWord */);
         if (clearSuggestionStrip) {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
@@ -2925,6 +2930,20 @@ public final class InputLogic {
                 mWordComposer.getCapitalizedMode(), n -> mConnection.getTextBeforeCursor(n, 0));
     }
 
+    // vibeboard: learned corrections follow every typed word that is committed (dev.vibeboard.typing.LearnedCorrections decides where it may learn)
+    private void vbLearnCorrections(final SettingsValues settingsValues, final String chosenWord, final int commitType) {
+        if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
+        try {
+            final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;
+            final boolean pick = commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK;
+            final String pending = pick && mSuggestedWords.getWillAutoCorrect() && mSuggestedWords.size() > 1 ? mSuggestedWords.getWord(1) : null;
+            final boolean start = mConnection.getNgramContextFromNthPreviousWord(sp, 2).isBeginningOfSentenceContext();
+            dev.vibeboard.typing.LearnedCorrections.onCommit(settingsValues,
+                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(mWordComposer.getTypedWord(), sp),
+                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp), pick, pending, start, n -> mConnection.getTextBeforeCursor(n, 0));
+        } catch (final Throwable ignored) { }
+    }
+
     /**
      * Commits the chosen word to the text field and saves it for later retrieval.
      *
@@ -2939,6 +2958,7 @@ public final class InputLogic {
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
         vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard
+        vbLearnCorrections(settingsValues, chosenWord, commitType); // vibeboard
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();

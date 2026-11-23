@@ -505,6 +505,7 @@ public class LatinIME extends InputMethodService implements
         VbCollect.init(this); // vibeboard
         dev.vibeboard.typing.CapsStore.init(this); // vibeboard
         dev.vibeboard.personal.VbPersonal.init(this); // vibeboard
+        dev.vibeboard.typing.CorrStore.init(this); // vibeboard: learned corrections
         VbCollect.setNoticeSink(text -> vbShowStripNotice(text)); // vibeboard
         dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
         dev.vibeboard.predict.VbPredict.init(this); // vibeboard

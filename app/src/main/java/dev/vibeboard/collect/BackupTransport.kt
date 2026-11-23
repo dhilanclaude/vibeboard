@@ -41,7 +41,7 @@ class BackupTransport(
     /** a restored copy has just been merged into the store of this part */
     private val onImported: (Part) -> Unit = {},
 ) {
-    enum class Part(val fileName: String) { STATS("stats.vbt"), CAPS("caps.vbt"), PERSONAL("personal.vbt") }
+    enum class Part(val fileName: String) { STATS("stats.vbt"), CAPS("caps.vbt"), PERSONAL("personal.vbt"), CORRECTIONS("corrections.vbt") } // vibeboard: CORRECTIONS (learned corrections)
 
     private val lastWrite = HashMap<Part, Long>()
     private val imported = HashSet<String>()

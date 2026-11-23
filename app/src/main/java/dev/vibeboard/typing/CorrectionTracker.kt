@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typing
+
+/**
+ * Follows the words committed in the current field for a short while and tells what each one finally became (see [LearnedCorrections]).
+ * RAM only; one field at a time; owned by the main thread.
+ *
+ * What it can observe reliably, from InputLogic's hooks:
+ * - a commit of a typed word ([onCommit]): the typed string, the committed word, whether it was a pick from the strip, the word the keyboard was
+ *   about to correct to (for a tap on the typed string before Space), the position (sentence start or not) and the text in front of it;
+ * - a committed word re-opened by Backspace or a tap ([onResume]), with the text in front of it: it is one of ours only if that text is the same;
+ * - the composing word finished in place by moving the cursor away ([onFinishComposing]);
+ * - Backspace right after an automatic correction ([onRevert]): the typed string comes back.
+ *
+ * A word's occurrence ends ([finish]) when it is older than [WINDOW_MS] and not open, when more than [MAX_ENTRIES] newer words came, or when the
+ * field ends. Its final word is the last one committed at its place after a re-opening; then [sink] gets one [Outcome].
+ */
+class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: () -> Long) {
+    enum class Origin { TYPED, AUTO, PICK, COMPLETION }
+
+    /**
+     * One finished occurrence: [typed] was typed at [pos] (CorrectionModel.START / MID) and ended as [outcome]. [create]: the user changed it to
+     * [outcome] themselves (a pick instead of the typed string, or re-opening and editing, picking or retyping it) and [outcome] is a small edit of it.
+     * [undoOf]: the user restored the typed string over this automatic correction.
+     */
+    class Outcome(val typed: String, val outcome: String, val pos: Int, val create: Boolean, val undoOf: String?)
+
+    private class Entry(
+        val typed: String, val committed: String, val origin: Origin, val pos: Int, val time: Long,
+        /** the text in front of the word, at most [CONTEXT] characters; [full]: there was more text before it */
+        val context: String, val full: Boolean,
+        /** the keyboard was going to correct the typed string to this, and the user tapped the typed string instead */
+        val restoredFrom: String?,
+    ) {
+        /** the word at this place after a re-opening ("" deleted), null if never re-opened */
+        var final: String? = null
+        /** the re-opened word was finished in place (cursor moved away) */
+        var closed = false
+        val current get() = final ?: committed
+    }
+
+    private val entries = ArrayList<Entry>() // oldest first
+    private var open: Entry? = null
+    /** a word was re-opened that is not one of ours: its next commit is not a new typed word */
+    private var openUntracked = false
+
+    val size get() = entries.size
+
+    fun onCommit(typed: String, committed: String, pick: Boolean, wouldCorrectTo: String?, pos: Int, textBefore: (Int) -> CharSequence?) {
+        expire()
+        val o = open
+        if (o != null || openUntracked) {
+            open = null
+            val untracked = openUntracked
+            openUntracked = false
+            if (o != null) {
+                val before = textBefore(typed.length + CONTEXT + 1)
+                if (before != null && atPlace(o, before, typed)) { o.final = committed; o.closed = false; return }
+            } else if (untracked) return
+        }
+        if (!CorrectionRules.isWordish(typed) || committed.isEmpty()) return
+        val before = textBefore(typed.length + CONTEXT + 1)?.toString() ?: return
+        if (!before.endsWith(typed)) return // the cursor is not at the end of the word: its place cannot be told
+        val ctx = before.dropLast(typed.length)
+        val full = ctx.length > CONTEXT
+        val same = CorrectionRules.norm(committed) == CorrectionRules.norm(typed)
+        val origin = when {
+            same -> Origin.TYPED
+            pick -> if (CorrectionRules.isCompletion(typed, committed)) Origin.COMPLETION else Origin.PICK
+            else -> Origin.AUTO
+        }
+        val restored = if (pick && same && wouldCorrectTo != null && CorrectionRules.norm(wouldCorrectTo) != CorrectionRules.norm(typed)) wouldCorrectTo else null
+        entries.add(Entry(typed, committed, origin, pos, now(), if (full) ctx.takeLast(CONTEXT) else ctx, full, restored))
+        while (entries.size > MAX_ENTRIES) finish(entries.removeAt(0))
+    }
+
+    /** whether a word composed with [before] in front of the cursor sits where [e] was: [before] = e's context + the part of [typed] before the cursor */
+    private fun atPlace(e: Entry, before: CharSequence, typed: String): Boolean {
+        val s = before.toString()
+        for (j in typed.length downTo 0) {
+            if (!s.endsWith(typed.substring(0, j))) continue
+            if (contextMatches(e, s.substring(0, s.length - j))) return true
+        }
+        return false
+    }
+
+    private fun contextMatches(e: Entry, textBeforeWord: String) =
+        if (e.full) textBeforeWord.length > e.context.length && textBeforeWord.endsWith(e.context) else textBeforeWord == e.context
+
+    /** [word] (text in the field) was re-opened as the composing word; [textBeforeWord]: the text in front of it (null: unknown) */
+    fun onResume(word: String, textBeforeWord: CharSequence?) {
+        expire()
+        // another word is re-opened while ours was open and not finished in place: Backspace went on through it, so it was deleted
+        open?.let { if (!it.closed) it.final = "" }
+        open = null
+        openUntracked = false
+        val before = textBeforeWord?.toString()
+        val e = if (before == null) null else entries.lastOrNull { it.current == word && contextMatches(it, before) }
+        if (e != null) open = e else openUntracked = true
+    }
+
+    /** the composing word was finished where it is (the cursor moved away): [word] is its text, empty if it had been deleted */
+    fun onFinishComposing(word: String) {
+        val o = open ?: return
+        o.final = word
+        o.closed = true
+    }
+
+    /** Backspace right after an automatic correction put [typed] back in place of [committed] */
+    fun onRevert(typed: String, committed: String) {
+        open = null; openUntracked = false
+        val e = entries.lastOrNull() ?: return
+        if (e.current.isNotEmpty() && committed.startsWith(e.current)) e.final = typed
+    }
+
+    /** the field ends: every occurrence is finished */
+    fun endField() {
+        open = null; openUntracked = false
+        val all = ArrayList(entries)
+        entries.clear()
+        for (e in all) finish(e)
+    }
+
+    /** forget everything without learning (learning not allowed here) */
+    fun reset() { entries.clear(); open = null; openUntracked = false }
+
+    private fun expire() {
+        val t = now()
+        while (entries.isNotEmpty()) {
+            val e = entries[0]
+            if (e === open || t - e.time <= WINDOW_MS) break
+            entries.removeAt(0)
+            finish(e)
+        }
+    }
+
+    private fun finish(e: Entry) {
+        if (e === open) open = null
+        val f = e.current
+        if (f.isEmpty() || e.origin == Origin.COMPLETION) return // deleted, or a completion: says nothing
+        val norm = CorrectionRules::norm
+        val x = e.typed
+        val changedByUser = e.origin == Origin.PICK || (e.final != null && norm(e.final!!) != norm(e.committed))
+        when {
+            norm(f) == norm(x) -> {
+                // what was typed stays: against every pair of x, strongly against a correction the user undid
+                val undone = e.restoredFrom ?: e.committed.takeIf { norm(it) != norm(x) }
+                sink(Outcome(x, x, e.pos, false, undone))
+            }
+            changedByUser -> if (CorrectionRules.isSmallEdit(x, f)) sink(Outcome(x, f, e.pos, true, null)) // otherwise a rephrase: says nothing
+            else -> sink(Outcome(x, f, e.pos, false, null)) // an automatic correction that was kept
+        }
+    }
+
+    companion object {
+        const val WINDOW_MS = 120_000L
+        const val MAX_ENTRIES = 16
+        const val CONTEXT = 24
+    }
+}

@@ -6,6 +6,7 @@
 package helium314.keyboard.latin.suggestions
 
 import dev.vibeboard.typing.DigitSlips
+import dev.vibeboard.typing.LearnedCorrections
 import dev.vibeboard.typing.VbDecoderStrip
 import dev.vibeboard.typing.VbTyping
 import dev.vibeboard.shadow.DecoderShadow
@@ -188,9 +189,16 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
-        val forcedCorrection = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+        val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
+        // vibeboard: a learned correction of the typed string (dev.vibeboard.typing.LearnedCorrections): automatic for this position -> applied like a
+        // text replacement (autocorrection switch on); weaker -> offered in the strip and given to the decoder with its prior
+        val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+                || wordComposer.isBatchMode || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
+            else LearnedCorrections.lookup(typedWordString, ngramContext.isBeginningOfSentenceContext, vb, mDictionaryFacilitator.mainLocale.language == "en")
+        val learnedPairAuto = learnedPair?.takeIf { it.automatic && isCorrectionEnabled }
+        val forcedCorrection = vbForcedBase ?: learnedPairAuto?.let { VbDecoderStrip.correction(it.word) }
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
         // whether the decoder may decide this token at all (the switch aside): the shadow decoder logs "not decided by the decoder" for the others (would_kind 3)
@@ -200,7 +208,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
         val rawDecoderDecision = if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
-                if (vb.decoderCascade && !Settings.getValues().mIncognitoModeEnabled) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null)
+                if (vb.decoderCascade && !Settings.getValues().mIncognitoModeEnabled) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
+                learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
+        if (learnedPairAuto != null && vb.decoderCorrects) LiveDecoder.deferToStock(typedWordString) // vibeboard: a strong learned correction stands like an explicit replacement
         // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
         if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && !Settings.getValues().mIncognitoModeEnabled)
             LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), decoderEligible,
@@ -235,10 +245,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words
+        val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null
+        // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
+        if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
         if (keepLowercase && vb.learnedCapitals) VbTyping.showLearnedForms(suggestionsList, typedWordString)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
-            if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null,
+            vbWillAutoCorrect,
             false, inputStyle, sequenceNumber)
     }
 
