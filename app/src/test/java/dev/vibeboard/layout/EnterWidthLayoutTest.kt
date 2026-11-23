@@ -138,4 +138,15 @@ class EnterWidthLayoutTest {
             assertEquals(width * VbLayout.enterWidth(s), enter.hitBox.width().toFloat(), 3f)
         }
     }
+
+    @Test fun backslashIsOnTheFirstSymbolsPageAndInTheSlashKeysLongPress() {
+        setting(null)
+        val first = build(KeyboardElement.SYMBOLS).keyboard.sortedKeys.map { it.label }
+        assertTrue("\\" in first, "backslash on the first symbols page: $first")
+        assertTrue("+" !in first)
+        val more = build(KeyboardElement.SYMBOLS_SHIFTED).keyboard.sortedKeys.map { it.label }
+        assertTrue("+" in more && "\\" !in more)
+        val m = build(KeyboardElement.ALPHABET).keyboard.sortedKeys.single { it.label == "m" }
+        assertEquals(listOf("/", "\\"), m.popupKeys!!.take(2).map { it.mLabel }, "long press on m: slash first, then backslash")
+    }
 }
