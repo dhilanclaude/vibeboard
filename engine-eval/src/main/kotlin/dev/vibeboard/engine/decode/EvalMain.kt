@@ -122,7 +122,12 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
-            moves = if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble()))   // moves=default: the generic rates of a new user
+            unknownMargin = o["oovmargin"]?.toDouble(),
+            // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)
+            moves = (if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble())).let { m ->
+                val f = (o["omit"] ?: "1").toDouble()
+                if (f == 1.0) m else MoveModel(m.pInsert, m.insRepeat, m.insAdjacent, m.insOther, minOf(0.5, m.pOmitDouble * f), m.pOmitOther * f, m.pSwap)
+            })
     class Inst(val label: String, val sys: EvalSystem)
     val insts = specs.map { s ->
         val label = s[0]; val kind = s[1]; val o = s.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }
@@ -146,7 +151,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val litLp = if (userF > 0 && userMode != "overlay") UserWords.lpOf(lex, userF) else null
                 EvalSystem(label) { t, ctx ->
                     val r = dec.decode(t.xs, t.ys, ctx, if (litLp != null && dec.literalOf(t.xs, t.ys) in userTypeSet) litLp else null)
-                    Pair(r.output, r.top(3))
+                    // cands=all: every hypothesis instead of the top 3 (the "top3" metrics then say whether the intended word was a candidate at all)
+                    Pair(r.output, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
                 }
             }
             "casc" -> {   // cascade: the decoder with the cheap model decides; where it is unsure the real model rescores the top few (Cascade.kt)
@@ -154,7 +160,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
                 val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
                 val casc = Cascade(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["alpha2"] ?: "1.3").toDouble(), (o["margin2"] ?: "3.0").toDouble(),
-                    (o["apos2"] ?: "2.0").toDouble(), (o["t"] ?: "3").toDouble(), (o["k"] ?: "4").toInt(), (o["tu"] ?: o["t"] ?: "3").toDouble())
+                    (o["apos2"] ?: "2.0").toDouble(), (o["t"] ?: "3").toDouble(), (o["k"] ?: "4").toInt(), (o["tu"] ?: o["t"] ?: "3").toDouble(), o["ask"] ?: "unsure", (o["w"] ?: "1.0").toDouble(), (o["wo"] ?: o["w"] ?: "1.0").toDouble(), (o["alphao"] ?: o["alpha2"] ?: "1.3").toDouble(), (o["margino"] ?: o["margin2"] ?: "3.0").toDouble())
                 EvalSystem(label) { t, ctx -> casc.run(t, ctx) }
             }
             else -> error("system kind $kind")
@@ -175,6 +181,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
         val trueCtxList = ArrayList<String>()
         for (tok in toks) {
             val lit = Literal.printed(geometry, tok.xs, tok.ys)
+            // literals outside the lexicon: the intended word itself (a word the typist keeps) or a slip (the share the decision rule of an unknown literal is about)
+            if (tok.intended.size == 1 && lit.isNotEmpty() && lex.indexOf(lit) < 0 && metrics.isNotEmpty())
+                metrics[0].add(if (Eval.norm(lit) == Eval.norm(tok.text)) "litunk_intended" else "litunk_slip")
             for ((k, inst) in insts.withIndex()) {
                 val t0 = System.nanoTime()
                 val (out, top3) = inst.sys.run(tok, if (trueCtx || inst.label in trueCtxLabels) trueCtxList else ctxs[k])

@@ -42,7 +42,7 @@ fun abbrevEval(args: List<String>) {
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
     val lm: LanguageModel = a["asset"]?.let { AssetLm(NgramAsset.read(File(it).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
-    val dec = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.5").toDouble(), apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(),
+    val dec = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.5").toDouble(), apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
         spelling = SpellingModel.default((a["spell"] ?: "0.03").toDouble(), (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble())))
     val rnd = Random((a["seed"] ?: "7").toLong())
     val reps = (a["reps"] ?: "300").toInt()
