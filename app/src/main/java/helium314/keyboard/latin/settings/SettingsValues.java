@@ -74,6 +74,7 @@ public class SettingsValues {
     public final boolean mShowNumberRowHints;
     public final boolean mShowsHints;
     public final boolean mVbGreekPopups; // vibeboard
+    public final int mVbEnterWidth; // vibeboard
     public final String mVbHapticStyle; // vibeboard
     public final int mVbHapticStrength; // vibeboard
     public final String mVbHapticProfile; // vibeboard
@@ -225,6 +226,7 @@ public class SettingsValues {
         mShowNumberRowHints = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW_HINTS, Defaults.PREF_SHOW_NUMBER_ROW_HINTS);
         mShowsHints = prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS);
         mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
+        mVbEnterWidth = prefs.getInt(Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH); // vibeboard
         mVbHapticStyle = prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE); // vibeboard
         mVbHapticStrength = prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH); // vibeboard
         mVbHapticProfile = prefs.getString(Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE); // vibeboard

@@ -1636,96 +1636,105 @@ and taken, and the time from the committing key to the commit. The arm is the bi
 settings starts a new arm and both can be compared in one export. Analysis: section 13 of the shadow analysis script (`--scorecard A [B]`: the table per arm,
 and with a later export of the same phone the period between the two).
 
-## 36. One to four words in one search (rule version 6, branch p2-segment)
+## 36. One to four words in one search (rule versions 6 and 7, branch p2-segment)
 
 **What changed.** The decoder used to read a token as one word, plus a narrow extension: exactly one tap re-read as a space, scored by two separate
 searches per candidate tap, with the missing-space repair (section 27) on top under its own 10-nat rule and its own Backspace undo. Now the beam over the
 lexicon trie itself carries word boundaries, and a token is read as one to four words in one search (`DecoderParams.maxWords`, default 4).
 
 **Hypothesis space.** A beam state is (trie node, edits used, record of the words completed before the current one). Where a state ends a word and
-another word may follow (at least one tap before and after), a boundary returns to the root of the trie in one of two ways:
+another word may follow (at least one tap before and after), a boundary returns to the root of the trie in one of two ways, each with its own prior:
 * a *space tap on a letter*: the next tap is read as a tap aimed at the space bar that landed on a letter key. Its touch term is the space key's density
-  at that tap (the touch model already has it) plus ln(1 - pOmitSpace); only taps whose space density is within `spaceGateNats` (7) of their best letter
-  are tried, as before;
-* an *omitted space*: no tap at all, at the price ln(`pOmitSpace`) per omitted space.
+  at that tap (the touch model already has it), plus `hiddenSpacePrior` (0) and ln(1 - pOmitSpace); only taps whose space density is within
+  `spaceGateNats` (7) of their best letter are tried, as before;
+* an *omitted space*: no tap at all, at the price ln(`pOmitSpace`) = ln 0.001 per omitted space (x alpha 1.6: 11 nats).
 
 The words of a multi-word reading are scored by the language model over the word sequence: the n-gram chain, each word given the real previous words
 of the text and the words before it in the token (the personal store's weight and the background share `lmBase` are summed the same way). Score =
 lm + alpha x touch (the touch term includes the boundary costs), exactly as for one word. One-word and multi-word readings are then ranked together and
 the decision rule is the same for both: the best reading replaces the typed string if it beats it by the margin of the typed string's class (3.5 for a
-known word, 2.0 for an unknown string, with the n-gram). No margin of its own: the simulation below tried 6 and 10 for multi-word readings
-(`splitMargin`); they cut false splits but cost more recovered words than they saved at every rate of omitted spaces tried, and tied at none.
-`Hypothesis.bounds` records one character per boundary (`t` a space tap on a letter, `o` an omitted space); `DecodeResult.bestMulti` is the best
-multi-word reading.
+known word, 2.0 for an unknown string, with the n-gram). No margin of its own: multi-word margins of 6 and 10 (`splitMargin`) were tried; they cut
+false splits but cost more recovered words than they saved at every rate of omitted spaces tried, and tied at none. `Hypothesis.bounds` records one
+character per boundary (`t` a space tap on a letter, `o` an omitted space); `DecodeResult.bestMulti` is the best multi-word reading.
 
 **Bounded fan-out, one-word search unchanged.** Multi-word states compete for their own beam slots (`segBeam` 8) and never take a slot of a one-word
-state, so the one-word part of the search is the same as without them: the same states, scores and pruning. The key prior (section 15ff.) reads only
-one-word states. Per layer only the best `segCutsPerLayer` (2) word ends open a boundary; multi-word states more than `segPrune` (15) nats below the best
-one-word state (touch + unigram) leave the beam; at most `segTopK` (4) readings are scored by the n-gram. Tokens of fewer than 3 taps are never split.
-Checked: on 600 random noisy tokens (unit test `SegmentTest`) and on about 270,000 simulated tokens of public text (engine-eval `seg ... check=1`), the
-one-word hypotheses, their scores, the key prior and every one-word decision are identical to those of the decoder with `maxWords = 1`, which runs the code
-path of the previous build; `legacy=1` keeps the previous two-word extension for comparisons.
+state, so the one-word part of the search is the same as without them: the same states, scores and pruning. The key prior reads only one-word states.
+Per layer only the best `segCutsPerLayer` (2) word ends open a boundary; multi-word states more than `segPrune` (15) nats below the best one-word state
+(touch + unigram) leave the beam; at most `segTopK` (4) readings are scored by the n-gram. Tokens of fewer than 3 taps are never split. Checked: on 600
+random noisy tokens (unit test `SegmentTest`) and on about 540,000 simulated tokens of public text (engine-eval `seg ... check=1`), the one-word
+hypotheses, their scores, the key prior and every one-word decision are identical to those of the decoder with `maxWords = 1`; and the previous build's
+decoder (main's library) and this one with `legacy=1` (the earlier two-word extension, kept for comparisons) give byte-identical results on 20,938
+simulated tokens.
 
-**Priors and where they come from.** No public study gives a rate of omitted spaces per intended space on phones. Literature: a share of 13% of
-non-word misspellings are run-ons (Kukich 1992, not mobile); a patent background (US 11,347,352) cites an unnamed study with 37% of virtual-keyboard
-errors being omitted spaces; with the 2.3% uncorrected character error rate of the 37,000-volunteer mobile study (Palin et al. 2019) that suggests about
-1% per space, plausibly 0.3 to 3%. `pOmitSpace` = 0.01 is that central estimate, and it is also the value with the fewest words wrong in the simulation
-grid (0.001 / 0.003 / 0.01 / 0.03). The rate of space taps that land on a letter is not a parameter: it is the space key's touch density, which comes from
-the touch model (generic or personal).
+**Priors and where they come from.** No public study gives a rate of omitted spaces per intended space on phones. Literature: 13% of non-word
+misspellings are run-ons (Kukich 1992, not mobile); a patent background (US 11,347,352) cites an unnamed study with 37% of virtual-keyboard errors being
+omitted spaces; with the 2.3% uncorrected character error rate of the 37,000-volunteer mobile study (Palin et al. 2019) that suggests about 1% per space,
+plausibly 0.3 to 3%. The space taps that land on a letter are not a parameter: their rate is the space key's touch density (generic or personal). The
+user expects to miss a space by a wrong letter far more often than by forgetting it, and the simulation agrees on where the risk is: nearly every false
+split is an omission split (below). `pOmitSpace` = 0.001, a tenth of the public central estimate: it has fewer false splits than 0.003 / 0.01 and the
+same words wrong where omissions are rare (0 to 0.3%), at the price of fewer recovered omissions where they are common.
 
-**Cost per token** (decoder alone, engine-eval, live operating point: n-gram asset, alpha 1.6, beam 32, spelling model; build VM): previous decoder
-0.58 ms, with the segmentation 0.78 ms at low load; under a load of 28 processes 0.83 / 1.27 ms. `LiveSpeedTest` (150k words, beam 32, 4-8 touches, idle VM): mean 0.545 ms on main, 0.760 ms with the segmentation (median 0.42 / 0.70, p99 2.06 / 2.10); its bound is 1 ms.
-Multi-word readings were generated for 10% of tokens. On the phone the decoder runs on its own thread (live decision, shadow, repair), never on the
-typing path.
+**Cost per token** (decoder alone, engine-eval at the live operating point: n-gram asset, alpha 1.6, beam 32, spelling model; idle build VM): previous
+decoder 0.58 ms, with the segmentation 0.78 ms; under a load of 28 processes 0.95 / 1.19 ms. `LiveSpeedTest` (150k words, beam 32, 4-8 touches, idle
+VM): mean 0.545 ms on main, 0.760 ms with the segmentation (median 0.42 / 0.70, p99 2.06 / 2.10); its bound is 1 ms. Multi-word readings are scored for
+5-8% of tokens. On the phone the decoder runs on its own threads (live decision, shadow, repair), never on the typing path.
 
 **The on-device model.** The candidate set the cascade sends to the model (`CascadeRule.candidateSet`: the best 4 readings and the typed string) can
-now contain a multi-word string, which the model scores as a whole string ("see you later"), like any other candidate; a multi-word candidate has a
-token or two more than a word (about 2-3 ms per token on the phone), and only when it is among the best four. The mixture weighs its touch term
-(boundary costs included), n-gram chain and model score like those of a word.
+contain a multi-word string, which the model scores as a whole string ("see you later") like any other candidate: a token or two more than a word
+(about 2-3 ms per token on the phone), and only when such a reading is among the best four. The mixture weighs its touch term (boundary costs
+included), n-gram chain and model score like those of a word.
 
-**Simulation** (public text, the simulated typist of section 9 with the user's fitted touch model on the build VM, which by itself gives a space tap
-on a letter for about 2.8% of tokens; omitted spaces injected at 0 / 0.3 / 1 / 3% of intended spaces; 7 + 7 shards x 5,000 words per rate, about
-68,000 tokens each, identical taps for every system). "HeliBoard acting": a plain edit-distance corrector stands in for the keyboard's own; "old" is the
-previous rule (repair margin 10 over the typed string and the keyboard's choice; the decoder with the two-word extension), "new" this rule.
+**Simulation** (public text; the simulated typist of section 9 with the user's fitted touch model on the build VM, which by itself gives a space tap on
+a letter for about 2.8% of tokens; omitted spaces injected at 0 / 0.3 / 1 / 3% of intended spaces; 7 + 7 shards x 5,000 words per rate, about 67,000
+tokens each, identical taps for every system). "HeliBoard acting": a plain edit-distance corrector stands in for the keyboard's own; "old" is the previous
+rule (repair margin 10 over the typed string and the keyboard's choice; the decoder with the two-word extension), "new" this rule (`pOmitSpace` 0.001).
 Differences are paired per token, with 95% intervals.
 
-| omitted spaces | words wrong per 1,000 words: old -> new (difference [95% CI]) HeliBoard acting | same, decoder acting | false splits per 1,000 one-word tokens, old -> new (HeliBoard acting) |
+| omitted spaces | words wrong per 1,000 words, HeliBoard acting: old -> new (difference [95% CI]) | same, decoder acting | false splits per 1,000 one-word tokens (HeliBoard acting): old -> new, of which omission splits |
 |---|---|---|---|
-| 0 | 132.5 -> 128.4 (-4.1 [-5.0, -3.2]) | 37.1 -> 34.1 (-3.0 [-3.8, -2.2]) | 0.65 -> 2.88 |
-| 0.3% | 138.1 -> 129.5 (-8.6 [-9.7, -7.5]) | 41.6 -> 34.2 (-7.4 [-8.4, -6.3]) | 0.67 -> 3.12 |
-| 1% | 148.4 -> 129.3 (-19.1 [-20.7, -17.6]) | 54.1 -> 36.0 (-18.1 [-19.6, -16.5]) | 0.59 -> 3.06 |
-| 3% | 179.7 -> 130.3 (-49.4 [-51.8, -47.0]) | 90.2 -> 41.4 (-48.8 [-51.2, -46.5]) | 0.77 -> 3.01 |
+| 0 | 132.5 -> 128.3 (-4.2 [-5.0, -3.3]) | 37.1 -> 33.9 (-3.2 [-4.0, -2.4]) | 0.65 -> 1.82, 1.79 |
+| 0.3% | 138.1 -> 130.4 (-7.7 [-8.7, -6.7]) | 41.6 -> 35.1 (-6.6 [-7.5, -5.6]) | 0.67 -> 2.10, 2.07 |
+| 1% | 148.4 -> 131.5 (-16.9 [-18.4, -15.5]) | 54.1 -> 38.0 (-16.1 [-17.5, -14.6]) | 0.59 -> 2.01, 1.99 |
+| 3% | 179.7 -> 137.9 (-41.8 [-44.0, -39.6]) | 90.2 -> 48.8 (-41.4 [-43.6, -39.2]) | 0.77 -> 2.05, 1.94 |
 
-Recovery at 1% omitted spaces (new rule; the old one recovers only the first column): space tap on a letter, 2 words 92% (old 90%), 3 words 81%
-(43/53; old 0), 4 words 2/2; omitted spaces, 2 words 85% (515/606; old 0%), 3 words 1/4; both kinds in one token, 3 words 68% (26/38), 4 words 3/3. At 3%:
-omitted, 3 words 59% (27/46).
+False splits by boundary kind: splits at a space tap on a letter fall from 0.6-0.8 (old) to 0.02-0.11 per 1,000 one-word tokens; omission splits add
+1.8-2.1. With `pOmitSpace` 0.01 they would be 2.9-3.1 (and 1.3-1.4 at 0.0003). Recovery at 1% omitted spaces: space tap on a letter, 2 words 92% (old
+90%), 3 words 77% (41/53; old 0), 4 words 2/2; omitted spaces, 2 words 74% (446/606; old 0%; 85% with 0.01), 3 words 1/4; both kinds in one token,
+3 words 58% (22/38), 4 words 3/3. At 3%: omitted, 2 words 71%, 3 words 22% (10/46); 3 words by taps 91% (49/54).
 
 **False splits on things meant as one token.** A look-alike run (one string meant as one token in every sentence, 6,744 in all, from synthetic lists:
 compounds that are words such as everyday, into, cannot, maybe; names; usernames; hashtags without their sign; web and e-mail fragments; code-like
-identifiers; chat run-ons): compounds that are words are never split (0 of 94 per 1000), names 35 per 1000, chat run-ons 39, web fragments 97, code
-identifiers 462, hashtags 535, usernames 513 (the old rule: 2-11 per 1000 in every category). Most usernames, hashtags and identifiers are glued real
-words, which the taps cannot tell from omitted spaces; the old decoder already changed 42% of the usernames and 35% of the identifiers to something else.
-In the app a hashtag or mention typed with its sign is not a token of letters and is never split; a string the user restores once is protected; e-mail,
-address and password fields get nothing. False splits on ordinary text are mostly such strings (downvote, dataframe, speedrunning).
+identifiers; chat run-ons): 121 per 1000 split (old rule 4), 811 of the 814 splits omission splits. Compounds that are words are never split (0 of 94
+per 1000), names 29, chat run-ons 31, web fragments 77, code identifiers 293, hashtags 451, usernames 366 (0.01 would give 35 / 39 / 97 / 462 / 535 / 513).
+Glued real words in a username or tag cannot be told from omitted spaces by the taps; the old decoder already changed 42% of the usernames and 35% of
+the identifiers to something else. In the app, a word typed directly after "@" (a handle such as @name or @first_last, or the part after the @ of an
+address) is never corrected, split or capitalised (`dev.vibeboard.typing.Handles`: an "@" after the last whitespace before the word; the composing word
+carries the flag, `WordComposer.isVbHandle`, set when it starts or is resumed); "@" is neither a word separator nor followed by an automatic space. A
+hashtag is not protected: "#" commits and the word after it is an ordinary word (stock HeliBoard already split "#throwbackthursday" into two words before
+this branch). A bare run-on in a plain field ("johnsmith") is judged like any other token; one restore protects it.
 
 **Real typing (aggregates of the user's exports).** The exports have no taps, only the decoder's logged rows, so readings with an omitted space or with
 three or four words cannot be generated from them. On the 35 judged events with a logged two-word row (export of build 55), the new rule's decision is the
 decoder's own decision on those rows: it splits 20, 19 rightly (3 of them splits the keyboard's own corrector did not make) and 1 where the user kept
-another word. The decoder element of the export gains `segment` (schema 22) so that later exports can judge the new readings.
+another word. The decoder element of the export gains `segment` (schema 22) with the boundary kinds, and counters count splits and restores by kind,
+so that later exports can confirm or correct the omission prior.
 
 **How it acts and how it is undone.** With the keyboard's own corrector acting (the decoder switch off), `vb_repair_missing_spaces` commits the decoder's
 decision whenever it is a multi-word reading, exactly like an autocorrection: the same strip position, the same flash, the same commit path, so the
 learned corrections and the word memory see it like any other. The special Backspace undo of section 27 is removed: Backspace deletes, and the typed
-string is restored through the strip (Backspace over the space, or a tap at the end of the split's last word, shows the typed string next to it; tapping
-it replaces the whole split). A restore protects the string: not split again in the session, and with "learn restored words" on it becomes a user word,
-which the decoder never splits. A multi-word reading that the rule does not take but that is among the decoder's best three readings is offered in the
-strip. With the decoder acting, multi-word readings are part of its decision and its strip. Nothing in password, incognito, no-learning, e-mail or
-address fields. The debug correction log marks splits with their word count and boundary kinds; counters `spacefix.offered`, `spacefix.split_3plus`,
-`spacefix.split_omitted` join the existing ones.
+string is restored through the strip. Backspace over the space after a split (or a tap at the end of its last word) resumes the last word from the word
+memory and shows it with the typed string to its left; tapping the typed string widens the composing region over the whole split and replaces it
+(`WordMemory.resumeSplit`, `splitPrefixLength`; the strip shows size - 1 items, so the split itself is the third, unshown item). A restore protects the
+string: not split again in the session, and with "learn restored words" on it becomes a user word, which the decoder never splits. A multi-word reading
+that the rule does not take but that is among the decoder's best three readings is offered in the strip. With the decoder acting, multi-word readings are
+part of its decision and its strip. Nothing in password, incognito, no-learning, e-mail or address fields. The debug correction log marks splits with
+their word count and boundary kinds. Counters: `spacefix.split.{tap,omit,mixed}` (the repair), `spacefix.decoder_split.*` (the decoder acting),
+`spacefix.restored.*` (either), with `spacefix.offered`, `spacefix.split_3plus`, `spacefix.split_omitted`.
 
 **Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect) and of this user (their exports hold no taps); the share
-of the user's own glued look-alikes (usernames, tags); the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`,
-`decoder_live` and `space_repair` stages will show it).
+of the user's own glued look-alikes; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
+`space_repair` stages will show it).
+
 ## 37. Review my corrections: the correction log teaches (branch p2-review)
 
 **The row.** The viewer of the correction log (`vb_correction_log`, debug, off by default) used to print `typed → keyboard / decoder / decoder + model →
@@ -1767,6 +1776,24 @@ The log's file export writes each entry with a `taught` object. Storage and priv
 **Tests.** `CorrectionModelTaughtTest` (block, protect, teach and its exact undo, storage and older readers), `CorrReviewTest` (marks, summary, corrected
 outcome, file export), `VbReviewTest` (each action and its undo through InputLogic, the block respected by HeliBoard, the decoder, the missing-space repair
 and the learned pairs, nothing taught from private fields, the numbers export and the backup copy).
+
+## 39. Enter key width (setting `vb_enter_width`, branch p2-enterwidth)
+
+The bottom row of the Vibeboard layout is 123 (0.15 of the row), comma (0.1), space (the rest), period (0.15), Enter. Enter was 0.15 and the period key
+0.1 until the bottom row was changed to a wider period and a narrower Enter (0.1); the space bar stayed at 0.5 in both. Setting "Enter key width"
+(Settings, Preferences, "Vibeboard layout") is a slider from 0 (narrow, Enter 10% of the row) to 100 (wide, 15%) in steps of 10; the default 50 is halfway
+(12.5%). Installs that never stored a value get the default; nothing was stored before the setting existed, so nobody had chosen the narrow width.
+The width is applied to the "action" key of the swiftkey functional layout in `KeyboardParser.getFunctionalKeysBySide` (`VbLayout.applyEnterWidth`); the
+space bar has a variable width, so it takes the difference when the row is fitted: the period key keeps 0.15 and moves left. The row fills the width at
+every setting on the letters page, both symbols pages, the e-mail and URL variants and with the emoji key (tests `EnterWidthLayoutTest`).
+
+Everything else follows the geometry. Each setting is its own geometry signature and so its own stored profile, but the personal hit regions pool stored
+profiles key by key: letters, digits, 123 and comma did not move, so their taps and offsets carry over unchanged; the period key and Enter moved or changed
+size, so their old taps are not used (their offsets are zero by design); the space bar only changes its width, and its taps feed the boundary to the letters
+above, so `OffsetBuilder` matches the bar by row (centre y and height) alone. Enter and the period key are not letters or digits: they are not in the hit
+table and no offset can shrink them, and they are not candidates of the key-target rule (letters, digits, space), whose space core is the whole bar width
+below its top band at every setting (`EnterWidthProfileTest`, `EnterWidthTouchTest`: real touches across the border at every setting, with learned and random
+offsets, give the period key left of the printed border and Enter right of it). The slider clears the keyboard cache before reloading, because the cache is keyed by layout, not by settings.
 
 
 ## 38. Model-mixed key targets, in shadow (`vb_key_priors_model`, branch p2-keymodel)

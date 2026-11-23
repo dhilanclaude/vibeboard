@@ -133,18 +133,24 @@ class SegSystem(private val label: String, private val dec: Decoder, private val
         if (n == 1) {
             m.add("single")
             val split = out.contains(' ')
-            if (split) { m.add("false_split"); dump?.let { if (label in dumpLabels) synchronized(it) { it.println("$label\tfalse\t${tok.text}\t$out\t${ctx.takeLast(2).joinToString(" ")}") } } }
+            if (split) { m.add("false_split"); m.add("fs_" + kindOf(r, out)); dump?.let { if (label in dumpLabels) synchronized(it) { it.println("$label\tfalse\t${tok.text}\t$out\t${ctx.takeLast(2).joinToString(" ")}") } } }
             val cat = SegLookalikes.category[tok.text]
-            if (cat != null) { m.add("la_$cat"); if (split) m.add("la_${cat}_split"); if (out != tok.text) m.add("la_${cat}_wrong") }
+            if (cat != null) { m.add("la_$cat"); if (split) { m.add("la_${cat}_split"); m.add("la_split_" + kindOf(r, out)) }; if (out != tok.text) m.add("la_${cat}_wrong") }
         } else {
             val omits = tok.omits; val taps = tok.hiddenSpaces - omits
             val type = if (omits == 0) "tap" else if (taps == 0) "omit" else "mixed"
             val k = minOf(n, 4)
-            m.add("glued_${type}_$k"); if (out == tok.text) m.add("rec_${type}_$k")
+            m.add("glued_${type}_$k"); if (out == tok.text) { m.add("rec_${type}_$k"); m.add("recby_" + kindOf(r, out)) }
             else dump?.let { if (label in dumpLabels) synchronized(it) { it.println("$label\tmissed_$type\t${tok.text}\t$out\t${ctx.takeLast(2).joinToString(" ")}") } }
             if (out.split(' ').size == n) m.add("segok_${type}_$k")
         }
         SegBook.record(label, tok, ww)
         return Pair(out, (listOf(out) + r.top(3)).distinct().take(3))
     }
+}
+
+/** the boundary kinds of the committed reading [out] of [r]: "tap" (every boundary a space tap on a letter), "omit" (every boundary an omitted space), "mixed", "unk" */
+fun kindOf(r: DecodeResult, out: String): String {
+    val b = r.ranked.firstOrNull { it.text == out }?.bounds ?: return "unk"
+    return if (b.isEmpty()) "unk" else if (b.all { it == Hypothesis.BOUNDARY_TAP }) "tap" else if (b.all { it == Hypothesis.BOUNDARY_OMIT }) "omit" else "mixed"
 }

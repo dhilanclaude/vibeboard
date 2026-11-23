@@ -531,6 +531,7 @@ object VbCollect {
                 r.data.tuning.setCommitted(ev.id, chosen)
                 // the decoder acting committed a reading as several words: the debug correction log gets its word count and boundary kinds
                 if (autocorrected && chosen.contains(' ') && r.data.tuning.corrSink != null) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> r.data.tuning.markSpaceSplit(ev.id, b.length + 1, b) }
+                if (autocorrected && chosen.contains(' ')) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> dev.vibeboard.shadow.SpaceRepair.noteDecoderSplit(typed, b) }
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)

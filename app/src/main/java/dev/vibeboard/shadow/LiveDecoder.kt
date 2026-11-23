@@ -82,8 +82,10 @@ object LiveDecoder {
      * 5: in the mixture what the user's own words add to the language-model score has its own weight (CascadeRule.MIX_USER, 0.5 instead of 0.2; section 33).
      * 6: the decoder reads a token as one to four words in one search (a space tap on a letter, or a space never tapped, as a word boundary), and multi-word readings
      * compete under the same decision rule as one-word readings (DecoderParams.maxWords, pOmitSpace; section "One to four words in one search").
+     * 7: an omitted space costs ln 0.001 instead of ln 0.01 (a split by omissions alone needs strong evidence), and a word right after "@" is never
+     * corrected or split (dev.vibeboard.typing.Handles).
      */
-    const val RULE_VERSION = 6
+    const val RULE_VERSION = 7
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03

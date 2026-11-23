@@ -371,7 +371,7 @@ documents find event rows without `ref` and `taught`.
 * `committed`: 1 it is what was committed (by the missing-space repair or the decoder), 0 not, -1 unknown;
 * `final_is`: what the user finally kept: 1 this reading, 0 the typed string, 2 something else, -1 unknown.
 The reading itself is compared in memory while the event is open and never stored. `would_kind` 2 now means "two or more words". Counters (no schema
-change): `spacefix.offered` (the strip offered a split the rule did not take), `spacefix.split_3plus`, `spacefix.split_omitted`; `spacefix.restored`
+change): `spacefix.offered` (the strip offered a split the rule did not take), `spacefix.split_3plus`, `spacefix.split_omitted`, splits by the kind of their boundaries `spacefix.split.tap` / `.omit` / `.mixed` (the repair) and `spacefix.decoder_split.*` (the decoder acting), restores by kind `spacefix.restored.*`; `spacefix.restored`
 now counts restores through the strip.
 
 **Schema 21: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
