@@ -178,6 +178,7 @@ object VbCollect {
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls)
+        r.collector.arm = armOf(context, sv)
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
@@ -185,6 +186,18 @@ object VbCollect {
         forgetWordState()
         if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.fieldStarted()
     }
+
+    /** The scorecard's arm ([Arm]) of the switches in force in a field that starts now. */
+    private fun armOf(context: Context, sv: SettingsValues): Int = try {
+        val p = context.prefs()
+        Arm.of(sv.mVbTyping.decoderCorrects,
+            dev.vibeboard.llm.LlmRuntime.modelInstalled(context) && dev.vibeboard.llm.LlmPrefs.shadowEnabled(p, true),
+            sv.mVbTyping.modelEveryWord,
+            p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT),
+            sv.mVbTyping.repairMissingSpaces, sv.mVbTyping.learnedCorrections, sv.mAutoCorrectEnabled,
+            p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_MODEL_PREDICT_PAUSE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_MODEL_PREDICT_PAUSE),
+            p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT))
+    } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
@@ -423,6 +436,10 @@ object VbCollect {
     @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
     @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+    /** A scorecard counter of the open field's arm (`sc.<arm>.<metric>`; same gating as the taps). */
+    @JvmStatic fun countArm(metric: String) = safe { it.collector.countArm(metric) }
+    /** InputLogic: a Backspace press is being handled ([repeat]: a key repeat of a held Backspace); what it did is counted when the event is done. */
+    @JvmStatic fun backspaceKey(repeat: Boolean) = safe { it.collector.backspaceKey(repeat) }
 
     /** The sums of one kept swipe (any thread): handed to the collector on the main thread, which keeps them for a whole batch. */
     @JvmStatic fun swipeKept(g: KeyGeometry, sums: DoubleArray, direct: Boolean = false) = safe { r ->
@@ -491,12 +508,23 @@ object VbCollect {
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
-        r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed)
+        r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed, if (autocorrected) corrKindOf(typed, chosen) else CorrKind.NONE)
         clearOverlayTaps()
         r.main.removeCallbacks(idleCheck)
         r.main.postDelayed(idleCheck, Collector.IDLE_MS + 500)
         scheduleSave(r)
     }
+
+    /** Which corrector made the autocorrection of [typed] into [chosen] (main thread, at the commit; reads what each one noted for this word). */
+    private fun corrKindOf(typed: String, chosen: String): Int = try {
+        val learned = dev.vibeboard.typing.LearnedCorrections.noteFor(typed)
+        when {
+            dev.vibeboard.shadow.SpaceRepair.revertsOnBackspace(typed, chosen) -> CorrKind.SPACEFIX
+            learned != null && learned.startsWith("automatic|") && chosen.equals(learned.substringAfterLast('|'), ignoreCase = true) -> CorrKind.LEARNED
+            dev.vibeboard.shadow.LiveDecoder.decidedFor(typed) -> CorrKind.DECODER
+            else -> CorrKind.HB
+        }
+    } catch (_: Throwable) { CorrKind.HB }
 
     /** Finalises words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
     private val idleCheck: Runnable = Runnable {
@@ -517,6 +545,8 @@ object VbCollect {
         try {
             // Only where data is collected: the length of a word typed in a private field must not be recorded.
             if (r.collector.active) Timing.record("suggest", ms, typed.length)
+            // the scorecard: a strip of next-word predictions was shown in a collected field
+            if (typed.isEmpty() && words != null && words.isPrediction && words.size > 0) r.collector.countArm("pred.shown")
             if (words == null || !r.config.tuning || !r.collector.active) return 0
             val n = minOf(words.size, TuningLog.MAX_CANDIDATES)
             val cands = ArrayList<TuningCandidate>(n)

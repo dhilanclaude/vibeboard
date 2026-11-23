@@ -11,6 +11,7 @@ import dev.vibeboard.llm.LlmPrefs
 import dev.vibeboard.llm.LlmResult
 import dev.vibeboard.llm.LlmResultListener
 import dev.vibeboard.llm.LlmRuntime
+import dev.vibeboard.llm.Purpose
 import dev.vibeboard.llm.ShadowScorer
 import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.utils.prefs
@@ -75,6 +76,12 @@ class LlmGlueCore(
     private val prefetcher: ((String) -> Unit)? = null,
     /** energy proxy: the engine's model milliseconds and tokens so far (null: no engine yet); read per committed word */
     private val busy: () -> Pair<Double, Long>? = { null },
+    /** the same split by [Purpose] (index = purpose; null: no engine yet) */
+    private val busyBy: () -> Pair<DoubleArray, LongArray>? = { null },
+    /** shadow scoring of one committed word in this many (1: every word); see [shadowWeight] */
+    private val sampleEvery: () -> Int = { 1 },
+    /** the sampling coin: uniform in [0, 1), knows nothing of the word */
+    private val random: () -> Double = { java.util.concurrent.ThreadLocalRandom.current().nextDouble() },
     /** the right-context check's request (dev.vibeboard.shadow.PrevCheck): words scored after a context, straight to the engine at its lowest priority; null: none */
     private val lowScorer: ((String, List<String>, (DoubleArray?, Double) -> Unit) -> Unit)? = null,
 ) {
@@ -86,7 +93,9 @@ class LlmGlueCore(
     private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList(),
                           val cascade: ((DoubleArray?, Double) -> Unit)? = null,
                           /** the position of the word in its field and sentence (buckets), and for a cascade request the tuning event of the word (0 none) */
-                          val shape: dev.vibeboard.engine.predict.ContextShape? = null, val event: Long = 0)
+                          val shape: dev.vibeboard.engine.predict.ContextShape? = null, val event: Long = 0,
+                          /** a shadow request: 1 / the chance that its word was scored ([shadowWeight]) */
+                          val weight: Int = 1)
 
     @Volatile private var seen: Seen? = null
 
@@ -95,8 +104,8 @@ class LlmGlueCore(
     private var inFlight: Request? = null
     private var inFlightSince = 0L
     private var scorer: ShadowScorer? = null
-    /** the cascade's request waiting for the worker: only the newest is kept, and it goes before the shadow's requests (never in front of the one that runs) */
-    private var cascadeSlot: Request? = null
+    /** the cascade's requests at the engine (at most one running and one waiting there; the engine answers a replaced one "superseded"), by their negative ids */
+    private val cascadeOut = LinkedHashMap<Long, Request>()
     private var cascadeIds = 0L
     /** when a request of this field was last answered without a full re-evaluation of the text: the model's context is warm (0: not for this field) */
     @Volatile private var warmAt = 0L
@@ -125,11 +134,13 @@ class LlmGlueCore(
         if (!llm && captured == null) return
         val words = s.words().take(MAX_CANDIDATES)
         if (captured == null && words.isEmpty()) return
-        // the text before the cursor, for the model (null: no model, or the text could not be read: then only the decoder runs)
-        val context: String? = if (!llm) null else readContext(typed, source)
+        // the shadow scoring is log-only work: sampled ([shadowWeight]); a word that is not drawn is not scored (the decoder's shadow still runs)
+        val weight = if (llm) shadowWeight() else 0
+        // the text before the cursor, for the model (null: no model, not drawn, or the text could not be read: then only the decoder runs)
+        val context: String? = if (weight == 0) null else readContext(typed, source)
         if (captured == null) {
             if (context == null) return
-            enqueue(Request(s.id, context, words, nowMs(), shape = shapeOf(context)))
+            enqueue(Request(s.id, context, words, nowMs(), shape = shapeOf(context), weight = weight))
             return
         }
         val id = s.id; val at = nowMs()
@@ -138,10 +149,29 @@ class LlmGlueCore(
             if (context != null && (words.isNotEmpty() || extra.isNotEmpty())) {
                 val merged = ArrayList<String>(words)
                 for (e in extra) if (e !in merged) merged.add(e)
-                enqueue(Request(id, context, merged, at, words.size, extra, shape = shapeOf(context)))
+                enqueue(Request(id, context, merged, at, words.size, extra, shape = shapeOf(context), weight = weight))
             }
         }
     }
+
+    /**
+     * Whether the committed word gets a shadow scoring, as its weight (0: not scored). One word in [sampleEvery] is drawn by a coin that knows nothing of the word, its
+     * text, its timing or the queue (weight N = 1/p); every word is scored (weight 1) when [sampleEvery] is 1 and while the model's context is cold, because the cascade
+     * may only ask on a warm context and the shadow requests are what warms it at the start of a field. With 1/p weights the sample stays unbiased (Horvitz-Thompson).
+     * Timing (only while sampling, N > 1): llm_shadow_sampled (ms = the weight), llm_shadow_unsampled.
+     */
+    private fun shadowWeight(): Int {
+        val every = (try { sampleEvery() } catch (_: Throwable) { 1 }).coerceIn(1, MAX_SAMPLE_EVERY)
+        val w = when {
+            every == 1 || !warm() -> 1
+            (try { random() } catch (_: Throwable) { 0.0 }) * every < 1.0 -> every
+            else -> 0
+        }
+        if (every > 1) { if (w > 0) sink.timing("llm_shadow_sampled", w.toFloat(), 1) else sink.timing("llm_shadow_unsampled", 0f, 1) }
+        return w
+    }
+
+    private fun warm(): Boolean = warmAt != 0L && nowMs() - warmAt < WARM_MS
 
     /**
      * The text before the composing word [typed] as the model should read it (main thread: it reads the connection's cache), null if it cannot be read or does not end in
@@ -162,6 +192,8 @@ class LlmGlueCore(
 
     private var lastBusyMs = -1.0
     private var lastBusyTokens = 0L
+    private var lastBusyBy: DoubleArray? = null
+    private var lastBusyTokensBy: LongArray? = null
 
     /**
      * Energy proxy, once per committed word while the model is on: "llm_word" with ms = model milliseconds spent since the previous committed word
@@ -173,6 +205,14 @@ class LlmGlueCore(
         val b = try { busy() } catch (_: Throwable) { null } ?: return
         if (lastBusyMs >= 0 && b.first >= lastBusyMs) sink.timing("llm_word", (b.first - lastBusyMs).toFloat(), (b.second - lastBusyTokens).toInt().coerceAtLeast(0))
         lastBusyMs = b.first; lastBusyTokens = b.second
+        // the same by purpose: llm_word_<decision|context|predict|shadow|low>, one entry each per committed word (mean x 100 = model ms per 100 words for that purpose)
+        val by = try { busyBy() } catch (_: Throwable) { null } ?: return
+        val pm = lastBusyBy; val pt = lastBusyTokensBy
+        if (pm != null && pt != null) for (p in 0 until minOf(Purpose.COUNT, by.first.size, pm.size)) {
+            val d = by.first[p] - pm[p]
+            if (d >= 0) sink.timing("llm_word_" + Purpose.NAMES[p], d.toFloat(), (by.second[p] - pt[p]).toInt().coerceAtLeast(0))
+        }
+        lastBusyBy = by.first; lastBusyTokensBy = by.second
     }
 
     /**
@@ -190,8 +230,8 @@ class LlmGlueCore(
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
     fun reset() {
         seen = null
-        val dropped = synchronized(lock) { queue.clear(); inFlight = null; scorer = null; warmAt = 0L; cascadeSlot.also { cascadeSlot = null } }
-        dropped?.cascade?.invoke(null, 0.0)
+        val dropped = synchronized(lock) { queue.clear(); inFlight = null; scorer = null; warmAt = 0L; ArrayList(cascadeOut.values).also { cascadeOut.clear() } }
+        for (d in dropped) try { d.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
     }
 
     /**
@@ -206,18 +246,33 @@ class LlmGlueCore(
     /**
      * Queues the cascade's request: [words] are scored as whole words after [context] (the text before the composing word, as the model should read it); the scores
      * (one per word, -infinity where the model could not score it) and the model's time in ms go to [done], on the model's worker thread; null scores = no answer
-     * (superseded by a newer cascade request, failed, model gone). Never blocks, never runs the model on the calling thread. The cascade's request goes before the
-     * shadow's queued requests, never in front of the one that runs (a running model call cannot be taken back), and there is only ever one request at the engine.
+     * (superseded by a newer cascade request, failed, model gone). Never blocks, never runs the model on the calling thread. The request goes straight to the engine as
+     * its first priority ([Purpose.DECISION]): it waits only for a running decision or context evaluation; a running prediction or shadow scoring is aborted for it (the
+     * shadow scoring runs again afterwards). A newer cascade request replaces one that is still waiting.
      */
     fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
-        val replaced: Request?
+        val r: Request
+        val evicted = ArrayList<Request>(1)
         synchronized(lock) {
-            replaced = cascadeSlot
-            cascadeSlot = Request(--cascadeIds, context, words, nowMs(), cascade = done, shape = shapeOf(context), event = currentEventId())
+            r = Request(--cascadeIds, context, words, nowMs(), cascade = done, shape = shapeOf(context), event = currentEventId())
+            cascadeOut[r.id] = r
+            // the engine answers every request; a lost answer must not keep its entry forever
+            while (cascadeOut.size > MAX_CASCADE_OUT) { val k = cascadeOut.keys.first(); cascadeOut.remove(k)?.let { evicted.add(it) } }
         }
-        replaced?.cascade?.invoke(null, 0.0)
-        pump()
+        for (e in evicted) try { e.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
+        try {
+            scorerNow().onSuggestions(r.context, "", r.words, r.id, Purpose.DECISION)
+        } catch (_: Throwable) {
+            val mine = synchronized(lock) { cascadeOut.remove(r.id) }
+            sink.timing("llm_failed", 0f, 1)
+            try { mine?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
+        }
     }
+
+    private fun scorerNow(): ShadowScorer = synchronized(lock) { scorer ?: scorerFactory(listener).also { scorer = it } }
+
+    /** requests not answered yet: the shadow's queued and in-flight ones and the cascade's at the engine */
+    val pendingCount: Int get() = synchronized(lock) { queue.size + (if (inFlight != null) 1 else 0) + cascadeOut.size }
 
     /**
      * The right-context check's request: [words] scored after [context]; scores (one per word, -infinity where not scorable) and the model's ms go to [done]
@@ -231,9 +286,8 @@ class LlmGlueCore(
     }
 
     /** whether a cascade request (for the word being typed) waits or runs */
-    fun cascadeBusy(): Boolean = synchronized(lock) { cascadeSlot != null || inFlight?.cascade != null }
+    fun cascadeBusy(): Boolean = synchronized(lock) { cascadeOut.isNotEmpty() }
 
-    val pendingCount: Int get() = synchronized(lock) { queue.size + if (inFlight != null) 1 else 0 }
     val scorerCreated: Boolean get() = scorer != null
 
     private fun enqueue(r: Request) {
@@ -255,14 +309,13 @@ class LlmGlueCore(
                 inFlight = null   // a result that never came back must not block the queue forever
                 stalled = true
             }
-            r = cascadeSlot?.also { cascadeSlot = null } ?: queue.pollFirst() ?: return
+            r = queue.pollFirst() ?: return
             inFlight = r
             inFlightSince = nowMs()
         }
         if (stalled) sink.timing("llm_stalled", 0f, 1)
         try {
-            val sc = scorer ?: scorerFactory(listener).also { scorer = it }
-            sc.onSuggestions(r.context, "", r.words, r.id)
+            scorerNow().onSuggestions(r.context, "", r.words, r.id, Purpose.SHADOW)
         } catch (_: Throwable) {
             synchronized(lock) { if (inFlight === r) inFlight = null }
             sink.timing("llm_failed", 0f, 1)
@@ -280,7 +333,8 @@ class LlmGlueCore(
         override fun onLlmResult(result: LlmResult) {
             try {
                 val id = result.eventId
-                val req = synchronized(lock) { inFlight?.takeIf { it.id == id } }
+                // a cascade request has a negative id and is not the shadow's request in flight
+                val req = synchronized(lock) { if (id < 0) cascadeOut.remove(id) else inFlight?.takeIf { it.id == id } }
                 val cascade = req?.cascade
                 // how the scoring was done (numbers only): decodes and rows per request, words answered from the memo, the device's decode cost
                 sink.timing(if (cascade != null) "llm_cascade_decodes" else "llm_decodes", result.scoreMs.toFloat(), result.decodes)
@@ -326,7 +380,7 @@ class LlmGlueCore(
                     if (refused > 0) sink.timing("llm_unattached", 0f, refused)   // event open but candidate missing: a bug
                     sink.attachStage(id, "llm_context", result.contextMs.toFloat())
                     sink.attachStage(id, "llm_score", result.scoreMs.toFloat())
-                    sink.attachCtx(id, ctxOf(1, result, req?.shape))
+                    sink.attachCtx(id, ctxOf(1, result, req?.shape, req?.weight ?: 1))
                 }
                 // n = tokens actually run through the model (the rest of the window was reused)
                 sink.timing("llm_context", result.contextMs.toFloat(), result.tokensEvaluated)
@@ -343,7 +397,7 @@ class LlmGlueCore(
 
         override fun onLlmFailure(eventId: Long, kind: String) {
             try { sink.timing("llm_$kind", 0f, 1) } catch (_: Throwable) {}
-            try { synchronized(lock) { inFlight?.takeIf { it.id == eventId } }?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
+            try { synchronized(lock) { if (eventId < 0) cascadeOut.remove(eventId) else inFlight?.takeIf { it.id == eventId } }?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
             finished(eventId)
         }
     }
@@ -362,10 +416,17 @@ class LlmGlueCore(
         fun shapeOf(context: String) = dev.vibeboard.engine.predict.ContextShape.of(context, context.length < READ_CHARS)
 
         /** Schema 14: the context the model had for a request, as small buckets ([shape] null: positions unknown, bucket 7) */
-        fun ctxOf(kind: Int, r: LlmResult, shape: dev.vibeboard.engine.predict.ContextShape?) = dev.vibeboard.collect.ModelCtx(kind,
+        fun ctxOf(kind: Int, r: LlmResult, shape: dev.vibeboard.engine.predict.ContextShape?, weight: Int = 1) = dev.vibeboard.collect.ModelCtx(kind,
             dev.vibeboard.engine.predict.LogBuckets.tokens((r.contextTokens - r.prefixTokens).coerceAtLeast(0)), dev.vibeboard.engine.predict.LogBuckets.words(r.contextWords),
-            dev.vibeboard.engine.predict.LogBuckets.warmth(r.contextFull, r.restored || r.windowJump || r.windowReset), shape?.field ?: 7, shape?.sentence ?: 7)
+            dev.vibeboard.engine.predict.LogBuckets.warmth(r.contextFull, r.restored || r.windowJump || r.windowReset), shape?.field ?: 7, shape?.sentence ?: 7, weight)
         private const val STALL_MS = 30_000L
+        /** cascade requests remembered at most (one runs and one waits at the engine; the rest are answers that never came) */
+        private const val MAX_CASCADE_OUT = 4
+        /** the sampling of the shadow scoring cannot be sparser than this */
+        const val MAX_SAMPLE_EVERY = 64
+        /** the setting (no screen; adb or a test) for one shadow scoring in N committed words; 1 = every word */
+        const val PREF_SHADOW_SAMPLE_EVERY = "vb_shadow_sample_every"
+        const val DEFAULT_SHADOW_SAMPLE_EVERY = 4
         /** a context that was answered longer ago than this is no longer called warm */
         const val WARM_MS = 60_000L
 
@@ -404,6 +465,8 @@ object LlmGlue {
             modelReady = { engine().state == LlmEngine.State.Ready },
             prefetcher = { c -> engine().prefetch(c) },
             busy = { engine().let { it.busyMs to it.busyTokens } },
+            busyBy = { engine().let { it.busyMsByPurpose() to it.busyTokensByPurpose() } },
+            sampleEvery = { (try { prefs?.getString(LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() } catch (_: Throwable) { null }) ?: LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY },
             lowScorer = { c, w, done -> lowScore(c, w, done) })
     }
 

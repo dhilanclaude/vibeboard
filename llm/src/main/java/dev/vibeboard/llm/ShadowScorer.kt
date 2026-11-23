@@ -75,7 +75,7 @@ class ShadowScorer(
      * @param typedWord the word being typed (may be empty)
      * @param candidates the suggestions to score
      */
-    fun onSuggestions(textBeforeCursor: String, typedWord: String, candidates: List<String>, eventId: Long) {
+    fun onSuggestions(textBeforeCursor: String, typedWord: String, candidates: List<String>, eventId: Long, purpose: Int = Purpose.SHADOW) {
         if (!enabled() || candidates.isEmpty() && typedWord.isEmpty()) return
         // The typed word is not part of the context: candidates are scored as whole words after the same text.
         val context = (if (typedWord.isNotEmpty() && textBeforeCursor.endsWith(typedWord)) textBeforeCursor.dropLast(typedWord.length)
@@ -83,7 +83,7 @@ class ShadowScorer(
         val words = ArrayList<String>(candidates.size + 1)
         words.addAll(candidates)
         if (typedWord.isNotEmpty()) words.add(typedWord)
-        engine.score(ScoreRequest(context, words, eventId)) { outcome ->
+        engine.score(ScoreRequest(context, words, eventId), purpose) { outcome ->
             if (outcome is LlmOutcome.Done) {
                 val r = outcome.value
                 val scores = r.score.words.map { CandidateScore(it.word, it.firstLogProb, it.logProb, it.tokenCount) }

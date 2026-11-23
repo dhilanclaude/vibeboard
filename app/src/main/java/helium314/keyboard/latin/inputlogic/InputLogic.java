@@ -1625,6 +1625,7 @@ public final class InputLogic {
     private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {
         mSpaceState = SpaceState.NONE;
         mDeleteCount++;
+        VbCollect.backspaceKey(event.isKeyRepeat()); // vibeboard: the scorecard counts what this Backspace does
         if (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && mVbSwipeWord != null && vbUndoSwipe(inputTransaction)) return; // vibeboard
         SettingsValues sv = inputTransaction.getSettingsValues();
 

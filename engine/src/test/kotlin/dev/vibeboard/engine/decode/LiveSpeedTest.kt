@@ -31,11 +31,12 @@ class LiveSpeedTest {
         times.sort()
         val mean = times.average(); val p99 = times[(times.size * 0.99).toInt()]
         println("LIVE-SPEED 150k words, beam 32, 4-8 touches: mean %.3f ms, median %.3f ms, p99 %.3f ms".format(mean, times[times.size / 2], p99))
-        // a wall-clock bound means nothing on an overloaded machine (the shared build VM at load 40-80 on 30 vCPUs gave 1.4-2.8 ms, also in CPU time, on unchanged
-        // code, and 1.005 ms at load 28): there the measurement is printed and the assertion skipped; on a machine with at least half its CPUs free it holds
+        // The bound holds on a normally loaded machine (the merge gate waits for a quiet build VM before its tests). Only an extreme overload (load above twice the
+        // CPU count, where a wall clock says nothing about the code) skips it, and the reason and the measurement are printed.
         val load = java.lang.management.ManagementFactory.getOperatingSystemMXBean().systemLoadAverage
         val cpus = Runtime.getRuntime().availableProcessors()
-        org.junit.Assume.assumeTrue("machine overloaded (load %.1f, more than half of %d CPUs busy: shared cores): speed not judged, mean %.3f ms".format(load, cpus, mean), load < 0 || load <= cpus / 2.0)
+        if (load > 2.0 * cpus) println("LIVE-SPEED not judged: load %.1f on %d CPUs (above twice the CPU count), mean %.3f ms".format(load, cpus, mean))
+        org.junit.Assume.assumeTrue("extreme overload (load %.1f on %d CPUs): speed not judged, mean %.3f ms".format(load, cpus, mean), load < 0 || load <= 2.0 * cpus)
         assertTrue(mean < 1.0, "mean $mean ms")
     }
 }
