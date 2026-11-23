@@ -103,11 +103,28 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
 /**
  * The tap decision with a key prior. [gamma] weighs the prior; [capNats] bounds what it can contribute (a key is penalised by at most this many
  * nats against the most likely one, so only keys whose touch likelihood is within [capNats] of the best can ever win); [core] is the fraction of
- * a printed cell's half width and half height inside which a tap always keeps the static decision.
+ * a printed cell's half width and half height inside which a tap always keeps the static decision; for a key wider than [PriorRule.WIDE_KEY] letter
+ * cells (the space bar) the whole width below a top band of the same relative depth ([PriorRule.inCore]).
  */
 class PriorRuleParams(val gamma: Double = 1.0, val capNats: Double = 3.0, val core: Double = 0.5)
 
 object PriorRule {
+    /** a key wider than this many letter cells (the space bar) has a core that spans its whole width: see [inCore] */
+    const val WIDE_KEY = 1.5
+
+    /**
+     * Whether a tap at ([x], [y]) in the printed cell [printed] is in its core, where the prior never acts. A key up to [WIDE_KEY] letter cells wide
+     * ([pitch] = one letter cell; letters, digits): the central [core] fraction of its half width and half height, as always, i.e. at least
+     * (1 - [core]) / 2 of its width from its left and right edges and of its height from its top and bottom edges. A wider key (the space bar): every
+     * tap at least (1 - [core]) / 2 of its height below its top edge, across the whole width. Its competitors are the keys above it, across the top
+     * edge; the keys beside it are function or punctuation keys, which the prior never chooses. The central half of a five-cell bar left its outer
+     * ends (more than a cell on each side) open to the letters above when the space was unlikely (a second space, a space at a word start).
+     */
+    fun inCore(x: Double, y: Double, printed: Key, pitch: Double, core: Double): Boolean {
+        if (printed.w > WIDE_KEY * pitch) return y - (printed.cy - printed.h / 2) >= (1 - core) / 2 * printed.h
+        return Math.abs(x - printed.cx) <= core * printed.w / 2 && Math.abs(y - printed.cy) <= core * printed.h / 2
+    }
+
     /**
      * The key for a tap at ([x], [y]) (keyboard px). [static] is what the keyboard decides without a prior (the personal hit regions); [printed] the
      * printed key under the tap; [cands] the codes the prior may choose between (letters, digits, the space bar: never a function or punctuation key).
@@ -125,7 +142,7 @@ object PriorRule {
     fun decide(x: Double, y: Double, static: Int, printed: Key, prior: KeyPrior, touch: TouchModel, cands: IntArray, p: PriorRuleParams, why: IntArray?): Int {
         if (why != null) { why[0] = -1; why[1] = -1 }
         if (indexIn(cands, printed.code) < 0 || indexIn(cands, static) < 0) return static
-        if (Math.abs(x - printed.cx) <= p.core * printed.w / 2 && Math.abs(y - printed.cy) <= p.core * printed.h / 2) return static
+        if (inCore(x, y, printed, touch.geometry.pitch, p.core)) return static
         var maxLp = Double.NEGATIVE_INFINITY
         for (c in cands) maxLp = max(maxLp, prior.logProb(c))
         if (maxLp == Double.NEGATIVE_INFINITY) return static

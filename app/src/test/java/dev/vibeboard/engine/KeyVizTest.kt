@@ -208,4 +208,25 @@ class KeyVizTest {
         KeyViz.setEnabled(false)
         assertTrue(!KeyPriors.preview)
     }
+
+    @Test fun theSpaceBarCoreAndFunctionKeysInTheRealDetectorAndTheMap() {
+        // a space is unlikely (a second space, a word start): the prior is on the letters above the bar's ends
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val snap = snapshot(weighted('x'.code, 0.999))
+        KeyPriors.publishForTest(snap)
+        val bar = snap.geometry.byCode[32]!!
+        val top = bar.cy - bar.h / 2
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        val map = KeyViz.labels(kb, 0, 0, null, snap, w, h)
+        var deep = 0; var others = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val stock = d.detectStockHitKey(x, y) ?: continue
+            d.vbRefresh(); val tap = d.detectHitKey(x, y)
+            assertSame(tap, map.keyAt(x, y), "map at ($x,$y)")
+            if (stock.code == 32 && y >= top + 0.25 * bar.h) { deep++; assertSame(stock, tap, "deep in the space bar at ($x,$y)") }
+            val c = VbTouch.mapKey(stock.code)
+            if (!(c in 'a'.code..'z'.code || c in '0'.code..'9'.code || c == 32)) { others++; assertSame(stock, tap, "function key ${stock.code} at ($x,$y)") }
+        }
+        assertTrue(deep > 500, "deep space taps $deep"); assertTrue(others > 500, "function key taps $others")
+    }
 }
