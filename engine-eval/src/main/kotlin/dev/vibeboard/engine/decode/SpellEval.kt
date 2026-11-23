@@ -94,7 +94,7 @@ fun spellEval(args: List<String>) {
             lmName.startsWith("asset:") -> AssetLm(NgramAsset.read(File(lmName.substring(6)).readBytes()), lex, chars)
             else -> error("lm=$lmName")
         }
-        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(),
+        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
             spelling = if (rate > 0) SpellingModel.default(rate, (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null))
         systems += Sys("decoder %s, spelling rate %.2f".format(lmName.substringAfterLast('/'), rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
     }
