@@ -36,8 +36,9 @@ import kotlin.math.max
 object SpaceRepair {
     const val PREF = "vb_repair_missing_spaces"
     const val DEFAULT = true
-    /** nats of the decoder's combined score (lm + alpha x touch) by which the two-word reading must beat the typed string and the keyboard's choice */
-    const val MARGIN = 3.0
+    /** nats of the decoder's combined score (lm + alpha x touch) by which the two-word reading must beat the typed string and the keyboard's choice. In the simulation
+     * (docs section "Missing-space repair") 10 keeps nearly all the recoveries of a margin of 0 with far fewer false splits. */
+    const val MARGIN = 10.0
     /** a hidden space needs a letter on each side */
     const val MIN_TAPS = 3
     private const val BLOCK_MAX = 64

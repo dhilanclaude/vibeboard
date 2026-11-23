@@ -1272,3 +1272,59 @@ answer was in time, the latencies and the mixture's decision from in-time scores
 impossible by construction (exact token key) and tested. Memory: the memo holds at most 4 x 256 small entries; flat decodes use at most 64
 extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with
 typing for the cores during every decode; priority and thread count are unchanged (Language model screen presets).
+
+## 27. Missing-space repair (`vb_repair_missing_spaces`, default on, branch p2-spacefix)
+
+**What.** A tap meant for the space bar that lands on a letter (most often a bottom-row letter just above the bar) leaves two words glued
+together: `hellobworld`. The keyboard's own corrector rarely splits such a token; the decoder's hidden-space hypotheses (section 5) do, but
+the decoder only acts with its switch on. The repair is a feature of its own, for the case where the keyboard's own corrector acts (decoder
+switch off): when the decoder's reading of the finished token is a two-word string whose score beats both the typed string and the
+keyboard's own choice by `SpaceRepair.MARGIN` nats, the two words are committed instead, as an autocorrection.
+
+**Rule.** `score = lm + 1.6 x touch` (the live decoder: same lexicon, n-gram, user words, touch model). Split if
+`score(best two-word reading) - max(score(typed string), score(the keyboard's choice)) > MARGIN`. A keyboard choice the decoder did not rank is
+stood in for by the decoder's best one-word reading. Never when the typed string is a word of the user's dictionaries, when an explicit
+replacement stands (text replacement, automatic I, learned correction, whitelist or shortcut), for gestures, resumed words, a cursor inside
+the word, digits, mostly-capital tokens, fewer than 3 taps, or outside fields whose taps are collected (so never in password, incognito,
+no-learning, e-mail or address fields). The hidden-space prior stays 0: within the hypotheses the decoder ranks, a prior d moves every
+two-word score by 1.6 d, i.e. it is the margin moved by -1.6 d; the margin is the one knob.
+
+**Timing.** Nothing is computed on the typing path. After every input event (`InputLogic.vbKeyPrior`, main thread) the composing state gets
+a new id and a job on its own thread (`vb-space-repair`) decodes the word (`LiveDecoder.decodeForRepair`, serialised with the live decoder)
+and publishes the result for that id. The strip (`Suggest`, suggestion thread) and the commit (`InputLogic.commitCurrentAutoCorrection`)
+only read it; a result for an older state (a letter added, a cursor move, a pick, a field change: `SpaceRepair.invalidate`) or none yet
+means the keyboard's own decision stands (counted as `spacefix.not_ready`). With the repair on, the decoder's lexicon and n-gram are
+loaded as for the decoder switch (`DecoderShadow.applyPref(repair = ...)`).
+
+**What the user sees.** When the result is ready before the strip is computed (the usual case: the strip waits about 100 ms after a key),
+the two words are the middle suggestion in bold, like any autocorrection; Space or a punctuation mark commits them (the punctuation follows the
+second word), the correction flashes. Capitals follow the typed string (a capital first letter, or all capitals); the automatic I forms apply
+to each word. Backspace right after the commit restores the typed string (HeliBoard's revert, used for this commit only; other
+autocorrections keep Vibeboard's re-open-with-strip behaviour). A restored string is committed, not composed, so the repair cannot fire on
+it again; re-opening it makes it a resumed word, which the repair never touches. A restore counts against the split: the same typed string
+is not split again in this session (memory only, at most 64 strings, nothing stored), and with "learn restored words" on the restored
+string becomes a word of the user's dictionaries, which blocks it for good.
+
+**Measured.** Counters (numbers-only export, no schema change): `spacefix.proposed` (the strip showed a split), `spacefix.split`
+(committed), `spacefix.restored` (restored by the user), `spacefix.not_ready`, `spacefix.blocked`; timing stage `space_repair` (ms per
+decode, n = taps). The debug correction log marks the entry with `"space_split": true` and `why` gains `space-split`; the viewer shows
+"space-split" in the details line. With the repair on, the decoder event's `committed_is_final` and `equals_committed` describe the
+committed two words: the judgement of "the keyboard's decision" then includes the repair's splits (`spacefix.split` counts them).
+
+**Why this default.** Chosen in the simulation on public text (engine-eval system kind `spacefix`, on top of the plain corrector as the stand-in for
+the keyboard's own; run key `slipspace` for the stress variant). The simulated typist misses the bar now and then, as a real one does. At
+every margin tried (0 to 24 nats) and on both text sets the repair recovers most glued tokens and the net gain in words right is clearly
+positive, so the feature is on by default. The false splits (a one-word token split in two) fall steadily as the margin grows, while the
+recoveries hardly move up to about 10 nats and drop faster beyond; 10 keeps nearly all of the recoveries of a margin of 0 with far fewer
+false splits. A hidden-space prior is the same as a margin shift (checked by decoding with the prior itself), so the prior stays 0. A slip
+deep inside a bottom-row letter (far from the bar) is outside the decoder's gate (`spaceGateNats` 7) and is not repaired; widening the gate
+would catch such slips only at many more false splits, so the gate is unchanged.
+
+**Context-aware key targets.** With `vb_key_priors` on, a tap outside the 0.5 core of its letter's cell can go to the space bar when the
+prior favours a space (a complete word so far) by at least twice the touch evidence for the letter, capped at 3 nats. A glued tap deep in
+the letter's cell, or more than about 3 nats closer to the letter than to the bar, is beyond it; the repair works after the fact and does
+not depend on where the tap landed. The key-target rule is unchanged.
+
+**Not covered.** A space that was never tapped at all (`helloworld`): the hidden-space hypothesis replaces a tap, it does not insert one
+(the keyboard's own corrector often splits those). The model's mixture (section 25) is not consulted: on the real events it agreed with every
+split the rule made. With key targets also on, the word is decoded twice per key (once for the prior, once for the repair).
