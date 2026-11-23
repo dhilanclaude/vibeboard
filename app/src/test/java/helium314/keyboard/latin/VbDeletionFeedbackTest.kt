@@ -35,7 +35,7 @@ class VbShadowFeedback {
     }
 }
 
-/** Every deletion step has the feedback of a key press: the press, each word step of a hold, each character repeat; nothing where nothing is deleted. */
+/** Every deletion step has the feedback of a key press: the press, each word step of a hold, each character repeat; nothing for a repeat where nothing is deleted; every press has it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
     ShadowLocaleManagerCompat::class,
@@ -87,12 +87,12 @@ class VbDeletionFeedbackTest : VbInputHarness() {
         releaseBackspace()
     }
 
-    @Test fun `nothing where nothing is deleted`() {
+    @Test fun `repeats give nothing where nothing is deleted, a press always has its feedback`() {
         setText("")
-        latinIME.hapticAndAudioFeedback(KeyCode.DELETE, 0, HapticEvent.KEY_PRESS) // the press at the start of the field
+        latinIME.hapticAndAudioFeedback(KeyCode.DELETE, 0, HapticEvent.KEY_PRESS) // the press at the start of the field: feedback anyway
         (1..5).forEach { latinIME.hapticAndAudioFeedback(KeyCode.DELETE, it, HapticEvent.KEY_REPEAT) }
-        assertEquals(0, VbShadowFeedback.haptics.size)
-        assertEquals(0, VbShadowFeedback.sounds.size)
+        assertEquals(1, VbShadowFeedback.haptics.size)
+        assertEquals(1, VbShadowFeedback.sounds.size)
         typeAt("ab")
         VbShadowFeedback.haptics.clear()
         press()
