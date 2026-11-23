@@ -153,7 +153,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":21") || text.contains("\"schema\": 21"))
+        assertTrue(text.contains("\"schema\":23") || text.contains("\"schema\": 23"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -170,7 +170,7 @@ class DecoderLogTest {
         assertEquals(listOf(true, false), d.candidates.map { it.equalsCommitted }); assertEquals(listOf(false, true), d.candidates.map { it.isLiteral })
         assertNull(e2.decoder)
         // a schema 2 document (no decoder element) loads
-        val v2 = text.replace("\"schema\":21", "\"schema\":2").replace("\"schema\": 21", "\"schema\": 2")
+        val v2 = text.replace("\"schema\":23", "\"schema\":2").replace("\"schema\": 23", "\"schema\": 2")
         val old = CollectCodec.fromText(v2, { 20779L })
         assertEquals(2, old.tuning.ring.size())
     }
@@ -221,5 +221,18 @@ class DecoderLogTest {
         assertEquals(0, mixtureIndex(v4, listOf("not", "ngl"), listOf(0, 1), 1, model))
         // no model score for the typed string: no decision
         assertNull(mixtureIndex(cands, listOf("not", "ngl"), listOf(0, 1), 1) { j -> if (j == 0) -6.0 else null })
+    }
+
+    @Test fun theSegmentRowRoundTripsWithNumbersOnly() {
+        val tuning = TuningLog { 20779L }
+        val id = open(tuning, "seeyou", listOf("seeyou"))
+        tuning.attachDecoder(id, DecoderEvent(0.3f, 100, true, 6, true, listOf(DecoderCandidate(-2f, -8f, 6, 1, true, null)))
+            .also { it.segment = SegLog(2, 0, 1, 2.5f, 4f, 0).also { s -> s.text = "see you" } }, listOf("seeyou"))
+        tuning.setCommitted(id, "see you"); tuning.finish(id, outcome, finalWord = "see you")
+        val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, tuning), mapOf("app_version" to "t"))
+        assertTrue(!text.contains("see you") && !text.contains("seeyou"), "the strings are never stored")
+        val s = CollectCodec.fromText(text, { 20779L }).tuning.ring.toList().single().decoder!!.segment!!
+        assertEquals(listOf(2, 0, 1, 0, 1, 1), listOf(s.words, s.tapBounds, s.omitBounds, s.rank, s.committed, s.finalIs))
+        assertEquals(2.5f, s.leadOne); assertEquals(4f, s.leadTyped)
     }
 }

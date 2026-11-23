@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 22)
+# Vibeboard collected data: export schema (schema 23)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -253,7 +253,7 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 (0 normal, 1 password, ... see `FieldClass`; only normal fields are logged), `typed_length`, `chosen_index` (index into
 `candidates` that was finally committed, -1 none, -2 the literal typed word, not among them), `commit_kind` (0 space,
 1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`, `decoder`
-(at most 10). Event rows end with `model_ctx` and `pred` (schema 14, below), then `ref` and `taught` (schema 22, below). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
+(at most 10). Event rows end with `model_ctx` and `pred` (schema 14, below), then `ref` and `taught` (schema 23, below). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
 
@@ -344,7 +344,7 @@ for this word: 0 the committed word, 1 the best alternative, 2 another alternati
 version (`PrevWordRule.VERSION`). Numbers only: the strings stay in memory and are compared there. Timing stages: `prev_check_call` (n = strings),
 `prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (cancelled or failed), `prev_check_late` (answered after the
 event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none` (no alternatives). Readers of older documents find no `prev_check`.
-**Schema 22: what the user taught on the review screen** (branch p2-review; docs/engine-decoder.md, "Review my corrections"). (1) A tuning event row
+**Schema 23: what the user taught on the review screen** (branch p2-review; docs/engine-decoder.md, "Review my corrections"). (1) A tuning event row
 has two more elements after `pred`, named in `tuning.fields`: `ref` and `taught`. `ref` is a random positive number that the event shares with its entry in
 the correction log (the opt-in debug log of text, see "Review my corrections" below); 0 when the log was off or the field was not a normal one. It says
 nothing about the word; it only lets the analysis attach what the user taught. `taught` is null, or `[label, final_is_typed, committed_is_final,
@@ -359,6 +359,20 @@ created or strengthened by hand). (3) Counters (numbers only): `review.wrong`, `
 `review.undo_wrong`, `review.undo_label` (one per action on the review screen), and `review.blocked_<heliboard|forced|decoder|space>` (a corrector wanted
 to make a blocked correction or change a protected string and left the typed string; `forced` = automatic I and text replacements). Readers of older
 documents find event rows without `ref` and `taught`.
+**Schema 22: the segmentation** (branch p2-segment; docs/engine-decoder.md, "One to four words in one search"). The decoder element gains `segment`
+(named in `tuning.decoder_fields`, after `prev_check`): null when the decoder generated no reading of the token as two or more words, otherwise
+`[words, tap_bounds, omit_bounds, lead_one, lead_typed, rank, committed, final_is]`, numbers only:
+* `words`: the word count (2 to 4) of the decoder's best multi-word reading;
+* `tap_bounds` / `omit_bounds`: its word boundaries that are a tap aimed at the space bar that landed on a letter / a space that was never tapped;
+* `lead_one`: its score minus the score of the best one-word reading (the typed string included), `lead_typed`: minus the score of the typed string
+  (nats of the decoder's combined score, 0.25 steps; positive = the reading is ahead);
+* `rank`: its place in the decoder's ranking (0 = the best reading);
+* `committed`: 1 it is what was committed (by the missing-space repair or the decoder), 0 not, -1 unknown;
+* `final_is`: what the user finally kept: 1 this reading, 0 the typed string, 2 something else, -1 unknown.
+The reading itself is compared in memory while the event is open and never stored. `would_kind` 2 now means "two or more words". Counters (no schema
+change): `spacefix.offered` (the strip offered a split the rule did not take), `spacefix.split_3plus`, `spacefix.split_omitted`; `spacefix.restored`
+now counts restores through the strip.
+
 **Schema 21: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
 seventh element `sample_weight`: for a shadow scoring (kind 1), 1 / the chance that its word was scored. The shadow scoring is sampled: one committed word in
 N (setting `vb_shadow_sample_every`, default 4, no screen) is drawn by a random coin that knows nothing of the word; those rows carry N. While the model's

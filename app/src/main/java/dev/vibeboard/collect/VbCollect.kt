@@ -395,7 +395,7 @@ object VbCollect {
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
             withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
-            // schema 22: what the user taught on the review screen, counts only (never the strings)
+            // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()
             withDay["learned_corrections_taught"] = lc.taughtCount().toString()
@@ -456,6 +456,8 @@ object VbCollect {
     @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
     @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+    /** a count of an action on a settings screen (no field open), numbers only, with collection switched on */
+    @JvmStatic fun countOutsideField(name: String) = safe { it.collector.countOutsideField(name) }
     /** A scorecard counter of the open field's arm (`sc.<arm>.<metric>`; same gating as the taps). */
     @JvmStatic fun countArm(metric: String) = safe { it.collector.countArm(metric) }
     /** InputLogic: a Backspace press is being handled ([repeat]: a key repeat of a held Backspace); what it did is counted when the event is done. */
@@ -525,6 +527,8 @@ object VbCollect {
                 outcome = TuningOutcome(idx, kind, autocorrected, stageMs = listOf("suggest" to ev.ms))
                 r.collector.setCurrentSuggestionEvent(ev.id)
                 r.data.tuning.setCommitted(ev.id, chosen)
+                // the decoder acting committed a reading as several words: the debug correction log gets its word count and boundary kinds
+                if (autocorrected && chosen.contains(' ') && r.data.tuning.corrSink != null) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> r.data.tuning.markSpaceSplit(ev.id, b.length + 1, b) }
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
@@ -539,7 +543,7 @@ object VbCollect {
     private fun corrKindOf(typed: String, chosen: String): Int = try {
         val learned = dev.vibeboard.typing.LearnedCorrections.noteFor(typed)
         when {
-            dev.vibeboard.shadow.SpaceRepair.revertsOnBackspace(typed, chosen) -> CorrKind.SPACEFIX
+            dev.vibeboard.shadow.SpaceRepair.isSplit(typed, chosen) -> CorrKind.SPACEFIX
             learned != null && learned.startsWith("automatic|") && chosen.equals(learned.substringAfterLast('|'), ignoreCase = true) -> CorrKind.LEARNED
             dev.vibeboard.shadow.LiveDecoder.decidedFor(typed) -> CorrKind.DECODER
             else -> CorrKind.HB
@@ -597,7 +601,8 @@ object VbCollect {
     @JvmStatic fun currentEventId(): Long = latest?.id ?: 0L
 
     /** The missing-space repair commits two words for the latest word event: the debug correction log marks its entry (nothing else is stored). */
-    @JvmStatic fun spaceSplitCommitted() = safe { r -> latest?.let { if (r.data.tuning.corrSink != null) r.data.tuning.markSpaceSplit(it.id) } }
+    /** a split into [words] words (boundary kinds [bounds], see dev.vibeboard.engine.decode.Hypothesis.bounds) was committed for the latest event: marked for the debug correction log only */
+    @JvmStatic fun spaceSplitCommitted(words: Int, bounds: String) = safe { r -> latest?.let { if (r.data.tuning.corrSink != null) r.data.tuning.markSpaceSplit(it.id, words, bounds) } }
 
     /** Attaches language-model scores to candidate [candidateIndex] of an event returned by [onSuggestions] / [currentEventId]. */
     @JvmStatic fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?): Boolean {

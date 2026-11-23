@@ -45,8 +45,8 @@ object CollectCodec {
     /** 19: decoder.prev_check (the right-context check of the word once the next one was committed: status, alternatives, leads, would-propose, what was kept) */
     /** 20: each decoder candidate gains user_lp (what the user's own words add to its n-gram score, nats, rounded to 0.25; null without the n-gram) and user_word (a word of the user's dictionaries or the personal store outside the lexicon) */
     /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
-    /** 22: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
-    const val SCHEMA = 22
+    /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
+    const val SCHEMA = 23
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -232,6 +232,7 @@ object CollectCodec {
                     dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw(","); i(cl.asked); raw(","); i(cl.inTime); raw(","); f(cl.answerMs); raw(","); f(cl.commitMs); raw(","); i(cl.wouldInTime); raw(","); i(cl.wouldInTimeIndex); raw("]") } }
                     raw(","); i(dec.personalStore); raw(","); i(dec.ruleVersion)
                     raw(","); dec.prev.let { pl -> if (pl == null) raw("null") else { raw("["); i(pl.status); raw(","); i(pl.alts); raw(","); f(pl.leadLeft); raw(","); f(pl.leadRight); raw(","); f(pl.touchLead); raw(","); f(pl.score); raw(","); i(pl.source); raw(","); i(pl.would); raw(","); i(pl.finalIs); raw(","); i(pl.version); raw("]") } }
+                    raw(","); dec.segment.let { sl -> if (sl == null) raw("null") else { raw("["); i(sl.words); raw(","); i(sl.tapBounds); raw(","); i(sl.omitBounds); raw(","); f(sl.leadOne); raw(","); f(sl.leadTyped); raw(","); i(sl.rank); raw(","); i(sl.committed); raw(","); i(sl.finalIs); raw("]") } }
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -456,6 +457,7 @@ object CollectCodec {
                             var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1; var cascade: CascadeLog? = null; var personalStore = -1
                             var ruleVersion = 0
                             var prevLog: PrevLog? = null
+                            var segLog: SegLog? = null
                             val dc = ArrayList<DecoderCandidate>()
                             p.array { j ->
                                 when (j) {
@@ -543,10 +545,27 @@ object CollectCodec {
                                         }
                                         prevLog = pl
                                     }
+                                    25 -> if (!p.isNull()) {
+                                        val sl = SegLog(0, 0, 0, 0f, 0f, -1)
+                                        p.array { m ->
+                                            when (m) {
+                                                0 -> sl.words = p.int()
+                                                1 -> sl.tapBounds = p.int()
+                                                2 -> sl.omitBounds = p.int()
+                                                3 -> sl.leadOne = p.float()
+                                                4 -> sl.leadTyped = p.float()
+                                                5 -> sl.rank = p.int()
+                                                6 -> sl.committed = p.int()
+                                                7 -> sl.finalIs = p.int()
+                                                else -> p.skip()
+                                            }
+                                        }
+                                        segLog = sl
+                                    }
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1

@@ -27,7 +27,7 @@ object CorrTeach {
         val ok = try { store?.append(m.toJson().toByteArray(Charsets.UTF_8)) ?: false } catch (_: Throwable) { false }
         if (!ok) return null
         VbCollect.teachEvent(i.row.ref, CorrReview.taughtOutcome(i.row, m))
-        VbCollect.countOnly(counter)
+        VbCollect.countOutsideField(counter)
         return m
     }
 
@@ -80,7 +80,7 @@ object CorrTeach {
             val done = java.util.concurrent.CountDownLatch(1)
             VbPersonal.addWord(i.row.typed) { added = it; done.countDown() }
             try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) {}
-            if (added) VbCollect.countOnly("review.keep_added_word")
+            if (added) VbCollect.countOutsideField("review.keep_added_word")
         }
         return save(store, i, m.copy(label = TaughtOutcome.KEEP, final = i.row.typed, added = 0.0, personal = added, time = now()), "review.keep")
     }
