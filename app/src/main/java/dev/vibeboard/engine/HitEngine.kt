@@ -73,7 +73,7 @@ object HitEngine {
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
             val table = OffsetBuilder.build(data.stats.snapshot(), geometry, OffsetBuilder.Params(space = mode.params()))
-            if (generation.get() == started) tables[signature] = Entry(table)
+            if (generation.get() == started) { tables[signature] = Entry(table); KeyViz.changed() }   // the regions changed: the key-target view redraws
             data.stats.setHitOffsets(data.stats.profileId(geometry), table.rows())
         }
     }
@@ -82,7 +82,7 @@ object HitEngine {
     @JvmStatic fun invalidate() { requested.clear() }
 
     /** Installs a table (tests, and the builder's result for other geometries). */
-    @JvmStatic fun install(table: OffsetTable) { generation.incrementAndGet(); tables[table.signature] = Entry(table) }
+    @JvmStatic fun install(table: OffsetTable) { generation.incrementAndGet(); tables[table.signature] = Entry(table); KeyViz.changed() }
 
     @JvmStatic fun reset() { generation.incrementAndGet(); tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null; cacheSpace = true }
 

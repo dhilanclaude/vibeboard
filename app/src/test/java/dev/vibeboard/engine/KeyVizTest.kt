@@ -229,4 +229,16 @@ class KeyVizTest {
         }
         assertTrue(deep > 500, "deep space taps $deep"); assertTrue(others > 500, "function key taps $others")
     }
+
+    @Test fun aNewRegionsTableRedrawsTheOverlay() {
+        // the personal regions are rebuilt off the main thread (HitEngine): the view must not wait for the next key to show them
+        KeyViz.setEnabled(true)
+        val before = KeyViz.changes.get()
+        HitEngine.install(randomTable(Random(3)))
+        assertTrue(KeyViz.changes.get() > before, "a redraw was asked for")
+        KeyViz.setEnabled(false)
+        val off = KeyViz.changes.get()
+        HitEngine.install(randomTable(Random(4)))
+        assertEquals(off, KeyViz.changes.get(), "with the view off nothing is asked")
+    }
 }

@@ -254,7 +254,10 @@ object KeyViz {
     private val requestRunnable = Runnable { request() }
 
     /** the composing state changed (any thread; [KeyPriors]): a new picture after this event */
-    @JvmStatic fun changed() { if (enabled) try { main.post(requestRunnable) } catch (_: Throwable) {} }
+    @JvmStatic fun changed() { if (enabled) { changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
+
+    /** how many redraws were asked for (tests) */
+    val changes = java.util.concurrent.atomic.AtomicInteger()
 
     /** the prior for the current state was published (prior thread) */
     @JvmStatic fun published() = changed()
