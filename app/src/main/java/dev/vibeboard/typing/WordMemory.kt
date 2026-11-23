@@ -171,13 +171,16 @@ class WordMemory {
      * Resume of the last word of a split, with the cursor at its end (Backspace over the space after it, or a tap at its end): the split's words must stand
      * in the text in front of it, after the characters that were in front of the typed string. Shows the word as it is and the typed string to restore.
      */
-    private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
+    private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? =
+        try { resumeSplit0(composer, wordText, connection, charsBeforeCursorInWord, cursorCodePoints) } catch (t: Throwable) { android.util.Log.d("VbSplit", "throw ${t.javaClass.simpleName} at ${t.stackTrace.take(3).joinToString { it.fileName + ":" + it.lineNumber }}"); throw t }
+
+    private fun resumeSplit0(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
         android.util.Log.d("VbSplit", "resumeSplit word=${wordText.length} before=$charsBeforeCursorInWord entries=${entries.size} splits=${entries.count { it.committed.contains(' ') }} kinds=${entries.joinToString(",") { it.kind.ordinal.toString() + ":" + it.committed.length + ":" + it.contextBefore.length }}")
         if (charsBeforeCursorInWord != wordText.length) return null
         for (e in entries) {
             if (e.kind != Kind.AUTOCORRECTED || !e.committed.contains(' ') || !e.committed.endsWith(" $wordText")) continue
             val prefix = e.committed.dropLast(wordText.length)
-            val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: continue
+            val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: run { android.util.Log.d("VbSplit", "reject null text"); null } ?: continue
             if (!before.endsWith(prefix + wordText)) { android.util.Log.d("VbSplit", "reject before len=${before.length} want=${prefix.length + wordText.length}"); continue }
             val ctx = before.dropLast(prefix.length + wordText.length)
             if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) { android.util.Log.d("VbSplit", "reject ctx ${ctx.length} vs ${e.contextBefore.length}"); continue }
@@ -187,6 +190,7 @@ class WordMemory {
             val typedInfo = SuggestedWordInfo(e.typed, "", 0, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             val display = SuggestedWords(arrayListOf(inEditor, typedInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
             resumedEntry = e; resumedText = wordText; resumedSuggestions = display; resumedSplitBefore = prefix.length
+            android.util.Log.d("VbSplit", "match prefix=${prefix.length}")
             return display
         }
         return null

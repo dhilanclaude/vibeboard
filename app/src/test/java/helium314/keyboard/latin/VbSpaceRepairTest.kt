@@ -213,4 +213,51 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals("I see", SpaceRepair.cased("ibsee", "i see", true))
         assertTrue(!SpaceRepair.eligibleString("hELlobworld") && SpaceRepair.eligibleString("hellobworld") && !SpaceRepair.eligibleString("ab"))
     }
+
+    // ---- handles: a word right after "@" belongs to the "@" (dev.vibeboard.typing.Handles)
+
+    @Test fun aHandleIsNeverSplit() {
+        type("@"); glued("hello", "world"); type(" ")
+        assertEquals("@hellobworld ", text)
+        type("@"); typeTaps("helloworld"); type(" ")
+        assertEquals("@hellobworld @helloworld ", text)
+        assertEquals(0L, counter(SpaceRepair.C_SPLIT))
+    }
+
+    @Test fun aHandleInASentenceAndWithAnUnderscoreStays() {
+        type("hey "); type("@"); typeTaps("johnsmith"); type(" "); typeTaps("how"); type(" ")
+        assertEquals("hey @johnsmith how ", text)
+        type("@"); typeTaps("john"); type("_"); typeTaps("smith"); type(" ")
+        assertEquals("hey @johnsmith how @john_smith ", text)
+    }
+
+    @Test fun theWordAfterTheAtOfAnAddressStays() {
+        typeTaps("name"); type("@"); typeTaps("helloworld"); type(" ")
+        assertEquals("name@helloworld ", text)
+    }
+
+    @Test fun withTheDecoderActingAHandleStaysToo() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        type("@"); glued("hello", "world"); type(" ")
+        assertEquals("@hellobworld ", text)
+        glued("hello", "world"); type(" ")
+        assertEquals("@hellobworld hello world ", text)                  // the same taps without the @ are split by the decoder
+    }
+
+    @Test fun typingTheAtInsertsNoSpaceAndStartsNothing() {
+        type("hey @")
+        assertEquals("hey @", text)
+        typeTaps("i"); type(" ")
+        assertEquals("hey @i ", text)                                     // no automatic "I" for a handle
+    }
+
+    @Test fun theHandleRuleLooksBackOnlyToTheLastWhitespace() {
+        assertTrue(dev.vibeboard.typing.Handles.follows("hey @"))
+        assertTrue(dev.vibeboard.typing.Handles.follows("@john_"))
+        assertTrue(dev.vibeboard.typing.Handles.follows("name@"))
+        assertTrue(!dev.vibeboard.typing.Handles.follows("@john "))
+        assertTrue(!dev.vibeboard.typing.Handles.follows("hey "))
+        assertTrue(!dev.vibeboard.typing.Handles.follows(""))
+        assertTrue(!dev.vibeboard.typing.Handles.follows(null))
+    }
 }

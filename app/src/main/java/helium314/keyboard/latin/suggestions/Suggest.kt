@@ -76,7 +76,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 inputStyle, isCorrectionEnabled, sequenceNumber)
         } else {
             getSuggestedWordsForNonBatchInput(wordComposer, textAtCursor, ngramContext, keyboard, settingsValuesForSuggestion,
-                inputStyle, isCorrectionEnabled, sequenceNumber)
+                inputStyle, isCorrectionEnabled && !wordComposer.isVbHandle, sequenceNumber) // vibeboard: a handle (a word right after "@") is never corrected
         }
 
     // Retrieves suggestions for non-batch input (typing, recorrection, predictions...)
@@ -189,12 +189,12 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
-        val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+        val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || wordComposer.isVbHandle
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
         // vibeboard: a learned correction of the typed string (dev.vibeboard.typing.LearnedCorrections): automatic for this position -> applied like a
         // text replacement (autocorrection switch on); weaker -> offered in the strip and given to the decoder with its prior
-        val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord
+        val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || wordComposer.isVbHandle
                 || wordComposer.isBatchMode || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else LearnedCorrections.lookup(typedWordString, ngramContext.isBeginningOfSentenceContext, vb, mDictionaryFacilitator.mainLocale.language == "en")
         val learnedPairAuto = learnedPair?.takeIf { it.automatic && isCorrectionEnabled }
@@ -270,7 +270,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
-        if (keepLowercase && vb.learnedCapitals) VbTyping.showLearnedForms(suggestionsList, typedWordString)
+        if (keepLowercase && vb.learnedCapitals && !wordComposer.isVbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
             vbWillAutoCorrect,

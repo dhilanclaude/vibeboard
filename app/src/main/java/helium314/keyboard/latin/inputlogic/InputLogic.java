@@ -431,7 +431,7 @@ public final class InputLogic {
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
         // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
         if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
-                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() ? mWordComposer.getTypedWord() : null, prev);
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
     }
 
     // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
@@ -1432,6 +1432,7 @@ public final class InputLogic {
             // If it's the first letter, make note of auto-caps state
             if (mWordComposer.isSingleLetter()) {
                 mWordComposer.setCapitalizedModeAtStartComposingTime(inputTransaction.getShiftState());
+                mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.follows(mConnection.getTextBeforeCursor(dev.vibeboard.typing.Handles.WINDOW, 0))); // vibeboard: a word right after "@" is a handle
             }
             setComposingTextInternal(getTextWithUnderline(mWordComposer.getTypedWord()), 1);
         } else {
@@ -2389,6 +2390,11 @@ public final class InputLogic {
         }
         int[] codePoints = StringUtils.toCodePointArray(typedWordString);
         mWordComposer.setComposingWord(codePoints, getCoordinatesForCurrentKeyboard(codePoints));
+        { // vibeboard: a resumed word right after "@" is a handle (dev.vibeboard.typing.Handles)
+            final CharSequence vbBefore = mConnection.getTextBeforeCursor(numberOfCharsInWordBeforeCursor + dev.vibeboard.typing.Handles.WINDOW, 0);
+            mWordComposer.setVbHandle(vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
+                    && dev.vibeboard.typing.Handles.follows(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor)));
+        }
         VbCollect.composingRestarted(typedWordString); // vibeboard
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
@@ -2943,7 +2949,7 @@ public final class InputLogic {
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
         // vibeboard: missing spaces (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two to four words
         // (a tap meant for the space bar landed on a letter, or a space was never tapped) is committed as those words, like an autocorrection; it only reads a decode made off this thread
-        if (!settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+        if (!settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && !mWordComposer.isVbHandle()
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !settingsValues.mIncognitoModeEnabled) {
             final String vbSplit = dev.vibeboard.shadow.SpaceRepair.atCommit(mWordComposer.getTypedWord(),
                     autoCorrectionOrNull != null ? autoCorrectionOrNull.getWord() : null,
