@@ -241,4 +241,17 @@ class KeyVizTest {
         HitEngine.install(randomTable(Random(4)))
         assertEquals(off, KeyViz.changes.get(), "with the view off nothing is asked")
     }
+
+    @Test fun aRedrawOfTheSameKeysKeepsThePictureAndTheSameRegionsAreNotRecomputed() {
+        // Shift or a reload gives another keyboard object with the same keys: the fingerprint (what the regions depend on) is the same
+        val a = kb
+        val fa = KeyViz.fingerprint(a)
+        ks.reloadMainKeyboard()
+        val b = kb
+        assertEquals(fa, KeyViz.fingerprint(b))
+        assertEquals(fa, KeyViz.fingerprint(a), "cached per keyboard")
+        // a layout with other keys differs
+        val other = a.sortedKeys.first { it.code == 'q'.code }
+        assertTrue(fa.contains("|${'q'.code}:${other.hitBox.left},"), "keys are in the fingerprint")
+    }
 }

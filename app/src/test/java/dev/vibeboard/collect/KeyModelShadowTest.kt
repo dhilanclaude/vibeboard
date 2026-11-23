@@ -51,6 +51,21 @@ class KeyModelShadowTest {
         assertEquals(0L, r.counter("keyshadow.mix.check_differ"))
     }
 
+    @Test fun aTapWhereTheCommaOrPeriodTakesPartCountsInItsOwnZone() {
+        val r = Rig()
+        val j = job(r, "hello", "hello")
+        for (t in j.taps) { t.priorState = KeyPriors.READY_SAME; t.priorSnap = snap(other) }
+        // the last tap: the static rule had the period there (the prior changed it to o): b = the period, wrong, in zone punct
+        j.taps[4].priorState = KeyPriors.READY_CHANGED; j.taps[4].staticCode = '.'.code
+        KeyTargetShadow.modelShadowForTest(j, KeyTargetTally.staticCodes(j))
+        assertEquals(1L, r.counter("keyshadow.mix.plain.punct.taps"))
+        assertEquals(1L, r.counter("keyshadow.mix.plain.punct.b_wrong_only"))
+        assertEquals(4L, r.counter("keyshadow.mix.plain.edge.taps"))
+        // mode on is unchanged: no punct zone there
+        KeyTargetTally.count(j, KeyTargetTally.staticCodes(j), KeyTargetTally.MODE_ON)
+        assertEquals(0L, r.counter("keyshadow.on.plain.punct.taps"))
+    }
+
     @Test fun tapsWithoutATableAreLeftOutAndTheWordCountsAsPartial() {
         val r = Rig()
         val j = job(r, "hello", "hello")

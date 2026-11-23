@@ -116,15 +116,25 @@ object KeyTargetShadow : KeyTargetHook {
             if ((taps.firstOrNull()?.priorSnap as? KeyPriors.Snapshot)?.model != null) job.count("keymodel.first_model", 1)
             if (mode == null) return
             var check = 0L
+            // the shadow rule also lets the comma and period keys move (never live): their prior is the word end's share for them, competing with the
+            // space bar's ends and the letters above under the same cap, core and reach; taps where either key is one of them count in zone "punct"
+            val punct = BooleanArray(job.labels.size)
             val b = IntArray(job.labels.size) { k ->
                 val t = job.labels[k].tap
                 val s = t.priorSnap as? KeyPriors.Snapshot
                 val other = s?.modelOther()
                 if (job.states[k] < 0 || s == null || other == null || k >= static.size) Tap.NO_CODE
-                else decideWith(t, other, static[k]).also { if (s.model === s.ngram && it != t.code) check++ }
+                else {
+                    val withPunct = withPunct(other)
+                    val plain = if (s.model === s.ngram) decideWith(t, other, static[k], other.cands) else -1
+                    if (plain >= 0 && plain != t.code) check++
+                    decideWith(t, other, static[k], withPunct).also { bk ->
+                        punct[k] = isPunct(bk) || isPunct(t.code) || isPunct(t.stockCode) || isPunct(job.labels[k].target)
+                    }
+                }
             }
             if (check > 0) job.count("keyshadow.mix.check_differ", check)
-            KeyTargetTally.count(job, b, mode)
+            KeyTargetTally.count(job, b, mode, punct)
             Timing.record("key_shadow_model", (System.nanoTime() - t0) / 1e6f, taps.size)
         } catch (_: Throwable) {
             Timing.record("key_shadow_model_failed", 0f, 1)
@@ -134,11 +144,24 @@ object KeyTargetShadow : KeyTargetHook {
     /** tests: the model-mixed shadow of [job] on the calling thread */
     fun modelShadowForTest(job: KeyTargetJob, static: IntArray) = modelShadow(job, static)
 
-    /** The key of tap [t] under the prior of [s] (its touch model, geometry and candidates), [static] the static rule's key: as [KeyPriors.decide] decides a touch. */
-    private fun decideWith(t: Tap, s: KeyPriors.Snapshot, static: Int): Int {
+    /** The key of tap [t] under the prior of [s] (its touch model and geometry) among [cands], [static] the static rule's key: as [KeyPriors.decide] decides a touch. */
+    private fun decideWith(t: Tap, s: KeyPriors.Snapshot, static: Int, cands: IntArray): Int {
         val x = floor(t.x.toDouble()); val y = floor(t.y.toDouble())
         val printed = if (t.stockCode != Tap.NO_CODE) (s.geometry.byCode[t.stockCode] ?: return t.code) else s.geometry.printedKey(x, y)
-        return PriorRule.decide(x, y, static, printed, s.prior, s.touch, s.cands, KeyPriors.RULE)
+        return PriorRule.decide(x, y, static, printed, s.prior, s.touch, cands, KeyPriors.RULE)
+    }
+
+    private val PUNCT = intArrayOf(','.code, '.'.code)
+    private fun isPunct(c: Int) = c == ','.code || c == '.'.code
+    /** the snapshot's candidates plus the comma and period keys that the layout has and the touch model scores (shadow rule only) */
+    private var punctOf: IntArray? = null
+    private var punctFor: IntArray? = null
+    private fun withPunct(s: KeyPriors.Snapshot): IntArray {
+        if (punctFor === s.cands) return punctOf!!
+        val extra = PUNCT.filter { c -> c !in s.cands && s.geometry.byCode.containsKey(c) && s.touch.covers(c) }
+        val out = s.cands + extra
+        punctFor = s.cands; punctOf = out
+        return out
     }
 
     /** The key the prior rule gives the tap [t], as [KeyPriors.decide] does on the key detector: the integer touch point, the printed (stock) key under it, the static key. */

@@ -62,6 +62,7 @@ object KeyTargetTally {
 
     fun words(mode: String) = "keyshadow.$mode.words"
     fun name(mode: String, tier: Tier, edge: Boolean, what: String) = "keyshadow.$mode.${tier.name.lowercase()}.${if (edge) "edge" else "core"}.$what"
+    fun zoned(mode: String, tier: Tier, zone: String, what: String) = "keyshadow.$mode.${tier.name.lowercase()}.$zone.$what"
 
     /** whether the tap lies outside the core of the printed key under it (unknown size: counted as edge) */
     fun edge(t: Tap): Boolean = t.geometry.inCore(if (t.stockCode != Tap.NO_CODE) t.stockCode else t.code, t.x, t.y, CORE) != true
@@ -72,23 +73,29 @@ object KeyTargetTally {
         if (t.priorState == KeyPriors.READY_CHANGED && t.staticCode != Tap.NO_CODE) t.staticCode else t.code
     }
 
-    /** Counts the word: [b] holds the other rule's key for each label of [job] (NO_CODE: not known, the label is left out). Any thread. */
-    fun count(job: KeyTargetJob, b: IntArray, mode: String) {
+    /** zone of a tap where the comma or period key took part (mode mix/mixon only: the model-mixed shadow rule lets them move) */
+    const val ZONE_PUNCT = "punct"
+
+    /**
+     * Counts the word: [b] holds the other rule's key for each label of [job] (NO_CODE: not known, the label is left out). [punct]: labels counted in zone
+     * [ZONE_PUNCT] instead of core/edge. Any thread.
+     */
+    fun count(job: KeyTargetJob, b: IntArray, mode: String, punct: BooleanArray? = null) {
         val acc = LinkedHashMap<String, Long>()
         fun add(name: String) { acc[name] = (acc[name] ?: 0L) + 1 }
         for (k in job.labels.indices) {
             if (k >= b.size || job.states[k] < 0 || b[k] == Tap.NO_CODE) continue
             val l = job.labels[k]
             val a = l.tap.code
-            val e = edge(l.tap)
+            val z = if (punct != null && k < punct.size && punct[k]) ZONE_PUNCT else if (edge(l.tap)) "edge" else "core"
             val aw = a != l.target; val bw = b[k] != l.target
-            add(name(mode, job.tier, e, TAPS))
+            add(zoned(mode, job.tier, z, TAPS))
             when {
-                aw && bw -> add(name(mode, job.tier, e, BOTH))
-                aw -> add(name(mode, job.tier, e, A_ONLY))
-                bw -> add(name(mode, job.tier, e, B_ONLY))
+                aw && bw -> add(zoned(mode, job.tier, z, BOTH))
+                aw -> add(zoned(mode, job.tier, z, A_ONLY))
+                bw -> add(zoned(mode, job.tier, z, B_ONLY))
             }
-            if (a != b[k]) add(name(mode, job.tier, e, DIFFER))
+            if (a != b[k]) add(zoned(mode, job.tier, z, DIFFER))
         }
         job.count(words(mode), 1)
         for ((n, v) in acc) job.count(n, v)

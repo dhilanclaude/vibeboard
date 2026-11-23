@@ -1771,6 +1771,19 @@ table had nothing for the letters and b still differs: 0 by construction), and p
 **View.** With the key-target view on, the debug switch `vb_show_key_targets_model` draws as its dashed "other rule" the one of the n-gram and the
 model-mixed priors that is not in effect (`Snapshot.modelOther`), through the same `KeyDetector.vbDecideAt` as every pixel.
 
+**Comma and period in the shadow rule** (not live). The model-mixed shadow rule also lets the comma and period keys move and expand: they join the
+candidates (where the layout has them and the touch model scores them), with the same gamma, cap, one-pitch reach and their own protected core (the
+central half of their cells, as letters); the space bar's core is unchanged. Their prior is the word end's probability times the fixed shares of
+`KeyPriorParams` (period 0.06, comma 0.04 of a word end): the n-gram table has no punctuation, and the boundary decode predicts the next word, not
+what follows the current one, so neither knows more about a comma than "the word may end here". Labelled taps where the comma or period key is the
+printed key, either rule's key or the target are counted in zone `punct` (`keyshadow.mix.TIER.punct.WHAT`). The labels come from words, so a
+comma or period the user meant is never a label: the zone shows letters the punctuation keys would take (harm), not punctuation they would gain.
+
+**View: Shift and other redraws.** A picture now stays on screen until a new one is ready, also on another keyboard object with the same keys
+(Shift, a reload: `KeyViz.fingerprint` = geometry signature plus every key's case-folded code and hit box). A request whose regions are certainly
+the same as the last picture's (same keys, the same personal regions table and space mode, a prior with the same numbers and touch model, the same
+switches) reuses the picture instead of rendering it again.
+
 **Simulation** (`EvalMain keyprior` with `mix=A,B [floor=F] [k=K]` systems; the model LFM2.5-350M Q4_K_M on the host library, asked once per word of a
 sentence after the first with the intended words before it as text, so a sentence's first word has no model prior, as at a field start). Simulated
 typist fitted to a touch model; base = static regions with the approximate space edge; the n-gram rule = gamma 0.5 cap 3 core 0.5 reach 1. Chosen on

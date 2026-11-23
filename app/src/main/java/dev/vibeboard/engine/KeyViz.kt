@@ -245,7 +245,37 @@ object KeyViz {
                       val state: Long, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int)
 
     /** what the last picture was made from (render thread): an identical request draws nothing new */
-    private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int)
+    private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
+                       val hitId: Any? = null, val compareModel: Boolean = false)
+
+    /** pictures reused without rendering (tests) */
+    val reused = java.util.concurrent.atomic.AtomicInteger()
+
+    /** the keys of a keyboard as the regions see them: geometry signature, then per key its mapped code (case folded) and hit box; one cached per keyboard */
+    private class Fp(val keyboard: Keyboard, val fp: String)
+    @Volatile private var fpA: Fp? = null
+    @Volatile private var fpB: Fp? = null
+    fun fingerprint(kb: Keyboard): String {
+        fpA?.let { if (it.keyboard === kb) return it.fp }
+        fpB?.let { if (it.keyboard === kb) return it.fp }
+        val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
+        val b = StringBuilder(sig ?: "-")
+        for (k in kb.sortedKeys) { if (k.isSpacer) continue; val c = VbTouch.mapKey(k.code); val r = k.hitBox
+            b.append('|').append(if (c in 0..0xFFFF) Character.toLowerCase(c.toChar()).code else c).append(':').append(r.left).append(',').append(r.top).append(',').append(r.right).append(',').append(r.bottom) }
+        val f = Fp(kb, b.toString()); fpB = fpA; fpA = f
+        return f.fp
+    }
+
+    /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
+    private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
+        if (l.inEffect != r.inEffect || l.expected != r.expected || l.w != r.w || l.h != r.h || l.cx != r.cx || l.cy != r.cy || l.compareModel != compareModel) return false
+        if ((l.hit == null) != (r.hit == null) || l.hitId != hitId) return false
+        if (l.keyboard !== r.keyboard && fingerprint(l.keyboard) != fingerprint(r.keyboard)) return false
+        val a = l.prior
+        if (a == null || snap == null) return a == null && snap == null
+        return a.touch === snap.touch && a.signature == snap.signature && a.modelLive == snap.modelLive && a.prior.sameAs(snap.prior) && a.ngram.sameAs(snap.ngram) &&
+            (if (a.model == null) snap.model == null else snap.model != null && a.model.sameAs(snap.model))
+    }
 
     private val pending = AtomicReference<Req?>()
     @Volatile private var picture: Picture? = null
@@ -299,9 +329,18 @@ object KeyViz {
             val l = last
             if (l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
                 && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy) return
+            // the same regions on another keyboard object (Shift, a redraw of the same layout) or a new state with the same prior: the picture stands
+            val lp = picture
+            val hitId = HitEngine.hitIdentity(r.keyboard)
+            if (l != null && lp != null && lp.keyboard === l.keyboard && sameRegions(l, r, snap, hitId)) {
+                last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
+                reused.incrementAndGet()
+                if (lp.keyboard !== r.keyboard) main.post { if (enabled && picture === lp) { picture = Picture(r.keyboard, lp.w, lp.h, lp.bitmap, lp.summary, lp.effective); r.view.get()?.invalidate() } }
+                return
+            }
             val t0 = SystemClock.uptimeMillis()
             val pic = render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h)
-            last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy)
+            last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
             android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms, reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
             main.post { if (enabled) { picture = pic; r.view.get()?.invalidate() } }
         } catch (_: Throwable) {}
@@ -315,11 +354,13 @@ object KeyViz {
             val kb = detector.keyboard ?: return
             val p = picture
             if ((p == null || p.keyboard !== kb) && askedFor !== kb) request()
-            if (p == null || p.keyboard !== kb || p.w != view.width || p.h != view.height) return
+            // the last picture stays until a new one is ready, also on another keyboard object with the same keys (Shift); never on other keys
+            if (p == null || p.w != view.width || p.h != view.height) return
+            if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return
             canvas.drawBitmap(p.bitmap, 0f, 0f, null)
         } catch (_: Throwable) {}
     }
 
     /** tests */
-    fun resetForTest() { enabled = false; KeyPriors.preview = false; picture = null; pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
+    fun resetForTest() { enabled = false; KeyPriors.preview = false; picture = null; fpA = null; fpB = null; reused.set(0); pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
 }
