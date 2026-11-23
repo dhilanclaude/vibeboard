@@ -111,7 +111,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val rates = SimRates.fromCounters(ex::counter)
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
-    val sim = Simulator(geometry, truth, rates, lex)
+    val sim = Simulator(geometry, truth, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble() }
     val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
     val rnd = Random(seed * 7919 + 17)
 
@@ -123,7 +123,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             alpha = (o["alpha"] ?: "1.0").toDouble(), margin = (o["margin"] ?: "3.0").toDouble(), beam = (o["beam"] ?: "96").toInt(),
             pruneNats = (o["prune"] ?: "9.0").toDouble(), maxEdits = (o["edits"] ?: "2").toInt(), topK = (o["topk"] ?: "20").toInt(),
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
-            hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
+            hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
             // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)
             moves = (if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble())).let { m ->
@@ -131,6 +131,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 if (f == 1.0) m else MoveModel(m.pInsert, m.insRepeat, m.insAdjacent, m.insOther, minOf(0.5, m.pOmitDouble * f), m.pOmitOther * f, m.pSwap)
             })
     class Inst(val label: String, val sys: EvalSystem)
+    val spaceCores = HashMap<String, SpaceFixCore>(); val spaceStats = Metrics()
     val insts = specs.map { s ->
         val label = s[0]; val kind = s[1]; val o = s.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }
         val sysObj: EvalSystem = when (kind) {
@@ -156,6 +157,16 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                     // cands=all: every hypothesis instead of the top 3 (the "top3" metrics then say whether the intended word was a candidate at all)
                     Pair(r.output, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
                 }
+            }
+            "spacefix" -> {   // space repair on top of a plain corrector (SpaceFix.kt): M=margin prior=hiddenSpacePrior base=plain1|plain2 check=1 (verify the prior equals a margin shift by decoding with it)
+                val od = o.filterKeys { it !in setOf("M", "prior", "base", "check") }
+                val pr = (o["prior"] ?: "0").toDouble()
+                fun core(prior: Double): SpaceFixCore = spaceCores.getOrPut("${od.toSortedMap()}|${o["base"] ?: "plain1"}|$prior") {
+                    val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                    SpaceFixCore(Decoder(lex, tm, CountingLm(lm(o["lm"] ?: "uni"), "spacefix"), decParams(od + ("hsprior" to prior.toString()))), PlainCorrector(lex, if (o["base"] == "plain2") 2 else 1), geometry)
+                }
+                val sfs = SpaceFixSystem(core(0.0), (o["M"] ?: "3").toDouble(), decParams(od).alpha * pr, if (o["check"] == "1") core(pr) else null, spaceStats)
+                EvalSystem(label) { t, ctx -> sfs.run(t, ctx) }
             }
             "casc" -> {   // cascade: the decoder with the cheap model decides; where it is unsure the real model rescores the top few (Cascade.kt)
                 val p = decParams(o)
@@ -223,6 +234,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     for ((k, inst) in insts.withIndex()) {
         println("RESULT\t${inst.label}\t" + (metrics[k].v.entries.joinToString(";") { "${it.key}=${it.value}" }) + LmCounts.suffix(inst.label))
     }
+    spaceCores.values.forEach { println(it.info()) }
+    if (spaceStats.v.isNotEmpty()) println("INFO\tspacefix prior check: " + spaceStats.v)
     (lms["real"] as? RealLm)?.let { println("INFO\treal model: ${it.scoreCalls} calls, ${it.scoredWords} words scored, %.1f ms per call".format(it.nanosInModel / 1e6 / maxOf(1L, it.scoreCalls))); it.close() }
     oovDump?.close()
     status("done words $wordsDone")
