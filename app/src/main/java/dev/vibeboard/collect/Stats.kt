@@ -103,6 +103,10 @@ object Counter {
     const val KEY_REPEAT = "key_repeat"
     const val SWIPE_SPACE = "swipe_space"
     const val SWIPE_BACKSPACE = "swipe_backspace"
+    /** a touch on the space bar that slid at least one cursor step sideways and still ended as a typed space (how often "Instant" would have swallowed a space) */
+    const val SPACE_SLIDE_TYPED_SPACE = "space_slide_typed_space"
+    /** a space bar swipe that really moved the cursor */
+    const val SPACE_SWIPE_CURSOR_MOVED = "space_swipe_cursor_moved"
     const val OFF_LAYOUT_TAPS = "taps_off_alphabet_layout"
     const val OTHER_KEY_TAPS = "taps_other_keys"
     const val INVERTED_TAPS = "taps_inverted_order"

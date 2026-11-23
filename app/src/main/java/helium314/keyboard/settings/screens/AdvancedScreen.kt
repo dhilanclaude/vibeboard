@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.screens
 
+import dev.vibeboard.typing.SpaceSwipeMode
 import dev.vibeboard.typing.VbTypingSettings
 import android.annotation.SuppressLint
 import android.content.Context
@@ -64,7 +65,7 @@ fun AdvancedSettingsScreen(
         Settings.PREF_KEY_LONGPRESS_TIMEOUT,
         Settings.PREF_SPACE_HORIZONTAL_SWIPE,
         Settings.PREF_SPACE_VERTICAL_SWIPE,
-        VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
+        VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY,
         VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
         VbTypingSettings.PREF_SPACE_LONG_PRESS,
         if (Settings.readHorizontalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
@@ -140,10 +141,14 @@ fun createAdvancedSettings(context: Context) = listOf(
         )
         ListPreference(it, items, VbTypingSettings.DEFAULT_SPACE_LONG_PRESS)
     },
-    Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
-        R.string.vb_space_swipe_immediate, R.string.vb_space_swipe_immediate_summary
-    ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_SWIPE_IMMEDIATE)
+    Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY, R.string.vb_space_swipe_sensitivity, R.string.vb_space_swipe_sensitivity_summary) {
+        val items = listOf(
+            stringResource(R.string.vb_space_swipe_instant) to SpaceSwipeMode.INSTANT.id,
+            stringResource(R.string.vb_space_swipe_normal) to SpaceSwipeMode.NORMAL.id,
+            stringResource(R.string.vb_space_swipe_careful) to SpaceSwipeMode.CAREFUL.id,
+            stringResource(R.string.vb_space_swipe_off) to SpaceSwipeMode.OFF.id,
+        )
+        ListPreference(it, items, SpaceSwipeMode.NORMAL.id)
     },
     Setting(context, Settings.PREF_SPACE_VERTICAL_SWIPE, R.string.show_vertical_space_swipe) {
         val items = listOf(
