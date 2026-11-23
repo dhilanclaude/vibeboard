@@ -183,7 +183,8 @@ class VbLearnedCorrectionsTest : VbInputHarness() {
         repeat(3) { pickCorrection() }
         assertEquals(1, LearnedCorrections.pairCount())
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
-        assertEquals("so wont ", typeAndSpace("so wont"), "not used in incognito either")
+        assertEquals("so won't ", typeAndSpace("so wont"), "applied in incognito too, as read-only knowledge")
+        assertEquals(1, LearnedCorrections.pairCount(), "and nothing learned there")
     }
 
     // ---------- the export and the backup copy ----------

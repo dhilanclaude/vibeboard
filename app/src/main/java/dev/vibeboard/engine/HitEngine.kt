@@ -74,7 +74,7 @@ object HitEngine {
             val data = VbCollect.data() ?: return@background
             val table = OffsetBuilder.build(data.stats.snapshot(), geometry, OffsetBuilder.Params(space = mode.params()))
             if (generation.get() == started) { tables[signature] = Entry(table); KeyViz.changed() }   // the regions changed: the key-target view redraws
-            data.stats.setHitOffsets(data.stats.profileId(geometry), table.rows())
+            data.stats.setHitOffsets(geometry, table.rows()) // for the export; refused in a private field ([dev.vibeboard.collect.Keep]), the table above is used all the same
         }
     }
 

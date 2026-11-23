@@ -71,10 +71,10 @@ class VbKeyPriorInputTest : VbInputHarness() {
         assertNull(KeyPriors.lastAsk)
     }
 
-    @Test fun incognitoAsksNothing() {
+    @Test fun incognitoAsksLikeAnOrdinaryField() {   // a private field: the key targets run, nothing is kept
         latinIME.prefs().edit { putBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
         setInputType(InputType.TYPE_CLASS_TEXT)
         type("hello wor")
-        assertNull(KeyPriors.lastAsk)
+        assertEquals("wor", KeyPriors.lastAsk?.first)
     }
 }

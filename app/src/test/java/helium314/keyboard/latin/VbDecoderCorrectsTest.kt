@@ -560,7 +560,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
 
     // ---- task J: incognito switched on in an open field, notes that must not outlive a field, the hit-region guard
 
-    @Test fun incognitoSwitchedOnInAnOpenFieldStopsCollectionAndTheDecoderAtOnce() {
+    @Test fun incognitoSwitchedOnInAnOpenFieldStopsCollectionAtOnceAndTheDecoderStillDecides() {
         typeTaps("go"); type(" "); VbCollect.keyboardHidden()
         val d = VbCollect.data()!!
         val chars0 = d.stats.counterTotal(Counter.CHARS); val events0 = events().size; val sample0 = d.stats.sampleSeen
@@ -569,12 +569,12 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         FakeDictionary.user["cst"] = 111
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }      // the toolbar's incognito key, field stays open
         slippedCat(); type(" "); VbCollect.keyboardHidden()
-        assertTrue(text.endsWith("cst "), "the decoder no longer decides: $text")
+        assertTrue(text.endsWith("cst "), "a word of the user dictionaries is kept: $text")
         assertEquals(chars0, d.stats.counterTotal(Counter.CHARS), "no taps counted")
         assertEquals(events0, events().size, "no tuning event")
         assertEquals(sample0, d.stats.sampleSeen, "no sample entry")
-        assertEquals(decisions0, LiveDecoder.decisions, "no live decision")
-        assertEquals(asks0, FakeDictionary.userAsks, "no user dictionary lookup"); assertEquals(reads0, FakeDictionary.userReads)
+        assertTrue(LiveDecoder.decisions > decisions0, "the decoder decided (a private field: the machinery runs, nothing is kept)")
+        assertTrue(FakeDictionary.userAsks >= asks0 && FakeDictionary.userReads >= reads0)
         assertNull(LiveDecoder.shadowNoteFor("cst"), "nothing kept of the word")
         assertEquals(chars0, d.stats.counterTotal(Counter.CHARS))
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }

@@ -709,12 +709,13 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
-        // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning or incognito fields)
+        // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning, no-suggestion or incognito fields)
         dev.vibeboard.typing.EditorTrace.start(
                 helium314.keyboard.latin.utils.KtxKt.prefs(this).getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false),
                 helium314.keyboard.latin.utils.InputTypeUtils.isPasswordInputType(editorInfo.inputType)
                         || helium314.keyboard.latin.utils.InputTypeUtils.isVisiblePasswordInputType(editorInfo.inputType)
                         || (editorInfo.imeOptions & android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+                        || (editorInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0 // vibeboard: a field that asks for no suggestions is private too (nothing kept)
                         || helium314.keyboard.latin.utils.KtxKt.prefs(this).getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE),
                 editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
         mHandler.onStartInput(editorInfo, restarting);

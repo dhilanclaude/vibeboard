@@ -124,23 +124,41 @@ object VbCollect {
     private fun applyIncognito(r: Rt, p: SharedPreferences) {
         val on = p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)
         r.collector.setSuspended(on)
-        if (on) { latest?.let { r.data.tuning.discard(it.id) }; latest = null; forgetWordState() }
+        Keep.setPrivate(r.collector.keepsNothing)
+        if (on) { latest?.let { r.data.tuning.discard(it.id) }; latest = null }
+        forgetWordState() // either way: what was held for the word typed before the switch does not cross it
     }
 
-    /** what the shadow decoder and the language-model glue remember of the last word: gone at a field change and when incognito starts */
+    /**
+     * what the shadow decoder, the live decoder, the missing-space repair, the overlay and the language-model glue remember of the last word (its text
+     * and taps, in memory): gone at a field change and when incognito is switched, so nothing of a private field outlives it
+     */
     private fun forgetWordState() {
-        dev.vibeboard.shadow.LiveDecoder.clearNote()
+        dev.vibeboard.shadow.LiveDecoder.fieldChanged()
+        dev.vibeboard.shadow.SpaceRepair.fieldEnded()
         dev.vibeboard.glue.LlmGlue.fieldChanged()
         dev.vibeboard.shadow.PrevCheck.reset()
+        clearOverlayTaps()
     }
 
-    /** whether the current field is collected from (not password, incognito, no-learning ...), for background work that must not run otherwise */
+    /**
+     * whether something may be kept from the current field (not password, incognito, no-learning, no suggestions asked for, the incognito switch ...):
+     * for the logs, counters and shadow work that must not run otherwise. The machinery itself asks [machinery].
+     */
     @JvmStatic fun collecting(): Boolean = rt?.collector?.active == true
+
+    /**
+     * whether the typing machinery runs in the current field ([FieldClass.machinery]): key targets, the decoder, the model's second opinion, missing-space
+     * repair, next-word suggestions. Also in private fields, where they read the taps and text in memory and nothing is kept ([Keep]); never in
+     * password, e-mail and address fields, the lock screen or the keyboard's own app.
+     */
+    @JvmStatic fun machinery(): Boolean = rt?.collector?.seeing == true
 
     @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
 
     private fun readConfig(r: Rt, p: SharedPreferences) {
         r.collector.setSuspended(p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE))
+        Keep.setPrivate(r.collector.keepsNothing)
         r.config.touch = p.getBoolean(CollectPrefs.TOUCH, CollectPrefs.DEF_TOUCH)
         r.config.tuning = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
         r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
@@ -179,14 +197,15 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
-        r.collector.startField(cls)
+        r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
+        Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
         forgetWordState()
-        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.fieldStarted()
+        if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.fieldStarted() // the user-word trie for the decoder (read-only), also in private fields
     }
 
     /** The scorecard's arm ([Arm]) of the switches in force in a field that starts now. */
@@ -207,7 +226,7 @@ object VbCollect {
         latest = null
         forgetWordState()
         dev.vibeboard.swipe.SwipeTyping.idleMoment()   // the personal swipe parameters are refitted, off the main thread, if new sums came in
-        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()   // no typing to disturb: a stale user-word trie is read now (collected fields only)
+        if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()   // no typing to disturb: a stale user-word trie is read now (where the machinery runs)
         saveNow(r)
     }
 
@@ -215,7 +234,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
         r.collector.keyboardHidden()
         latest = null
-        if (r.collector.active) dev.vibeboard.shadow.DecoderShadow.idleMoment()
+        if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()
         saveNow(r)
     }
 
@@ -224,16 +243,20 @@ object VbCollect {
         val ia = sv.mInputAttributes
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
+        // where the machinery stays off (a language prior is wrong for what is typed there) comes first, whatever the privacy flags say
         if (ia.mIsPasswordField) return FieldClass.PASSWORD
-        if (ia.mNoLearning) return FieldClass.NO_LEARNING
-        if (sv.mIncognitoWithoutOverride) return FieldClass.INCOGNITO
-        if (sv.mSuggestionsOverridden) return FieldClass.NO_LEARNING // the app asked for no suggestions, the keyboard shows them anyway: nothing is recorded
-        if (ei.packageName == context.packageName) return FieldClass.OWN_APP
         if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val variation = ei.inputType and InputType.TYPE_MASK_VARIATION
+            if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return FieldClass.PASSWORD
             if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
             if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
         }
+        if (ei.packageName == context.packageName) return FieldClass.OWN_APP
+        // private fields: the machinery runs, nothing is kept (Keep)
+        if (ia.mNoLearning) return FieldClass.NO_LEARNING
+        if (sv.mIncognitoWithoutOverride) return FieldClass.INCOGNITO
+        if (sv.mSuggestionsOverridden) return FieldClass.NO_LEARNING // the app asked for no suggestions, the keyboard shows them anyway: nothing is kept
         return FieldClass.NORMAL
     }
 
@@ -454,6 +477,8 @@ object VbCollect {
     }
 
     @JvmStatic fun collectingTaps(): Boolean = rt?.collector?.collectingTaps == true
+    /** whether the touch hooks hand taps to the collector: where the machinery runs, also in private fields (followed in memory there, nothing kept) */
+    @JvmStatic fun seeingTaps(): Boolean = rt?.collector?.seeingTaps == true
 
     @JvmStatic fun onTap(tap: Tap) = safe { dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }
 
@@ -586,6 +611,7 @@ object VbCollect {
                     editDistance(w.word, typed), w.word == typed))
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
+            if (id == 0L) { latest = null; return 0 } // refused by the log ([Keep])
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
                 r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
                     dev.vibeboard.typing.LearnedCorrections.noteFor(typed), dev.vibeboard.typing.LearnedCorrections.positionFor(typed))) // vibeboard: what a learned correction did for this word, and its position bucket

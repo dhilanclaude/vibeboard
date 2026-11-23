@@ -176,6 +176,9 @@ object LiveDecoder {
     fun noteForShadow(n: ShadowNote) { shadowNote = n }
     /** Field start and end: the last word and its previous words are not kept into the next field. */
     fun clearNote() { shadowNote = null }
+
+    /** A field started or ended: what is held about its last word (the typed string, its taps, the cached decode) is dropped, so nothing of a private field outlives it; the decoder itself stays. */
+    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null }
     fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */

@@ -67,7 +67,7 @@ object VbTouch {
         val s = slots[pointerId]
         s.valid = false; s.engineActive = false
         try {
-            if (!VbCollect.collectingTaps()) return
+            if (!VbCollect.seeingTaps()) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
             s.x = me.getX(index) - padLeft; s.y = me.getY(index) - padTop
             s.major = me.getTouchMajor(index); s.minor = me.getTouchMinor(index)
             s.orientation = me.getOrientation(index); s.pressure = me.getPressure(index)
@@ -107,7 +107,7 @@ object VbTouch {
         try {
             if (!s.valid) return
             s.valid = false
-            if (!VbCollect.collectingTaps()) return
+            if (!VbCollect.seeingTaps()) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
             if (keyboard is PopupKeysKeyboard || !keyboard.mId.element.isAlphabet) {
                 VbCollect.countOnly(Counter.OFF_LAYOUT_TAPS)
                 return

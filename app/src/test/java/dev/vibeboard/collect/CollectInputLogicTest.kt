@@ -63,6 +63,7 @@ class CollectInputLogicTest {
     private fun letters(tier: Tier? = null) = data.stats.cells.filter { Keys.isLetter(it.key.target) && (tier == null || it.key.tier == tier) }.values.sumOf { it.n + it.far }.toInt()
 
     @BeforeTest fun reset() {
+        Keep.resetForTest(); Keep.lateMs = 0L   // the gate is open, and timing entries right after a private field are kept in these tests
         ShadowInputMethodService.reset()
         vbMessages.clear(); vbDelayedMessages.clear()
         latinIME.prefs().edit { clear() }
@@ -454,7 +455,7 @@ class CollectInputLogicTest {
         typeWord("hello"); typeWord("world")
         VbCollect.keyboardHidden()
         assertTrue(data.stats.cells.isEmpty() && data.stats.hists.isEmpty() && data.stats.race.isEmpty() && data.stats.sample.isEmpty())
-        assertEquals(2L, counter(Counter.skipped(FieldClass.INCOGNITO)))
+        assertEquals(0L, counter(Counter.skipped(FieldClass.INCOGNITO)), "a private field: nothing kept, not even a count")
 
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
         newField(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)

@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference
  * session, and with "learn restored words" on it becomes a word of the user's dictionaries, which the decoder then keeps (a typed string the user's
  * dictionaries know is never split). A plausible split that the rule does not take is offered in the strip ([offerFor]).
  *
- * Never in password, incognito, no-learning, e-mail or address fields (only where taps are collected: [VbCollect.collecting]), for gestures, resumed
+ * Never in password, e-mail or address fields (only where the machinery runs: [VbCollect.machinery]; in private fields nothing is kept), for gestures, resumed
  * words, a cursor inside the word, digits, or where an explicit replacement (text replacement, automatic I, learned correction, whitelist) stands.
  * Numbers only leave the device: counters spacefix.* in the export, the decoder element's `segment` row, and in the debug correction log the marker
  * "space-split" with the reading's word count and boundary kinds.
@@ -59,8 +59,8 @@ object SpaceRepair {
     /** the setting and the decoder switch (read at every field start); the repair acts only with the switch off */
     @Volatile @JvmField var enabled = DEFAULT
     @Volatile @JvmField var decoderOn = false
-    /** in play now: the setting, the keyboard's own corrector acting, a field whose taps are collected */
-    @JvmStatic fun active(): Boolean = enabled && !decoderOn && VbCollect.collecting()
+    /** in play now: the setting, the keyboard's own corrector acting, a field where the machinery runs (also private fields, where nothing is kept) */
+    @JvmStatic fun active(): Boolean = enabled && !decoderOn && VbCollect.machinery()
 
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry)
     /** the decode of one composing state: [typed] lower case, [taps] the snapshot it was made from, [userKnown] the typed string is a word of the user's dictionaries */
@@ -83,6 +83,8 @@ object SpaceRepair {
     private val blocked = LinkedHashSet<String>()
     /** the boundary kinds of recent splits by typed string (lower case), whichever corrector made them, for the restore counters: memory only, never stored */
     private val recent = LinkedHashMap<String, String>()
+    /** what [blocked] and [recent] would hold for a private field: the same use inside that field, dropped when it ends ([fieldEnded]) */
+    private val blockedHere = LinkedHashSet<String>()
     /** the last split committed: (typed string, committed words), for the correction kind of the commit; memory only */
     @Volatile private var lastSplit: Pair<String, String>? = null
 
@@ -168,7 +170,10 @@ object SpaceRepair {
     fun cased(typed: String, split: String, autoI: Boolean): String =
         dev.vibeboard.typing.VbDecoderStrip.decoderWord(CaseUtil.apply(typed, split), autoI)
 
-    private fun isBlocked(typed: String) = synchronized(blocked) { blocked.contains(typed.lowercase()) }
+    private fun isBlocked(typed: String) = synchronized(blocked) { blocked.contains(typed.lowercase()) || blockedHere.contains(typed.lowercase()) }
+
+    /** A field ended or started: what a private field remembered is gone ([dev.vibeboard.collect.Keep]). */
+    @JvmStatic fun fieldEnded() { synchronized(blocked) { blockedHere.clear() }; lastSplit = null }
 
     private fun decision(typed: String, stock: String?, autoI: Boolean, count: Boolean): String? {
         val r = current(typed) ?: return null
@@ -248,6 +253,7 @@ object SpaceRepair {
         VbCollect.countOnly(C_RESTORED)
         synchronized(blocked) { recent[typed.lowercase()] }?.let { VbCollect.countOnly(C_RESTORED_BY + kindOf(it)) }
         synchronized(blocked) {
+            if (!dev.vibeboard.collect.Keep.allowed()) { blockedHere.add(typed.lowercase()); return } // a private field: blocked there only, nothing kept
             blocked.remove(typed.lowercase()); blocked.add(typed.lowercase())
             while (blocked.size > BLOCK_MAX) blocked.remove(blocked.first())
         }
@@ -263,6 +269,7 @@ object SpaceRepair {
     }
 
     private fun remember(typed: String, bounds: String) = synchronized(blocked) {
+        if (!dev.vibeboard.collect.Keep.allowed()) return@synchronized // nothing remembered from a private field
         recent.remove(typed.lowercase()); recent[typed.lowercase()] = bounds
         while (recent.size > BLOCK_MAX) recent.remove(recent.keys.first())
     }
