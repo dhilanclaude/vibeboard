@@ -21,6 +21,8 @@ import java.util.Random
 class PrevSim(private val dec: Decoder, private val lm2: LanguageModel, private val lex: Lexicon, private val sim: Simulator, private val inject: Double,
               seed: Long, private val out: PrintWriter) {
     private val rnd = Random(seed * 31 + 7)
+    /** the cost gate (-Dvb.prev.gate=Infinity: none, every alternative scored) */
+    private val gate = System.getProperty("vb.prev.gate")?.toDouble() ?: PrevWordRule.GATE_TOUCH
     private class Prev(val ctx: List<String>, val committed: String, val target: String, val injected: Boolean, val cands: List<PrevWordRule.Cand>, val committedTouch: Double?)
     private var prev: Prev? = null
 
@@ -52,7 +54,7 @@ class PrevSim(private val dec: Decoder, private val lm2: LanguageModel, private 
     }
 
     private fun check(p: Prev, next: String) {
-        val alts = PrevWordRule.alternatives(p.committed, p.cands, p.committedTouch, emptyList(), lex)
+        val alts = PrevWordRule.alternatives(p.committed, p.cands, p.committedTouch, emptyList(), lex, gate = gate)
         if (alts.isEmpty()) return
         val strings = PrevWordRule.strings(p.committed, alts, next)
         val lm = lm2.score(p.ctx, strings)

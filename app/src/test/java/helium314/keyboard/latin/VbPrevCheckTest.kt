@@ -56,7 +56,7 @@ import kotlin.test.assertTrue
 ])
 class VbPrevCheckTest : VbInputHarness() {
     private var t = 100_000L
-    private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "cat" to 8000L, "hat" to 5000L, "form" to 4000L, "from" to 50000L, "farm" to 700L,
+    private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "cat" to 8000L, "hat" to 5000L, "form" to 4000L, "from" to 50000L, "farm" to 700L, "its" to 9000L, "it's" to 20000L,
         "it" to 50000L, "is" to 60000L, "go" to 20000L, "to" to 90000L, "i" to 80000L)
     private lateinit var model: File
     private lateinit var engine: LlmEngine
@@ -126,9 +126,9 @@ class VbPrevCheckTest : VbInputHarness() {
     /** the checks recorded in the finished word events, by typed length */
     private fun checks(): List<Pair<Int, PrevLog>> = VbCollect.data()!!.tuning.ring.toList().mapNotNull { e -> e.decoder?.prev?.let { e.typedLength to it } }
 
-    /** the model likes "from the" a lot more than "form the"; with the left context alone it slightly prefers form */
+    /** the model likes "it's the" a lot more than "its the"; with the left context alone it slightly prefers its */
     private fun modelPrefersFromBeforeThe() {
-        backend.scoreOf = { _, w -> when (w) { "from the" -> -1f; "form the" -> -40f; "form" -> -5f; "from" -> -6f; else -> -40f } }
+        backend.scoreOf = { _, w -> when (w) { "it's the" -> -1f; "its the" -> -40f; "its" -> -5f; "it's" -> -6f; else -> -40f } }
     }
 
     private fun warmUp() { word("go"); VbCollect.keyboardHidden(); VbCollect.data()?.clear(); setText("") ; core.warmForTest() }
@@ -136,27 +136,27 @@ class VbPrevCheckTest : VbInputHarness() {
     @Test fun afterTheNextWordTheModelComparesThePreviousWordWithItsAlternativesAndNothingVisibleChanges() {
         warmUp()
         modelPrefersFromBeforeThe()
-        word("form"); word("the")
-        word("cat")                                                    // the event of "form" closes two committed words later
-        assertEquals("form the cat ", text, "shadow only: the text is what was typed")
+        word("its"); word("the")
+        word("cat")                                                    // the event of "its" closes two committed words later
+        assertEquals("its the cat ", text, "shadow only: the text is what was typed")
         VbCollect.keyboardHidden()
-        assertTrue(backend.scored.any { "from the" in it && "form the" in it && "form" in it }, "single words and two-word strings in one request: ${backend.scored}")
+        assertTrue(backend.scored.any { "it's the" in it && "its the" in it && "its" in it }, "single words and two-word strings in one request: ${backend.scored}")
         assertTrue(backend.contexts.isNotEmpty())
-        val p = assertNotNull(checks().firstOrNull { it.first == 4 }?.second, "a check in the event of form: ${checks()}")
+        val p = assertNotNull(checks().firstOrNull { it.first == 3 }?.second, "a check in the event of its: ${checks()}")
         assertEquals(PrevCheck.CHECKED, p.status)
-        assertTrue(p.alts >= 2, "from, farm and neighbours (${p.alts})")
+        assertTrue(p.alts >= 1, "it's (${p.alts})")
         assertEquals(1, p.would, "a revision would be proposed (score ${p.score})")
         assertEquals(39f, p.leadRight); assertEquals(-1f, p.leadLeft)
-        assertEquals(0, p.finalIs, "the user kept form")
+        assertEquals(0, p.finalIs, "the user kept its")
         assertEquals(1, p.version)
     }
 
     @Test fun aSmallRightContextLeadProposesNothing() {
         warmUp()
-        backend.scoreOf = { _, w -> when (w) { "from the" -> -10f; "form the" -> -11f; "form" -> -5f; "from" -> -6f; else -> -40f } }
-        word("form"); word("the"); word("cat")
+        backend.scoreOf = { _, w -> when (w) { "it's the" -> -10f; "its the" -> -11f; "its" -> -5f; "it's" -> -6f; else -> -40f } }
+        word("its"); word("the"); word("cat")
         VbCollect.keyboardHidden()
-        val p = assertNotNull(checks().firstOrNull { it.first == 4 }?.second)
+        val p = assertNotNull(checks().firstOrNull { it.first == 3 }?.second)
         assertEquals(PrevCheck.CHECKED, p.status)
         assertEquals(0, p.would)
     }
@@ -164,31 +164,31 @@ class VbPrevCheckTest : VbInputHarness() {
     @Test fun aWordFollowedByPunctuationIsAStaleContextAndTheModelIsNotAsked() {
         warmUp()
         modelPrefersFromBeforeThe()
-        word("form", ","); type(" "); word("the"); word("cat")
+        word("its", ","); type(" "); word("the"); word("cat")
         VbCollect.keyboardHidden()
-        assertTrue(backend.scored.none { l -> "form the" in l }, "form was not checked: ${backend.scored}")
-        assertEquals(1, lowRequests.get(), "only the check of the (after cat)")
-        assertEquals(PrevCheck.STALE, assertNotNull(checks().firstOrNull { it.first == 4 }?.second, "${checks()}").status)
+        assertTrue(backend.scored.none { l -> "its the" in l }, "its was not checked: ${backend.scored}")
+        assertEquals(0, lowRequests.get(), "its: stale; the (checked after cat): no alternative passes the gate")
+        assertEquals(PrevCheck.STALE, assertNotNull(checks().firstOrNull { it.first == 3 }?.second, "${checks()}").status)
     }
 
     @Test fun aFieldChangeBetweenTheWordsMeansNoCheckAndALateAnswerIsNotAttached() {
         warmUp()
         modelPrefersFromBeforeThe()
-        word("form")
+        word("its")
         setText("")                                                    // another field (or the same one restarted)
         word("the"); word("cat")
         VbCollect.keyboardHidden()
         assertEquals(0, lowRequests.get(), "no check across a field change")
         // a check that is still running when the field changes: its answer is not attached
         VbCollect.data()?.clear(); setText(""); core.warmForTest()
-        word("form")
+        word("its")
         backend.stepDelayMs = 150
         "the".forEach { tapKey(it) }; type(" ")
         setText("")                                                    // the field changes while the model works
         backend.stepDelayMs = 0
         waitModel(); Thread.sleep(400); handleMessages()
         VbCollect.keyboardHidden()
-        val p = checks().firstOrNull { it.first == 4 }?.second
+        val p = checks().firstOrNull { it.first == 3 }?.second
         if (p != null) { assertEquals(PrevCheck.NO_ANSWER, p.status); assertNull(p.leadRight) }
         assertEquals("", text)
     }
@@ -197,12 +197,12 @@ class VbPrevCheckTest : VbInputHarness() {
         warmUp()
         modelPrefersFromBeforeThe()
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        word("form"); word("the"); word("cat")
+        word("its"); word("the"); word("cat")
         assertEquals(0, lowRequests.get())
         setInputType(android.text.InputType.TYPE_CLASS_TEXT)
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
         setText("")
-        word("form"); word("the"); word("cat")
+        word("its"); word("the"); word("cat")
         assertEquals(0, lowRequests.get())
         assertTrue(checks().isEmpty())
     }
@@ -211,7 +211,7 @@ class VbPrevCheckTest : VbInputHarness() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, true) }
         warmUp()
         modelPrefersFromBeforeThe()
-        word("form")
+        word("its")
         backend.stepDelayMs = 200                                      // the model is slow: the request for "the" is still running at its Space
         core.warmForTest()
         "the".forEach { tapKey(it) }; type(" ")
@@ -219,8 +219,8 @@ class VbPrevCheckTest : VbInputHarness() {
         waitModel(); Thread.sleep(300); waitModel()
         word("cat")
         VbCollect.keyboardHidden()
-        val p = assertNotNull(checks().firstOrNull { it.first == 4 }?.second, "${checks()}")
+        val p = assertNotNull(checks().firstOrNull { it.first == 3 }?.second, "${checks()}")
         assertEquals(PrevCheck.BUSY, p.status)
-        assertTrue(backend.scored.none { l -> "form the" in l }, "form was not checked")
+        assertTrue(backend.scored.none { l -> "its the" in l }, "its was not checked")
     }
 }

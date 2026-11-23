@@ -25,8 +25,10 @@ class PrevWordRuleTest {
     @Test fun alternativesComeFromTheLearnedPairTheDecoderAndTheLexiconWithoutDuplicates() {
         val dec = listOf(PrevWordRule.Cand("form", -1.0), PrevWordRule.Cand("farm", -2.5), PrevWordRule.Cand("fprm", -0.5), PrevWordRule.Cand("for me", -3.0))
         val alts = PrevWordRule.alternatives("form", dec, null, listOf("from"), lex)
-        assertEquals(listOf("from", "farm", "forms"), alts.map { it.text }, "learned first, then the decoder's lexicon words (not the committed word, a non-word or two words), then neighbours")
-        assertEquals(listOf(PrevWordRule.FROM_LEARNED, PrevWordRule.FROM_DECODER, PrevWordRule.FROM_NEIGHBOUR), alts.map { it.source })
+        assertEquals(listOf("from", "farm"), alts.map { it.text }, "learned first, then the decoder lexicon words (not the committed word, a non-word or two words); the unseen neighbour forms is gated out")
+        assertEquals(listOf("from", "farm", "forms"), PrevWordRule.alternatives("form", dec, null, listOf("from"), lex, gate = Double.POSITIVE_INFINITY).map { it.text }, "no gate: neighbours too")
+        assertEquals(listOf("farm"), PrevWordRule.alternatives("form", dec, null, emptyList(), lex).map { it.text }, "the gate drops the unseen neighbour from but never a learned word")
+        assertEquals(listOf(PrevWordRule.FROM_LEARNED, PrevWordRule.FROM_DECODER), alts.map { it.source })
         assertNull(alts[0].touchLead, "from is not a decoder candidate: touch unknown")
         assertEquals(-1.5, alts[1].touchLead!!, 1e-9, "touch(farm) - touch(form), the committed word's touch from the decoder's list")
         assertEquals(2, PrevWordRule.alternatives("form", dec, null, listOf("from"), lex, max = 2).size)
@@ -58,9 +60,9 @@ class PrevWordRuleTest {
         val d = assertNotNull(PrevWordRule.decide(alts, lm))
         assertEquals(0, d.best)
         assertEquals(1.0, d.leadLeft, 1e-9); assertEquals(10.0, d.leadRight, 1e-9)
-        assertEquals(-3.0 + 0.45 * 10.0, d.score, 1e-9, "unseen touch price + weight x right lead")
-        assertFalse(d.propose, "1.5 is below the default margin")
-        assertTrue(PrevWordRule.decide(alts, lm, margin = 1.0)!!.propose)
+        assertEquals(-6.0 + 0.45 * 10.0, d.score, 1e-9, "unseen touch price + weight x right lead")
+        assertFalse(d.propose, "-1.5 is below the default margin")
+        assertTrue(PrevWordRule.decide(alts, lm, margin = -2.0)!!.propose)
         // the committed word's two-word string unscorable: no decision
         assertNull(PrevWordRule.decide(alts, doubleArrayOf(-9.0, -8.0, -12.0, Double.NEGATIVE_INFINITY, -6.0, -20.0)))
         // an alternative that cannot be scored is skipped

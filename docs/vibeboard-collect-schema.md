@@ -315,10 +315,10 @@ word"). The decoder element has a last element `prev_check` (named in `decoder_f
 the word not checkable, an older build), else an array of ten numbers:
 `[status, alts, lead_left, lead_right, touch_lead, score, source, would, final_is, version]`. `status`: 1 checked (the model answered while the word's event
 was open), 2 asked but no answer while it was open (cancelled by other model requests, or late), 3 not asked: the text before the cursor did not end with
-this word, one space and the next word (edited, cursor moved, punctuation between them), 4 no alternatives, 5 not asked: the model had a request for the
+this word, one space and the next word (edited, cursor moved, punctuation between them), 4 no alternatives (none passed the cost gate: a touch prior of at least -5 nats, or a learned pair), 5 not asked: the model had a request for the
 word being typed. `alts`: alternatives scored (at most 5). For the best alternative by the rule: `lead_left` / `lead_right` its model log-odds over the
 committed word with the text before the word only / with the next word too (nats, model only, 0.25 steps; null when not checked), `touch_lead` its touch
-lead (null: not among the decoder's candidates), `score` its lead by the rule (touch lead, or -3 when unknown and not an apostrophe-only form, + 0.45 x
+lead (null: not among the decoder's candidates), `score` its lead by the rule (touch lead, or -6 when unknown and not an apostrophe-only form, + 0.45 x
 `lead_right`), `source` 0 the decoder's candidates, 1 a learned-correction pair, 2 a real-word neighbour from the lexicon (-1 none), `would` 1 a revision
 would be proposed (score above the margin, 3 in version 1), 0 not, -1 no decision. `final_is`, filled in when the event closes: what the user finally kept
 for this word: 0 the committed word, 1 the best alternative, 2 another alternative of the set, 3 something else, -1 not known. `version`: the rule's

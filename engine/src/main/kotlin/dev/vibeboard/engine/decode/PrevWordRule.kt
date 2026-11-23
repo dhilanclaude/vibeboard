@@ -17,6 +17,11 @@ package dev.vibeboard.engine.decode
  * apostrophe is not typed on the letter layer, so leaving it out costs no tap: lead 0). A revision "would be proposed" for the best alternative if its lead
  * is above the margin ([DEFAULT_MARGIN]). The model weight is the mixture's ([CascadeRule.MIX_MODEL]): the model's probabilities are over-trusted at face
  * value, and the same calibration is kept here. The margin and the unseen price come from the simulation on public text with injected real-word errors.
+ *
+ * Cost gate: only alternatives whose touch prior (touch lead; [UNSEEN_TOUCH] below 0 when unknown; 0 for an apostrophe-only form) is at least
+ * -[GATE_TOUCH], and learned pairs, are scored; a word without one is not asked about. In the simulation this asks about 3 words in 10 with about
+ * 1.2 alternatives instead of every word with 4.6, for about 70 % of the ungated recall: asking about every word would cost the model more than
+ * every-word asking does.
  */
 object PrevWordRule {
     /** version of this rule (logged with each check; bump with every change of the decision) */
@@ -30,7 +35,9 @@ object PrevWordRule {
     /** the model's weight against touch (the mixture's) */
     const val MODEL_WEIGHT = CascadeRule.MIX_MODEL
     /** touch price (nats) of an alternative that is not among the decoder's candidates (not an apostrophe-only form) */
-    const val UNSEEN_TOUCH = 3.0
+    const val UNSEEN_TOUCH = 6.0
+    /** an alternative whose touch prior is below minus this is not scored (learned pairs always are): the cost gate */
+    const val GATE_TOUCH = 5.0
     /** propose the best alternative if its lead is above this (nats, touch units) */
     const val DEFAULT_MARGIN = 3.0
 
@@ -98,8 +105,11 @@ object PrevWordRule {
      * a pair the user taught), then the decoder's candidates [decoder] (in its order; single words that are lexicon words, at most [MAX_DECODER_ALTS]), then
      * real-word neighbours from [lexicon] (most frequent first). [committedTouch]: the decoder's touch log-likelihood of the committed word (null: not among
      * its candidates). Without a lexicon only the learned words and the decoder's candidates are used, and the decoder's must then be learned words too.
+     * The cost gate [gate] drops every alternative but a learned one whose touch prior (touch lead, -[unseenTouch] when unknown) is below -[gate]
+     * (Double.POSITIVE_INFINITY: no gate).
      */
-    fun alternatives(committed: String, decoder: List<Cand>, committedTouch: Double?, learned: List<String>, lexicon: Lexicon?, max: Int = MAX_ALTS): List<Alt> {
+    fun alternatives(committed: String, decoder: List<Cand>, committedTouch: Double?, learned: List<String>, lexicon: Lexicon?, max: Int = MAX_ALTS,
+                     gate: Double = GATE_TOUCH, unseenTouch: Double = UNSEEN_TOUCH): List<Alt> {
         if (!eligible(committed)) return emptyList()
         val c = norm(committed)
         val out = ArrayList<Alt>(max)
@@ -113,8 +123,11 @@ object PrevWordRule {
             return if (apostropheOnly(a, c)) 0.0 else null
         }
         fun add(a: String, source: Int): Boolean {
-            if (out.size >= max || a.isEmpty() || ' ' in a || !seen.add(a)) return false
-            out.add(Alt(caseLike(committed, a), source, lead(a)))
+            if (out.size >= max || a.isEmpty() || ' ' in a || a in seen) return false
+            val l = lead(a)
+            if (source != FROM_LEARNED && (l ?: -unseenTouch) < -gate) return false   // the cost gate
+            seen.add(a)
+            out.add(Alt(caseLike(committed, a), source, l))
             return true
         }
         for (l in learned) { val a = norm(l); if (eligible(a) || a == "a") add(a, FROM_LEARNED) }
@@ -127,7 +140,8 @@ object PrevWordRule {
             if (!known) continue
             if (add(a, FROM_DECODER)) fromDecoder++
         }
-        if (lexicon != null && out.size < max) for (n in neighbours(c, lexicon, max * 3)) { if (out.size >= max) break; add(n, FROM_NEIGHBOUR) }
+        // with the gate on, a neighbour the decoder did not list passes only as an apostrophe-only form: look at all of them, not just the most frequent
+        if (lexicon != null && out.size < max) for (n in neighbours(c, lexicon, if (gate < unseenTouch) 200 else max * 3)) { if (out.size >= max) break; add(n, FROM_NEIGHBOUR) }
         return out
     }
 
