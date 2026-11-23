@@ -921,9 +921,19 @@ incognito, no-learning, e-mail and address fields, not while locked), and only a
   `PredictController.personalWithoutModel`): the n-gram ranks HeliBoard's own predictions, its followers of the last words and the store's
   continuations with the factor applied. HeliBoard's strip is replaced only if a word the store lifted is among the best three
   (`replacesStrip`), so at a sentence start and wherever the store has nothing on the last word, HeliBoard's strip stays exactly as it was.
-  Synchronous on the main thread right after HeliBoard's strip is set (no model: the n-gram's followers of the last words and about 50 scores), so nothing flickers; words
-  HeliBoard showed keep their slot (`StripArranger`). The log records it as a shown strip (arrival 1, 0 ms, no model scores; source 3
-  for a word the store put there, with the store's factor code in the existing personal field).
+  The ranking runs on its own worker thread (`vb-personal-predict`, one thread, its own n-gram instance because `AssetLm` keeps scratch
+  state), never on the main thread: for each space the main thread only copies HeliBoard's words (at most 10) and the last two words
+  and hands them over; the worker reads the store (its known continuations of the last words, up to 6, and their counts: hash look-ups
+  under the store's read lock, which never waits), takes the n-gram's followers of the last words (up to 15 pair-context and 25 word
+  followers, read and sorted from the n-gram's rows) and scores the candidates (24 on average, at most about 45) with the n-gram. The
+  result replaces the strip only under the rule of the model's answer (nothing typed, touched or newer since); until then HeliBoard's
+  strip stays, words HeliBoard showed keep their slot (`StripArranger`). Cost on the phone: timing stage `predict_personal_table` (ms
+  on the worker, n = candidates; only while data is collected). Offline (`EvalMain ppbench`, VM build-vm, one thread, 4,000 positions of
+  another writer): a heavy month's store (45,000 kept words: 4,700 words, 8,900 pairs, 9,000 triples) p50 0.08 ms, p95 0.86 ms, p99
+  1.1 ms, 42 KB allocated at p50 and 480 KB at p95 (mostly the n-gram's follower lists of frequent words); a store far beyond any real
+  one (956,000 words kept with no compaction: 31,000 words, 284,000 pairs, 514,000 triples) p95 2.4 ms. The log records a replaced strip
+  as shown (arrival 1, no model scores; source 3 for a word the store put there, with the store's factor code in the existing personal
+  field).
 
 **Offline evaluation** (`EvalMain ppred`, engine-eval `PersonalPredictEval.kt`). Stand-in users: 24 writers, the most active participants
 of one public chat channel's logs for one year (irclogs.ubuntu.com; 19,000 to 160,000 words each; evaluation only, nothing of the text is
@@ -972,6 +982,6 @@ context: 14.22 against 16.27); the shipped rule keeps HeliBoard's strip there. W
 today's weight, so the model's pipeline keeps the weight.
 
 **Not measured:** HeliBoard's real dictionaries (its history dictionary and main dictionary pairs are stood in for; the stand-in is
-weak with a short history, which flatters the gain at 100 and 1,000 words), a phone (speed of the synchronous ranking on the main
+weak with a short history, which flatters the gain at 100 and 1,000 words), a phone (the ranking's real cost there: see the timing stage; the
 thread, the strip in use), the store's fading over months (the test text follows its history directly), sentences after the first
 in a message as context (each sentence starts afresh here), and any writer other than these 24 chat writers.
