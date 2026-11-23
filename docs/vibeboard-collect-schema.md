@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 20)
+# Vibeboard collected data: export schema (schema 21)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -210,7 +210,7 @@ backspace revert if that setting is on), `autocorrect.fixed_retype`; `mid_word_f
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `space_slide_typed_space` (a touch on the space bar that slid at least one cursor step, about 26 px, sideways and still ended as a typed space: how often the "Instant" space bar swipe setting would have swallowed a space), `space_swipe_cursor_moved` (a space bar swipe that really moved the cursor); `taps_off_alphabet_layout`;
 `taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`. Context-aware key targets (`vb_key_priors`, off by default; docs/engine-decoder.md section 20): `prior.touches` (presses on the alphabet layout with the prior in play), `prior.ready` (of those, the prior for the current composing state was there when the finger went down), `prior.changed` (of those, it changed the key against the static rule), `prior.changed_deleted` and `prior.kept_deleted` (a changed / an unchanged press with the prior ready that had a Backspace press among the next two key presses; a press still waiting at the end of a field counts as not deleted). With the prior on, `engine_taps.row<N>` and `engine_differs.row<N>` also count the presses it decided (the comparison is always with the printed cells), and a Space it gained from a letter cell is an `engine_space_gained` press (kept out of the tier-plain Space cell like the movable edge's). Shadow evaluation of the key targets (docs/engine-decoder.md section 23; no schema change): `keyshadow.MODE.TIER.ZONE.WHAT` with MODE `off` (switch off: b is the key the context-aware targets would have given) or `on` (switch on: b is the static key), TIER `plain`/`auto`/`pick`/`gold`, ZONE `core` (inside the inner half of the printed cell, where the prior never acts) or `edge`, WHAT `taps` (labelled taps judged), `a_wrong_only` (the assigned key is not the label's target, b is), `b_wrong_only`, `both_wrong`, `differ` (a != b); per word `keyshadow.MODE.words`, `keyshadow.off.no_state`, `keyshadow.off.no_note`, `keyshadow.off.failed`; timing stages `key_shadow` (n = taps of the word) and `key_shadow_build`.
-**Scorecard** (schema 20, docs/engine-decoder.md "The model-time budget and the scorecard"): counters named `sc.<arm>.<metric>`, same rows and gating as every
+**Scorecard** (schema 21, docs/engine-decoder.md "The model-time budget and the scorecard"): counters named `sc.<arm>.<metric>`, same rows and gating as every
 counter (only where taps are collected: never in password, no-learning, incognito, e-mail address or URI fields, the app's own fields or a locked device;
 numbers only). `arm` is a small integer of the switches in force when the field started, one bit each: 1 the word decoder decides corrections
 (`vb_decoder_corrects`; otherwise HeliBoard's autocorrection acts), 2 a language model is installed and on, 4 every-word asking (`vb_model_every_word`),
@@ -287,7 +287,7 @@ split as Space. The decoder does not change what the collector labels.
 **Schema 14: how much context the model had, and next-word predictions.** An event row has two more elements after `decoder`, named in `tuning.fields`: `model_ctx` and `pred`. Numbers only, in small buckets; nothing about the words.
 
 `model_ctx` (an array of rows, empty when no model request scored the event; one row per kind of request): `[kind, tokens, words, warmth, field_pos, sentence_pos]`
-(schema 20: `, sample_weight]`, see "Schema 20").
+(schema 21: `, sample_weight]`, see "Schema 21").
 * `kind`: 1 the shadow scoring of the keyboard's candidates, 2 the cascade's request, 4 the next-word prediction.
 * `tokens`: tokens of text the model had as context (its fixed priming text not counted): 0 none, 1 = 1-3, 2 = 4-7, 3 = 8-15, 4 = 16-31, 5 = 32-63, 6 = 64-127, 7 = 128 or more. The model reads at most the last 600 characters (a window that moves forward in steps of about 300).
 * `words`: words (word-start tokens) in the part of the text that was evaluated: 0 none, 1 = 1, 2 = 2-3, 3 = 4-7, 4 = 8-15, 5 = 16 or more.
@@ -344,7 +344,7 @@ for this word: 0 the committed word, 1 the best alternative, 2 another alternati
 version (`PrevWordRule.VERSION`). Numbers only: the strings stay in memory and are compared there. Timing stages: `prev_check_call` (n = strings),
 `prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (cancelled or failed), `prev_check_late` (answered after the
 event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none` (no alternatives). Readers of older documents find no `prev_check`.
-**Schema 20: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
+**Schema 21: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
 seventh element `sample_weight`: for a shadow scoring (kind 1), 1 / the chance that its word was scored. The shadow scoring is sampled: one committed word in
 N (setting `vb_shadow_sample_every`, default 4, no screen) is drawn by a random coin that knows nothing of the word; those rows carry N. While the model's
 context is cold (a new field, before an answer that reused the context) every word is scored and carries 1, and so does every row when N is 1. Weight shadow
@@ -355,6 +355,14 @@ with the model on (ms = model milliseconds of that purpose since the previous wo
 the weight) and `llm_shadow_unsampled` once per committed word with the model on, `llm_preempted_<purpose>` (a log-only or prediction job aborted for one
 of a higher priority; ms = what it had run), `predict_pause_asked` / `predict_pause_skipped`.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
+
+**Schema 20: the user's words in the decoder's scores** (branch p2-mixstore). Each decoder candidate gains two fields (named in
+`decoder_candidate_fields`): `user_lp`, what the user's own words add to the candidate's language-model score (`ngram_lp` minus the same score without
+anything learned from the user: the personal store's weight, the stored frequency of a user word, the protection of a typed string the user's dictionaries
+know; nats, rounded to 0.25; not made relative, it is a difference already; null without the n-gram), and `user_word` (1: a word of the user's dictionaries
+or of the personal store that the lexicon lacks, or a typed string they know). Rule version 5 weighs `user_lp` on its own in the mixture
+(docs/engine-decoder.md section 33), so with these fields an export can replay versions 4 and 5 side by side. Readers of older documents find ten
+candidate fields.
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.
 *Live decisions* (the decoder switch on, the decoder decided; `live_decision` 1): `status` 0 the decoder was sure (the on-device model was not asked), 1 the model's answer was ready when the word was committed and its decision was used, 2 it was waited for (at most the wait budget, default 40 ms) and used, 3 timed out (the decoder's own decision stood; `wait_ms` is how long the commit waited), 4 unsure but no cascade possible (no model, model not loaded, the context not warm for the field, the cascade switch `vb_decoder_cascade` off, no answer); -1 where the cascade was not in play. `change` (status 1 and 2): 0 the model agreed with the decoder, 1 it chose another candidate, 2 it kept the typed string where the decoder replaced it; -1 otherwise. `wait_ms`: the wait at commit, null if there was none.

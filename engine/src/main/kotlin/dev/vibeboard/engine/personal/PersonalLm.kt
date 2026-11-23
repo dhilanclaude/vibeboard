@@ -43,12 +43,15 @@ class PersonalLm(val base: LanguageModel, private val unigram: (String) -> Doubl
     override val name: String get() = base.name + "+personal"
     var lastCands: List<String> = emptyList(); private set
     var last: PersonalWeights? = null; private set
+    /** the background's scores ([base]) of the latest [score] call, before the personal weight (the decoder's Hypothesis.lmBase) */
+    var lastBase: DoubleArray? = null; private set
 
     /** before a new decision: forget the weights of the previous one */
     fun startDecision() { last = null; lastCands = emptyList() }
 
     override fun score(context: List<String>, candidates: List<String>): DoubleArray {
         val s = base.score(context, candidates)
+        lastBase = s.copyOf()
         // the log reads the call that scored the decoder's candidates; the one-word calls of hidden-space halves do not replace it
         val keep = candidates.size > 1 || last == null
         if (keep) { lastCands = candidates; last = null }
