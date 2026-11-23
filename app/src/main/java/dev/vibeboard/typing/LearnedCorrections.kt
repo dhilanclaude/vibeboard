@@ -44,6 +44,8 @@ object LearnedCorrections {
     @Volatile @JvmField var nowHourForTest: Long? = null
     @Volatile @JvmField var lockedForTest: Boolean? = null
     @JvmStatic fun trackerForTest() = tracker
+    /** tests: nothing learned, nothing pending, real clock */
+    @JvmStatic fun resetForTest() { model.clear(); tracker.reset(); nowHourForTest = null; lockedForTest = null; lockedField = false }
 
     private fun nowHour(): Long = nowHourForTest ?: (System.currentTimeMillis() / 3_600_000L)
 
