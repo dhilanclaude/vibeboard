@@ -1835,7 +1835,7 @@ public final class InputLogic {
         final SettingsValues sv = inputTransaction.getSettingsValues();
         if (mConnection.hasSelection() || sv.mInputAttributes.isTypeNull()
                 || Constants.NOT_A_CURSOR_POSITION == mConnection.getExpectedSelectionEnd()) {
-            if (mConnection.canDeleteCharacters()) mLatinIME.vbDeletionFeedback(); // the stock code deletes, the raw key repeat is silent
+            mLatinIME.vbDeletionFeedback(); // the stock code deletes the selection or sends a delete key event (the raw key repeat is silent)
             return false;
         }
         if (mConnection.getCodePointBeforeCursor() == Constants.NOT_A_CODE) return mVbHeldBackspace.getActive(); // start of the field: nothing more to delete
