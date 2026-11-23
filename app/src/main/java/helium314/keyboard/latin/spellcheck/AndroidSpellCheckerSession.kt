@@ -92,7 +92,7 @@ class AndroidSpellCheckerSession(service: AndroidSpellCheckerService) : AndroidW
 
     override fun onGetSentenceSuggestionsMultiple(textInfos: Array<TextInfo?>, suggestionsLimit: Int): Array<SentenceSuggestionsInfo?>? {
         val retval = splitAndSuggest(textInfos, suggestionsLimit)
-        if (retval == null || retval.size != textInfos.size) {
+        if (retval == null || retval.size != textInfos.size || !vbUnderlineEnabled()) { // vibeboard: switched off: all words are "no typo", nothing to re-check
             return retval
         }
         for (i in retval.indices) {

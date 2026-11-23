@@ -1036,8 +1036,12 @@ New dictionary:
     <string name="vb_fix_digit_slips_summary">A digit typed instead of the letter below it on the number row is replaced when the word is committed: 5he becomes the, wha5 becomes what. Tap the typed word to undo. Needs the number row.</string>
     <string name="vb_autospace_immediate">Insert the space after punctuation at once</string>
     <string name="vb_autospace_immediate_summary">After a word, . , ; : ! ? add their space right away instead of with the next letter. Typing another mark, or Enter, takes the space away again; Backspace deletes just the space. Needs the autospace after punctuation setting.</string>
-    <string name="vb_autospace_skip_single_letter">No autospace after single letters</string>
-    <string name="vb_autospace_skip_single_letter_summary">No automatic space after the period in e.g., i.e. and initials such as J.R.R. (needs the autospace after punctuation setting)</string>
+    <string name="vb_autospace_skip_single_letter">No autospace after a period that follows 0 or 1 letters</string>
+    <string name="vb_autospace_skip_single_letter_summary">No automatic space after a period that follows a single letter (e.g., i.e., J.R.R.) or follows no word at all (after a space or other punctuation, as in ...). Off: every period you type gets an automatic space (needs the autospace after punctuation setting)</string>
+    <string name="vb_spellcheck_underline">Red underline for unknown words</string>
+    <string name="vb_spellcheck_underline_summary">Apps draw a red underline under words that the keyboard spell checker does not know. Off: the spell checker reports every word as correct, so no app underlines anything. Suggestions while typing are not affected</string>
+    <string name="vb_space_swipe_immediate">Space bar swipe starts at once</string>
+    <string name="vb_space_swipe_immediate_summary">Sliding along the space bar moves the cursor as soon as your finger has moved about one key width, however fast. Off: the slide starts only after the usual hold time. Needs the horizontal spacebar swipe gesture set to Move cursor</string>
     <string name="vb_autospace_keep_domains">Keep domain endings attached</string>
     <string name="vb_autospace_keep_domains_summary">When you type com, org, net, edu, gov or io after a period, the automatic space before it is removed, so google.com stays as typed (needs the autospace after punctuation setting)</string>
 

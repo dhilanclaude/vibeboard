@@ -596,7 +596,7 @@ public final class InputLogic {
     private boolean vbInsertAutoSpace(final SettingsValues settingsValues, final boolean fromPick) {
         dev.vibeboard.typing.EditorTrace.tag("autospace");
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
-        if (after != null && after.length() > 0 && Character.isWhitespace(after.charAt(0))) return false;
+        if (after != null && after.length() > 0 && (after.charAt(0) == ' ' || after.charAt(0) == '\t')) return false; // vibeboard: a space or tab follows; a line break does not stop the space
         final int cursorBefore = mConnection.getExpectedSelectionEnd();
         mConnection.beginBatchEdit();
         insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
@@ -1503,6 +1503,8 @@ public final class InputLogic {
                 vbSwappedPickSpace = spacesBeforeMark == 1; // after a word the immediate space rule applies as usual
             }
         }
+        final boolean vbBarePeriod = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.spaceAfterBarePeriod( // vibeboard
+                settingsValues.mVbTyping.getAutospaceSkipSingleLetter(), wasComposingWord, vbSwappedPickSpace, codePoint);
         final boolean swapWeakSpace = tryStripSpaceAndReturnWhetherShouldSwapInstead(event, inputTransaction);
 
         final boolean isInsideDoubleQuoteOrAfterDigit = Constants.CODE_DOUBLE_QUOTE == codePoint
@@ -1569,7 +1571,7 @@ public final class InputLogic {
                 // setting phantom space state after ending a sentence with a non-word.
                 // A double quote behaves like it's usually followed by space if we're inside
                 // a double quote.
-                if (((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace) // vibeboard: vbSwappedPickSpace, vbDigitsOnly
+                if (((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace || vbBarePeriod) // vibeboard: vbSwappedPickSpace, vbDigitsOnly, vbBarePeriod
                         && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                         && settingsValues.mAutospaceAfterPunctuation
                         && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
@@ -1582,7 +1584,7 @@ public final class InputLogic {
             final boolean vbClosingQuote = codePoint == Constants.CODE_DOUBLE_QUOTE && vbQuoteCloses(); // vibeboard: read before the quote is in the text
             mConnection.commitCodePoint(codePoint);
             // vibeboard: the space after . , ; : ! ? and closing brackets and quotes that follow a word is inserted at once, see the end of this method
-            vbImmediateSpace = ((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace) && settingsValues.mVbTyping.getAutospaceImmediate()
+            vbImmediateSpace = ((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace || vbBarePeriod) && settingsValues.mVbTyping.getAutospaceImmediate()
                     && settingsValues.mAutospaceAfterPunctuation && (dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint) || vbClosingQuote) // . , ; : ! ? and closing ) ] } and quotes
                     && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                     && !isInlineEmojiSearchAction();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.screens
 
+import dev.vibeboard.typing.VbTypingSettings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
@@ -63,6 +64,7 @@ fun AdvancedSettingsScreen(
         Settings.PREF_KEY_LONGPRESS_TIMEOUT,
         Settings.PREF_SPACE_HORIZONTAL_SWIPE,
         Settings.PREF_SPACE_VERTICAL_SWIPE,
+        VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
         if (Settings.readHorizontalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
             || Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE)
             Settings.PREF_LANGUAGE_SWIPE_DISTANCE else null,
@@ -123,6 +125,11 @@ fun createAdvancedSettings(context: Context) = listOf(
             stringResource(R.string.action_none) to KeyboardActionListener.SwipeAction.NONE.name,
         )
         ListPreference(it, items, Defaults.PREF_SPACE_HORIZONTAL_SWIPE)
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
+        R.string.vb_space_swipe_immediate, R.string.vb_space_swipe_immediate_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_SWIPE_IMMEDIATE)
     },
     Setting(context, Settings.PREF_SPACE_VERTICAL_SWIPE, R.string.show_vertical_space_swipe) {
         val items = listOf(
