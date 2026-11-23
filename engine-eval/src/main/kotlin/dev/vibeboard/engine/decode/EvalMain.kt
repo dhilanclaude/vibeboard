@@ -112,6 +112,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val rates = SimRates.fromCounters(ex::counter)
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
+        .let { ShortWords.inject(it, (a["shortinject"] ?: "0").toDouble(), seed, lex) }   // must-stay short strings (ShortDump.kt)
     val sim = Simulator(geometry, truth, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble() }
     SegBook.reset(a["segbase"])
     val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
@@ -200,6 +201,14 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val fd = FeatureDump(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["k"] ?: "8").toInt(), (o["t"] ?: "2.5").toDouble(),
                     (o["tu"] ?: o["t"] ?: "2.5").toDouble(), pw)
                 EvalSystem(label) { t, ctx -> fd.run(t, ctx) }
+            }
+            "sdump" -> {   // short words (ShortDump.kt): the feature dump with typed and intended lengths, the intended string's class and the short-unknown bonus
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("sdump: out=PREFIX")}-$seed.tsv"), true)
+                val sd = ShortDump(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["k"] ?: "4").toInt(), (o["t"] ?: "2.5").toDouble(), lex, pw)
+                EvalSystem(label) { t, ctx -> sd.run(t, ctx) }
             }
             "prev" -> {   // right-context check of the previous word (PrevSim.kt): the decoder decides, injected real-word errors, the model scores the previous word's alternatives with the next word
                 val p = decParams(o)
