@@ -464,6 +464,14 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return mExpectedSelStart > 0;
     }
 
+    // vibeboard: the text before the cursor as the cache holds it, never read from the editor (null: no valid cache or nothing). The message memory reads the
+    // text an app has just emptied this way (dev.vibeboard.predict.VbPredict); a partial cache gives the end of the text.
+    @Nullable public String vbCachedTextBeforeCursor() {
+        if (INVALID_CURSOR_POSITION == mExpectedSelStart || mExpectedSelStart <= 0) return null;
+        final String s = mCommittedTextBeforeComposingText.toString() + mComposingText;
+        return s.isEmpty() ? null : s;
+    }
+
     public boolean hasTextAfterCursor() {
         final CharSequence after = getTextAfterCursor(1, 0);
         return !TextUtils.isEmpty(after);

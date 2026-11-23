@@ -198,7 +198,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     if (!on && dev.vibeboard.personal.VbPersonal.hasData()) askPersonalDelete = true
                 }
                 Text(
-                    stringResource(R.string.vb_personal_counts, personalCounts.words, personalCounts.pairs, personalCounts.triples),
+                    stringResource(R.string.vb_personal_counts, personalCounts.words, personalCounts.pairs, personalCounts.triples, personalCounts.starts),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )

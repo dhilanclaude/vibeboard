@@ -2092,7 +2092,76 @@ the editor trace and the learned data byte for byte before and after; the same s
 key-target computations. Password, e-mail and address fields (with and without the incognito switch) get neither. `KeepGateTest` checks the
 stores refuse and the source scan above.
 
-## 44. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
+## 44. Suggestions at sentence, line and message starts (branch p2-boundary)
+
+**What happened before.** After `. `, `? `, `! ` (typed or automatic space) and after a line break HeliBoard kept its neutral (punctuation) strip:
+the space branch of `handleSeparatorEvent` updates the strip only after a word or when the strip is empty, a line break sets the neutral strip, and
+with `suggest_punctuation` off (the default) that strip is empty. The prediction hook (`vbPredictAfterStrip`) was not reached there, so neither the
+model nor the personal table was asked (a user export of build 53: 7 of 533 model requests had no word before them in their sentence). In an
+empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was never asked with
+no word in the field (arrival 6). Emulator, build phase2a-74: see the boundary emulator summaries (scripts/vbbound_emu.sh).
+
+**Now.**
+- `InputLogic.onCodeInput`: after any character event, when no strip update is pending, the strip is not a prediction strip and the text before the
+  cursor ends at a sentence or line start (`vbAtStart`, `Boundary.at`), the strip asks for predictions. `InputLogic.startInput`: an empty field asks
+  for predictions too.
+- `Boundary` (engine, personal): SENTENCE (0), LINE (1), FIELD (2, an empty field: a new message). `Boundary.at(text, whole)` gives the type and
+  the folded word before the boundary (`Thanks,\n` gives LINE, `thanks`); a period after a single letter or a number ends no sentence, an ender with
+  no space after it is no boundary. The context of the store and the pipeline is then `[word before, marker]` (`ContextWords.withBoundary`); a marker
+  is a two-character token no filter accepts as a word; the n-gram reads its sentence-start row for it (`Boundary.forNgram`; the bundled table's
+  `<s>` row has 6,056 followers: i, the, what, how, this, can, it, you, ...).
+- The model is asked at every sentence and line start with the text before the cursor as it is (Truecased; punctuation and line breaks kept: the
+  native split gives lead `" "` after `. ` and `""` after a line break). Its text capitalises the word after a boundary, so the capitalised
+  first-token index is used (`predictor(lead, true)`) and capitalised forms are scored; the strip shows the keyboard's own form (`req.capitalize`,
+  the keyboard's caps mode, follows the user's auto-capitalisation setting): with it off the lower-case form (`display(word, false)`, which keeps
+  learned capitals and the I forms), with it on the capitalised form as before. When the model gives nothing or is late (> 250 ms) at a start, the
+  table's starts are asked instead (timing `predict_start_fallback`).
+- Without the model, and at a field start: `rankTable` with the boundary context; at a start it also runs without a usable store
+  (`PredictEnv.startTable`, the n-gram's starts alone) and, even when the store lifted nothing, fills the empty slots and the slots of the keyboard's
+  dictionary words with its best (HeliBoard's dictionary has no useful sentence starts); words from the user's history keep their slots; a strip of
+  three history words is left alone (counter `pred.start_filled`).
+- Empty field: the hint counts as an empty strip and gives way; start suggestions the user set stay. Strips made by the controller are
+  `PredictedWords`, which `VbStart.apply` leaves alone.
+
+**The store's start counts** (`PersonalModel`, file version 2; a store without starts is still written as version 1, readable by older builds).
+For a kept word that is the first after a boundary (`VbPersonal.onLearn` reads up to 200 characters before the committed word, `Boundary.beforeWord`;
+`PersonalRecorder` keeps the boundary with the pending word and drops it with it): entry (boundary, word) [key tag 3] and, when the word before the
+boundary is in the store, (word before, boundary, word) [tag 4]; at a field start the word before is the last word of the in-memory previous
+message, when there is one. Context sums and follower lists of (boundary) and (word before, boundary) are rebuilt from the entries (tags 5/6, never
+in files). They are the pair and triple levels of a context that ends in a marker (`lnWeights`, `continuations`, `userNext`), under the rules of
+pairs and triples: fading counts, a word offered only once known (second kept use), one-offs dropped after a week, hourly buckets (forget the last
+hour), removed with their words, cleared with the store, in the backup only if that is on, never exported (the data screen shows their number). No
+boundary is ever a word: no word count, decoder word, `topWords` entry or suggestion. Size: on three public IRC writers (#ubuntu-uk 2012, 86k-156k
+words each) the start entries are +9.3 / +10.4 / +15.4 % of the pair and triple entries (+8.1 / +9.3 / +15.0 % of those used twice or more), in the
+same table slots and a file encoding like a pair's (tag, boundary, one or two word indexes, count, day, uses).
+
+**The previous message as context** (`MessageMemory`, switch `vb_prev_message_context`, default ON). When the app empties the field after text was
+in it (an editor-made move of the cursor from > 0 to 0 with nothing after it, `InputLogic.onUpdateSelection`; or the same field starting again
+empty, `InputLogic.startInput`), the text the keyboard held (`RichInputConnection.vbCachedTextBeforeCursor`: its cache only, never read from the
+editor) is kept in memory, the last two, each at most 400 characters. While the next message is typed in the same field (package, field id, input
+type), the model's text is `message1\nmessage2\n` + the field's text (`StripRequest.prefix`; never joined into one sentence). Dropped 5 minutes after
+the last use, on another app or field, when the screen turns off (receiver) or the device is locked, when the switch is turned off; never kept from
+or used in private fields (password, no-learning, incognito, e-mail address, URL, the app's own fields, any field class but the normal one; and only while `Keep.allowed()`, section 43). Only
+predictions use it; the cascade's decisions do not.
+Offline (`EvalMain boundary`, branch p2-boundary-eval; IRC #ubuntu-uk 2012, a writer's message within 5 minutes of their previous one; test =
+July-December, 7,299 message starts, 19,038 positions; LFM2.5-350M Q4_K_M; runs/vibeboard/boundary/prevmsg-eval.md): first word hit@1 / hit@3:
+table 10.42 / 13.70 %, model alone 2.25 / 13.70, model with the previous message 8.39 / 13.57; words 2-3: model alone 13.30 / 24.22 %, with the
+previous message 14.37 / 25.67 (+1.07 +-0.20 / +1.46 +-0.23 points); two previous messages add nothing (+0.14 +-0.11); joined with a space instead
+of a line break: -0.92 +-0.16 hit@1 over positions 1-3, and at the first word -4.05 points when the previous message had no terminal mark (70.6 % of
+them), where the line break matters most. Correction (cascade, simulated noisy typing, first three words): words wrong 6.69 -> 6.56 % (-0.13
++-0.08), false corrections +0.17 +-0.09 per 100: no use, so the decisions do not get it. Hence: the first word of a message stays the table's (no
+model request at an empty field, as before), the previous message is the model's context from the second word on, switch on.
+
+**Removed:** the switch `vb_model_predict_pause` and its path (`PredictController.pauseMs`, `PredictEnv.postMainDelayed`). Export fields unchanged:
+the scorecard arm bit 128 (`predict_pause`) stays and is always 0, arrival 7 is no longer produced.
+
+**Cost and priority.** The extra requests are ordinary PREDICT jobs (`LlmEngine.predict`), below the current word's DECISION and CONTEXT jobs in
+the engine's priority queue and aborted by them. A start adds at most one prediction request where there was none (one per sentence or line
+start; none at the first word of a field); the previous message adds its tokens once to the model's context per message (then cached). Two more
+first-token indexes (capitalised, leads " " and "") are built once per process when the first start needs them. Timing stages `predict_start`,
+`predict_prev_message`, `predict_start_fallback` count them; model time by purpose stays in `llm_word_predict`.
+
+## 45. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
 
 The context-aware key targets (section 20) need, at the moment a finger goes down, the prior of the state the keyboard is in: the letters typed so far,
 the positions of their taps and the previous words. Until now the prior of a state was computed only after the state began, that is after the previous

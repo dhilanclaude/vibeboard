@@ -22,7 +22,7 @@ object Arm {
     const val LEARNED_CORRECTIONS = 32
     /** HeliBoard's autocorrection is on in this field */
     const val AUTOCORRECT = 64
-    /** model predictions only after a pause (vb_model_predict_pause) */
+    /** model predictions only after a pause (vb_model_predict_pause; the switch was removed, the bit is always 0 from build 77 on) */
     const val PREDICT_PAUSE = 128
     /** personal hit regions (vb_personal_hit_regions) */
     const val HIT_REGIONS = 256

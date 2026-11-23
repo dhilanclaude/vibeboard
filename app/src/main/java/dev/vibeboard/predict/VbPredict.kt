@@ -51,7 +51,6 @@ object VbPredict {
     private val env = object : PredictEnv {
         override fun nowMs() = android.os.SystemClock.uptimeMillis()
         override fun postMain(r: Runnable) { main.post(r) }
-        override fun postMainDelayed(r: Runnable, ms: Long) { main.postDelayed(r, ms) }
         override fun modelReady(): Boolean {
             val a = app ?: return false
             if (!LlmRuntime.modelInstalled(a)) return false
@@ -71,6 +70,11 @@ object VbPredict {
             val store = dev.vibeboard.personal.VbPersonal.modelForUse() ?: return null
             val t = PredictIndexStore.tables() ?: return null
             return PersonalTable(store, params, t.lm, t.lexicon, t.followers)
+        }
+        override fun startTable(): PersonalTable? {
+            val params = personalParams(withModel = false) ?: return null
+            val t = PredictIndexStore.tables() ?: return null
+            return PersonalTable(dev.vibeboard.personal.VbPersonal.modelForUse(), params, t.lm, t.lexicon, t.followers)
         }
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
@@ -94,18 +98,100 @@ object VbPredict {
     /** tests: the field class the collect package would report */
     @Volatile @JvmField var fieldClassForTest: (() -> Int)? = null
     @Volatile private var testController: PredictController? = null
-    private val realController by lazy {
-        PredictController(env, sink, pauseMs = {
-            if (prefs?.getBoolean(VbTypingSettings.PREF_MODEL_PREDICT_PAUSE, VbTypingSettings.DEFAULT_MODEL_PREDICT_PAUSE) == true) PredictController.PAUSE_MS else 0L })
-    }
+    private val realController by lazy { PredictController(env, sink) }
     private val controller: PredictController get() = testController ?: realController
     @JvmStatic fun setControllerForTest(c: PredictController?) { testController = c }
 
     private fun engine(): LlmEngine? { val a = app ?: return null; return try { LlmRuntime.get(a, prefs).engine } catch (_: Throwable) { null } }
 
-    /** From LatinIME.onCreate. Stores the context only. */
+    // ---- the previous message as the model's context (in memory only; see MessageMemory)
+
+    /** the previous message(s) of the current field (memory only) */
+    @JvmField val messages = MessageMemory()
+    /** the context the screen-off receiver is registered on (one per application object) */
+    @Volatile private var screenReceiverOn: Context? = null
+    /** tests: the uptime clock of the message memory, the lock state */
+    @Volatile @JvmField var nowForTest: (() -> Long)? = null
+    @Volatile @JvmField var lockedForTest: Boolean? = null
+    private fun now(): Long = nowForTest?.invoke() ?: android.os.SystemClock.uptimeMillis()
+
+    private fun prevMessageOn(): Boolean = prefs?.getBoolean(VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT, VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT) == true
+
+    /** the switch is on (the hooks skip all work, including reading the editor, when it is off) */
+    @JvmStatic fun prevMessageWanted(): Boolean = try { prevMessageOn() } catch (_: Throwable) { false }
+
+    /** The switch changed (settings screen): off drops what is kept. */
+    @JvmStatic fun prevMessagePrefChanged() { try { messages.clear() } catch (_: Throwable) {} }
+
+    private fun locked(): Boolean = lockedForTest ?: try {
+        (app?.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked ?: false
+    } catch (_: Throwable) { false }
+
+    /**
+     * The field may hold the previous message as context: not private by any of the keyboard's rules (password, no-learning, incognito, e-mail address, URL,
+     * the app's own fields, the device locked; the field class the logs use must be the normal one), and the field takes suggestions.
+     */
+    private fun memoryAllowed(sv: SettingsValues?): Boolean {
+        if (sv == null || !prevMessageOn() || locked() || !dev.vibeboard.collect.Keep.allowed()) return false   // Keep: the gate of everything kept beyond a word
+        if (sv.mIncognitoModeEnabled || sv.mIncognitoWithoutOverride || !sv.needsToLookupSuggestions()) return false
+        val ia = sv.mInputAttributes
+        if (ia.mIsPasswordField || ia.mNoLearning) return false
+        if (ia.mTargetApplicationPackageName == app?.packageName) return false
+        if (ia.mInputType and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT) {
+            val v = ia.mInputType and android.text.InputType.TYPE_MASK_VARIATION
+            if (v == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                || v == android.text.InputType.TYPE_TEXT_VARIATION_URI || v == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || v == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return false
+        }
+        return true
+    }
+
+    private fun fieldNormal(): Boolean = (fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()) == FieldClass.NORMAL.id
+
+    /**
+     * A field starts (InputLogic.startInput, before the keyboard's own state is reset): [pkg], [fieldId] and [inputType] name the field; [selStart]/[selEnd]
+     * its initial selection; [textAfter] the text after the cursor if the editor told (null: unknown); [oldText] the text the keyboard held before the start,
+     * read from its cache only. The same field starting again empty after it held text is a send (some apps restart the field instead of emptying it).
+     */
+    @JvmStatic fun onFieldStart(sv: SettingsValues?, pkg: String?, fieldId: Int, inputType: Int, selStart: Int, selEnd: Int, textAfter: CharSequence?, oldText: CharSequence?) {
+        try {
+            if (!memoryAllowed(sv)) { messages.startField(null); return }
+            val key = "$pkg|$fieldId|$inputType"
+            if (key == messages.currentField && selStart <= 0 && selEnd <= 0 && textAfter.isNullOrEmpty() && !oldText.isNullOrEmpty()) messages.sent(key, oldText, now())
+            else messages.startField(key)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * The editor moved the cursor to the start of the field and nothing follows it (InputLogic.onUpdateSelection, a change the keyboard did not make):
+     * the app emptied the field. [oldText] is the text the keyboard held before (its cache only).
+     */
+    @JvmStatic fun onFieldEmptied(sv: SettingsValues?, oldText: CharSequence?) {
+        try {
+            if (!memoryAllowed(sv) || !fieldNormal()) { messages.clear(); return }
+            messages.sent(messages.currentField, oldText, now())
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** The folded last word of the previous message when the current field is at its start and one is kept (for the store's message-start counts). */
+    @JvmStatic fun previousMessageLastWord(): String? = try {
+        messages.last(messages.currentField, now())?.let { dev.vibeboard.engine.personal.Boundary.at(it + "\n", false)?.before }
+    } catch (_: Throwable) { null }
+
+    /** From LatinIME.onCreate. Stores the context; the message memory is dropped whenever the screen turns off. */
     @JvmStatic fun init(context: Context) {
         try { app = context.applicationContext; prefs = context.applicationContext.prefs() } catch (_: Throwable) {}
+        try {
+            val ac = context.applicationContext
+            if (screenReceiverOn !== ac) {
+                val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context?, i: android.content.Intent?) { messages.clear() } }
+                androidx.core.content.ContextCompat.registerReceiver(ac, r, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED)   // a protected system broadcast: only the system sends it, and it can only drop the memory
+                screenReceiverOn = ac
+            }
+        } catch (_: Throwable) {}
     }
 
     /** Whether the user's switch is on (default on); it only has an effect when a model is installed and loaded. */
@@ -149,7 +235,10 @@ object VbPredict {
             val blocked: ((String) -> Boolean)? = if (sv.mBlockPotentiallyOffensive && facilitator != null) { w -> facilitator.vbIsPossiblyOffensive(w) } else null
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
             val text = LlmGlueCoreText.read(source) ?: return
-            controller.onStripShown(StripRequest(shown, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId()), modelOn)
+            val whole = text.length < LlmGlueCore.READ_CHARS
+            // the previous message(s) of this field while a new message is typed (the whole field is read), only with the model and the switch on
+            val prefix = if (modelOn && whole && memoryAllowed(sv) && fieldNormal()) messages.prefix(messages.currentField, now()) { m -> LlmGlueCoreText.form(m) } else ""
+            controller.onStripShown(StripRequest(shown, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix), modelOn)
         } catch (_: Throwable) {
         }
     }
@@ -164,5 +253,8 @@ object VbPredict {
             val p = prefs
             return Truecase.apply(raw, raw.length < LlmGlueCore.READ_CHARS, p?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
         }
+        /** a whole earlier message in the form the model reads */
+        fun form(message: String): String =
+            Truecase.apply(message, true, prefs?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
     }
 }
