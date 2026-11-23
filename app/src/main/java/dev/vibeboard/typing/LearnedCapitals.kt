@@ -106,7 +106,7 @@ object LearnedCapitals {
      * [textBeforeCursor] is asked only when needed.
      */
     @JvmStatic fun onCommit(vb: VbTypingSettings, chosen: String, typed: String, mode: CapsMode?, textBeforeCursor: (Int) -> CharSequence?) {
-        if (!vb.learnedCapitals || typed.isEmpty()) return
+        if (!vb.learnedCapitals || typed.isEmpty() || !dev.vibeboard.collect.Keep.allowed()) return // nothing is learned in a private field
         val changed = observe(chosen, typed, mode ?: CapsMode.OFF) { // the shift state is unknown for a word that did not start with a letter key
             val before = textBeforeWord(textBeforeCursor(typed.length + 40), typed)
             before == null || isSentenceStart(before)

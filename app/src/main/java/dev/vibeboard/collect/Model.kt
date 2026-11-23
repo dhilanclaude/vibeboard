@@ -10,10 +10,17 @@ enum class Tier { PLAIN, AUTO, PICK, GOLD }
 /** Relation of a tap to the tap before it. FIRST: no tap in the previous 1500 ms. */
 enum class Ctx { FIRST, SAME, OTHER }
 
-/** Privacy class of the current text field. Everything except NORMAL is excluded from collection. */
+/**
+ * Privacy class of the current text field. Everything except NORMAL is excluded from collection ([collected]: something may be kept).
+ * [machinery]: the typing machinery (key targets, the decoder, the model's second opinion, missing-space repair, learned corrections and personal
+ * words applied, next-word suggestions) runs in the field, reading its taps and text in memory only. NO_LEARNING (the app asked for no personalised
+ * learning, or for no suggestions and the keyboard shows them anyway) and INCOGNITO are "private": the machinery runs, nothing is kept ([Keep]).
+ * Password, e-mail and address fields, the lock screen and the keyboard's own app keep static regions and HeliBoard's behaviour.
+ */
 enum class FieldClass(val id: Int) {
     NORMAL(0), PASSWORD(1), NO_LEARNING(2), INCOGNITO(3), EMAIL(4), URI(5), OWN_APP(6), LOCKED(7), UNKNOWN(8);
     val collected get() = this == NORMAL
+    val machinery get() = this == NORMAL || this == NO_LEARNING || this == INCOGNITO
 }
 
 /**

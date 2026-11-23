@@ -49,12 +49,25 @@ object LearnedCorrections {
 
     private fun nowHour(): Long = nowHourForTest ?: (System.currentTimeMillis() / 3_600_000L)
 
-    /** Whether words typed with [sv] may be learned from and corrected by the pairs: the switch, HeliBoard's learning, the field and the lock. */
+    /**
+     * Whether words typed with [sv] may be learned from: [usable], and a field where something may be kept (not incognito, no-learning, a field
+     * that asked for no suggestions, nor the user's incognito switch; [dev.vibeboard.collect.Keep]).
+     */
     @JvmStatic fun allowed(sv: SettingsValues?): Boolean {
+        if (!usable(sv) || sv!!.mIncognitoModeEnabled || sv.mInputAttributes.mNoLearning) return false
+        return dev.vibeboard.collect.Keep.allowed()
+    }
+
+    /**
+     * Whether the pairs may correct words typed with [sv], as read-only knowledge: the switch, HeliBoard's personalised suggestions, the field and the
+     * lock. Also in private fields (incognito, no-learning, no suggestions asked for), where nothing is learned ([allowed]); never in password, e-mail
+     * and address fields or the keyboard's own app.
+     */
+    @JvmStatic fun usable(sv: SettingsValues?): Boolean {
         if (sv == null || !sv.mVbTyping.learnedCorrections || lockedField) return false
-        if (!sv.mUsePersonalizedDicts || sv.mIncognitoModeEnabled || !sv.needsToLookupSuggestions()) return false
+        if (!sv.mUsePersonalizedDicts || !sv.needsToLookupSuggestions()) return false
         val ia = sv.mInputAttributes
-        if (ia.mIsPasswordField || ia.mNoLearning) return false
+        if (ia.mIsPasswordField) return false
         CorrStore.appPackage()?.let { if (ia.mTargetApplicationPackageName == it) return false }
         if (ia.mInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val v = ia.mInputType and InputType.TYPE_MASK_VARIATION
@@ -133,7 +146,7 @@ object LearnedCorrections {
      */
     @JvmStatic fun lookup(typed: String, sentenceStart: Boolean, vb: VbTypingSettings, english: Boolean): Match? {
         if (!vb.learnedCorrectionsActive || !CorrectionRules.isWordish(typed) || model.isEmpty()) return null
-        if (!allowed(Settings.getValues())) return null
+        if (!usable(Settings.getValues())) return null // applied as read-only knowledge also in private fields
         val d = model.decision(typed, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, nowHour()) ?: return null
         val stored = d.pair.word
         var out = CorrectionRules.applyCase(typed, stored)

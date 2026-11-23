@@ -196,15 +196,21 @@ class KeyVizTest {
         assertEquals(1, computed, "view on: the prior is computed for the picture")
         d.vbRefresh()
         assertSame(r, d.detectHitKey(x, y), "but a tap with the switch off never uses it")
-        // a field that is not collected: no prior at all
+        // incognito: a private field, the machinery runs (nothing is kept): the prior is computed as anywhere else
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
         VbCollect.refreshConfig(latinIME)
         KeyViz.setEnabled(true)                                         // (refreshConfig read the absent preference)
+        assertTrue(KeyPriors.computeWanted())
+        KeyPriors.stateChanged("", arrayOf("we", "have"))
+        assertEquals(2, computed, "incognito: computed")
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        // a password field: the machinery is off, no prior at all
+        VbCollect.startField(latinIME, android.view.inputmethod.EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }, Settings.getValues())
+        KeyViz.setEnabled(true)
         assertTrue(!KeyPriors.computeWanted())
         KeyPriors.stateChanged("", arrayOf("we", "have"))
-        assertEquals(1, computed, "incognito: nothing computed")
-        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
-        VbCollect.refreshConfig(latinIME)
+        assertEquals(2, computed, "password field: nothing computed")
+        VbCollect.startField(latinIME, android.view.inputmethod.EditorInfo(), Settings.getValues())
         KeyViz.setEnabled(false)
         assertTrue(!KeyPriors.preview)
     }
@@ -253,5 +259,15 @@ class KeyVizTest {
         // a layout with other keys differs
         val other = a.sortedKeys.first { it.code == 'q'.code }
         assertTrue(fa.contains("|${'q'.code}:${other.hitBox.left},"), "keys are in the fingerprint")
+    }
+
+    @Test fun inAPrivateFieldTheLineSaysNothingIsKept() {
+        val hit = HitEngine.keyHitFor(kb)
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        val snap = snapshot(weighted('e'.code, 0.97))
+        val priv = KeyViz.render(kb, 0, 0, hit, snap, priorInEffect = true, priorExpected = true, w, h, privateField = true)
+        assertTrue(priv.text.startsWith("Private field: nothing kept; Key targets ON"), priv.text)
+        val off = KeyViz.render(kb, 0, 0, hit, null, priorInEffect = false, priorExpected = false, w, h, privateField = false)
+        assertTrue(off.text.startsWith("No prior in this field: static regions"), off.text)
     }
 }

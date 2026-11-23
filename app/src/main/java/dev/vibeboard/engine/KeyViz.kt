@@ -33,8 +33,10 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Cost: with the setting off, one volatile read in the keyboard view's onDraw and in [KeyPriors]; nothing else runs. With it on, the map is computed
  * on its own low-priority thread after every input event (and when the prior for the state arrives) and drawn as one cached bitmap; onDraw never
- * waits (it draws the last finished picture of the same keyboard, or nothing). Nothing is stored or exported. In fields that are not collected
- * (password, incognito, no-learning) no prior exists, so only the static regions are drawn.
+ * waits (it draws the last finished picture of the same keyboard, or nothing). Nothing is stored or exported. In private fields (incognito,
+ * no-learning, no suggestions asked for, the incognito switch) the priors run as anywhere else and the line starts "Private field: nothing kept".
+ * In fields where the machinery is off
+ * (password, e-mail, address, the lock screen) no prior exists, so only the static regions are drawn.
  */
 object KeyViz {
     const val PREF = "vb_show_key_targets"
@@ -149,7 +151,9 @@ object KeyViz {
     /** What one picture shows, also returned for tests and the legend. [reach]: how far (px) a region reaches at most beyond its printed cell. */
     class Summary(val reach: Int, val altReach: Int, val spaceReach: Int, val altSpaceReach: Int, val changedPx: Int, val altChangedPx: Int)
 
-    class Picture(val keyboard: Keyboard, val w: Int, val h: Int, val bitmap: Bitmap, val summary: Summary, val effective: Labels)
+    class Picture(val keyboard: Keyboard, val w: Int, val h: Int, val bitmap: Bitmap, val summary: Summary, val effective: Labels,
+                  /** the line of text drawn over the view (what is in effect, and "Private field: nothing kept" where that holds) */
+                  val text: String = "")
 
     private const val GAINED = 0x7000E676
     private const val LOST = 0x70FF9100
@@ -199,7 +203,8 @@ object KeyViz {
     }
 
     /** the picture for one state (render thread) */
-    fun render(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, priorInEffect: Boolean, priorExpected: Boolean, w: Int, h: Int): Picture {
+    fun render(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, priorInEffect: Boolean, priorExpected: Boolean, w: Int, h: Int,
+               privateField: Boolean = dev.vibeboard.collect.Keep.isPrivate() && dev.vibeboard.collect.VbCollect.machinery()): Picture {
         val b = baseCache?.takeIf { it.matches(keyboard, hit, cx, cy, w, h) } ?: base(keyboard, cx, cy, hit, w, h).also { baseCache = it }
         val keys = b.keys
         val rule = ruleKeys(keys)
@@ -219,7 +224,7 @@ object KeyViz {
         bm.setPixels(px, 0, w, 0, 0, w, h)
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
-        val mode = when {
+        val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
             modelAlt != null && prior!!.modelLive -> "Key targets ON, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets ON, n-gram context in effect; dashed: model-mixed"
             priorInEffect && prior != null && compareModel -> "Key targets ON, context in effect; no model prior for this word; dashed: static"
@@ -239,7 +244,7 @@ object KeyViz {
             c.drawRect(0f, 0f, minOf(w.toFloat(), tp.measureText(text) + 12f), tp.textSize + 7f, bg)
             c.drawText(text, 6f, tp.textSize + 1f, tp)
         } catch (_: Throwable) {}
-        return Picture(keyboard, w, h, bm, Summary(r[0], ra[0], r[1], ra[1], r[2], ra[2]), eff)
+        return Picture(keyboard, w, h, bm, Summary(r[0], ra[0], r[1], ra[1], r[2], ra[2]), eff, text)
     }
 
     // ---- requests (main thread), the render thread, drawing
@@ -342,7 +347,7 @@ object KeyViz {
                 heldFor = r.state
                 held.incrementAndGet()
                 main.postDelayed(requestRunnable, HOLD_MS)
-                if (lp0.keyboard !== r.keyboard) main.post { if (enabled && picture === lp0) { picture = Picture(r.keyboard, lp0.w, lp0.h, lp0.bitmap, lp0.summary, lp0.effective); last = Made(r.keyboard, l0.hit, l0.prior, l0.inEffect, l0.expected, l0.w, l0.h, l0.cx, l0.cy, l0.hitId, l0.compareModel); r.view.get()?.invalidate() } }
+                if (lp0.keyboard !== r.keyboard) main.post { if (enabled && picture === lp0) { picture = Picture(r.keyboard, lp0.w, lp0.h, lp0.bitmap, lp0.summary, lp0.effective, lp0.text); last = Made(r.keyboard, l0.hit, l0.prior, l0.inEffect, l0.expected, l0.w, l0.h, l0.cx, l0.cy, l0.hitId, l0.compareModel); r.view.get()?.invalidate() } }
                 return
             }
             val l = last
@@ -354,7 +359,7 @@ object KeyViz {
             if (l != null && lp != null && lp.keyboard === l.keyboard && sameRegions(l, r, snap, hitId)) {
                 last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
                 reused.incrementAndGet()
-                if (lp.keyboard !== r.keyboard) main.post { if (enabled && picture === lp) { picture = Picture(r.keyboard, lp.w, lp.h, lp.bitmap, lp.summary, lp.effective); r.view.get()?.invalidate() } }
+                if (lp.keyboard !== r.keyboard) main.post { if (enabled && picture === lp) { picture = Picture(r.keyboard, lp.w, lp.h, lp.bitmap, lp.summary, lp.effective, lp.text); r.view.get()?.invalidate() } }
                 return
             }
             val t0 = SystemClock.uptimeMillis()

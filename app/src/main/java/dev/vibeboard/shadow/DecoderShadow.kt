@@ -355,7 +355,7 @@ object DecoderShadow : DecoderHook {
     }
 
     private fun walkIfDue(t: Long, requireIdle: Boolean) {
-        if (!userStale || userBuilding || !VbCollect.collecting()) return
+        if (!userStale || userBuilding || !VbCollect.machinery()) return   // the user-word trie is read-only knowledge: also for private fields
         val m = userMain ?: return
         val src = userSource ?: return
         if (requireIdle && t - lastKeyMs < USER_IDLE_MS) return

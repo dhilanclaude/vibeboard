@@ -121,21 +121,21 @@ class PredictGatingTest {
         assertEquals(0, requests); assertEquals(0, textReads)
     }
 
-    @Test fun incognitoModeNeverAsksTheModelOrReadsTheText() {
+    @Test fun incognitoModeAsksTheModelLikeAnOrdinaryField() {   // a private field: shown, nothing kept (dev.vibeboard.collect.Keep)
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
         field(InputType.TYPE_CLASS_TEXT)
         strip()
-        assertEquals(0, requests); assertEquals(0, textReads)
+        assertEquals(1, requests)
     }
 
 
     // no-personalised-learning fields (IME_FLAG_NO_PERSONALIZED_LEARNING) are class 2 of the log, excluded by the next test; the Robolectric editor shadow does not carry imeOptions into InputAttributes
-    @Test fun fieldClassesTheLogsExcludeAreExcludedHere() {
+    @Test fun fieldClassesWhereTheMachineryIsOffAreExcludedHereAndPrivateOnesAreNot() {
         field(InputType.TYPE_CLASS_TEXT)
-        for (cls in listOf(1, 2, 3, 4, 5, 6, 7, 8)) { VbPredict.fieldClassForTest = { cls }; strip() }
+        for (cls in listOf(1, 4, 5, 6, 7, 8)) { VbPredict.fieldClassForTest = { cls }; strip() }   // password, e-mail, URI, own app, locked, unknown
         assertEquals(0, requests)
-        VbPredict.fieldClassForTest = { 0 }; strip()
-        assertEquals(1, requests)
+        for (cls in listOf(2, 3, 0)) { VbPredict.fieldClassForTest = { cls }; strip() }           // no-learning, incognito (nothing kept there), normal
+        assertEquals(3, requests)
     }
 
     @Test fun suggestionsTurnedOffInTheFieldMeansNoPredictionsWithTheOverrideOff() {
@@ -145,12 +145,12 @@ class PredictGatingTest {
         assertEquals(0, requests)
     }
 
-    @Test fun anOverriddenFieldShowsPredictionsButOnlyAsANoLearningClassField() {
+    @Test fun anOverriddenFieldShowsPredictions() {
         field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        VbPredict.fieldClassForTest = { 3 }; strip()
-        assertEquals(0, requests)
         VbPredict.fieldClassForTest = { 2 }; strip()
         assertEquals(1, requests)
+        VbPredict.fieldClassForTest = { 1 }; strip()
+        assertEquals(1, requests, "not as a password field")
     }
 
     private fun predictions(vararg w: String): SuggestedWords {
