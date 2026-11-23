@@ -50,6 +50,10 @@ object Eval {
         }
         if (intended in top3) m.add("top3")
         if (tok.hiddenSpaces == 1 && output == intended) m.add("hidden_recovered")
+        if (output == intended) m.add("words_right", tok.intended.size.toDouble())
+        if (tok.hiddenSpaces == 1) { val k = if (tok.slips == 1) "slip" else "nat"; m.add("tokens_${k}1"); if (output == intended) m.add("${k}_recovered") }
+        if (!hidden) { m.add("tokens_nohid"); if (ool) m.add("tokens_nohid_ool") }
+        if (output.contains(' ')) { m.add("split_out"); if (!hidden) { m.add("false_split"); if (ool) m.add("false_split_ool") } else if (output == intended) m.add("split_right") }
         if (timed) { m.add("timed_tokens"); m.add("nanos", nanos.toDouble()) }
     }
 

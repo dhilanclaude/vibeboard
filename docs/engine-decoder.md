@@ -1273,7 +1273,97 @@ impossible by construction (exact token key) and tested. Memory: the memo holds 
 extra KV cells of the existing 512. The prefetch never cancels and is never ahead of a question. On a phone the model's threads compete with
 typing for the cores during every decode; priority and thread count are unchanged (Language model screen presets).
 
-## 28. Seeing the key targets: a debug overlay (`vb_show_key_targets`, default off, branch p2-keyviz)
+## 27. Missing-space repair (`vb_repair_missing_spaces`, default on, branch p2-spacefix)
+
+**What.** A tap meant for the space bar that lands on a letter (most often a bottom-row letter just above the bar) leaves two words glued
+together: `hellobworld`. The keyboard's own corrector rarely splits such a token; the decoder's hidden-space hypotheses (section 5) do, but
+the decoder only acts with its switch on. The repair is a feature of its own, for the case where the keyboard's own corrector acts (decoder
+switch off): when the decoder's reading of the finished token is a two-word string whose score beats both the typed string and the
+keyboard's own choice by `SpaceRepair.MARGIN` nats, the two words are committed instead, as an autocorrection.
+
+**Rule.** `score = lm + 1.6 x touch` (the live decoder: same lexicon, n-gram, user words, touch model). Split if
+`score(best two-word reading) - max(score(typed string), score(the keyboard's choice)) > MARGIN`. A keyboard choice the decoder did not rank is
+stood in for by the decoder's best one-word reading. Never when the typed string is a word of the user's dictionaries, when an explicit
+replacement stands (text replacement, automatic I, learned correction, whitelist or shortcut), for gestures, resumed words, a cursor inside
+the word, digits, mostly-capital tokens, fewer than 3 taps, or outside fields whose taps are collected (so never in password, incognito,
+no-learning, e-mail or address fields). The hidden-space prior stays 0: within the hypotheses the decoder ranks, a prior d moves every
+two-word score by 1.6 d, i.e. it is the margin moved by -1.6 d; the margin is the one knob.
+
+**Timing.** Nothing is computed on the typing path. After every input event (`InputLogic.vbKeyPrior`, main thread) the composing state gets
+a new id and a job on its own thread (`vb-space-repair`) decodes the word (`LiveDecoder.decodeForRepair`, serialised with the live decoder)
+and publishes the result for that id. The strip (`Suggest`, suggestion thread) and the commit (`InputLogic.commitCurrentAutoCorrection`)
+only read it; a result for an older state (a letter added, a cursor move, a pick, a field change: `SpaceRepair.invalidate`) or none yet
+means the keyboard's own decision stands (counted as `spacefix.not_ready`). With the repair on, the decoder's lexicon and n-gram are
+loaded as for the decoder switch (`DecoderShadow.applyPref(repair = ...)`).
+
+**What the user sees.** When the result is ready before the strip is computed (the usual case: the strip waits about 100 ms after a key),
+the two words are the middle suggestion in bold, like any autocorrection; Space or a punctuation mark commits them (the punctuation follows the
+second word), the correction flashes. Capitals follow the typed string (a capital first letter, or all capitals); the automatic I forms apply
+to each word. Backspace right after the commit restores the typed string (HeliBoard's revert, used for this commit only; other
+autocorrections keep Vibeboard's re-open-with-strip behaviour). A restored string is committed, not composed, so the repair cannot fire on
+it again; re-opening it makes it a resumed word, which the repair never touches. A restore counts against the split: the same typed string
+is not split again in this session (memory only, at most 64 strings, nothing stored), and with "learn restored words" on the restored
+string becomes a word of the user's dictionaries, which blocks it for good.
+
+**Measured.** Counters (numbers-only export, no schema change): `spacefix.proposed` (the strip showed a split), `spacefix.split`
+(committed), `spacefix.restored` (restored by the user), `spacefix.not_ready`, `spacefix.blocked`; timing stage `space_repair` (ms per
+decode, n = taps). The debug correction log marks the entry with `"space_split": true` and `why` gains `space-split`; the viewer shows
+"space-split" in the details line. With the repair on, the decoder event's `committed_is_final` and `equals_committed` describe the
+committed two words: the judgement of "the keyboard's decision" then includes the repair's splits (`spacefix.split` counts them).
+
+**Why this default.** Chosen in the simulation on public text (engine-eval system kind `spacefix`, on top of the plain corrector as the stand-in for
+the keyboard's own; run key `slipspace` for the stress variant). The simulated typist misses the bar now and then, as a real one does. At
+every margin tried (0 to 24 nats) and on both text sets the repair recovers most glued tokens and the net gain in words right is clearly
+positive, so the feature is on by default. The false splits (a one-word token split in two) fall steadily as the margin grows, while the
+recoveries hardly move up to about 10 nats and drop faster beyond; 10 keeps nearly all of the recoveries of a margin of 0 with far fewer
+false splits. A hidden-space prior is the same as a margin shift (checked by decoding with the prior itself), so the prior stays 0. A slip
+deep inside a bottom-row letter (far from the bar) is outside the decoder's gate (`spaceGateNats` 7) and is not repaired; widening the gate
+would catch such slips only at many more false splits, so the gate is unchanged.
+
+**Context-aware key targets.** With `vb_key_priors` on, a tap outside the 0.5 core of its letter's cell can go to the space bar when the
+prior favours a space (a complete word so far) by at least twice the touch evidence for the letter, capped at 3 nats. A glued tap deep in
+the letter's cell, or more than about 3 nats closer to the letter than to the bar, is beyond it; the repair works after the fact and does
+not depend on where the tap landed. The key-target rule is unchanged.
+
+**Not covered.** A space that was never tapped at all (`helloworld`): the hidden-space hypothesis replaces a tap, it does not insert one
+(the keyboard's own corrector often splits those). The model's mixture (section 25) is not consulted: on the real events it agreed with every
+split the rule made. With key targets also on, the word is decoded twice per key (once for the prior, once for the repair).
+## 28. The commit waits only for an answer that can come; failures, cancellations and the block (branch p2-llmwait)
+
+**The adaptive wait** (`AdaptiveWait`, used by `CascadeLive.beforeCommit`). In live mode a word whose model answer is not there at the commit used to wait
+the whole budget (`vb_cascade_wait_ms`, 40 ms). Where the model is usually late that is 40 ms on nearly every word for nothing. Now every request of the
+cascade (live and shadow) leaves an answer time: answered after T ms (request queued to answer, also when the answer came after the commit), or ended
+without an answer after d ms (replaced by a newer request, failed: all that is known is T > d). The last 16 of each are kept for the process (a field change keeps
+them: they describe the device; the two kinds are kept apart, so that the many short unanswered times of a slow device, where each key's request replaces the waiting one, cannot push the answer times out). At a commit whose answer is still out, with the request queued `age` ms ago and the budget `max`:
+- hits = answers with age < T <= age + max; misses = answers with T > age + max and requests without an answer whose d > age + max (answers faster than
+  `age`, and unanswered requests that ended inside the window, say nothing about this request);
+- fewer than 4 requests seen: wait up to max (as before); fewer than 2 hits + misses: wait at most 10 ms (this request is slower than every recent one);
+- hits below 20 % of hits + misses: no wait;
+- else wait until the latest hit would have arrived plus 4 ms, at most max.
+The wait ends when the answer arrives. Added commit latency per word: no wait 0 ms (the plan is a pass over 16 numbers, microseconds); otherwise at most
+min(max, latest hit - age + 4 ms), 10 ms in the grace case; worst case max = 40 ms, as before, which only the first 4 requests after the keyboard starts and
+a device whose recent answers are mostly within reach can cost. Expected per word = share of commits whose answer is still out x mean wait among them: on a
+device where answers come seconds late (the emulator) it is 0 after the first 4 requests; on a fast device it is at most what it was, because each wait
+stops at the time the recent answers came. The late answer is kept for the log (in_time, answer_ms as in schema 17; `in_time` still means "within the full
+budget", so words that were skipped although the answer came within 40 ms are visible as `cascade_wait_skip_lost`). With the decoder switch off nothing
+waits; the shadow records what the rule would do (`cascade_wait_shadow_skip` / `_wait`). Timing entries: schema 18 in docs/vibeboard-collect-schema.md.
+
+**The five-minute block.** `LlmEngine` blocked the model for 5 minutes after 3 failed calls in a row. A cancelled call is not supposed to count, and the
+Kotlin side maps the native status CANCELLED to a superseded request. But the native `sync_tokens` turned one kind of cancellation into ERROR: a cancel
+during a context evaluation resets the cache (`reset_cache`), so the next call evaluates the priming prefix again (`build_prefix`); a cancel there made
+`build_prefix` return false and `sync_tokens` return ERROR. On a slow device, where a newer prediction cancels the running one every word, three of these
+in a row block the model. The host test `vb_llm_test MODEL cancel` shows it: a cancel during the priming prefix returned ERROR before the fix, CANCELLED
+after; with a second thread cancelling every 2-100 ms, 59 of 400 context calls returned ERROR before the fix, 0 after. Changes: `sync_tokens` returns
+CANCELLED when the prefix evaluation was cancelled; the block starts at 30 s and doubles with each further block that follows without a successful call
+between (30 s, 1, 2, 4, then 5 min at most); every failed call is logged as `llm_fail_<reason>`, a block as `llm_blocked` (its length), a request refused
+during a block as `llm_refused_blocked`; a prediction whose candidate gathering (app code) throws fails that request without counting as a model failure
+(`llm_gather_error`). A slow answer never counted: the engine has no timeout (the glue's 30 s stall guard logs `llm_stalled` and does not block).
+
+**Learned corrections in the export.** `learned_corrections_automatic` was the number of pairs automatic at export time; an undo takes a pair back below the
+threshold, so it read 0 after automatic corrections that were undone. It now counts committed words replaced automatically by a pair (stats counter
+`corrections.automatic`), with `learned_corrections_offered` and `learned_corrections_undone` beside it and the old number as
+`learned_corrections_automatic_pairs` (schema 18).
+## 29. Seeing the key targets: a debug overlay (`vb_show_key_targets`, default off, branch p2-keyviz)
 
 What decides the key of a tap is invisible: the printed cells, the personal hit regions (section on `vb_personal_hit_regions`), the space bar's
 edge (`vb_space_edge`) and, when switched on, the context-aware key targets (`vb_key_priors`). The switch "Show key targets (debug)" on the

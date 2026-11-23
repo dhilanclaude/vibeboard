@@ -411,13 +411,20 @@ public final class InputLogic {
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
     private void vbKeyPrior() {
-        if (!dev.vibeboard.engine.KeyPriors.computeWanted()) { dev.vibeboard.engine.KeyPriors.stateChanged(null, null); return; }
+        final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
+        final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
+        if (!prior) dev.vibeboard.engine.KeyPriors.stateChanged(null, null);
+        if (!repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(null, null);
+        if (!prior && !repair) return;
         String[] prev = null;
         try {
             prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
-        dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
+        if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
+        // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
+        if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() ? mWordComposer.getTypedWord() : null, prev);
     }
 
     // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
@@ -1680,7 +1687,8 @@ public final class InputLogic {
             inputTransaction.setRequiresUpdateSuggestions();
             return;
         }
-        if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
+        if (mLastComposedWord.canRevertCommit() && (sv.mBackspaceRevertsAutocorrect // vibeboard: Backspace right after a missing-space repair restores the typed string
+                || dev.vibeboard.shadow.SpaceRepair.revertsOnBackspace(mLastComposedWord.mTypedWord, mLastComposedWord.mCommittedWord))) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             revertCommit(inputTransaction);
             VbCollect.commitReverted(); // vibeboard
@@ -2450,6 +2458,7 @@ public final class InputLogic {
         }
         vbRestoreLearning(inputTransaction.getSettingsValues(), originallyTypedWord.toString()); // vibeboard
         dev.vibeboard.typing.LearnedCorrections.onRevert(originallyTypedWord.toString(), committedWordString); // vibeboard
+        dev.vibeboard.shadow.SpaceRepair.onRevert(originallyTypedWord.toString(), committedWordString); // vibeboard: a restored split counts against it
         final String stringToCommit = originallyTypedWord +
                 (usePhantomSpace ? "" : separatorString);
         final SpannableString textToCommit = new SpannableString(stringToCommit);
@@ -2925,6 +2934,16 @@ public final class InputLogic {
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
         }
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
+        // vibeboard: missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two words
+        // (a tap meant for the space bar landed on a letter) is committed as the two words, like an autocorrection; it only reads a decode made off this thread
+        if (!settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !settingsValues.mIncognitoModeEnabled) {
+            final String vbSplit = dev.vibeboard.shadow.SpaceRepair.atCommit(mWordComposer.getTypedWord(),
+                    autoCorrectionOrNull != null ? autoCorrectionOrNull.getWord() : null,
+                    settingsValues.mVbTyping.getAutoIActive() && "en".equals(mDictionaryFacilitator.getMainLocale().getLanguage()));
+            if (vbSplit != null && (autoCorrectionOrNull == null || !vbSplit.equals(autoCorrectionOrNull.getWord())))
+                autoCorrectionOrNull = dev.vibeboard.typing.VbDecoderStrip.INSTANCE.correction(vbSplit);
+        }
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
         boolean isBatchMode = mWordComposer.isBatchMode();

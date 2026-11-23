@@ -15,6 +15,7 @@
 // rowcost: one decode as a function of its rows (trie level vs context chunk)
 // memo  : the word memo is used only after identical context tokens, and cleared when it must be
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -25,6 +26,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../../main/cpp/vb_llm.h"
@@ -986,6 +988,77 @@ static int test_dbg(Llm &m) {
     return 0;
 }
 
+// A cancelled call must report Cancelled, never Error (the app counts errors towards blocking the model), and the next call without a
+// cancel must work. Part 1 is deterministic: a cancel while the text is evaluated empties the cache, so the next call evaluates the
+// priming prefix again; a cancel there must also be Cancelled. Part 2: a second thread cancels at random moments while calls run.
+static int test_cancel(Llm &m, int calls) {
+    std::printf("== CANCEL: a cancelled call is Cancelled, never Error; the next call works\n");
+    auto nm = [](Status s) { return s == Status::Ok ? "ok" : s == Status::Cancelled ? "cancelled" : "ERROR"; };
+    int bad = 0;
+    const std::string a = "We could meet at the station after work and then walk down to the ";
+    const std::string b = a + "old harbour where the boats come in every evening, if the weather holds and nobody is late again. ";
+    std::vector<WordScore> ws;
+    ScoreStats ss;
+    m.clear_cancel();
+    Status s0 = m.set_context(a, nullptr);
+    m.request_cancel();
+    Status s1 = m.set_context(b, nullptr);   // new tokens: cancelled, the cache is reset
+    Status s2 = m.set_context(a, nullptr);   // the priming prefix is evaluated again, the cancel still stands
+    m.clear_cancel();
+    Status s3 = m.set_context(a, nullptr);
+    Status s4 = m.score_words({"harbour", "house", "hotel"}, ws, &ss);
+    std::printf("  context %s; cancelled while evaluating the text: %s; cancelled while evaluating the priming prefix: %s; next call: %s, scoring: %s\n",
+                nm(s0), nm(s1), nm(s2), nm(s3), nm(s4));
+    if (s0 != Status::Ok || s1 != Status::Cancelled || s2 != Status::Cancelled || s3 != Status::Ok || s4 != Status::Ok) bad++;
+    std::printf("  part 1 %s\n", bad ? "FAIL" : "PASS");
+
+    std::string text;
+    for (int i = 0; i < N_CORPUS && text.size() < 9000; i++) text += std::string(CORPUS[i]) + " ";
+    std::vector<size_t> starts;
+    for (size_t i = 1; i < text.size(); i++) if (text[i - 1] == ' ' && text[i] != ' ') starts.push_back(i);
+    std::atomic<bool> stop{false};
+    std::thread canceller([&] {
+        std::mt19937 r(5);
+        while (!stop.load()) { std::this_thread::sleep_for(std::chrono::microseconds(2000 + r() % 100000)); m.request_cancel(); }
+    });
+    // [kind][ok, cancelled, error]
+    int n[3][3] = {{0}};
+    int recovered = 0, after_cancel = 0;
+    bool last_cancelled = false;
+    auto put = [&](int kind, Status s) { n[kind][s == Status::Ok ? 0 : s == Status::Cancelled ? 1 : 2]++; };
+    for (int k = 0; k < calls && k < (int)starts.size(); k++) {
+        std::string before = text.substr(0, starts[(size_t)k]);
+        if (before.size() > 600) before = before.substr(before.size() - 600);
+        size_t e = text.find(' ', starts[(size_t)k]);
+        std::string word = strip_punct(text.substr(starts[(size_t)k], e - starts[(size_t)k]));
+        if (word.empty()) continue;
+        m.clear_cancel();   // like the app's worker: a cancel belongs to the request it was meant for
+        Status s = m.set_context(before, nullptr);
+        put(0, s);
+        if (last_cancelled) { after_cancel++; if (s == Status::Ok) recovered++; }
+        last_cancelled = s == Status::Cancelled;
+        if (s != Status::Ok) continue;
+        std::vector<TokenLp> top;
+        put(1, m.top_tokens(24, true, top));
+        Status sc = m.score_words({word, word + "s", "the", "and", "really"}, ws, &ss);
+        put(2, sc);
+        if (sc == Status::Cancelled) last_cancelled = true;
+    }
+    stop = true;
+    canceller.join();
+    m.clear_cancel();
+    const char *kinds[3] = {"set_context", "top_tokens", "score_words"};
+    int errors = 0;
+    for (int i = 0; i < 3; i++) {
+        std::printf("  %-12s ok %d, cancelled %d, error %d\n", kinds[i], n[i][0], n[i][1], n[i][2]);
+        errors += n[i][2];
+    }
+    std::printf("  a call after a cancelled one: %d, of them ok %d (the rest were cancelled again)\n", after_cancel, recovered);
+    std::printf("  part 2 %s\n", errors ? "FAIL" : "PASS");
+    std::printf("TEST CANCEL %s\n", bad || errors ? "FAIL" : "PASS");
+    return bad || errors ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: %s MODEL [--threads N] [acc|edit|time|prime|all]\n", argv[0]); return 2; }
     std::string path = argv[1], mode = "all";
@@ -1036,6 +1109,7 @@ int main(int argc, char **argv) {
     if (mode == "grow") return test_grow(m);
     if (mode == "probe") return test_probe(m);
     if (mode == "flow") return test_flow(m);
+    if (mode == "cancel") return test_cancel(m, g_flow_words > 0 ? g_flow_words : 400);
 #ifdef VB_LLM_FAST
     if (mode == "rowcost") return test_rowcost(m);
     if (mode == "memo" || mode == "all") rc |= test_memo(m, ref);

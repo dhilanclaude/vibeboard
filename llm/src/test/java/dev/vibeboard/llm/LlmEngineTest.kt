@@ -196,6 +196,7 @@ class LlmEngineTest {
         val e = engine(b, LlmEngine.Settings(maxConsecutiveFailures = 3, retryAfterFailureMs = 60_000))
         e.setModel(model.path)
         repeat(3) { assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a"))) }
+        run { val end = System.currentTimeMillis() + 5000; while (e.state != LlmEngine.State.Unavailable && System.currentTimeMillis() < end) Thread.sleep(2) }   // the outcome is delivered before the worker counts the failure
         assertEquals(LlmEngine.State.Unavailable, e.state)
         assertTrue(!b.loaded)
         val before = b.calls.size
@@ -245,5 +246,67 @@ class LlmEngineTest {
         e.setModel(null)
         assertIs<LlmOutcome.NoModel>(e.scoreAndWait("hello", listOf("a")))
         assertTrue(!b.loaded)
+    }
+
+    // ---- the block after repeated failures (p2-llmwait): only real errors count, it starts short and doubles, and the timing log says what happened
+
+    @Test fun repeatedFailuresBlockShortlyFirstThenLongerAndTheLogSaysWhy() {
+        var now = 0L
+        val b = FakeBackend(failScoring = true)
+        val e = engine(b, LlmEngine.Settings(maxConsecutiveFailures = 3, firstBlockMs = 30_000, retryAfterFailureMs = 5 * 60_000), clock = { now })
+        val events = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Float>>()
+        e.eventListener = LlmEngine.EngineListener { k, ms -> events += k to ms }
+        e.setModel(model.path)
+        val threeFailures = {
+            val n = events.count { it.first == "llm_blocked" }
+            repeat(3) { assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a"))) }
+            val end = System.currentTimeMillis() + 5000   // the outcome is delivered before the worker counts the failure
+            while (events.count { it.first == "llm_blocked" } == n && System.currentTimeMillis() < end) Thread.sleep(2)
+        }
+        threeFailures()
+        assertEquals(LlmEngine.State.Unavailable, e.state)
+        assertEquals(3, events.count { it.first == "llm_fail_score" })
+        assertEquals(listOf(30_000f), events.filter { it.first == "llm_blocked" }.map { it.second }, "the first block: 30 s")
+        assertEquals(1, events.count { it.first == "llm_unload_failure" })
+        // during the block: refused without a native call, and counted
+        val calls = b.calls.size
+        now += 10_000
+        assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(calls, b.calls.size)
+        assertEquals(20_000f, events.single { it.first == "llm_refused_blocked" }.second)
+        // after it, three more failures: twice as long
+        now += 21_000
+        threeFailures()
+        assertEquals(listOf(30_000f, 60_000f), events.filter { it.first == "llm_blocked" }.map { it.second })
+        // a success resets it: the next block is short again
+        now += 61_000
+        b.failScoring = false
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
+        b.failScoring = true
+        threeFailures()
+        assertEquals(listOf(30_000f, 60_000f, 30_000f), events.filter { it.first == "llm_blocked" }.map { it.second })
+        assertEquals(listOf(30_000L, 60_000L, 120_000L, 240_000L, 300_000L, 300_000L), (0..5).map { e.blockLengthMs(it) }, "doubling up to 5 min")
+    }
+
+    @Test fun cancelledCallsAndAThrowingCandidateGathererAreNotModelFailures() {
+        val b = FakeBackend(stepDelayMs = 40).apply { topTokenList = listOf(TokenScore(1, -1f)) }
+        val e = engine(b, LlmEngine.Settings(maxConsecutiveFailures = 3))
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        e.eventListener = LlmEngine.EngineListener { k, _ -> events += k }
+        e.setModel(model.path)
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("warm", listOf("a")))
+        // predictions replaced while they run: each is cancelled (Superseded), many in a row
+        val outcomes = java.util.concurrent.CopyOnWriteArrayList<LlmOutcome<PredictResult>>()
+        repeat(6) { i -> e.predict("text $i ", 4, { listOf("x") }) { outcomes += it }; Thread.sleep(10) }
+        val end = System.currentTimeMillis() + 5000
+        while (outcomes.size < 6 && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue(outcomes.count { it is LlmOutcome.Superseded } >= 3, "replaced predictions: ${outcomes.map { it::class.simpleName }}")
+        // a gatherer that throws: the request fails, the model does not
+        b.stepDelayMs = 0
+        repeat(4) { assertIs<LlmOutcome.Failed>(e.await<PredictResult> { cb -> e.predict("more ", 4, { throw IllegalStateException("x") }, cb) }) }
+        assertEquals(4, events.count { it == "llm_gather_error" })
+        assertTrue(events.none { it.startsWith("llm_fail_") || it == "llm_blocked" }, "$events")
+        assertEquals(LlmEngine.State.Ready, e.state)
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("after", listOf("a")))
     }
 }

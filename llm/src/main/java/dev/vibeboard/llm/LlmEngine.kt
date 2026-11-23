@@ -45,16 +45,25 @@ class LlmEngine(
         /** pool, priority, cpu confinement of the compute threads */
         @Volatile var thread: ThreadSetup = ThreadSetup(),
         val idleUnloadMs: Long = 10 * 60_000L,
-        /** after a failed load or repeated errors, wait this long before trying again */
+        /** after a failed load, wait this long before trying again; also the longest block after repeated errors */
         val retryAfterFailureMs: Long = 5 * 60_000L,
+        /**
+         * [maxConsecutiveFailures] failed model calls in a row (a native error status or exception; a cancelled call is not a failure) block the model
+         * for [firstBlockMs], doubling with every further block that follows without a successful call in between, at most [retryAfterFailureMs]
+         */
         val maxConsecutiveFailures: Int = 3,
+        val firstBlockMs: Long = 30_000L,
         /** the app version: an unfinished-load count written by another version does not count */
         val appVersion: String = "",
     )
 
     enum class State { NoModel, Unloaded, Ready, Unavailable }
 
-    /** Model life cycle events, called on the worker thread: "llm_load" (ms to load) and "llm_unload_<reason>". */
+    /**
+     * Model life cycle events, called on the worker thread: "llm_load" (ms to load), "llm_unload_<reason>", "llm_fail_<reason>" (a model call failed: context,
+     * score, no_tokens, prefetch, exception; ms = the call's time), "llm_blocked" (ms = the length of the block that starts), "llm_refused_blocked" (a request
+     * dropped during a block; ms = what is left of it) and "llm_gather_error" (a prediction's candidate gathering threw: not a model failure).
+     */
     fun interface EngineListener { fun onEngineEvent(kind: String, ms: Float) }
     @Volatile var eventListener: EngineListener? = null
 
@@ -107,6 +116,10 @@ class LlmEngine(
     private var blockedUntil = 0L
     private var markerChecked = false
     private var failures = 0
+    /** blocks after repeated failures since the last successful call (the next block is twice as long) */
+    private var blocks = 0
+    /** why the running job failed ("" = no reason given) */
+    private var jobFailure = ""
     private var lastUse = 0L
 
     private val thread = Thread({ loop() }, "vb-llm").apply {
@@ -126,6 +139,7 @@ class LlmEngine(
             modelPath = path
             blockedUntil = 0L
             failures = 0
+            blocks = 0
         }
         state = if (path == null) State.NoModel else if (loaded) State.Ready else State.Unloaded
     }
@@ -139,7 +153,7 @@ class LlmEngine(
 
     private fun retryOnWorker() {
         modelPath?.let { try { File(it + LOAD_MARKER).delete() } catch (_: Throwable) {} }
-        markerChecked = true; blockedUntil = 0L; failures = 0
+        markerChecked = true; blockedUntil = 0L; failures = 0; blocks = 0
         state = if (modelPath == null) State.NoModel else State.Unloaded
     }
 
@@ -192,12 +206,10 @@ class LlmEngine(
         override fun run(): Boolean {
             val ctx = backend.setContext(request.textBeforeCursor)
             if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
-            if (ctx.status != LlmStatus.OK) { deliver(callback, LlmOutcome.Failed("context evaluation failed")); return false }
+            if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
             val s = backend.scoreWords(request.candidates)
             if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
-            if (s.status != LlmStatus.OK || s.words.size != request.candidates.size) {
-                deliver(callback, LlmOutcome.Failed("scoring failed")); return false
-            }
+            if (s.status != LlmStatus.OK || s.words.size != request.candidates.size) return failJob(callback, "score", "scoring failed")
             account(ctx, s)
             deliver(callback, LlmOutcome.Done(ScoreResult(request.eventId, ctx, s)))
             return true
@@ -212,7 +224,7 @@ class LlmEngine(
             override fun run(): Boolean {
                 val ctx = backend.setContext(textBeforeCursor)
                 if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
-                if (ctx.status != LlmStatus.OK) { deliver(callback, LlmOutcome.Failed("context evaluation failed")); return false }
+                if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t0 = System.nanoTime()
                 val words = backend.nextWords(k, prefix)
                 deliver(callback, LlmOutcome.Done(NextWordsResult(ctx, words, (System.nanoTime() - t0) / 1e6)))
@@ -233,15 +245,16 @@ class LlmEngine(
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)
                 if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
-                if (ctx.status != LlmStatus.OK) { deliver(callback, LlmOutcome.Failed("context evaluation failed")); return false }
+                if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t1 = System.nanoTime()
                 val top = backend.topTokens(topK, true)
-                if (top.isEmpty()) { deliver(callback, LlmOutcome.Failed("no next tokens")); return false }
-                val words = gather(top)
+                if (top.isEmpty()) return failJob(callback, "no_tokens", "no next tokens")
+                // the caller's code: if it throws, the request fails but the model did nothing wrong
+                val words = try { gather(top) } catch (_: Throwable) { emit("llm_gather_error", 0f); deliver(callback, LlmOutcome.Failed("gathering failed")); return true }
                 val t2 = System.nanoTime()
                 val s = if (words.isEmpty()) ScoreInfo(LlmStatus.OK) else backend.scoreWords(words)
                 if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
-                if (s.status != LlmStatus.OK || s.words.size != words.size) { deliver(callback, LlmOutcome.Failed("scoring failed")); return false }
+                if (s.status != LlmStatus.OK || s.words.size != words.size) return failJob(callback, "score", "scoring failed")
                 val t3 = System.nanoTime()
                 account(ctx, s)
                 deliver(callback, LlmOutcome.Done(PredictResult(ctx, top, words, s, (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6)))
@@ -260,7 +273,7 @@ class LlmEngine(
         override fun run(): Boolean {
             val ctx = backend.setContext(textBeforeCursor)
             if (ctx.status == LlmStatus.CANCELLED) { deliver(done, null); return true }
-            if (ctx.status != LlmStatus.OK) { deliver(done, null); return false }
+            if (ctx.status != LlmStatus.OK) { jobFailure = "prefetch"; deliver(done, null); return false }
             account(ctx, null)
             deliver(done, ctx)
             return true
@@ -365,6 +378,13 @@ class LlmEngine(
         else -> LlmOutcome.Failed(why)
     }
 
+    /** a job's model call failed (an error status, not a cancellation): [code] names it in the timing log ("llm_fail_<code>") */
+    private fun <T> failJob(callback: (LlmOutcome<T>) -> Unit, code: String, message: String): Boolean {
+        jobFailure = code
+        deliver(callback, LlmOutcome.Failed(message))
+        return false
+    }
+
     /** A listener that throws must neither kill the worker nor count as a model failure. */
     private fun <T> deliver(callback: (T) -> Unit, value: T) { try { callback(value) } catch (_: Throwable) {} }
 
@@ -425,21 +445,38 @@ class LlmEngine(
             return
         }
         if (!ensureLoaded()) {
+            val left = blockedUntil - nowMs()
+            if (left > 0 && !loadInterrupted) emit("llm_refused_blocked", left.toFloat())
             job.drop(lastError.ifEmpty { "model unavailable" })
             return
         }
         val t0 = System.nanoTime()
-        val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; false }
-        busyMs += (System.nanoTime() - t0) / 1e6
+        jobFailure = ""
+        val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
+        val ms = (System.nanoTime() - t0) / 1e6
+        busyMs += ms
         lastUse = nowMs()
-        if (ok) failures = 0
-        else if (++failures >= settings.maxConsecutiveFailures) {
-            // something is wrong with this model or runtime: stop using it for a while
-            unloadModel("failure")
-            blockedUntil = nowMs() + settings.retryAfterFailureMs
-            failures = 0
-            state = State.Unavailable
+        if (ok) { failures = 0; blocks = 0 }
+        else {
+            emit("llm_fail_" + jobFailure.ifEmpty { "other" }, ms.toFloat())
+            if (++failures >= settings.maxConsecutiveFailures) {
+                // something is wrong with this model or runtime: stop using it for a while, longer each time it happens again without a success between
+                unloadModel("failure")
+                val block = blockLengthMs(blocks)
+                blocks++
+                blockedUntil = nowMs() + block
+                failures = 0
+                state = State.Unavailable
+                emit("llm_blocked", block.toFloat())
+            }
         }
+    }
+
+    /** the block after repeated failures: [Settings.firstBlockMs] doubled [previous] times, at most [Settings.retryAfterFailureMs] */
+    internal fun blockLengthMs(previous: Int): Long {
+        var b = settings.firstBlockMs.coerceAtLeast(1L)
+        repeat(previous.coerceAtMost(20)) { b *= 2 }
+        return b.coerceAtMost(settings.retryAfterFailureMs)
     }
 
     private fun ensureLoaded(): Boolean {

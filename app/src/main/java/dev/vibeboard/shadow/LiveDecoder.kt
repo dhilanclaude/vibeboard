@@ -264,6 +264,25 @@ object LiveDecoder {
         }
     }
 
+    /**
+     * The missing-space repair's decode of the composing word ([SpaceRepair], its own thread): the same decoder, user words and operating point as [decide],
+     * nothing of the live decision's state touched. (result, whether the typed string is a word of the user's dictionaries) or null.
+     */
+    fun decodeForRepair(st: LiveState, typed: String, taps: List<dev.vibeboard.collect.Tap>, context: List<String>): Pair<dev.vibeboard.engine.decode.DecodeResult, Boolean>? {
+        val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+        val uc = userContext(st.lexicon, typed, shadowNote?.user)
+        val userKnown = uc.knownF >= 1
+        val ctx = if (st.asset != null) context else emptyList()
+        val lit = typed.lowercase()
+        val r = synchronized(lock) {
+            val d = decoderFor(st)
+            val c = cached
+            if (c != null && !userKnown && c.decoder === d && c.taps === taps && c.typed == lit && c.context == ctx && c.userWords === uc.words) c.result
+            else { d.userWords = uc.words; d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, uc.knownF) else null, lit) }
+        }
+        return if (r.ranked.isEmpty()) null else Pair(r, userKnown)
+    }
+
     /** the live decoder for [st] (call with [lock] held): rebuilt when the lexicon, touch model or asset changed */
     private fun decoderFor(st: LiveState): Decoder {
         var d = decoder
