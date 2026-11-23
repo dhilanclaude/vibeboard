@@ -232,7 +232,8 @@ object LiveDecoder {
             decisions++; lastThread = Thread.currentThread()
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
-            val output = cas.output ?: r.output
+            // a correction the user blocked on the review screen (or a protected typed string): the typed string stays
+            val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
                 if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null)
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
