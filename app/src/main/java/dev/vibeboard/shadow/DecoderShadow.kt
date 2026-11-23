@@ -549,7 +549,9 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.personalStore = if (plm == null || dev.vibeboard.personal.VbPersonal.modelForUse() == null) -1 else plm.logCodeOf(r.output.substringBefore(' '))
-            if (!VbCollect.attachDecoder(eventId, event, strings)) return emptyList()   // the event is closed
+            // debug correction log only (switch on): the previous words Suggest noted for this word (the decoder's context) and the keyboard's own correction
+            val texts = if (VbCollect.corrLogOn()) dev.vibeboard.collect.CorrDecoderTexts(note?.ngram?.let { LiveDecoder.contextFrom(it.extractPrevWordsContextArray()) } ?: emptyList(), note?.stockWord) else null
+            if (!VbCollect.attachDecoder(eventId, event, strings, texts)) return emptyList()   // the event is closed
             return strings
         } catch (_: Throwable) {
             Timing.record("decoder_failed", 0f, 1)

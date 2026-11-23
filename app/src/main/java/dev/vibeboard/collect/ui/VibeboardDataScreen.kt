@@ -119,6 +119,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 })
                 Preference(name = stringResource(R.string.vb_debug_editor_trace_file), description = null, onClick = { traceLauncher.launch("vibeboard-editor-trace.txt") })
                 Preference(name = stringResource(R.string.vb_debug_editor_trace_clear), description = null, onClick = { dev.vibeboard.typing.EditorTrace.clear() })
+                // vibeboard: the debug correction log (stores text: default off, its own file, never exported with the data or backed up)
+                SwitchPreference(stringResource(R.string.vb_corrlog_title), key = dev.vibeboard.collect.CorrLog.PREF, default = dev.vibeboard.collect.CorrLog.DEFAULT,
+                    description = stringResource(R.string.vb_corrlog_summary)) { VbCollect.refreshConfig(ctx) }
+                Preference(name = stringResource(R.string.vb_corrlog_view), description = stringResource(R.string.vb_corrlog_view_summary),
+                    onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.CorrectionLog) })
 
                 PreferenceCategory(stringResource(R.string.vb_data_stored_header))
                 val s = status
