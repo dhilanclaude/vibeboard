@@ -273,6 +273,9 @@ class Collector(
         buf?.let { b ->
             // after an autocorrection revert the typed word is already open for editing: keep it
             if (b.orig != null && b.positionsKnown && b.entries.mapNotNull { it?.code }.filter { Keys.isAlignable(it) }.toIntArray().contentEquals(letters)) return
+            // the same re-opened word resumed again, unchanged (the editor's cursor report after the resume does this on a phone): keep its original
+            // taps, or a restore that follows would be lost (the original would be finished as kept)
+            if (b.orig != null && !b.edited && Aligner.letters(b.orig!!.word).contentEquals(letters)) return
         }
         discardBuf()
         val i = pending.indexOfLast { !it.dirty && !it.tuningOnly && Aligner.letters(it.word).contentEquals(letters) }
@@ -350,7 +353,7 @@ class Collector(
     fun composingDeleted(letters: Int = 0) {
         if (!collectingTaps) return
         buf?.let { if (it.orig != null) it.edited = true }
-        discardBuf()
+        discardBuf(deleted = true)
         composingLettersLeft = letters
     }
 
@@ -475,22 +478,32 @@ class Collector(
 
     // ---- finalising
 
-    private fun discardBuf() {
+    private fun discardBuf(deleted: Boolean = false) {
         val b = buf ?: return
         buf = null
         val o = b.orig ?: return
         if (b.edited) {
             // a re-opened word whose text was changed and never committed again: what is in the field is not that word
             store.count(week(), Counter.WORDS_EDITED)
-            endTuning(o.tuningId, o.outcome, o.undone, false)
+            endTuning(o.tuningId, o.outcome, o.undone, false, how = if (deleted) CorrHow.DELETED else CorrHow.EDITED)
         } else finalizeOrig(o)
     }
 
-    /** [finalWord]: the word that finally stands in the text for this event, null if not known (compared in memory only). */
-    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean, finalWord: String? = null) {
+    /**
+     * [finalWord]: the word that finally stands in the text for this event, null if not known (compared in memory only). [how]: what the user did to the word
+     * afterwards, for the debug correction log only ([CorrHow]; AUTO: derived from the flags).
+     */
+    private fun endTuning(id: Long, outcome: TuningOutcome?, undone: Boolean, fixedLater: Boolean, finalWord: String? = null, how: Int = CorrHow.AUTO) {
         if (id == 0L) return
         if (outcome == null || !config.tuning) tuning.discard(id)
-        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater), finalWord)
+        else tuning.finish(id, outcome.copy(undone = undone, fixedLater = fixedLater), finalWord, how)
+    }
+
+    /** correction log: how a re-opened word [o] came to be [p] (AUTO when it is unchanged or its autocorrection was undone: derived from the flags) */
+    private fun laterHow(o: Orig, p: Pending): Int = when {
+        Aligner.letters(p.word).let { it.contentEquals(Aligner.letters(o.word)) || (o.undone && it.contentEquals(Aligner.letters(origFinal(o)))) } -> CorrHow.AUTO
+        p.source == CommitSource.PICK -> CorrHow.PICKED
+        else -> CorrHow.RETYPED
     }
 
     /** An original word whose re-opened buffer was dropped: label as it was originally (or not at all if it was undone). */
@@ -519,19 +532,20 @@ class Collector(
         val w = IsoWeek.of(p.day)
         val sample = config.tapSample
         if (!config.touch) {
-            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, p.word) }
+            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, p.word, laterHow(it, p)) }
             endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
         if (p.dirty) {
             store.count(w, Counter.WORDS_EDITED)
-            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false) }
-            endTuning(p.tuningId, p.outcome, false, false)
+            val how = if (p.lettersLeft == 0) CorrHow.DELETED else CorrHow.EDITED
+            p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, how = how) }
+            endTuning(p.tuningId, p.outcome, false, false, how = how)
             return
         }
         val o = p.orig
         if (o != null && o.taps.isEmpty() && p.taps.isEmpty()) { // a word that came back without taps (a pick that was resumed again)
-            endTuning(o.tuningId, o.outcome, o.undone, false, p.word)
+            endTuning(o.tuningId, o.outcome, o.undone, false, p.word, laterHow(o, p))
             endTuning(p.tuningId, p.outcome, false, false, p.word)
             return
         }
@@ -549,7 +563,7 @@ class Collector(
                 else -> { fixed = true; Labeller.fixRetype(o.taps, p.word) }
             }
             if (fixed && o.autocorrected) store.count(w, Counter.AC_FIXED_RETYPE)
-            endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word)
+            endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word, if (fixed) laterHow(o, p) else CorrHow.AUTO)
         }
         store.addWord(r, w, sample)
         if (o == null) keyTargetsFor(p.taps, p.keyClean, p.keyCtx, r.labels, null, r.tier, w) else keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)

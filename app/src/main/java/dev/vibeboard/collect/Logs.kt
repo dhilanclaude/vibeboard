@@ -156,6 +156,8 @@ class DecoderEvent(
     var cascade: CascadeLog? = null,
     /** schema 15: the personal store for the output: -1 not in use, 0 no entry contributed, else round(log2 of its capped weight) + 10 (numbers only, never the word) */
     var personalStore: Int = -1,
+    /** schema 16: the version of the decision rule the would-be decision ([wouldKind], [wouldIndex]) was taken with (LiveDecoder.RULE_VERSION); 0: not recorded (older logs, the rule of version 1) */
+    var ruleVersion: Int = 0,
 )
 
 /**
@@ -246,7 +248,16 @@ class TuningLog(private val day: () -> Long) {
         var decoderStrings: List<String> = emptyList()
         val ctx = ArrayList<ModelCtx>(2)
         var pred: PredEvent? = null
+        /** debug correction log only (null while it is off): what the keyboard's own corrector knew and the decoder's context words */
+        var corrHb: CorrHb? = null
+        var corrTexts: CorrDecoderTexts? = null
     }
+
+    /** Debug: the correction log ([CorrLog]); null unless its switch is on. It receives each finished word event with its strings, see [finish]. */
+    @Volatile var corrSink: CorrSink? = null
+
+    /** Debug correction log: the keyboard's own view of the typed string of an open event (only called while the log is on). */
+    @Synchronized fun attachCorrHb(eventId: Long, hb: CorrHb) { open[eventId]?.corrHb = hb }
 
     val ring = Ring<TuningEvent>(RING_CAPACITY)
     private val open = LinkedHashMap<Long, Open>()
@@ -264,9 +275,9 @@ class TuningLog(private val day: () -> Long) {
     @Synchronized fun setCommitted(eventId: Long, text: String) { open[eventId]?.committed = text }
 
     /** Attaches the shadow decoder's numbers ([strings]: its candidate strings in the order of the candidates; memory only). True if the event was still open. */
-    @Synchronized fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>): Boolean {
+    @Synchronized fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>, texts: CorrDecoderTexts? = null): Boolean {
         val o = open[eventId] ?: return false
-        o.decoder = event; o.decoderStrings = strings
+        o.decoder = event; o.decoderStrings = strings; o.corrTexts = texts
         return true
     }
 
@@ -322,13 +333,15 @@ class TuningLog(private val day: () -> Long) {
      * Writes the event to the ring. [finalWord]: the word that finally stands in the text (after an undo or a retype), null if not known;
      * it is compared in memory with the decoder's strings and the keyboard's, and not stored.
      */
-    @Synchronized fun finish(eventId: Long, outcome: TuningOutcome, finalWord: String? = null) {
+    @Synchronized fun finish(eventId: Long, outcome: TuningOutcome, finalWord: String? = null, how: Int = CorrHow.AUTO) {
         changes++
         val o = open.remove(eventId) ?: return
         val d = o.decoder
         if (d != null) completeDecoder(o, d, finalWord)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         ring.add(TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred))
+        // debug correction log (off by default): gets the strings of this word once, here, and keeps nothing of the event
+        corrSink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how)) } catch (_: Throwable) {} }
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {
