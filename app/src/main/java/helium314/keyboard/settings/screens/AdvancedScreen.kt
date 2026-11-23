@@ -65,6 +65,8 @@ fun AdvancedSettingsScreen(
         Settings.PREF_SPACE_HORIZONTAL_SWIPE,
         Settings.PREF_SPACE_VERTICAL_SWIPE,
         VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
+        VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
+        VbTypingSettings.PREF_SPACE_LONG_PRESS,
         if (Settings.readHorizontalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
             || Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE)
             Settings.PREF_LANGUAGE_SWIPE_DISTANCE else null,
@@ -125,6 +127,18 @@ fun createAdvancedSettings(context: Context) = listOf(
             stringResource(R.string.action_none) to KeyboardActionListener.SwipeAction.NONE.name,
         )
         ListPreference(it, items, Defaults.PREF_SPACE_HORIZONTAL_SWIPE)
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
+        R.string.vb_space_swipe_vertical, R.string.vb_space_swipe_vertical_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL)
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_LONG_PRESS, R.string.vb_space_long_press, R.string.vb_space_long_press_summary) {
+        val items = listOf(
+            stringResource(R.string.vb_space_long_press_nothing) to VbTypingSettings.SPACE_LONG_PRESS_NOTHING,
+            stringResource(R.string.vb_space_long_press_picker) to VbTypingSettings.SPACE_LONG_PRESS_PICKER,
+        )
+        ListPreference(it, items, VbTypingSettings.DEFAULT_SPACE_LONG_PRESS)
     },
     Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_IMMEDIATE,
         R.string.vb_space_swipe_immediate, R.string.vb_space_swipe_immediate_summary
