@@ -1879,6 +1879,8 @@ table and no offset can shrink them, and they are not candidates of the key-targ
 below its top band at every setting (`EnterWidthProfileTest`, `EnterWidthTouchTest`: real touches across the border at every setting, with learned and random
 offsets, give the period key left of the printed border and Enter right of it). The slider clears the keyboard cache before reloading, because the cache is keyed by layout, not by settings.
 
+
+Symbols (same branch): the first symbols page gets the backslash beside the slash (the plus sign, which stays on the period and `h` long-press menus, moved to the second page where the backslash was); the `m` key (hint "/") gets the backslash as its second long-press entry. Before this a word right after a backslash was corrected like any other (`\iff` became `\off`, `\mapsto` became `\maps to`; `\alpha \frac \sqrt \cdot \nabla \varphi \xi \ell \tilde \hat` stayed): `Handles.follows` now also holds for a word that starts directly after a backslash, so it is not replaced, split or given learned capitals, like a handle after "@".
 ## 40. One next-character rule for the automatic space (`NextChar`, branch p2-pickspace)
 
 The automatic (weak) space after a tapped suggestion, after a swiped word and right after `. , ; : ! ?` looks at the character after
@@ -2009,5 +2011,3 @@ typed is a guess (natural text: 4 % of one-letter tokens; the must-stay set: a t
 
 Tests: engine `ShortWordsTest` (one-tap decoding and the margin, letters and digits counted, apostrophe forms, the mixture's short margin, the model-only rule
 unchanged), app `VbShortWordsTest` (a slipped "j" becomes "I"; k, x, a tapped cleanly stay; switch off: nothing changes; a typed i is still the automatic I).
-
-Symbols (same branch): the first symbols page gets the backslash beside the slash (the plus sign, which stays on the period and `h` long-press menus, moved to the second page where the backslash was); the `m` key (hint "/") gets the backslash as its second long-press entry. Before this a word right after a backslash was corrected like any other (`\iff` became `\off`, `\mapsto` became `\maps to`; `\alpha \frac \sqrt \cdot \nabla \varphi \xi \ell \tilde \hat` stayed): `Handles.follows` now also holds for a word that starts directly after a backslash, so it is not replaced, split or given learned capitals, like a handle after "@".
