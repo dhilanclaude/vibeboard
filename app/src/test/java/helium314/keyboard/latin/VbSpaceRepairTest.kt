@@ -45,7 +45,7 @@ class VbSpaceRepairTest : VbInputHarness() {
     private val lexicon = Lexicon.of(
         "the" to 100000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "cat" to 8000L, "hat" to 5000L, "from" to 30000L, "form" to 6000L,
         "that" to 40000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "to" to 90000L, "on" to 40000L, "said" to 20000L, "i" to 80000L,
-        "see" to 30000L, "you" to 90000L, "later" to 9000L, "good" to 30000L, "night" to 9000L, "nice" to 9000L, "work" to 20000L, "a" to 100000L)
+        "see" to 300000L, "you" to 900000L, "later" to 9000L, "good" to 30000L, "night" to 9000L, "nice" to 9000L, "work" to 20000L, "a" to 100000L)
 
     @BeforeTest fun setUp() {
         FakeDictionary.valid["the"] = 5000
@@ -121,10 +121,12 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals("hello world", text)
         assertEquals(0L, counter(SpaceRepair.C_RESTORED))
         assertTrue("hellobworld" in strip, strip.toString())              // the typed string is offered in the strip
+        assertTrue(suggestedWords.wordCountToShow >= 2 && suggestedWords.getInfo(1).word == "hellobworld", strip.toString()) // and shown: the strip shows size - 1 items, the typed string second
         pick("hellobworld")
         assertTrue(text.startsWith("hellobworld"), text)
         assertTrue(!text.contains("hello world"), text)
         assertEquals(1L, counter(SpaceRepair.C_RESTORED))
+        assertEquals(1L, counter(SpaceRepair.C_RESTORED_BY + "tap")); assertEquals(1L, counter(SpaceRepair.C_SPLIT_BY + "tap"))
         // the same slip later in the session is left alone: the restore counts against it
         glued("hello", "world")
         type(" ")
@@ -140,6 +142,7 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals(1L, counter(SpaceRepair.C_SPLIT))
         assertEquals(1L, counter(SpaceRepair.C_SPLIT3))
         assertEquals(1L, counter(SpaceRepair.C_SPLIT_OMIT))
+        assertEquals(1L, counter(SpaceRepair.C_SPLIT_BY + "mixed")); assertEquals(0L, counter(SpaceRepair.C_SPLIT_BY + "tap"))
     }
 
     @Test fun nothingInPasswordEmailOrAddressFields() {
@@ -259,5 +262,13 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertTrue(!dev.vibeboard.typing.Handles.follows("hey "))
         assertTrue(!dev.vibeboard.typing.Handles.follows(""))
         assertTrue(!dev.vibeboard.typing.Handles.follows(null))
+    }
+
+    @Test fun pickingTheSplitItselfAfterBackspaceChangesNothing() {
+        glued("hello", "world"); type(" ")
+        backspace()
+        pick("hello world")
+        assertTrue(text.startsWith("hello world") && !text.contains("hello hello"), text)
+        assertEquals(0L, counter(SpaceRepair.C_RESTORED))
     }
 }

@@ -75,7 +75,6 @@ class WordMemory {
         sv: SettingsValues, committed: String, info: SuggestedWordInfo?, commitType: Int, composer: WordComposer,
         suggested: SuggestedWords, connection: RichInputConnection
     ) {
-        if (committed.contains(' ')) android.util.Log.d("VbSplit", "onCommit mem=${sv.mVbTyping.wordMemory} pw=${sv.mInputAttributes.mIsPasswordField} composing=${composer.isComposingWord} batch=${composer.isBatchMode} mid=${composer.isCursorFrontOrMiddleOfComposingWord} wtr=${info?.wordToReplace != null} typedLen=${composer.typedWord.length} jumped=$jumped resumed=${resumedEntry != null}/${composer.isResumedFromMemory}")
         if (!sv.mVbTyping.wordMemory) return
         if (jumped) clear()
         val typed = composer.typedWord
@@ -97,7 +96,6 @@ class WordMemory {
             return
         }
         val before = connection.getTextBeforeCursor(typed.length + CONTEXT_CHARS, 0)?.toString() ?: return
-        if (committed.contains(' ')) android.util.Log.d("VbSplit", "onCommit before=${before.length} endsWithTyped=${before.endsWith(typed)}")
         if (!before.endsWith(typed)) return // not what we think we are committing (combining, lagging editor...)
         val context = before.dropLast(typed.length)
         val candidates = if (suggested !is PunctuationSuggestions && suggested.typedWordInfo?.word == typed) suggested.suggestedWordInfoList else emptyList()
@@ -117,7 +115,6 @@ class WordMemory {
     fun resume(
         sv: SettingsValues, composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int
     ): SuggestedWords? {
-        android.util.Log.d("VbSplit", "resume word=${wordText.length} before=$charsBeforeCursorInWord cursor=${connection.expectedSelectionStart} entries=${entries.size}")
         if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField) return null
         // the editor must agree with what we wrote: nothing is resumed at the start of the field, or from more text than the cursor position allows
         val cursor = connection.expectedSelectionStart
@@ -162,35 +159,34 @@ class WordMemory {
     /**
      * The split of a typed string into several words ("hello world" for "helloworld", dev.vibeboard.shadow.SpaceRepair) is restored like any autocorrection,
      * by tapping the typed string in the strip. The composing word is then only the last of its words: this many characters in front of it (the other words
-     * and their spaces) belong to the split and are replaced with it (InputLogic widens the composing region before the pick). 0: not a split.
+     * and their spaces) belong to the split and are replaced with it when [picked] is the typed string or the split itself (InputLogic widens the composing region
+     * before the pick). 0: not a split, or another pick.
      */
-    fun splitPrefixLength(composer: WordComposer): Int =
-        if (resumedEntry != null && composer.isResumedFromMemory && resumedText == composer.typedWord) resumedSplitBefore else 0
+    fun splitPrefixLength(composer: WordComposer, picked: String): Int =
+        resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0
 
     /**
      * Resume of the last word of a split, with the cursor at its end (Backspace over the space after it, or a tap at its end): the split's words must stand
      * in the text in front of it, after the characters that were in front of the typed string. Shows the word as it is and the typed string to restore.
      */
-    private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? =
-        try { resumeSplit0(composer, wordText, connection, charsBeforeCursorInWord, cursorCodePoints) } catch (t: Throwable) { android.util.Log.d("VbSplit", "throw ${t.javaClass.simpleName} at ${t.stackTrace.take(3).joinToString { it.fileName + ":" + it.lineNumber }}"); throw t }
-
-    private fun resumeSplit0(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
-        android.util.Log.d("VbSplit", "resumeSplit word=${wordText.length} before=$charsBeforeCursorInWord entries=${entries.size} splits=${entries.count { it.committed.contains(' ') }} kinds=${entries.joinToString(",") { it.kind.ordinal.toString() + ":" + it.committed.length + ":" + it.contextBefore.length }}")
+    private fun resumeSplit(composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int): SuggestedWords? {
         if (charsBeforeCursorInWord != wordText.length) return null
         for (e in entries) {
             if (e.kind != Kind.AUTOCORRECTED || !e.committed.contains(' ') || !e.committed.endsWith(" $wordText")) continue
             val prefix = e.committed.dropLast(wordText.length)
-            val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: run { android.util.Log.d("VbSplit", "reject null text"); null } ?: continue
-            if (!before.endsWith(prefix + wordText)) { android.util.Log.d("VbSplit", "reject before len=${before.length} want=${prefix.length + wordText.length}"); continue }
+            val before = connection.getTextBeforeCursor(wordText.length + prefix.length + CONTEXT_CHARS, 0)?.toString() ?: continue
+            if (!before.endsWith(prefix + wordText)) continue
             val ctx = before.dropLast(prefix.length + wordText.length)
-            if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) { android.util.Log.d("VbSplit", "reject ctx ${ctx.length} vs ${e.contextBefore.length}"); continue }
+            if (if (e.contextBefore.length < CONTEXT_CHARS) ctx != e.contextBefore else !ctx.endsWith(e.contextBefore)) continue
             composer.setCursorPositionWithinWord(cursorCodePoints)
             composer.markResumedFromMemory()
             val inEditor = SuggestedWordInfo(wordText, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             val typedInfo = SuggestedWordInfo(e.typed, "", 0, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
-            val display = SuggestedWords(arrayListOf(inEditor, typedInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+            // the strip shows size - 1 items (SuggestedWords.wordCountToShow): the split itself comes third, so that the word and the typed string are both shown;
+            // picking the split rewrites the same text (InputLogic widens the composing region over it as for the typed string)
+            val splitInfo = SuggestedWordInfo(e.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            val display = SuggestedWords(arrayListOf(inEditor, typedInfo, splitInfo), null, inEditor, false, false, false, InputStyle.RECORRECTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
             resumedEntry = e; resumedText = wordText; resumedSuggestions = display; resumedSplitBefore = prefix.length
-            android.util.Log.d("VbSplit", "match prefix=${prefix.length}")
             return display
         }
         return null

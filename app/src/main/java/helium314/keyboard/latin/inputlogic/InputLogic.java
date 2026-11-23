@@ -375,11 +375,11 @@ public final class InputLogic {
                 && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && suggestion.equals(mWordComposer.getTypedWord()));
         // vibeboard: a split of the typed string into words (dev.vibeboard.shadow.SpaceRepair) is restored the same way: the composing word is its last word, so the
         // composing region is widened over the other words first, and the pick replaces the whole split; nothing was learned as one word to unlearn
-        final int vbSplitBefore = mVbWordMemory.isRestore(mWordComposer, suggestion) ? mVbWordMemory.splitPrefixLength(mWordComposer) : 0;
+        final int vbSplitBefore = mVbWordMemory.splitPrefixLength(mWordComposer, suggestion);
         if (vbSplitBefore > 0) {
             final int vbEnd = mConnection.getExpectedSelectionStart();
             mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - vbSplitBefore, vbEnd);
-            dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion);
+            if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion);
         } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
         mVbRestoring = vbRestore;
         try {
