@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 21)
+# Vibeboard collected data: export schema (schema 23)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -254,7 +254,7 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 (0 normal, 1 password, ... see `FieldClass`; only normal fields are logged), `typed_length`, `chosen_index` (index into
 `candidates` that was finally committed, -1 none, -2 the literal typed word, not among them), `commit_kind` (0 space,
 1 punctuation, 2 pick, 3 other), `autocorrected`, `undone`, `fixed_later`, `stage_ms` (list of `[stage, ms]`), `candidates`, `decoder`
-(at most 10). Event rows end with `model_ctx` and `pred` (schema 14, below). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
+(at most 10). Event rows end with `model_ctx` and `pred` (schema 14, below), then `ref` and `taught` (schema 23, below). Candidate fields (`candidate_fields`): `score, source_kind, shown_slot` (-1 not shown), `length,
 edit_distance, same_as_typed`, `lm_first_token_logprob, lm_whole_word_logprob, lm_token_count` (null when no language
 model score was attached).
 
@@ -345,6 +345,21 @@ for this word: 0 the committed word, 1 the best alternative, 2 another alternati
 version (`PrevWordRule.VERSION`). Numbers only: the strings stay in memory and are compared there. Timing stages: `prev_check_call` (n = strings),
 `prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (cancelled or failed), `prev_check_late` (answered after the
 event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none` (no alternatives). Readers of older documents find no `prev_check`.
+**Schema 23: what the user taught on the review screen** (branch p2-review; docs/engine-decoder.md, "Review my corrections"). (1) A tuning event row
+has two more elements after `pred`, named in `tuning.fields`: `ref` and `taught`. `ref` is a random positive number that the event shares with its entry in
+the correction log (the opt-in debug log of text, see "Review my corrections" below); 0 when the log was off or the field was not a normal one. It says
+nothing about the word; it only lets the analysis attach what the user taught. `taught` is null, or `[label, final_is_typed, committed_is_final,
+final_index, blocked]` for a word the user taught something about on the review screen (`TaughtOutcome`): `label` 0 nothing about the final word (only
+blocked), 1 "it should have been" another word, 2 "keep as typed" (the final word is the typed string), 3 "the final text was right" (the logged final
+word confirmed); the next three restate the decoder's `final_is_typed`, `committed_is_final` and `final_index` with the taught final word (-1 / -1 / -2
+when `label` is 0; `final_index` -1 not among the decoder's candidates, -3 the decoder did not run for this word); `blocked` 1: the correction that acted
+was blocked ("never make it"). The comparison is made on the phone against the strings of the log entry; nothing of them is exported. An undo on the
+review screen sets `taught` back (null when nothing is left). Only events still in the ring (the last 5000) can be taught. (2) Export-only top-level keys
+`learned_corrections_blocked` (blocked pairs stored now), `learned_corrections_protected` (strings kept as typed), `learned_corrections_taught` (pairs
+created or strengthened by hand). (3) Counters (numbers only): `review.wrong`, `review.should`, `review.keep`, `review.keep_added_word`, `review.right`,
+`review.undo_wrong`, `review.undo_label` (one per action on the review screen), and `review.blocked_<heliboard|forced|decoder|space>` (a corrector wanted
+to make a blocked correction or change a protected string and left the typed string; `forced` = automatic I and text replacements). Readers of older
+documents find event rows without `ref` and `taught`.
 **Schema 22: the segmentation** (branch p2-segment; docs/engine-decoder.md, "One to four words in one search"). The decoder element gains `segment`
 (named in `tuning.decoder_fields`, after `prev_check`): null when the decoder generated no reading of the token as two or more words, otherwise
 `[words, tap_bounds, omit_bounds, lead_one, lead_typed, rank, committed, final_is]`, numbers only:
@@ -518,3 +533,33 @@ the export document, not in the logs (they get only the numeric codes above), no
   pairs and triples (never a word), "Forget about the last hour" (subtracts the buckets of this clock hour and the previous one), "Forget
   the last day" (all buckets), "Forget everything I typed" (memory, file and backup copy at once). "Erase collected data" clears it too;
   HeliBoard's "remove suggestion" removes the word with every pair and triple containing it.
+
+## Review my corrections (stored on the device, never exported)
+
+The correction log's viewer (`vb_correction_log`, debug, off by default) is also a review screen: a tap on an entry offers four teaching actions, each
+undoable from the entry, and the learned-corrections list (Text correction screen) shows everything taught with "Forget". What each stores:
+
+| Action | Stored for the correctors (`files/vibeboard/corrections.bin`) | Stored in the log's own file (`files/vibeboard/corrlog.bin`) |
+|---|---|---|
+| "This correction was wrong, never make it" (an entry where a correction acted) | blocked pair `B` typed, committed word | mark `wrong: true` |
+| "It should have been …" (a one-tap candidate or a typed word) | the learned pair typed -> word, its corrections in the entry's position raised to at least 4 and three times what is counted against it (automatic at once), marked `T` (taught) | mark `label: 1`, `final`, `pos`, `added` (for an exact undo) |
+| "Keep this word as typed" | protected string `P` typed; with "Add to my words" also a kept and known word in the personal store (`personal.bin`), as after a restore | mark `label: 2`, `final` = typed, `personal` (the word was new to the store, so an undo removes it) |
+| "The final text was right" | nothing | mark `label: 3`, `final` = the logged final word |
+
+- **Blocked pairs and protected strings** are text: they live in the learned corrections' file next to the pairs, under the same rules: encrypted with
+  that file's Keystore keys (`vb_corr_v1`, `vb_corr_open_v1`, usable only while the phone is unlocked), in the folder excluded from backup and device
+  transfer; in the learned-data backup copy and backup file (part `CORRECTIONS`) only with "back up learned data" on; "Forget" in the list removes one,
+  "Forget all" and "Delete everything collected" remove them all. File lines after the pairs: `T\ttyped\tword` (a taught pair), `B\ttyped\tword`
+  (blocked), `P\ttyped` (protected); the header stays `VBCORR1` and older readers skip these short lines. At most 2000 blocked pairs and 2000 protected
+  strings (the oldest go first). The numbers-only export gets their counts only.
+- **Marks** (the per-entry flag) are one more encrypted frame in the correction log's own file, a JSON object
+  `{"mark": key, "wrong", "label", "final", "pos", "added", "personal", "t"}` where key is `r<ref>` (or time, typed string and previous words for entries
+  written before format 2); the newest mark of an entry holds its whole state (an undo writes a mark with nothing set). "Clear correction log" deletes
+  them with the entries; it does not take back what was taught (the list does). The log's "Export to file" writes each entry with a `taught` object
+  (`wrong`, `label`: should_have_been / keep_as_typed / final_was_right / none, `final`) instead of the marks.
+- **Nothing is created from private fields**: the log has no entries from password, e-mail, address or no-learning fields, incognito or while collection
+  is suspended, and every action starts from an entry. The block list and protected strings are applied in every field: they only ever leave the typed
+  string.
+- **Who respects them** (`LearnedCorrections.blocks`): HeliBoard's own autocorrection and the forced corrections (automatic I, text replacements) in
+  Suggest, the decoder (`LiveDecoder.decide`: the typed string stays), the missing-space repair (`SpaceRepair.inSuggest` / `atCommit`: no split) and the
+  learned pairs themselves (a blocked pair is neither used nor learned again).

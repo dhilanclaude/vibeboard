@@ -272,6 +272,12 @@ class Collector(
         store.count(week(), name)
     }
 
+    /** A count made outside any field (the review screen of the correction log): with collection switched on, whatever field was open last. */
+    fun countOutsideField(name: String) {
+        if (!config.touch) return
+        store.count(week(), name)
+    }
+
     // ---- composing text
 
     /** A character was added to the composing word. */

@@ -45,8 +45,8 @@ object CollectCodec {
     /** 19: decoder.prev_check (the right-context check of the word once the next one was committed: status, alternatives, leads, would-propose, what was kept) */
     /** 20: each decoder candidate gains user_lp (what the user's own words add to its n-gram score, nats, rounded to 0.25; null without the n-gram) and user_word (a word of the user's dictionaries or the personal store outside the lexicon) */
     /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
-    /** 22: decoder.segment (the best reading of the token as two to four words: word count, boundaries by kind, leads over the best one-word reading and the typed string, rank, committed, what was kept) */
-    const val SCHEMA = 22
+    /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
+    const val SCHEMA = 23
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -55,7 +55,7 @@ object CollectCodec {
         "interval_same_ms", "duration_ms", "prev_same_key", "prev_same_dx_100", "prev_same_dy_100", "prev_key",
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
-        "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred")
+        "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
     val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp", "user_lp", "user_word")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
@@ -245,6 +245,9 @@ object CollectCodec {
                         if (s == null) raw("null") else { raw("["); i(s.source); raw(","); f(s.score); raw(","); i(s.personal); raw("]") }
                     }; raw(","); i(pr.tappedSlot); raw("]")
                 }
+                raw(","); i(e.ref); raw(",")
+                val tg = e.taught
+                if (tg == null) raw("null") else { raw("["); tg.forEachIndexed { j, v -> if (j > 0) raw(","); i(v) }; raw("]") }
                 raw("]")
             }
             raw("}")
@@ -421,6 +424,7 @@ object CollectCodec {
                 var day = 0L; var fieldClass = 0; var typedLength = 0; var chosen = 0; var kind = 0; var ac = false; var undone = false; var fixed = false
                 val stage = ArrayList<Pair<String, Float>>(); val cands = ArrayList<TuningCandidate>(); var decoder: DecoderEvent? = null
                 val mctx = ArrayList<ModelCtx>(); var pred: PredEvent? = null
+                var ref = 0; var taught: IntArray? = null
                 p.array { k ->
                     when (k) {
                         0 -> day = p.long()
@@ -584,11 +588,17 @@ object CollectCodec {
                             }
                             pred = PredEvent(arrival, ms, slots, tapped)
                         }
+                        13 -> ref = p.int()
+                        14 -> if (!p.isNull()) {
+                            val v = IntArray(TaughtOutcome.SIZE) { -1 }
+                            p.array { j -> if (j < v.size) v[j] = p.int() else p.skip() }
+                            taught = v
+                        }
                         else -> p.skip()
                     }
                 }
                 RelativeScores.apply(cands, decoder)   // documents before schema 10 hold absolute scores: converted here, so the next write and every export are relative
-                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage), decoder, mctx, pred))
+                tuning.ring.add(TuningEvent(day, fieldClass, typedLength, cands, TuningOutcome(chosen, kind, ac, undone, fixed, stage), decoder, mctx, pred).also { it.ref = ref; it.taught = taught })
             }
         }
     }

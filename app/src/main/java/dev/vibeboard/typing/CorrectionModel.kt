@@ -99,13 +99,22 @@ object CorrectionRules {
  * and only the absolute evidence fades.
  *
  * Decisions ([decision]) per position bucket: see [Decision]; the thresholds are the constants below.
- * Persisted as text (gzip inside [SecureStore]): a header line, then one line per pair.
+ *
+ * What the user taught from the correction log's review screen lives here too (same file, same rules):
+ * - blocked pairs X -> Z ([block]): no corrector may turn X into Z (see [blocks]); a pair X -> Z is never created or used while blocked;
+ * - protected strings X ([protect]): no corrector may change X at all;
+ * - taught pairs ([teach]): a pair created or strengthened by hand, marked so that the list can say so.
+ *
+ * Persisted as text (gzip inside [SecureStore]): a header line, then one line per pair (7 tab-separated fields), then one line per taught mark
+ * ("T", X, Y), blocked pair ("B", X, Z) and protected string ("P", X). Older readers skip the short lines.
  */
 class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0) : StorePayload {
     class Pair internal constructor(val typed: String, val word: String) {
         internal val c = DoubleArray(2)
         internal val k = DoubleArray(2)
         internal var hour = 0L
+        /** created or strengthened by hand on the review screen */
+        var taught = false; internal set
         fun corrected(pos: Int) = c[pos]
         fun left(pos: Int) = k[pos]
         val correctedTotal get() = c[0] + c[1]
@@ -120,6 +129,90 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     private val byKey = LinkedHashMap<String, ArrayList<Pair>>() // least recently used first
     private var changes = 0L
+    /** blocked pairs "X\tZ" (normalised), oldest first */
+    private val blocked = LinkedHashSet<String>()
+    /** protected typed strings (normalised), oldest first */
+    private val protectedSet = LinkedHashSet<String>()
+
+    private fun bkey(typed: String, word: String) = CorrectionRules.norm(typed) + "\t" + CorrectionRules.norm(word)
+
+    /**
+     * Whether a corrector must not turn [typed] into [out]: [typed] is protected, or the pair is blocked. A two-word output ("a b") is blocked as one
+     * string. Equal strings (only capitals differ) are never blocked. Any thread; a hash lookup.
+     */
+    @Synchronized fun blocks(typed: String, out: String?): Boolean {
+        if (out == null || (blocked.isEmpty() && protectedSet.isEmpty())) return false
+        val t = CorrectionRules.norm(typed)
+        val o = CorrectionRules.norm(out)
+        if (t == o) return false
+        return t in protectedSet || (t + "\t" + o) in blocked
+    }
+    @Synchronized fun isBlocked(typed: String, word: String) = bkey(typed, word) in blocked
+    @Synchronized fun isProtected(typed: String) = CorrectionRules.norm(typed) in protectedSet
+
+    /** "never make this correction": true if it was not blocked before */
+    @Synchronized fun block(typed: String, word: String): Boolean {
+        if (CorrectionRules.norm(typed) == CorrectionRules.norm(word) || !blocked.add(bkey(typed, word))) return false
+        while (blocked.size > MAX_TAUGHT) blocked.remove(blocked.first())
+        changes++; return true
+    }
+    @Synchronized fun unblock(typed: String, word: String): Boolean = blocked.remove(bkey(typed, word)).also { if (it) changes++ }
+
+    /** "keep this word as typed": true if it was not protected before */
+    @Synchronized fun protect(typed: String): Boolean {
+        if (!protectedSet.add(CorrectionRules.norm(typed))) return false
+        while (protectedSet.size > MAX_TAUGHT) protectedSet.remove(protectedSet.first())
+        changes++; return true
+    }
+    @Synchronized fun unprotect(typed: String): Boolean = protectedSet.remove(CorrectionRules.norm(typed)).also { if (it) changes++ }
+
+    /** blocked pairs (typed, word), most recent first */
+    @Synchronized fun blockedPairs(): List<kotlin.Pair<String, String>> = blocked.toList().asReversed().map { it.substringBefore('\t') to it.substringAfter('\t') }
+    /** protected strings, most recent first */
+    @Synchronized fun protectedWords(): List<String> = protectedSet.toList().asReversed()
+    @Synchronized fun blockedCount() = blocked.size
+    @Synchronized fun protectedCount() = protectedSet.size
+    @Synchronized fun taughtCount() = byKey.values.sumOf { l -> l.count { it.taught } }
+
+    /**
+     * "It should have been [word]": creates the pair [typed] -> [word] or strengthens it so that it is automatic at [pos] now: its corrections there
+     * become at least [TAUGHT_CORRECTIONS] and three times what is counted against it there. Unblocks the pair and unprotects [typed] (the newest
+     * instruction wins). Returns the corrections added (for an exact undo with [untaught]), or a negative number if the pair cannot be stored.
+     */
+    @Synchronized fun teach(typed: String, word: String, pos: Int, hour: Long): Double {
+        if (!CorrectionRules.isWordish(typed) || !CorrectionRules.isWordish(word) || CorrectionRules.norm(typed) == CorrectionRules.norm(word)) return -1.0
+        val key = CorrectionRules.norm(typed)
+        val list = byKey.remove(key) ?: ArrayList()
+        val stored = CorrectionRules.storedForm(typed, word)
+        var p = list.firstOrNull { CorrectionRules.norm(it.word) == CorrectionRules.norm(stored) }
+        if (p == null) {
+            p = Pair(key, stored); p.hour = hour
+            list.add(p)
+            if (list.size > MAX_WORDS_PER_KEY) list.remove(list.filter { it !== p }.minByOrNull { it.correctedTotal - it.leftTotal * 0.25 })
+        } else decay(p, hour)
+        val target = max(TAUGHT_CORRECTIONS, AUTO_SHARE / (1 - AUTO_SHARE) * p.k[pos] + 0.01)
+        val added = max(0.0, target - p.c[pos])
+        p.c[pos] += added
+        p.taught = true
+        byKey[key] = list
+        while (byKey.size > MAX_PAIRS) byKey.remove(byKey.keys.first())
+        blocked.remove(bkey(typed, stored)); protectedSet.remove(key)
+        changes++
+        return added
+    }
+
+    /** undoes [teach]: takes the [added] corrections off again at [pos]; the pair goes when nothing is left of it */
+    @Synchronized fun untaught(typed: String, word: String, pos: Int, added: Double): Boolean {
+        val key = CorrectionRules.norm(typed)
+        val list = byKey[key] ?: return false
+        val p = list.firstOrNull { CorrectionRules.norm(it.word) == CorrectionRules.norm(word) } ?: return false
+        p.c[pos] = max(0.0, p.c[pos] - added)
+        p.taught = false
+        list.removeAll { dead(it) }
+        if (list.isEmpty()) byKey.remove(key)
+        changes++
+        return true
+    }
 
     private fun decay(p: Pair, hour: Long) {
         if (hour > p.hour) {
@@ -157,7 +250,7 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
                 else -> p.k[pos] += 1.0
             }
         }
-        if (create && !matched) {
+        if (create && !matched && (key + "\t" + o) !in blocked) { // a blocked pair is never learned again
             val p = Pair(key, CorrectionRules.storedForm(typed, outcome))
             p.c[pos] = 1.0; p.hour = hour
             list.add(p)
@@ -180,9 +273,12 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     /** The decision for the typed string [typed] at [pos] now, or null (no pair, or nothing worth offering). Of several words, the best for this position. */
     @Synchronized fun decision(typed: String, pos: Int, hour: Long): Decision? {
-        val list = byKey[CorrectionRules.norm(typed)] ?: return null
+        val key = CorrectionRules.norm(typed)
+        val list = byKey[key] ?: return null
+        if (key in protectedSet) return null
         var best: Decision? = null
         for (p in list) {
+            if ((key + "\t" + CorrectionRules.norm(p.word)) in blocked) continue // the user said never
             val d = decide(p, pos, hour)
             if (!d.automatic && !d.offer) continue
             if (best == null || (d.automatic && !best.automatic) || (d.automatic == best.automatic && d.prior > best.prior)) best = d
@@ -229,7 +325,7 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     override fun changeCount() = changes
 
-    @Synchronized override fun clear() { byKey.clear(); changes++ }
+    @Synchronized override fun clear() { byKey.clear(); blocked.clear(); protectedSet.clear(); changes++ }
 
     @Synchronized override fun encode(): ByteArray {
         val sb = StringBuilder(HEADER).append('\n')
@@ -238,16 +334,29 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
             for (v in doubleArrayOf(p.c[START], p.k[START], p.c[MID], p.k[MID])) sb.append('\t').append(String.format(Locale.ROOT, "%.4f", v))
             sb.append('\t').append(p.hour).append('\n')
         }
+        for ((key, list) in byKey) for (p in list) if (p.taught) sb.append("T\t").append(key).append('\t').append(p.word).append('\n')
+        for (b in blocked) sb.append("B\t").append(b).append('\n')
+        for (x in protectedSet) sb.append("P\t").append(x).append('\n')
         return SecureStore.gzip(sb.toString().toByteArray(Charsets.UTF_8))
     }
+
+    /** a taught string: not empty, no tab or line break, at most twice [CorrectionRules.MAX_LEN] (a two-word split) */
+    private fun taughtString(s: String) = s.isNotEmpty() && s.length <= 2 * CorrectionRules.MAX_LEN && s.none { it == '\t' || it == '\n' || it == '\r' }
 
     /** what was stored before everything in memory: pairs unknown here are added (older first), counts of a pair known here are added to it */
     @Synchronized override fun mergeOlder(bytes: ByteArray): Boolean {
         val lines = try { String(SecureStore.gunzip(bytes), Charsets.UTF_8).split('\n') } catch (_: Exception) { return false }
         if (lines.firstOrNull() != HEADER) return false
         val disk = LinkedHashMap<String, ArrayList<Pair>>()
+        val taughtOnDisk = HashSet<String>()
+        val blockedOnDisk = LinkedHashSet<String>(); val protectedOnDisk = LinkedHashSet<String>()
         for (line in lines.drop(1)) {
             val f = line.split('\t')
+            when {
+                f.size == 3 && f[0] == "T" -> { taughtOnDisk.add(f[1] + "\t" + f[2]); continue }
+                f.size == 3 && f[0] == "B" -> { if (taughtString(f[1]) && taughtString(f[2])) blockedOnDisk.add(CorrectionRules.norm(f[1]) + "\t" + CorrectionRules.norm(f[2])); continue }
+                f.size == 2 && f[0] == "P" -> { if (taughtString(f[1])) protectedOnDisk.add(CorrectionRules.norm(f[1])); continue }
+            }
             if (f.size != 7) continue
             val v = f.subList(2, 6).map { it.toDoubleOrNull() ?: return@map Double.NaN }
             val hour = f[6].toLongOrNull() ?: continue
@@ -255,6 +364,12 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
             val p = Pair(f[0], f[1]); p.c[START] = v[0]; p.k[START] = v[1]; p.c[MID] = v[2]; p.k[MID] = v[3]; p.hour = hour
             disk.getOrPut(f[0]) { ArrayList() }.add(p)
         }
+        for (l in disk.values) for (p in l) if ((p.typed + "\t" + p.word) in taughtOnDisk) p.taught = true
+        // what was blocked or protected on disk stays so, after what was taught in memory since (the older first)
+        val b = LinkedHashSet(blockedOnDisk); b.addAll(blocked); blocked.clear(); blocked.addAll(b)
+        val pr = LinkedHashSet(protectedOnDisk); pr.addAll(protectedSet); protectedSet.clear(); protectedSet.addAll(pr)
+        while (blocked.size > MAX_TAUGHT) blocked.remove(blocked.first())
+        while (protectedSet.size > MAX_TAUGHT) protectedSet.remove(protectedSet.first())
         val merged = LinkedHashMap<String, ArrayList<Pair>>()
         for ((key, l) in disk) if (key !in byKey) merged[key] = l
         for ((key, l) in byKey) {
@@ -262,6 +377,7 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
                 for (o in old) {
                     val mine = l.firstOrNull { it.word == o.word }
                     if (mine == null) { l.add(0, o); continue }
+                    if (o.taught) mine.taught = true
                     val h = max(mine.hour, o.hour)
                     decay(mine, h); decay(o, h)
                     for (i in 0..1) { mine.c[i] += o.c[i]; mine.k[i] += o.k[i] }
@@ -303,6 +419,10 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
         const val MIN_MASS = 0.2
         const val MAX_PAIRS = 1000
         const val MAX_WORDS_PER_KEY = 3
+        /** a taught pair's corrections in its position: automatic at once, and still after about 60 days without use (fading to 2.5) */
+        const val TAUGHT_CORRECTIONS = 4.0
+        /** at most this many blocked pairs, and this many protected strings (the oldest go first) */
+        const val MAX_TAUGHT = 2000
         private const val HEADER = "VBCORR1"
     }
 }
