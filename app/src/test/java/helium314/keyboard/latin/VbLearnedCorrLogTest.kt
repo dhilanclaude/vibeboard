@@ -122,5 +122,7 @@ class VbLearnedCorrLogTest : VbInputHarness() {
         val la = auto["learned"] as JsonObject
         assertEquals("automatic", la.s("state")); assertEquals("start", la.s("pos"))
         assertTrue("learned" in auto.why() && "live" in auto.why(), "${auto.why()}")
+        // the viewer's row shows it
+        assertTrue(assertNotNull(dev.vibeboard.collect.CorrRow.parse(auto.toString())).details().contains("learned automatic (start)"))
     }
 }

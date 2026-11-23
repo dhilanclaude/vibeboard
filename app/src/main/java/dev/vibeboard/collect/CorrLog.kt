@@ -229,6 +229,7 @@ class CorrLogger(
 class CorrRow(
     val time: String, val typed: String, val prev: List<String>, val heliboard: String?, val decoder: String?, val decoderModel: String?,
     val live: String, val committed: String?, val kept: String?, val how: String,
+    /** "learned automatic (start)" / "learned offered (mid)": what a learned correction did, null none */ val learned: String? = null,
 ) {
     private fun n(s: String?) = s?.let(CorrEntries::norm)
     /** what each would have put in the text: the decoder defers to the keyboard's rules where it does not decide, the model to the decoder where it says nothing */
@@ -240,7 +241,7 @@ class CorrRow(
     val wrong: Boolean get() = committed != null && kept != null && n(committed) != n(kept)
 
     fun headline(): String = "$typed → ${heliboard ?: "?"} / ${decoder ?: "-"} / ${decoderModel ?: "-"} → ${kept ?: "?"} ($how)"
-    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
+    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (learned != null) " · $learned" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
 
     companion object {
         private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -252,6 +253,7 @@ class CorrRow(
                 o["t"].str() ?: "", o["typed"].str() ?: return null, (o["prev"] as? JsonArray)?.mapNotNull { it.str() } ?: emptyList(),
                 o["heliboard"].obj()?.get("out").str(), o["decoder"].obj()?.get("out").str(), o["decoder_model"].str(),
                 o["live"].str() ?: "", o["committed"].str(), o["kept"].str(), o["how"].str() ?: "",
+                o["learned"].obj()?.let { l -> "learned " + (l["state"].str() ?: "?") + " (" + (l["pos"].str() ?: "?") + ")" },
             )
         } catch (_: Exception) { null }
     }
