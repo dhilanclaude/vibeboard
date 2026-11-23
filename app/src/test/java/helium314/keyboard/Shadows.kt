@@ -139,6 +139,10 @@ class ShadowInputMethodService {
         /** an editor that answers reads with old text for a while (vibeboard): the text it had, and how many reads still get it */
         var staleText: String? = null
         var staleReadsLeft = 0
+        /** an editor that does not answer reads for a while (vibeboard): a read that timed out on the way to the app returns null */
+        var nullReadsLeft = 0
+        /** how long each read of the text takes (vibeboard): the clock advances by it, like a busy app or phone */
+        var readDelayMs = 0L
         /** an editor that applies the edits of a batch only at its end, like a Compose text field (vibeboard): reads in the batch answer with the text from before it */
         var asyncBatch = System.getenv("VB_ASYNC_BATCH") == "1"
         private val pendingOps = mutableListOf<() -> Unit>()
@@ -185,6 +189,8 @@ class ShadowInputMethodService {
             composingTexts.clear()
             staleText = null
             staleReadsLeft = 0
+            nullReadsLeft = 0
+            readDelayMs = 0L
             pendingOps.clear()
             pendingUpdates.clear()
             committedTexts.clear()
@@ -206,10 +212,16 @@ class ShadowInputMethodService {
     private val ic = object : InputConnection {
         // pretty clear (though this may be slow depending on the editor)
         // bad return value here is likely the cause for that weird bug improved/fixed by fixIncorrectLength
-        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence =
-            if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) } else textBeforeCursor.take(p0)
+        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence? {
+            if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
+            if (nullReadsLeft > 0) { nullReadsLeft--; return null }
+            return if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) } else textBeforeCursor.take(p0)
+        }
         // pretty clear (though this may be slow depending on the editor)
-        override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence = textAfterCursor.take(p0)
+        override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence {
+            if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
+            return textAfterCursor.take(p0)
+        }
         // pretty clear
         override fun getSelectedText(p0: Int): CharSequence? = if (selectionStart == selectionEnd) null
         else text.substring(selectionStart, selectionEnd)
