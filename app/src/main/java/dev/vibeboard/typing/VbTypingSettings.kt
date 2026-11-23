@@ -111,6 +111,12 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the horizontal space bar swipe moves the cursor once the finger is one key width from where it went down, at any speed (see VbSpaceSwipe) */
     val spaceSwipeImmediate = prefs.getBoolean(PREF_SPACE_SWIPE_IMMEDIATE, DEFAULT_SPACE_SWIPE_IMMEDIATE)
 
+    /** vb_space_swipe_vertical: the cursor swipe also moves up and down by lines, in the same gesture */
+    val spaceSwipeVertical = prefs.getBoolean(PREF_SPACE_SWIPE_VERTICAL, DEFAULT_SPACE_SWIPE_VERTICAL)
+
+    /** vb_space_long_press: what holding the space bar does: "nothing" (the swipe takes over) or "picker" (the input method picker, as in HeliBoard) */
+    val spaceLongPressPicker = prefs.getString(PREF_SPACE_LONG_PRESS, DEFAULT_SPACE_LONG_PRESS) == SPACE_LONG_PRESS_PICKER
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 
@@ -177,11 +183,17 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SWIPE_PERSONAL = "vb_swipe_personal"
         const val PREF_SPELLCHECK_UNDERLINE = "vb_spellcheck_underline"
         const val PREF_SPACE_SWIPE_IMMEDIATE = "vb_space_swipe_immediate"
+        const val PREF_SPACE_SWIPE_VERTICAL = "vb_space_swipe_vertical"
+        const val PREF_SPACE_LONG_PRESS = "vb_space_long_press"
+        const val SPACE_LONG_PRESS_NOTHING = "nothing"
+        const val SPACE_LONG_PRESS_PICKER = "picker"
         const val DEFAULT_LEARN_ON_RESTORE = true
         const val DEFAULT_SWIPE_TYPING = false
         const val DEFAULT_SWIPE_PERSONAL = true
         const val DEFAULT_SPELLCHECK_UNDERLINE = false
         const val DEFAULT_SPACE_SWIPE_IMMEDIATE = true
+        const val DEFAULT_SPACE_SWIPE_VERTICAL = true
+        const val DEFAULT_SPACE_LONG_PRESS = SPACE_LONG_PRESS_NOTHING
 
         const val DEFAULT_AUTO_I = true
         const val DEFAULT_KEEP_LOWERCASE = true

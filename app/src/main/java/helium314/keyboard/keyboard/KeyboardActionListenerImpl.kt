@@ -315,8 +315,15 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         return true
     }
 
+    override fun onVbCursorLines(steps: Int) = onMoveCursorVertically(steps)
+
     private fun onMoveCursorVertically(steps: Int): Boolean {
         if (steps == 0) return false
+        // vibeboard: never leave the field and do nothing in a single line field (a DPAD key there moves the focus), see VbSpaceSwipe.mayMoveLine
+        val multiLine = Settings.getValues().mInputAttributes.mInputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+        val before = !connection.getTextBeforeCursor(1, 0).isNullOrEmpty()
+        val after = !connection.getTextAfterCursor(1, 0).isNullOrEmpty()
+        if (!dev.vibeboard.typing.VbSpaceSwipe.mayMoveLine(multiLine, steps, before, after)) return false
         val code = if (steps < 0) {
             gestureMoveBackHaptics()
             KeyCode.ARROW_UP

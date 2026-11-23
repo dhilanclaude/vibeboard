@@ -1044,6 +1044,12 @@ New dictionary:
     <string name="vb_spellcheck_underline_summary">Apps draw a red underline under words that the keyboard spell checker does not know. Off: the spell checker reports every word as correct, so no app underlines anything. Suggestions while typing are not affected</string>
     <string name="vb_space_swipe_immediate">Space bar swipe starts at once</string>
     <string name="vb_space_swipe_immediate_summary">Sliding along the space bar moves the cursor as soon as your finger has moved about one key width, however fast. Off: the slide starts only after the usual hold time. Needs the horizontal spacebar swipe gesture set to Move cursor</string>
+    <string name="vb_space_swipe_vertical">Space bar cursor swipe also moves up and down</string>
+    <string name="vb_space_swipe_vertical_summary">While you slide on the space bar, moving the finger up or down moves the cursor by lines (not in single-line fields), in the same gesture as left and right. Off, or with the vertical spacebar swipe gesture set to anything but None or Move cursor, only left and right move the cursor</string>
+    <string name="vb_space_long_press">Holding the space bar</string>
+    <string name="vb_space_long_press_summary">Nothing: holding does nothing and you can slide at once to move the cursor. Input method picker: holding opens the keyboard picker, as in HeliBoard (needs the long press space to change language setting)</string>
+    <string name="vb_space_long_press_nothing">Nothing (cursor control)</string>
+    <string name="vb_space_long_press_picker">Input method picker</string>
     <string name="vb_autospace_keep_domains">Keep domain endings attached</string>
     <string name="vb_autospace_keep_domains_summary">When you type com, org, net, edu, gov or io after a period, the automatic space before it is removed, so google.com stays as typed (needs the autospace after punctuation setting)</string>
 

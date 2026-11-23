@@ -117,6 +117,8 @@ public interface KeyboardActionListener {
      */
     boolean onHorizontalSpaceSwipe(int steps);
     boolean onVerticalSpaceSwipe(int steps);
+    /** vibeboard: one or more lines up (negative) or down, only where the field can take it, see VbSpaceSwipe.mayMoveLine */
+    boolean onVbCursorLines(int steps);
     void onEndSpaceSwipe();
     void toggleLayout(LayoutDirective.Utility layout, int autoCapsFlags, @Nullable RecapitalizeMode recapitalizeMode);
     void onLongPressAlphaSymbolForNumpad();
@@ -168,6 +170,8 @@ public interface KeyboardActionListener {
             return false;
         }
         @Override
+        public boolean onVbCursorLines(int steps) { return false; }
+
         public boolean onVerticalSpaceSwipe(int steps) {
             return false;
         }
