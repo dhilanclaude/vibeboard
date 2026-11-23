@@ -9,6 +9,11 @@ import kotlin.test.assertTrue
 class ScorecardTest {
     private fun Rig.sc(metric: String) = counter(Scorecard.name(c.arm, metric))
     private fun Rig.allScorecard() = store.counters.filterKeys { it.name.startsWith(Scorecard.PREFIX) }
+    /** Space, then the commit [ms] after the Space was released (the test taps are released 60 ms after they go down) */
+    private fun Rig.spaceCommit(final: String, typed: String, kind: Int, ms: Long) {
+        tapKey(Keys.SPACE); now += 60 + ms
+        c.onCommit(final, CommitSource.TYPED, final != typed, typed = typed, corrKind = kind); c.eventDone()
+    }
 
     @Test fun theArmIsTheSwitchesAsBits() {
         assertEquals(0, Arm.of(false, false, false, false, false, false, false, false, false))
@@ -22,15 +27,15 @@ class ScorecardTest {
     @Test fun wordsTapsAndCorrectionsAreCountedForTheArmOfTheField() {
         val r = Rig()
         r.c.arm = 82
-        r.word("hello")
-        r.type("teh"); r.tapKey(Keys.SPACE); r.c.onCommit("the", CommitSource.TYPED, true, typed = "teh"); r.c.eventDone()
-        r.type("form"); r.tapKey(Keys.SPACE); r.c.onCommit("from", CommitSource.TYPED, true, typed = "form", corrKind = CorrKind.DECODER); r.c.eventDone()
-        r.type("missyou"); r.tapKey(Keys.SPACE); r.c.onCommit("miss you", CommitSource.TYPED, true, typed = "missyou", corrKind = CorrKind.SPACEFIX); r.c.eventDone()
+        r.type("hello"); r.spaceCommit("hello", "hello", CorrKind.NONE, 5)
+        r.type("teh"); r.spaceCommit("the", "teh", CorrKind.HB, 15)
+        r.type("form"); r.spaceCommit("from", "form", CorrKind.DECODER, 45)
+        r.type("missyou"); r.spaceCommit("miss you", "missyou", CorrKind.SPACEFIX, 120)
         assertEquals(5L, r.sc("words"), "a split counts both words")
         assertEquals(19L, r.sc("taps"), "letter taps")
         assertEquals(1L, r.sc("corr.hb")); assertEquals(1L, r.sc("corr.decoder")); assertEquals(1L, r.sc("corr.spacefix"))
-        assertEquals(4L, (0..4).sumOf { r.sc("commit_wait.$it") }, "every commit made by a key (Space) has its wait")
-        assertEquals(4L, r.sc("commit_wait.0"), "the test's clock does not move between the Space and the commit")
+        assertEquals(listOf(1L, 1L, 0L, 1L, 1L), (0..4).map { r.sc("commit_wait.$it") }, "time from the release of Space to the commit, by bucket")
+        assertEquals(185L, r.sc("commit_wait_ms"))
         // another field with other switches: its own arm
         r.c.startField(FieldClass.NORMAL); r.c.arm = 83
         r.word("again")

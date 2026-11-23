@@ -91,11 +91,11 @@ class LlmFastGlueTest {
         c.submitCascade("blocking text ", listOf("a")) { _, _ -> blocker.countDown() }   // occupies the worker
         engine.prefetch("later text ")
         val q = CountDownLatch(1)
-        engine.score(dev.vibeboard.llm.ScoreRequest("question text ", listOf("x"))) { q.countDown() }
+        engine.score(dev.vibeboard.llm.ScoreRequest("question text ", listOf("x")), dev.vibeboard.llm.Purpose.DECISION) { q.countDown() }
         assertTrue(blocker.await(8, TimeUnit.SECONDS)); assertTrue(q.await(8, TimeUnit.SECONDS))
         waitFor { "later text " in backend.contexts }
         val order = backend.contexts.filter { it == "question text " || it == "later text " }
-        assertEquals(listOf("question text ", "later text "), order.take(2), "the prefetch is the lowest priority: $order")
+        assertEquals(listOf("question text ", "later text "), order.take(2), "a decision request goes before a prefetch: $order")
     }
 
     @Test fun aNewerPrefetchReplacesAWaitingOne() {

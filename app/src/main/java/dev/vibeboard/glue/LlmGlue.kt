@@ -156,7 +156,7 @@ class LlmGlueCore(
      * Whether the committed word gets a shadow scoring, as its weight (0: not scored). One word in [sampleEvery] is drawn by a coin that knows nothing of the word, its
      * text, its timing or the queue (weight N = 1/p); every word is scored (weight 1) when [sampleEvery] is 1 and while the model's context is cold, because the cascade
      * may only ask on a warm context and the shadow requests are what warms it at the start of a field. With 1/p weights the sample stays unbiased (Horvitz-Thompson).
-     * Timing: llm_shadow_sampled (ms = the weight), llm_shadow_unsampled.
+     * Timing (only while sampling, N > 1): llm_shadow_sampled (ms = the weight), llm_shadow_unsampled.
      */
     private fun shadowWeight(): Int {
         val every = (try { sampleEvery() } catch (_: Throwable) { 1 }).coerceIn(1, MAX_SAMPLE_EVERY)
@@ -165,7 +165,7 @@ class LlmGlueCore(
             (try { random() } catch (_: Throwable) { 0.0 }) * every < 1.0 -> every
             else -> 0
         }
-        if (w > 0) sink.timing("llm_shadow_sampled", w.toFloat(), 1) else sink.timing("llm_shadow_unsampled", 0f, 1)
+        if (every > 1) { if (w > 0) sink.timing("llm_shadow_sampled", w.toFloat(), 1) else sink.timing("llm_shadow_unsampled", 0f, 1) }
         return w
     }
 

@@ -22,6 +22,7 @@ class EnginePriorityTest {
 
     /** an engine with the model loaded; each model step of the fake takes [stepMs] */
     private fun engine(b: FakeBackend): LlmEngine {
+        b.topTokenList = listOf(TokenScore(1, -1f))   // a prediction has next tokens to gather from
         val e = LlmEngine(b, "", LlmEngine.Settings()).also { engines += it }
         e.setModel(model.path)
         val l = CountDownLatch(1)
