@@ -106,6 +106,9 @@ class LlmEngine(
     /** a context prefetch waits in the lowest slot: behind every request, replaced by a newer prefetch only */
     private var pendingPrefetch: Job? = null
     private var runningPrefetch = false
+    /** the lowest-priority score request ([scoreLow]) */
+    private var pendingLow: Job? = null
+    private var runningLow = false
     private var running = false
     private var stopped = false
 
@@ -202,7 +205,27 @@ class LlmEngine(
     /** For ComponentCallbacks2.onTrimMemory / onLowMemory: drop the model, it reloads lazily. */
     fun onTrimMemory() = unloadNow("trim")
 
-    fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = submit(object : Job {
+    fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = submit(scoreJob(request, callback))
+
+    /**
+     * A score request at the lowest priority (the right-context check of the previous word): it runs only when no control task, request, prediction or prefetch
+     * waits, and only while the model is loaded (it never loads it: without a loaded model it is dropped at once); any other request or prefetch cancels it while it
+     * runs ([LlmOutcome.Superseded]). A newer one replaces one that waits.
+     */
+    fun scoreLow(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) {
+        val job = scoreJob(request, callback)
+        var replaced: Job? = null
+        var refused: String? = null
+        lock.withLock {
+            if (stopped) refused = "stopped"
+            else if (!loaded) refused = "no model"
+            else { replaced = pendingLow; pendingLow = job; wake.signalAll() }
+        }
+        refused?.let { job.drop(it) }
+        replaced?.drop("superseded")
+    }
+
+    private fun scoreJob(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = object : Job {
         override fun run(): Boolean {
             val ctx = backend.setContext(request.textBeforeCursor)
             if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
@@ -216,7 +239,7 @@ class LlmEngine(
         }
         override fun drop(outcome: String) =
             deliver(callback, dropped(outcome))
-    })
+    }
 
     /** The model's own best whole-word continuations of [textBeforeCursor] for the typed [prefix]. */
     fun nextWords(textBeforeCursor: String, prefix: String, k: Int, callback: (LlmOutcome<NextWordsResult>) -> Unit) =
@@ -331,7 +354,7 @@ class LlmEngine(
             else {
                 replaced = pending
                 pending = job
-                if (running && !runningPredict && !runningPrefetch) backend.cancelSafely()
+                if (running && (runningLow || (!runningPredict && !runningPrefetch))) backend.cancelSafely()
                 wake.signalAll()
             }
         }
@@ -348,6 +371,7 @@ class LlmEngine(
             else {
                 replaced = pendingPrefetch
                 pendingPrefetch = job
+                if (running && runningLow) backend.cancelSafely()
                 wake.signalAll()
             }
         }
@@ -364,7 +388,7 @@ class LlmEngine(
             else {
                 replaced = pendingPredict
                 pendingPredict = job
-                if (running && runningPredict) backend.cancelSafely()
+                if (running && (runningPredict || runningLow)) backend.cancelSafely()
                 wake.signalAll()
             }
         }
@@ -407,6 +431,7 @@ class LlmEngine(
                     if (pendingPredict != null) { job = pendingPredict; pendingPredict = null; running = true; runningPredict = true; break }
                     if (pending != null) { job = pending; pending = null; running = true; break }
                     if (pendingPrefetch != null) { job = pendingPrefetch; pendingPrefetch = null; running = true; runningPrefetch = true; break }
+                    if (pendingLow != null && loaded) { job = pendingLow; pendingLow = null; running = true; runningLow = true; break }
                     if (loaded) {
                         val remaining = lastUse + settings.idleUnloadMs - nowMs()
                         if (remaining <= 0) { idleUnload = true; running = true; break }
@@ -425,7 +450,7 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false; runningPredict = false; runningPrefetch = false }
+                lock.withLock { running = false; runningPredict = false; runningPrefetch = false; runningLow = false }
             }
         }
         unloadModel("shutdown")
@@ -434,6 +459,7 @@ class LlmEngine(
         left?.drop("stopped")
         lock.withLock { pendingPredict.also { pendingPredict = null } }?.drop("stopped")
         lock.withLock { pendingPrefetch.also { pendingPrefetch = null } }?.drop("stopped")
+        lock.withLock { pendingLow.also { pendingLow = null } }?.drop("stopped")
     }
 
     // ---- worker-thread helpers ----
