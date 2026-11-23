@@ -220,6 +220,9 @@ object KeyViz {
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
         val mode = when {
+            modelAlt != null && prior!!.modelLive -> "Key targets ON, model-mixed in effect; dashed: n-gram only"
+            modelAlt != null -> "Key targets ON, n-gram context in effect; dashed: model-mixed"
+            priorInEffect && prior != null && compareModel -> "Key targets ON, context in effect; no model prior for this word; dashed: static"
             priorInEffect && prior != null -> "Key targets ON, context in effect; dashed: static"
             priorInEffect -> "Key targets ON, no prior for this state: static"
             prior != null -> "Key targets OFF: static in effect; dashed: with context"
@@ -248,8 +251,12 @@ object KeyViz {
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
                        val hitId: Any? = null, val compareModel: Boolean = false)
 
-    /** pictures reused without rendering (tests) */
+    /** pictures reused without rendering; pictures kept while a new state's prior was pending (tests) */
     val reused = java.util.concurrent.atomic.AtomicInteger()
+    val held = java.util.concurrent.atomic.AtomicInteger()
+    /** the state whose missing prior already kept the last picture once (render thread) */
+    @Volatile private var heldFor = -1L
+    private const val HOLD_MS = 1500L
 
     /** the keys of a keyboard as the regions see them: geometry signature, then per key its mapped code (case folded) and hit box; one cached per keyboard */
     private class Fp(val keyboard: Keyboard, val fp: String)
@@ -326,6 +333,18 @@ object KeyViz {
                 }
             }
             if (pending.get() != null) return                       // a newer request follows: skip this picture
+            // the prior of a new state is not there yet (Shift, any event that leaves the word as it was): the last picture with a prior stays on
+            // screen until it comes (its publication asks for a picture); asked again after HOLD_MS in case none comes, and then drawn without it
+            val l0 = last; val lp0 = picture
+            if (snap == null && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
+                l0.prior.signature == r.signature && lp0.w == r.w && lp0.h == r.h &&
+                (lp0.keyboard === r.keyboard || fingerprint(lp0.keyboard) == fingerprint(r.keyboard))) {
+                heldFor = r.state
+                held.incrementAndGet()
+                main.postDelayed(requestRunnable, HOLD_MS)
+                if (lp0.keyboard !== r.keyboard) main.post { if (enabled && picture === lp0) { picture = Picture(r.keyboard, lp0.w, lp0.h, lp0.bitmap, lp0.summary, lp0.effective); last = Made(r.keyboard, l0.hit, l0.prior, l0.inEffect, l0.expected, l0.w, l0.h, l0.cx, l0.cy, l0.hitId, l0.compareModel); r.view.get()?.invalidate() } }
+                return
+            }
             val l = last
             if (l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
                 && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy) return
