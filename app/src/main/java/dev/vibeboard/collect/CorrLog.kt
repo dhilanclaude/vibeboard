@@ -54,6 +54,8 @@ class CorrDecoderTexts(val context: List<String>, val stockWord: String?)
 class CorrWord(
     val fieldClass: Int, val typed: String?, val committed: String?, val hb: CorrHb?, val decoder: DecoderEvent?, val decoderStrings: List<String>,
     val texts: CorrDecoderTexts?, val outcome: TuningOutcome, val finalWord: String?, val how: Int,
+    /** the missing-space repair (dev.vibeboard.shadow.SpaceRepair) committed the typed string as two words */
+    val spaceSplit: Boolean = false,
 )
 
 fun interface CorrSink { fun word(w: CorrWord) }
@@ -131,6 +133,7 @@ object CorrEntries {
             (how == CorrHow.PICKED && differs(w.finalWord, typed))) why.add("user")
         val learned = w.hb?.learned?.split('|')?.takeIf { it.size == 3 }
         if (learned != null) why.add("learned")
+        if (w.spaceSplit) why.add("space-split")
         if (why.isEmpty()) return null
         return buildJsonObject {
             put("v", FORMAT)
@@ -176,6 +179,7 @@ object CorrEntries {
             put("kept", w.finalWord)
             // a learned correction acted (automatic: it replaced the typed string) or was offered in the strip, with its position bucket
             if (learned != null) put("learned", buildJsonObject { put("state", learned[0]); put("pos", learned[1]); put("word", learned[2]) })
+            if (w.spaceSplit) put("space_split", true)
             put("how", CorrHow.name(how))
             put("why", JsonArray(why.map { JsonPrimitive(it) }))
         }
@@ -230,6 +234,7 @@ class CorrRow(
     val time: String, val typed: String, val prev: List<String>, val heliboard: String?, val decoder: String?, val decoderModel: String?,
     val live: String, val committed: String?, val kept: String?, val how: String,
     /** "learned automatic (start)" / "learned offered (mid)": what a learned correction did, null none */ val learned: String? = null,
+    /** the missing-space repair split the typed string ("space-split") */ val spaceSplit: Boolean = false,
 ) {
     private fun n(s: String?) = s?.let(CorrEntries::norm)
     /** what each would have put in the text: the decoder defers to the keyboard's rules where it does not decide, the model to the decoder where it says nothing */
@@ -241,7 +246,7 @@ class CorrRow(
     val wrong: Boolean get() = committed != null && kept != null && n(committed) != n(kept)
 
     fun headline(): String = "$typed → ${heliboard ?: "?"} / ${decoder ?: "-"} / ${decoderModel ?: "-"} → ${kept ?: "?"} ($how)"
-    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (learned != null) " · $learned" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
+    fun details(): String = "$time · acted: $live${if (committed != null) " ($committed)" else ""}${if (learned != null) " · $learned" else ""}${if (spaceSplit) " · space-split" else ""}${if (prev.isNotEmpty()) " · after: " + prev.joinToString(" ") else ""}"
 
     companion object {
         private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -254,6 +259,7 @@ class CorrRow(
                 o["heliboard"].obj()?.get("out").str(), o["decoder"].obj()?.get("out").str(), o["decoder_model"].str(),
                 o["live"].str() ?: "", o["committed"].str(), o["kept"].str(), o["how"].str() ?: "",
                 o["learned"].obj()?.let { l -> "learned " + (l["state"].str() ?: "?") + " (" + (l["pos"].str() ?: "?") + ")" },
+                o["space_split"]?.toString() == "true",
             )
         } catch (_: Exception) { null }
     }
