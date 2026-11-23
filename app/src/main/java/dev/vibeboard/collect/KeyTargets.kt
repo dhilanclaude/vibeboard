@@ -40,6 +40,14 @@ interface KeyTargetHook {
 object KeyTargetTally {
     const val MODE_OFF = "off"
     const val MODE_ON = "on"
+    /**
+     * The model-mixed rule (dev.vibeboard.engine.ModelKeyPriors), counted beside mode "on" for the taps whose prior had the model's letter table: "mix" =
+     * b is the model-mixed rule's key while the n-gram's rule assigned the keys (switch vb_key_priors_model off); "mixon" = the model-mixed rule assigned
+     * them and b is the n-gram rule's key. `keyshadow.mix.check_differ`: taps where the table had nothing for the typed letters (the mixed prior IS the
+     * n-gram's) and b still differs from the assigned key (0 by construction: a built-in check).
+     */
+    const val MODE_MIX = "mix"
+    const val MODE_MIXON = "mixon"
     /** the core of a cell, as the prior rule has it (KeyPriors.CORE): inside it the prior never changes a key */
     const val CORE = 0.5f
     const val TAPS = "taps"

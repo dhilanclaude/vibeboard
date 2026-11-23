@@ -90,6 +90,16 @@ class LlmEngine(
     fun interface EngineListener { fun onEngineEvent(kind: String, ms: Float) }
     @Volatile var eventListener: EngineListener? = null
 
+    /**
+     * Keeps the next-token distribution of a word boundary: after [predict] has evaluated the text before the next word, it gets that text, the best
+     * [boundaryTokens] word-start tokens of the same distribution (at least the prediction's own top k; best first) and their texts. Worker thread; must
+     * be quick (it delays the prediction's scoring); what it throws is contained ("llm_boundary_tap_error"). Not called when the context evaluation
+     * failed or was cancelled; no other request calls it.
+     */
+    fun interface BoundaryTap { fun boundary(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) }
+    @Volatile var boundaryTap: BoundaryTap? = null
+    @Volatile var boundaryTokens: Int = 0
+
     @Volatile var state: State = State.NoModel
         private set
     /** features of the CPU backend in use, "" until the first load */
@@ -286,8 +296,14 @@ class LlmEngine(
                 if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t1 = System.nanoTime()
-                val top = backend.topTokens(topK, true)
+                // the same distribution, read further when the key prior keeps it ([boundaryTap]): one partial sort, no extra decode
+                val tap = boundaryTap
+                val all = backend.topTokens(if (tap != null) maxOf(topK, boundaryTokens) else topK, true)
+                val top = if (all.size > topK) all.subList(0, topK) else all
                 if (top.isEmpty()) return failJob(callback, "no_tokens", "no next tokens")
+                if (tap != null) try {
+                    tap.boundary(textBeforeCursor, all, backend.tokenPieces(IntArray(all.size) { all[it].id }))
+                } catch (_: Throwable) { emit("llm_boundary_tap_error", 0f) }
                 // the caller's code: if it throws, the request fails but the model did nothing wrong
                 val words = try { gather(top) } catch (_: Throwable) { emit("llm_gather_error", 0f); deliver(callback, LlmOutcome.Failed("gathering failed")); return true }
                 val t2 = System.nanoTime()

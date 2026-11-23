@@ -75,7 +75,10 @@ object VbPredict {
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
-            engine()?.predict(text, 50, gather, done) ?: done(LlmOutcome.NoModel)
+            val e = engine() ?: return done(LlmOutcome.NoModel)
+            // the model-mixed key targets keep this decode's next-token distribution for the next word (dev.vibeboard.engine.ModelKeyPriors)
+            try { dev.vibeboard.engine.ModelKeyPriors.requested(e, text) } catch (_: Throwable) {}
+            e.predict(text, 50, gather, done)
         }
     }
 

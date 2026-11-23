@@ -39,6 +39,10 @@ import java.util.concurrent.atomic.AtomicReference
 object KeyViz {
     const val PREF = "vb_show_key_targets"
     const val DEFAULT = false
+    /** debug: the thin dashed lines show the model-mixed rule against the n-gram rule (the one of the two not in effect) when the word has a model prior */
+    const val PREF_MODEL = "vb_show_key_targets_model"
+    const val DEFAULT_MODEL = false
+    @Volatile @JvmField var compareModel = DEFAULT_MODEL
     /** coarse sampling step, px */
     const val STEP = 4
     /** how long the render thread waits for the prior of a new state before it draws what a tap would get without it */
@@ -203,7 +207,9 @@ object KeyViz {
         for (i in keys.indices) if (VbTouch.mapKey(keys[i].code) == 32 && (space == 0 || keys[i].width > keys[space - 1].width)) space = i + 1
         val stock = b.stock
         val eff = labels(b, if (priorInEffect) prior else null)
-        val alt = if (prior == null) null else labels(b, if (priorInEffect) null else prior)
+        // the other rule: static vs context-aware, or (selected, a model prior there) the model-mixed vs the n-gram rule, through the same decision function
+        val modelAlt = if (compareModel && priorInEffect) prior?.modelOther() else null
+        val alt = if (prior == null) null else labels(b, modelAlt ?: if (priorInEffect) null else prior)
         val px = IntArray(w * h)
         val r = reach(stock, eff, rule, space, px)
         val ra = if (alt == null) intArrayOf(0, 0, 0) else reach(stock, alt, rule, space, null)
@@ -296,7 +302,7 @@ object KeyViz {
             val t0 = SystemClock.uptimeMillis()
             val pic = render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy)
-            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms, reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px")
+            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms, reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
             main.post { if (enabled) { picture = pic; r.view.get()?.invalidate() } }
         } catch (_: Throwable) {}
     }

@@ -330,3 +330,27 @@ JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setMemo(JNIEnv *, jclass
 }
 
 }  // extern "C"
+
+// The text of each token id as the vocabulary spells it ("" for an id out of range or text that is not valid UTF-8). Context independent: the key
+// prior's letter table (dev.vibeboard.engine.decode.ModelLetterTable) needs the texts of the word-start tokens that topTokens ranked.
+extern "C" JNIEXPORT jobjectArray JNICALL Java_dev_vibeboard_llm_NativeLlm_tokenPieces(JNIEnv *env, jclass, jintArray ids) {
+    jclass str = env->FindClass("java/lang/String");
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const jsize n = ids == nullptr ? 0 : env->GetArrayLength(ids);
+        std::vector<jint> v((size_t)n);
+        if (n > 0) env->GetIntArrayRegion(ids, 0, n, v.data());
+        jobjectArray a = env->NewObjectArray(n, str, nullptr);
+        const std::string none;
+        for (jsize i = 0; a && i < n; i++) {
+            const bool ok = g_llm.loaded() && v[(size_t)i] >= 0 && v[(size_t)i] < g_llm.vocab_size();
+            const std::string &p = ok ? g_llm.piece((vb::Token)v[(size_t)i]) : none;
+            jstring s = from_utf8(env, vb::is_valid_utf8(p) ? p : none);
+            env->SetObjectArrayElement(a, i, s);
+            env->DeleteLocalRef(s);
+        }
+        return a;
+    } catch (...) {
+        return env->NewObjectArray(0, str, nullptr);
+    }
+}
