@@ -140,6 +140,18 @@ object LearnedCorrections {
         return Match(out, d.automatic, CorrectionRules.norm(stored), d.prior)
     }
 
+    /** What the pairs did for the latest composing word (memory only): read by the debug correction log, never stored elsewhere. */
+    private class Use(val typed: String, val note: String?)
+    @Volatile private var lastUse: Use? = null
+
+    /** Suggest computed [typed]: [m] the pair's say (null: none), [applied] it replaces the typed string, [sentenceStart] the position bucket. */
+    @JvmStatic fun noteUse(typed: String, m: Match?, applied: Boolean, sentenceStart: Boolean) {
+        lastUse = Use(typed, m?.let { (if (applied) "automatic" else "offered") + "|" + (if (sentenceStart) "start" else "mid") + "|" + it.word })
+    }
+
+    /** "automatic|start|word" / "offered|mid|word" for the correction log entry of [typed], or null if no pair acted or was offered */
+    @JvmStatic fun noteFor(typed: String): String? = lastUse?.takeIf { it.typed == typed }?.note
+
     /**
      * Shows [word] prominently in [list] (index 0 is the typed word, which the strip does not show): next to the autocorrection and the typed string
      * when an autocorrection is pending, next to the typed string when that is in the middle, else as the first suggestion. Space still inserts what

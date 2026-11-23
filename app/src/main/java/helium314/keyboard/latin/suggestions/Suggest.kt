@@ -198,6 +198,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 || wordComposer.isBatchMode || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else LearnedCorrections.lookup(typedWordString, ngramContext.isBeginningOfSentenceContext, vb, mDictionaryFacilitator.mainLocale.language == "en")
         val learnedPairAuto = learnedPair?.takeIf { it.automatic && isCorrectionEnabled }
+        if (!resultsArePredictions) LearnedCorrections.noteUse(typedWordString, learnedPair, learnedPairAuto != null, ngramContext.isBeginningOfSentenceContext) // vibeboard: for the correction log
         val forcedCorrection = vbForcedBase ?: learnedPairAuto?.let { VbDecoderStrip.correction(it.word) }
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).

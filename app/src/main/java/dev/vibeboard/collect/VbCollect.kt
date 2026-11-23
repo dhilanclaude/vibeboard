@@ -514,7 +514,8 @@ object VbCollect {
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
-                r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed))
+                r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
+                    dev.vibeboard.typing.LearnedCorrections.noteFor(typed))) // vibeboard: what a learned correction did for this word
             // vibeboard: an event that carries a next-word prediction record is a result in itself: finished (nothing chosen), not dropped
             latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)
