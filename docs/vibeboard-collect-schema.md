@@ -309,6 +309,22 @@ request at the commit), `cascade_wait_taken`, `cascade_wait_nohistory`, `cascade
 `cascade_wait_shadow_wait`, `cascade_wait_shadow_skip_lost`; and the model engine's `llm_fail_<reason>` (context, score, no_tokens, prefetch, exception;
 ms = the call), `llm_blocked` (ms = length of the block that starts), `llm_refused_blocked` (a request dropped during a block; ms = time left) and
 `llm_gather_error`. Events are unchanged.
+
+**Schema 19: the right-context check of the previous word** (shadow, branch p2-prevshadow; docs/engine-decoder.md, "Right-context check of the previous
+word"). The decoder element has a last element `prev_check` (named in `decoder_fields`), null where no check was attempted (no model ready for the field,
+the word not checkable, an older build), else an array of ten numbers:
+`[status, alts, lead_left, lead_right, touch_lead, score, source, would, final_is, version]`. `status`: 1 checked (the model answered while the word's event
+was open), 2 asked but no answer while it was open (cancelled by other model requests, or late), 3 not asked: the text before the cursor did not end with
+this word, one space and the next word (edited, cursor moved, punctuation between them), 4 no alternatives, 5 not asked: the model had a request for the
+word being typed. `alts`: alternatives scored (at most 5). For the best alternative by the rule: `lead_left` / `lead_right` its model log-odds over the
+committed word with the text before the word only / with the next word too (nats, model only, 0.25 steps; null when not checked), `touch_lead` its touch
+lead (null: not among the decoder's candidates), `score` its lead by the rule (touch lead, or -3 when unknown and not an apostrophe-only form, + 0.45 x
+`lead_right`), `source` 0 the decoder's candidates, 1 a learned-correction pair, 2 a real-word neighbour from the lexicon (-1 none), `would` 1 a revision
+would be proposed (score above the margin, 3 in version 1), 0 not, -1 no decision. `final_is`, filled in when the event closes: what the user finally kept
+for this word: 0 the committed word, 1 the best alternative, 2 another alternative of the set, 3 something else, -1 not known. `version`: the rule's
+version (`PrevWordRule.VERSION`). Numbers only: the strings stay in memory and are compared there. Timing stages: `prev_check_call` (n = strings),
+`prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (cancelled or failed), `prev_check_late` (answered after the
+event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none` (no alternatives). Readers of older documents find no `prev_check`.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.

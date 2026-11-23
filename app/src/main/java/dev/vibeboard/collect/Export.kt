@@ -42,7 +42,8 @@ object CollectCodec {
     /** 16: decoder.rule_version (the version of the live decision rule the would-be decision was taken with, LiveDecoder.RULE_VERSION; 0 or absent: older, version 1) */
     /** 17: the cascade element of the decoder gains asked, in_time, answer_ms, commit_ms, would_in_time, would_in_time_index (every-word asking of the model, live and shadow) */
     /** 18: export-only keys learned_corrections_automatic (now: automatic replacements made), _offered, _undone, _automatic_pairs; timing stages of the adaptive commit wait and the model engine's failures and blocks */
-    const val SCHEMA = 18
+    /** 19: decoder.prev_check (the right-context check of the word once the next one was committed: status, alternatives, leads, would-propose, what was kept) */
+    const val SCHEMA = 19
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -52,7 +53,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -227,6 +228,7 @@ object CollectCodec {
                     raw(","); b(dec.live); raw(","); i(dec.liveReason); raw(","); b(dec.lateChange); raw(","); f(dec.lateGain); raw(","); i(dec.lmKind); raw(","); i(dec.ngramStatus); raw(","); b(dec.knownViaUser); raw(","); i(dec.wouldKind); raw(","); i(dec.wouldIndex); raw(","); i(dec.stockAutocorrect); raw(","); i(dec.stockIndex); raw(","); i(dec.liveIndex); raw(",")
                     dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw(","); i(cl.asked); raw(","); i(cl.inTime); raw(","); f(cl.answerMs); raw(","); f(cl.commitMs); raw(","); i(cl.wouldInTime); raw(","); i(cl.wouldInTimeIndex); raw("]") } }
                     raw(","); i(dec.personalStore); raw(","); i(dec.ruleVersion)
+                    raw(","); dec.prev.let { pl -> if (pl == null) raw("null") else { raw("["); i(pl.status); raw(","); i(pl.alts); raw(","); f(pl.leadLeft); raw(","); f(pl.leadRight); raw(","); f(pl.touchLead); raw(","); f(pl.score); raw(","); i(pl.source); raw(","); i(pl.would); raw(","); i(pl.finalIs); raw(","); i(pl.version); raw("]") } }
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -446,6 +448,7 @@ object CollectCodec {
                         10 -> if (!p.isNull()) {
                             var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1; var cascade: CascadeLog? = null; var personalStore = -1
                             var ruleVersion = 0
+                            var prevLog: PrevLog? = null
                             val dc = ArrayList<DecoderCandidate>()
                             p.array { j ->
                                 when (j) {
@@ -512,10 +515,29 @@ object CollectCodec {
                                     }
                                     22 -> personalStore = p.int()
                                     23 -> ruleVersion = p.int()
+                                    24 -> if (!p.isNull()) {
+                                        val pl = PrevLog(-1)
+                                        p.array { m ->
+                                            when (m) {
+                                                0 -> pl.status = p.int()
+                                                1 -> pl.alts = p.int()
+                                                2 -> pl.leadLeft = if (p.isNull()) null else p.float()
+                                                3 -> pl.leadRight = if (p.isNull()) null else p.float()
+                                                4 -> pl.touchLead = if (p.isNull()) null else p.float()
+                                                5 -> pl.score = if (p.isNull()) null else p.float()
+                                                6 -> pl.source = p.int()
+                                                7 -> pl.would = p.int()
+                                                8 -> pl.finalIs = p.int()
+                                                9 -> pl.version = p.int()
+                                                else -> p.skip()
+                                            }
+                                        }
+                                        prevLog = pl
+                                    }
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(6)
