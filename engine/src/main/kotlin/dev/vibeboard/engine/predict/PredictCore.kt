@@ -8,6 +8,7 @@ import dev.vibeboard.engine.decode.NgramAsset
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
+import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.personal.PersonalWeigher
 
@@ -188,7 +189,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             val pc = if (pp != null && blend) PersonalPredict.candidates(pm, context, pp) else pm.continuations(context, cfg.personalCands, knownOnly = pp != null)
             for (w in pc) if (!blocked(w)) add(w, null, Source.PERSONAL)
         }
-        followers?.top(context, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
+        val ngram = Boundary.forNgram(context)   // a boundary marker: the n-gram reads its sentence start
+        followers?.top(ngram, cfg.assetTrigram, cfg.assetBigram)?.forEach { w -> if (!blocked(w)) add(w, null, Source.TABLE) }
         for (t in top) for (w in index.wordsFor(t.id)) if (!blocked(w)) add(w, null, Source.MODEL)
         val all = map.values.toList()
         lastGathered = all.size
@@ -197,7 +199,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         for (t in top) tokLp[t.id] = t.lp.toDouble()
         val floor = (top.lastOrNull()?.lp?.toDouble() ?: -12.0) - 1.0
         val keys = all.map { it.key }
-        val asset = lm?.score(context, keys)
+        val asset = lm?.score(ngram, keys)
         if (pm != null) {
             for (c in all) c.personalLn = 0.0
             val uni = DoubleArray(all.size) { index.lp(keys[it]) ?: OOV_LP }
@@ -327,6 +329,12 @@ object ContextWords {
         val c = text[end - 1]
         return if ("([{\"'<-/@#$&“‘".indexOf(c) >= 0) "" else " "
     }
+
+    /**
+     * The context of a next-word prediction: at a sentence end, a line start or ([whole]: [text] starts at the field start) an empty field, the word before
+     * the boundary and its marker ([Boundary.At.context]); elsewhere [last].
+     */
+    fun withBoundary(text: String, whole: Boolean, n: Int = 2): List<String> = Boundary.at(text, whole)?.context() ?: last(text, n)
 
     /** The last [n] words before the end, lower case, oldest first, cut at a sentence end, a line start or anything that is not a plain word (as the decoder's context is). */
     fun last(text: String, n: Int = 2): List<String> {

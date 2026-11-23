@@ -53,7 +53,7 @@ object VbStart {
     @JvmStatic
     fun apply(ime: LatinIME, words: SuggestedWords, sv: SettingsValues, conn: RichInputConnection): SuggestedWords {
         try {
-            if (words is StartSuggestions || !sv.mVbStart.enabled || words.inputStyle == InputStyle.APPLICATION_SPECIFIED) return words
+            if (words is StartSuggestions || words is dev.vibeboard.predict.PredictedWords || !sv.mVbStart.enabled || words.inputStyle == InputStyle.APPLICATION_SPECIFIED) return words
             if (!applies(sv.mVbStart.enabled, sv.mSuggestionsEnabled, sv.mInputAttributes.mIsPasswordField, isEmptyField(conn))) return words
             return build(sv.mVbStart.suggestions, ime.getString(R.string.vb_start_hint))
         } catch (_: Throwable) {

@@ -45,6 +45,10 @@ class PersonalParams(
  * stored / 2^((clock - base) / H) and no entry is ever rewritten for fading; [compact] rebases. Contexts carry the sum and the number of their followers
  * (Witten-Bell). One thread writes (the store's); readers ([lnWeights], [continuations], [userF]) never wait: they take the read lock with tryLock and
  * return null / nothing when a write is in progress.
+ *
+ * Starts ([Boundary]): for the first word after a boundary the store also counts (boundary type, word) and (word before the boundary, boundary type, word),
+ * under the same rules as pairs and triples (fading, one-offs dropped, hourly buckets, removed with their words). A context that ends in a boundary marker
+ * reads these as its pair and triple levels. Boundary types are not words: they add nothing to the word counts, the decoder's words or [topWords].
  */
 class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     private val lock = ReentrantReadWriteLock()
@@ -58,7 +62,9 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     private var nWords = 0
     private var nPairs = 0
     private var nTriples = 0
-    /** context key (word key or pair key) -> follower word ids */
+    /** start entries (boundary, word) and (word before, boundary, word) */
+    private var nStarts = 0
+    /** context key (word key, pair key or boundary context key) -> follower word ids */
     private val followers = HashMap<Long, IntBag>()
     /** hour (since 1970) -> entry key -> (scaled amount, uses) added in that hour; no order inside */
     private val buckets = HashMap<Long, HashMap<Long, DoubleArray>>()
@@ -104,9 +110,10 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     /**
      * One kept word [w] (folded, see [PersonalFilter]) after [c1] (the word before it) and [c2] (the one before that), in [hour] (hours since 1970).
-     * True if the word just became known (its second kept use: see [KNOWN_USES]).
+     * [boundary] >= 0: [w] is the first word after a boundary of that type ([Boundary]) and [before] (folded, or null) the word before the boundary: the
+     * start entries are counted too. True if the word just became known (its second kept use: see [KNOWN_USES]).
      */
-    fun observe(w: String, c1: String?, c2: String?, hour: Long): Boolean = write {
+    fun observe(w: String, c1: String?, c2: String?, hour: Long, boundary: Int = -1, before: String? = null): Boolean = write {
         clock++
         if (!params.halfLifeWords.isInfinite() && (clock - base) / params.halfLifeWords > 40) rebase()
         val amt = scale()
@@ -137,6 +144,26 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
                 touch(hour, tk, amt)
             }
         }
+        if (boundary in 0 until Boundary.COUNT) {
+            // the first word after a boundary: (boundary, word), and (word before, boundary, word) when the word before is in the store
+            val sk = startKey(boundary, a)
+            val newStart = add(sk, amt, day)
+            val ck = bCtxKey(boundary)
+            val cs = t.getOrAdd(ck)
+            if (newStart) { nStarts++; t.types[cs]++; followers.getOrPut(ck) { IntBag() }.add(a) }
+            t.tot[cs] += amt
+            touch(hour, sk, amt)
+            if (before != null) ids[before]?.let { p ->
+                if (t.find(wordKey(p)) < 0) return@let
+                val sk2 = startKey2(p, boundary, a)
+                val new2 = add(sk2, amt, day)
+                val ck2 = bCtxKey2(p, boundary)
+                val cs2 = t.getOrAdd(ck2)
+                if (new2) { nStarts++; t.types[cs2]++; followers.getOrPut(ck2) { IntBag() }.add(a) }
+                t.tot[cs2] += amt
+                touch(hour, sk2, amt)
+            }
+        }
         dropOldBuckets(hour)
         changes++
         becameKnown
@@ -158,11 +185,10 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val p = params
         val s = scale(); val k = p.prior
         val n0 = total / s; val t0 = nWords.toDouble(); val l0 = k * t0 + p.pseudoWords
-        val v = context.lastOrNull()?.let { ids[it] }
-        val u = if (v != null && context.size >= 2) ids[context[context.size - 2]] else null
+        val cx = Ctx(context)
         var cv = 0.0; var tv = 0.0; var cuv = 0.0; var tuv = 0.0
-        if (v != null) { val sl = t.find(wordKey(v)); if (sl >= 0) { cv = t.tot[sl] / s; tv = t.types[sl].toDouble() } }
-        if (u != null && v != null) { val sl = t.find(pairKey(u, v)); if (sl >= 0) { cuv = t.tot[sl] / s; tuv = t.types[sl].toDouble() } }
+        if (cx.vKey >= 0) { val sl = t.find(cx.vKey); if (sl >= 0) { cv = t.tot[sl] / s; tv = t.types[sl].toDouble() } }
+        if (cx.uvKey >= 0) { val sl = t.find(cx.uvKey); if (sl >= 0) { cuv = t.tot[sl] / s; tuv = t.types[sl].toDouble() } }
         val w = DoubleArray(cands.size)
         val pb = DoubleArray(cands.size)
         for (i in cands.indices) {
@@ -173,8 +199,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             val c0 = if (id != null) cntOf(wordKey(id)) / s else 0.0
             contributed?.set(i, c0 > 0.0)
             var pr = pb[i] * ((c0 + l0 * pb0) / (n0 + l0)) / pb0
-            if (v != null && tv > 0) { val c1 = if (id != null) cntOf(pairKey(v, id)) / s else 0.0; val l1 = k * tv + p.pseudoContext; pr = (c1 + l1 * pr) / (cv + l1) }
-            if (u != null && v != null && tuv > 0) { val c2 = if (id != null) cntOf(tripleKey(u, v, id)) / s else 0.0; val l2 = k * tuv + p.pseudoContext; pr = (c2 + l2 * pr) / (cuv + l2) }
+            if (tv > 0) { val c1 = if (id != null) cntOf(cx.entV(id)) / s else 0.0; val l1 = k * tv + p.pseudoContext; pr = (c1 + l1 * pr) / (cv + l1) }
+            if (tuv > 0) { val c2 = if (id != null) cntOf(cx.entUV(id)) / s else 0.0; val l2 = k * tuv + p.pseudoContext; pr = (c2 + l2 * pr) / (cuv + l2) }
             w[i] = (pr / pb[i]).coerceIn(p.floor, p.cap)
         }
         var sb = 0.0; var sw = 0.0
@@ -189,19 +215,45 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
      */
     fun continuations(context: List<String>, n: Int, knownOnly: Boolean = false): List<String> = read {
         val out = LinkedHashSet<String>()
-        val v = context.lastOrNull()?.let { ids[it] } ?: return@read emptyList<String>()
-        val u = if (context.size >= 2) ids[context[context.size - 2]] else null
+        val cx = Ctx(context)
+        if (cx.vKey < 0) return@read emptyList<String>()
         fun take(ctx: Long, key: (Int) -> Long) {
             val bag = followers[ctx] ?: return
             val ranked = (0 until bag.n).map { bag.a[it] }.filter { t.find(key(it)) >= 0 && (!knownOnly || isKnownId(it)) }.sortedByDescending { cntOf(key(it)) }
             for (x in ranked) { if (out.size >= n) return; words.getOrNull(x)?.let { out.add(it) } }
         }
-        if (u != null) take(pairKey(u, v)) { tripleKey(u, v, it) }
-        take(wordKey(v)) { pairKey(v, it) }
+        if (cx.uvKey >= 0) take(cx.uvKey) { cx.entUV(it) }
+        take(cx.vKey) { cx.entV(it) }
         out.toList()
     } ?: emptyList()
 
     private fun isKnownId(id: Int): Boolean { val s = t.find(wordKey(id)); return s >= 0 && t.uses[s] >= KNOWN_USES }
+
+    /**
+     * The two context levels of [context] (oldest first): [vKey] the last token's context key, [uvKey] the last two tokens' (-1: none), and the entry key
+     * of a follower at each level. A word context reads pairs and triples; a context that ends in a boundary marker reads the start entries.
+     */
+    private inner class Ctx(context: List<String>) {
+        var vKey = -1L; private set
+        var uvKey = -1L; private set
+        private var v = -1; private var u = -1; private var b = -1
+        init {
+            val last = context.lastOrNull()
+            if (last != null) {
+                b = Boundary.typeOf(last)
+                val prev = if (context.size >= 2) context[context.size - 2] else null
+                if (b >= 0) {
+                    vKey = bCtxKey(b)
+                    if (prev != null && Boundary.typeOf(prev) < 0) ids[prev]?.let { u = it; uvKey = bCtxKey2(it, b) }
+                } else ids[last]?.let { x ->
+                    v = x; vKey = wordKey(x)
+                    if (prev != null) ids[prev]?.let { u = it; uvKey = pairKey(it, x) }
+                }
+            }
+        }
+        fun entV(id: Int): Long = if (b >= 0) startKey(b, id) else pairKey(v, id)
+        fun entUV(id: Int): Long = if (b >= 0) startKey2(u, b, id) else tripleKey(u, v, id)
+    }
 
     /** The store's own next-word estimate of a list of candidates ([userNext]). */
     class UserNext(val lambda: Double, val p: DoubleArray, val level: Int)
@@ -217,17 +269,16 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         if (total <= 0.0 || cands.isEmpty()) return@read null
         val s = scale()
         val n0 = total / s
-        val v = context.lastOrNull()?.let { ids[it] }
-        val u = if (v != null && context.size >= 2) ids[context[context.size - 2]] else null
+        val cx = Ctx(context)
         var cv = 0.0; var tv = 0.0; var cuv = 0.0; var tuv = 0.0
-        if (v != null) { val sl = t.find(wordKey(v)); if (sl >= 0) { cv = t.tot[sl] / s; tv = t.types[sl].toDouble() } }
-        if (u != null && v != null) { val sl = t.find(pairKey(u, v)); if (sl >= 0) { cuv = t.tot[sl] / s; tuv = t.types[sl].toDouble() } }
+        if (cx.vKey >= 0) { val sl = t.find(cx.vKey); if (sl >= 0) { cv = t.tot[sl] / s; tv = t.types[sl].toDouble() } }
+        if (cx.uvKey >= 0) { val sl = t.find(cx.uvKey); if (sl >= 0) { cuv = t.tot[sl] / s; tuv = t.types[sl].toDouble() } }
         val p = DoubleArray(cands.size)
         for (i in cands.indices) {
             val id = ids[cands[i]]?.takeIf { isKnownId(it) } ?: continue
             var pr = cntOf(wordKey(id)) / s / n0
-            if (v != null && cv > 0 && tv > 0) pr = (cntOf(pairKey(v, id)) / s + tv * pr) / (cv + tv)
-            if (u != null && v != null && cuv > 0 && tuv > 0) pr = (cntOf(tripleKey(u, v, id)) / s + tuv * pr) / (cuv + tuv)
+            if (cv > 0 && tv > 0) pr = (cntOf(cx.entV(id)) / s + tv * pr) / (cv + tv)
+            if (cuv > 0 && tuv > 0) pr = (cntOf(cx.entUV(id)) / s + tuv * pr) / (cuv + tuv)
             p[i] = pr
         }
         val lambda = if (cv > 0) lambdaMax * cv / (cv + k) else if (kWords >= 0) lambdaWords * n0 / (n0 + kWords) else 0.0
@@ -292,8 +343,16 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     /** the hours that have a delta bucket (tests) */
     fun bucketHours(): Set<Long> = readBlocking { buckets.keys.toSet() }
 
-    class Counts(val words: Int, val pairs: Int, val triples: Int)
-    fun counts(): Counts = readBlocking { Counts(nWords, nPairs, nTriples) }
+    /** [starts]: the start entries ((boundary, word) and (word before, boundary, word)) */
+    class Counts(val words: Int, val pairs: Int, val triples: Int, val starts: Int = 0)
+    fun counts(): Counts = readBlocking { Counts(nWords, nPairs, nTriples, nStarts) }
+
+    /** the faded count of [w] as the first word after [boundary] (and after [before] before that boundary); 0 if not stored */
+    fun startCountOf(w: String, boundary: Int, before: String? = null): Double = readBlocking {
+        val a = ids[w] ?: return@readBlocking 0.0
+        val key = if (before == null) startKey(boundary, a) else startKey2(ids[before] ?: return@readBlocking 0.0, boundary, a)
+        cntOf(key) / scale()
+    }
 
     fun isEmpty(): Boolean = readBlocking { nWords == 0 }
 
@@ -325,7 +384,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     fun clear() = write {
         t.clear(); words.clear(); ids.clear(); free.clear(); followers.clear(); buckets.clear()
-        clock = 0; base = 0; total = 0.0; nWords = 0; nPairs = 0; nTriples = 0
+        clock = 0; base = 0; total = 0.0; nWords = 0; nPairs = 0; nTriples = 0; nStarts = 0
         changes++
     }
 
@@ -340,6 +399,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val today = (nowHour / 24).toInt()
         var removed = 0
         for (key in t.keyList()) {
+            if (tagOf(key) >= TAG_BCTX) continue   // context slots of the start entries: rebuilt by recompute
             val sl = t.find(key)
             val eff = t.cnt[sl] / s
             val drop = if (tagOf(key) == 0) eff < p.minWord else eff < p.minNgram || (t.uses[sl] <= 1 && t.day[sl] < today - p.oneOffDays)
@@ -364,6 +424,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val keys = t.keyList()
         for (key in keys) if (tagOf(key) == 1 && (t.find(wordKey(idA(key))) < 0 || t.find(wordKey(idB(key))) < 0)) t.remove(key)
         for (key in keys) if (tagOf(key) == 2 && (t.find(pairKey(idA(key), idB(key))) < 0 || t.find(pairKey(idB(key), idC(key))) < 0 || t.find(wordKey(idC(key))) < 0)) t.remove(key)
+        for (key in keys) if (tagOf(key) == TAG_START && t.find(wordKey(idC(key))) < 0) t.remove(key)
+        for (key in keys) if (tagOf(key) == TAG_START2 && (t.find(wordKey(idB(key))) < 0 || t.find(wordKey(idC(key))) < 0)) t.remove(key)
         for (id in words.indices) { val w = words[id] ?: continue; if (t.find(wordKey(id)) < 0) { ids.remove(w); words[id] = null; free.add(id) } }
         for (b in buckets.values) b.keys.removeAll { t.find(it) < 0 }
         buckets.values.removeAll { it.isEmpty() }
@@ -371,7 +433,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     private fun recompute() {
-        followers.clear(); total = 0.0; nWords = 0; nPairs = 0; nTriples = 0
+        followers.clear(); total = 0.0; nWords = 0; nPairs = 0; nTriples = 0; nStarts = 0
+        for (key in t.keyList()) if (tagOf(key) >= TAG_BCTX) t.remove(key)   // the start entries' context slots are made again below
         val keys = t.keyList()
         for (key in keys) { val s = t.find(key); t.tot[s] = 0.0; t.types[s] = 0 }
         for (key in keys) {
@@ -380,6 +443,13 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
                 0 -> { if (!isHandle(words.getOrNull(key.toInt()) ?: "")) { total += t.cnt[s]; nWords++ } }
                 1 -> { nPairs++; val c = t.find(wordKey(idA(key))); if (c >= 0) { t.tot[c] += t.cnt[s]; t.types[c]++ }; followers.getOrPut(wordKey(idA(key))) { IntBag() }.add(idB(key)) }
                 2 -> { nTriples++; val ck = pairKey(idA(key), idB(key)); val c = t.find(ck); if (c >= 0) { t.tot[c] += t.cnt[s]; t.types[c]++ }; followers.getOrPut(ck) { IntBag() }.add(idC(key)) }
+                TAG_START, TAG_START2 -> {
+                    nStarts++
+                    val ck = if (tagOf(key) == TAG_START) bCtxKey(bOf(key)) else bCtxKey2(idB(key), bOf(key))
+                    val amt = t.cnt[s]
+                    val c = t.getOrAdd(ck); t.tot[c] += amt; t.types[c]++
+                    followers.getOrPut(ck) { IntBag() }.add(idC(key))
+                }
             }
         }
     }
@@ -395,7 +465,9 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val dense = HashMap<Int, Int>()
         val bo = ByteArrayOutputStream(64 * 1024)
         DataOutputStream(GZIPOutputStream(bo)).use { o ->
-            o.writeInt(MAGIC); o.writeByte(VERSION); o.writeByte(if (withBuckets) 1 else 0)
+            // version 2 adds the start entries after the triples; a store without any is written as version 1 (readable by older builds)
+            val starts = t.keyList().filter { tagOf(it) == TAG_START || tagOf(it) == TAG_START2 }
+            o.writeInt(MAGIC); o.writeByte(if (starts.isEmpty()) 1 else VERSION); o.writeByte(if (withBuckets) 1 else 0)
             val wordKeys = t.keyList().filter { tagOf(it) == 0 }
             o.writeInt(wordKeys.size)
             for (key in wordKeys) { val id = idA(key); val sl = t.find(key); dense[id] = dense.size; o.writeUTF(words[id]!!); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
@@ -403,6 +475,10 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
                 val ks = t.keyList().filter { tagOf(it) == tag }
                 o.writeInt(ks.size)
                 for (key in ks) { val sl = t.find(key); writeKey(o, key, dense); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
+            }
+            if (starts.isNotEmpty()) {
+                o.writeInt(starts.size)
+                for (key in starts) { val sl = t.find(key); writeKey(o, key, dense); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
             }
             if (withBuckets) {
                 o.writeInt(buckets.size)
@@ -422,23 +498,40 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         when (tag) {
             0 -> varint(o, dense[idA(key)]!!)
             1 -> { varint(o, dense[idA(key)]!!); varint(o, dense[idB(key)]!!) }
+            TAG_START -> { varint(o, bOf(key)); varint(o, dense[idC(key)]!!) }
+            TAG_START2 -> { varint(o, bOf(key)); varint(o, dense[idB(key)]!!); varint(o, dense[idC(key)]!!) }
             else -> { varint(o, dense[idA(key)]!!); varint(o, dense[idB(key)]!!); varint(o, dense[idC(key)]!!) }
         }
     }
 
+    /** parsed keys are [tag, ...]: words and n-grams [tag, dense word indexes...], starts [tag, boundary, dense word indexes...] */
     private class Parsed(val words: List<String>, val wv: List<Triple<Float, Int, Int>>, val ngrams: List<Pair<IntArray, Triple<Float, Int, Int>>>,
                          val buckets: List<Pair<Long, List<Pair<IntArray, Pair<Float, Int>>>>>)
 
     private fun parse(bytes: ByteArray): Parsed? = try {
         DataInputStream(GZIPInputStream(ByteArrayInputStream(bytes))).use { i ->
-            if (i.readInt() != MAGIC || i.readByte().toInt() != VERSION) return null
+            if (i.readInt() != MAGIC) return null
+            val version = i.readByte().toInt()
+            if (version != 1 && version != VERSION) return null
             val hasBuckets = i.readByte().toInt() == 1
             val n = i.readInt(); require(n in 0..params.maxWords)
             val ws = ArrayList<String>(n); val wv = ArrayList<Triple<Float, Int, Int>>(n)
             repeat(n) { ws.add(i.readUTF()); wv.add(Triple(i.readFloat(), i.readInt(), readVarint(i))) }
-            fun key(): IntArray { val tag = i.readByte().toInt(); require(tag in 0..2); return IntArray(tag + 1) { readVarint(i).also { v -> require(v in 0 until n) } } }
+            fun ref(): Int = readVarint(i).also { v -> require(v in 0 until n) }
+            fun key(): IntArray {
+                val tag = i.readByte().toInt()
+                return when (tag) {
+                    0 -> intArrayOf(0, ref())
+                    1 -> intArrayOf(1, ref(), ref())
+                    2 -> intArrayOf(2, ref(), ref(), ref())
+                    TAG_START -> { require(version >= 2); intArrayOf(TAG_START, readVarint(i).also { require(it in 0 until Boundary.COUNT) }, ref()) }
+                    TAG_START2 -> { require(version >= 2); intArrayOf(TAG_START2, readVarint(i).also { require(it in 0 until Boundary.COUNT) }, ref(), ref()) }
+                    else -> throw IllegalArgumentException("tag $tag")
+                }
+            }
             val ng = ArrayList<Pair<IntArray, Triple<Float, Int, Int>>>()
-            for (tag in 1..2) { val m = i.readInt(); require(m >= 0); repeat(m) { val k = key(); require(k.size == tag + 1); ng.add(k to Triple(i.readFloat(), i.readInt(), readVarint(i))) } }
+            for (tag in 1..2) { val m = i.readInt(); require(m >= 0); repeat(m) { val k = key(); require(k[0] == tag); ng.add(k to Triple(i.readFloat(), i.readInt(), readVarint(i))) } }
+            if (version >= 2) { val m = i.readInt(); require(m >= 0); repeat(m) { val k = key(); require(k[0] == TAG_START || k[0] == TAG_START2); ng.add(k to Triple(i.readFloat(), i.readInt(), readVarint(i))) } }
             val bs = ArrayList<Pair<Long, List<Pair<IntArray, Pair<Float, Int>>>>>()
             if (hasBuckets) { val nb = i.readInt(); require(nb in 0..10_000); repeat(nb) { val h = i.readLong(); val m = i.readInt(); require(m >= 0); bs.add(h to List(m) { key() to (i.readFloat() to readVarint(i)) }) } }
             Parsed(ws, wv, ng, bs)
@@ -453,9 +546,13 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             val map = IntArray(p.words.size) { -1 }
             for ((j, w) in p.words.withIndex()) map[j] = idOf(w, true) ?: -1
             fun keyOf(k: IntArray): Long? {
-                val m = k.map { map[it] }
+                val start = k[0] == TAG_START || k[0] == TAG_START2
+                val m = ((if (start) 2 else 1) until k.size).map { map[k[it]] }
                 if (m.any { it < 0 }) return null
-                return when (m.size) { 1 -> wordKey(m[0]); 2 -> pairKey(m[0], m[1]); else -> tripleKey(m[0], m[1], m[2]) }
+                return when (k[0]) {
+                    0 -> wordKey(m[0]); 1 -> pairKey(m[0], m[1]); 2 -> tripleKey(m[0], m[1], m[2])
+                    TAG_START -> startKey(k[1], m[0]); else -> startKey2(m[0], k[1], m[1])
+                }
             }
             fun put(key: Long, c: Float, day: Int, uses: Int) {
                 val sl = t.getOrAdd(key)
@@ -479,7 +576,18 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         const val HANDLE_PREFIX = "@"
         @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX)
         private const val MAGIC = 0x56425053   // "VBPS"
-        private const val VERSION = 1
+        private const val VERSION = 2
+        /** key tags: 0 word, 1 pair, 2 triple, then the start entries (boundary, word) and (word before, boundary, word); from [TAG_BCTX] on context slots of starts (never stored in files) */
+        internal const val TAG_START = 3
+        internal const val TAG_START2 = 4
+        internal const val TAG_BCTX = 5
+        private const val TAG_BCTX2 = 6
+        internal fun startKey(b: Int, a: Int): Long = (TAG_START.toLong() shl 60) or (b.toLong() shl 48) or a.toLong()
+        internal fun startKey2(p: Int, b: Int, a: Int): Long = (TAG_START2.toLong() shl 60) or (b.toLong() shl 48) or (p.toLong() shl ID_BITS) or a.toLong()
+        private fun bCtxKey(b: Int): Long = (TAG_BCTX.toLong() shl 60) or (b.toLong() shl 48)
+        private fun bCtxKey2(p: Int, b: Int): Long = (TAG_BCTX2.toLong() shl 60) or (b.toLong() shl 48) or (p.toLong() shl ID_BITS)
+        /** the boundary type of a start entry or context key */
+        private fun bOf(k: Long): Int = ((k ushr 48) and 0xF).toInt()
         private const val MIN_LP = -27.0
         private const val ID_BITS = 20
         private const val ID_MASK = (1L shl ID_BITS) - 1
