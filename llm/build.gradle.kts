@@ -53,6 +53,7 @@ android {
 }
 
 dependencies {
+    testImplementation(project(":engine"))
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit")

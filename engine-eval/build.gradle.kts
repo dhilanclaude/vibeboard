@@ -27,3 +27,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit")
 }
+
+// optional end-to-end test against the real model: -Pvb.llm.lib=<libvb_llm.so built from llm/> -Pvb.llm.model=<gguf>
+tasks.test {
+    for (p in listOf("vb.llm.lib", "vb.llm.model")) providers.gradleProperty(p).orNull?.let { systemProperty(p, it) }
+}
