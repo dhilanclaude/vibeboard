@@ -1457,43 +1457,63 @@ outside the central half of the bar before); counter names are unchanged. The de
 **Why.** Most words that neither the keyboard's own autocorrection nor the decoder gets right are real words typed for another real word
 ("form" for "from", "its" for "it's", "then" for "than"). Nothing can catch them when Space is pressed: the typed string is a valid word and the word
 that decides has not been typed yet. Once the next word exists, the on-device model can compare the committed word with a few alternatives with both
-sides of the context. This branch measures that, in shadow: nothing the user sees changes.
+sides of the context. This branch measures that, in shadow: nothing the user sees changes, and no decision of the decoder or the cascade changes
+(`LiveDecoder.RULE_VERSION` is unchanged; the check has its own `PrevWordRule.VERSION`, 1).
 
 **When.** Right after word N+1 is committed (InputLogic.commitChosenWord, after the collector saw the commit), `dev.vibeboard.shadow.PrevCheck` checks the
 word committed just before it, N, if: the field is collected (not password, incognito, no-learning, e-mail or URL fields: the collector is not active
 there), both words have word events, the model is on, loaded and warm for the field (the cascade's condition), N has the decoder's shadow candidates, and
-N has at least two letters (letters and apostrophes only). The text before the cursor must end with exactly "N N+1" (one space): a word edited since, a
-moved cursor or a punctuation mark between them makes the check stale (status 3), and a field change, a cursor move or incognito forget the previous word
-(an answer still on its way is then not attached). Only one check per word, after N+1; a second one after N+2 would come too late: N's word event closes
-at the commit of N+2 (the collector's two-word window), and with it the label.
+N has at least two letters (letters and apostrophes only). The text before the cursor must end with exactly "N N+1" (one space): a word edited since or a
+punctuation mark between them makes the check stale (status 3); a field change, a cursor move or incognito forget the previous word, and an answer still
+on its way is then not attached. One check per word: a second one after N+2 would come too late, because N's word event closes at the commit of N+2
+(the collector's two-word window), and with it the label.
 
 **Alternatives** (`PrevWordRule.alternatives`, at most 5): the other side of a learned-correction pair that has N on one side (at most two), the decoder's
-candidates for N that are lexicon words (at most three, in its order), then real-word neighbours from the phone lexicon: one letter deleted, inserted or
-replaced, two neighbouring letters swapped, an apostrophe added or removed, most frequent first (words of one letter other than "a" left out). Written
-with N's capitals.
+candidates for N that are lexicon words (at most three, in its order), then real-word neighbours from the phone lexicon (one letter deleted, inserted or
+replaced, two neighbouring letters swapped, an apostrophe added or removed), written with N's capitals. **Cost gate:** only alternatives whose touch prior
+is at least -5 nats are kept (touch lead over N from the decoder; an apostrophe-only form 0; a neighbour the decoder did not list -6), plus learned pairs;
+a word with none is not asked about (status 4). So in practice: learned pairs, the decoder's close runners-up and apostrophe forms. Without the gate every
+word would be asked about with about 4.6 alternatives, which costs the model more than every-word asking (see the numbers below); the gate keeps about a
+third of the words, with 1.4 alternatives.
 
-**Request.** One model request per check, at the engine's lowest priority (`LlmEngine.scoreLow`): it runs only when no other request, prediction or
+**Request.** One model request per checked word, at the engine's lowest priority (`LlmEngine.scoreLow`): it runs only when no other request, prediction or
 prefetch waits, never loads the model, and any other request or prefetch cancels it while it runs (it then counts as dropped). It is not asked at all
-while the cascade has a request for the word being typed (status 5). The strings, all scored after the text before N: N and each alternative alone,
-then each followed by a space and N+1 ("form", "from", ..., "form the", "from the", ...). The model's whole-word score of a two-word string is
-log P(a, then N+1 | left); the single words give the left-context-only lead for the log.
+while the cascade has a request waiting or running (status 5). The strings, all scored after the text before N: N and each alternative alone, then each
+followed by a space and N+1 ("its", "it's", "its going", "it's going"). The whole-word score of a two-word string is log P(a, then N+1 | left); the single
+words give the left-context-only lead for the log.
 
-**Rule** (`PrevWordRule.decide`, version 1): for each alternative a,
+**Rule** (`PrevWordRule.decide`): for each alternative a,
 lead(a) = touch(a) - touch(N) + 0.45 x (log P(a N+1 | left) - log P(N N+1 | left)),
-the mixture's model weight (section 25): the model's probabilities are over-trusted at face value. touch is the decoder's touch log-likelihood of the
-string for N's taps; an alternative the decoder did not list pays 3 nats (its touch is worse than every listed candidate), except an apostrophe-only form,
-which costs nothing (the apostrophe is not on the letter layer). A revision would be proposed for the best alternative if its lead is above 3 nats.
-The margin and the unseen price are set from the simulation below (public text), not from the user's data. The rule changes no decision of the decoder
-or the cascade: `LiveDecoder.RULE_VERSION` is unchanged.
+the mixture's model weight (section 25): the model's probabilities are over-trusted at face value. An alternative without a touch value pays 6 nats
+(only learned pairs reach the rule that way). A revision would be proposed for the best alternative if its lead is above 3 nats.
 
-**Log** (export schema 19, `prev_check` of the decoder element; docs/vibeboard-collect-schema.md): status, alternatives, the best alternative's model
-lead with the left context only and with N+1, its touch lead, its score by the rule, where it came from, whether a revision would be proposed, and,
-when the event closes, what the user finally kept for N: the committed word, the best alternative, another alternative, or something else (the
-collector's final-word logic: a word the user re-opened and changed within the window is the label). The opt-in correction log (`vb_correction_log`,
-text) gets the proposed alternative in the word's entry (`prev_check`, why "prev-check") so that the user can review these cases. Timing stages:
-`prev_check_call` (n = strings), `prev_check_model` (ms = the model's time, n = strings), `prev_check_dropped`, `prev_check_late` (answered after the
-event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none`.
+**Simulation** (`:engine-eval` system `prev`, PrevSim.kt; public text, the simulated typist of section 25, the decoder with the bundled n-gram; 16 shards,
+about 24,000 words, 19,069 checkable). 1% of the words are typed as a real-word neighbour instead (taps drawn for the neighbour, the intended word is
+the target); natural real-word errors of the typist come on top (333 natural + 149 injected = 482, 2.5 per 100 checkable words). Precision = proposals
+equal to the intended word among all proposals; recall = real-word errors fixed among all real-word errors. The same tokens without the gate
+(`-Dvb.prev.gate=Infinity`) and with it:
 
-**Simulation** (`:engine-eval` system `prev`, PrevSim.kt; host script vb_prev_sim.sh): the decoder types public text with the simulated typist; 1% of the
-words are typed as a real-word neighbour instead (the taps are drawn for the neighbour, the intended word is the target); natural real-word errors of the
-typist come on top. After each word the previous one is checked as on the phone (no learned pairs). Results: see "Simulation results" below.
+| | words asked | alternatives | margin 2: precision / recall | margin 3 | margin 4 |
+|---|---|---|---|---|---|
+| no gate, unseen price 3 | 100% | 4.6 | 0.76 / 19% | 0.82 / 13% | 0.88 / 9% |
+| no gate, unseen price 6 | 100% | 4.6 | 0.86 / 19% | 0.92 / 13% | 0.94 / 9% |
+| no gate, left context only (price 3) | 100% | 4.6 | 0.63 / 9% | 0.67 / 3% | 0.79 / 2% |
+| **gate (the rule), price 6** | **34%** | **1.4** | 0.78 / 14% | **0.84 / 9%** | 0.87 / 6% |
+| gate, natural errors only (of 333) | | | 0.82 / 20% | 0.88 / 14% | 0.88 / 9% |
+
+The next word is what makes this work: with the left context alone the same rule finds a third as many. The gate keeps the natural slips (the decoder's
+runner-up is close in touch) and loses the injected "typed cleanly as another word" errors, whose intended word is far in touch (2 of 48 reachable);
+an apostrophe form always passes. Raising the model weight to 0.6-0.7 trades precision for recall about evenly (not taken: one simulation, and 0.45
+is the calibrated value). Host scripts: vb_prev_sim.sh, vb_prev_simsum.py, vb_prev_gate.py.
+
+**Cost.** On the emulator (model 6-7x slower than the phone per row) an ungated check took 322 ms for 12 strings against 194 ms for a cascade request of 4
+strings; at every word that would be about 1.5-1.8x the model time of every-word asking. Gated: about a third of the words with about 4.7 strings, about a
+third of every-word asking (on the phone, where the fixed cost of a decode dominates, the ratio is lower). The export measures it: timing stage
+`prev_check_model` per 100 words with the model on, next to `cascade_model` (analysis script section 11).
+
+**Log** (export schema 19, `prev_check` of the decoder element; docs/vibeboard-collect-schema.md): status, alternatives, the best alternative's model lead
+with the left context only and with N+1, its touch lead, its score by the rule, where it came from, whether a revision would be proposed, and, when the
+event closes, what the user finally kept for N: the committed word, the best alternative, another alternative, or something else (the collector's
+final-word logic: a word the user re-opened and changed within the two-word window is the label; a fix made later than that is not seen). The opt-in
+correction log (`vb_correction_log`, text) gets the proposed alternative in the word's entry (`prev_check`, why "prev-check"). Timing stages:
+`prev_check_call` (n = strings), `prev_check_model`, `prev_check_dropped`, `prev_check_late`, `prev_check_busy`, `prev_check_stale`, `prev_check_none`.
