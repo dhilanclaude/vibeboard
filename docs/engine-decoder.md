@@ -2141,7 +2141,7 @@ empty, `InputLogic.startInput`), the text the keyboard held (`RichInputConnectio
 editor) is kept in memory, the last two, each at most 400 characters. While the next message is typed in the same field (package, field id, input
 type), the model's text is `message1\nmessage2\n` + the field's text (`StripRequest.prefix`; never joined into one sentence). Dropped 5 minutes after
 the last use, on another app or field, when the screen turns off (receiver) or the device is locked, when the switch is turned off; never kept from
-or used in private fields (password, no-learning, incognito, e-mail address, URL, the app's own fields, any field class but the normal one). Only
+or used in private fields (password, no-learning, incognito, e-mail address, URL, the app's own fields, any field class but the normal one; and only while `Keep.allowed()`, section 43). Only
 predictions use it; the cascade's decisions do not.
 Offline (`EvalMain boundary`, branch p2-boundary-eval; IRC #ubuntu-uk 2012, a writer's message within 5 minutes of their previous one; test =
 July-December, 7,299 message starts, 19,038 positions; LFM2.5-350M Q4_K_M; runs/vibeboard/boundary/prevmsg-eval.md): first word hit@1 / hit@3:
