@@ -90,6 +90,7 @@ fun TextCorrectionScreen(
         Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
         Settings.PREF_BIGRAM_PREDICTIONS,
         if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PERSONAL_PREDICTIONS else null, // vibeboard
+        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_MODEL_PREDICT_PAUSE else null, // vibeboard
         Settings.PREF_SUGGEST_PUNCTUATION,
         if (prefs.getBoolean(Settings.PREF_SUGGEST_PUNCTUATION, Defaults.PREF_SUGGEST_PUNCTUATION))
             Settings.PREF_PUNCTUATION_SUGGESTIONS else null,
@@ -269,6 +270,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_personal_predictions, R.string.vb_personal_predictions_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS)
+    },
+    Setting(context, VbTypingSettings.PREF_MODEL_PREDICT_PAUSE, // vibeboard
+        R.string.vb_model_predict_pause, R.string.vb_model_predict_pause_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_MODEL_PREDICT_PAUSE)
     },
     Setting(context, Settings.PREF_SUGGEST_PUNCTUATION, R.string.suggest_punctuation, R.string.suggest_punctuation_summary
     ) {

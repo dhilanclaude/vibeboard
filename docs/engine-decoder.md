@@ -1451,3 +1451,40 @@ row above, where the former rule gave some of those taps to the letters; in the 
 space; function and punctuation keys never move. `KeyVizTest` adds the real key detector and the overlay's map on the space bar and function keys.
 The key-shadow counters' zone `core` follows the rule's core, so a space-bar tap below the top band now counts as `core` (it counted as `edge`
 outside the central half of the bar before); counter names are unchanged. The decoder's and the cascade's rule are untouched (no rule version bump).
+
+## 32. The model-time budget and the scorecard (branch p2-scorecard)
+
+**Why.** On the phone the model spent about 246 ms per committed word, about 80% of it on the log-only shadow scoring of every word (export of
+build 56: request stages shadow 80%, predictions 18%, the decision request 2%), while the user took 2 of 788 next-word predictions. The current word's decision
+request (the cascade, live or measured in shadow) waited behind a queued prediction and never overtook a running shadow scoring.
+
+**One worker, five priorities** (`dev.vibeboard.llm.Purpose`, `LlmEngine`). Every model job has a purpose, served in this order: `DECISION` (the cascade's
+request for the word being typed), `CONTEXT` (the prefetch of the text before that word), `PREDICT` (next-word predictions), `SHADOW` (log-only shadow
+scoring), `LOW` (other log-only work: the right-context check of the previous word, `LlmEngine.scoreLow`; it runs only while the model is loaded and never
+loads it). The newest waiting job of a purpose replaces an older one (answered "superseded"). A running job is aborted (at the next decode) when it is out of
+date (a newer prediction or shadow request of its own purpose) or when a decision, a prediction or a shadow request arrives while a job of a lower priority
+from PREDICT down runs (a LOW job also for a context prefetch): a prediction then ends as superseded (the user is typing, it is out of date), so does a LOW
+job, and a SHADOW job is put back at the head of its queue and runs again later (timing `llm_preempted_<purpose>`). A running decision or context
+evaluation is never aborted: its answer belongs to its own word state and fills
+the word memo. The glue sends the cascade's request straight to the engine as DECISION (no longer through the shadow queue); a replaced one gets null scores,
+and CascadeLive's tickets keep an answer to its exact word and candidate set, so nothing out of date is used.
+
+**Sampled shadow scoring** (`LlmGlueCore.shadowWeight`). One committed word in N (`vb_shadow_sample_every`, default 4; 1 = every word) is scored, drawn by a
+uniform random coin that sees nothing of the word, its timing or the queue. While the model's context is cold every word is scored, because the cascade may
+only ask on a warm context and the shadow requests warm it at a field's start; the export carries the weight 1/p per scored event (`model_ctx` sample_weight:
+N, or 1 when cold), so weighted counts are unbiased (Horvitz-Thompson). Expected saving: about three quarters of the shadow time, roughly 55-60% of all model
+time on the phone with today's mix (shadow ~197, predictions ~45, decisions ~4 ms per word before).
+
+**Model time by purpose.** The engine adds each job's milliseconds and tokens to its purpose; once per committed word the glue writes `llm_word_<purpose>`
+(ms since the previous word): mean x 100 = model ms per 100 words for that purpose, next to the old total `llm_word`.
+
+**Model predictions only after a pause** (`vb_model_predict_pause`, OFF by default, Text correction screen). When on: after a space HeliBoard's (and the
+personal) predictions appear at once as always; the model is asked only if nothing was touched, typed or changed for 350 ms after the strip appeared, and its
+answer replaces the strip under the usual rule (within 250 ms of the request, no touch since, nothing typed). A touch or a key during the pause means no
+model work for that strip (`pred.arrival` 7). Off, nothing changes.
+
+**The scorecard** (`dev.vibeboard.collect.Scorecard`, `Arm`): per-arm counters `sc.<arm>.<metric>` (docs/vibeboard-collect-schema.md) for words and taps (the
+denominators), corrections made and restored per corrector, hand fixes, wrong letters shown per labelled tap, backspaces by what they did, predictions shown
+and taken, and the time from the committing key to the commit. The arm is the bit set of the switches in force when the field started, so a change of
+settings starts a new arm and both can be compared in one export. Analysis: section 13 of the shadow analysis script (`--scorecard A [B]`: the table per arm,
+and with a later export of the same phone the period between the two).

@@ -41,6 +41,8 @@ class Collector(
         val tuningId: Long, val outcome: TuningOutcome?,
         /** the key-target shadow: the taps are the whole composing state of each tap ([keyClean]) and what the hook captured at the commit */
         val keyClean: Boolean = false, val keyCtx: Any? = null,
+        /** the scorecard: which corrector changed the word ([CorrKind]) */
+        val corrKind: Int = CorrKind.NONE,
     )
 
     private class Replacement(val deleted: Tap, val new: Tap, val index: Int)
@@ -68,6 +70,8 @@ class Collector(
         val sep: Tap? = null,
         /** see [Orig.keyClean] */
         val keyClean: Boolean = false, val keyCtx: Any? = null,
+        /** see [Orig.corrKind] */
+        val corrKind: Int = CorrKind.NONE,
     ) {
         var later = 0
         var dirty = false
@@ -101,6 +105,12 @@ class Collector(
     /** the most recent commit: what it was, and the pending word it produced (null if none, e.g. an untracked word) */
     private var lastCommit: Pending? = null
     private var lastCommitAuto = false
+    /** the scorecard: which corrector made the last commit's correction ([CorrKind]) */
+    private var lastCommitKind = CorrKind.NONE
+    /** the scorecard's arm of the open field ([Arm]); set by the runtime when a field starts */
+    @Volatile var arm = 0
+    /** what the Backspace being handled did so far ([BsKind]; -1: no Backspace open); counted at [eventDone] */
+    private var bsOpen = -1
     /** letters of a composing word whose text is still being deleted (held backspace): they do not belong to the pending words */
     private var composingLettersLeft = 0
 
@@ -182,7 +192,7 @@ class Collector(
         priorWatch.onTap(tap, w)
         inbox = tap
         when {
-            Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)
+            Keys.isAlignable(tap.code) -> { store.count(w, Counter.CHARS); store.count(w, Scorecard.name(arm, "taps")) }
             tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
             else -> {
                 if (!tap.engineGained) store.addSpecialTap(tap, w, config.tapSample)
@@ -193,7 +203,46 @@ class Collector(
     }
 
     /** Called when the keyboard has finished handling one key event, so a tap cannot be matched with a later event. */
-    fun eventDone() { inbox = null; publish() }
+    fun eventDone() { closeBackspace(); inbox = null; publish() }
+
+    // ---- the scorecard (see [Scorecard]): same gating as the taps
+
+    /** counts [metric] for the arm of the open field */
+    fun countArm(metric: String, by: Long = 1) {
+        if (!collectingTaps || by <= 0) return
+        store.count(week(), Scorecard.name(arm, metric), by)
+    }
+
+    /**
+     * A Backspace press starts ([repeat]: a key repeat of a held Backspace). What it did is collected from the hooks it calls ([bsSaw]) and counted
+     * when the keyboard has finished with it: `bs.<letter|reopen|word|restore|committed|other>`, and `bs.held` for every repeat.
+     */
+    fun backspaceKey(repeat: Boolean) {
+        if (!collectingTaps) return
+        closeBackspace()
+        if (repeat) { countArm("bs.held"); return }
+        bsOpen = BsKind.NONE
+    }
+
+    private fun bsSaw(kind: Int) { if (bsOpen >= 0 && kind > bsOpen) bsOpen = kind }
+
+    private fun closeBackspace() {
+        val k = bsOpen
+        if (k < 0) return
+        bsOpen = -1
+        countArm("bs." + BsKind.name(k))
+    }
+
+    /** labelled taps of a final word: letter taps with a label, and of those the ones where the key that registered was not the one aimed at (a wrong letter shown) */
+    private fun countLabels(labels: List<TapLabel>) {
+        var n = 0L; var wrong = 0L
+        for (l in labels) {
+            if (!Keys.isAlignable(l.tap.code)) continue
+            n++
+            if (l.target != l.tap.code) wrong++
+        }
+        countArm("taps_labelled", n); countArm("taps_wrong", wrong)
+    }
 
     /** Counts something that is not a tap record (popup long-press, key repeat, swipe, tap outside the alphabet layout). */
     /** kept swipes not yet stored, per (profile, week): in memory only, written as one batch once it holds [dev.vibeboard.swipe.SwipeFitStore.BATCH]; lost with the process */
@@ -247,6 +296,7 @@ class Collector(
     /** The last character of the composing word was deleted. */
     fun backspaceComposing() {
         if (!collectingTaps) return
+        bsSaw(BsKind.LETTER)
         lastActivity = now()
         val b = buf ?: return
         if (b.orig != null) b.edited = true
@@ -267,6 +317,7 @@ class Collector(
      */
     fun composingRestarted(word: CharSequence) {
         if (!collectingTaps) return
+        bsSaw(BsKind.REOPEN)
         composingLettersLeft = 0
         lastActivity = now()
         val letters = Aligner.letters(word)
@@ -291,7 +342,7 @@ class Collector(
         if (known) b.entries.addAll(p.entries)
         // the Space that ended the word was deleted right away: whatever letter is typed in its place replaces that tap
         if (known && immediate && p.sep != null) b.deleted.add(p.sep to p.entries.size)
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind)
         buf = b
         // a pending word that had been re-opened before keeps its own original labelling chance
         p.orig?.let { finalizeOrig(it) }
@@ -304,9 +355,10 @@ class Collector(
      */
     fun lastCommitReverted() {
         if (!collectingTaps) return
+        bsSaw(BsKind.RESTORE)
         lastActivity = now()
         val w = week()
-        if (lastCommitAuto) store.count(w, Counter.AC_UNDONE)
+        if (lastCommitAuto) { store.count(w, Counter.AC_UNDONE); countArm("restored." + CorrKind.name(lastCommitKind)) }
         discardBuf()
         val p = lastCommit
         lastCommit = null
@@ -320,7 +372,7 @@ class Collector(
         val b = Buf()
         b.entries.addAll(p.entries) // the text is what was typed again
         b.typedLetters = p.entries.size
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome, p.keyClean, p.keyCtx)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind)
         buf = b
     }
 
@@ -331,6 +383,7 @@ class Collector(
      * older words stay valid (the one the cursor ends up in is resumed as composing text and keeps its taps).
      */
     fun committedTextDeleted(letters: Int = Int.MAX_VALUE) {
+        if (collectingTaps) bsSaw(BsKind.COMMITTED)
         if (!collectingTaps || buf != null || letters <= 0) return
         val own = minOf(composingLettersLeft, letters)
         composingLettersLeft -= own
@@ -352,6 +405,7 @@ class Collector(
      */
     fun composingDeleted(letters: Int = 0) {
         if (!collectingTaps) return
+        bsSaw(BsKind.WORD)
         buf?.let { if (it.orig != null) it.edited = true }
         discardBuf(deleted = true)
         composingLettersLeft = letters
@@ -401,13 +455,14 @@ class Collector(
      * boundary for the tuning log (null: no log entry).
      */
     fun onCommit(finalText: CharSequence, source: CommitSource, autocorrected: Boolean, pickSlot: Int = -1, outcome: TuningOutcome? = null,
-                 typed: CharSequence? = null) {
+                 typed: CharSequence? = null, corrKind: Int = if (autocorrected) CorrKind.HB else CorrKind.NONE) {
         if (!active) {
             store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass))
             return
         }
         lastActivity = now()
         val w = week()
+        scoreCommit(finalText, source)
         val b = buf; buf = null
         val tid = currentTuningId; currentTuningId = 0
         val oc = outcome
@@ -419,8 +474,10 @@ class Collector(
         val undoing = config.touch && before != null && !before.undone && before.autocorrected && typedBefore != null &&
             typedBefore.isNotEmpty() && typedBefore.contentEquals(Aligner.letters(finalText))
         val autoNow = autocorrected && !undoing
-        lastCommit = null; lastCommitAuto = autoNow
-        if (autoNow) store.count(w, Counter.AC_FIRED)
+        val kindNow = if (autoNow) (if (corrKind == CorrKind.NONE) CorrKind.HB else corrKind) else CorrKind.NONE
+        lastCommit = null; lastCommitAuto = autoNow; lastCommitKind = kindNow
+        if (autoNow) { store.count(w, Counter.AC_FIRED); countArm("corr." + CorrKind.name(kindNow)) }
+        if (undoing && before != null) countArm("restored." + CorrKind.name(if (before.corrKind == CorrKind.NONE) CorrKind.HB else before.corrKind))
         if (source == CommitSource.PICK && config.touch) {
             if (pickSlot >= 0) store.count(w, Counter.pickSlot(pickSlot))
             store.count(w, Counter.pickLetters(b?.typedLetters ?: 0))
@@ -446,7 +503,7 @@ class Collector(
         var orig = b.orig
         if (undoing && orig != null) {
             store.count(w, Counter.AC_UNDONE)
-            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome, orig.keyClean, orig.keyCtx)
+            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome, orig.keyClean, orig.keyCtx, orig.corrKind)
         }
         // Space right after the letters, where a letter tap was deleted: that letter tap was the Space the user meant
         val sep = inbox?.takeIf { it.code == Keys.SPACE }
@@ -460,9 +517,27 @@ class Collector(
         val kt = keyTargets
         val keyCtx = if (keyClean && kt != null && typed != null) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
-            reps, epochDay(), tid, oc, sep = sep, keyClean = keyClean, keyCtx = keyCtx)
+            reps, epochDay(), tid, oc, sep = sep, keyClean = keyClean, keyCtx = keyCtx, corrKind = kindNow)
         pending.add(p)
         lastCommit = p
+    }
+
+    /**
+     * The scorecard's counts of a commit (collected fields only): `words` (a split by the missing-space repair counts its words), `pred.taken` for a picked
+     * prediction, and for a commit made by a key (Space, punctuation) the time from that key's release to the commit, `commit_wait.<0..4>`
+     * ([Scorecard.waitBucket]) and `commit_wait_ms` (the sum).
+     */
+    private fun scoreCommit(finalText: CharSequence, source: CommitSource) {
+        if (!collectingTaps) return
+        val words = finalText.split(' ').count { it.isNotEmpty() }
+        if (words > 0) countArm("words", words.toLong())
+        if (source == CommitSource.PREDICTION) countArm("pred.taken")
+        val key = inbox
+        if (source == CommitSource.TYPED && key != null && !Keys.isAlignable(key.code) && key.code != Keys.BACKSPACE) {
+            val at = if (key.upMs > 0) key.upMs else key.downMs
+            val ms = now() - at
+            if (at > 0 && ms in 0..10_000) { countArm("commit_wait." + Scorecard.waitBucket(ms)); countArm("commit_wait_ms", ms) }
+        }
     }
 
     /** A word without tracked taps: its tuning-log event stays open like that of any other word, until its window closes. */
@@ -485,6 +560,7 @@ class Collector(
         if (b.edited) {
             // a re-opened word whose text was changed and never committed again: what is in the field is not that word
             store.count(week(), Counter.WORDS_EDITED)
+            countArm("words.edited")
             endTuning(o.tuningId, o.outcome, o.undone, false, how = if (deleted) CorrHow.DELETED else CorrHow.EDITED)
         } else finalizeOrig(o)
     }
@@ -514,6 +590,7 @@ class Collector(
         // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
         val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
         store.addWord(r, w, config.tapSample)
+        countLabels(r.labels)
         keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o))
     }
@@ -538,6 +615,7 @@ class Collector(
         }
         if (p.dirty) {
             store.count(w, Counter.WORDS_EDITED)
+            countArm("words.edited")
             val how = if (p.lettersLeft == 0) CorrHow.DELETED else CorrHow.EDITED
             p.orig?.let { endTuning(it.tuningId, it.outcome, it.undone, false, how = how) }
             endTuning(p.tuningId, p.outcome, false, false, how = how)
@@ -563,9 +641,11 @@ class Collector(
                 else -> { fixed = true; Labeller.fixRetype(o.taps, p.word) }
             }
             if (fixed && o.autocorrected) store.count(w, Counter.AC_FIXED_RETYPE)
+            if (fixed) countArm(if (o.autocorrected) "fix.later_corrected" else "fix.later_typed")
             endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word, if (fixed) laterHow(o, p) else CorrHow.AUTO)
         }
         store.addWord(r, w, sample)
+        countLabels(r.labels)
         if (o == null) keyTargetsFor(p.taps, p.keyClean, p.keyCtx, r.labels, null, r.tier, w) else keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         addMidWordFixes(p, w, sample, o?.taps, r.labels.map { it.tap })
         endTuning(p.tuningId, p.outcome, false, false, p.word)
@@ -596,6 +676,8 @@ class Collector(
         }
         if (labels.isEmpty()) return
         store.addLabelled(labels, Tier.GOLD, week, sample)
+        countLabels(labels)
+        countArm("fix.midword", labels.size.toLong())
         if (p.keyClean) keyTargetsFor(p.taps, true, p.keyCtx, labels, states.toIntArray(), Tier.GOLD, week)
         store.count(week, Counter.MIDWORD_FIX, labels.size.toLong())
     }

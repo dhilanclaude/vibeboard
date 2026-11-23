@@ -237,8 +237,10 @@ object RelativeScores {
  * the priming prefix), 0 none, 1-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+ -> 0..7. [words]: words in the context window the model read: 0, 1, 2-3, 4-7, 8-15, 16+ -> 0..5.
  * [warmth]: 0 warm (only the new tokens were run), 1 partly rebuilt (a window jump or a restored state), 2 rebuilt from scratch. [fieldPos]: words before the
  * word in the field (same buckets, 6 = more than what was read). [sentencePos]: words before it in its sentence (same buckets).
+ * [sampleWeight] (schema 19): for a shadow scoring (kind 1), 1 / the chance that its word was scored: N when one word in N is drawn at random, 1 when every word
+ * is scored (and for every word while the model's context is cold); 1 for the other kinds. Weight the shadow events by it.
  */
-class ModelCtx(val kind: Int, val tokens: Int, val words: Int, val warmth: Int, val fieldPos: Int, val sentencePos: Int)
+class ModelCtx(val kind: Int, val tokens: Int, val words: Int, val warmth: Int, val fieldPos: Int, val sentencePos: Int, val sampleWeight: Int = 1)
 
 /** One slot of the strip of next-word predictions: [source] 0 the user's history, 1 table (dictionary and bundled pairs), 2 model, 3 the personal store's continuations (schema 15); [score] relative to the best shown, rounded, null when the model did not score it. */
 class PredSlot(val source: Int, val score: Float?, /** schema 15: the personal store's weight of the word: 0 none contributed (or the store is off), else round(log2 of the capped weight) + 10 */ val personal: Int = 0)

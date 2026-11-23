@@ -18,6 +18,29 @@ sealed class LlmOutcome<out T> {
 }
 
 class ScoreRequest(val textBeforeCursor: String, val candidates: List<String>, val eventId: Long = 0)
+
+/**
+ * What a model job is for, in the order the worker serves them (lower first; docs/engine-decoder.md, "model-time budget"):
+ *  - [DECISION]: the current word's decision request (the cascade, live or measured in shadow). Never waits behind anything but a running decision or
+ *    context evaluation; a running prediction is aborted for it (the user is typing: the prediction is out of date) and a running log-only job is
+ *    aborted and put back at the head of its queue (it runs again later and is answered then).
+ *  - [CONTEXT]: evaluating the text before the word that is being typed, so that its decision request finds it ready. Aborts nothing, is never aborted.
+ *  - [PREDICT]: next-word predictions. A newer one aborts a running one; it puts a running log-only job back like a decision does.
+ *  - [SHADOW]: log-only shadow scoring of committed words (nothing the user sees depends on it).
+ *  - [LOW]: other log-only work (the right-context check of the previous word, [LlmEngine.scoreLow]): last and droppable. It runs only while the model is
+ *    loaded (never loads it), and any other job, a context prefetch included, aborts it while it runs ("superseded"; it is not put back).
+ * Every purpose keeps only the newest waiting job (a replaced one is answered "superseded").
+ */
+object Purpose {
+    const val DECISION = 0
+    const val CONTEXT = 1
+    const val PREDICT = 2
+    const val SHADOW = 3
+    const val LOW = 4
+    const val COUNT = 5
+    /** names used in the timing log (llm_word_<name>) */
+    val NAMES = listOf("decision", "context", "predict", "shadow", "low")
+}
 class ScoreResult(val eventId: Long, val context: ContextInfo, val score: ScoreInfo)
 /** [msContext]: evaluating the text; [msTop]: reading the next tokens and gathering candidates; [msScore]: the whole-word scoring of [words] (aligned with [score].words). */
 class PredictResult(val context: ContextInfo, val topTokens: List<TokenScore>, val words: List<String>, val score: ScoreInfo,
@@ -92,6 +115,8 @@ class LlmEngine(
     } catch (_: Throwable) { 0 }
 
     private interface Job {
+        /** [Purpose]: decides the order and who may abort whom */
+        val purpose: Int get() = Purpose.SHADOW
         fun run(): Boolean          // false: the model must be considered broken
         fun drop(outcome: String)   // never ran: "superseded" or "stopped"
     }
@@ -99,13 +124,14 @@ class LlmEngine(
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
     private val controls = ArrayDeque<Runnable>()
-    private var pending: Job? = null
-    /** a prediction waits in a slot of its own: it neither replaces a waiting score request (the shadow scoring must not lose words) nor is replaced by one; it goes first */
-    private var pendingPredict: Job? = null
-    private var runningPredict = false
-    /** a context prefetch waits in the lowest slot: behind every request, replaced by a newer prefetch only */
-    private var pendingPrefetch: Job? = null
-    private var runningPrefetch = false
+    /** the jobs waiting, one queue per [Purpose] (index = purpose; see there for how many each keeps) */
+    private val waiting = Array(Purpose.COUNT) { ArrayDeque<Job>() }
+    /** the purpose of the running job, -1 when none runs or the running task is a control task */
+    private var runningPurpose = -1
+    /** a job of a higher priority aborted the running log-only job: if it stops because of that, it is put back instead of being answered */
+    private var preempting = false
+    /** set by the running job when it stopped because of [preempting] */
+    private var yielded = false
     private var running = false
     private var stopped = false
 
@@ -202,13 +228,25 @@ class LlmEngine(
     /** For ComponentCallbacks2.onTrimMemory / onLowMemory: drop the model, it reloads lazily. */
     fun onTrimMemory() = unloadNow("trim")
 
-    fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = submit(object : Job {
+    /**
+     * A score request at the lowest priority ([Purpose.LOW]; the right-context check of the previous word): it runs only when nothing else waits, and only while
+     * the model is loaded (it never loads it: without a loaded model it is dropped at once); any other request or prefetch aborts it while it runs
+     * ([LlmOutcome.Superseded]). A newer one replaces one that waits.
+     */
+    fun scoreLow(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = score(request, Purpose.LOW, callback)
+
+    /** Scores [request] as a log-only job ([Purpose.SHADOW]). */
+    fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = score(request, Purpose.SHADOW, callback)
+
+    /** Scores [request] as a job of [forPurpose] ([Purpose.SHADOW] by default: log-only; the cascade uses [Purpose.DECISION]). */
+    fun score(request: ScoreRequest, forPurpose: Int = Purpose.SHADOW, callback: (LlmOutcome<ScoreResult>) -> Unit) = enqueue(object : Job {
+        override val purpose: Int get() = forPurpose
         override fun run(): Boolean {
             val ctx = backend.setContext(request.textBeforeCursor)
-            if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+            if (ctx.status == LlmStatus.CANCELLED) { if (!yieldIfPreempted()) deliver(callback, LlmOutcome.Superseded); return true }
             if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
             val s = backend.scoreWords(request.candidates)
-            if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+            if (s.status == LlmStatus.CANCELLED) { if (!yieldIfPreempted()) deliver(callback, LlmOutcome.Superseded); return true }
             if (s.status != LlmStatus.OK || s.words.size != request.candidates.size) return failJob(callback, "score", "scoring failed")
             account(ctx, s)
             deliver(callback, LlmOutcome.Done(ScoreResult(request.eventId, ctx, s)))
@@ -220,7 +258,7 @@ class LlmEngine(
 
     /** The model's own best whole-word continuations of [textBeforeCursor] for the typed [prefix]. */
     fun nextWords(textBeforeCursor: String, prefix: String, k: Int, callback: (LlmOutcome<NextWordsResult>) -> Unit) =
-        submit(object : Job {
+        enqueue(object : Job {
             override fun run(): Boolean {
                 val ctx = backend.setContext(textBeforeCursor)
                 if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
@@ -240,7 +278,8 @@ class LlmEngine(
      * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
      */
     fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
-        submitPredict(object : Job {
+        enqueue(object : Job {
+            override val purpose: Int get() = Purpose.PREDICT
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)
@@ -265,11 +304,12 @@ class LlmEngine(
 
     /**
      * Evaluates [textBeforeCursor] as the context now, so that a request that comes later for the same text finds it ready and only decodes its
-     * candidates (the cascade asks at the end of the word, the context is the text before it). Lowest priority: it waits behind every other
+     * candidates (the cascade asks at the end of the word, the context is the text before it). [Purpose.CONTEXT]: it waits only behind a decision
      * request, a newer prefetch replaces a waiting one, and a running prefetch is not cancelled by a score request (that request needs the same
      * context and would evaluate it anyway). [done] (worker thread) gets the context info, null if it did not run.
      */
-    fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = submitPrefetch(object : Job {
+    fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = enqueue(object : Job {
+        override val purpose: Int get() = Purpose.CONTEXT
         override fun run(): Boolean {
             val ctx = backend.setContext(textBeforeCursor)
             if (ctx.status == LlmStatus.CANCELLED) { deliver(done, null); return true }
@@ -289,9 +329,17 @@ class LlmEngine(
         private set
     @Volatile var busyTokens = 0L
         private set
+    /** [busyMs] and [busyTokens] split by [Purpose] (index = purpose); written by the worker only, read by any thread (a copy, never torn by more than one job) */
+    private val busyMsBy = DoubleArray(Purpose.COUNT)
+    private val busyTokensBy = LongArray(Purpose.COUNT)
+    @Volatile private var accountPurpose = Purpose.SHADOW
+    fun busyMsByPurpose(): DoubleArray = busyMsBy.copyOf()
+    fun busyTokensByPurpose(): LongArray = busyTokensBy.copyOf()
     /** called by the jobs on the worker thread */
     private fun account(ctx: ContextInfo?, score: ScoreInfo?) {
-        busyTokens += (ctx?.tokensEvaluated ?: 0) + (score?.rows?.takeIf { it > 0 } ?: score?.nodes ?: 0)
+        val t = (ctx?.tokensEvaluated ?: 0) + (score?.rows?.takeIf { it > 0 } ?: score?.nodes ?: 0)
+        busyTokens += t
+        busyTokensBy[accountPurpose] += t.toLong()
     }
 
     /**
@@ -323,53 +371,48 @@ class LlmEngine(
         }
     }
 
-    private fun submit(job: Job) {
-        var replaced: Job? = null
+    /**
+     * Queues [job] by its [Purpose] (see there): the newest replaces a waiting one of the same purpose (LOW: the oldest beyond [LOW_MAX] goes), and a
+     * running job is aborted when it is out of date (a newer prediction or shadow request of its own purpose) or when a decision, a prediction or a
+     * shadow request arrives while a job of a lower priority from PREDICT down runs: a prediction then ends as superseded, a log-only job is put back.
+     */
+    private fun enqueue(job: Job) {
+        val p = job.purpose
+        val replaced = ArrayList<Job>(1)
         var refused = false
+        var refusedWhy = "stopped"
         lock.withLock {
             if (stopped) refused = true
+            else if (p == Purpose.LOW && !loaded) { refused = true; refusedWhy = "no model" }
             else {
-                replaced = pending
-                pending = job
-                if (running && !runningPredict && !runningPrefetch) backend.cancelSafely()
+                val q = waiting[p]
+                if (p == Purpose.LOW) { q.addLast(job); while (q.size > LOW_MAX) replaced.add(q.removeFirst()) }
+                else { q.pollFirst()?.let { replaced.add(it) }; q.addLast(job) }
+                val r = runningPurpose
+                if (running && r >= 0) {
+                    if (r == p && (p == Purpose.PREDICT || p == Purpose.SHADOW)) backend.cancelSafely()
+                    else if (p < r && r >= Purpose.PREDICT && (p != Purpose.CONTEXT || r == Purpose.LOW)) {
+                        if (r == Purpose.SHADOW) preempting = true   // put back; a prediction or a LOW job ends as superseded
+                        backend.cancelSafely()
+                    }
+                }
                 wake.signalAll()
             }
         }
-        if (refused) job.drop("stopped")
-        replaced?.drop("superseded")
+        if (refused) job.drop(refusedWhy)
+        replaced.forEach { it.drop("superseded") }
     }
 
-    /** A prefetch: replaces a waiting prefetch, cancels nothing (a running prefetch is short and evaluates a context that is needed anyway). */
-    private fun submitPrefetch(job: Job) {
-        var replaced: Job? = null
-        var refused = false
-        lock.withLock {
-            if (stopped) refused = true
-            else {
-                replaced = pendingPrefetch
-                pendingPrefetch = job
-                wake.signalAll()
-            }
-        }
-        if (refused) job.drop("stopped")
-        replaced?.drop("superseded")
-    }
+    /** The running job saw a cancellation: true if it came from a job of a higher priority and the job must stop without answering (it is put back). */
+    private fun yieldIfPreempted(): Boolean = lock.withLock { if (preempting) { yielded = true; true } else false }
 
-    /** Like [submit] for predictions: a newer prediction replaces a waiting one and cancels a running one, but a score request is neither replaced nor cancelled. */
-    private fun submitPredict(job: Job) {
-        var replaced: Job? = null
-        var refused = false
-        lock.withLock {
-            if (stopped) refused = true
-            else {
-                replaced = pendingPredict
-                pendingPredict = job
-                if (running && runningPredict) backend.cancelSafely()
-                wake.signalAll()
-            }
+    /** the next job to run, highest priority first (under the lock) */
+    private fun nextWaiting(): Job? {
+        for (p in 0 until Purpose.COUNT) {
+            if (p == Purpose.LOW && !loaded) continue   // LOW never loads the model
+            waiting[p].pollFirst()?.let { return it }
         }
-        if (refused) job.drop("stopped")
-        replaced?.drop("superseded")
+        return null
     }
 
     private fun dropped(why: String): LlmOutcome<Nothing> = when (why) {
@@ -404,16 +447,15 @@ class LlmEngine(
                     if (stopped) return@withLock
                     task = controls.poll()
                     if (task != null) { running = true; break }
-                    if (pendingPredict != null) { job = pendingPredict; pendingPredict = null; running = true; runningPredict = true; break }
-                    if (pending != null) { job = pending; pending = null; running = true; break }
-                    if (pendingPrefetch != null) { job = pendingPrefetch; pendingPrefetch = null; running = true; runningPrefetch = true; break }
+                    val next = nextWaiting()
+                    if (next != null) { job = next; running = true; runningPurpose = next.purpose; break }
                     if (loaded) {
                         val remaining = lastUse + settings.idleUnloadMs - nowMs()
                         if (remaining <= 0) { idleUnload = true; running = true; break }
                         wake.awaitNanos(remaining.coerceAtMost(60_000L) * 1_000_000L)
                     } else wake.await()
                 }
-                if (running) guarded { backend.clearCancel() }   // under the lock: a cancel() for this job cannot be lost
+                if (running) { preempting = false; yielded = false; guarded { backend.clearCancel() } }   // under the lock: a cancel() for this job cannot be lost
             }
             if (stopped) break
             try {
@@ -425,15 +467,13 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false; runningPredict = false; runningPrefetch = false }
+                lock.withLock { running = false; runningPurpose = -1; preempting = false; yielded = false }
             }
         }
         unloadModel("shutdown")
         loaded = false
-        val left = lock.withLock { pending.also { pending = null } }
-        left?.drop("stopped")
-        lock.withLock { pendingPredict.also { pendingPredict = null } }?.drop("stopped")
-        lock.withLock { pendingPrefetch.also { pendingPrefetch = null } }?.drop("stopped")
+        val left = lock.withLock { val l = ArrayList<Job>(); for (q in waiting) { l.addAll(q); q.clear() }; l }
+        left.forEach { it.drop("stopped") }
     }
 
     // ---- worker-thread helpers ----
@@ -452,10 +492,24 @@ class LlmEngine(
         }
         val t0 = System.nanoTime()
         jobFailure = ""
+        accountPurpose = job.purpose
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
         val ms = (System.nanoTime() - t0) / 1e6
         busyMs += ms
+        busyMsBy[job.purpose] += ms
         lastUse = nowMs()
+        // aborted for a job of a higher priority: back to the head of its queue (unless a newer job of its kind replaced it meanwhile), answered when it has run
+        var putBack = false
+        var lost = false
+        lock.withLock {
+            if (yielded) {
+                yielded = false; preempting = false
+                val q = waiting[job.purpose]
+                if (q.isEmpty()) { q.addFirst(job); putBack = true } else lost = true
+            }
+        }
+        if (putBack || lost) emit("llm_preempted_" + Purpose.NAMES[job.purpose], ms.toFloat())
+        if (lost) job.drop("superseded")
         if (ok) { failures = 0; blocks = 0 }
         else {
             emit("llm_fail_" + jobFailure.ifEmpty { "other" }, ms.toFloat())
@@ -549,5 +603,7 @@ class LlmEngine(
         const val LOAD_MARKER = ".loading"
         /** an unknown model is refused when this many loads in a row have started and not finished */
         const val REFUSE_AFTER = 2
+        /** log-only jobs of [Purpose.LOW] that may wait; beyond that the oldest is dropped */
+        const val LOW_MAX = 1
     }
 }

@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 18)
+# Vibeboard collected data: export schema (schema 19)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -210,6 +210,24 @@ backspace revert if that setting is on), `autocorrect.fixed_retype`; `mid_word_f
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `space_slide_typed_space` (a touch on the space bar that slid at least one cursor step, about 26 px, sideways and still ended as a typed space: how often the "Instant" space bar swipe setting would have swallowed a space), `space_swipe_cursor_moved` (a space bar swipe that really moved the cursor); `taps_off_alphabet_layout`;
 `taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`. Context-aware key targets (`vb_key_priors`, off by default; docs/engine-decoder.md section 20): `prior.touches` (presses on the alphabet layout with the prior in play), `prior.ready` (of those, the prior for the current composing state was there when the finger went down), `prior.changed` (of those, it changed the key against the static rule), `prior.changed_deleted` and `prior.kept_deleted` (a changed / an unchanged press with the prior ready that had a Backspace press among the next two key presses; a press still waiting at the end of a field counts as not deleted). With the prior on, `engine_taps.row<N>` and `engine_differs.row<N>` also count the presses it decided (the comparison is always with the printed cells), and a Space it gained from a letter cell is an `engine_space_gained` press (kept out of the tier-plain Space cell like the movable edge's). Shadow evaluation of the key targets (docs/engine-decoder.md section 23; no schema change): `keyshadow.MODE.TIER.ZONE.WHAT` with MODE `off` (switch off: b is the key the context-aware targets would have given) or `on` (switch on: b is the static key), TIER `plain`/`auto`/`pick`/`gold`, ZONE `core` (inside the inner half of the printed cell, where the prior never acts) or `edge`, WHAT `taps` (labelled taps judged), `a_wrong_only` (the assigned key is not the label's target, b is), `b_wrong_only`, `both_wrong`, `differ` (a != b); per word `keyshadow.MODE.words`, `keyshadow.off.no_state`, `keyshadow.off.no_note`, `keyshadow.off.failed`; timing stages `key_shadow` (n = taps of the word) and `key_shadow_build`.
+**Scorecard** (schema 19, docs/engine-decoder.md "The model-time budget and the scorecard"): counters named `sc.<arm>.<metric>`, same rows and gating as every
+counter (only where taps are collected: never in password, no-learning, incognito, e-mail address or URI fields, the app's own fields or a locked device;
+numbers only). `arm` is a small integer of the switches in force when the field started, one bit each: 1 the word decoder decides corrections
+(`vb_decoder_corrects`; otherwise HeliBoard's autocorrection acts), 2 a language model is installed and on, 4 every-word asking (`vb_model_every_word`),
+8 key targets (`vb_key_priors`), 16 missing-space repair, 32 learned corrections, 64 HeliBoard's autocorrection on in the field, 128 model predictions only
+after a pause (`vb_model_predict_pause`), 256 personal hit regions. With the week of the row, periods with different settings are told apart within one
+export without any finer time. Metrics: `words` (committed words; a split by the repair counts its words), `taps` (letter and digit taps);
+`taps_labelled` (letter taps of final words that got a label) and `taps_wrong` (of those, the key that registered was not the one aimed at: a wrong
+letter shown); `corr.<kind>` (a committed word changed by a corrector: `hb` HeliBoard, `decoder` the word decoder's live decision, `learned` an automatic
+learned correction, `spacefix` the missing-space repair) and `restored.<kind>` (that correction taken back: Backspace right after, or the typed string
+picked after re-opening the word); `fix.later_typed` / `fix.later_corrected` (a committed word, kept as typed / corrected, re-opened and committed as
+another word: a hand fix), `fix.midword` (a backspaced letter replaced by a neighbouring key, labelled), `words.edited` (a word deleted or changed and left);
+`bs.<kind>` per Backspace press by what it did, decided when the keyboard has handled it: `letter` (a letter of the composing word), `reopen` (re-opened a
+committed word), `word` (deleted the composing word with its text), `restore` (restored the typed string over a correction), `committed` (deleted committed
+text without re-opening a word: a space, punctuation), `other` (nothing the collector saw), `held` (each key repeat of a held Backspace);
+`pred.shown` (a strip of next-word predictions), `pred.model_shown` (the model's predictions replaced it), `pred.taken` (a prediction picked);
+`commit_wait.<0..4>` (time from the release of the key that committed a word, Space or punctuation, to the commit: <10, <20, <40, <80, >=80 ms) and
+`commit_wait_ms` (their sum). New names only (no schema change for them).
 Missing-space repair (`vb_repair_missing_spaces`, docs/engine-decoder.md section 27): `spacefix.proposed` (a strip showed a split), `spacefix.split` (committed), `spacefix.restored` (the user restored the typed string), `spacefix.not_ready` (no decode in time at a commit), `spacefix.blocked` (a string restored before); timing stage `space_repair`. New names only: no schema change.
 
 ### touch.histograms
@@ -268,7 +286,8 @@ split as Space. The decoder does not change what the collector labels.
 
 **Schema 14: how much context the model had, and next-word predictions.** An event row has two more elements after `decoder`, named in `tuning.fields`: `model_ctx` and `pred`. Numbers only, in small buckets; nothing about the words.
 
-`model_ctx` (an array of rows, empty when no model request scored the event; one row per kind of request): `[kind, tokens, words, warmth, field_pos, sentence_pos]`.
+`model_ctx` (an array of rows, empty when no model request scored the event; one row per kind of request): `[kind, tokens, words, warmth, field_pos, sentence_pos]`
+(schema 19: `, sample_weight]`, see "Schema 19").
 * `kind`: 1 the shadow scoring of the keyboard's candidates, 2 the cascade's request, 4 the next-word prediction.
 * `tokens`: tokens of text the model had as context (its fixed priming text not counted): 0 none, 1 = 1-3, 2 = 4-7, 3 = 8-15, 4 = 16-31, 5 = 32-63, 6 = 64-127, 7 = 128 or more. The model reads at most the last 600 characters (a window that moves forward in steps of about 300).
 * `words`: words (word-start tokens) in the part of the text that was evaluated: 0 none, 1 = 1, 2 = 2-3, 3 = 4-7, 4 = 8-15, 5 = 16 or more.
@@ -309,6 +328,17 @@ request at the commit), `cascade_wait_taken`, `cascade_wait_nohistory`, `cascade
 `cascade_wait_shadow_wait`, `cascade_wait_shadow_skip_lost`; and the model engine's `llm_fail_<reason>` (context, score, no_tokens, prefetch, exception;
 ms = the call), `llm_blocked` (ms = length of the block that starts), `llm_refused_blocked` (a request dropped during a block; ms = time left) and
 `llm_gather_error`. Events are unchanged.
+
+**Schema 19: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
+seventh element `sample_weight`: for a shadow scoring (kind 1), 1 / the chance that its word was scored. The shadow scoring is sampled: one committed word in
+N (setting `vb_shadow_sample_every`, default 4, no screen) is drawn by a random coin that knows nothing of the word; those rows carry N. While the model's
+context is cold (a new field, before an answer that reused the context) every word is scored and carries 1, and so does every row when N is 1. Weight shadow
+events by `sample_weight` (Horvitz-Thompson); older rows read as 1. (2) `pred.arrival` 7: model predictions only after a pause (switch
+`vb_model_predict_pause`, off by default) and a touch, a key or a change came before the pause was over: the model was not asked. (3) Scorecard counters
+`sc.<arm>.<metric>` (below, "touch.counters"). (4) Timing stages (numbers only): `llm_word_<decision|context|predict|shadow|low>` once per committed word
+with the model on (ms = model milliseconds of that purpose since the previous word, n = tokens; mean x 100 = ms per 100 words), `llm_shadow_sampled` (ms =
+the weight) and `llm_shadow_unsampled` once per committed word with the model on, `llm_preempted_<purpose>` (a log-only or prediction job aborted for one
+of a higher priority; ms = what it had run), `predict_pause_asked` / `predict_pause_skipped`.
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 12: the cascade.** The decoder element has a last element, `cascade` (null where nothing was recorded), an array of seven numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index]`.
