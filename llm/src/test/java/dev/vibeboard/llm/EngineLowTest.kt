@@ -26,6 +26,9 @@ class EngineLowTest {
         fun cb(o: LlmOutcome<T>) { ref.set(o); latch.countDown() }
         fun get(): LlmOutcome<T> { assertTrue(latch.await(5, TimeUnit.SECONDS), "no outcome"); return ref.get() } }
 
+    /** waits until the backend was given a new context: the low request runs (it sleeps in its steps from then on) */
+    private fun untilRunning(b: FakeBackend, n0: Int) { val end = System.currentTimeMillis() + 5000; while (b.contexts.size <= n0 && System.currentTimeMillis() < end) Thread.sleep(2); assertTrue(b.contexts.size > n0, "the low request did not start") }
+
     @Test fun withoutALoadedModelItIsDroppedAndNothingIsLoaded() {
         val b = FakeBackend(); val e = engine(b)
         val box = Box<ScoreResult>()
@@ -48,8 +51,8 @@ class EngineLowTest {
         // a slow low request is cancelled by a score request that arrives while it runs; the score request is answered
         b.stepDelayMs = 300
         val low2 = Box<ScoreResult>()
-        e.scoreLow(ScoreRequest("good ", listOf("morning"), 0)) { low2.cb(it) }
-        Thread.sleep(60)
+        val n0 = b.contexts.size; e.scoreLow(ScoreRequest("good ", listOf("morning"), 0)) { low2.cb(it) }
+        untilRunning(b, n0)
         b.stepDelayMs = 0
         val other = Box<ScoreResult>()
         val t0 = System.nanoTime()
@@ -78,15 +81,15 @@ class EngineLowTest {
         first.get()
         b.stepDelayMs = 300
         val low = Box<ScoreResult>()
-        e.scoreLow(ScoreRequest("good ", listOf("morning"), 0)) { low.cb(it) }
-        Thread.sleep(60)
+        val n0 = b.contexts.size; e.scoreLow(ScoreRequest("good ", listOf("morning"), 0)) { low.cb(it) }
+        untilRunning(b, n0)
         b.stepDelayMs = 0
         e.prefetch("good ")
         assertIs<LlmOutcome.Superseded>(low.get())
         b.stepDelayMs = 300
         val low2 = Box<ScoreResult>()
-        e.scoreLow(ScoreRequest("good ", listOf("evening"), 0)) { low2.cb(it) }
-        Thread.sleep(60)
+        val n1 = b.contexts.size; e.scoreLow(ScoreRequest("good ", listOf("evening"), 0)) { low2.cb(it) }
+        untilRunning(b, n1)
         b.stepDelayMs = 0
         val p = Box<PredictResult>()
         e.predict("good ", 4, { emptyList() }) { p.cb(it) }
