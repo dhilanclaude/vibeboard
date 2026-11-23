@@ -1068,6 +1068,13 @@ language-model score gets the log-odds of the corrected share (clipped to 0.05..
 whether it beats the literal by the usual margin. This changes the live rule: `RULE_VERSION` 3. The shadow decoder does not add the pair
 (its would-be decisions are the rule without learned corrections).
 
+**With the correction log** (`vb_correction_log`, debug, branch p2-corrlog): an entry whose word a learned correction replaced or
+offered carries why `learned` and `learned: {state: automatic|offered, pos: start|mid, word}`; the viewer's row says "learned automatic
+(start)". The log's "how the word ended" (Collector.endTuning) and this memory's tracker are two observers of the same hooks: the collector
+runs only while taps are collected, the memory must also learn with collection off, so they are not merged into one; both treat a word
+resumed twice unchanged as still open, and `VbLearnedCorrLogTest` checks that they agree (picked / re-opened and picked = a correction,
+kept = against, restored = an undo).
+
 **Why no language model on HeliBoard's path.** The decision is taken at Space, before the following word exists, and the following word is
 what mostly separates a possessive from a contraction; the position buckets carry the part of the context that is known.
 
