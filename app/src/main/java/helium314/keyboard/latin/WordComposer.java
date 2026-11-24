@@ -241,6 +241,9 @@ public final class WordComposer {
         // TODO: compute where that puts us inside the events
     }
 
+    /** vibeboard: the cursor position within the composing word, in code points */
+    public int getVbCursorPositionWithinWord() { return mCursorPositionWithinWord; }
+
     public boolean isCursorFrontOrMiddleOfComposingWord() {
         if (DebugFlags.DEBUG_ENABLED && mCursorPositionWithinWord > mCodePointSize) {
             throw new RuntimeException("Wrong cursor position : " + mCursorPositionWithinWord
