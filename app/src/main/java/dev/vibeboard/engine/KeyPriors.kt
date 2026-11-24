@@ -405,11 +405,14 @@ object KeyPriors {
         while (kept.size > KEEP) kept.removeFirst()
     }
 
+    /** the learned offsets of the decision function for a layout: the personal hit regions' table as it is installed now (null: regions off or no table yet). A snapshot made from a kept prior takes them from here, not from the one it was made from, which may be older or from before the table existed. */
+    private fun offsetsFor(signature: String): OffsetTable? = if (HitEngine.enabled) HitEngine.tableFor(signature) else null
+
     /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
     private fun adoptFor(s: Snapshot, r: Request): Snapshot {
         val model = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
         val live = model != null && ModelKeyPriors.live
-        return Snapshot(r.stateId, s.signature, if (live) model!! else s.ngram, s.touch, s.geometry, s.ngram, model, live, s.cands, ahead = true)
+        return Snapshot(r.stateId, s.signature, if (live) model!! else s.ngram, s.touch, s.geometry, s.ngram, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature))
     }
 
     /** Main thread: [req] begins; publishes the prior kept for an equal state, or lets a computation ahead for an equal state stand for its job. */
@@ -629,7 +632,7 @@ object KeyPriors {
         val model = model0?.let { PunctuationPrior.apply(it, r.typed.isEmpty(), punct) }
         val live = model != null && ModelKeyPriors.live
         val sig = r.geometry.profile.signature
-        val offsets = if (HitEngine.enabled) HitEngine.tableFor(sig) else null
+        val offsets = offsetsFor(sig)
         return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets)
             .also { if (!oldRule) it.field(mode) }   // the decision function is built here, on the prior's thread, not at the touch
     }
@@ -663,7 +666,7 @@ object KeyPriors {
         val k = synchronized(publishLock) { keptFor(r.key) } ?: return null
         if (k.snap.signature != signature) return null
         rolloverAssumed = r.key
-        return Snapshot(AHEAD_ID, k.snap.signature, k.snap.prior, k.snap.touch, k.snap.geometry, k.snap.ngram, null, false, k.snap.cands, ahead = true, offsets = k.snap.offsets)
+        return Snapshot(AHEAD_ID, k.snap.signature, k.snap.prior, k.snap.touch, k.snap.geometry, k.snap.ngram, null, false, k.snap.cands, ahead = true, offsets = offsetsFor(k.snap.signature))
             .also { it.publishedNs = k.snap.publishedNs }
     }
 
