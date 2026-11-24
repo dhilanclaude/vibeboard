@@ -2459,7 +2459,45 @@ Tests: `engine.learn.DecisionLearnerTest` (recovery of a synthetic writer, bands
 monitor, storage round trip, the learner's decision equals `CascadeRule.decide`, gamma), `collect.VbLearnerTest` (private fields, reset, backup
 gating, numbers only, and 20,000 random decisions identical to the default mixture with the switch off).
 
-## 52. The learned offsets in the decision function (branch p2-keyshape)
+## 52. Splits counted whoever makes them, and a tidy list (branch p2-tidy)
+
+**Missing-space repair, investigated.** A user export made with the decoder acting (build 72b: key targets, the model, every-word asking and personal hit regions on) showed
+0 "corr spacefix" in 1,955 words. Cause: the scorecard's kind of a correction came from `SpaceRepair.isSplit`, which knew only the splits of the repair that runs when the
+keyboard's own autocorrection acts. With the decoder acting, its multi-word reading is part of its decision; the commit was counted as an ordinary decoder correction
+(`sc.<arm>.corr.decoder`) and, apart from `spacefix.decoder_split.<kind>`, nowhere else. The splits were made: in that export `spacefix.decoder_split.tap` is 4, four
+`segment` rows have `committed` 1 (tap boundaries), three more tap-boundary readings were not taken, and 39 are readings with an omitted space (nothing tapped there), which the
+user prior (`pOmitSpace` 0.001) almost never takes. A decoder split was also counted when the keyboard's own autocorrection did the splitting in HeliBoard-acting mode (a stale
+decoder note): emulator, 72b, `spacefix.decoder_split.tap +1` next to `spacefix.split +2`. Why there is little to split in that week: the personal space-bar edge
+(`engine_space_gained`) decided 214 space presses that the stock detection would have given to a letter key (6.3 % of 3,421 space-row taps; 96 of 3,104 in the week before). That
+is a plausible, not a proven, share of the slips that never become glued tokens.
+
+Emulator (72b, synthetic glued strings, 9 strings: a space tap on b or n, 0.46 key heights low; scripts/tidy_src/vb_tidy_a_emu.sh): decoder acting + key targets on / key targets
+off / model imported: 7 of 9 split in every configuration (the three n-strings and "how/are" stay glued everywhere, as on 67b), `spacefix.decoder_split.tap +7`, scorecard
+`corr.decoder +7` (model: +6, `corr.spacefix` +1). HeliBoard acting + key targets on: the same 7 split, `corr.hb +5`, `corr.spacefix +2`. So splits happen in the user's configuration;
+they were only miscounted.
+
+Changed: `SpaceRepair.noteDecoderSplit(typed, committed, bounds)` runs for every committed split of the acting decoder (whether or not a tuning event exists; only when the decoder
+decided: `LiveDecoder.decidedFor`), counts `spacefix.decoder_split`, `.decoder_split.tap|omit|mixed`, `.decoder_split_3plus`, and makes `isSplit` true for the commit: the
+scorecard's `corr.spacefix` counts every committed split, whoever made it; `restored.spacefix` counts the restores through the strip (`onRestore(typed, scorecard = true)`;
+the Backspace revert is counted by the collector as before). `spacefix.split*` stays the repair of the keyboard's own autocorrection. New counter names only (no schema change).
+The analysis script's scorecard section prints the new counters.
+
+**Previous-word check off.** `PrevCheck.DEFAULT_ENABLED = false`: nothing is asked or recorded (no `prev_check` element) unless a build turns `PrevCheck.enabled` on; the code and
+its tests stay (they turn it on).
+
+**Timing entries of a private field.** The entries `keyboard_start` / `keyboard_show` seen right before the first private field after an ordinary one were the launcher's: between
+two apps the launcher starts input with an editor that is no text field (input type 0), logged on the emulator (VbTiming, temporary build). `VbCollect.timeFieldStart` now skips
+an editor of type TYPE_NULL as well as a private one.
+
+**Start suggestions at a field start.** A field that starts empty, or restarts empty after a message was sent (the keyboard gets no selection update then, so nothing asked
+for predictions and the strip stayed the start suggestions' hint), now asks for sentence-start suggestions like any other sentence start (`InputLogic.vbPredictAtFieldStart`,
+called at the end of `LatinIME.onStartInputViewInternal` after the neutral strip is set); the hint gives way to the table's and the store's field starts, the user's own start
+suggestions stay (`PredictController`). Nothing but the strip is touched (no strip update, no change to the text, the space state or the composing state). A test app that empties
+and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see] [what]; one typed Space after the restart is one space.
+
+Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
+
+## 53. The learned offsets in the decision function (branch p2-keyshape)
 
 The key-target decision function (section 47) takes its centres as the printed centre plus the learned landing offset of the personal hit regions
 (`HitEngine`, `OffsetBuilder`; `Snapshot.offsets`). The prior of a state is computed ahead for every key that may come next and kept; a kept or ahead

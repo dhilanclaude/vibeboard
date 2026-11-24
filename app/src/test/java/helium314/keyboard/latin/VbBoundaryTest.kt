@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.personal.VbPersonal
 import dev.vibeboard.predict.VbPredict
+import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodManager2
@@ -108,6 +109,33 @@ class VbBoundaryTest : VbInputHarness() {
         type("see you at noon")
         setText("")   // the same field starts again, empty
         assertEquals("see you at noon\n", VbPredict.messages.prefix(VbPredict.messages.currentField, clock))
+    }
+
+    /** an empty field gets sentence-start suggestions, not the start suggestions' hint (the hint stays where the user set their own or switched the feature off) */
+    private fun starts() = (0..1023).sumOf { VbCollect.data()!!.stats.counterTotal("sc.$it.pred.start_field") }   // a scorecard counter: the arm is in its name
+
+    @Test fun anEmptyFieldAsksForSentenceStartSuggestions() {
+        val n = starts()
+        setText("")                                                          // a field starts, empty: the strip is asked for start suggestions, not left at the hint
+        assertEquals(n + 1, starts())
+    }
+
+    @Test fun theFirstWordOfANewMessageAfterAFieldRestartIsAskedForToo() {
+        type("see you at noon")
+        val n = starts()
+        setText("")                                                          // the chat app restarts its text field when a message is sent
+        assertEquals(n + 1, starts())
+        type(" ")                                                            // the first typed space is one space, not two (the regression of the first attempt)
+        assertEquals(" ", text)
+    }
+
+    @Test fun theUsersOwnStartSuggestionsStayInAnEmptyField() {
+        latinIME.prefs().edit { putString(Settings.PREF_VB_START_SUGGESTION_PREFIX + 2, "on my way") }
+        val n = starts()
+        setText("")
+        handleMessages()
+        assertTrue("on my way" in strip, "$strip")
+        assertEquals(n, starts(), "nothing replaces them")
     }
 
     @Test fun droppedAfterFiveMinutesOnAnotherFieldOrWhenTheScreenGoesOff() {
