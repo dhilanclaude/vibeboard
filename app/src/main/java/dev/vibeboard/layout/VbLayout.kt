@@ -4,6 +4,10 @@ package dev.vibeboard.layout
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.internal.KeyboardParams
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.AbstractKeyData
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyData
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.PopupSet
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.LayoutType
@@ -37,6 +41,59 @@ object VbLayout {
     fun applyEnterWidth(params: KeyboardParams, key: Key.KeyParams) {
         if (params.mId.subtype.layouts[LayoutType.FUNCTIONAL] != FUNCTIONAL) return
         key.mWidth = enterWidth(Settings.getValues()?.mVbEnterWidth ?: Defaults.PREF_VB_ENTER_WIDTH)
+    }
+
+    /** what a long press on a number key offers (setting vb_number_keys) */
+    const val NUMKEYS_NONE = "none"
+    const val NUMKEYS_LATEX = "latex"
+    const val NUMKEYS_SHIFT = "shift"
+    const val NUMKEYS_SUPER = "super"
+
+    /**
+     * The LaTeX set, for the keys 1 2 3 4 5 6 7 8 9 0 in this order. The command and its group sit in the middle where a thumb reaches best:
+     * { \ } on 4 5 6; then _ ^ on 7 8 (sub- and superscript, beside each other), $ & on 9 0 (math mode, table cells); the three least used are
+     * on the left edge: ~ | on 2 3, and the tenth character, % (comment, and a percent sign), on 1.
+     */
+    val LATEX_SYMBOLS = listOf("%", "~", "|", "{", "\\", "}", "_", "^", "$", "&")
+
+    /** the symbols a number key has on a shifted US keyboard, for the keys 1 2 3 4 5 6 7 8 9 0 */
+    val SHIFT_SYMBOLS = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
+
+    private fun appliesToNumberKeys(params: KeyboardParams) = params.mId.subtype.layouts[LayoutType.FUNCTIONAL] == FUNCTIONAL
+
+    /** the mode in force for the number row of [params] ([NUMKEYS_SUPER] for layouts other than the Vibeboard one, which are not touched) */
+    @JvmStatic
+    fun numberKeyMode(params: KeyboardParams): String {
+        if (!appliesToNumberKeys(params)) return NUMKEYS_SUPER
+        return normalizeNumberKeyMode(Settings.getValues()?.mVbNumberKeys)
+    }
+
+    /** an unknown or missing stored value is the default */
+    fun normalizeNumberKeyMode(value: String?): String =
+        if (value == NUMKEYS_NONE || value == NUMKEYS_LATEX || value == NUMKEYS_SHIFT || value == NUMKEYS_SUPER) value else Defaults.PREF_VB_NUMBER_KEYS
+
+    /** whether the number keys show their symbol as a small hint label */
+    @JvmStatic
+    fun numberKeysShowHints(params: KeyboardParams): Boolean = numberKeyMode(params).let { it == NUMKEYS_LATEX || it == NUMKEYS_SHIFT }
+
+    /**
+     * The number row [keys] (1 2 3 ... 0) with the long press of the mode in force: nothing (no popup, no hint), the LaTeX or the shift symbol
+     * (one popup entry, which is also the hint label), or the keys as they are (superscripts and fractions). The same row is used on the letters
+     * page and on the first symbols page, in portrait and landscape.
+     */
+    @JvmStatic
+    fun numberKeys(params: KeyboardParams, keys: List<KeyData>): List<KeyData> {
+        val symbols = when (numberKeyMode(params)) {
+            NUMKEYS_NONE -> null
+            NUMKEYS_LATEX -> LATEX_SYMBOLS
+            NUMKEYS_SHIFT -> SHIFT_SYMBOLS
+            else -> return keys
+        }
+        return keys.map { key ->
+            val digit = key.label.singleOrNull()?.takeIf { it in '0'..'9' } ?: return@map key
+            val symbol = symbols?.get((digit - '0' + 9) % 10)   // 1 is the first, 0 the tenth
+            key.copy(newPopup = if (symbol == null) PopupSet<AbstractKeyData>() else SimplePopups(listOf(symbol)))
+        }
     }
 
     /** popup type for the Greek letters, see [GreekPopups]; only used when listed in a subtype's popup order */
