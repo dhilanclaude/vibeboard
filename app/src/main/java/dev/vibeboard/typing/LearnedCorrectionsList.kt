@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +36,7 @@ fun LearnedCorrectionsList(title: String) {
     remember { CorrStore.init(ctx) } // read in the background if the keyboard has not done it yet
     var show by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
+    var ask by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) } // vibeboard: what to forget, asked first (a sentence and the action)
     val count = remember(version, show) { LearnedCorrections.pairCount() }
     val auto = remember(version, show) { LearnedCorrections.automaticCount() }
     val blockedN = remember(version, show) { LearnedCorrections.blockedCount() }
@@ -50,6 +52,8 @@ fun LearnedCorrectionsList(title: String) {
     val blocked = remember(version) { LearnedCorrections.blockedPairs() }
     val protectedWords = remember(version) { LearnedCorrections.protectedWords() }
     val nothing = pairs.isEmpty() && blocked.isEmpty() && protectedWords.isEmpty()
+    val allMsg = stringResource(R.string.vb_learned_corrections_forget_all_confirm, pairs.size, blocked.size, protectedWords.size)
+    val oneFmt = stringResource(R.string.vb_learned_corrections_forget_one_confirm)
     ThreeButtonAlertDialog(
         onDismissRequest = { show = false },
         onConfirmed = { show = false },
@@ -58,7 +62,7 @@ fun LearnedCorrectionsList(title: String) {
         cancelButtonText = stringResource(android.R.string.ok),
         confirmButtonText = null,
         neutralButtonText = if (nothing) null else stringResource(R.string.vb_learned_corrections_forget_all),
-        onNeutral = { LearnedCorrections.forgetAll(); version++ },
+        onNeutral = { ask = allMsg to { LearnedCorrections.forgetAll() } },
         content = {
             Column {
                 if (nothing) Text(stringResource(R.string.vb_learned_corrections_none))
@@ -73,18 +77,26 @@ fun LearnedCorrectionsList(title: String) {
                     }
                     ForgetRow("${p.typed} → ${p.word}", (if (p.taught) stringResource(R.string.vb_learned_corrections_taught) + " · " else "") +
                         stringResource(state) + " · " + stringResource(R.string.vb_learned_corrections_counts, fmt(p.correctedTotal), fmt(p.leftTotal))) {
-                        LearnedCorrections.forget(p); version++
+                        ask = String.format(oneFmt, "${p.typed} → ${p.word}") to { LearnedCorrections.forget(p) }
                     }
                 }
                 if (blocked.isNotEmpty()) Text(stringResource(R.string.vb_learned_corrections_blocked_title), style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = 8.dp))
-                for ((t, w) in blocked) ForgetRow("$t → $w", null) { LearnedCorrections.unblock(t, w); version++ }
+                for ((t, w) in blocked) ForgetRow("$t → $w", null) { ask = String.format(oneFmt, "$t → $w") to { LearnedCorrections.unblock(t, w) } }
                 if (protectedWords.isNotEmpty()) Text(stringResource(R.string.vb_learned_corrections_protected_title), style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = 8.dp))
-                for (x in protectedWords) ForgetRow(x, null) { LearnedCorrections.unprotect(x); version++ }
+                for (x in protectedWords) ForgetRow(x, null) { ask = String.format(oneFmt, x) to { LearnedCorrections.unprotect(x) } }
             }
         },
     )
+    ask?.let { (message, action) ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { ask = null; action(); version++ }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
 }
 
 @Composable
