@@ -2618,7 +2618,76 @@ letters and symbols pages with the number row on and off, the clamp, pixels at t
 
 **Settings search.** The search indexed only the settings built by HeliBoard's own `create*Settings` functions; the Compose screens of Vibeboard (data, correction log, start suggestions, language model) build their rows directly and were not in the index, and a multi-word query could not match inside a title. `dev/vibeboard/settings/VbSearch.kt` lists every setting of those screens with title, summary and keywords; `SettingsContainer` includes them and matches multi-word queries. `VbSearchTest` reads the screens' sources and fails when a row shown there has no entry, when an entry points to a screen that does not show it, or to a route that does not exist.
 
-## 57. One touch model everywhere: two widths, the space bar's edge inside the function, no context = context term zero (branch p2-onefield)
+## 57. Stray spaces: two tokens joined over a Space tap inside a word (setting `vb_repair_stray_spaces`, branch p2-strayspace)
+
+A fast two-thumb typist sometimes produces a Space inside a word: a thumb brushes the bar between two letters ("hel lo"), or the tap meant for a
+bottom-row letter (c v b n m) lands on the bar ("thi g" for "thing"). It is the mirror of the missing space (section "One to four words in one
+search"), and it is treated the same way: a Space tap is a noisy tap like any other, which may have been meant as a Space, as a neighbouring letter,
+or not at all.
+
+**The hypothesis.** When the token after the Space ends (Space or punctuation), `Decoder.decodeJoin` compares, with the score of every other decision
+(language model + alpha x touch), the two tokens right before the cursor:
+
+* as two words: each token decoded on its own (one word, its own corrections; its best three readings, the committed or decided string and the typed
+  string among them), the second after the first in the n-gram, plus the bar's touch density at the Space tap and ln(1 - p) for "the Space was meant";
+* as one word over all the taps, searched in the same trie beam as any token, where the Space tap is either a tap of a letter (that letter's touch
+  density at the tap: a tap just below the bar's top edge in the column of n is a plausible n, one in the middle of the bar is not) or a tap not meant
+  at all: `DecoderParams.pStraySpace` (p, default 0.001, a generic round value) and the bar's density, the prior counted once like a language-model
+  term (it is not scaled by alpha). The stray tap is not one of the word's edits; spelling and swap moves do not use it.
+
+If the best one-word reading leads by more than `DecoderParams.joinMargin` (5 nats), the previous token, its Space and the word are replaced by the
+joined word, like an autocorrection, whichever corrector acts (the decoder, or HeliBoard's own with the decoder in shadow). The case follows the first
+token (a capital at a sentence start stays; two all-capital tokens give an all-capital word). The join concerns only the two tokens before the
+cursor: nothing pays off only if an error is left standing for several words.
+
+**Where it runs.** `dev.vibeboard.shadow.StrayJoin` decodes off the main thread after every input event (the pattern of the missing-space repair) when
+the token before the composing word is joinable (`Collector.previousForJoin`: committed by a Space tap, nothing committed since, one known tap per letter
+a-z, not re-opened or edited) and the composing word is letters only, not a handle, not resumed, cursor at its end. The commit only reads the result
+(none ready: nothing joined, counter `not_ready`) and checks that the editor's text in front of the word ends with the first token and one Space.
+Numbers, `@`/`#` tokens, hyphenated tokens and digits are never joined (they are not eligible); a token the user's dictionaries know is scored with
+its stored frequency like any typed string (`literalLp`), and a word of the user's dictionaries can be the joined word (user-word trie). Nothing is
+learned from a join; learned corrections are not consulted (a join is not a correction of one typed string). A split (two or more words read from one
+token) and a join never apply to the same commit: a token whose own decision is several words is not joined.
+
+**Undo.** As for a split: Backspace removes the Space after the joined word and re-opens it; the strip shows the word and the two tokens as typed
+(`WordMemory`: the entry's typed string is "hel lo"); picking them restores the text, counts `strayspace.restored` and blocks that pair for the
+session (memory only). The HeliBoard Backspace revert (off by default) is disabled for a join, because it would restore only the second token.
+
+**Backspace over a stray Space.** If the user sees the stray Space and deletes it at once, HeliBoard re-opens the first token and the next letters
+extend it. Before this section the collector published no taps for a re-opened word, so the decoder never decided it (reason RESUMED) and the
+keyboard's own corrector did. Now a re-opened word into which letters were typed, with every tap known, is one token of taps again: the decoder
+decides "hel" + "lo" as one word from all five taps. Unchanged re-opened words stay the keyboard's.
+
+**A fragment left as typed.** The first plan held back a correction of a fragment that begins likely words (`Decoder.decode(fragment = true)` adds
+p x the best unigram below the fragment to the typed string's probability). In the simulation below it changed few stray pairs (the join already
+compares against every reading of the first token, so a corrected fragment is joined just as well) and moved ordinary words: total words wrong
+37.44 -> 37.71 (formal) and 44.13 -> 44.38 (casual) per 1000 words with it. It is built but off (`fragment` defaults to false).
+
+**Timing.** No timing term: the few labelled stray taps available came at ordinary intervals. A thumb roll (the bar touched while another finger is
+down) is a candidate signal for a later version.
+
+**Evidence** (engine-eval `EvalMain stray`, StrayEval.kt; public text, formal and casual, 8 x 8,000 words each, the phone's live parameters, n-gram;
+strays injected into 1% + 1% of words: a bottom-row letter's tap drawn on the bar, or an extra bar tap between two letters drawn just below the bar's
+edge in a bottom-row letter's column; 5% of sentences get a real two-word pair whose letters make a word, "a way", "can not", "for got", ...):
+
+| p = 0.001, margin 5 | formal | casual |
+|---|---|---|
+| stray pairs recovered (joined into the intended word) | 73.5% [70.5-76.2] | 63.6% [60.2-66.9] |
+| joined into another word | 7 of 924 | 29 of 794 |
+| false joins of ordinary pairs, per 1000 words | 0.078 (5 in 64,485) | 0.124 (8 in 64,691) |
+| deliberately typed look-alike pairs joined | 3.4% (7/206) | 1.3% (4/313) |
+
+The false joins include pairs that are errors of the corpus itself ("her e", "us e", "co nfused") and single letters left by its apostrophe
+stripping; the rest are names and rare compounds ("cam pos", "junk yard"). Other error classes: sentences without a stray change only by the false joins.
+Margins 4 / 6 give 77 / 71% (formal) and 68 / 59% (casual) recovered at 0.093 / 0.031 and 0.201 / 0.077 false joins per 1000 words; p = 0.0003 or 0.003
+move the same curve. With strays drawn anywhere on the bar instead of near its edge, recovery is 76% / 67% at margin 5. A join costs about 2 ms on
+the build machine (three decodes), off the main thread.
+
+**Counters** (no schema change): `strayspace.checked` (pairs with a result at the commit), `strayspace.joined` and `strayspace.joined.removed` /
+`.letter` / `.other` (the Space tap read as not meant, as a letter, or the joined word has other corrections too), `strayspace.restored`,
+`strayspace.not_ready`, `strayspace.blocked`; scorecard `corr.strayspace` and `restored.strayspace` (correction kind 5); timing stage `stray_join`.
+RULE_VERSION is bumped (a new decision).
+## 58. One touch model everywhere: two widths, the space bar's edge inside the function, no context = context term zero (branch p2-onefield)
 
 **What changed.** The decision function of Protected and Free ([TapField], section 47) keeps one Gaussian shape for every key, but the shape now has a
 width across (`sigma`) and one up and down (`sigmaY`) instead of one width for both: `log p(x | k) = -dx^2 / (2 sigma^2) - dy^2 / (2 sigmaY^2)`
@@ -2661,4 +2730,4 @@ A per-column constant (steps at the column sides) was tried first and cut pieces
 
 **Simulation.** `EvalMain keyprior` takes `axes=1` (two widths), `edge=1` (the static base's space edge inside the function, as a move per column)
 and `zero=1` (no context term) on a `field=` system, and `typist=iso` (a typist who lands at the printed centres with one spread: where the earlier
-one-width assumption is exact). RULE_VERSION 14.
+one-width assumption is exact). RULE_VERSION 15.

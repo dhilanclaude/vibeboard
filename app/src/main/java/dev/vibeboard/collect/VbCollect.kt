@@ -136,7 +136,7 @@ object VbCollect {
      */
     private fun forgetWordState() {
         dev.vibeboard.shadow.LiveDecoder.fieldChanged()
-        dev.vibeboard.shadow.SpaceRepair.fieldEnded()
+        dev.vibeboard.shadow.SpaceRepair.fieldEnded(); dev.vibeboard.shadow.StrayJoin.fieldEnded()
         dev.vibeboard.glue.LlmGlue.fieldChanged()
         dev.vibeboard.shadow.PrevCheck.reset()
         dev.vibeboard.predict.VbPredict.shadowReset()
@@ -176,11 +176,12 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
+        dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
         dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
-            dev.vibeboard.shadow.SpaceRepair.enabled && !dev.vibeboard.shadow.SpaceRepair.decoderOn)
+            (dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn)
     }
 
     private fun scheduleLoad(r: Rt) {
@@ -231,7 +232,7 @@ object VbCollect {
 
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
@@ -258,7 +259,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.endField()
         latest = null
         forgetWordState()
@@ -268,7 +269,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()
@@ -494,7 +495,7 @@ object VbCollect {
         try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
         try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
-        try { dev.vibeboard.shadow.SpaceRepair.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
+        try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -546,7 +547,7 @@ object VbCollect {
     @JvmStatic fun letterTyped(codePoint: Int) = safe { it.collector.letterTyped(codePoint) }
     @JvmStatic fun backspaceComposing() = safe { it.collector.backspaceComposing() }
     @JvmStatic fun composingCleared() = safe { it.collector.composingCleared() }
-    @JvmStatic fun composingRestarted(word: CharSequence) = safe { dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate(); it.collector.composingRestarted(word) }
+    @JvmStatic fun composingRestarted(word: CharSequence) = safe { dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate(); it.collector.composingRestarted(word) }
     /** HeliBoard reverted the last commit (an autocorrection or a picked suggestion) because of backspace. */
     @JvmStatic fun commitReverted() = safe { it.collector.lastCommitReverted() }
     /** Text with an unknown number of letters is being deleted (all pending words become invalid). */
@@ -558,7 +559,7 @@ object VbCollect {
     @JvmStatic fun eventDone() { StripNotice.userInput(); safe { it.collector.eventDone() } }
 
     @JvmStatic fun userMovedCursor() = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.userMovedCursor()
         latest = null
         dev.vibeboard.shadow.PrevCheck.reset()
@@ -617,6 +618,7 @@ object VbCollect {
     private fun corrKindOf(typed: String, chosen: String): Int = try {
         val learned = dev.vibeboard.typing.LearnedCorrections.noteFor(typed)
         when {
+            dev.vibeboard.shadow.StrayJoin.isJoin(typed, chosen) -> CorrKind.STRAYSPACE
             dev.vibeboard.shadow.SpaceRepair.isSplit(typed, chosen) -> CorrKind.SPACEFIX
             learned != null && learned.startsWith("automatic|") && chosen.equals(learned.substringAfterLast('|'), ignoreCase = true) -> CorrKind.LEARNED
             dev.vibeboard.shadow.LiveDecoder.decidedFor(typed) -> CorrKind.DECODER
@@ -713,6 +715,8 @@ object VbCollect {
     @JvmStatic fun composingTapsParts(typed: String): List<Tap>? = try { rt?.collector?.composingTapsParts(typed) } catch (_: Throwable) { null }
 
     /** Same, from any thread, with the reason when there are none ([TapsWhy]). */
+    /** the token before the composing word for the join over a stray Space (see [Collector.previousForJoin]); main thread */
+    @JvmStatic fun previousForJoin(): Collector.PrevWord? = try { rt?.collector?.previousForJoin() } catch (_: Throwable) { null }
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
 
     /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */

@@ -434,6 +434,22 @@ class Collector(
         composingLettersLeft = letters
     }
 
+    /** The token before the composing word, for the join over a stray Space (dev.vibeboard.shadow.StrayJoin): its letter taps, the Space tap that ended it, the text committed for it. */
+    class PrevWord(val taps: List<Tap>, val sep: Tap, val word: String)
+
+    /**
+     * The newest pending word if the composing word may be its continuation over a stray Space: committed by a Space tap, nothing committed after it, its
+     * taps known one per letter (a-z), not re-opened, not touched since. Null otherwise. The caller checks the editor's text at the commit.
+     */
+    fun previousForJoin(): PrevWord? {
+        if (!seeingTaps) return null
+        val p = pending.lastOrNull() ?: return null
+        val sep = p.sep ?: return null
+        if (p.dirty || p.tuningOnly || p.orig != null || !p.positionsKnown || p.later != 0 || p.entries.isEmpty()) return null
+        if (p.entries.any { it == null || it.code !in 'a'.code..'z'.code }) return null
+        return PrevWord(p.entries.map { it!! }, sep, p.word)
+    }
+
     /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
     /** [hyphenAt]: for each hyphen of the composing word, the number of letter taps before it (section "Hyphens"); empty: none */
     private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS)
@@ -443,7 +459,9 @@ class Collector(
         val b = buf
         published = when {
             !seeingTaps || b == null || b.entries.isEmpty() && b.orig == null -> Published(null, TapsWhy.NO_TAPS)
-            b.orig != null -> Published(null, TapsWhy.RESUMED)
+            // a re-opened word into which letters were typed, with every tap known ("hel" re-opened over a stray Space, then "lo"), is one token of
+            // taps again: the decoder decides it as one word (docs/engine-decoder.md, section "Stray spaces"); unchanged, it stays the keyboard's
+            b.orig != null && !(b.edited && b.positionsKnown && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null }) -> Published(null, TapsWhy.RESUMED)
             b.tainted || !b.positionsKnown -> Published(null, TapsWhy.NON_TAP)
             else -> {
                 val taps = ArrayList<Tap>(b.entries.size)

@@ -39,6 +39,7 @@ fun main(args: Array<String>) {
         "mixstore" -> { mixStoreEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "ppred" -> ppredEval(args.drop(1))
         "ppbench" -> ppredBench(args.drop(1))
+        "stray" -> { strayEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }

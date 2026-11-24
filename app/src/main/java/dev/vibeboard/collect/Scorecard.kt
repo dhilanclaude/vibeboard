@@ -58,7 +58,9 @@ object CorrKind {
     const val LEARNED = 3
     /** the missing-space repair split the token */
     const val SPACEFIX = 4
-    fun name(k: Int) = when (k) { HB -> "hb"; DECODER -> "decoder"; LEARNED -> "learned"; SPACEFIX -> "spacefix"; else -> "none" }
+    /** two tokens joined over a stray Space (dev.vibeboard.shadow.StrayJoin) */
+    const val STRAYSPACE = 5
+    fun name(k: Int) = when (k) { HB -> "hb"; DECODER -> "decoder"; LEARNED -> "learned"; SPACEFIX -> "spacefix"; STRAYSPACE -> "strayspace"; else -> "none" }
 }
 
 /** What a Backspace press did, decided when the keyboard has finished handling it (strongest first). */

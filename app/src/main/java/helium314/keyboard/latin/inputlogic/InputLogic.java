@@ -374,7 +374,10 @@ public final class InputLogic {
 
         // vibeboard: tapping the typed string of an autocorrected word (it was remembered with its candidates) restores it: the correction is unlearned, the word learned at once
         // (or, before Space: tapping the typed string while the keyboard was going to correct it)
-        final boolean vbMemoryRestore = settingsValues.mVbTyping.getLearnOnRestore() && mVbWordMemory.isRestore(mWordComposer, suggestion);
+        // vibeboard: the two tokens of a join over a stray Space restored (dev.vibeboard.shadow.StrayJoin): two strings, no word to unlearn or to learn
+        final boolean vbJoinRestore = mVbWordMemory.isJoinRestore(mWordComposer, suggestion);
+        if (vbJoinRestore) dev.vibeboard.shadow.StrayJoin.onRestore(suggestion);
+        final boolean vbMemoryRestore = !vbJoinRestore && settingsValues.mVbTyping.getLearnOnRestore() && mVbWordMemory.isRestore(mWordComposer, suggestion);
         final boolean vbRestore = vbMemoryRestore || (settingsValues.mVbTyping.getLearnOnRestore() && mSuggestedWords.getWillAutoCorrect()
                 && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && suggestion.equals(mWordComposer.getTypedWord()));
         // vibeboard: a split of the typed string into words (dev.vibeboard.shadow.SpaceRepair) is restored the same way: the composing word is its last word, so the
@@ -443,7 +446,9 @@ public final class InputLogic {
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
         if (!prior) dev.vibeboard.engine.KeyPriors.stateChanged(null, null);
         if (!repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(null, null);
-        if (!prior && !repair) return;
+        final boolean join = dev.vibeboard.shadow.StrayJoin.active();
+        if (!join) dev.vibeboard.shadow.StrayJoin.stateChanged(null, null);
+        if (!prior && !repair && !join) return;
         String[] prev = null;
         try {
             prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
@@ -452,6 +457,9 @@ public final class InputLogic {
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
         // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
         if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
+        // vibeboard: stray spaces: the composing word and the token before the Space in front of it, decoded as one word too (dev.vibeboard.shadow.StrayJoin)
+        if (join) dev.vibeboard.shadow.StrayJoin.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
     }
 
@@ -3108,9 +3116,32 @@ public final class InputLogic {
         }
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
+        // vibeboard: stray spaces (dev.vibeboard.shadow.StrayJoin): the token before the Space in front of this word and this word read as ONE word with a stray
+        // Space tap between them, by the decoder's score, whichever corrector acts: both are replaced by it like an autocorrection (the composing region is
+        // widened over the token and its Space); the strip restores the two tokens after Backspace re-opens the word, as for a split
+        String vbJoinTyped = null;
+        if (mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && !mWordComposer.isVbHandle()
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !settingsValues.mIncognitoModeEnabled) {
+            final CharSequence vbBefore = mConnection.getTextBeforeCursor(typedWord.length() + 64, 0);
+            final String vbBeforeWord = vbBefore != null && vbBefore.toString().endsWith(typedWord) ? vbBefore.toString().substring(0, vbBefore.length() - typedWord.length()) : null;
+            final String vbJoin = dev.vibeboard.shadow.StrayJoin.atCommit(typedWord, stringToCommit, vbBeforeWord);
+            final int vbPrefix = vbJoin == null ? 0 : dev.vibeboard.shadow.StrayJoin.lastPrefixLength();
+            if (vbJoin != null && vbPrefix > 0 && vbBeforeWord.length() >= vbPrefix) {
+                final int vbEnd = mConnection.getExpectedSelectionStart();
+                mConnection.setComposingRegion(vbEnd - typedWord.length() - vbPrefix, vbEnd);
+                vbJoinTyped = vbBeforeWord.substring(vbBeforeWord.length() - vbPrefix) + typedWord;
+                stringToCommit = vbJoin;
+                autoCorrectionOrNull = dev.vibeboard.typing.VbDecoderStrip.INSTANCE.correction(vbJoin);
+            }
+        }
         if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly(mWordComposer.getVbHandleKind() == '#' ? "hashtags.corrected" : "handles.corrected"); // vibeboard: toward a handle typed before
         boolean isBatchMode = mWordComposer.isBatchMode();
-        commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
+        mVbWordMemory.joinTyped = vbJoinTyped;
+        try {
+            commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
+        } finally { mVbWordMemory.joinTyped = null; }
+        // vibeboard: a join is not reverted by Backspace (that would put back only this word's typed string): the strip restores both tokens
+        if (vbJoinTyped != null) mLastComposedWord = LastComposedWord.NOT_A_COMPOSED_WORD;
         if (!typedWord.equals(stringToCommit)) {
             // This will make the correction flash for a short while as a visual clue
             // to the user that auto-correction happened. It has no other effect; in particular
