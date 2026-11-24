@@ -391,7 +391,7 @@ From build 77 (branch p2-boundary; no schema change): the pause switch is remove
 n = 1) and `predict_prev_message` (one with the previous message as context); scorecard counters `sc.<arm>.pred.start_sentence|start_line|start_field`
 (a prediction strip at that kind of start), `sc.<arm>.pred.start_filled` (the table's sentence starts filled empty slots without the model),
 `sc.<arm>.pred.prev_message` (the previous message was the model's context). No text, no words.
-From build 85 (branch p2-shiftfix; no schema change, new names only; docs/engine-decoder.md section 53): `pick.space_absorbed` (a space typed right after the automatic
+From build 85 (branch p2-shiftfix; no schema change, new names only; docs/engine-decoder.md section 54): `pick.space_absorbed` (a space typed right after the automatic
 space of a tapped suggestion was swallowed, setting `vb_absorb_space_after_pick`, off by default); `hashtags.kept`, `hashtags.restored`, `hashtags.corrected` (as
 `handles.*`, for a token that starts with "#"). The previous message as the model's context, shadow comparison, counts only (`prevmsg.<name>`, same rows and gating as
 every counter; nothing in a private field, where the message memory is off): `msgs` (messages in which the model was asked at least once) and `msgs_with_prev` (of
