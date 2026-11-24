@@ -2519,6 +2519,15 @@ What still differs with a uniform prior, on the same offsets: the hit regions ar
 key) and the function takes the nearest moved centre, which is not the same where staggered rows meet (slanted borders), and the space bar is not a
 moved rectangle in the function (only the regions move its top edge, and only where the setting for the bar's edge says so).
 
+**After a cursor move (86b).** A tap inside the text moves the cursor. `onUpdateSelection` invalidated the prior (`VbCollect.userMovedCursor`) and the request that follows
+(`vbKeyPriorAfterReset`) passed no word while one was composing, so none was asked for; the delayed resume of the word under the cursor
+(`restartSuggestions` -> `composingRestarted` -> `KeyPriors.invalidate`) never asked either. The next key had no prior ("no prior for this state" in the
+key-target view) until the key after it, however long the pause: on a test device 24 of 24 real taps after a cursor move (inside a word, at a word start,
+between words; pauses 0.3 to 5 s) found none. Now both paths ask at once for the state at the new position: the letters before the cursor (the composing
+word's prefix, or a word start) with the previous words there (`KeyPriors.stateAfterReset`); a word whose taps are not known is taken as tapped at the
+key centres of the layout shown (`centreTaps`), and a prior computed earlier for the same state is taken again for the new state id. Tests:
+`VbKeyPriorMoveTest`.
+
 ## 54. Shift only sets the case; hashtags; an absorbed space after a pick; the previous message as context in shadow (branch p2-shiftfix)
 
 **Shift and Caps Lock (the bug).** With the text "yes, it " and nothing typed, pressing Shift changed which words the strip showed, not only their case.
