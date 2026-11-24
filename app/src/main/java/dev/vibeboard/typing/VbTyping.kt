@@ -187,6 +187,18 @@ object VbDecoderStrip {
         suggestions.add(at.coerceIn(1, suggestions.size), SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE - 1, SuggestedWordInfo.KIND_CORRECTION,
             Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
     }
+
+    /** [words] at index [from] on, in order; an entry already in the list later (whatever the case) is moved there instead of being skipped (compound completions) */
+    fun putFirst(suggestions: MutableList<SuggestedWordInfo>, words: List<String>, from: Int) {
+        var at = from.coerceIn(1, maxOf(1, suggestions.size))
+        for ((i, w) in words.withIndex()) {
+            if (suggestions.take(at).drop(1).any { it.word.equals(w, ignoreCase = true) }) continue
+            val j = (at until suggestions.size).firstOrNull { suggestions[it].word.equals(w, ignoreCase = true) && !suggestions[it].isKindOf(SuggestedWordInfo.KIND_TYPED) }
+            val info = if (j != null) suggestions.removeAt(j) else SuggestedWordInfo(w, "", SuggestedWordInfo.MAX_SCORE - 1 - i, SuggestedWordInfo.KIND_CORRECTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+            suggestions.add(at.coerceAtMost(suggestions.size), info); at++
+        }
+    }
     fun correction(word: String) = SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
         Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
 }
