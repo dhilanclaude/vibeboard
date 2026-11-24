@@ -189,7 +189,7 @@ class DecoderInputLogicTest {
 
     @Test fun withTheSettingOffNothingRuns() {
         // the missing-space repair (default on) decodes with the same lexicon: off too, for nothing to run
-        latinIME.prefs().edit { putBoolean(DecoderShadow.PREF, false); putBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, false) }
+        latinIME.prefs().edit { putBoolean(DecoderShadow.PREF, false); putBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, false); putBoolean(dev.vibeboard.shadow.StrayJoin.PREF, false) }
         newField()                                                // the setting is read when a field starts
         assertEquals(0, DecoderShadow.lexiconSize)
         for (c in "hello") press(c)

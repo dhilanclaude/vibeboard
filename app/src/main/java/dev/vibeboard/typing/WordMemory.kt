@@ -49,6 +49,9 @@ class WordMemory {
 
     val size get() = entries.size
 
+    /** set by InputLogic around the commit of a join over a stray Space (dev.vibeboard.shadow.StrayJoin): the two tokens as typed ("hel lo"), the entry's typed string */
+    @JvmField var joinTyped: String? = null
+
     /** Text was deleted: an entry whose word (with the characters in front of it) is no longer in [remaining], the whole text before the cursor, is dropped. */
     fun dropDeleted(remaining: CharSequence) {
         val text = remaining.toString()
@@ -77,7 +80,7 @@ class WordMemory {
     ) {
         if (!sv.mVbTyping.wordMemory) return
         if (jumped) clear()
-        val typed = composer.typedWord
+        val typed = joinTyped ?: composer.typedWord
         if (sv.mInputAttributes.mIsPasswordField || !composer.isComposingWord || composer.isBatchMode
             || composer.isCursorFrontOrMiddleOfComposingWord || info?.wordToReplace != null
             || typed.isEmpty() || typed.length > MAX_WORD_LENGTH || typed.none { it.isLetter() } || committed.isEmpty()
@@ -162,6 +165,11 @@ class WordMemory {
      * and their spaces) belong to the split and are replaced with it when [picked] is the typed string or the split itself (InputLogic widens the composing region
      * before the pick). 0: not a split, or another pick.
      */
+    /** whether picking [picked] restores the two tokens of a join over a stray Space (see [isRestore]) */
+    fun isJoinRestore(composer: WordComposer, picked: String): Boolean = resumedEntry?.let { isJoin(it) && isRestore(composer, picked) } == true
+
+    private fun isJoin(e: Entry) = e.kind == Kind.AUTOCORRECTED && e.typed.contains(' ') && !e.committed.contains(' ')
+
     fun splitPrefixLength(composer: WordComposer, picked: String): Int =
         resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0
 
@@ -200,7 +208,7 @@ class WordMemory {
     }
 
     private fun displayFor(entry: Entry, wordText: String): SuggestedWords? {
-        if (entry.candidates.size <= 1) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
+        if (entry.candidates.size <= 1 && !isJoin(entry)) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
         if (entry.committed == entry.typed) {
             // the word as it was typed: the original list, typed word where it was
             return SuggestedWords(ArrayList(entry.candidates), null, entry.typedWordInfo, entry.typedWordValid,
@@ -208,7 +216,7 @@ class WordMemory {
         }
         // committed differs from typed: committed word in the middle, typed string to its left, the other candidates after
         val typedInfo = entry.candidates.firstOrNull { it.word == entry.typed && !it.isKindOf(SuggestedWordInfo.KIND_TYPED) }
-            ?: entry.typedWordInfo ?: SuggestedWordInfo(entry.typed, "", 0, SuggestedWordInfo.KIND_TYPED,
+            ?: entry.typedWordInfo?.takeIf { it.word == entry.typed } ?: SuggestedWordInfo(entry.typed, "", 0, SuggestedWordInfo.KIND_TYPED,
                 Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
         val committedInfo = entry.candidates.firstOrNull { it.word == entry.committed && !it.isKindOf(SuggestedWordInfo.KIND_TYPED) }
             ?: SuggestedWordInfo(entry.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION,
@@ -217,6 +225,9 @@ class WordMemory {
         list.add(committedInfo)
         list.add(typedInfo)
         entry.candidates.filter { it.word != entry.committed && it.word != entry.typed }.distinctBy { it.word }.forEach { list.add(it) }
+        // a join: the strip shows size - 1 items (SuggestedWords.wordCountToShow), so the joined word comes once more, third, never shown
+        if (isJoin(entry) && list.size < 3) list.add(SuggestedWordInfo(entry.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION,
+            Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
         // The typed word info of the SuggestedWords is what InputLogic makes the autocorrection (what Space, a mark or Enter commit):
         // it must be the word that is in the editor now, never the other one. The typed string is only restored by tapping it.
         val inEditor = if (wordText == entry.typed) typedInfo else committedInfo
