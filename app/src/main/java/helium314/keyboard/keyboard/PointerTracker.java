@@ -175,6 +175,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     // true if a keyswipe gesture is enabled and warranted.
     private boolean mKeySwipeAllowed = false;
     private boolean mVbSlideCandidate = false; // vibeboard: a slide may still open the popup, see SlideOpensPopup
+    private final dev.vibeboard.swipe.GestureGuard mVbGuard = new dev.vibeboard.swipe.GestureGuard(); // vibeboard: long press or word swipe, never both
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
     private static boolean sInKeySwipe = false;
@@ -727,6 +728,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mVbBackspaceSent = false; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
+        mVbGuard.down(x, y, key != null ? key.getCode() : 0); // vibeboard
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
         // pointer's KeyDetector always allows key selection by dragging finger, such as
@@ -817,8 +819,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (isShowingPopupKeysPanel()) {
             return;
         }
-        if (!sInGesture && key != null && Character.isLetter(key.getCode())
-                && mBatchInputArbiter.mayStartBatchInput(this)) {
+        if (!sInGesture && key != null && Character.isLetter(key.getCode()) && mVbGuard.mayStartSwipe() // vibeboard: never after a long press
+                && (mBatchInputArbiter.mayStartBatchInput(this)
+                    || (mVbGuard.forceStart(key.getCode()) && mBatchInputArbiter.forceStartBatchInput(this)))) { // vibeboard: a slow but clear swipe
             sListener.resetMetaState(); // avoid metaState getting stuck, doesn't work with gesture typing anyway
             sInGesture = true;
         }
@@ -1075,6 +1078,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int lastX = mLastX;
         final int lastY = mLastY;
 
+        // vibeboard: a finger that went half a key from where it went down has started a word swipe: no long press from here on (GestureGuard)
+        if (mVbGuard.moved(x, y, mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0,
+                sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture && !isShowingPopupKeysPanel())) {
+            sTimerProxy.cancelLongPressTimersOf(this);
+        }
         if (sGestureEnabler.shouldHandleGesture()) {
             // Register move event on gesture tracker.
             onGestureMoveEvent(x, y, eventTime, true, newKey);
@@ -1250,6 +1258,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onPressKey(popupKeyCode, 0, 1, HapticEvent.NO_HAPTICS);
             sListener.onCodeInput(popupKeyCode, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false);
             sListener.onReleaseKey(popupKeyCode, false);
+            mVbGuard.longPressFired(); // vibeboard: the gesture stays a long press
             return;
         }
         if (code == KeyCode.LANGUAGE_SWITCH
@@ -1276,6 +1285,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int translatedY = popupKeysPanel.translateY(mLastY);
         popupKeysPanel.onDownEvent(translatedX, translatedY, mPointerId, SystemClock.uptimeMillis());
         mPopupKeysPanel = popupKeysPanel;
+        mVbGuard.longPressFired(); // vibeboard: the gesture stays a long press (sliding selects among the popup's entries)
         dev.vibeboard.layout.VbLayout.popupOpened(key); // vibeboard
         if (mKeySwipeAllowed) {
             mKeySwipeAllowed = false;
@@ -1347,6 +1357,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         sTimerProxy.cancelLongPressShiftKeyTimer();
         sTimerProxy.cancelLongPressAlphaSymbolKeyTimer();
         if (sInGesture) return;
+        if (!mVbGuard.mayLongPress()) return; // vibeboard: a word swipe that has started never turns into a long press
         if (key == null) return;
         if (!key.isLongPressEnabled()) return;
         // Caveat: Please note that isLongPressEnabled() can be true even if the current key

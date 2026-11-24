@@ -554,6 +554,7 @@ public final class InputLogic {
     // space after it; Backspace right after removes both (vbUndoSwipe), a pick from the strip replaces them (vbSwipeReplace). Where the field takes
     // no automatic space (URL, email, the setting off) this returns false and HeliBoard's path runs: a composing gesture word with a phantom space.
     private boolean vbCommitSwipe(final SettingsValues sv, final SuggestedWords suggestedWords, final KeyboardSwitcher keyboardSwitcher) {
+        if (dev.vibeboard.swipe.SwipeTyping.noResult()) return true; // a swipe without a word commits nothing (not the previous strip's first word)
         final String word = suggestedWords.isEmpty() ? null : suggestedWords.getWord(0);
         if (TextUtils.isEmpty(word) || !sv.mAutospaceAfterGestureTyping || !sv.mVbTyping.treatsAsOrdinaryText(sv.mInputAttributes.mInputType)) return false;
         mConnection.beginBatchEdit();
@@ -858,6 +859,7 @@ public final class InputLogic {
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
         mInputLogicHandler.onStartBatchInput();
         vbSwipeSettled(); // vibeboard
+        if (settingsValues.mVbTyping.getSwipeTyping()) dev.vibeboard.swipe.SwipeModel.swipeStarted(n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the model evaluates the context during the swipe
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
         handler.cancelUpdateSuggestionStrip();
         ++mAutoCommitSequenceNumber;

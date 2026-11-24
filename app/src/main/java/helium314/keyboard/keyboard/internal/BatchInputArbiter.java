@@ -111,6 +111,20 @@ public class BatchInputArbiter {
     }
 
     /**
+     * vibeboard: starts the batch input without the fast-move detection of {@link #mayStartBatchInput} (a slow swipe that has clearly started,
+     * dev.vibeboard.swipe.GestureGuard); the points recorded since the down event are kept.
+     */
+    public boolean forceStartBatchInput(final BatchInputArbiterListener listener) {
+        synchronized (sAggregatedPointers) {
+            sAggregatedPointers.reset();
+            sLastRecognitionPointSize = 0;
+            sLastRecognitionTime = 0;
+            listener.onStartBatchInput();
+        }
+        return true;
+    }
+
+    /**
      * Add synthetic move event point. After adding the point,
      * {@link #updateBatchInput(long,BatchInputArbiterListener)} will be called internally.
      * @param syntheticMoveEventTime the synthetic move event time.

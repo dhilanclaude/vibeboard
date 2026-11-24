@@ -23,6 +23,7 @@ import kotlin.math.hypot
  *   hws       real swipes of the How-We-Swipe data set: hws=DIR (the unzipped swipelogs), split=test|dev|fit, max, + system keys
  *   hwsfit    fits the likelihood parameters to the fit users of How-We-Swipe: out=FILE, max, rounds
  *   hwsadapt  per-user adaptation on the test users: first half of each user's swipes to fit, second half to test; ks=5,10,20,40
+ *   hwsdump   per swipe, the best candidates with shape, n-gram and model scores (SwipeDump.kt)
  *   speed     single-thread time per swipe on simulated swipes: beams=..., userwords=N (adds a user lexicon of N corpus words outside the lexicon)
  *   merge     FILE...: adds RESULT lines up and prints the tables
  * System keys: params=FILE|default, lms=uni,asset,real, alphas=..., beams=..., glide=lambda,... (baseline), asset=PATH (ngram asset), corr=, set.K=V (any SwipeParams key).
@@ -35,6 +36,8 @@ fun main(args: Array<String>) {
         "hws" -> SwipeEval(a).hws()
         "hwsfit" -> SwipeEval(a).hwsFit()
         "hwsadapt" -> SwipeEval(a).hwsAdapt()
+        "hwsdump" -> SwipeEval(a).hwsDump()
+        "spacetail" -> SwipeEval(a).spaceTail()
         "speed" -> SwipeEval(a).speed()
         "merge" -> SwipeEval.merge(args.drop(1).filter { '=' !in it }, a)
         else -> System.err.println("usage: SwipeEvalKt sim|hws|hwsfit|hwsadapt|speed|merge key=value...")
