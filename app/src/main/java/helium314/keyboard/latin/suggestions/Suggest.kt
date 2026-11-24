@@ -102,7 +102,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion)
             else mDictionaryFacilitator.getSuggestionResults(wordComposer.composedDataSnapshot, ngramContext, keyboard,
                 settingsValuesForSuggestion, SESSION_ID_TYPING, inputStyleIfNotPrediction)
-            ).let { if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it }
+            ).let { if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive, capsMode != CapsMode.OFF) else it }
         val trailingSingleQuotesCount = StringUtils.getTrailingSingleQuotesCount(typedWordString)
         val suggestionsContainer = ArrayList(suggestionResults)
 
@@ -117,7 +117,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val extendingPart = extendedWord.substring(0, extendedWord.length - typedWordString.length)
             altSuggestions.forEach {
                 if (it.word.startsWith(extendingPart) || (it.kind == SuggestedWordInfo.KIND_SHORTCUT && it.score > 0)) {
-                    val added = if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it // vibeboard
+                    val added = if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive, capsMode != CapsMode.OFF) else it // vibeboard
                     added.wordToReplace = extendedWord
                     suggestionsContainer.add(added)
                 }

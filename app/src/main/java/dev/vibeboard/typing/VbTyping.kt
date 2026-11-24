@@ -76,10 +76,12 @@ object VbTyping {
      * [info] without capitals, except for the I forms if [keepIForms] (automatic I is on); shortcut expansions are
      * exactly what the user wrote.
      */
-    fun lowercase(info: SuggestedWordInfo, defaultLocale: Locale, keepIForms: Boolean): SuggestedWordInfo {
+    fun lowercase(info: SuggestedWordInfo, defaultLocale: Locale, keepIForms: Boolean, keepMixed: Boolean = false): SuggestedWordInfo {
         if (info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED)) return info
         val word = info.word
         if (word.none { it.isUpperCase() }) return info
+        // under Shift: a written form with a capital after its first letter (McDonald's, iPhone, NASA) keeps it; the shift state only adds the first capital
+        if (keepMixed && word.drop(1).any { it.isUpperCase() }) return info
         val lowered = (if (keepIForms) automaticIForm(word.lowercase(Locale.ROOT)) else null)
             ?: word.lowercase(info.sourceDict.mLocale ?: defaultLocale)
         return if (lowered == word) info else info.copy(word = lowered)
@@ -89,9 +91,9 @@ object VbTyping {
         for (i in words.indices) words[i] = lowercase(words[i], defaultLocale, keepIForms)
     }
 
-    fun lowercase(results: SuggestionResults, defaultLocale: Locale, keepIForms: Boolean): SuggestionResults {
+    fun lowercase(results: SuggestionResults, defaultLocale: Locale, keepIForms: Boolean, keepMixed: Boolean = false): SuggestionResults {
         val lowered = SuggestionResults(results.capacity, results.ngramContext, results.firstSuggestionExceedsConfidenceThreshold)
-        results.forEach { lowered.add(lowercase(it, defaultLocale, keepIForms)) }
+        results.forEach { lowered.add(lowercase(it, defaultLocale, keepIForms, keepMixed)) }
         return lowered
     }
 

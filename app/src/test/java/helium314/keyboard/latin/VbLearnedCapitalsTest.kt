@@ -80,9 +80,8 @@ class VbLearnedCapitalsTest : VbInputHarness() {
         // an accepted correction is no lower case use: learned forms do not erase themselves
         repeat(5) { lowerResult("john") }
         assertEquals("John", lowerResult("john"))
-        // the user restores the typed lower case word with a tap on it: one restore is not enough, two are
-        restoreByTap("john")
-        assertEquals("John", lowerResult("john"))
+        // the user restores the typed lower case word with a tap on it: an undone form counts as two lower case uses, so one restore is enough
+        // (rule of the words typed both ways, docs/engine-decoder.md section 46)
         restoreByTap("john")
         assertNull(LearnedCapitals.formFor("john"))
         assertEquals("john", lowerResult("john"))
@@ -96,9 +95,7 @@ class VbLearnedCapitalsTest : VbInputHarness() {
         assertEquals(listOf("john", "John", "john"), strip.take(3)) // what was typed stays one tap away
         pick("john")
         assertTrue(text.startsWith("so john"), text)
-        assertEquals("John", LearnedCapitals.formFor("john")) // once is not enough to unlearn
-        restoreByTap("john")
-        assertNull(LearnedCapitals.formFor("john"))
+        assertNull(LearnedCapitals.formFor("john")) // an undone form counts twice: the user types the word both ways now
     }
 
     private fun restoreByTap(word: String) {
@@ -112,8 +109,12 @@ class VbLearnedCapitalsTest : VbInputHarness() {
         restoreByTap("john"); restoreByTap("john")
         assertNull(LearnedCapitals.formFor("john"))
         learnTitle("john", 3)
-        assertEquals("John", LearnedCapitals.formFor("john"))
-        assertEquals("John", lowerResult("john"))
+        // John is the recent majority again, but the window holds lower case uses: typed both ways, so offered and not applied
+        assertNull(LearnedCapitals.formFor("john"))
+        assertEquals("John", LearnedCapitals.offeredFor("john"))
+        assertEquals("john", lowerResult("john"))
+        setText(""); type("so john")
+        assertTrue("John" in strip, strip.toString())
     }
 
     @Test fun `a typed capital is never lowercased and a different form wins by majority`() {
