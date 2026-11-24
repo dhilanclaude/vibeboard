@@ -1254,6 +1254,12 @@ New dictionary:
     <string name="vb_backup_setup_text">What the keyboard learns (touch statistics, learned capitals) stays on this phone. To keep it for a new phone you can make an encrypted backup file in Settings > Vibeboard data, or switch this on: a plain copy then goes into the Android backup of this app.</string>
     <string name="vb_data_caps_forget">Forget learned capitals</string>
     <string name="vb_data_caps_forget_summary">Delete the words that come out with capitals when you type them in lower case</string>
+    <string name="vb_data_caps_forget_confirm">Forget the %1$d words that come out with capitals when you type them in lower case? They will come out as you type them until they are learned again. This cannot be undone.</string>
+    <string name="vb_personal_forget_hour_confirm">Delete everything the keyboard learned from your typing in this clock hour and the one before? This cannot be undone.</string>
+    <string name="vb_personal_forget_day_confirm">Delete everything the keyboard learned from your typing in the last 25 hours? This cannot be undone.</string>
+    <string name="vb_learned_corrections_forget_all_confirm">Forget all %1$d learned corrections, %2$d blocked corrections and %3$d strings kept as typed? This cannot be undone.</string>
+    <string name="vb_learned_corrections_forget_one_confirm">Forget %1$s? This cannot be undone.</string>
+    <string name="vb_debug_editor_trace_clear_summary">Clears at once, without asking: the trace is a temporary debug buffer, not learned data</string>
     <!-- vibeboard: personal language store -->
     <string name="vb_personal_header">Your words</string>
     <string name="vb_personal_store">Learn my words and phrases</string>
