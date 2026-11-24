@@ -125,6 +125,9 @@ class TapField(
 
     fun isCandidate(code: Int): Boolean = index.containsKey(code)
 
+    /** the centre (x of the segment start, y; for a wide key the segment is [x0, x1]) the function uses for [code], px: (left, right, y); null for a non-candidate (debugging, tests) */
+    fun centreOf(code: Int): DoubleArray? = index[code]?.let { doubleArrayOf((x0[it] + x1[it]) / 2, yc[it], x0[it], x1[it]) }
+
     /** the prior term of [code] (no core limit), 0 for a key that is not a candidate */
     fun term(code: Int): Double = index[code]?.let { term[it] } ?: 0.0
 

@@ -2496,3 +2496,25 @@ suggestions stay (`PredictController`). Nothing but the strip is touched (no str
 and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see] [what]; one typed Space after the restart is one space.
 
 Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
+
+## 53. The learned offsets in the decision function (branch p2-keyshape)
+
+The key-target decision function (section 47) takes its centres as the printed centre plus the learned landing offset of the personal hit regions
+(`HitEngine`, `OffsetBuilder`; `Snapshot.offsets`). The prior of a state is computed ahead for every key that may come next and kept; a kept or ahead
+prior is published for its state as a NEW `Snapshot` object (`KeyPriors.adoptFor`), and that constructor call did not pass the offsets. So nearly every
+state after the first one of a field was decided with the printed centres, while the decision without a prior (the personal hit regions) used the moved
+cells: in the key-target view the dashed picture (the same touch with no prior) was the strongly warped one and the bold picture sat near the printed
+grid. A state whose snapshot was computed directly (no kept prior of that state, or a decoder change since) did carry them, so the bold picture also
+jumped between the two after a pause. Measured on a test device with synthetic offsets (top row 25 px down, middle 10, bottom row 35 px up, a few keys
+30 px sideways): learned offsets present in 1 of 329 taps before, 329 of 329 after; the widest reach of the bold picture, median over pictures, 34 px
+before and 56 px after.
+
+Fix: `adoptFor` and the second finger's snapshot take the offsets from the table installed now (`HitEngine.tableFor`, null with the regions off), not
+from the snapshot they are made from, which may be older or may have been made before the table existed. Tests: `KeyPriorOffsetsTest` (a snapshot
+published from a prior computed ahead keeps the offsets; a kept prior takes the table installed now) and `KeyShapeTest` (with a uniform prior and the
+same offsets the decision function and the hit regions give a different key to under 5 % of the pixels; without the offsets the function's picture is
+the printed cells'). The decision rule is unchanged (rule version too).
+
+What still differs with a uniform prior, on the same offsets: the hit regions are rectangles (a touch inside exactly one moved rectangle goes to its
+key) and the function takes the nearest moved centre, which is not the same where staggered rows meet (slanted borders), and the space bar is not a
+moved rectangle in the function (only the regions move its top edge, and only where the setting for the bar's edge says so).
