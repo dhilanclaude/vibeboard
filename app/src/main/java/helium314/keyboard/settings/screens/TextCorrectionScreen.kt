@@ -127,7 +127,6 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
         VbTypingSettings.PREF_REPAIR_MISSING_SPACES,
-        VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_DECODER_CASCADE,
         VbTypingSettings.PREF_MODEL_EVERY_WORD,
@@ -135,6 +134,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_SWIPE_TYPING,
         VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
         VbTypingSettings.PREF_SWIPE_PERSONAL,
+        VbTypingSettings.PREF_REPAIR_STRAY_SPACES, // last: rows added above move the others' switches down
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
