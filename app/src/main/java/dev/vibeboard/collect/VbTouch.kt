@@ -38,6 +38,8 @@ object VbTouch {
         var staticCode = Tap.NO_CODE
         /** the key prior snapshot of the touch (Tap.priorSnap) */
         var priorSnap: Any? = null
+        /** the rest of what the key prior did (KeyPriors.takeDownInfo, packed) */
+        var priorInfo = 0
     }
 
     private const val MAX_POINTERS = 16
@@ -83,6 +85,7 @@ object VbTouch {
         val prior = try { dev.vibeboard.engine.KeyPriors.takeDownState() } catch (_: Throwable) { 0 }
         val static = try { dev.vibeboard.engine.KeyPriors.takeDownStatic() } catch (_: Throwable) { Tap.NO_CODE }
         val snap = try { dev.vibeboard.engine.KeyPriors.takeDownSnapshot() } catch (_: Throwable) { null }
+        val info = try { dev.vibeboard.engine.KeyPriors.takeDownInfo() } catch (_: Throwable) { 0 }
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
@@ -90,6 +93,9 @@ object VbTouch {
             if (key == null) s.valid = false else s.downCode = key.code
             s.priorState = prior
             s.priorSnap = snap
+            s.priorInfo = info
+            // the key this finger will most likely type is known now: the prior of the state after it is prepared ahead (KeyPriors.touchDown)
+            if (key != null) try { dev.vibeboard.engine.KeyPriors.touchDown(pointerId, key.code, s.x, s.y, s.downMs) } catch (_: Throwable) {}
             s.staticCode = if (prior == dev.vibeboard.engine.KeyPriors.READY_CHANGED && static != Tap.NO_CODE) mapKey(static) else Tap.NO_CODE
             s.stockCode = (stockKey ?: key)?.let { mapKey(it.code) } ?: Tap.NO_CODE
             s.engineActive = key != null && stockKey != null
@@ -102,6 +108,7 @@ object VbTouch {
      * collector; counts presses outside the alphabet layout.
      */
     @JvmStatic fun keyUp(pointerId: Int, key: Key, upMs: Long, keyboard: Keyboard?) {
+        try { dev.vibeboard.engine.KeyPriors.touchUp(pointerId) } catch (_: Throwable) {}
         if (pointerId !in 0 until MAX_POINTERS || keyboard == null) return
         val s = slots[pointerId]
         try {
@@ -117,6 +124,7 @@ object VbTouch {
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
             tap.priorState = s.priorState
+            dev.vibeboard.engine.KeyPriors.unpackInfo(s.priorInfo, tap)
             tap.stockCode = s.stockCode; tap.staticCode = s.staticCode; tap.priorSnap = s.priorSnap
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()

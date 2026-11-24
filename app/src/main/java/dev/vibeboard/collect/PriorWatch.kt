@@ -24,10 +24,21 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
             i++
         }
         val st = tap.priorState
+        if (tap.priorModel != 0) { count(week, MODEL_FIRST); if (tap.priorModel == 2) count(week, MODEL_FIRST_READY) }
         if (st == KeyPriors.NOT_IN_PLAY) return
-        count(week, TOUCHES)
-        if (st < KeyPriors.READY_SAME) return
-        count(week, READY)
+        if (tap.priorSecond) {
+            // a second finger (rollover): counted apart, so that prior.touches / prior.ready keep their meaning (first fingers only)
+            count(week, ROLLOVER)
+            if (st < KeyPriors.READY_SAME) { count(week, WHY + KeyPriors.whyName(KeyPriors.WHY_ROLLOVER)); return }
+            count(week, ROLLOVER_READY)
+        } else {
+            count(week, TOUCHES)
+            if (tap.priorWordStart) count(week, WORDSTART)
+            if (st < KeyPriors.READY_SAME) { count(week, WHY + KeyPriors.whyName(tap.priorWhy)); return }
+            count(week, READY)
+            if (tap.priorWordStart) count(week, WORDSTART_READY)
+        }
+        if (tap.priorAhead) count(week, AHEAD)
         val changed = st == KeyPriors.READY_CHANGED
         if (changed) count(week, CHANGED)
         open.add(Open(changed, week, WINDOW))
@@ -43,5 +54,18 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         const val CHANGED = "prior.changed"
         const val CHANGED_DELETED = "prior.changed_deleted"
         const val KEPT_DELETED = "prior.kept_deleted"
+        /** why a first finger had no ready prior: prior.why.NAME, NAME = [KeyPriors.whyName] (their sum is touches - ready); prior.why.rollover: second fingers */
+        const val WHY = "prior.why."
+        /** presses of a second finger while the first was down, and of those with a ready prior (the state after the first finger's key, prepared ahead) */
+        const val ROLLOVER = "prior.rollover"
+        const val ROLLOVER_READY = "prior.rollover_ready"
+        /** first presses of a word, and of those with a ready prior */
+        const val WORDSTART = "prior.wordstart"
+        const val WORDSTART_READY = "prior.wordstart_ready"
+        /** ready presses (both kinds) whose prior was computed ahead of its state */
+        const val AHEAD = "prior.ahead"
+        /** first presses of a word with the model-mixed prior wanted (a model loaded), and of those with the model's letter table of the word there */
+        const val MODEL_FIRST = "prior.model_first"
+        const val MODEL_FIRST_READY = "prior.model_first_ready"
     }
 }

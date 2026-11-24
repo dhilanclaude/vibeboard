@@ -201,6 +201,17 @@ object VbCollect {
         if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true)
     }
 
+    /**
+     * keyboard_start / keyboard_show: timed for the field they belong to, judged from its own EditorInfo, never for one that is private,
+     * whatever order the system calls the input method in (seen on the emulator: the first opening of a no-suggestions field after an ordinary
+     * one was timed with the gate still open).
+     */
+    @JvmStatic fun timeFieldStart(stage: String, ms: Float, ei: EditorInfo?) {
+        val r = rt ?: return
+        try { if (ei != null && willBePrivate(r.app, ei)) return } catch (_: Throwable) { return }
+        Timing.record(stage, ms, 1)
+    }
+
     private fun willBePrivate(context: Context, ei: EditorInfo): Boolean {
         if (context.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)) return true
         if (ei.packageName == context.packageName) return false
@@ -214,7 +225,7 @@ object VbCollect {
 
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate()
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
@@ -241,7 +252,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate()
         r.collector.endField()
         latest = null
         forgetWordState()
@@ -251,7 +262,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(); dev.vibeboard.shadow.SpaceRepair.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate()
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()

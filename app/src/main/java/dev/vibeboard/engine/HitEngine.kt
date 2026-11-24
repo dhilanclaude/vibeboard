@@ -131,6 +131,14 @@ object HitGuard {
     @JvmStatic fun priorBegin(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?) =
         try { touch.begin(keyboard) } catch (_: Throwable) { failed(); touch.otherFinger() }
 
+    // a second finger went down while another was down (rollover)
+    @JvmStatic fun priorSecond(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?) =
+        try { touch.beginSecond(keyboard) } catch (_: Throwable) { failed(); touch.otherFinger() }
+
+    // main-thread time of one touch event (down or up), for the timing log (histogram only)
+    @JvmStatic fun touchMainTime(action: Int, ns: Long) =
+        try { KeyPriors.touchMainTime(action, ns) } catch (_: Throwable) {}
+
     @JvmStatic fun prior(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
         try { if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock) } catch (_: Throwable) { failed(); decided }
 
