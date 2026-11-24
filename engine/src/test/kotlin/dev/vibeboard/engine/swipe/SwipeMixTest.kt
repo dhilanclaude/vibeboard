@@ -57,6 +57,20 @@ class SwipeMixTest {
         assertNull(SwipeEnds.trimSpace(trace(500 to 650, 540 to 660), geo))
     }
 
+    @Test fun theWayDownToTheBarIsCutBackToTheLastLetter() {
+        // l, i, k, e, then straight down from e (270, 229) on to the space bar
+        val t = trace(972 to 372, 810 to 229, 864 to 372, 270 to 229, 300 to 320, 330 to 410, 360 to 500, 390 to 590, 400 to 640)
+        val r = SwipeEnds.trimRunOn(t, geo)!!
+        assertEquals(4, r.size)
+        assertEquals(270, r.xs.last()); assertEquals(229, r.ys.last())
+        // a trace that does not end on the bar is untouched
+        val u = trace(972 to 372, 810 to 229, 864 to 372, 270 to 229)
+        assertSame(u, SwipeEnds.trimRunOn(u, geo))
+        // the last letter in the bottom row, then a turn down to the bar: the cut stops at the turn
+        val v = trace(756 to 229, 864 to 514, 700 to 600, 650 to 650)
+        assertEquals(2, SwipeEnds.trimRunOn(v, geo)!!.size)
+    }
+
     @Test fun theCommaAndPeriodAreNotTheSpaceBar() {
         // ends on the period key (x 891, row 4): kept as it is
         val t = trace(300 to 372, 700 to 400, 891 to 657)

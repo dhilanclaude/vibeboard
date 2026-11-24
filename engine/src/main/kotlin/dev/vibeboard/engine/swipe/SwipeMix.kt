@@ -48,8 +48,8 @@ object SwipeEnds {
     }
 
 
-    /** how far (key widths) the points of a run-on may stray from a straight line to the bar */
-    const val RUNON_TOLERANCE = 0.15
+    /** how far (key widths) the points of a run-on may stray from a straight line to the bar (0.3: the best of 0.08-0.4 on real traces with a synthetic run-on, docs/engine-swipe.md 9.4) */
+    const val RUNON_TOLERANCE = 0.3
 
     /**
      * The word part of a swipe that runs on to the space bar: [trimSpace], then also the stretch that heads down to the bar in an almost straight line

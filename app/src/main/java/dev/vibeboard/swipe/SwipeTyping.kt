@@ -189,8 +189,8 @@ object SwipeTyping {
                 m = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
                 lm = m; lmLex = lexicon; lmAsset = parts.asset
             }
-            // a word swipe that runs on to the space bar means the word, then the space: its tail on the bar is not part of the word (the commit adds the space)
-            val trace = SwipeEnds.trimSpace(SwipeTrace(xs, ys, ts), kg) ?: return null
+            // a word swipe that runs on to the space bar means the word, then the space: the way down to the bar is not part of the word (the commit adds the space)
+            val trace = SwipeEnds.trimRunOn(SwipeTrace(xs, ys, ts), kg) ?: return null
             val t0 = System.nanoTime()
             val r = d.decode(trace, context, m, maxOf(SUGGESTIONS, SwipeMix.CANDIDATES))
             timing(T_DECODE, (System.nanoTime() - t0) / 1e6f)
