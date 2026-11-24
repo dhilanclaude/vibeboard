@@ -1015,6 +1015,9 @@ New dictionary:
     <string name="vb_autocorrect_indicator">Mark the word about to be corrected</string>
     <string name="vb_autocorrect_indicator_summary">Some apps underline a word while the keyboard is about to autocorrect it, and the underline comes and goes while typing. Off: no such mark.</string>
     <string name="vb_debug_editor_trace_title">Editor trace (debug)</string>
+    <string name="vb_debug_trace_private_title">Editor trace also in private fields (debug)</string>
+    <string name="vb_debug_trace_private_summary">Only with the editor trace on. Records the calls of fields where the keyboard keeps nothing (incognito, no personalised learning, no suggestions) too: names of calls, timings, lengths and cursor numbers, never text and no fingerprints, each entry marked priv=1. Password, e-mail and address fields stay unrecorded. Off by default.</string>
+    <string name="vb_debug_trace_private_confirm">The editor trace will also record in incognito, no-learning and no-suggestion fields (for example the search bar of a chat app): the names of the calls between the keyboard and the app, their timings, lengths of texts and cursor positions, with the package name of the app. Never the text itself, and no fingerprints of it. Password, e-mail and address fields are never recorded. The trace stays in memory until you save or clear it. Turn this on?</string>
     <string name="vb_debug_editor_trace_summary">Records the last 4000 calls and callbacks (life cycle, key events and deletes sent) between the keyboard and the app\'s text field: lengths, positions, key codes, short fingerprints of texts and the package name of the app. Kept in memory until exported. Not in password fields.</string>
     <string name="vb_debug_editor_trace_copy">Copy editor trace</string>
     <string name="vb_debug_editor_trace_copy_summary">Copies the recorded calls, one per line, to the clipboard</string>

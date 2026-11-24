@@ -102,8 +102,8 @@ class VbFieldReturnTest : VbInputHarness() {
         type("x")
         Keep.setPrivate(false)
         type("y")
-        assertTrue(EditorTrace.export().lines().any { Regex("dropped=[1-9]").containsMatchIn(it) }, "dropped= is shown on the first entry after the gate opens")
-        assertTrue(EditorTrace.export().lines().filter { it.isNotEmpty() }.all { Regex(" life=[b-][i-][v-][w-] ic=\\d+ dropped=\\d+$").containsMatchIn(it) })
+        assertTrue(EditorTrace.export().lines().any { Regex("cb=private-gap args=\\[events=[1-9]").containsMatchIn(it) }, "the first entry after the gate opens says how many events were not recorded")
+        assertTrue(EditorTrace.export().lines().filter { it.isNotEmpty() }.all { Regex(" life=[b-][i-][v-][w-] ic=\\d+( priv=1)?$").containsMatchIn(it) })
     }
 
     @Test fun `a key event the keyboard sends is a line of the trace`() {
