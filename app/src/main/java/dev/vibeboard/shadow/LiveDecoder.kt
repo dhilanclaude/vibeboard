@@ -339,13 +339,22 @@ object LiveDecoder {
         val u1 = userContext(st.lexicon, lit1, shadowNote?.user); val u2 = userContext(st.lexicon, lit2, shadowNote?.user)
         val ctx = if (st.asset != null) context else emptyList()
         dev.vibeboard.engine.KeyPriors.yieldTo(dev.vibeboard.engine.KeyPriors.YIELD_REPAIR_MS)
-        return synchronized(lock) {
-            val d = decoderFor(st)
+        // a decoder of its own (one instance per thread): the join never holds the live decision's lock, whose commit may be waiting
+        return synchronized(joinLock) {
+            val main = synchronized(lock) { decoderFor(st) }
+            var d = joinDecoder
+            if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
+            d.compounds = st.compounds
             d.userWords = u2.words ?: u1.words
             d.decodeJoin(xs1, ys1, lit1, prev.word.lowercase(), prev.sep.x.toDouble(), prev.sep.y.toDouble(), xs2, ys2, lit2, lit2, ctx,
                 if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null, if (u2.knownF >= 1) UserWords.lpOf(st.lexicon, u2.knownF) else null)
         }
     }
+
+    private val joinLock = Any()
+    /** the decoder of [decodeJoin] and the live decoder it was made for (rebuilt with it) */
+    private var joinDecoder: Decoder? = null
+    private var joinDecoderOf: Decoder? = null
 
     /** the live decoder for [st] (call with [lock] held): rebuilt when the lexicon, touch model or asset changed */
     private fun decoderFor(st: LiveState): Decoder {
