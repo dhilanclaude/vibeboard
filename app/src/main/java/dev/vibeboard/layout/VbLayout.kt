@@ -5,7 +5,9 @@ import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.AbstractKeyData
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyData
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyLabel
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.PopupSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.SimplePopups
 import helium314.keyboard.latin.settings.Defaults
@@ -33,14 +35,50 @@ object VbLayout {
         return if (name.isEmpty()) "$pct%" else "$name, $pct%"
     }
 
+    /** the smallest share of the row the space bar keeps when optional keys (language, emoji) are on the bottom row as well */
+    const val MIN_SPACE = 0.25f
+
+    /** the width of the 123 / abc key and of the comma key (share of the row) for their settings: the same scale as the Enter key */
+    @JvmStatic
+    fun symbolsWidth(setting: Int): Float = enterWidth(setting)
+    @JvmStatic
+    fun commaWidth(setting: Int): Float = enterWidth(setting)
+
     /**
-     * Sets the width of the Enter key [key] of the Vibeboard layout's bottom row from the setting. The space bar has a variable width, so it
-     * gives (or takes) the difference when the row is fitted; the period key keeps its width and moves left.
+     * Sets the width of the 123 / abc key, the comma key or the Enter key [key] (made from [data]) of the Vibeboard layout's bottom row from
+     * the settings; the space bar gives (or takes) the difference when the row is fitted. Other keys and other layouts are left alone.
      */
     @JvmStatic
-    fun applyEnterWidth(params: KeyboardParams, key: Key.KeyParams) {
+    fun applyBottomKeyWidth(params: KeyboardParams, data: KeyData, key: Key.KeyParams) {
         if (params.mId.subtype.layouts[LayoutType.FUNCTIONAL] != FUNCTIONAL) return
-        key.mWidth = enterWidth(Settings.getValues()?.mVbEnterWidth ?: Defaults.PREF_VB_ENTER_WIDTH)
+        val values = Settings.getValues()
+        when {
+            data.label == KeyLabel.ACTION -> key.mWidth = enterWidth(values?.mVbEnterWidth ?: Defaults.PREF_VB_ENTER_WIDTH)
+            data.code == KeyCode.SYMBOL_ALPHA || data.label == KeyLabel.SYMBOL_ALPHA ->
+                key.mWidth = symbolsWidth(values?.mVbSymbolsWidth ?: Defaults.PREF_VB_SYMBOLS_WIDTH)
+            data.label == KeyLabel.COMMA || data.groupId == KeyData.GROUP_COMMA ->
+                key.mWidth = commaWidth(values?.mVbCommaWidth ?: Defaults.PREF_VB_COMMA_WIDTH)
+        }
+    }
+
+    /**
+     * Keeps the space bar usable: if the bottom row [keys] (all functional keys, the space bar has width -1) would leave the space bar less than
+     * [MIN_SPACE] of the row, the keys the settings control (123 / abc, comma, Enter) shrink together, but not below [ENTER_NARROW]. The widths
+     * of the settings alone leave the bar at least 0.40; only the optional language and emoji keys can bring it lower.
+     */
+    @JvmStatic
+    fun keepSpaceUsable(params: KeyboardParams, keys: List<Pair<KeyData, Key.KeyParams>>) {
+        if (params.mId.subtype.layouts[LayoutType.FUNCTIONAL] != FUNCTIONAL) return
+        if (keys.none { it.second.mWidth == -1f }) return
+        val others = keys.filter { it.second.mWidth != -1f }.sumOf { it.second.mWidth.toDouble() }.toFloat()
+        val excess = MIN_SPACE - (1f - others)
+        if (excess <= 0f) return
+        val adjustable = keys.filter { (d, _) -> d.label == KeyLabel.ACTION || d.code == KeyCode.SYMBOL_ALPHA || d.label == KeyLabel.SYMBOL_ALPHA
+            || d.label == KeyLabel.COMMA || d.groupId == KeyData.GROUP_COMMA }.map { it.second }
+        val sum = adjustable.sumOf { it.mWidth.toDouble() }.toFloat()
+        if (sum <= 0f) return
+        val factor = (sum - excess) / sum
+        adjustable.forEach { it.mWidth = maxOf(ENTER_NARROW, it.mWidth * factor) }
     }
 
     /** what a long press on a number key offers (setting vb_number_keys) */
