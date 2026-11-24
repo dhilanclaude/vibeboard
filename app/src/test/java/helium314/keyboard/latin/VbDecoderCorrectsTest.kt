@@ -516,7 +516,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
     }
 
     @Test fun theAssetIsAskedForOnceTheFirstTimeTheShadowDecoderIsWantedAndNeverWithoutCollection() {
-        latinIME.prefs().edit { putBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, false) } // the missing-space repair loads the asset at a field start, like the decoder switch
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, false); putBoolean(dev.vibeboard.shadow.StrayJoin.PREF, false) } // the missing-space repair loads the asset at a field start, like the decoder switch
         switchTo(false)
         DecoderShadow.setAppForTest(latinIME.applicationContext)
         DecoderShadow.setNgramStatusForTest(dev.vibeboard.shadow.NgramStatus.NOT_REQUESTED)
