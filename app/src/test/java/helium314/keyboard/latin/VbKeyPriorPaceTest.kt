@@ -85,14 +85,17 @@ class VbKeyPriorPaceTest : VbInputHarness() {
         assertEquals("cat ", text)
         assertEquals(recomputes + 1, LiveDecoder.commitRecomputes, "the commit computed the decision again")
         assertTrue(LiveDecoder.cacheHits > hits, "and took the prior job's decode of exactly this word instead of decoding twice")
-        assertTrue(KeyPriors.latest()!!.stateId < KeyPriors.currentState(), "the snapshot of the committed word is never current again")
+        // the snapshot of the committed word is never current again; one for the new state (a word start, no letters) may be: the reset paths ask for it at once
+        assertTrue(KeyPriors.latest()!!.let { it.stateId < KeyPriors.currentState() || it.prior.touches == 0 }, "the snapshot of the committed word is never current again")
     }
 
     @Test fun aStateThatMovedOnDuringTheComputationGetsNoSnapshot() {
         val live = KeyPriors.compute
-        KeyPriors.compute = { r -> val s = live(r); KeyPriors.invalidate(); s }   // a commit (or any event) lands while the prior is being computed
+        var first = -2L
+        KeyPriors.compute = { r -> val s = live(r); if (first == -2L) { first = r.stateId; KeyPriors.invalidate() }; s }   // a commit (or any event) lands while the first prior is being computed
         fastTap('c'); fastTap('a')
-        assertNull(KeyPriors.latest())
+        // the state that moved on is never given the snapshot (the request that follows the move may take the same prior again, for its own state id)
+        assertTrue(KeyPriors.latest().let { it == null || it.stateId != first }, "the moved-on state got a snapshot")
     }
 
     @Test fun anEraseDropsTheSnapshotWithTheTouchModels() {

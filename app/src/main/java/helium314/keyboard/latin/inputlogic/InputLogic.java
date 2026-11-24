@@ -429,7 +429,13 @@ public final class InputLogic {
             if (!dev.vibeboard.engine.KeyPriors.aheadWanted()) return;
             final String[] prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
-            dev.vibeboard.engine.KeyPriors.stateAfterReset(mWordComposer.isComposingWord() ? null : "", prev, why);
+            String typed = "";
+            if (mWordComposer.isComposingWord()) { // the letters before the cursor: the next key goes there
+                final String w = mWordComposer.getTypedWord();
+                final int c = mWordComposer.getVbCursorPositionWithinWord();
+                typed = c >= 0 && c < w.codePointCount(0, w.length()) ? w.substring(0, w.offsetByCodePoints(0, c)) : w;
+            }
+            dev.vibeboard.engine.KeyPriors.stateAfterReset(typed, prev, why);
         } catch (final Throwable ignored) { }
     }
 
@@ -2513,6 +2519,7 @@ public final class InputLogic {
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
+        vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the re-opened word is the state now: its prior is asked for at once
         dev.vibeboard.typing.LearnedCorrections.onResume(Settings.getValues(), typedWordString, numberOfCharsInWordBeforeCursor, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         // vibeboard: a word that is in the word memory comes back with the suggestions it had
         dev.vibeboard.typing.EditorTrace.tag("mem-resume");
