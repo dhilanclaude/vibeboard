@@ -1644,7 +1644,7 @@ public final class InputLogic {
             final boolean vbClosingQuote = codePoint == Constants.CODE_DOUBLE_QUOTE && vbQuoteCloses(); // vibeboard: read before the quote is in the text
             mConnection.commitCodePoint(codePoint);
             // vibeboard: the space after . , ; : ! ? and closing brackets and quotes that follow a word is inserted at once, see the end of this method
-            vbImmediateSpace = ((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace || vbBarePeriod) && settingsValues.mVbTyping.getAutospaceImmediate()
+            vbImmediateSpace = !mVbNumberSymbol && ((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace || vbBarePeriod) && settingsValues.mVbTyping.getAutospaceImmediate()
                     && settingsValues.mAutospaceAfterPunctuation && (dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint) || vbClosingQuote) // . , ; : ! ? and closing ) ] } and quotes
                     && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                     && !isInlineEmojiSearchAction();
