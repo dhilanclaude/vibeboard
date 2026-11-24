@@ -72,7 +72,8 @@ class ModelSwapHostTest {
             assertEquals(2, events.count { it == "llm_load" })
             assertEquals(1, events.count { it == "llm_unload_model_change" })
             // and back: the first model again, its own numbers
-            e.setModel(a.file.path, a.verified, a.identity, a.profile.priming)
+            val a2 = importFile(store, m1)   // imported over the second one
+            e.setModel(a2.file.path, a2.verified, a2.identity, a2.profile.priming)
             assertEquals(s1, scoreOnce(e), 1e-3f)
         } finally {
             e.shutdown(); dir.deleteRecursively()
