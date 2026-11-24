@@ -17,11 +17,11 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Moving key labels ("Move key labels", one switch per mode of "Key targets"; docs/engine-decoder.md "One decision function"): the printed letter of
- * each candidate key (letters, digits, comma, period; never the space bar's label) is drawn at the centroid of the region the decision function
+ * each candidate key (letters, digits, comma, period, the space bar) is drawn at the centroid of the region the decision function
  * ([TapField]) gives that key in the current state, so the labels show where the keys are now. The key backgrounds stay where they are.
  *
  * Centroids: after every new state's prior ([KeyViz.changed] is the hook: every state change and every published prior), a coarse raster of the decision
- * function over the keyboard ([STEP] px; the same function a tap gets, through [KeyPriors.Snapshot.field]) on a low-priority thread gives each key's
+ * function over the keyboard ([STEP] px; the printed key of every raster point computed once per keyboard; the same function a tap gets, through [KeyPriors.Snapshot.field]) on a low-priority thread gives each key's
  * region centroid minus the centroid of its printed cell in the same raster, i.e. the offset by which its label moves. Never on the touch path; a
  * newer state replaces a computation not yet started. No prior for the state (field start, password and other fields where the machinery is off, the
  * setting off): the offsets go to zero; while a new state's prior is computing the last offsets stay.
@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
-    const val STEP = 6
+    const val STEP = 8
     /** frames over which a label moves to its new place (about 100 ms at 60 Hz) */
     const val FRAMES = 6
 
@@ -101,8 +101,35 @@ object KeyLabels {
      * [keyboard] (view px; the touch is view + ([cx], [cy]), the key detector's correction). Keys whose region is empty keep offset 0. Any thread.
      */
     fun centroids(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): HashMap<Int, FloatArray> {
+        val g = gridOf(keyboard, cx, cy)
+        // per code: [n, sum x, sum y] of the points the function gives it; the printed sums are the grid's own
+        val sums = HashMap<Int, DoubleArray>()
+        for (i in 0 until g.n) {
+            val pc = g.code[i]
+            if (!field.isCandidate(pc)) continue
+            val d = field.decide((g.x[i] + cx).toDouble(), (g.y[i] + cy).toDouble(), pc)
+            val s = sums[d] ?: DoubleArray(3).also { sums[d] = it }
+            s[0] += 1.0; s[1] += g.x[i].toDouble(); s[2] += g.y[i].toDouble()
+        }
+        val res = HashMap<Int, FloatArray>()
+        for ((code, s) in sums) {
+            val p = g.printed[code] ?: continue
+            if (s[0] <= 0 || p[0] <= 0) continue
+            res[code] = floatArrayOf((s[1] / s[0] - p[1] / p[0]).toFloat(), (s[2] / s[0] - p[2] / p[0]).toFloat())
+        }
+        return res
+    }
+
+    /** the raster points of one keyboard with their printed key (computed once per keyboard and correction: the layout does not change) */
+    private class Grid(val keyboard: Keyboard, val cx: Int, val cy: Int, val n: Int, val x: IntArray, val y: IntArray, val code: IntArray,
+                       val printed: HashMap<Int, DoubleArray>)
+    @Volatile private var grid: Grid? = null
+
+    private fun gridOf(keyboard: Keyboard, cx: Int, cy: Int): Grid {
+        grid?.let { if (it.keyboard === keyboard && it.cx == cx && it.cy == cy) return it }
         val w = keyboard.mOccupiedWidth; val h = keyboard.mOccupiedHeight
-        val sums = HashMap<Int, DoubleArray>()   // code -> [n, sx, sy, nPrinted, px, py]
+        val xs = ArrayList<Int>(); val ys = ArrayList<Int>(); val cs = ArrayList<Int>()
+        val printed = HashMap<Int, DoubleArray>()
         var y = STEP / 2
         while (y < h) {
             var x = STEP / 2
@@ -110,22 +137,18 @@ object KeyLabels {
                 val stock = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
                 if (stock != null) {
                     val pc = VbTouch.mapKey(stock.code)
-                    if (field.isCandidate(pc)) {
-                        val d = field.decide((x + cx).toDouble(), (y + cy).toDouble(), pc)
-                        sums.getOrPut(d) { DoubleArray(6) }.let { it[0] += 1.0; it[1] += x.toDouble(); it[2] += y.toDouble() }
-                        sums.getOrPut(pc) { DoubleArray(6) }.let { it[3] += 1.0; it[4] += x.toDouble(); it[5] += y.toDouble() }
+                    // only letters, digits, the space bar, comma and period can change hands; every other key keeps its cell
+                    if (Character.isLetterOrDigit(pc) || pc == 32 || pc == ','.code || pc == '.'.code) {
+                        xs.add(x); ys.add(y); cs.add(pc)
+                        val p = printed[pc] ?: DoubleArray(3).also { printed[pc] = it }
+                        p[0] += 1.0; p[1] += x.toDouble(); p[2] += y.toDouble()
                     }
                 }
                 x += STEP
             }
             y += STEP
         }
-        val res = HashMap<Int, FloatArray>()
-        for ((code, s) in sums) {
-            if (code == 32 || s[0] <= 0 || s[3] <= 0) continue
-            res[code] = floatArrayOf((s[1] / s[0] - s[4] / s[3]).toFloat(), (s[2] / s[0] - s[5] / s[3]).toFloat())
-        }
-        return res
+        return Grid(keyboard, cx, cy, xs.size, xs.toIntArray(), ys.toIntArray(), cs.toIntArray(), printed).also { grid = it }
     }
 
     /** main thread: new targets ([sig] null: back to the printed places) */
@@ -185,16 +208,19 @@ object KeyLabels {
         val m = 0.04f * minOf(w, h)
         val maxX = maxOf(0f, w / 2 - lw / 2 - m); val maxY = maxOf(0f, h / 2 - lh / 2 - m)
         var x = dx.coerceIn(-maxX, maxX); var y = dy.coerceIn(-maxY, maxY)
-        fun clear(ox: Float, oy: Float): Boolean {
+        // the area of the label box over the hint boxes: a move may never cover more of a hint than the printed place does (often 0; on keys whose
+        // hint sits close to the label, a small overlap at the printed place that the label may move away from but not further into)
+        fun overlap(ox: Float, oy: Float): Float {
             val l = w / 2 + ox - lw / 2; val r = w / 2 + ox + lw / 2; val t = h / 2 + oy - lh / 2; val b = h / 2 + oy + lh / 2
-            val hintHit = hw > 0 && hh > 0 && r > w - hw && t < hh
-            val popHit = pw > 0 && ph > 0 && r > w - pw && b > h - ph
-            return !hintHit && !popHit
+            var a = 0f
+            if (hw > 0 && hh > 0) a += maxOf(0f, r - maxOf(l, w - hw)) * maxOf(0f, minOf(b, hh) - t)
+            if (pw > 0 && ph > 0) a += maxOf(0f, r - maxOf(l, w - pw)) * maxOf(0f, b - maxOf(t, h - ph))
+            return a
         }
-        if (!clear(x, y)) {
-            if (!clear(0f, 0f)) { out[0] = 0f; out[1] = 0f; return false }   // the printed place itself touches a hint: the label stays there
+        val base = overlap(0f, 0f)
+        if (overlap(x, y) > base + 0.5f) {
             var lo = 0f; var hi = 1f
-            repeat(12) { val mid = (lo + hi) / 2; if (clear(x * mid, y * mid)) lo = mid else hi = mid }
+            repeat(12) { val mid = (lo + hi) / 2; if (overlap(x * mid, y * mid) <= base + 0.5f) lo = mid else hi = mid }
             x *= lo; y *= lo
         }
         out[0] = x; out[1] = y

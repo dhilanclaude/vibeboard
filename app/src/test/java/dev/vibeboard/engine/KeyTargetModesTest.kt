@@ -200,7 +200,9 @@ class KeyTargetModesTest {
             val l = w / 2 + out[0] - lw / 2; val r = w / 2 + out[0] + lw / 2; val t = h / 2 + out[1] - lh / 2; val b = h / 2 + out[1] + lh / 2
             if (moved) {
                 assertTrue(l >= 0 && r <= w && t >= 0 && b <= h, "outside its key: $l $r $t $b in $w x $h")
-                if (hw > 0) assertFalse(r > w - hw && t < hh, "over the hint")
+                // never more of the hint covered than at the printed place
+                fun ov(ox: Float, oy: Float) = if (hw <= 0) 0f else maxOf(0f, w / 2 + ox + lw / 2 - maxOf(w / 2 + ox - lw / 2, w - hw)) * maxOf(0f, minOf(h / 2 + oy + lh / 2, hh) - (h / 2 + oy - lh / 2))
+                assertTrue(ov(out[0], out[1]) <= ov(0f, 0f) + 0.6f, "over the hint")
             }
         }
         // on the real keyboard with a peaked prior: every moved label inside its own key, so no two overlap
