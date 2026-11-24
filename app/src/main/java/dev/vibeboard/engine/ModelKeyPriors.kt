@@ -7,6 +7,7 @@ import dev.vibeboard.engine.decode.KeyPrior
 import dev.vibeboard.engine.decode.ModelKeyPrior
 import dev.vibeboard.engine.decode.ModelLetterTable
 import dev.vibeboard.engine.decode.ModelMixParams
+import dev.vibeboard.engine.decode.PunctuationPrior
 import dev.vibeboard.llm.LlmEngine
 import dev.vibeboard.llm.TokenScore
 import java.util.concurrent.atomic.AtomicReference
@@ -51,13 +52,35 @@ object ModelKeyPriors {
     /** whether the key-target shadow compares the model-mixed rule: key targets in play, data collected, a model loaded */
     @JvmStatic fun shadowWanted(): Boolean = KeyPriors.wanted() && VbCollect.collecting() && (try { modelLoaded() } catch (_: Throwable) { false })
 
-    private val tap = LlmEngine.BoundaryTap { text, tokens, pieces -> boundary(text, tokens, pieces) }
+    private class Marks(val slot: Long, val masses: DoubleArray)
+    @Volatile private var marks: Marks? = null
+    /** tokens of the whole distribution read for the comma and period masses (punctuation is never a word-start token) */
+    const val MARK_TOKENS = 64
+
+    private val tap = object : LlmEngine.BoundaryTap {
+        override fun boundary(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) = this@ModelKeyPriors.boundary(textBeforeCursor, tokens, pieces)
+        override fun marks(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) = this@ModelKeyPriors.marks(textBeforeCursor, tokens, pieces)
+    }
+
+    /**
+     * Model worker, just before [boundary]: the best [MARK_TOKENS] tokens of the whole distribution at the boundary with their texts; the mass of those
+     * that begin with a comma or a period is the prior of those keys at the start of the word slot ([punctFor], [PunctuationPrior]).
+     */
+    fun marks(text: String, tokens: List<TokenScore>, pieces: List<String>) {
+        val a = asked.get() ?: return
+        if (a.text != text || a.slot != KeyPriors.slot()) return
+        marks = Marks(a.slot, PunctuationPrior.masses(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }))
+    }
+
+    /** (comma, period) masses of the model at the start of word slot [slot], null if none were read for it (any thread) */
+    fun punctFor(slot: Long): DoubleArray? = marks?.takeIf { it.slot == slot }?.masses
 
     /** Main thread: a next-word prediction is about to ask [engine] about [text] (the text before the next word). */
     @JvmStatic fun requested(engine: LlmEngine, text: String) {
         if (!wanted()) { engine.boundaryTap = null; asked.set(null); return }
         asked.set(Ask(text, KeyPriors.slot()))
         engine.boundaryTokens = TOKENS
+        engine.boundaryMarks = MARK_TOKENS
         engine.boundaryTap = tap
     }
 
@@ -90,7 +113,7 @@ object ModelKeyPriors {
     }
 
     /** "Erase collected data", tests: nothing kept */
-    @JvmStatic fun forget() { held = null; asked.set(null) }
+    @JvmStatic fun forget() { held = null; marks = null; asked.set(null) }
 
     /** tests */
     fun resetForTest() { forget(); live = DEFAULT; modelLoaded = { dev.vibeboard.glue.LlmGlue.modelLoaded() } }

@@ -167,7 +167,9 @@ object VbCollect {
         r.data.tuning.corrSink = if (p.getBoolean(CorrLog.PREF, CorrLog.DEFAULT)) r.corrLogger else null
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
-        dev.vibeboard.engine.KeyPriors.enabled = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT)
+        val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
+        dev.vibeboard.engine.KeyPriors.setMode(keyMode)
+        dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
@@ -245,7 +247,7 @@ object VbCollect {
         Arm.of(sv.mVbTyping.decoderCorrects,
             dev.vibeboard.llm.LlmRuntime.modelInstalled(context) && dev.vibeboard.llm.LlmPrefs.shadowEnabled(p, true),
             sv.mVbTyping.modelEveryWord,
-            p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT),
+            dev.vibeboard.engine.KeyPriors.modeFrom(p) != dev.vibeboard.engine.decode.TapMode.OFF,
             sv.mVbTyping.repairMissingSpaces, sv.mVbTyping.learnedCorrections, sv.mAutoCorrectEnabled,
             false, // predict_pause: that switch was removed (the bit stays in the export, always 0 from build 77 on)
             p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT))

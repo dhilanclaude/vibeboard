@@ -40,6 +40,9 @@ object VbOverlay {
             for (i in 0 until pts.size / 2) canvas.drawCircle(pts[2 * i], pts[2 * i + 1], 7f, tapPaint)
             if (pts.size >= 2) canvas.drawCircle(pts[pts.size - 2], pts[pts.size - 1], 14f, newestPaint)
             scoreLine?.let { canvas.drawText(it, 8f, 30f, textPaint) }
+            // which overlay this is (the key-target overlay labels itself on the first line)
+            val name = "Debug overlay: hit cells, taps"
+            canvas.drawText(name, keyboard.mOccupiedWidth - textPaint.measureText(name) - 8f, 62f, textPaint)
             canvas.restore()
         } catch (_: Throwable) {}
     }

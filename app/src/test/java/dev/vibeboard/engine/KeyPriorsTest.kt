@@ -86,6 +86,7 @@ class KeyPriorsTest {
         KeyPriors.publishForTest(snapshot(weighted('r'.code, 0.95)))
         d.vbRefresh()
         assertSame(key('r'), d.detectHitKey(x, y))
+        KeyPriors.oldRule = false
     }
 
     @Test fun aCentreTapNeverFlips() {
@@ -105,6 +106,7 @@ class KeyPriorsTest {
         KeyPriors.invalidate()                          // the composing state moved on: the snapshot was for the state before
         d.vbRefresh()
         assertSame(key('r'), d.detectHitKey(x, y))
+        KeyPriors.oldRule = false
     }
 
     @Test fun onlyTheSnapshotOfTheCurrentStateIsUsed() {
@@ -130,6 +132,7 @@ class KeyPriorsTest {
         d.vbRefresh()
         d.vbOtherFinger()
         assertSame(key('r'), d.detectHitKey(x, y))
+        KeyPriors.oldRule = false
     }
 
     @Test fun withThePreferenceOffTheDetectionIsTodaysExactly() {
@@ -154,6 +157,7 @@ class KeyPriorsTest {
         assertTrue(!KeyPriors.wanted())
         d.vbRefresh()
         assertSame(key('r'), d.detectHitKey(x, y))
+        KeyPriors.oldRule = false
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
         VbCollect.refreshConfig(latinIME)
     }
@@ -161,13 +165,15 @@ class KeyPriorsTest {
     @Test fun anExceptionInThePriorMeansTheDecisionWithoutIt() {
         val d = detector()
         val (x, y) = border()
-        // a touch model without keys throws inside the guard
+        // a touch model without keys throws inside the guard (the rule before the single decision function: the function itself does not read the touch model's keys)
+        KeyPriors.oldRule = true
         val kg = geometry()
         val broken = weighted('e'.code, 0.95)
         KeyPriors.publishForTest(KeyPriors.Snapshot(KeyPriors.currentState(), VbTouch.geometryFor(kb)!!.profile.signature, broken,
             TouchModel(kg, emptyList(), 0.0, 3.0, 0.002), kg))
         d.vbRefresh()
         assertSame(key('r'), d.detectHitKey(x, y))
+        KeyPriors.oldRule = false
     }
 }
 

@@ -71,6 +71,8 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
     fun sameAs(o: KeyPrior): Boolean = this === o || (unknownShare == o.unknownShare && touches == o.touches && p.contentEquals(o.p))
     /** the most likely code and its probability */
     fun best(): Int { var b = 0; for (i in p.indices) if (p[i] > p[b]) b = i; return CODES[b] }
+    /** a copy with the probabilities of [codes] replaced by [probs] (the others unchanged, not renormalised; the punctuation keys of the decision function) */
+    fun withProbs(codes: IntArray, probs: DoubleArray): KeyPrior { val q = p.copyOf(); for (i in codes.indices) { val j = indexOf(codes[i]); if (j >= 0) q[j] = probs[i] }; return KeyPrior(q, unknownShare, touches) }
 
     companion object {
         val CODES: IntArray = (('a'..'z').map { it.code } + ('0'..'9').map { it.code } + listOf(32, '.'.code, ','.code, '?'.code, '!'.code)).toIntArray()

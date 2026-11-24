@@ -47,14 +47,14 @@ object CollectCodec {
     /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
     /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
     /** 24: decoder.short_kind (the typed string's short-word class for rule version 8: bit 1 the short-unknown bonus was added to it, bit 2 it is a one-letter chat abbreviation, LiveDecoder.CHAT_LETTER_BONUS); decoder_fields also names segment (written since 22) */
-    const val SCHEMA = 24
+    const val SCHEMA = 25
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
         "sum_mx", "sum_my", "sum_mxmx", "sum_mymy", "sum_mxmy", "sum_mxdx", "sum_mxdy", "sum_mydx", "sum_mydy", "far")
     val SAMPLE_FIELDS = listOf("profile", "tier", "target", "pressed", "dx_100", "dy_100", "ctx", "interval_prev_ms",
         "interval_same_ms", "duration_ms", "prev_same_key", "prev_same_dx_100", "prev_same_dy_100", "prev_key",
-        "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class")
+        "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class") + TapTerms.FIELDS
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
     val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind")
@@ -193,14 +193,14 @@ object CollectCodec {
             raw(","); name("rows"); list(s.sample) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
-                    if (t.swapped) 1 else 0, t.pos, t.lenClass)
+                    if (t.swapped) 1 else 0, t.pos, t.lenClass, *t.ext.v)
             }
             raw("}")
             raw(","); name("sample_space"); raw("{"); name("seen"); l(s.sampleSpaceSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
             raw(","); name("rows"); list(s.sampleSpace) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
-                    if (t.swapped) 1 else 0, t.pos, t.lenClass)
+                    if (t.swapped) 1 else 0, t.pos, t.lenClass, *t.ext.v)
             }
             raw("}")
             raw("}") // touch
@@ -400,11 +400,14 @@ object CollectCodec {
                         when (m) {
                             "seen" -> if (space) stats.restoreSampleSpaceSeen(p.long()) else stats.restoreSampleSeen(p.long())
                             "rows" -> {
-                                val a = IntArray(20)
+                                val nx = TapTerms.FIELDS.size
+                                val a = IntArray(20 + nx)
                                 p.array {
-                                    p.array { k -> if (k < 20) a[k] = p.int() else p.skip() }
+                                    var len = 0
+                                    p.array { k -> if (k < 20 + nx) { a[k] = p.int(); len = k + 1 } else p.skip() }
+                                    val ext = if (len >= 20 + nx) TapTerms.Ext(a.copyOfRange(20, 20 + nx)) else TapTerms.NONE   // rows before schema 25 have none
                                     (if (space) stats.sampleSpace else stats.sample).add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
-                                        a[15], a[16], a[17] == 1, a[18], a[19]))
+                                        a[15], a[16], a[17] == 1, a[18], a[19], ext))
                                 }
                             }
                             else -> p.skip()

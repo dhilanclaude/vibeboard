@@ -28,8 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
  * touch ([KeyDetector.detectHitKey]); the view only samples it, on a grid of [STEP] px and then pixel by pixel in every block whose corners disagree.
  *
  * Picture: bold lines are the borders in effect; the thin dashed lines the other rule (switch off: where the context-aware borders would be; switch
- * on: the static borders); a green tint is the part of a key's region beyond its printed cell, orange the part of a printed cell that another key took
- * (a strip that moved from key B to key A is green on A's side and orange on B's side); one line of text says what is in effect.
+ * on: the static borders); a light fill marks the area a key gained beyond its printed cell; the first line of text names the overlay ("Key-target overlay")
+ * and says what is in effect.
  *
  * Cost: with the setting off, one volatile read in the keyboard view's onDraw and in [KeyPriors]; nothing else runs. With it on, the map is computed
  * on its own low-priority thread after every input event (and when the prior for the state arrives) and drawn as one cached bitmap; onDraw never
@@ -155,8 +155,8 @@ object KeyViz {
                   /** the line of text drawn over the view (what is in effect, and "Private field: nothing kept" where that holds) */
                   val text: String = "")
 
-    private const val GAINED = 0x7000E676
-    private const val LOST = 0x70FF9100
+    /** a light fill on the area a key gained beyond its printed cell (the border lines say which key it went to) */
+    private const val GAINED = 0x40FFFFFF
     private const val BOLD = 0xFFFF2BD6.toInt()
     private const val THIN = 0xFF00E5FF.toInt()
     private const val LIMIT = 200
@@ -173,7 +173,7 @@ object KeyViz {
     }
 
     private fun ruleKeys(keys: Array<Key>): BooleanArray = BooleanArray(keys.size + 1) { i ->
-        i > 0 && VbTouch.mapKey(keys[i - 1].code).let { Keys.isAlignable(it) || it == 32 }
+        i > 0 && VbTouch.mapKey(keys[i - 1].code).let { Keys.isAlignable(it) || it == 32 || it == 44 || it == 46 }   // the candidates of the decision function
     }
 
     /** reach of [eff] beyond the printed cells [stock] (max px into another key's printed cell), and that of the space bar; marks tints into [px] if given */
@@ -185,7 +185,7 @@ object KeyViz {
             n++
             val dA = axisDist(stock.grid, w, h, x, y, e)          // into the printed cell of the key that lost it, from the gaining key's printed cell
             if (dA != Int.MAX_VALUE) { if (dA > maxR) maxR = dA; if (e == space && dA > maxS) maxS = dA }
-            if (px != null) px[p] = if (dA <= axisDist(eff.grid, w, h, x, y, s)) GAINED else LOST
+            if (px != null) px[p] = GAINED
         }
         return intArrayOf(maxR, maxS, n)
     }
@@ -224,18 +224,19 @@ object KeyViz {
         bm.setPixels(px, 0, w, 0, 0, w, h)
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
+        val on = KeyPriors.mode.name + (if (KeyLabels.enabled) " (labels move)" else "")
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
-            modelAlt != null && prior!!.modelLive -> "Key targets ON, model-mixed in effect; dashed: n-gram only"
-            modelAlt != null -> "Key targets ON, n-gram context in effect; dashed: model-mixed"
-            priorInEffect && prior != null && compareModel -> "Key targets ON, context in effect; no model prior for this word; dashed: static"
-            priorInEffect && prior != null -> "Key targets ON, context in effect; dashed: static"
-            priorInEffect -> "Key targets ON, no prior for this state: static"
-            prior != null -> "Key targets OFF: static in effect; dashed: with context"
+            modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
+            modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
+            priorInEffect && prior != null && compareModel -> "Key targets $on, context in effect; no model prior for this word; dashed: static"
+            priorInEffect && prior != null -> "Key targets $on, context in effect; dashed: static"
+            priorInEffect -> "Key targets $on, no prior for this state: static"
+            prior != null -> "Key targets OFF: static in effect; dashed: ${KeyPriors.mode.name}"
             priorExpected -> "Key targets OFF; no prior for this state"
             else -> "No prior in this field: static regions"
         }
         // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
-        val text = "$mode | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val text = "Key-target overlay: $mode | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
@@ -302,7 +303,7 @@ object KeyViz {
     private val requestRunnable = Runnable { request() }
 
     /** the composing state changed (any thread; [KeyPriors]): a new picture after this event */
-    @JvmStatic fun changed() { if (enabled) { changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
+    @JvmStatic fun changed() { KeyLabels.changed(); if (enabled) { changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
 
     /** how many redraws were asked for (tests) */
     val changes = java.util.concurrent.atomic.AtomicInteger()

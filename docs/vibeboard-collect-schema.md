@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 23)
+# Vibeboard collected data: export schema (schema 25)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -435,6 +435,35 @@ Stages of the model-mixed key targets: `key_prior_model` (the letter-table looku
 of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown bonus to it (not a lexicon word, not known through the user's dictionaries,
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
+
+**Schema 25: the decision function's terms and the thumb's travel per sampled tap** (branch p2-freekeys; docs/engine-decoder.md, "One decision
+function"). Every row of `touch.sample` and `touch.sample_space` gains 17 elements after `length_class`, named in the `fields` list (rows of earlier
+documents load with the "none" values below). Same reservoirs (at most 20,000 and 4,000 rows), same gate (nothing from a private field), no letters
+beyond the key codes the rows already hold, no order. About 45 more bytes per row in the JSON (about 1.1 MB more for full reservoirs before gzip).
+- `kt_ready`: the key prior at this press: 0 not in play, 1 in play but not ready, 2 ready and the key unchanged, 3 ready and it changed the key
+  (-1: a row before schema 25).
+- `kt_mode`: the rule in effect when the press used a prior (`kt_ready` 2 or 3): 1 Protected, 2 Free, 3 the rule before the single function (tests
+  only); 0 otherwise.
+- `kt_comp`: the best competing neighbour (key code): among the keys the decision function could give this touch, other than the target, the one with
+  the highest touch term; 0 when the press had no prior, the target is not a candidate key, or the competitor's touch term is more than 8 nats below
+  the target's.
+- `kt_lt_t_100`, `kt_lt_c_100`: the decision function's touch term of the target and of `kt_comp`, natural log x 100: -d^2 / (2 sigma^2) with d the
+  distance (key pitches) from the touch to the key's learned centre (to the centre segment of a wide key), up to a constant shared by all keys.
+- `kt_sigma_100`: the shared width sigma (key pitches x 100) that term used.
+- `kt_lpn_100`: 100 x (ln P(target) - ln P(kt_comp)) under the n-gram's next-key prior (probabilities floored at 1e-4 as the function does; comma and
+  period as the function sees them). `kt_lpm_100`: the same under the model-mixed prior; 0 when `kt_model` is 0. `kt_model`: 1 the model's letter table
+  of the word was there for this press.
+- `mv_same_dir`, `mv_same_dist`, `mv_same_dt`: the travel from the previous touch on the same half of the keyboard (the one `prev_same_key` names) to
+  this touch: direction in 8 sectors of 45 degrees (0 right, 2 up, 4 left, 6 down), distance (0 below 0.5, 1 to 1.5, 2 to 3, 3 beyond, key widths),
+  time between the two touches going down (0 below 120 ms, 1 to 200, 2 to 300, 3 to 500, 4 beyond); -1 none. `mv_prev_dir`, `mv_prev_dist`,
+  `mv_prev_dt`: the same for the previous touch of any kind. `mv_alt`: 1 the previous touch was on the other half, 0 the same half, -1 none.
+  `mv_rollover`: 1 this touch went down before the previous finger lifted.
+(The same-half travel is also computable exactly from `prev_same_key`, `prev_same_dx_100`, `prev_same_dy_100` and the key table, as before; the
+coarse fields add the travel from the previous touch of any kind, alternation and rollover.)
+Counters (no schema change): `keyshadow.vs_off|vs_old|vs_protected|vs_free.TIER.ZONE.WHAT` and `.words` (the key each mode of "Key targets" would
+have given every labelled tap whose touch had a prior, against the key the live mode gave; ZONE core, edge or punct), `keyshadow.live_MODE.words`
+(the live mode). Timings (histograms): `key_label_centroids` (the moving labels' raster per state), `key_label_frame` (one animation step, main
+thread), `key_shadow_modes`.
 
 ## How taps are captured (frame of the offsets)
 

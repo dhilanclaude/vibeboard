@@ -126,7 +126,7 @@ class KeyVizTest {
                 if (tap?.code == 32 && st.code != 32) spaceGained++
                 // the core of a printed letter cell never moves with the prior
                 if (Character.isLetter(st.code) && Math.abs(d.getTouchX(x) - st.hitBox.exactCenterX()) <= 0.2 * st.width
-                    && Math.abs(d.getTouchY(y) - st.hitBox.exactCenterY()) <= 0.2 * st.height) { corePoints++; assertSame(static, tap, "core at ($x,$y)") }
+                    && Math.abs(d.getTouchY(y) - st.hitBox.exactCenterY()) <= 0.2 * st.height) { corePoints++; assertSame(if (KeyPriors.wanted()) st else static, tap, "core at ($x,$y)") }   // the decision function keeps the printed key in its core (the static regions play no part)
             }
         }
         assertEquals(12 * 4000, checked)
@@ -231,7 +231,7 @@ class KeyVizTest {
             assertSame(tap, map.keyAt(x, y), "map at ($x,$y)")
             if (stock.code == 32 && y >= top + 0.25 * bar.h) { deep++; assertSame(stock, tap, "deep in the space bar at ($x,$y)") }
             val c = VbTouch.mapKey(stock.code)
-            if (!(c in 'a'.code..'z'.code || c in '0'.code..'9'.code || c == 32)) { others++; assertSame(stock, tap, "function key ${stock.code} at ($x,$y)") }
+            if (!(c in 'a'.code..'z'.code || c in '0'.code..'9'.code || c == 32 || c == 44 || c == 46)) { others++; assertSame(stock, tap, "function key ${stock.code} at ($x,$y)") }   // comma and period are candidates of the decision function
         }
         assertTrue(deep > 500, "deep space taps $deep"); assertTrue(others > 500, "function key taps $others")
     }
@@ -266,8 +266,8 @@ class KeyVizTest {
         val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
         val snap = snapshot(weighted('e'.code, 0.97))
         val priv = KeyViz.render(kb, 0, 0, hit, snap, priorInEffect = true, priorExpected = true, w, h, privateField = true)
-        assertTrue(priv.text.startsWith("Private field: nothing kept; Key targets ON"), priv.text)
+        assertTrue(priv.text.startsWith("Key-target overlay: Private field: nothing kept; Key targets PROTECTED"), priv.text)
         val off = KeyViz.render(kb, 0, 0, hit, null, priorInEffect = false, priorExpected = false, w, h, privateField = false)
-        assertTrue(off.text.startsWith("No prior in this field: static regions"), off.text)
+        assertTrue(off.text.startsWith("Key-target overlay: No prior in this field: static regions"), off.text)
     }
 }

@@ -2278,3 +2278,91 @@ shift state (`VbTyping.applyShiftCase`: Caps Lock all capitals; Shift the first 
 form such as "iPhone" keeps its form). Next-word predictions under Caps Lock are put in capitals the same way (`predictionsInCase`). Known remainders:
 the keyboard's native lookup still sees the shifted capital of the typed word (it may score capitalised dictionary words differently); a learned form is not
 applied while Shift is on.
+
+## 47. One decision function: key targets Off, Protected and Free, moving labels (branch p2-freekeys)
+
+**Why.** The tap decision was three rules stacked on each other: the personal hit regions (learned offsets, `HitEngine`/`KeyHit`), the context rule
+(`PriorRule`: protected core, 3-nat cap, one-pitch neighbourhood) and inside it a touch model whose borders differ slightly from the hit regions'.
+Each had its own border, and where they disagreed the overlay showed slivers and spikes: strips a few pixels wide where the context rule gave a key
+the touch model's border but the static regions another key's, islands of a far key, a tint painted in two halves.
+
+**The function** (`engine/decode/TapField.kt`). For a touch at x whose printed cell is that of key P, the key k maximising
+
+    log p(x | k) + T(k),   T(k) = gamma * ln P(k | context)
+
+over P and the candidate keys whose cell shares a border with P's (or meets it at a corner of four candidate keys) and lies within one letter pitch of
+the touch. p(x | k) is an isotropic Gaussian of one shared width sigma (the root mean of the letters' variances in the user's touch model, clamped to
+0.15 to 0.35 pitch) around the key's centre moved by the personal hit regions' learned offset (none when that setting is off); a key wider than a
+letter (the space bar, the period) has its centre stretched to a horizontal segment one pitch shorter than the key, so that with no prior two keys of
+a row, or two rows of equal height, meet at their printed border (the corners of staggered rows and the ends of a letter above the bar differ: 0.84 %
+of the keyboard on the standard layout). Equal widths make every border a straight line (a parabola between a letter and the bar) that slides with
+the difference of the two prior terms by sigma^2 * dT / d: the regions are convex pieces cut only by the neighbourhood and the core. Candidates:
+letters, digits, the space bar, comma and period. Shift, Backspace, Enter, 123, emoji and the rest are never chosen and never lose area: a touch in
+their cell stays theirs. Corners completed by a function key (m beside Backspace below l) are not crossed: a region there would join its key at a point.
+P(k | context) is the key prior in effect (n-gram, or model-mixed with that switch), probabilities floored at 1e-4.
+- **Off**: no function; the printed cells plus the personal hit regions, exactly as before (Off typed text is the earlier Off's).
+- **Protected** (the old switch's "on"): T(k) = max(gamma (ln P(k) - max ln P), -3) (the cap), and inside the core of P (`PriorRule.inCore`: the central
+  half of a letter cell, the bar below its top quarter) no key's T may exceed T(P): there only the touch term can move a tap, never the prior.
+- **Free**: T(k) = gamma ln P(k), no cap, no core; the bar's probability is floored at 2 % inside its term (it can never vanish; its lower half is always
+  the bar in every test).
+gamma 0.5 in both (the value the context rule had; the simulation below). Setting "Key targets" (`vb_key_targets`: off / protected / free) replaces the
+switch `vb_key_priors` (true -> protected, false -> off, written once, the old key removed; a fresh install: off, as before). No RULE_VERSION change (not
+the decoder's rule). Without a prior for the state (field start, password and other fields where the machinery is off, the prior late) the static
+decision stands, as before.
+
+**Punctuation** (`PunctuationPrior`). The n-gram has no punctuation: its prior splits the end of a word by fixed shares (period 6 %, comma 4 % of the
+end). At a word start (nothing typed yet) the boundary decode of the next-word prediction now also reads the best 64 tokens of the WHOLE distribution
+(`LlmEngine.BoundaryTap.marks`, one more partial sort, no decode): the mass of tokens beginning with a comma or a period after the previous word is the
+prior of those keys for the slot (a mark typed after the space attaches to the previous word). Both floored at 1 %. Enter never takes part.
+
+**Regions** (tests). `TapFieldTest` (engine): the fast decision (neighbour lists) equals the definition on 400,000 random points of 200 random states
+(personal offsets up to 0.15 pitch, widths 0.15-0.35, gamma 0.3-1); 120 maps of random states at gamma 0.5 and 1 on a 2 px grid: every key one
+4-connected piece containing a 6 x 6 px square, apart from 2 raster tips (pieces of at most 3 cells touching their region diagonally where it narrows to
+a point); function keys keep exactly their cells; the core keeps the printed key against any prior. `KeyTargetModesTest` (app, real keyboard): 12 exact
+pixel maps through the key detector (every pixel, no sampling) of random states in both modes: one piece per key with a 5 x 5 square; the overlay's
+sampled map equals them pixel for pixel; the rule before on the same Protected states for comparison. At gamma 2 a key can shrink to a sliver
+(it is not done).
+
+**How often Protected differs from the rule before** (simulation below, n-gram and model-mixed prior; the old rule = PriorRule over the static
+regions with the space edge): 0.71 % of the simulated taps (0.72 % n-gram only), 3.6 % of uniform points of the letter rows and the bar's row. Of the
+taps that differ: 49 % lie where the two old base rules disagreed (the static regions against the touch model: the seams), 44 % within 0.1 pitch of an
+old border, 5 % where the space edge of the hit regions decided, 0.5 % involve comma or period, 0.7 % elsewhere. Of the area: seams 17 %, old borders
+42 %, space edge 15 %, comma and period 21 %, elsewhere 5 % (far keys the old rule let win, outside 0.1 pitch of its border).
+
+**Simulation** (public text, `EvalMain keyprior`, the typist of the newest export, test split, 20 shards x 2,500 words, about 235,000 taps; wrong
+letters per 1,000 letter taps of lexicon words; differences against Off with standard errors over shards):
+
+| system | wrong/1000 | flipped wrong /1000 | spaces lost /1000 spaces | wrong/1000 out-of-lexicon |
+|---|---|---|---|---|
+| Off (static regions + space edge) | 34.56 | 0 | 3.49 | 33.64 |
+| Protected, rule before, n-gram | 20.59 | 0.55 | 2.57 | 29.69 |
+| Protected, rule before, model-mixed | 19.09 | 0.42 | 2.59 | 29.51 |
+| Protected, single function, n-gram | 17.60 | 0.83 | 3.69 | 30.05 |
+| Protected, single function, model-mixed, gamma 0.3 / 0.5 / 0.7 | 18.91 / 15.93 / 15.58 | 0.37 / 0.71 / 0.87 | 4.66 / 3.71 / 3.56 | 29.2 / 30.2 / 30.2 |
+| Free, model-mixed, gamma 0.3 / 0.5 / 0.7 / 1.0 | 18.80 / 14.20 / 11.60 / 9.97 | 0.37 / 0.75 / 1.12 / 2.04 | 4.61 / 3.60 / 2.93 / 2.26 | 29.2 / 29.3 / 29.6 / 33.0 |
+
+The single function gains 3.2 wrong letters per 1,000 over the rule before at the same gamma (Protected, model-mixed), Free another 1.7; spaces lost
+rise by about 1.1 per 1,000 spaces (the hit regions' movable space edge is not part of the function). Comma and period took 0.03-0.04 letter or space
+taps per 1,000 (the simulated text has no punctuation).
+**Worst case** (`adv=1`: every letter tap's prior confidently wrong, its nearest neighbour 0.95, the aimed key at the floor; wrong per 1,000 taps by
+distance from the aimed centre): below 0.2 pitch: rule before 0, Protected 0, Free 0.5 11.4, Free 1.0 145; 0.2-0.35 pitch: 13.8, 19.7, 40.4, 373;
+beyond: 229, 237, 254, 575. Free at gamma 0.5 can take a tap near the centre of a key the context finds very unlikely about once in 90 such taps;
+gamma 1 is not usable.
+
+**Moving labels** (`KeyLabels`, "Move key labels", one switch per mode: on in Free, off in Protected). After every state change and published prior
+(`KeyViz.changed` is the hook) a low-priority thread rasterises the function over the keyboard on a 6 px grid (the same `TapField` a tap gets) and
+takes per key the centroid of its region minus the centroid of its printed cell; the main thread moves each label a sixth of the remaining way per
+frame (about 100 ms), redrawing only the keys that moved. A label stays inside its own printed cell (4 % margin) and clear of the hint letter at the
+top right, so labels never overlap or leave the keyboard; the space bar's label never moves. No prior (field start, password fields, the setting off):
+the labels go back. Key backgrounds stay.
+
+**Overlay**: the first line now says "Key-target overlay: ..." with the mode (and "labels move"); the green/orange tint is replaced by one light fill on
+the area a key gained beyond its printed cell; comma and period count as candidates. The older debug overlay names itself ("Debug overlay: hit cells,
+taps").
+
+**Shadow and per-tap terms.** Counters `keyshadow.vs_off|vs_old|vs_protected|vs_free.*` compare, on every labelled tap whose touch had a prior, the key
+each mode would have given (from the touch's own snapshot) with the live key; `keyshadow.live_MODE.words`. Export schema 25 adds to every sampled tap
+the decision function's terms (touch terms of the target and its best competitor, the width, the n-gram's and the model's log prior ratio, whether the
+prior was ready, the mode) and the thumb's travel (direction, distance and time bins from the previous same-half and any touch, alternation,
+rollover): the analysis fits gamma and the width by maximum likelihood on the user's own taps (`--taps`); the shipped gamma stays the public
+simulation's.
