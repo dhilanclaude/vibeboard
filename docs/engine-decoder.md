@@ -2497,6 +2497,8 @@ and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see
 
 Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
 
+The field-start request is made with the model switched off for it (`VbPredict.onStripShown(..., atFieldStart = true)`): `PredictEnv.modelReady()` preloads an unloaded model, and the first version of the hook loaded it at the first field start after the import, outside a collected field, so acceptance step 6 saw no `llm_load` timing (phase2a-83: FAIL, 83b: PASS). A field start has no word before the cursor, so the model was never asked there anyway.
+
 ## 53. The learned offsets in the decision function (branch p2-keyshape)
 
 The key-target decision function (section 47) takes its centres as the printed centre plus the learned landing offset of the personal hit regions
