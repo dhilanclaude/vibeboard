@@ -293,6 +293,8 @@ class StatsStore(private val random: Random = Random()) {
         val tap = l.tap
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
+        // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
+        try { TapTerms.gammaTerms(tap, l.target)?.let { VbLearner.onTap(it[0], it[1], tier == Tier.GOLD || tier == Tier.PICK, it[2] > 0.5) } } catch (_: Throwable) {}
         changes++
         val pid = profileId(g)
         val p = tap.pitch.toDouble()

@@ -142,7 +142,11 @@ object CascadeLive {
         }
         val lm = ticket.lm ?: return Eval(UNAVAILABLE, null, ticket)
         val mp = dev.vibeboard.llm.ModelProfiles.active   // the weights fitted for the installed model (rule version 11)
-        val out = CascadeRule.decide(set, r.literal, lm, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight) ?: return Eval(UNAVAILABLE, null, ticket)
+        // the switch vb_learned_weights (off by default): the weights learned on the phone (dev.vibeboard.collect.VbLearner) once they have moved; else exactly the defaults
+        val lw = dev.vibeboard.collect.VbLearner.liveWord(mp)
+        val out = (if (lw == null) CascadeRule.decide(set, r.literal, lm, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight)
+            else CascadeRule.decide(set, r.literal, lm, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(r.literal), r.literalUnknown),
+                userWeight = lw.user, shortMargins = lw.shortMargins())) ?: return Eval(UNAVAILABLE, null, ticket)
         ticket.used = true
         ticket.change = when { out == r.output -> SAME; out == r.literal -> LITERAL; else -> OTHER }
         return Eval(if (ticket.waitedMs >= 0f) USED_WAITED else USED_READY, out, ticket)

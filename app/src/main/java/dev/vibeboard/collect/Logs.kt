@@ -133,7 +133,10 @@ class DecoderCandidate(
  * The mixture's choice ([dev.vibeboard.engine.decode.CascadeRule.decide], the live rule) among the logged decoder candidates [idx] (the typed string [lit] among them),
  * from their logged numbers and the model's scores [model] (null: none): an index into [cands], or null when the typed string has no model score.
  */
-internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, model: (Int) -> Double?): Int? {
+internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, model: (Int) -> Double?): Int? = mixtureIndex(cands, strings, idx, lit, false, model)
+
+/** [mixtureIndex] for a typed string the lexicon does not know when [unknown] (the learned weights have a margin per class) */
+internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, unknown: Boolean, model: (Int) -> Double?): Int? {
     val litText = strings.getOrNull(lit) ?: return null
     val set = idx.map { j ->
         val c = cands[j]; val lm = (c.ngramLp ?: c.uniLp).toDouble()
@@ -141,7 +144,11 @@ internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, 
     }
     val m = DoubleArray(idx.size) { model(idx[it]) ?: Double.NEGATIVE_INFINITY }
     val mp = dev.vibeboard.llm.ModelProfiles.active
-    val out = dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight) ?: return null
+    // with the switch vb_learned_weights on and something learned: the learned weights, as the live decision (CascadeLive.evaluate)
+    val lw = VbLearner.liveWord(mp)
+    val out = (if (lw == null) dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight)
+        else dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(litText), unknown),
+            userWeight = lw.user, shortMargins = lw.shortMargins())) ?: return null
     if (out == litText) return lit
     val k = set.indexOfFirst { !it.isLiteral && it.text == out }
     return if (k < 0) lit else idx[k]
@@ -195,6 +202,10 @@ class DecoderEvent(
     var segment: SegLog? = null,
     /** schema 24: the typed string's short-word class (rule version 8): bit 1 the decoder added the short-unknown bonus to it, bit 2 it is a one-letter chat abbreviation (u, r, y, k, n, c, b) */
     var shortKind: Int = 0,
+    /** memory only, never stored: the typed string is not a word of the lexicon (DecodeResult.literalUnknown), for the learner's class margins */
+    var literalUnknown: Boolean = false,
+    /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
+    var learnRow: LearnRow? = null,
 )
 
 /**
@@ -472,6 +483,7 @@ class TuningLog(private val day: () -> Long) {
         val o = open.remove(eventId) ?: return
         val d = o.decoder
         if (d != null) completeDecoder(o, d, finalWord)
+        if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         val ev = TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred)
         val sink = corrSink
@@ -493,6 +505,7 @@ class TuningLog(private val day: () -> Long) {
         if (ref == 0) return false
         val e = ring.toList().lastOrNull { it.ref == ref } ?: return false
         e.taught = taught
+        try { VbLearner.onTaught(e.decoder, taught) } catch (_: Throwable) {}
         changes++
         return true
     }
@@ -541,7 +554,7 @@ class TuningLog(private val day: () -> Long) {
         lm(lit) ?: return
         // the live rule (CascadeRule.decide: the mixture; since rule version 5 with the user's own words weighed on their own)
         val idx = d.candidates.indices.filter { j -> j == lit || (j < 31 && (c.setMask shr j) and 1 != 0) }
-        val out = mixtureIndex(d.candidates, strings, idx, lit) { j -> lm(j) } ?: return
+        val out = mixtureIndex(d.candidates, strings, idx, lit, d.literalUnknown) { j -> lm(j) } ?: return
         val decoderOut = if (d.wouldKind == 0) lit else d.wouldIndex
         c.wouldIndex = out
         c.would = when { out == decoderOut -> 1; out == lit -> 3; else -> 2 }

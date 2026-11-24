@@ -97,7 +97,8 @@ object LiveDecoder {
      * 12: swipes (docs/engine-swipe.md section 9): the model re-ranks the swipe decoder's best five with swipe weights of the installed model when its answer
      * comes within the wait; a long press and a word swipe exclude each other; a swipe that runs on to the space bar is cut back to its last letter.
      */
-    const val RULE_VERSION = 12
+    /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
+    const val RULE_VERSION = 13
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     const val BEAM = 32

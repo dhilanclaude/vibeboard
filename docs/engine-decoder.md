@@ -2405,3 +2405,56 @@ any. The commit waits for the answer on InputLogicHandler's thread as an `Adapti
 evaluated while the finger moves) and never replaces a committed word. Also: a long press and a word swipe exclude each other (`GestureGuard`), and a
 swipe that runs on to the space bar is cut back to its last letter (`SwipeEnds.trimRunOn`). Details, numbers and the reasons for each choice:
 docs/engine-swipe.md section 9.
+
+## 51. Learned decision weights (rule version 13, schema 26, branch p2-learner)
+
+The word decision's weights (section 25: touch 1, n-gram 0.2, the user's own words 0.5, the model per profile, margin 0, the short-word margins
+of section 44) and the key targets' gamma (section 47) were fitted on public text. A small learner on the phone estimates them from the user's own
+outcomes, numbers only. It always learns (shadow); the switch `vb_learned_weights` (Vibeboard data screen, OFF by default) makes the learned values
+decide: `CascadeLive.evaluate` and the logged mixture (`mixtureIndex`) call `CascadeRule.decide` with them, and `KeyPriors.fieldParams` builds the
+decision function with the learned gamma. With the switch off, or while nothing has moved, the calls are exactly the old ones.
+
+**What is learned, from which signal.** Word decision (`engine.learn.WordLearner`, one per language model, at most three): the n-gram weight, the
+user-words weight, the model weight, the margin for a typed string the lexicon knows and for one it does not (three letters or more), and one shift of
+the two short-word margins. A judged word is one whose final word is known and is the typed string or one of the candidates the model scored.
+Its weight in the estimate: 1 when the user acted (restored, picked from the strip, retyped or edited later, taught on the review screen; the last is
+the only label that does not depend on who acted); 0.25 when the word was simply kept AND what acted is what the default weights decide; 0 when it was
+kept and what acted differs from the defaults. So a kept word, whose label favours whatever acted (an unnoticed error counts for it), can never speak
+for a departure from the defaults; the bias that remains pulls toward the defaults, the safe side. Key targets (`GammaLearner`): every labelled tap
+whose nearest competitor is within 8 nats of touch log-likelihood: the label's touch term and ln P minus the competitor's; weight 1 for gold and
+pick tiers, 0.1 for plain and auto taps whose registered key is the one the default gamma prefers, else 0. The touch width is not a separate
+parameter: the touch model already learns it, and the decisions depend only on the ratio of the prior's weight to it.
+
+**Estimator.** A conditional logit (softmax over the typed string and the scored candidates; utilities = scale x (touch + weights x terms − class
+margin)) learned online by adding each event's quadratic approximation at the current estimate (a Laplace / assumed-density step): the sums H (7x7)
+and b (7) are sufficient for the penalised maximum, so no rows are kept. Estimate = argmax of the sums plus a Gaussian prior around the defaults
+(worth 1,600 public words of information; the scale, which no decision depends on, is free), solved by a 7x7 elimination every 100 judged words.
+Chosen over gradient steps on a buffer because it needs no step size, stores 56 numbers instead of rows, and forgets exactly by decay. Guards:
+every weight in a band around its default (n-gram 0.05-0.6, user words 0.1-0.9, model default −0.2 to +0.35, margins −0.5 to 2, short shift −1 to
++1.5; gamma 0.25-0.8); nothing moves before 150 weighted events of which 100 (decayed) carry the user's own signal; the weights a decision uses move at
+most 0.01 (margins 0.02) per 100 judged words toward the estimate; half-life 10,000 judged words (gamma 20,000 taps); a counterfactual monitor
+on words where the user acted and the learned and default decisions differ falls back to the defaults and forgets when the learned side is behind by
+more than 2·sqrt(discordant) (at least 8). Gamma: the likelihood's gamma is 1 for a calibrated touch model and prior; the default 0.5 is
+deliberately below it, so the live gamma is 0.5 x the user's likelihood gamma (the same caution at the user's calibration).
+
+**Stored** (files/vibeboard/learner.bin, encrypted with its own keys, readable only while the phone is unlocked; `collect.LearnerModel`): per model
+block (key = a number derived from the model profile) the two default weights it started from and 75 numbers (H 49, b 7, estimate 7, applied 7,
+evidence and signal weight, 6 counts, 2 monitor sums, fallbacks, 4 shadow counts: decisions the applied weights would change and whether the
+final word was the learned, the default or neither); for gamma 15 numbers. No word, no candidate, no text, no time. Nothing is learned from a
+private field ([Keep] and field class NORMAL). "Reset learned weights" (with a confirmation), "Forget everything I typed" and "Erase collected data"
+delete it; the backup copy and the backup file carry it only when the learned-data backup is on. A lesson of the review screen is learned only while
+its word is still in memory. The export (schema 26) has the values, estimates, defaults and counts.
+
+**Simulated writers** (public text, the decoder and the model in the loop, 40,000 words x 5 seeds per writer; a writer's intended word is drawn from
+the logit with its true weights; labels as on the phone: 3 % strip picks, 60 % of the acting rule's errors noticed, 5 % of the rest taught, the
+others kept as committed; shadow = the defaults act, live = the learned weights act). Wrong words per 1,000 against the defaults in words
+10,000-20,000 (oracle = the true weights in brackets), shadow / live: sloppy typist (touch weighs less: n-gram 0.33, model 0.75) −7.1 / −4.4
+(−7.5 / −6.9); a writer the model predicts worse (model 0.25) −1.7 / −1.1 (−2.2 / −2.0); heavy slang (unknown-word margin 1.5, short +1) −0.4 /
+−0.7 (−0.8 / −1.3); weights beyond the bands −18.7 / −18.4 (−26.6 / −25.9; the learned values stop at the band edges). A writer at the defaults:
++0.4 / +0.4, the worst seed in any window +2.0. Nothing moves in the first ~2,500 words (100 signals at the simulated 4 % signal rate). Gamma on
+synthetic two-key taps (touch spread 0.8 / 1 / 1.3 / 1.7 x the touch model's): live gamma after 100,000 taps 0.35 / 0.47 / 0.73 / 0.80, key
+errors per 1,000 taps +0.6 / +0.4 / −6.2 / −12.6 against 0.5 (a precise typist gets a more cautious prior: a little accuracy for fewer flips).
+
+Tests: `engine.learn.DecisionLearnerTest` (recovery of a synthetic writer, bands, minimum evidence, shrinkage and rate, the kept-word rule, the
+monitor, storage round trip, the learner's decision equals `CascadeRule.decide`, gamma), `collect.VbLearnerTest` (private fields, reset, backup
+gating, numbers only, and 20,000 random decisions identical to the default mixture with the switch off).
