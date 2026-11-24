@@ -201,8 +201,14 @@ public final class InputLogic {
         mInputLogicHandler.reset();
         mConnection.requestCursorUpdates(true, true);
         setInlineEmojiSearchAction(false);
-        // vibeboard: an empty field asks for next-word predictions too (a message start); they take the place of the hint to set start suggestions, never of
-        // start suggestions the user set (dev.vibeboard.predict.PredictController)
+    }
+
+    /**
+     * vibeboard: an empty field asks for next-word predictions too (a message start, also when a chat app restarts its field at a send); they take the
+     * place of the hint to set start suggestions, never of start suggestions the user set (dev.vibeboard.predict.PredictController). Called by LatinIME
+     * after its start set the neutral strip (and cancelled pending updates).
+     */
+    public void vbPostStartStrip(final SettingsValues settingsValues) {
         try {
             final EditorInfo vbEi = mLatinIME.getCurrentInputEditorInfo();
             if (vbEi != null && vbEi.initialSelStart <= 0 && vbEi.initialSelEnd <= 0 && settingsValues.needsToLookupSuggestions() && settingsValues.mBigramPredictionEnabled
