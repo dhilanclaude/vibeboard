@@ -208,23 +208,6 @@ public final class InputLogic {
      * place of the hint to set start suggestions, never of start suggestions the user set (dev.vibeboard.predict.PredictController). Called by LatinIME
      * after its start set the neutral strip (and cancelled pending updates).
      */
-    public void vbAfterNeutralStrip(final SettingsValues settingsValues) {
-        // vibeboard: the neutral strip was set (after punctuation, a line break, a swap of a space, ...) at a sentence or line start: predictions are asked
-        // for instead. Checked once the key's handling is over (the automatic space after a mark is inserted after the neutral strip is set), and asked
-        // after the neutral strip; never twice while an update is pending.
-        try {
-            mLatinIME.mHandler.post(() -> {
-                try {
-                    if (mLatinIME.mHandler.hasPendingUpdateSuggestions() || !vbAtStart(settingsValues)) return;
-                    mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
-                    VbCollect.countArm("pred.start_ask_neutral");
-                } catch (Throwable ignored) {
-                }
-            });
-        } catch (Throwable ignored) {
-        }
-    }
-
     public void vbPostStartStrip(final SettingsValues settingsValues) {
         try {
             final EditorInfo vbEi = mLatinIME.getCurrentInputEditorInfo();
