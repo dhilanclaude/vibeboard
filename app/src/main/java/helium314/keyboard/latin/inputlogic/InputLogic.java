@@ -3329,7 +3329,7 @@ public final class InputLogic {
                 handler.postResetCaches(tryResumeSuggestions, remainingTries - 1);
                 return false;
             }
-            final int step = remainingTries == 0 ? 1 : -remainingTries; // vibeboard: slow tries, each later than the one before
+            final int step = remainingTries == 0 ? 1 : -remainingTries + 1; // vibeboard: the next slow try, each later than the one before
             if (step < VB_SLOW_STEPS) {
                 dev.vibeboard.typing.EditorTrace.callback("retry-slow", "step=" + step);
                 handler.postResetCachesSlow(tryResumeSuggestions, step);
