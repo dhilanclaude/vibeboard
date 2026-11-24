@@ -47,7 +47,7 @@ object CollectCodec {
     /** 21: model_ctx rows gain sample_weight (shadow scoring sampled one word in N: 1/p weights); pred arrival 7 (model predictions only after a pause: a touch came first); scorecard counters sc.<arm>.* */
     /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
     /** 24: decoder.short_kind (the typed string's short-word class for rule version 8: bit 1 the short-unknown bonus was added to it, bit 2 it is a one-letter chat abbreviation, LiveDecoder.CHAT_LETTER_BONUS); decoder_fields also names segment (written since 22) */
-    const val SCHEMA = 25
+    const val SCHEMA = 26
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",

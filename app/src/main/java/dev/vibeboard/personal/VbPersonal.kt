@@ -272,6 +272,7 @@ object VbPersonal {
         val r = rt
         try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
         model.clear()
+        try { dev.vibeboard.collect.VbLearner.reset() } catch (_: Throwable) {} // vibeboard: the learned decision weights go with everything typed
         if (r == null) return
         run {
             model.clear(); waiting.clear()

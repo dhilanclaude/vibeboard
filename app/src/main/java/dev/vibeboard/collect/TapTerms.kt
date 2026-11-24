@@ -41,6 +41,26 @@ object TapTerms {
     /** time between two touches going down: 0 below 120 ms, 1 to 200, 2 to 300, 3 to 500, 4 beyond */
     fun dtBin(ms: Long): Int = when { ms < 120 -> 0; ms < 200 -> 1; ms < 300 -> 2; ms < 500 -> 3; else -> 4 }
 
+    /**
+     * For the learner of gamma ([VbLearner.onTap]): the label's touch term and ln P minus its nearest plausible competitor's, under the decision function in
+     * effect and its prior, and 1 if the key that registered is the one the default gamma prefers of the two (else 0); null without a prior snapshot or competitor.
+     */
+    fun gammaTerms(t: Tap, target: Int): DoubleArray? {
+        val s = t.priorSnap as? KeyPriors.Snapshot ?: return null
+        if (t.priorState != KeyPriors.READY_SAME && t.priorState != KeyPriors.READY_CHANGED) return null
+        val field = s.field(if (KeyPriors.mode == TapMode.FREE) TapMode.FREE else TapMode.PROTECTED)
+        if (!field.isCandidate(target)) return null
+        val x = Math.floor(t.x.toDouble()); val y = Math.floor(t.y.toDouble())
+        val pc = if (t.stockCode != Tap.NO_CODE) t.stockCode else s.geometry.printedKey(x, y).code
+        val comp = field.competitor(x, y, pc, target)
+        if (comp < 0) return null
+        val ltT = field.logTouch(target, x, y); val ltC = field.logTouch(comp, x, y)
+        if (!ltT.isFinite() || !ltC.isFinite() || ltC < ltT - PLAUSIBLE_NATS || ltT < ltC - PLAUSIBLE_NATS) return null
+        val dp = ln(max(s.prior.prob(target), MIN_PROB)) - ln(max(s.prior.prob(comp), MIN_PROB))
+        val preferred = if (ltT - ltC + KeyPriors.GAMMA * dp > 0) target else comp
+        return doubleArrayOf(ltT - ltC, dp, if (t.code == preferred) 1.0 else 0.0)
+    }
+
     private fun compute(t: Tap, target: Int): IntArray {
         val out = IntArray(FIELDS.size) { -1 }
         out[0] = t.priorState

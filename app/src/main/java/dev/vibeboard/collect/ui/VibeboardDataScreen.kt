@@ -60,6 +60,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmCaps by remember { mutableStateOf(false) }          // vibeboard: every irreversible delete asks first
     var confirmRecentHours by remember { mutableStateOf(0) }       // 0: none asked, 1 or 24: the hours to forget
     var askPersonalDelete by remember { mutableStateOf(false) }
+    remember { dev.vibeboard.collect.VbLearner.init(ctx) } // vibeboard: the learned decision weights are read in the background
+    var confirmLearnerReset by remember { mutableStateOf(false) }
+    val learner by produceState(dev.vibeboard.collect.VbLearner.summary()) {
+        while (true) { value = dev.vibeboard.collect.VbLearner.summary(); delay(2000) }
+    }
     val personalCounts by produceState(dev.vibeboard.personal.VbPersonal.counts()) {
         while (true) { value = dev.vibeboard.personal.VbPersonal.counts(); delay(2000) }
     }
@@ -219,6 +224,17 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     onClick = { confirmRecentHours = 24 })
                 Preference(name = stringResource(R.string.vb_personal_forget_all), description = stringResource(R.string.vb_personal_forget_all_summary),
                     onClick = { confirmPersonalForget = true })
+                // vibeboard: the learned decision weights: the switch (off: they are learned in shadow only), the values next to the defaults, the reset
+                PreferenceCategory(stringResource(R.string.vb_learner_header))
+                SwitchPreference(stringResource(R.string.vb_learned_weights), key = dev.vibeboard.collect.VbLearner.PREF, default = dev.vibeboard.collect.VbLearner.DEFAULT,
+                    description = stringResource(R.string.vb_learned_weights_summary)) { on -> dev.vibeboard.collect.VbLearner.live = on }
+                Text(
+                    learnerLine(learner),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Preference(name = stringResource(R.string.vb_learner_reset), description = stringResource(R.string.vb_learner_reset_summary),
+                    onClick = { confirmLearnerReset = true })
             }
         }
     }
@@ -228,6 +244,13 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             text = { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_off_ask else R.string.vb_personal_forget_all_confirm)) },
             confirmButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll() }) { Text(stringResource(R.string.vb_personal_delete)) } },
             dismissButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false }) { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_keep else android.R.string.cancel)) } },
+        )
+    if (confirmLearnerReset)
+        AlertDialog(
+            onDismissRequest = { confirmLearnerReset = false },
+            text = { Text(stringResource(R.string.vb_learner_reset_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmLearnerReset = false; dev.vibeboard.collect.VbLearner.reset() }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmLearnerReset = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
     if (confirmCaps)
         AlertDialog(
@@ -253,6 +276,17 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { confirmErase = false; VbCollect.erase() }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { confirmErase = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
+}
+
+/** the learned decision weights next to their defaults, numbers only (learned / default) */
+private fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
+    fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
+    val d = s.defaults
+    val w = s.model ?: d
+    val words = if (w == null || d == null) "" else "Words (learned / default): model ${f(w.model)} / ${f(d.model)}, n-gram ${f(w.ngram)} / ${f(d.ngram)}, " +
+        "your words ${f(w.user)} / ${f(d.user)}, margins ${f(w.kWord)} ${f(w.kUnknown)} ${f(w.kShort)} / ${f(d.kWord)} ${f(d.kUnknown)} ${f(d.kShort)}. "
+    return words + "Key targets gamma ${f(s.gamma)} / ${f(s.gammaDefault)}. Learned from ${s.strong} words you corrected or picked, ${s.kept} kept, " +
+        "${s.gammaTaps} taps; would have changed ${s.changed} decisions. " + (if (s.live) "In use." else "Not in use (shadow).")
 }
 
 private fun appVersion(ctx: android.content.Context): String = try {
