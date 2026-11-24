@@ -2316,18 +2316,20 @@ end). At a word start (nothing typed yet) the boundary decode of the next-word p
 prior of those keys for the slot (a mark typed after the space attaches to the previous word). Both floored at 1 %. Enter never takes part.
 
 **Regions** (tests). `TapFieldTest` (engine): the fast decision (neighbour lists) equals the definition on 400,000 random points of 200 random states
-(personal offsets up to 0.15 pitch, widths 0.15-0.35, gamma 0.3-1); 120 maps of random states at gamma 0.5 and 1 on a 2 px grid: every key one
-4-connected piece containing a 6 x 6 px square, apart from 2 raster tips (pieces of at most 3 cells touching their region diagonally where it narrows to
-a point); function keys keep exactly their cells; the core keeps the printed key against any prior. `KeyTargetModesTest` (app, real keyboard): 12 exact
+(personal offsets up to 0.15 pitch, widths 0.15-0.35, gamma 0.3-1); 120 maps of random states at gamma 0.5 on a 2 px grid: every key one
+4-connected piece containing a 6 x 6 px square apart from 6 crumbs of at most 3 cells in 6 maps (where a region narrows to a point, or at the corner
+where Backspace meets m, k and l); at gamma 1, 1 of 120 maps has a larger extra piece. Function keys keep exactly their cells; the core keeps the
+printed key against any prior. `KeyTargetModesTest` (app, real keyboard): 12 exact
 pixel maps through the key detector (every pixel, no sampling) of random states in both modes: one piece per key with a 5 x 5 square; the overlay's
-sampled map equals them pixel for pixel; the rule before on the same Protected states for comparison. At gamma 2 a key can shrink to a sliver
+sampled map equals them pixel for pixel; the rule before, on the same 6 Protected states, has 69 islands or thin pieces. Keeping a key past a
+function key from taking a touch (`walls`, tried) changed nothing measurable (5 crumbs against 6) and is left off. At gamma 2 a key can shrink to a sliver
 (it is not done).
 
 **How often Protected differs from the rule before** (simulation below, n-gram and model-mixed prior; the old rule = PriorRule over the static
-regions with the space edge): 0.71 % of the simulated taps (0.72 % n-gram only), 3.6 % of uniform points of the letter rows and the bar's row. Of the
+regions with the space edge): 0.71 % of the simulated taps (0.72 % n-gram only), 3.5 % of uniform points of the letter rows and the bar's row. Of the
 taps that differ: 49 % lie where the two old base rules disagreed (the static regions against the touch model: the seams), 44 % within 0.1 pitch of an
 old border, 5 % where the space edge of the hit regions decided, 0.5 % involve comma or period, 0.7 % elsewhere. Of the area: seams 17 %, old borders
-42 %, space edge 15 %, comma and period 21 %, elsewhere 5 % (far keys the old rule let win, outside 0.1 pitch of its border).
+41 %, space edge 16 %, comma and period 21 %, elsewhere 5 % (far keys the old rule let win, outside 0.1 pitch of its border).
 
 **Simulation** (public text, `EvalMain keyprior`, the typist of the newest export, test split, 20 shards x 2,500 words, about 235,000 taps; wrong
 letters per 1,000 letter taps of lexicon words; differences against Off with standard errors over shards):
