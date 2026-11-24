@@ -366,13 +366,29 @@ object KeyPriors {
      */
     @JvmStatic fun stateAfterReset(typed: CharSequence?, prevWords: Array<String>?, why: Int) {
         if (legacy || typed == null || !wanted()) return
-        stateChanged(typed, prevWords, why)
+        stateChanged(typed, prevWords, why, approx = true)
+    }
+
+    /**
+     * The letters of a word whose taps are not known (a word re-opened by the resume after a cursor move, an editor that restarted the input) as if tapped at
+     * the key centres of the layout shown: the next key's prior depends on the letters before it and on the previous words, so it can be asked for at once
+     * for the new position. null if a character is not a letter or digit key of that layout.
+     */
+    private fun centreTaps(word: String): List<Tap>? {
+        val g = shownGeometry ?: return null
+        if (word.isEmpty() || word.length > 40) return null
+        val out = ArrayList<Tap>(word.length)
+        for (ch in word.lowercase()) {
+            if (!(ch in 'a'..'z' || ch in '0'..'9') || !g.hasKey(ch.code)) return null
+            out.add(Tap(ch.code, g.centreX(ch.code), g.centreY(ch.code), 0L, g))
+        }
+        return out
     }
 
     /** whether [stateAfterReset] would do anything (InputLogic skips reading the context otherwise) */
     @JvmStatic fun aheadWanted(): Boolean = !legacy && wanted()
 
-    private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int) {
+    private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int, approx: Boolean = false) {
         val ctxKey = prevWords?.joinToString("\u0001")
         val id: Long; val slot: Long
         synchronized(publishLock) {
@@ -402,7 +418,7 @@ object KeyPriors {
                 t = last
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
-            else { taps = tapsOf(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
+            else { taps = tapsOf(t) ?: (if (approx) centreTaps(t) else null) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
             if (taps.any { it.geometry.profile != geometry.profile }) return
             val req = Request(id, t, taps, context, geometry, preview, slot, noModel = sides != null)
             lastRequest = req

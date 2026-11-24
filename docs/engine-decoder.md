@@ -2497,6 +2497,8 @@ and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see
 
 Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
 
+The field-start request is made with the model switched off for it (`VbPredict.onStripShown(..., atFieldStart = true)`): `PredictEnv.modelReady()` preloads an unloaded model, and the first version of the hook loaded it at the first field start after the import, outside a collected field, so acceptance step 6 saw no `llm_load` timing (phase2a-83: FAIL, 83b: PASS). A field start has no word before the cursor, so the model was never asked there anyway.
+
 ## 53. The learned offsets in the decision function (branch p2-keyshape)
 
 The key-target decision function (section 47) takes its centres as the printed centre plus the learned landing offset of the personal hit regions
@@ -2518,6 +2520,15 @@ the printed cells'). The decision rule is unchanged (rule version too).
 What still differs with a uniform prior, on the same offsets: the hit regions are rectangles (a touch inside exactly one moved rectangle goes to its
 key) and the function takes the nearest moved centre, which is not the same where staggered rows meet (slanted borders), and the space bar is not a
 moved rectangle in the function (only the regions move its top edge, and only where the setting for the bar's edge says so).
+
+**After a cursor move (86b).** A tap inside the text moves the cursor. `onUpdateSelection` invalidated the prior (`VbCollect.userMovedCursor`) and the request that follows
+(`vbKeyPriorAfterReset`) passed no word while one was composing, so none was asked for; the delayed resume of the word under the cursor
+(`restartSuggestions` -> `composingRestarted` -> `KeyPriors.invalidate`) never asked either. The next key had no prior ("no prior for this state" in the
+key-target view) until the key after it, however long the pause: on a test device 24 of 24 real taps after a cursor move (inside a word, at a word start,
+between words; pauses 0.3 to 5 s) found none. Now both paths ask at once for the state at the new position: the letters before the cursor (the composing
+word's prefix, or a word start) with the previous words there (`KeyPriors.stateAfterReset`); a word whose taps are not known is taken as tapped at the
+key centres of the layout shown (`centreTaps`), and a prior computed earlier for the same state is taken again for the new state id. Tests:
+`VbKeyPriorMoveTest`.
 
 ## 54. Shift only sets the case; hashtags; an absorbed space after a pick; the previous message as context in shadow (branch p2-shiftfix)
 
