@@ -86,7 +86,12 @@ object KeyPriors {
     /** the decision function's weights per mode (generic values, docs/engine-decoder.md "One decision function") */
     val FIELD_PROTECTED = TapFieldParams.protected(0.5)
     val FIELD_FREE = TapFieldParams.free(0.5)
-    fun fieldParams(m: TapMode): TapFieldParams = if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
+    fun fieldParams(m: TapMode): TapFieldParams {
+        // the switch vb_learned_weights (off by default): gamma learned on the phone once it has moved (dev.vibeboard.collect.VbLearner); the other limits stay
+        val g = dev.vibeboard.collect.VbLearner.liveGamma()
+        if (g != null) TapFieldParams.of(m, g)?.let { return it }
+        return if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
+    }
     /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0

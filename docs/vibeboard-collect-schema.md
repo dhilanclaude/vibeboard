@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 25)
+# Vibeboard collected data: export schema (schema 26)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -435,6 +435,17 @@ Stages of the model-mixed key targets: `key_prior_model` (the letter-table looku
 of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown bonus to it (not a lexicon word, not known through the user's dictionaries,
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
+
+**Schema 26: the learner of the decision weights** (branch p2-learner; docs/engine-decoder.md, "Learned decision weights"). Header fields, strings of
+numbers only (never a word): `learner_mode` (`shadow`: the switch `vb_learned_weights` is off and the defaults decide; `live`: the learned values
+decide), `learner_fields` (the order of the six word weights: ngram, user, model, k_word, k_unknown, k_short). Per language-model block N (0 = least
+recently used; at most three): `learner_wordN_applied` (what a decision uses with the switch on), `learner_wordN_estimate` (the shrunk, banded
+estimate before the rate limit), `learner_wordN_defaults`, `learner_wordN_counts` (named by `learner_word_counts_fields`: events, signal_events,
+kept_events, fallbacks, would_change, changed_user_learned, changed_user_default, changed_user_neither: judged words seen, those with the user's own
+signal, kept words used, monitor fallbacks, words where the applied and the default weights decide differently, and of those whether the final word
+was the learned decision's, the default's or neither), `learner_wordN_evidence` (decayed event weight, decayed signal weight). `learner_gamma`
+(applied, estimate, default) and `learner_gamma_counts` (taps, explicit-label taps, kept taps used, taps where the applied gamma would choose the
+other key of the two). Counts run since the last reset of the learned weights.
 
 **Schema 25: the decision function's terms and the thumb's travel per sampled tap** (branch p2-freekeys; docs/engine-decoder.md, "One decision
 function"). Every row of `touch.sample` and `touch.sample_space` gains 17 elements after `length_class`, named in the `fields` list (rows of earlier

@@ -118,6 +118,7 @@ object VbCollect {
             dev.vibeboard.typing.CapsStore.backupPrefChanged()
             dev.vibeboard.personal.VbPersonal.backupPrefChanged() // vibeboard: the personal store's copy (its tables only)
             dev.vibeboard.typing.CorrStore.backupPrefChanged() // vibeboard: the learned corrections' copy
+            VbLearner.backupPrefChanged() // vibeboard: the learned decision weights' copy
         }
     }
 
@@ -383,6 +384,7 @@ object VbCollect {
             dev.vibeboard.typing.CapsStore.transportBytes()?.let { parts[BackupTransport.Part.CAPS] = it }
             dev.vibeboard.personal.VbPersonal.transportBytes()?.let { parts[BackupTransport.Part.PERSONAL] = it } // vibeboard
             dev.vibeboard.typing.CorrStore.transportBytes()?.let { parts[BackupTransport.Part.CORRECTIONS] = it } // vibeboard
+            VbLearner.transportBytes()?.let { parts[BackupTransport.Part.LEARNER] = it } // vibeboard: the learned decision weights (numbers only)
             return BackupFile.encode(passphrase, parts, iterations) to BackupResult.OK
         } catch (_: Throwable) { return null to BackupResult.FAILED }
     }
@@ -404,6 +406,8 @@ object VbCollect {
             if (personal != null && !dev.vibeboard.personal.VbPersonal.canImport()) return BackupResult.NOT_READY
             val corrections = parts[BackupTransport.Part.CORRECTIONS] // vibeboard
             if (corrections != null && !dev.vibeboard.typing.CorrStore.canImport()) return BackupResult.NOT_READY
+            val learner = parts[BackupTransport.Part.LEARNER] // vibeboard
+            if (learner != null && !VbLearner.canImport()) return BackupResult.NOT_READY
             val stats = parts[BackupTransport.Part.STATS]
             if (stats != null) when (st.importOlder(stats)) {
                 SecureStore.ImportResult.INVALID -> return BackupResult.DAMAGED
@@ -413,6 +417,7 @@ object VbCollect {
             if (caps != null && dev.vibeboard.typing.CapsStore.importOlder(caps) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED
             if (personal != null && dev.vibeboard.personal.VbPersonal.importOlder(personal) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
             if (corrections != null && dev.vibeboard.typing.CorrStore.importOlder(corrections) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
+            if (learner != null && VbLearner.importOlder(learner) == SecureStore.ImportResult.INVALID) return BackupResult.DAMAGED // vibeboard
             return BackupResult.OK
         } catch (_: Throwable) { return BackupResult.FAILED }
     }
@@ -453,6 +458,8 @@ object VbCollect {
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
             withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
+            // schema 26: the learner of the decision weights, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
+            try { VbLearner.exportMeta(withDay, VbLearner.live) } catch (_: Throwable) {}
             // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()
