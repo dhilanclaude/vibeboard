@@ -33,6 +33,10 @@ import java.util.concurrent.atomic.AtomicReference
  * words, a cursor inside the word, digits, or where an explicit replacement (text replacement, automatic I, learned correction, whitelist) stands.
  * Numbers only leave the device: counters spacefix.* in the export, the decoder element's `segment` row, and in the debug correction log the marker
  * "space-split" with the reading's word count and boundary kinds.
+ *
+ * Who splits is counted apart (the scorecard's "corr spacefix" counts both): with the keyboard's own autocorrection acting, this repair splits ([atCommit]:
+ * spacefix.split, .split.KIND, .split_3plus, .split_omitted); with the decoder acting, its multi-word reading is part of its decision and the commit is noted
+ * by [noteDecoderSplit]: spacefix.decoder_split, .decoder_split.KIND, .decoder_split_3plus. KIND is tap, omit or mixed ([kindOf]).
  */
 object SpaceRepair {
     const val PREF = "vb_repair_missing_spaces"
@@ -54,6 +58,9 @@ object SpaceRepair {
     /** by the kind of its boundaries ([kindOf]): spacefix.split.tap / .omit / .mixed (the repair), spacefix.decoder_split.* (the decoder acting), spacefix.restored.* (either) */
     const val C_SPLIT_BY = "spacefix.split."
     const val C_DECODER_SPLIT_BY = "spacefix.decoder_split."
+    /** a committed split made by the acting decoder (all kinds); spacefix.split counts only the repair of the keyboard's own autocorrection */
+    const val C_DECODER_SPLIT = "spacefix.decoder_split"
+    const val C_DECODER_SPLIT3 = "spacefix.decoder_split_3plus"
     const val C_RESTORED_BY = "spacefix.restored."
 
     /** the setting and the decoder switch (read at every field start); the repair acts only with the switch off */
@@ -87,11 +94,13 @@ object SpaceRepair {
     private val blockedHere = LinkedHashSet<String>()
     /** the last split committed: (typed string, committed words), for the correction kind of the commit; memory only */
     @Volatile private var lastSplit: Pair<String, String>? = null
+    /** the last split the acting decoder committed (see [noteDecoderSplit]); memory only */
+    @Volatile private var decoderSplit: Pair<String, String>? = null
 
     /** Something changed the text or the cursor outside the typing path (a pick, a cursor move, a field change): no result is current any more. */
     @JvmStatic fun invalidate() { synchronized(lock) { state.incrementAndGet(); ready = null } }
     /** "Erase collected data", or the end of the service: everything held is dropped. */
-    @JvmStatic fun forget() { invalidate(); pending.set(null); note = null; lastSplit = null; synchronized(blocked) { blocked.clear(); recent.clear() } }
+    @JvmStatic fun forget() { invalidate(); pending.set(null); note = null; lastSplit = null; decoderSplit = null; synchronized(blocked) { blocked.clear(); recent.clear() } }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] (null: no word, a gesture, a resumed word or a cursor inside the word) and
@@ -173,7 +182,7 @@ object SpaceRepair {
     private fun isBlocked(typed: String) = synchronized(blocked) { blocked.contains(typed.lowercase()) || blockedHere.contains(typed.lowercase()) }
 
     /** A field ended or started: what a private field remembered is gone ([dev.vibeboard.collect.Keep]). */
-    @JvmStatic fun fieldEnded() { synchronized(blocked) { blockedHere.clear() }; lastSplit = null }
+    @JvmStatic fun fieldEnded() { synchronized(blocked) { blockedHere.clear() }; lastSplit = null; decoderSplit = null }
 
     private fun decision(typed: String, stock: String?, autoI: Boolean, count: Boolean): String? {
         val r = current(typed) ?: return null
@@ -238,19 +247,21 @@ object SpaceRepair {
         } catch (_: Throwable) { return null }
     }
 
-    /** whether committing [typed] as [committed] was a split of this feature (the commit's correction kind) */
+    /** whether committing [typed] as [committed] was a split, by this repair or by the acting decoder (the commit's correction kind: the scorecard's "spacefix") */
     @JvmStatic fun isSplit(typed: CharSequence?, committed: CharSequence?): Boolean {
-        val l = lastSplit ?: return false
-        return typed != null && committed != null && l.first == typed.toString() && l.second == committed.toString()
+        if (typed == null || committed == null) return false
+        val t = typed.toString(); val c = committed.toString()
+        return lastSplit.let { it != null && it.first == t && it.second == c } || decoderSplit.let { it != null && it.first == t && it.second == c }
     }
 
     /**
      * The user restored the typed string [typed] over a split, through the strip (the word memory, dev.vibeboard.typing.WordMemory): it counts against
      * the split, and the same typed string is not split again in this session (memory only). Learning the restored word is the restore's own business.
      */
-    @JvmStatic fun onRestore(typed: String) {
-        lastSplit = null
+    @JvmStatic @JvmOverloads fun onRestore(typed: String, scorecard: Boolean = false) {
+        lastSplit = null; decoderSplit = null
         VbCollect.countOnly(C_RESTORED)
+        if (scorecard) VbCollect.countArm("restored.spacefix") // the strip path: the collector finds no word of its own to count (the split's words are not one pending word); the Backspace revert is counted there
         synchronized(blocked) { recent[typed.lowercase()] }?.let { VbCollect.countOnly(C_RESTORED_BY + kindOf(it)) }
         synchronized(blocked) {
             if (!dev.vibeboard.collect.Keep.allowed()) { blockedHere.add(typed.lowercase()); return } // a private field: blocked there only, nothing kept
@@ -274,9 +285,18 @@ object SpaceRepair {
         while (recent.size > BLOCK_MAX) recent.remove(recent.keys.first())
     }
 
-    /** The decoder, acting, committed [typed] as several words with the boundary kinds [bounds]: counted by kind, and remembered for the restore counters. */
-    @JvmStatic fun noteDecoderSplit(typed: String, bounds: String) {
-        try { VbCollect.countOnly(C_DECODER_SPLIT_BY + kindOf(bounds)); remember(typed, bounds) } catch (_: Throwable) {}
+    /**
+     * The decoder, acting, committed [typed] as the words [committed] with the boundary kinds [bounds] (VbCollect.onCommit, every committed split, whether or not a
+     * tuning event exists): counted in total, by kind and for three or more words, remembered for the restore counters, and known to [isSplit] so that the
+     * commit's correction kind is "spacefix" (the scorecard counts every committed split, whoever made it).
+     */
+    @JvmStatic fun noteDecoderSplit(typed: String, committed: String, bounds: String) {
+        try {
+            decoderSplit = Pair(typed, committed)
+            VbCollect.countOnly(C_DECODER_SPLIT); VbCollect.countOnly(C_DECODER_SPLIT_BY + kindOf(bounds))
+            if (bounds.length + 1 >= 3) VbCollect.countOnly(C_DECODER_SPLIT3)
+            remember(typed, bounds)
+        } catch (_: Throwable) {}
     }
     /** tests */
     fun latest(): Ready? = ready

@@ -35,6 +35,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -84,7 +85,7 @@ class VbPrevCheckTest : VbInputHarness() {
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); CascadeLive.reset(); DecoderShadow.setAppForTest(null)
         DecoderShadow.installLexiconForTest(lexicon)
         CascadeLive.debounceMs = 0
-        PrevCheck.reset(); PrevCheck.margin = dev.vibeboard.engine.decode.PrevWordRule.DEFAULT_MARGIN
+        PrevCheck.reset(); PrevCheck.margin = dev.vibeboard.engine.decode.PrevWordRule.DEFAULT_MARGIN; PrevCheck.enabled = true // off by default: these tests are of the check itself
         model = File.createTempFile("vb-prev", ".gguf").apply { writeText("GGUF") }
         engine = LlmEngine(backend).also { it.setModel(model.path) }
         core = LlmGlueCore({ true }, VbCollect::currentEventId, { l -> ShadowScorer(engine, l) }, sink, hook = DecoderShadow, modelReady = { true },
@@ -105,7 +106,7 @@ class VbPrevCheckTest : VbInputHarness() {
 
     @AfterTest fun tearDown() {
         LlmGlue.setCoreForTest(null); engine.shutdown(); model.delete()
-        DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset(); CascadeLive.reset(); CascadeLive.debounceMs = CascadeLive.DEBOUNCE_MS; PrevCheck.reset()
+        DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset(); CascadeLive.reset(); CascadeLive.debounceMs = CascadeLive.DEBOUNCE_MS; PrevCheck.reset(); PrevCheck.enabled = PrevCheck.DEFAULT_ENABLED
     }
 
     private fun tapKey(ch: Char) { t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, 0f, 0f)); key(ch.code) }
@@ -149,6 +150,17 @@ class VbPrevCheckTest : VbInputHarness() {
         assertEquals(39f, p.leadRight); assertEquals(-1f, p.leadLeft)
         assertEquals(0, p.finalIs, "the user kept its")
         assertEquals(1, p.version)
+    }
+
+    @Test fun theCheckIsOffByDefaultNothingIsAskedOrRecorded() {
+        assertFalse(PrevCheck.DEFAULT_ENABLED, "the user decided the check is not useful: off unless a switch turns it on")
+        warmUp()
+        PrevCheck.enabled = PrevCheck.DEFAULT_ENABLED
+        modelPrefersFromBeforeThe()
+        word("its"); word("the"); word("cat")
+        VbCollect.keyboardHidden()
+        assertTrue(backend.scored.none { "its the" in it }, "no request for the previous word: ${backend.scored}")
+        assertTrue(checks().isEmpty(), "no prev_check element: ${checks()}")
     }
 
     @Test fun aSmallRightContextLeadProposesNothing() {

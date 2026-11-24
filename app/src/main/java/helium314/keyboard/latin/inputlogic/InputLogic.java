@@ -381,7 +381,7 @@ public final class InputLogic {
         if (vbSplitBefore > 0) {
             final int vbEnd = mConnection.getExpectedSelectionStart();
             mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - vbSplitBefore, vbEnd);
-            if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion);
+            if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion, true);
         } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
         mVbRestoring = vbRestore;
         try {
@@ -2358,6 +2358,16 @@ public final class InputLogic {
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
                 words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Shift and Caps Lock set the case of the words, they do not choose them
                     getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())));
+    }
+
+    // vibeboard: a field starts, or restarts empty after a message was sent (the keyboard has just set its neutral strip, which in an empty field is the start
+    // suggestions or their hint): the sentence-start suggestions are asked for like at any other sentence start (nothing here changes the text, the space
+    // state or the composing state; the user's own start suggestions, when set, stay: dev.vibeboard.predict.PredictController)
+    public void vbPredictAtFieldStart(final SettingsValues settingsValues) {
+        try {
+            if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+            vbPredictAfterStrip(settingsValues);
+        } catch (final Throwable ignored) { }
     }
 
     // vibeboard: the text before the cursor ends at a sentence or line start (dev.vibeboard.engine.personal.Boundary) and predictions are on

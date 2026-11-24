@@ -39,8 +39,12 @@ object PrevCheck {
 
     /** the margin of the rule (tests change it) */
     @Volatile @JvmField var margin = PrevWordRule.DEFAULT_MARGIN
-    /** off switch for tests that must not see the extra request */
-    @Volatile @JvmField var enabled = true
+    /**
+     * The switch of the whole check (nothing is asked, nothing recorded, no `prev_check` element when it is off). OFF by default: the user decided the check is not
+     * useful to them; the code stays, behind this switch (tests of the check turn it on).
+     */
+    @Volatile @JvmField var enabled = DEFAULT_ENABLED
+    const val DEFAULT_ENABLED = false
 
     /** a field change, a cursor move, incognito: the words before are no longer the context of the next one */
     @JvmStatic fun reset() { last = null; generation.incrementAndGet() }
