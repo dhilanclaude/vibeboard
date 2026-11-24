@@ -277,6 +277,13 @@ public class LatinIME extends InputMethodService implements
                     remainingTries, null));
         }
 
+        /** vibeboard: slow retries of the read after a failed one: step 1..8 wait 150, 300, 600, 1000, 1500, 2000, 3000, 4000 ms (arg2 = -step) */
+        public void postResetCachesSlow(final boolean tryResumeSuggestions, final int step) {
+            final int[] delays = { 150, 300, 600, 1000, 1500, 2000, 3000, 4000, 4000 };
+            removeMessages(MSG_RESET_CACHES);
+            sendMessageDelayed(obtainMessage(MSG_RESET_CACHES, tryResumeSuggestions ? 1 : 0, -step, null), delays[Math.min(step, delays.length) - 1]);
+        }
+
         public void postWaitForDictionaryLoad() {
             sendMessageDelayed(obtainMessage(MSG_WAIT_FOR_DICTIONARY_LOAD),
                     DELAY_WAIT_FOR_DICTIONARY_LOAD_MILLIS);
