@@ -196,6 +196,7 @@ class SwiftKeyLayoutTest {
     }
 
     @Test fun numberRowStaysDigitsInEveryShiftState() {
+        latinIME.prefs().edit { putString(Settings.PREF_VB_NUMBER_KEYS, "super") } // the superscripts are one value of the number key setting, no longer the default
         val plain = rows(subtype(), KeyboardElement.ALPHABET)[0]
         for (element in listOf(KeyboardElement.ALPHABET_MANUAL_SHIFTED, KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, KeyboardElement.ALPHABET_SHIFT_LOCKED)) {
             val shifted = rows(subtype(), element)[0]

@@ -90,6 +90,7 @@ fun PreferencesScreen(
         R.string.vb_category_layout, // vibeboard
         Settings.PREF_VB_GREEK_POPUPS, // vibeboard
         Settings.PREF_VB_ENTER_WIDTH, // vibeboard
+        Settings.PREF_VB_NUMBER_KEYS, // vibeboard
         Settings.PREF_VB_SLIDE_POPUP, // vibeboard
         if (prefs.getBoolean(Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP)) Settings.PREF_VB_SLIDE_POPUP_LETTERS else null, // vibeboard
         R.string.settings_category_clipboard_history,
@@ -154,6 +155,18 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_VB_GREEK_POPUPS, R.string.vb_greek_popups, R.string.vb_greek_popups_summary) {
         SwitchPreference(it, Defaults.PREF_VB_GREEK_POPUPS) { KeyboardSwitcher.getInstance().reloadKeyboard() }
+    },
+    Setting(context, Settings.PREF_VB_NUMBER_KEYS, R.string.vb_number_keys, R.string.vb_number_keys_summary) { setting ->
+        ListPreference(
+            setting,
+            listOf(
+                stringResource(R.string.vb_number_keys_none) to VbLayout.NUMKEYS_NONE,
+                stringResource(R.string.vb_number_keys_latex) to VbLayout.NUMKEYS_LATEX,
+                stringResource(R.string.vb_number_keys_shift) to VbLayout.NUMKEYS_SHIFT,
+                stringResource(R.string.vb_number_keys_super) to VbLayout.NUMKEYS_SUPER,
+            ),
+            Defaults.PREF_VB_NUMBER_KEYS
+        ) { KeyboardLayoutSet.onKeyboardThemeChanged(); KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
     },
     Setting(context, Settings.PREF_VB_ENTER_WIDTH, R.string.vb_enter_width, R.string.vb_enter_width_summary) { setting ->
         SliderPreference(
