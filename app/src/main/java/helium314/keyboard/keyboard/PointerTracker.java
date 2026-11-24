@@ -728,7 +728,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mVbBackspaceSent = false; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
-        mVbGuard.down(x, y, key != null ? key.getCode() : 0); // vibeboard
+        mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime); // vibeboard
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
         // pointer's KeyDetector always allows key selection by dragging finger, such as
@@ -1080,7 +1080,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
         // vibeboard: a finger that went half a key from where it went down has started a word swipe: no long press from here on (GestureGuard)
         if (mVbGuard.moved(x, y, mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0,
-                sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture && !isShowingPopupKeysPanel())) {
+                sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture && !isShowingPopupKeysPanel(), eventTime)) {
             sTimerProxy.cancelLongPressTimersOf(this);
         }
         if (sGestureEnabler.shouldHandleGesture()) {
@@ -1248,6 +1248,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         final Key key = getKey();
         if (key == null) {
+            return;
+        }
+        // vibeboard: at the timeout (whatever the user set) a finger that is not resting is a word swipe starting: no popup, and no long press for this finger (GestureGuard)
+        if (!mVbGuard.restingAt(SystemClock.uptimeMillis(), mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0,
+                sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture)) {
             return;
         }
         final int code = key.getCode();

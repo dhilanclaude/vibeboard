@@ -145,7 +145,7 @@ fun SettingsNavHost(
         }
     }
     if (target.value != SettingsDestination.Settings/* && target.value != navController.currentBackStackEntry?.destination?.route*/)
-        navController.navigate(route = target.value)
+        navController.navigate(route = target.value) { launchSingleTop = true } // vibeboard: a search result on the screen it opens must not stack a second copy
 }
 
 object SettingsDestination {

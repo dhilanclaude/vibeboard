@@ -2497,6 +2497,8 @@ and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see
 
 Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
 
+The field-start request is made with the model switched off for it (`VbPredict.onStripShown(..., atFieldStart = true)`): `PredictEnv.modelReady()` preloads an unloaded model, and the first version of the hook loaded it at the first field start after the import, outside a collected field, so acceptance step 6 saw no `llm_load` timing (phase2a-83: FAIL, 83b: PASS). A field start has no word before the cursor, so the model was never asked there anyway.
+
 ## 53. The learned offsets in the decision function (branch p2-keyshape)
 
 The key-target decision function (section 47) takes its centres as the printed centre plus the learned landing offset of the personal hit regions
@@ -2582,3 +2584,36 @@ each learned side, as for a word alone (`observeSides`). Nothing is learned or a
 Off: no prediction request and no prediction-only prefetch (`ModelKeyPriors.requested` is part of the request), the context prefetch of the correction decisions stays,
 the strip shows the n-gram's and the personal store's predictions, and the previous-message shadow does not run (it starts from a prediction request).
 `PredictGatingTest` covers it (no request, no low-priority request).
+
+## 55. 123 and comma key widths (settings `vb_symbols_width`, `vb_comma_width`, branch p2-fieldfix-keys)
+
+The left end of the bottom row mirrors the right: two sliders next to "Enter key width" (Settings, Preferences, "Vibeboard layout"), same scale as the
+Enter slider (0..100 in steps of 10: 0 = 10% of the row, 50 = 12.5%, 100 = 15%). "123 key width" (`vb_symbols_width`, default 50) sets the 123 / abc key,
+"Comma key width" (`vb_comma_width`, default 100) the comma key (on the letters page and the first symbols page; the e-mail and URL variants' "@" and "/"
+key in the comma place too). The defaults are the mirror of the right side: 123 = Enter (12.5%), comma = the period key (15%, which has no setting). The
+bottom row of a fresh install is therefore 0.125, 0.15, space 0.45, 0.15, 0.125 (it was 0.15, 0.1, space 0.475, 0.15, 0.125). The second symbols page has no
+comma: abc takes the 123 width there, the space bar is 0.35 at the defaults. Nothing was stored before, so every install gets the new row until it moves a slider.
+
+Applied in `KeyboardParser.getFunctionalKeysBySide` (`VbLayout.applyBottomKeyWidth`) for the Vibeboard functional layout only, so every variant that goes
+through it follows: number row on or off, landscape and any width, the symbols pages, e-mail and URL, with the emoji and language keys. The space bar has a
+variable width and takes the difference. At the widest settings the four keys use 0.6 and leave the bar 0.4; the optional language and emoji keys (0.1 each)
+could take it to 0.2, so `VbLayout.keepSpaceUsable` shrinks 123, comma and Enter together (not below 10%) until the bar has `MIN_SPACE` = 0.25 of the row.
+
+Hit data: the geometry signature is a hash over every key's centre and size, so each width combination is its own signature and so its own stored profile; the
+key-by-key pooling keeps what was learned for keys that did not move or change size. Changing the comma width moves the space bar's left end and the keys left of
+it keep their data (letters, digits, 123, the period key, Enter); the comma key itself starts again; changing the 123 width does the same for 123 and comma. The
+space bar is matched by row alone, as for the Enter slider. Neither key is alignable (no offsets) and neither is a candidate of the key-target rule. The symbols
+pages have no letters, so they have no key-target data at all. Tests: `SideKeyWidthLayoutTest` (defaults, every combination of the three sliders on the
+letters and symbols pages with the number row on and off, the clamp, pixels at three widths, signatures), `SideKeyProfileTest` (pooling).
+
+## 56. The field is read from the live editor before the keyboard acts on it; a trace that shows the whole life cycle; settings search (branch p2-fieldfix)
+
+**Backspace after returning to a field.** A phone trace showed a field start routine (selection, cursor updates, text reads) with no start callback before it, and then Backspace deleting one character at a time with no suggestions. Two causes were separated:
+- *The missing callbacks were a trace artefact, reproduced.* The editor trace passes every entry through the privacy gate (`Keep.allowed`). A field the keyboard counts as private (no suggestions, no personalised learning, incognito) closes the gate; the next field's `onStartInput` and `onStartInputView` callbacks come before `VbCollect.startField` reopens it, so they were refused and the first kept entry was the first editor call. The trace now counts the refusals (`dropped=N` on the next kept entry).
+- *The state the keyboard was left in is inferred, not reproduced.* A keyboard that believes the field is empty (cursor 0, nothing cached) while the editor holds text takes the stock branch of Backspace for "nothing before the cursor": `deleteSurroundingText(1, 0)`, one character, no composing word, no suggestions, and the same on a held key. A start that did not read the field live, or text the keyboard was not told about, leaves exactly this state; the writes also used the connection remembered from the last read instead of the one the system hands out now.
+
+**Rule.** The keyboard never acts on a field with a state it did not read from a live connection. `InputLogic.mVbUnverified` is set when input finishes or starts and cleared when a start has read the field. While it is set, and on every Backspace key press while the keyboard believes there is no text before the cursor, the selection is read from the live editor (`RichInputConnection.vbLiveSelection`: `getExtractedText` without text, else the text before the cursor); when it differs from the belief, the caches are rebuilt from the editor and, on Backspace, the word at the cursor is resumed (word deletion on hold, suggestions). When the editor does not answer, the position is forgotten (Backspace is a plain key event, one character, no composing state assumed) and the check is repeated on up to three later keys. Writes (`sendKeyEvent`, `deleteTextBeforeCursor`, `setSelection`, `finishComposingText`) take the connection the system hands out at that moment.
+
+**Editor trace (numbers only, as before).** New entries: `onBindInput`, `onUnbindInput`, `onWindowShown`, `onWindowHidden`, `onFinishInputView`, `subtype-changed` (a subtype change restarts the input logic with no start callback), `verify` (the check above), `write-sendKeyEvent` and `write-deleteSurroundingText` with `via=proxy|raw|none`. Every entry carries `life=` (b bound, i input started, v input view started, w window shown), `ic=` (how often the connection handed out changed) and `dropped=`.
+
+**Settings search.** The search indexed only the settings built by HeliBoard's own `create*Settings` functions; the Compose screens of Vibeboard (data, correction log, start suggestions, language model) build their rows directly and were not in the index, and a multi-word query could not match inside a title. `dev/vibeboard/settings/VbSearch.kt` lists every setting of those screens with title, summary and keywords; `SettingsContainer` includes them and matches multi-word queries. `VbSearchTest` reads the screens' sources and fails when a row shown there has no entry, when an entry points to a screen that does not show it, or to a route that does not exist.
