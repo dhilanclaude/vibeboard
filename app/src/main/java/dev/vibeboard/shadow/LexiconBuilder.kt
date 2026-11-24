@@ -30,6 +30,12 @@ object LexiconBuilder {
     /** see [dev.vibeboard.engine.decode.PhoneLexicon]: the rules are shared with the evaluation tools */
     fun accept(word: String): String? = PhoneLexicon.accept(word)
 
+    /** Whether a raw dictionary word is read at all: a lexicon word ([accept]) or a hyphenated word (engine Compounds.accept, docs section "Hyphens"; [merge] drops it, Compounds.collect takes it) */
+    fun keepsRaw(word: String): Boolean = accept(word) != null || dev.vibeboard.engine.decode.Compounds.accept(word) != null
+
+    /** The hyphenated words of raw dictionary words as the phone keeps them (cache) and the decoder uses them */
+    fun hyphenated(raw: Iterable<Pair<String, Int>>): List<Pair<String, Int>> = dev.vibeboard.engine.decode.Compounds.collect(raw.filter { keepsRaw(it.first) })
+
     /** One entry per accepted word (the highest frequency of its case variants, acronym-only entries and chat abbreviations as [PhoneLexicon] says), most frequent first, at most [MAX_WORDS]. [main] may be raw dictionary words. */
     fun merge(main: Iterable<Pair<String, Int>>, personal: Iterable<Pair<String, Int>> = emptyList()): List<Pair<String, Int>> = PhoneLexicon.merge(main, personal)
 

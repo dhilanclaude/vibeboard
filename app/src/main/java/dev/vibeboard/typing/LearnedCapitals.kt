@@ -143,15 +143,15 @@ object LearnedCapitals {
      */
     @JvmStatic fun onCommit(vb: VbTypingSettings, chosen: String, typed: String, mode: CapsMode?, textBeforeCursor: (Int) -> CharSequence?) {
         if (!vb.learnedCapitals || typed.isEmpty() || !dev.vibeboard.collect.Keep.allowed()) return // nothing is learned in a private field
-        val changed = observe(chosen, typed, mode ?: CapsMode.OFF, { // the shift state is unknown for a word that did not start with a letter key
+        val changed = observe(chosen, typed, mode ?: CapsMode.OFF, vb.learnedCapitalsActive) { // the shift state is unknown for a word that did not start with a letter key
             val before = textBeforeWord(textBeforeCursor(typed.length + 40), typed)
             before == null || isSentenceStart(before)
-        }, vb.learnedCapitalsActive)
+        }
         if (changed) CapsStore.changed()
     }
 
     /** the part of [onCommit] without settings and editor: true if the model changed */
-    fun observe(chosen: String, typed: String, mode: CapsMode, sentenceStart: () -> Boolean, formsApply: Boolean = true): Boolean {
+    fun observe(chosen: String, typed: String, mode: CapsMode, formsApply: Boolean = true, sentenceStart: () -> Boolean): Boolean {
         // only what the user typed is evidence: a correction or a tapped suggestion (including a learned form that was applied) is neutral
         if (chosen != typed) return model.touch(chosen)
         return when (val obs = classify(typed, mode, sentenceStart)) {

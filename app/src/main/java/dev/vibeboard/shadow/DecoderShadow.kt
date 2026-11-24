@@ -214,7 +214,7 @@ object DecoderShadow : DecoderHook {
             val raw = DictionarySources.readMain(file, locale)
             if (raw.isEmpty()) { Timing.record("decoder_lexicon_empty", 0f, 1); return }
             val merged = LexiconBuilder.merge(raw)
-            hyphenated = dev.vibeboard.engine.decode.Compounds.collect(raw)
+            hyphenated = LexiconBuilder.hyphenated(raw)
             LexiconCache.write(cacheFile, key, merged)
             LexiconCache.write(hyFile, key, hyphenated)
             main = merged

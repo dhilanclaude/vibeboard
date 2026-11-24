@@ -81,6 +81,8 @@ class VbShadowFacilitator {
     @Implementation
     fun isValidSpellingWord(word: String) = FakeDictionary.valid.containsKey(word.lowercase())
     @Implementation
+    fun isMainDictionaryWord(word: String) = FakeDictionary.valid.containsKey(word)
+    @Implementation
     fun getFrequency(word: String): Int = FakeDictionary.valid[word.lowercase()] ?: -1
     @Implementation
     fun getUserFrequency(word: String, blockOffensive: Boolean): Int { FakeDictionary.userAsks++; return FakeDictionary.user[word.lowercase()] ?: -1 }

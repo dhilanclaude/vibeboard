@@ -115,7 +115,7 @@ object DictionarySources {
                 val w = p.mWord
                 if (!p.mIsNotAWord && !w.isNullOrEmpty() && !p.mIsBeginningOfSentence) {
                     val f = p.mProbabilityInfo.mProbability
-                    if (f != Dictionary.NOT_A_PROBABILITY && f >= 0) { if (LexiconBuilder.accept(w) != null) out.add(w to f) }  // the written form is kept: PhoneLexicon.merge looks at it (acronym-only entries)
+                    if (f != Dictionary.NOT_A_PROBABILITY && f >= 0) { if (LexiconBuilder.keepsRaw(w)) out.add(w to f) }  // the written form is kept: PhoneLexicon.merge looks at it (acronym-only entries)
                 }
                 token = next.mNextToken
             } while (token != 0)

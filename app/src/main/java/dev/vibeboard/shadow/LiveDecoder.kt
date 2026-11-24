@@ -95,7 +95,7 @@ object LiveDecoder {
      */
     const val RULE_VERSION = 10
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
-    const val P_OMIT_HYPHEN = 0.05
+    const val P_OMIT_HYPHEN = 0.2
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
