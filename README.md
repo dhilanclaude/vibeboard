@@ -80,6 +80,11 @@ commercial use by organisations with annual revenue below US$10 million; commerc
 the model: https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF (the app links the licence text on the same screen). The licence of this
 repository does not extend to the model.
 
+Another GGUF model can be imported over the first one at any time; the keyboard switches to it without a restart (what was derived from the old model is dropped
+and rebuilt). The file must be a readable GGUF with a vocabulary, and the phone needs free space for it next to the old one. Two kinds of files are known by their
+hash and have their correction settings fitted: the LFM2.5 350M files above and `SmolLM2-135M-Q8_0.gguf` (SmolLM2 135M, Apache-2.0, about 145 MB; the repository
+`ggml-org/SmolLM2-135M-GGUF`). Any other model works with generic settings, which the screen says. Details: docs/engine-decoder.md, section "Another language model".
+
 ## Licence
 
 Vibeboard as a whole is licensed under the **GNU General Public License v3.0 only** (`LICENSE`), like HeliBoard. New source files carry

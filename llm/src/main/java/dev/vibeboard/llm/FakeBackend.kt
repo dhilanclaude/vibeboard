@@ -36,7 +36,14 @@ class FakeBackend(
 
     override fun init(libDir: String): String { calls += "init"; return initFeatures }
 
+    /** every path given to [load], and every text given to [setPriming] (tests: which model was loaded, with what priming) */
+    val loadedPaths = CopyOnWriteArrayList<String>()
+    val primings = CopyOnWriteArrayList<String>()
+    @Volatile var primingError = ""
+    override fun setPriming(text: String): String { calls += "setPriming"; primings += text; return primingError }
+
     override fun load(path: String, contextTokens: Int, threads: Int): String {
+        loadedPaths += path
         calls += "load"
         if (throwOnLoad) throw UnsatisfiedLinkError("fake")
         if (loadError.isNotEmpty()) return loadError

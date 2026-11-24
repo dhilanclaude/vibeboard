@@ -75,11 +75,17 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
             }
             Preference(
                 name = if (inst == null) stringResource(R.string.vb_llm_no_model)
-                else inst.known?.title ?: stringResource(R.string.vb_llm_unverified_model),
+                else inst.known?.title ?: inst.displayName ?: stringResource(R.string.vb_llm_unverified_model),
                 onClick = {},
                 description = if (inst == null) stringResource(R.string.vb_llm_no_model_summary)
                 else "${mb(inst.sizeBytes)}, SHA-256 ${inst.sha256.take(12)}…" +
-                    (if (inst.known == null) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") + "\n" + state,
+                    inst.gguf?.let { "\n" + stringResource(R.string.vb_llm_model_header, it.architecture, it.vocabSize) }.orEmpty() +
+                    (if (!inst.verified) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") +
+                    // which settings the rule uses for this model: its own (known) or the generic ones
+                    "\n" + stringResource(
+                        if (inst.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
+                        "%.2f".format(inst.profile.ngramWeight), "%.2f".format(inst.profile.modelWeight),
+                    ) + "\n" + state,
             )
             var retries by remember { mutableStateOf(0) }
             if (inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish())

@@ -30,6 +30,8 @@ object PredictIndexStore {
 
     /** [personalLm]: a second n-gram model for the personal ranking's own worker (an [AssetLm] keeps scratch state: one instance per thread) */
     private class State(val lexicon: Any, val asset: Any?, val lm: LanguageModel?, val followers: AssetFollowers?, val personalLm: LanguageModel?) {
+        /** the predictors (the first-token indexes) below belong to the model of this [LlmEngine.generation]; another model has other token ids */
+        @Volatile var readyGen = Int.MIN_VALUE
         val ready = ConcurrentHashMap<String, Predictor>()
         val building = ConcurrentHashMap.newKeySet<String>()
     }
@@ -50,13 +52,19 @@ object PredictIndexStore {
         val parts = DecoderShadow.lexiconParts() ?: return null
         val s = current(parts) ?: return null
         lastEngine = engine; lastUser = user
+        val gen = engine.generation
+        // another model than the one the indexes were built with (an import over it, its removal): its tokens are not this model's; start again
+        if (s.readyGen != gen) synchronized(s) {
+            if (s.readyGen != gen) { s.ready.clear(); s.building.clear(); s.readyGen = gen; Timing.record("predict_index_reset", 0f, 1) }
+        }
         val key = "$lead|$capitalize"
         s.ready[key]?.let { return it }
-        if (s.building.add(key)) builder.execute { try { start(engine, s, key, lead, capitalize, parts, user) } catch (_: Throwable) { s.building.remove(key) } }
+        if (s.building.add(key)) builder.execute { try { start(engine, s, key, lead, capitalize, parts, user, gen) } catch (_: Throwable) { if (engine.generation == gen) s.building.remove(key) } }
         return null
     }
 
-    private fun start(engine: LlmEngine, s: State, key: String, lead: String, capitalize: Boolean, parts: DecoderShadow.LexiconParts, user: UserDict?) {
+    /** [gen]: the model's generation the index is built for; it is dropped (nothing stored, nothing touched) if the model changes meanwhile, as its tokens would be mixed from two vocabularies */
+    private fun start(engine: LlmEngine, s: State, key: String, lead: String, capitalize: Boolean, parts: DecoderShadow.LexiconParts, user: UserDict?, gen: Int) {
         val t0 = System.nanoTime()
         val extras = try { user?.let { DecoderShadow.userWords(parts.lexicon, it, personal = true) } } catch (_: Throwable) { null }   // the index serves normal fields only
         val lex = parts.lexicon
@@ -68,6 +76,7 @@ object PredictIndexStore {
             if (from >= shown.size) {
                 builder.execute {
                     try {
+                        if (engine.generation != gen) return@execute
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
                         s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() },
@@ -76,13 +85,14 @@ object PredictIndexStore {
                         builds++
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
                     } catch (_: Throwable) {
-                        s.building.remove(key)
+                        if (engine.generation == gen) s.building.remove(key)
                     }
                 }
                 return
             }
             val to = minOf(shown.size, from + CHUNK)
             engine.exclusive({ b -> b.firstTokens(shown.subList(from, to), lead) }) { res ->
+                if (engine.generation != gen) return@exclusive   // another model now: these tokens (or none) are not its own; the new generation's build is its own
                 if (res == null || res.size != to - from) { s.building.remove(key); return@exclusive }   // the model is gone: a later request starts again
                 System.arraycopy(res, 0, first, from, res.size)
                 step(to)
@@ -131,10 +141,12 @@ object PredictIndexStore {
         if (lastRebuildMs != 0L && now - lastRebuildMs < REBUILD_MS) return
         val parts = DecoderShadow.lexiconParts() ?: return
         if (s.lexicon !== parts.lexicon) return
+        val gen = engine.generation
+        if (s.readyGen != gen) return   // the next prediction request starts the indexes of the new model
         stale = false; lastRebuildMs = now
         for (key in s.ready.keys.toList()) if (s.building.add(key)) {
             val lead = key.substringBeforeLast('|'); val cap = key.substringAfterLast('|').toBoolean()
-            builder.execute { try { start(engine, s, key, lead, cap, parts, lastUser) } catch (_: Throwable) { s.building.remove(key) } }
+            builder.execute { try { start(engine, s, key, lead, cap, parts, lastUser, gen) } catch (_: Throwable) { if (engine.generation == gen) s.building.remove(key) } }
         }
     }
 

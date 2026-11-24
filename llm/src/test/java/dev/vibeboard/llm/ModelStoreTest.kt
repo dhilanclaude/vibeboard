@@ -19,7 +19,8 @@ class ModelStoreTest {
     private lateinit var dir: File
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-    private fun gguf(n: Int, seed: Int = 1) = "GGUF".toByteArray() + ByteArray(n) { (it * seed).toByte() }
+    /** a small but valid GGUF file of about [n] bytes (header with a vocabulary, one tensor); another [seed] gives another file */
+    private fun gguf(n: Int, seed: Int = 1) = GgufTestFile.bytes(vocab = 10, seed = seed, tensorElements = (n / 4L).coerceAtLeast(16))
     private fun pinned(b: ByteArray, name: String = "m.gguf") = PinnedModel("m", "m", name, b.size.toLong(), sha(b), "https://example.invalid/m")
     private fun leftovers() = dir.listFiles()!!.filter { it.name.startsWith(".import-") }
 

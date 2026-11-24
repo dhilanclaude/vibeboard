@@ -43,11 +43,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        // optional end-to-end JNI test on the host: -Pvb.llm.libdir=<dir with libvb_llm.so> -Pvb.llm.model=<gguf file>
+        // optional end-to-end JNI test on the host: -Pvb.llm.libdir=<dir with libvb_llm.so> -Pvb.llm.model=<gguf file>  (ModelSwapHostTest also -Pvb.llm.model2=<another gguf file>)
         unitTests.all { test ->
             val libdir = providers.gradleProperty("vb.llm.libdir").orNull
             if (libdir != null) test.jvmArgs("-Djava.library.path=$libdir")
             providers.gradleProperty("vb.llm.model").orNull?.let { test.systemProperty("vb.llm.model", it) }
+            providers.gradleProperty("vb.llm.model2").orNull?.let { test.systemProperty("vb.llm.model2", it) }
         }
     }
 }

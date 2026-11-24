@@ -75,6 +75,7 @@ class ModelImport(private val ctx: Context, private val scope: CoroutineScope, p
                 is ImportResult.Unknown -> staged = result.staged
                 is ImportResult.Corrupt -> fail(result.reason)
                 is ImportResult.NotAModel -> fail(result.reason)
+                is ImportResult.NoSpace -> fail(result.reason)
                 is ImportResult.Failed -> fail(ctx.getString(R.string.vb_llm_import_failed) + " (" + result.reason + ")")
             }
         }

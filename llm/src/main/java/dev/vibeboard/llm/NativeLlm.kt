@@ -38,6 +38,7 @@ internal object NativeLlm {
     @JvmStatic external fun consistency(text: String, chunk: Int): DoubleArray
     @JvmStatic external fun setStrategy(strategy: Int)
     @JvmStatic external fun setMemo(contexts: Int)
+    @JvmStatic external fun setPriming(text: String): String
     @JvmStatic external fun stateOps(): DoubleArray
     @JvmStatic external fun configureThreads(pool: Boolean, batchThreads: Int, singleThreads: Int, poll: Int, cpuMask: Long): String
     @JvmStatic external fun probeDecode(reps: Int): DoubleArray
