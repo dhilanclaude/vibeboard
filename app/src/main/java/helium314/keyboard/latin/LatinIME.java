@@ -929,6 +929,7 @@ public class LatinIME extends InputMethodService implements
             if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion()) {
                 mSuggestionStripView.setToolbarVisibility(true);
             }
+            mInputLogic.vbPredictAtFieldStart(currentSettingsValues); // vibeboard: an empty field (a start, or a restart after a send) gets sentence-start suggestions, not the hint
         }
 
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());

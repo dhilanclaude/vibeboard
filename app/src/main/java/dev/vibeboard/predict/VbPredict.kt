@@ -226,6 +226,7 @@ object VbPredict {
         try {
             // HeliBoard shows its neutral strip instead of an empty prediction list (no sentence starts in its dictionary): at a sentence, line or field
             // start an empty neutral strip counts as an empty prediction strip, so that the table, the store and the model can fill it
+            android.util.Log.i("VbDiag", "TEMP-DIAG onStripShown shown=" + shown.javaClass.simpleName + " isPred=" + shown.isPrediction + " n=" + shown.size); // TEMP-DIAG
             val startEmpty = !shown.isPrediction && shown.isEmpty()
             if (!shown.isPrediction && !startEmpty) return
             val modelOn = enabled()
@@ -237,7 +238,9 @@ object VbPredict {
             if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val blocked: ((String) -> Boolean)? = if (sv.mBlockPotentiallyOffensive && facilitator != null) { w -> facilitator.vbIsPossiblyOffensive(w) } else null
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
+            android.util.Log.i("VbDiag", "TEMP-DIAG field=$fieldClass modelOn=$modelOn"); // TEMP-DIAG
             val text = LlmGlueCoreText.read(source) ?: return
+            android.util.Log.i("VbDiag", "TEMP-DIAG text=[" + text.length + "]"); // TEMP-DIAG
             val whole = text.length < LlmGlueCore.READ_CHARS
             if (startEmpty) { if (dev.vibeboard.engine.personal.Boundary.at(text, whole) == null) return; sink.count("pred.start_from_neutral") }
             val strip = if (startEmpty) SuggestedWords(ArrayList(), null, null, false, false, false, helium314.keyboard.latin.InputStyle.BEGINNING_OF_SENTENCE_PREDICTION,

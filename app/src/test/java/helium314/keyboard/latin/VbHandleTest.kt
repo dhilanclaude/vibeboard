@@ -151,6 +151,7 @@ class VbHandleTest : VbInputHarness() {
         pick("johnsmitj")
         assertTrue(text.endsWith("@johnsmitj "), text)
         assertTrue("johnsmitj" in known(), "a restore makes it known at once")
+        assertEquals(1L, VbCollect.data()!!.stats.counterTotal("handles.restored"), "the restore is counted")
         slippedJohnSmith(); type(" ")
         assertTrue(text.endsWith("@johnsmitj "), text)
     }

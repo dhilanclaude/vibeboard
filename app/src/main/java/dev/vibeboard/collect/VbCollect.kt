@@ -210,7 +210,8 @@ object VbCollect {
      */
     @JvmStatic fun timeFieldStart(stage: String, ms: Float, ei: EditorInfo?) {
         val r = rt ?: return
-        try { if (ei != null && willBePrivate(r.app, ei)) return } catch (_: Throwable) { return }
+        try { if (ei != null && willBePrivate(r.app, ei)) { android.util.Log.i("VbTiming", "TEMP skip $stage pkg=${ei.packageName} it=${ei.inputType} opt=${ei.imeOptions}"); return } } catch (_: Throwable) { return } // TEMP-DIAG
+        android.util.Log.i("VbTiming", "TEMP record $stage pkg=${ei?.packageName} it=${ei?.inputType} opt=${ei?.imeOptions} priv=${Keep.isPrivate()}") // TEMP-DIAG
         Timing.record(stage, ms, 1)
     }
 
@@ -589,10 +590,12 @@ object VbCollect {
                 r.data.tuning.setCommitted(ev.id, chosen)
                 // the decoder acting committed a reading as several words: the debug correction log gets its word count and boundary kinds
                 if (autocorrected && chosen.contains(' ') && r.data.tuning.corrSink != null) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> r.data.tuning.markSpaceSplit(ev.id, b.length + 1, b) }
-                if (autocorrected && chosen.contains(' ')) dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> dev.vibeboard.shadow.SpaceRepair.noteDecoderSplit(typed, b) }
                 lastCommitId = ev.id
             } else if (ev != null) r.data.tuning.discard(ev.id)
         } else if (ev != null) r.data.tuning.discard(ev.id)
+        // the decoder acting committed a reading as several words: counted by kind and by size, and the commit is a split for the scorecard (whether or not a tuning event exists)
+        if (autocorrected && chosen.contains(' ') && !typed.contains(' ') && !dev.vibeboard.shadow.SpaceRepair.isSplit(typed, chosen) && dev.vibeboard.shadow.LiveDecoder.decidedFor(typed))
+            dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> dev.vibeboard.shadow.SpaceRepair.noteDecoderSplit(typed, chosen, b) }
         r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed, if (autocorrected) corrKindOf(typed, chosen) else CorrKind.NONE)
         clearOverlayTaps()
         r.main.removeCallbacks(idleCheck)

@@ -381,8 +381,9 @@ public final class InputLogic {
         if (vbSplitBefore > 0) {
             final int vbEnd = mConnection.getExpectedSelectionStart();
             mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - vbSplitBefore, vbEnd);
-            if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion);
+            if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion, true);
         } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
+        android.util.Log.i("VbDiag", "TEMP-DIAG pick memRestore=" + vbMemoryRestore + " restore=" + vbRestore + " splitBefore=" + vbSplitBefore + " handle=" + mWordComposer.isVbHandle() + " resumedMem=" + mWordComposer.isResumedFromMemory() + " typed=" + mWordComposer.getTypedWord().length() + " sugg=" + suggestion.length()); // TEMP-DIAG
         mVbRestoring = vbRestore;
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
@@ -2346,6 +2347,17 @@ public final class InputLogic {
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
                 words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Caps Lock gives all capitals, whatever source
                     getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())));
+    }
+
+    // vibeboard: a field starts, or restarts empty after a message was sent (the keyboard has just set its neutral strip, which in an empty field is the start
+    // suggestions or their hint): the sentence-start suggestions are asked for like at any other sentence start (nothing here changes the text, the space
+    // state or the composing state; the user's own start suggestions, when set, stay: dev.vibeboard.predict.PredictController)
+    public void vbPredictAtFieldStart(final SettingsValues settingsValues) {
+        android.util.Log.i("VbDiag", "TEMP-DIAG atFieldStart composing=" + mWordComposer.isComposingWord() + " cp=" + mConnection.getCodePointBeforeCursor() + " sel=" + mConnection.hasSelection()); // TEMP-DIAG
+        try {
+            if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+            vbPredictAfterStrip(settingsValues);
+        } catch (final Throwable ignored) { }
     }
 
     // vibeboard: the text before the cursor ends at a sentence or line start (dev.vibeboard.engine.personal.Boundary) and predictions are on
