@@ -138,6 +138,7 @@ object VbCollect {
         dev.vibeboard.shadow.SpaceRepair.fieldEnded()
         dev.vibeboard.glue.LlmGlue.fieldChanged()
         dev.vibeboard.shadow.PrevCheck.reset()
+        dev.vibeboard.predict.VbPredict.shadowReset()
         clearOverlayTaps()
     }
 
@@ -552,6 +553,7 @@ object VbCollect {
         r.collector.userMovedCursor()
         latest = null
         dev.vibeboard.shadow.PrevCheck.reset()
+        dev.vibeboard.predict.VbPredict.shadowReset()
     }
 
     /**

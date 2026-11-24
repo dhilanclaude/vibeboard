@@ -50,6 +50,10 @@ class PredictControllerTest {
         override fun predictor(lead: String, capitalize: Boolean): Predictor? { asked.add(lead to capitalize); return if (capitalize) capPredictor ?: predictor else predictor }
         override fun personalTable(): PersonalTable? = table
         override fun startTable(): PersonalTable? = startTableValue ?: table
+        var sampled = true
+        val lowJobs = ArrayList<Job>()
+        override fun shadowSampled() = sampled
+        override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { lowJobs.add(Job(text, gather, done, Thread.currentThread())) }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { jobs.add(Job(text, gather, done, Thread.currentThread())) }
         fun runPosted() { val p = ArrayList(posted); posted.clear(); p.forEach { it.run() } }
     }
@@ -60,6 +64,8 @@ class PredictControllerTest {
         override fun attachCtx(eventId: Long, ctx: ModelCtx): Boolean { ctxs.add(ctx); return true }
         override fun tapPred(slot: Int): Boolean { taps.add(slot); return true }
         override fun timing(stage: String, ms: Float, n: Int) { timings.add(stage) }
+        val prev = ArrayList<String>()
+        override fun countPrev(name: String) { prev.add(name) }
     }
 
     private val flat = object : LanguageModel { override val name = "flat"; override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) { -5.0 } }
@@ -442,5 +448,70 @@ class PredictControllerTest {
         assertEquals(setOf("does", "should", "doesn't"), on.map { it.lowercase() }.toSet())
         assertEquals(offCase.map { it.lowercase() }, on.map { it.lowercase() })
         assertEquals(offCase.map { it.replaceFirstChar { c -> c.uppercaseChar() } }, shift, "Shift only sets the case")
+    }
+
+    // ---- the previous message as context: the shadow comparison (numbers only)
+
+    private fun answerLow(lp: Map<String, Double>) {
+        val job = env.lowJobs.removeAt(0)
+        val ws = job.gather(listOf(TokenScore(3, -1f)))
+        val scores = ws.map { WordScore(it, -1f, (lp[it.lowercase()] ?: -9.0).toFloat(), 1) }
+        val res = PredictResult(ContextInfo(LlmStatus.OK, tokens = 20, tokensEvaluated = 3, prefixTokens = 6, words = 9), listOf(TokenScore(3, -1f)), ws, ScoreInfo(LlmStatus.OK, words = scores), 5.0, 1.0, 20.0)
+        job.done(LlmOutcome.Done(res)); env.runPosted()
+    }
+
+    private fun shadowReq(text: String, prefix: String, id: Long = 5L): Boolean =
+        c.onStripShown(StripRequest(words(), text, false, null, { current }, { shownSet = it }, 77L, prefix = prefix, messageId = id))
+
+    @Test fun theShadowComparisonCountsTopOneAndTopThreeWithAndWithoutThePreviousMessage() {
+        assertTrue(shadowReq("so ", "See you at noon.\n"))
+        assertEquals("See you at noon.\nso ", env.lowJobs.single().text, "first the model with the previous message")
+        answerLow(mapOf("lol" to -1.0, "haha" to -2.0, "ok" to -3.0))
+        assertEquals("so ", env.lowJobs.single().text, "then without it")
+        answerLow(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0))
+        assertTrue("sampled" in sink.prev && "answered" in sink.prev, sink.prev.toString())
+        c.shadow.onCommitted("Lol")
+        for (cell in listOf("all", "pos2", "punct")) {
+            for (n in listOf("n", "w1", "w3", "o3", "b1")) assertEquals(1, sink.prev.count { it == "$cell.$n" }, "$cell.$n in ${sink.prev}")
+            for (n in listOf("o1", "b3", "c1", "c3")) assertEquals(0, sink.prev.count { it == "$cell.$n" }, "$cell.$n in ${sink.prev}")
+        }
+        assertEquals(0, sink.prev.count { it.startsWith("pos3") || it.startsWith("pos4") || it.startsWith("nopunct") })
+        // nothing of the text is in the counters
+        assertTrue(sink.prev.none { it.contains("lol") || it.contains("noon") }, sink.prev.toString())
+    }
+
+    @Test fun aCommitBeforeTheLowPriorityAnswersIsCountedLateAndAnUnsampledRequestCostsNothing() {
+        assertTrue(shadowReq("a b c ", "Hello there\n"))
+        answerLow(mapOf("lol" to -1.0))
+        c.shadow.onCommitted("lol")   // the second answer is not in yet
+        assertEquals(listOf("sampled", "late"), sink.prev.filter { it == "sampled" || it == "late" })
+        assertTrue(sink.prev.none { it.endsWith(".n") }, sink.prev.toString())
+        env.lowJobs.clear(); sink.prev.clear(); env.sampled = false
+        assertTrue(shadowReq("so ", "Hello there\n", 6L))
+        assertTrue(env.lowJobs.isEmpty(), "not drawn: no low-priority request")
+        assertEquals(listOf("msgs", "msgs_with_prev"), sink.prev, "a message with a previous one available is counted once")
+        // no previous message: no sample, the message is counted
+        sink.prev.clear(); env.sampled = true
+        assertTrue(shadowReq("so ", "", 7L))
+        assertTrue(env.lowJobs.isEmpty()); assertEquals(listOf("msgs"), sink.prev)
+    }
+
+    @Test fun aDroppedOrVoidSampleIsNeverCompared() {
+        assertTrue(shadowReq("so ", "Hello there.\n"))
+        env.lowJobs.removeAt(0).done(LlmOutcome.Superseded); env.runPosted()
+        assertTrue("dropped" in sink.prev, sink.prev.toString())
+        c.shadow.onCommitted("lol"); assertTrue(sink.prev.none { it.endsWith(".n") })
+        env.lowJobs.clear(); sink.prev.clear()
+        assertTrue(shadowReq("so ", "Hello there.\n", 5L)); answerLow(mapOf("lol" to -1.0)); answerLow(mapOf("lol" to -1.0))
+        c.shadow.reset()                                      // a field change
+        c.shadow.onCommitted("lol"); assertTrue(sink.prev.none { it.endsWith(".n") }, sink.prev.toString())
+    }
+
+    @Test fun thePositionAndThePunctuationSplits() {
+        assertEquals(2, PrevMessageShadow.position("so ", true)); assertEquals(3, PrevMessageShadow.position("so what ", true))
+        assertEquals(4, PrevMessageShadow.position("so what is ", true)); assertEquals(4, PrevMessageShadow.position("so what is going on ", true))
+        assertEquals(4, PrevMessageShadow.position("anything ", false), "text longer than what was read: later")
+        assertTrue(PrevMessageShadow.endsWithMark("See you.\n")); assertTrue(PrevMessageShadow.endsWithMark("Really?\nok\nWow!\n"))
+        assertFalse(PrevMessageShadow.endsWithMark("See you\n")); assertFalse(PrevMessageShadow.endsWithMark("lol :)\n"))
     }
 }

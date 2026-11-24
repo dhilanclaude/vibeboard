@@ -21,18 +21,23 @@ class MessageMemory(private val maxAgeMs: Long = MAX_AGE_MS, private val keep: I
     @get:Synchronized val currentField: String? get() = fieldKey
     @get:Synchronized val size: Int get() = messages.size
 
+    /** counts the messages: it changes when a send was seen, another field started or the memory was cleared (a message of the field starts) */
+    @Volatile var epoch = 1L
+        private set
+
     @Synchronized fun startField(key: String?) {
-        if (key == null || key != fieldKey) messages.clear()
+        if (key == null || key != fieldKey) { messages.clear(); epoch++ }
         fieldKey = key
     }
 
     /** The field [key] was emptied by the app; [text] is what it held (the text before the cursor as the keyboard knew it). */
     @Synchronized fun sent(key: String?, text: CharSequence?, nowMs: Long) {
-        if (key == null || key != fieldKey) { messages.clear(); fieldKey = key; return }
+        if (key == null || key != fieldKey) { messages.clear(); fieldKey = key; epoch++; return }
         expire(nowMs)
         val t = text?.toString()?.trim()?.let { if (it.length > maxChars) it.substring(it.length - maxChars) else it } ?: return
         if (t.none { it.isLetterOrDigit() }) return
         messages.addLast(t)
+        epoch++
         while (messages.size > keep) messages.removeFirst()
         lastMs = nowMs
     }
@@ -55,7 +60,7 @@ class MessageMemory(private val maxAgeMs: Long = MAX_AGE_MS, private val keep: I
         return messages.lastOrNull()
     }
 
-    @Synchronized fun clear() { messages.clear() }
+    @Synchronized fun clear() { messages.clear(); epoch++ }
 
     private fun expire(nowMs: Long) { if (messages.isNotEmpty() && nowMs - lastMs > maxAgeMs) messages.clear() }
 

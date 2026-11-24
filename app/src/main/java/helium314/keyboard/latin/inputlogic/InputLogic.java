@@ -3172,6 +3172,7 @@ public final class InputLogic {
         VbCollect.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", chosenWord, commitType, // vibeboard
                 separatorString, chosenWordInfo, mSuggestedWords, mWordComposer.isBatchMode());
         dev.vibeboard.shadow.PrevCheck.afterCommit(chosenWord, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: shadow right-context check of the word before (lowest model priority, nothing visible)
+        dev.vibeboard.predict.VbPredict.onWordCommitted(chosenWord); // vibeboard: the previous-message shadow comparison (numbers only)
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;

@@ -78,6 +78,15 @@ object VbPredict {
         }
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
+        /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
+        override fun shadowSampled(): Boolean = try {
+            val every = (prefs?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
+            every <= 1 || java.util.concurrent.ThreadLocalRandom.current().nextInt(every) == 0
+        } catch (_: Throwable) { false }
+        override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
+            val e = engine() ?: return done(LlmOutcome.NoModel)
+            e.predictLow(text, 50, gather, done)
+        }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             val e = engine() ?: return done(LlmOutcome.NoModel)
             // the model-mixed key targets keep this decode's next-token distribution for the next word (dev.vibeboard.engine.ModelKeyPriors)
@@ -91,6 +100,7 @@ object VbPredict {
         override fun attachCtx(eventId: Long, ctx: ModelCtx) = eventId != 0L && VbCollect.attachCtx(eventId, ctx)
         override fun tapPred(slot: Int) = VbCollect.tapPred(slot)
         override fun count(metric: String) { VbCollect.countArm(metric) }
+        override fun countPrev(name: String) { VbCollect.countOnly("prevmsg." + name) }
         // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
         override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }
     }
@@ -156,6 +166,7 @@ object VbPredict {
      */
     @JvmStatic fun onFieldStart(sv: SettingsValues?, pkg: String?, fieldId: Int, inputType: Int, selStart: Int, selEnd: Int, textAfter: CharSequence?, oldText: CharSequence?) {
         try {
+            shadowReset()
             if (!memoryAllowed(sv)) { messages.startField(null); return }
             val key = "$pkg|$fieldId|$inputType"
             if (key == messages.currentField && selStart <= 0 && selEnd <= 0 && textAfter.isNullOrEmpty() && !oldText.isNullOrEmpty()) messages.sent(key, oldText, now())
@@ -170,6 +181,7 @@ object VbPredict {
      */
     @JvmStatic fun onFieldEmptied(sv: SettingsValues?, oldText: CharSequence?) {
         try {
+            shadowReset()
             if (!memoryAllowed(sv) || !fieldNormal()) { messages.clear(); return }
             messages.sent(messages.currentField, oldText, now())
         } catch (_: Throwable) {
@@ -245,10 +257,16 @@ object VbPredict {
                 shown.sequenceNumber) else shown
             // the previous message(s) of this field while a new message is typed (the whole field is read), only with the model and the switch on
             val prefix = if (modelOn && whole && memoryAllowed(sv) && fieldNormal()) messages.prefix(messages.currentField, now()) { m -> LlmGlueCoreText.form(m) } else ""
-            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix), modelOn)
+            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn)
         } catch (_: Throwable) {
         }
     }
+
+    /** The user committed the word [word] (InputLogic, after the commit): the previous-message shadow comparison counts it (numbers only). */
+    @JvmStatic fun onWordCommitted(word: String) { try { controller.shadow.onCommitted(word) } catch (_: Throwable) {} }
+
+    /** A field change, a cursor move or a send: a pending shadow sample is void. */
+    @JvmStatic fun shadowReset() { try { controller.shadow.reset() } catch (_: Throwable) {} }
 
     /** A strip entry was tapped ([shown] = what the keyboard holds as the strip's words). */
     @JvmStatic fun onPick(shown: SuggestedWords?, picked: SuggestedWordInfo) { try { controller.onPick(shown, picked) } catch (_: Throwable) {} }
