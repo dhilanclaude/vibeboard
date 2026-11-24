@@ -98,7 +98,8 @@ object VbPredict {
     /** tests: the field class the collect package would report */
     @Volatile @JvmField var fieldClassForTest: (() -> Int)? = null
     @Volatile private var testController: PredictController? = null
-    private val realController by lazy { PredictController(env, sink) }
+    /** hidden test switch (written with adb on an emulator, whose model is too slow for the 250 ms limit): pref vb_predict_max_age_ms, default [PredictController.MAX_AGE_MS] */
+    private val realController by lazy { PredictController(env, sink, try { prefs?.getString("vb_predict_max_age_ms", null)?.toLongOrNull()?.coerceIn(50L, 60_000L) } catch (_: Throwable) { null } ?: PredictController.MAX_AGE_MS) }
     private val controller: PredictController get() = testController ?: realController
     @JvmStatic fun setControllerForTest(c: PredictController?) { testController = c }
 

@@ -397,4 +397,50 @@ class PredictControllerTest {
         assertTrue(start(words("lol"), text = "Hi "))
         assertEquals(1, env.jobs.size)
     }
+
+    // ---- Shift and Caps Lock set the case of the strip, never its words or their order (what InputLogic passes as "capitalize" is the TEXT's capital)
+
+    private fun inCase(w: SuggestedWords?, mode: helium314.keyboard.latin.CapsMode): List<String> =
+        dev.vibeboard.typing.VbTyping.predictionsInCase(assertNotNull(w), mode, java.util.Locale.ENGLISH).suggestedWordInfoList.map { it.word }
+
+    private fun stripUnder(mode: helium314.keyboard.latin.CapsMode, text: String, autoCapsState: Int): List<String> {
+        env.jobs.clear(); env.asked.clear(); shownSet = null
+        assertTrue(c.onStripShown(StripRequest(words(), text, dev.vibeboard.typing.VbTyping.textAsksCapital(autoCapsState), null, { current }, { shownSet = it }, 77L)))
+        answer(mapOf("looks" to -1.0, "should" to -2.0, "seems" to -3.0, "does" to -1.0, "doesn't" to -3.0), 40)
+        return inCase(shownSet, mode)
+    }
+
+    @Test fun shiftAndCapsLockChangeOnlyTheCaseOfTheModelsWordsInTheMiddleOfASentence() {
+        // the capitalised index (the model's sentence-start words) would answer with other words than the lower-case one
+        val low = Lexicon.of("looks" to 500L, "should" to 400L, "seems" to 300L)
+        env.predictor = Predictor(PredictIndex(low, IntArray(low.size) { 3 }), flat, null, PredictConfig())
+        val cap = Lexicon.of("does" to 500L, "should" to 400L, "doesn't" to 300L)
+        env.capPredictor = Predictor(PredictIndex(cap, IntArray(cap.size) { 3 }), flat, null, PredictConfig()) { it.replaceFirstChar { c -> c.uppercaseChar() } }
+        val off = stripUnder(helium314.keyboard.latin.CapsMode.OFF, "yes, it ", 0)
+        assertEquals(" " to false, env.asked.single(), "the lower-case index is asked: nothing in the text asks for a capital")
+        assertEquals(setOf("looks", "should", "seems"), off.toSet())
+        val shift = stripUnder(helium314.keyboard.latin.CapsMode.MANUAL, "yes, it ", 0)
+        assertEquals(" " to false, env.asked.single(), "Shift does not choose the index")
+        assertEquals(off.map { it.replaceFirstChar { c -> c.uppercaseChar() } }, shift)
+        val locked = stripUnder(helium314.keyboard.latin.CapsMode.MANUAL_LOCKED, "yes, it ", 0)
+        assertEquals(" " to false, env.asked.single())
+        assertEquals(off.map { it.uppercase() }, locked, "every word in capitals, same order")
+    }
+
+    @Test fun aRealSentenceStartStillGetsSentenceStartWordsWhateverTheShiftState() {
+        val low = Lexicon.of("looks" to 500L, "should" to 400L, "seems" to 300L)
+        env.predictor = Predictor(PredictIndex(low, IntArray(low.size) { 3 }), flat, null, PredictConfig())
+        val cap = Lexicon.of("does" to 500L, "should" to 400L, "doesn't" to 300L)
+        env.capPredictor = Predictor(PredictIndex(cap, IntArray(cap.size) { 3 }), flat, null, PredictConfig()) { it.replaceFirstChar { c -> c.uppercaseChar() } }
+        // auto-capitalisation on (the text asks: state 1) or off (0): the start is the text's, the capitalised index is asked either way
+        val on = stripUnder(helium314.keyboard.latin.CapsMode.AUTO, "Yes it is. ", 1)
+        assertEquals(" " to true, env.asked.single())
+        val offCase = stripUnder(helium314.keyboard.latin.CapsMode.OFF, "Yes it is. ", 0)
+        assertEquals(" " to true, env.asked.single(), "auto-capitalisation off: still the sentence-start index")
+        val shift = stripUnder(helium314.keyboard.latin.CapsMode.MANUAL, "Yes it is. ", 0)
+        assertEquals(" " to true, env.asked.single())
+        assertEquals(setOf("does", "should", "doesn't"), on.map { it.lowercase() }.toSet())
+        assertEquals(offCase.map { it.lowercase() }, on.map { it.lowercase() })
+        assertEquals(offCase.map { it.replaceFirstChar { c -> c.uppercaseChar() } }, shift, "Shift only sets the case")
+    }
 }

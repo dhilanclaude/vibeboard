@@ -1322,6 +1322,16 @@ public final class InputLogic {
             final InputTransaction inputTransaction,
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
+        // vibeboard: vb_absorb_space_after_pick: the first space typed right after the automatic space of a tapped suggestion (nothing in between, the cursor
+        // not moved: mVbAutoSpaceKind is PICK only then) is swallowed. The space before the cursor stays, so the state stays WEAK (a mark typed next still
+        // replaces it); nothing is counted as a double space, so no ". " comes of it.
+        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK
+                && !mWordComposer.isComposingWord() && inputTransaction.getSettingsValues().mVbTyping.getAbsorbSpaceAfterPick()) {
+            cancelDoubleSpacePeriodCountdown();
+            mSpaceState = SpaceState.WEAK;
+            VbCollect.countOnly("pick.space_absorbed");
+            return;
+        }
         mSpaceState = SpaceState.NONE;
         final SettingsValues sv = inputTransaction.getSettingsValues();
 
@@ -2341,10 +2351,10 @@ public final class InputLogic {
         if (mWordComposer.isComposingWord()) return;
         final SuggestedWords vbShown = mSuggestedWords;
         dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, vbShown,
-                getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()) != CapsMode.OFF,
+                dev.vibeboard.typing.VbTyping.textAsksCapital(getCurrentAutoCapsState(settingsValues)), // vibeboard: what the TEXT asks for (auto-capitalisation at a sentence start), never the Shift key
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
-                words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Caps Lock gives all capitals, whatever source
+                words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Shift and Caps Lock set the case of the words, they do not choose them
                     getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())));
     }
 

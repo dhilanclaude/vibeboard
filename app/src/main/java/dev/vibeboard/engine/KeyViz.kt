@@ -225,19 +225,21 @@ object KeyViz {
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
         val on = KeyPriors.mode.name + (if (KeyLabels.enabled) " (labels move)" else "")
+        // what the "static" decision is (no prior): the personal hit regions when they are on, else the printed keys
+        val stat = if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
-            priorInEffect && prior != null && compareModel -> "Key targets $on, context in effect; no model prior for this word; dashed: static"
-            priorInEffect && prior != null -> "Key targets $on, context in effect; dashed: static"
-            priorInEffect -> "Key targets $on, no prior for this state: static"
-            prior != null -> "Key targets OFF: static in effect; dashed: ${KeyPriors.mode.name}"
+            priorInEffect && prior != null && compareModel -> "Key targets $on, context in effect; no model prior for this word; dashed: $stat"
+            priorInEffect && prior != null -> "Key targets $on, context in effect; dashed: $stat"
+            priorInEffect -> "Key targets $on, no prior for this state: $stat in effect"
+            prior != null -> "Key targets OFF: $stat in effect; dashed: ${KeyPriors.mode.name}"
             priorExpected -> "Key targets OFF; no prior for this state"
-            else -> "No prior in this field: static regions"
+            else -> "No prior in this field: $stat"
         }
         // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
         val width = try { prior?.field(KeyPriors.mode)?.sigma } catch (_: Throwable) { null }   // the decision function's shared touch width
-        val text = "Key-target overlay: $mode" + (if (width != null) " (width %.2f key)".format(width) else "") + " | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val text = "Key-target overlay: $mode" + (if (width != null) " (width %.2f key)".format(width) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }

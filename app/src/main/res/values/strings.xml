@@ -1087,6 +1087,8 @@ New dictionary:
     <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field. Without a space it stays a URL.</string>
     <string name="vb_space_after_pick">Real space after a tapped suggestion</string>
     <string name="vb_space_after_pick_summary">Tapping a suggestion adds a space right away, and Backspace deletes just that space. A punctuation mark typed next replaces the space.</string>
+    <string name="vb_absorb_space_after_pick">Absorb a space typed after picking a suggestion</string>
+    <string name="vb_absorb_space_after_pick_summary">Picking a suggestion adds a space. With this on, the first space you type right after it is swallowed instead of giving a second space (and never turns into a period). Off: that space is typed as usual.</string>
     <string name="vb_punct_eats_typed_space">Punctuation takes a typed space away</string>
     <string name="vb_punct_eats_typed_space_summary">A period, comma, exclamation mark or question mark typed after a word and a space moves against the word, so a space you typed before it does not stay in front of it.</string>
     <string name="vb_digits_in_words">Digits are part of words</string>
