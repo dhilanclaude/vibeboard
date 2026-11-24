@@ -491,3 +491,20 @@ number row, start on the comma key and end on the period key.
 
 ### 9.6 On the emulator
 Emulator, the 400 real test-user traces of section 8.3 injected with their own timing, model imported (build phase2a-82-t1): the emulator's model needs about 1.2 s per answer, so with the wait as built (at most 60 ms) no answer comes in time and the order is the decoder's: 283/400 words right. With the test hook forcing every answer in time: 292/400 (16 gained, 7 lost: +2.25 points, as offline). Against phase2a-81 (293/400) the build lost 10: 7 to the long-press rule (above) and 3 bottom-row overshoots that grazed the top of the space bar, which led to the depth rule of 9.4. Finger-up to text without the wait: 81 ms median (82 before). Synthetic swipes that run on to the space bar commit the word and one space; a word swipe that crosses Backspace types its word; a swipe that starts on Backspace still deletes; swipes that start on the number row decode as before. 0 crashes.
+
+### 9.7 A starting swipe against a resting finger at any long-press timeout (branch p2-swipepress)
+Section 9.3's test (half a key from the start before the timer fires) assumed the 300 ms default; at a 100 ms timeout most swipes have not got half a key
+out yet. Now the decision is taken when the timer fires, at the timeout the user set: the finger rests only if it is less than a fifth of a key
+(`SLOP_KEY_WIDTHS`, about Android's 8 dp touch slop) from where it went down and moved slower than 1.5 key widths a second (HeliBoard's own fast-move speed)
+over the last 40 ms. A resting finger gets its popup and is a long press for good, as before; any other finger is a swipe starting: no popup opens. Share of
+swipes still resting when the timer fires (they become long presses), public test users (18,534) / the emulator's 400 recorded swipes:
+
+| timeout | half a key (9.3) | this criterion |
+|---------|------------------|----------------|
+| 100 ms  | 55.5 / 52.2 %    | 25.4 / 25.5 %  |
+| 150 ms  | 23.1 / 23.8 %    | 10.1 / 10.2 %  |
+| 200 ms  | 10.9 / 11.0 %    | 5.4 / 5.2 %    |
+| 300 ms  | 4.7 / 4.2 %      | 2.8 / 2.8 %    |
+
+About 20% of these recorded swipes have moved less than 0.05 key after 100 ms: no movement test can tell them from a long press, so at 100 ms they stay
+long presses (the user's rule; a keyboard with the same rule and timeout did not lose the user's own swipes).
