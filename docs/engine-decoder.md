@@ -2496,3 +2496,58 @@ suggestions stay (`PredictController`). Nothing but the strip is touched (no str
 and restarts its field: phase2a-82 shows the hint ("Tap"), this build [the] [see] [what]; one typed Space after the restart is one space.
 
 Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: hit cells, taps"; "Key-target overlay: ..."); checked on the emulator.
+
+## 53. Shift only sets the case; hashtags; an absorbed space after a pick; the previous message as context in shadow (branch p2-shiftfix)
+
+**Shift and Caps Lock (the bug).** With the text "yes, it " and nothing typed, pressing Shift changed which words the strip showed, not only their case.
+Cause: `InputLogic.vbPredictAfterStrip` passed `getActualCapsMode(...) != OFF` as the request's "capitalize", i.e. the keyboard's shift state, which is on after
+a manual Shift press, with Caps Lock and (automatically) at a sentence start. `PredictController` took that as "this is a sentence start": it asked the model
+for the capitalised index (the model reads Truecased text, and the capitalised index maps the capitalised words, the sentence-start words such as "Does",
+"The", "What") instead of the lower-case one. Reproduced on the emulator with the model imported: after "so " the strip was `the | you | it` with Shift off and
+`You | The | What` with Shift pressed (phase2a-85 baseline build, twice); the n-gram-only strip was already right (case only, since p2-compound). Fix: the request
+carries what the text asks for (`VbTyping.textAsksCapital(getCurrentAutoCapsState())`: the automatic capital of a sentence, line or field start with
+auto-capitalisation on, read from the text and the setting, never from the shift state), and `VbTyping.predictionsInCase` applies Shift (first letter) and Caps
+Lock (all capitals) to every prediction strip the model or the table puts there, so the same words come in the same order in every state. A real sentence,
+line or message start is still decided by `Boundary.at(text)` (the capitalised index, as before; a word typed with Shift held is committed capitalised as
+before, Shift only changes how typed words are cased). A learned capital form ("GPU") is a form of the word, not another word: it never changes the set or the
+order. Tests: `ShiftCaseTest`, `PredictControllerTest` (words and order equal with Shift off, on and locked; a sentence start keeps its start words).
+Not changed: while a word is being typed with Shift held, the dictionary's mixed-case entries (a typed "Da" also finds "DA") still take a slot that lower-case
+typing gives to another word; that is the keyboard's own rule for a typed capital, not the strip's.
+
+**Hashtags.** A token that starts with `#` is handled like a handle, as a kind of its own (`Handles.kindOf`, `WordComposer.getVbHandleKind`): the `#` joins the
+following letters (digits and `_` inside) into one token that is never autocorrected, split, given learned capitals or turned into a word; it is kept in the
+personal store as `#` + name (`PersonalModel.HASHTAG_PREFIX`, outside the words' mass, from the second use, never in HeliBoard's history), corrected or
+completed only toward other `#` tokens the user typed (`HandleCorrect` has one trie per kind), and an `@` token only toward `@` tokens. Left alone: `#` before
+a digit (`#1`, `#42`), a `#` followed by a space (a Markdown heading), a `#` inside a word (`c#x`). Nothing is kept in private fields (the same gate as
+handles). Counters `hashtags.kept|restored|corrected`. Tests: `VbHashtagTest`.
+
+**Absorb a space typed after a pick (`vb_absorb_space_after_pick`, off by default).** A tapped suggestion inserts a real space (`vb_space_after_pick`); a
+space typed by hand right after it is normally a second space (or, with double-space-period, a period). With the setting on, the first space typed directly after
+a pick (nothing in between, the cursor not moved: `AutoSpace.PICK` is still armed) is swallowed and cancels the double-space countdown; the space state stays
+weak, so a mark typed next still replaces the automatic space. With the setting off nothing changed (`VbSpaceAfterPickTest` unchanged and passing,
+`VbAbsorbSpaceTest` states today's behaviour). Counter `pick.space_absorbed`. Text correction screen, after "Real space after a tapped suggestion".
+
+**The previous message as context, shadow comparison (`prevmsg.*`).** `PrevMessageShadow`: for one in `vb_shadow_sample_every` (4) of the prediction requests made
+with a previous message in memory (`MessageMemory`, setting `vb_prev_message_context`, default on; never in private fields), the model's top three next words are
+computed twice at its lowest priority (`LlmEngine.predictLow`, `Purpose.LOW`: only when nothing else waits, never loads the model, any request cancels it) with
+and without the previous message; when the user commits the next word, the hits (top-1, top-3) with and without, and the discordant pairs for a paired interval,
+are counted by place in the message (2nd, 3rd, 4th or later word) and by whether the previous message ended with `. ! ?`. Also per message whether a previous message was
+available (`msgs`, `msgs_with_prev`). Counts only, the words are compared and forgotten in memory. Counter names and the analysis: docs/vibeboard-collect-schema.md,
+`vibeboard_decoder_shadow_analysis.py --prevmsg` (section 19). Extra model time on the emulator (2 model threads, which answer in about 1.4 s there; every request sampled, ten synthetic messages, 49 compared next words): a sampled request costs about 0.38 s (with the previous message, the context is warm) and 1.16 s (without it, the context is rebuilt) of low-priority model time, about 1.5 s together, against 1.4 s for one live prediction request; sampled one in four, that is about 0.4 s per prediction request, and the next live request has to rebuild its context after a low-priority one. The shadow never delays a live request (it is cancelled by any other); on the phone the times are a fraction of these. With so few messages the hit rates with and without agree (top-1 39.5 % both, top-3 55.3 % both): nothing can be said yet, the phone export decides.
+
+**The key-target overlay (wording).** The dashed lines of the overlay are "your personal hit regions (used when no context is ready)" when those are on, else
+"printed keys"; bold is "in effect now". Nothing in the decision path changed. (Why the dashed figure can exceed the bold one: with no prior the key detector uses
+the personal hit regions, with a prior the single decision function with the protected core.)
+
+**Learned capitals inside hyphen compounds.** Each side of a compound that `Compounds.parts` accepts is given its learned form (`LearnedCapitals.compoundFormFor`:
+the same rule as a word alone, with its mixed-case rule, the "typed both ways" rule and the acronym plural): with `ZKQ` learned, `zkq-based` -> `ZKQ-based`,
+`non-zkq` -> `non-ZKQ`, `zkq-to-zkq` -> `ZKQ-to-ZKQ`, `zkqs-based` -> `ZKQs-based`; a side not learned in capitals is untouched. It is a forced correction in both
+modes (HeliBoard acting, decoder acting), so the sides of such a compound are not decided by the decoder's compound decision (a learned word alone is protected
+the same way); the strip shows the forms on completions too (`showLearnedForms`). Restoring the typed string (tapping it, Backspace) counts as a lower-case use of
+each learned side, as for a word alone (`observeSides`). Nothing is learned or applied in private fields (the same gates as the single words). Tests:
+`LearnedCapitalsCompoundTest`, `VbLearnedCapitalsCompoundTest`.
+
+**The model's next-word predictions switch.** There is one already: `vb_llm_predictions` ("Next-word suggestions from the model", Language model screen, default on).
+Off: no prediction request and no prediction-only prefetch (`ModelKeyPriors.requested` is part of the request), the context prefetch of the correction decisions stays,
+the strip shows the n-gram's and the personal store's predictions, and the previous-message shadow does not run (it starts from a prediction request).
+`PredictGatingTest` covers it (no request, no low-priority request).
