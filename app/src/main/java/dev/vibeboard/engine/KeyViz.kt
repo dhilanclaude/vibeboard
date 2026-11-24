@@ -236,7 +236,8 @@ object KeyViz {
             else -> "No prior in this field: static regions"
         }
         // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
-        val text = "Key-target overlay: $mode | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val width = try { prior?.field(KeyPriors.mode)?.sigma } catch (_: Throwable) { null }   // the decision function's shared touch width
+        val text = "Key-target overlay: $mode" + (if (width != null) " (width %.2f key)".format(width) else "") + " | bold reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
