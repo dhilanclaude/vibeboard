@@ -100,6 +100,8 @@ object VbSearch {
             "overlay key cells tap points candidate scores draw $DEBUG", VbScreen.DATA),
         VbEntry(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, R.string.vb_debug_editor_trace_title, R.string.vb_debug_editor_trace_summary,
             "trace editor calls record text field log $DEBUG", VbScreen.DATA),
+        VbEntry(VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, R.string.vb_debug_trace_private_title, R.string.vb_debug_trace_private_summary,
+            "trace editor private incognito no learning no suggestions search field record $DEBUG", VbScreen.DATA),
         VbEntry("vb_debug_editor_trace_copy", R.string.vb_debug_editor_trace_copy, R.string.vb_debug_editor_trace_copy_summary,
             "trace editor clipboard export $DEBUG", VbScreen.DATA),
         VbEntry("vb_debug_editor_trace_file", R.string.vb_debug_editor_trace_file, null,

@@ -47,6 +47,11 @@ object EditorTrace {
     /** entries refused by the privacy gate ([dev.vibeboard.collect.Keep]) since the last one that was kept: shown as dropped= on that one, so a
      *  stretch of private fields (whose start callbacks are never kept) is visible instead of looking like a missing callback */
     private var dropped = 0
+    /** the field that started last is one the keyboard keeps nothing from (set by start) */
+    @Volatile private var fieldPrivate = false
+    /** the user's switch vb_debug_trace_private (read at each start): entries from private fields are recorded, without fingerprints and marked priv=1 */
+    @Volatile private var privateSwitch = false
+    private fun priv() = fieldPrivate || dev.vibeboard.collect.Keep.isPrivate()
     /** how often the editor connection handed to [wrap] changed (ic=): a new number is a new connection */
     private var connectionGen = 0
     /** life cycle of the keyboard as the system last told it: b=bound, i=input started (onStartInput, not yet finished), v=input view started, w=window shown */
@@ -84,9 +89,14 @@ object EditorTrace {
     @JvmStatic fun tag(name: String) { if (active) tag = name }
 
     /** called at every onStartInput: switches the trace on or off for this field */
-    @JvmStatic fun start(setting: Boolean, password: Boolean, packageName: String?, inputType: Int, imeOptions: Int, restarting: Boolean) {
+    @JvmStatic fun start(setting: Boolean, password: Boolean, packageName: String?, inputType: Int, imeOptions: Int, restarting: Boolean) =
+        start(setting, password, false, false, packageName, inputType, imeOptions, restarting)
+
+    /** [hardOff]: password, e-mail, address, own app, lock screen: never recorded. [privateField]: incognito, no personalised learning, no suggestions: recorded only with [privateSwitch] (priv=1, no fingerprints) */
+    @JvmStatic fun start(setting: Boolean, hardOff: Boolean, privateField: Boolean, privateSwitch: Boolean, packageName: String?, inputType: Int, imeOptions: Int, restarting: Boolean) {
+        this.fieldPrivate = privateField; this.privateSwitch = privateSwitch
         if (!setting) { if (active || count > 0) clear(); active = false; return }
-        active = !password
+        active = !hardOff
         if (!active) return
         callback("onStartInput", "restarting=$restarting pkg=${packageName ?: "?"} inputType=0x${Integer.toHexString(inputType)} imeOptions=0x${Integer.toHexString(imeOptions)}")
     }
@@ -135,15 +145,21 @@ object EditorTrace {
     private fun describeResult(r: Any?): String = when (r) {
         null -> "null"
         is Boolean -> r.toString()
-        is CharSequence -> "len=${r.length} fp=${Integer.toHexString(fingerprint(r))}"
-        is ExtractedText -> "sel=${r.selectionStart},${r.selectionEnd} off=${r.startOffset} len=${r.text?.length ?: -1} fp=${Integer.toHexString(fingerprint(r.text))}"
+        is CharSequence -> if (priv()) "len=${r.length}" else "len=${r.length} fp=${Integer.toHexString(fingerprint(r))}"
+        is ExtractedText -> "sel=${r.selectionStart},${r.selectionEnd} off=${r.startOffset} len=${r.text?.length ?: -1}${if (priv()) "" else " fp=" + Integer.toHexString(fingerprint(r.text))}"
         else -> r.javaClass.simpleName
     }
 
     /** one entry: d= is the duration of a call in ms (wall clock on the calling thread); cursor= is the keyboard's expected selection
      *  (start, and ..end when it is a range; -1 = unknown), nest= its batch-edit depth, slow=1 while it is in the slow-connection mode */
     @Synchronized private fun add(kind: String, name: String, args: String, result: String, nanos: Long) {
-        if (!dev.vibeboard.collect.Keep.allowed()) { dropped++; return } // nothing is kept from a private field; only the number of refusals is counted
+        val priv = priv()
+        if (priv && !privateSwitch) { dev.vibeboard.collect.Keep.allowed(); dropped++; return } // nothing is kept from a private field; only the number of refusals is counted
+        if (!priv && dropped > 0) { val n = dropped; dropped = 0; addEntry("cb", "private-gap", "events=$n", "", -1, false) } // one entry says why the trace has a hole
+        addEntry(kind, name, args, result, nanos, priv)
+    }
+
+    private fun addEntry(kind: String, name: String, args: String, result: String, nanos: Long, priv: Boolean) {
         val now = SystemClock.uptimeMillis()
         if (t0 < 0) t0 = now
         val b = belief
@@ -155,12 +171,12 @@ object EditorTrace {
         sb.append(" | cursor=").append(start)
         if (end != start) sb.append("..").append(end)
         sb.append(" composing=").append(composerLength?.asInt ?: -1)
-            .append(" cache=").append(b?.cacheLength() ?: -1).append('/').append(Integer.toHexString(b?.cacheFingerprint() ?: 0))
+            .append(" cache=").append(b?.cacheLength() ?: -1).append(if (priv) "" else "/" + Integer.toHexString(b?.cacheFingerprint() ?: 0))
             .append(" nest=").append(b?.nestLevel() ?: -1).append(" slow=").append(if (b?.slow() == true) 1 else 0)
             .append(" tag=").append(tag)
             .append(" life=").append(if (lifeBound) "b" else "-").append(if (lifeInput) "i" else "-").append(if (lifeView) "v" else "-").append(if (lifeWindow) "w" else "-")
-            .append(" ic=").append(connectionGen).append(" dropped=").append(dropped)
-        dropped = 0
+            .append(" ic=").append(connectionGen)
+        if (priv) sb.append(" priv=1")
         ring[next] = sb.toString()
         next = (next + 1) % CAPACITY
         if (count < CAPACITY) count++

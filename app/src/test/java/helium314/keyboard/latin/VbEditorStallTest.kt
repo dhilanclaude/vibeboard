@@ -50,7 +50,7 @@ class VbEditorStallTest : VbInputHarness() {
 
     /** a tap after which the editor does not answer the keyboard's read of the text */
     private fun tapWithoutAnswer(position: Int) {
-        ShadowInputMethodService.nullReadsLeft = 1
+        ShadowInputMethodService.nullReadsLeft = 1000 // vibeboard: the slow retries fail too (a busy editor)
         setCursorPosition(position)
         ShadowInputMethodService.nullReadsLeft = 0
         assertEquals(-1, connection.expectedSelectionStart, "precondition: the keyboard does not know where the cursor is")

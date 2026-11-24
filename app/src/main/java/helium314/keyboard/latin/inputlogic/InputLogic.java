@@ -772,6 +772,7 @@ public final class InputLogic {
                     newSelStart, newSelEnd, false /* shouldFinishComposition */);
         }
 
+        if (!mConnection.isCursorPositionKnown()) mLatinIME.mHandler.postResetCachesSlow(true, 1); // vibeboard: the editor did not answer the read after the move: read again later, suggestions come back with it
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the key prior of the next tap, asked now (not after that tap)
         // The cursor has been moved : we now accept to perform recapitalization
         mRecapitalizeStatus.enable();
@@ -815,7 +816,7 @@ public final class InputLogic {
         // vibeboard: any other key ends held deletion (the release callback may not have arrived)
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
-        if (!event.isKeyRepeat()) vbRelearnCursor(); // vibeboard
+        vbRelearnCursor(); // vibeboard
         if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -2835,21 +2836,27 @@ public final class InputLogic {
         if (isBackspace) restartSuggestionsOnWordTouchedByCursor(settingsValues);
     }
 
-    private int mVbRelearnTriedStart = -1;
-    private int mVbRelearnTriedEnd = -1;
+    // vibeboard: the editor did not answer a read (cursor unknown). Every key press and every Backspace repeat tries again, but with a growing pause after
+    // each failure (250 ms, 500, 1000, 2000, 4000), so a slow editor costs a read now and then, not one per key; a success brings the suggestions back.
+    private int mVbRelearnFailures = 0;
+    private long mVbRelearnNextMs = 0;
     private void vbRelearnCursor() {
-        if (mConnection.isCursorPositionKnown() || mWordComposer.isComposingWord()) return;
+        if (mConnection.isCursorPositionKnown()) { mVbRelearnFailures = 0; return; }
+        if (mWordComposer.isComposingWord()) return;
+        final long now = SystemClock.uptimeMillis();
+        if (now < mVbRelearnNextMs) return;
         final int start = mConnection.vbRetrySelStart();
         final int end = mConnection.vbRetrySelEnd();
         if (start < 0 || end < 0) return;
-        if (start == mVbRelearnTriedStart && end == mVbRelearnTriedEnd) return; // one try per reported selection: a slow editor costs one read, not one per key
-        mVbRelearnTriedStart = start;
-        mVbRelearnTriedEnd = end;
         if (mConnection.resetCachesUponCursorMoveAndReturnSuccess(start, end, true)) {
-            mVbRelearnTriedStart = mVbRelearnTriedEnd = -1;
+            mVbRelearnFailures = 0;
+            mVbRelearnNextMs = 0;
             mConnection.tryFixIncorrectCursorPosition(); // the text before the cursor decides when the reported position is stale
             dev.vibeboard.typing.EditorTrace.tag("cursor-relearned");
+            if (!mVbHeldBackspace.getActive()) mLatinIME.mHandler.postResumeSuggestions(true); // the word at the cursor is resumed; a held Backspace resumes it at its release
         } else {
+            mVbRelearnFailures = Math.min(mVbRelearnFailures + 1, 5);
+            mVbRelearnNextMs = SystemClock.uptimeMillis() + (250L << (mVbRelearnFailures - 1));
             dev.vibeboard.typing.EditorTrace.tag("cursor-still-unknown");
         }
     }
@@ -3307,8 +3314,12 @@ public final class InputLogic {
      * @param remainingTries How many times we may try again before giving up.
      * @return whether true if the caches were successfully reset, false otherwise.
      */
+    /** vibeboard: after the immediate retries (they all run within a few milliseconds, so an editor that is busy for longer fails them all) slower ones follow:
+     *  step 1..VB_SLOW_STEPS, delays in LatinIME.UIHandler.postResetCachesSlow. Until one succeeds the cursor is unknown and no suggestions are shown. */
+    public static final int VB_SLOW_STEPS = 9;
     public boolean retryResetCachesAndReturnSuccess(final boolean tryResumeSuggestions,
             final int remainingTries, final LatinIME.UIHandler handler) {
+        if (remainingTries < 0 && mConnection.isCursorPositionKnown()) return false; // a key already read the field (vbRelearnCursor): nothing to retry
         final boolean shouldFinishComposition = mConnection.hasSelection()
                 || !mConnection.isCursorPositionKnown();
         if (!mConnection.resetCachesUponCursorMoveAndReturnSuccess(
@@ -3318,11 +3329,16 @@ public final class InputLogic {
                 handler.postResetCaches(tryResumeSuggestions, remainingTries - 1);
                 return false;
             }
-            // If remainingTries is 0, we should stop waiting for new tries, however we'll still
-            // return true as we need to perform other tasks (for example, loading the keyboard).
+            final int step = remainingTries == 0 ? 1 : -remainingTries + 1; // vibeboard: the next slow try, each later than the one before
+            if (step < VB_SLOW_STEPS) {
+                dev.vibeboard.typing.EditorTrace.callback("retry-slow", "step=" + step);
+                handler.postResetCachesSlow(tryResumeSuggestions, step);
+                return false;
+            }
+            // out of tries: stop waiting, but still return true as we need to perform other tasks (for example, loading the keyboard).
         }
         mConnection.tryFixIncorrectCursorPosition();
-        if (tryResumeSuggestions) {
+        if (tryResumeSuggestions && mConnection.isCursorPositionKnown() && !mVbHeldBackspace.getActive()) {
             handler.postResumeSuggestions(true /* shouldDelay */);
         }
         return true;
