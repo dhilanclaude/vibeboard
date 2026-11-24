@@ -199,6 +199,16 @@ class Tap(
 
     /** what the key prior did for this press ([dev.vibeboard.engine.KeyPriors]: NOT_IN_PLAY, NOT_READY, READY_SAME, READY_CHANGED); memory only, counted, never stored per tap */
     var priorState = 0
+    /** the press of a second finger while the first was down (rollover), with the key prior in play; memory only (prior.rollover*) */
+    var priorSecond = false
+    /** [priorState] NOT_READY: why ([dev.vibeboard.engine.KeyPriors] WHY_*); memory only, counted (prior.why.*) */
+    var priorWhy = 0
+    /** the press was the first of a word (no letters typed yet), the prior in play; memory only (prior.wordstart*) */
+    var priorWordStart = false
+    /** the prior used came from a computation made ahead of the state (at the touch-down of the previous key, or kept from an earlier identical state); memory only (prior.ahead) */
+    var priorAhead = false
+    /** at the first tap of a word, the model letter table of the word: 0 not wanted (no model, switch off), 1 missing, 2 there; memory only (prior.model_first*) */
+    var priorModel = 0
 
     /** the printed key under the touch (the stock detection's key, [VbTouch.mapKey] code; [NO_CODE] if not known) and, when the key prior changed the key
      *  (priorState READY_CHANGED), the key the static rule gave ([NO_CODE] otherwise): memory only, for the key-target shadow ([KeyTargetTally]) */

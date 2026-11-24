@@ -2160,3 +2160,52 @@ the engine's priority queue and aborted by them. A start adds at most one predic
 start; none at the first word of a field); the previous message adds its tokens once to the model's context per message (then cached). Two more
 first-token indexes (capitalised, leads " " and "") are built once per process when the first start needs them. Timing stages `predict_start`,
 `predict_prev_message`, `predict_start_fallback` count them; model time by purpose stays in `llm_word_predict`.
+
+## 45. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
+
+The context-aware key targets (section 20) need, at the moment a finger goes down, the prior of the state the keyboard is in: the letters typed so far,
+the positions of their taps and the previous words. Until now the prior of a state was computed only after the state began, that is after the previous
+key was committed at its touch-up, on a thread at a low priority (Java NORM - 1, nice 10) that shares the live decoder with the missing-space repair and
+log-only decodes. With fast two-thumb typing the next finger often goes down a few tens of milliseconds after the previous one is lifted, and sometimes
+before (rollover: the second finger went down while the first was still down, and such a touch never had a prior).
+
+What changed (all in `KeyPriors`, `PriorTouch`, `KeyDetector`, `LiveDecoder`):
+- **Computed at touch-down.** The key a finger will type is known when it goes down (the key detector decides at the touch-down; HeliBoard commits that
+  key at the touch-up unless the finger slides to another key). `KeyPriors.touchDown` (called by `VbTouch.downKey`) builds the request of the state
+  after that key: a letter extends the composing word by this tap (same position, same layout, same previous words); Space ends the word, so the request
+  is the word start of the next word with the word as the last previous word. The request goes to a small queue behind the job of the current state
+  (at most 3, the oldest dropped). One key per touch (no fan-out over other keys): a slide to another key is rare and only costs the computation.
+- **Kept priors.** Every computed prior is kept with its `StateKey` (composing word in lower case, tap positions, previous words, layout signature) and
+  the decoder's epoch (`LiveDecoder.PriorEpoch`: decoder instance, i.e. lexicon, touch model and n-gram, the user words and the personal model, compared
+  by identity); at most 12. When a state begins (`stateChanged`, main thread), a kept prior with an equal key and the latest epoch is published at once
+  with the new state's id (the model's letter table of the new word slot mixed in again); a computation ahead still running for an equal key stands for
+  the state's job. Nothing else is ever published for a state: equality of the key is the only way a prior computed for another state can be taken.
+  The same mechanism serves a state that recurs after a Backspace, and a model letter table that arrives late (the prior is mixed again from the kept
+  n-gram prior instead of decoding again).
+- **The second finger.** Each finger has its own `PriorTouch` (`KeyDetector.vbPointer`). A finger going down while another is down takes the prior
+  computed ahead for the state after the other finger's key (`KeyPriors.secondFor`), if it is there; the keys are committed in the order the fingers
+  went down. If the first finger's key then commits to another state (it slid), the timing `key_prior_ahead_wrong` counts it.
+- **A field start and a cursor move** ask for the prior of the first tap at once (`InputLogic.vbKeyPriorAfterReset`), instead of after that tap.
+- **Thread priority and yielding.** The prior's thread runs one step below the main thread (nice of the main thread + 1, at most 1); the missing-space
+  repair waits at most 15 ms for a prior that is due before it takes the decoder. The log-only decode of the suggestion thread does not wait (the main
+  thread waits for that thread).
+- `LiveDecoder`'s kept decode of the composing word (reused by the decision at the commit and by the repair) is now matched by tap positions instead of
+  list identity, so a decode made ahead serves the commit.
+
+Measurement (numbers only; no schema change, new counter and timing names):
+- `prior.why.NAME`: why a first finger had no ready prior (their sum is `prior.touches - prior.ready`): `running` (its job was computing), `queued`
+  (asked, not started), `superseded` (the thread was busy with a state already replaced), `behind_ahead` (busy computing ahead for another state),
+  `lock` (waiting for the decoder), `rebuild` (decoder or lexicon being built), `field_start`, `moved` (cursor moved, a pick, a re-opened word),
+  `no_taps` (no prior possible: unknown word, no taps), `failed`, `geometry` (a prior for another layout).
+- `prior.rollover` / `prior.rollover_ready` / `prior.why.rollover`: second fingers (kept out of `prior.touches`, whose meaning is unchanged);
+  `prior.wordstart` / `prior.wordstart_ready`; `prior.ahead` (ready touches whose prior was computed ahead or kept); `prior.model_first` /
+  `prior.model_first_ready` (first taps of a word with a model loaded, and of those with the model's letter table there).
+- Timings (histogram only, not in the ring of latest events): `key_prior_late` (touch-down to the publication of a prior that was due), `key_prior_lead`
+  (publication to the touch-down of a ready first finger), `key_prior_cpu` and `key_prior_ahead_cpu` (thread CPU time per job), `key_prior_ahead`
+  (wall time of a computation ahead), `touch_main_down` / `touch_main_up` (main-thread time of one touch event), `key_model_after_slot` (start of
+  the word slot to the model's letter table).
+- Test switch: a file `vb_debug_prior` in the app's files directory (only a rooted test device can write it; the app never does): `legacy=1` restores
+  the earlier scheduling (the counters stay), `slow=F` / `add=MS` make every job of the prior's thread take F times as long plus MS.
+
+A deterministic test (`KeyPriorsAheadTest`, fake clock, synthetic two-thumb timing with rollover) compares both schedulings at job times of 6, 20
+and 40 ms. The decision of a tap still never waits: no prior means the static regions, as before.
