@@ -34,8 +34,8 @@ object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
     const val STEP = 12
-    /** frames over which a label moves to its new place (about 70 ms at 60 Hz) */
-    const val FRAMES = 4
+    /** frames over which a label moves to its new place (about 35 ms at 60 Hz; every frame redraws the whole keyboard view, so few) */
+    const val FRAMES = 2
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on

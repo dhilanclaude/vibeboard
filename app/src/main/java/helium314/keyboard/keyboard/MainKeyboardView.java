@@ -588,7 +588,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     // vibeboard: debug overlay (key cells, tap points of the current word, candidate scores)
     @Override
     protected void onDraw(@NonNull final Canvas canvas) {
+        final long vbDraw0 = System.nanoTime(); // vibeboard: time of one draw of the keyboard view (timing keyboard_draw, histogram only)
         super.onDraw(canvas);
+        dev.vibeboard.collect.Timing.recordHist("keyboard_draw", (System.nanoTime() - vbDraw0) / 1e6f, 1);
         VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
         dev.vibeboard.engine.KeyViz.draw(canvas, this, mKeyDetector); // vibeboard: key targets (debug; one volatile read when off)
         if (dev.vibeboard.engine.KeyLabels.enabled) dev.vibeboard.engine.KeyLabels.attach(this); // vibeboard: moving key labels
