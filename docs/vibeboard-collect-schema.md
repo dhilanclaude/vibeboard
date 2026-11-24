@@ -374,7 +374,7 @@ documents find event rows without `ref` and `taught`.
 * `final_is`: what the user finally kept: 1 this reading, 0 the typed string, 2 something else, -1 unknown.
 The reading itself is compared in memory while the event is open and never stored. `would_kind` 2 now means "two or more words". Counters (no schema
 change): `spacefix.offered` (the strip offered a split the rule did not take), `spacefix.split_3plus`, `spacefix.split_omitted`, splits by the kind of their boundaries `spacefix.split.tap` / `.omit` / `.mixed` (the repair) and `spacefix.decoder_split.*` (the decoder acting), restores by kind `spacefix.restored.*`; `spacefix.restored`
-now counts restores through the strip.
+now counts restores through the strip. Counters added by p2-tidy (docs/engine-decoder.md section 52; new names only, no schema change): `spacefix.decoder_split` (every committed split of the acting decoder) and `spacefix.decoder_split_3plus`; the scorecard's `corr.spacefix` counts every committed split whoever made it, `restored.spacefix` the restores through the strip, and the previous-word check (`prev_check`) is off by default (no element).
 
 **Schema 21: the model-time budget and the scorecard** (branch p2-scorecard; docs/engine-decoder.md, "The model-time budget"). (1) A `model_ctx` row has a
 seventh element `sample_weight`: for a shadow scoring (kind 1), 1 / the chance that its word was scored. The shadow scoring is sampled: one committed word in

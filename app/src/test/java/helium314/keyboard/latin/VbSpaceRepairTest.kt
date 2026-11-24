@@ -74,6 +74,8 @@ class VbSpaceRepairTest : VbInputHarness() {
     /** [a], a stray tap at the bottom of the b key (just above the space bar) where the space was meant, [b] */
     private fun glued(a: String, b: String) { typeTaps(a); tapKey('b', dyP = 0.46f); typeTaps(b) }
     private fun counter(name: String) = VbCollect.data()!!.stats.counterTotal(name)
+    /** the scorecard's counter [metric] over every arm (the arm depends on the switches in force) */
+    private fun scorecard(metric: String) = (0..1023).sumOf { counter("sc.$it.$metric") }
     private fun switch(pref: String, on: Boolean) { latinIME.prefs().edit { putBoolean(pref, on) }; setText("") }
 
     @Test fun aGluedPairIsSplitWithTheKeyboardsOwnCorrectorActing() {
@@ -82,6 +84,8 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertEquals("hello world ", text)
         assertEquals(1L, counter(SpaceRepair.C_SPLIT))
         assertEquals(0L, counter(SpaceRepair.C_NOT_READY))
+        assertEquals(1L, scorecard("corr.spacefix")); assertEquals(0L, scorecard("corr.hb"))
+        assertEquals(0L, counter(SpaceRepair.C_DECODER_SPLIT), "not the decoder's split")
     }
 
     @Test fun withTheSettingOffNothingIsSplit() {
@@ -98,6 +102,20 @@ class VbSpaceRepairTest : VbInputHarness() {
         type(" ")
         assertEquals("hello world ", text)                               // the decoder's own decision splits it
         assertEquals(0L, counter(SpaceRepair.C_SPLIT))
+        // ... and it is counted: by the acting decoder, by kind, and as a split in the scorecard (it was once counted as an ordinary decoder correction)
+        assertEquals(1L, counter(SpaceRepair.C_DECODER_SPLIT)); assertEquals(1L, counter(SpaceRepair.C_DECODER_SPLIT_BY + "tap"))
+        assertEquals(1L, scorecard("corr.spacefix")); assertEquals(0L, scorecard("corr.decoder"), "not also an ordinary decoder correction")
+    }
+
+    @Test fun aSplitTheDecoderMadeIsRestoredAndCountedLikeAnyOther() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        glued("hello", "world"); type(" ")
+        assertEquals("hello world ", text)
+        backspace()
+        pick("hellobworld")
+        assertTrue(text.startsWith("hellobworld"), text)
+        assertEquals(1L, counter(SpaceRepair.C_RESTORED)); assertEquals(1L, counter(SpaceRepair.C_RESTORED_BY + "tap"))
+        assertEquals(1L, scorecard("restored.spacefix"), "the restore counts against the split in the scorecard")
     }
 
     @Test fun aRestoredStringBecomesAUserWordAndIsNotSplitAgain() {
@@ -127,6 +145,7 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertTrue(!text.contains("hello world"), text)
         assertEquals(1L, counter(SpaceRepair.C_RESTORED))
         assertEquals(1L, counter(SpaceRepair.C_RESTORED_BY + "tap")); assertEquals(1L, counter(SpaceRepair.C_SPLIT_BY + "tap"))
+        assertEquals(1L, scorecard("restored.spacefix"), "the scorecard counts the restore of a split")
         // the same slip later in the session is left alone: the restore counts against it
         glued("hello", "world")
         type(" ")

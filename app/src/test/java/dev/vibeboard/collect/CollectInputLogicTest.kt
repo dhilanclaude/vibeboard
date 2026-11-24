@@ -479,6 +479,19 @@ class CollectInputLogicTest {
         assertTrue(data.timing.stages.containsKey("keyboard_start"))
     }
 
+    /** the input starts timed as keyboard_start / keyboard_show: a text field's, never a private field's and never one that is no text field (the launcher between two apps) */
+    @Test fun noInputStartOfAPrivateFieldOrOfNoTextFieldIsTimed() {
+        newField(InputType.TYPE_CLASS_TEXT)
+        fun ei(type: Int, options: Int = 0) = EditorInfo().apply { inputType = type; imeOptions = options; packageName = "some.app" }
+        VbCollect.timeFieldStart("t_text", 1f, ei(InputType.TYPE_CLASS_TEXT))
+        VbCollect.timeFieldStart("t_nosuggestions", 1f, ei(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        VbCollect.timeFieldStart("t_nolearning", 1f, ei(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+        VbCollect.timeFieldStart("t_launcher", 1f, ei(InputType.TYPE_NULL))
+        assertTrue(data.timing.stages.containsKey("t_text"))
+        assertTrue(!data.timing.stages.containsKey("t_nosuggestions") && !data.timing.stages.containsKey("t_nolearning"), "private fields")
+        assertTrue(!data.timing.stages.containsKey("t_launcher"), "no text field")
+    }
+
     @Test fun touchSwitchOffStoresNothing() {
         latinIME.prefs().edit { putBoolean(CollectPrefs.TOUCH, false) }
         newField(InputType.TYPE_CLASS_TEXT)
