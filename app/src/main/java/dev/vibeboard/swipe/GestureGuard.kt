@@ -26,8 +26,8 @@ class GestureGuard {
         guarded = code > 0 && Character.isLetterOrDigit(code)
     }
 
-    /** the long press fired (its popup opened, or its single popup character was typed) */
-    fun longPressFired() { if (!swipeStarted) longPressed = true }
+    /** the long press fired (its popup opened, or its single popup character was typed); from then on, a lift after the popup went away types nothing */
+    fun longPressFired() { if (!swipeStarted && guarded) longPressed = true }
 
     /**
      * A move to ([x], [y]) while no word swipe runs; [gestures]: gestures are handled for this finger now. True when this move starts the swipe

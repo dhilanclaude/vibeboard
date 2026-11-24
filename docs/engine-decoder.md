@@ -2395,3 +2395,13 @@ The user imports a GGUF file and the keyboard runs it with llama.cpp. Until now 
 **Rule version 11**: the weights are read from the installed model's profile instead of constants. For the first model nothing changes.
 
 **Import checks.** The first block decides "not a GGUF" at once (no copy of the rest); after the copy the header is read: version 2 or 3, architecture, vocabulary, tensor table, and where the tensor types are known the end of the last tensor must lie inside the file ("cut short"). Free space: the whole file plus 64 MB must fit next to the old model (which stays until the new one is complete); a full disk during the copy gives the same message.
+
+## 50. Swipes and the model (rule version 12, branch p2-swipemodel)
+
+The on-device model now re-ranks swipe typing's best five words: shape log-likelihood + w_ngram x the decoder's language model + w_model x the model's
+whole-word log probability, the mixture of section 25 with weights fitted for swipes per model (`ModelProfile.swipeNgramWeight/swipeModelWeight`;
+LFM2.5 350M 0.5 / 0.95). On held-out public swipes it lifts first choice from 78.0 to 80.3% with sentence context and from 72.8 to 77.3% without
+any. The commit waits for the answer on InputLogicHandler's thread as an `AdaptiveWait` of swipe answers plans (at most 60 ms; the context is
+evaluated while the finger moves) and never replaces a committed word. Also: a long press and a word swipe exclude each other (`GestureGuard`), and a
+swipe that runs on to the space bar is cut back to its last letter (`SwipeEnds.trimRunOn`). Details, numbers and the reasons for each choice:
+docs/engine-swipe.md section 9.

@@ -52,6 +52,7 @@ class GestureGuardTest {
     @Test fun otherKeysAndOtherModesAreNotGuarded() {
         val g = GestureGuard()
         g.down(540, 650, ' '.code)                         // the space bar's hold-then-slide stays as it is
+        g.longPressFired(); assertTrue(g.mayStartSwipe())
         assertFalse(g.moved(800, 650, kw, true)); assertTrue(g.mayLongPress())
         g.down(1000, 500, -7)                              // Backspace (a negative key code): its delete swipe stays
         assertFalse(g.moved(700, 500, kw, true)); assertTrue(g.mayLongPress())

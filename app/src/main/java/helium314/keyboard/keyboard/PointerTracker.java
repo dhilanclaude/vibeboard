@@ -1218,6 +1218,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             if (currentKey.getCode() == KeyCode.DELETE) callListenerOnRelease(currentKey, KeyCode.DELETE, false); // vibeboard: the held key goes up
             return;
         }
+        // vibeboard: the gesture stayed a long press (GestureGuard) and its popup is gone: the lift types nothing (not the key that happens to be under the finger)
+        if (mVbGuard.getLongPressed() && sGestureEnabler.shouldHandleGesture()) {
+            if (currentKey != null) callListenerOnRelease(currentKey, currentKey.getCode(), true);
+            return;
+        }
         detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
         if (isInSlidingKeyInput) {
             callListenerOnFinishSlidingInput();
