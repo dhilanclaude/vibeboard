@@ -84,6 +84,7 @@ class KeepGateTest {
         "llm/LlmSetup.kt" to "exception: model import and its settings",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",
         "start/StartSuggestionsScreen.kt" to "exception: settings screen",
+        "collect/VbLearner.kt" to "gate:collect/VbLearner.kt",                      // learned decision weights: onWord, onTap, onTaught pass Keep.allowed()
         "personal/VbPersonal.kt" to "gate:personal/VbPersonal.kt",                    // personal word store: recording passes allowed()
         "typing/LearnedCapitals.kt" to "gate:typing/LearnedCapitals.kt",              // learned capitals
         "typing/LearnedCorrections.kt" to "gate:typing/LearnedCorrections.kt",        // learned corrections

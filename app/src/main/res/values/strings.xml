@@ -1279,6 +1279,12 @@ New dictionary:
     <string name="vb_personal_forget_all_confirm">Delete all the words and phrases the keyboard has learned from your typing?</string>
     <string name="vb_personal_off_ask">Nothing will be learned or used now. Also delete the words and phrases already stored?</string>
     <string name="vb_personal_delete">Delete</string>
+    <string name="vb_learner_header">Learned decision weights</string>
+    <string name="vb_learned_weights">Use learned decision weights</string>
+    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps against the language models, and how much the key targets trust the next-key guess. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults).</string>
+    <string name="vb_learner_reset">Reset learned weights</string>
+    <string name="vb_learner_reset_summary">Delete the learned numbers and go back to the defaults</string>
+    <string name="vb_learner_reset_confirm">Delete the learned decision weights? The keyboard goes back to its default weights and starts learning again.</string>
     <string name="vb_personal_keep">Keep</string>
     <string name="vb_personal_forgotten">Forgotten</string>
     <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>

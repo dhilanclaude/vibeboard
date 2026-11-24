@@ -107,6 +107,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val decoderCascade = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
     /** ask the on-device model about every word of 3 or more letters (no effect without an imported model): with the decoder switch and the cascade on its in-time answer decides by the mixture; with the decoder switch off the same request is made and timed in shadow, nothing visible changes */
     val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
+    /** the decision weights learned on the phone act (word decision and key targets; dev.vibeboard.collect.VbLearner); off: they are learned in shadow only */
+    val learnedWeights = prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
     val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
 
