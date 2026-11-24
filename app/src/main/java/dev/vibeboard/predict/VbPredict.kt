@@ -94,6 +94,11 @@ object VbPredict {
             try { dev.vibeboard.engine.ModelKeyPriors.requested(e, text) } catch (_: Throwable) {}
             e.predict(text, 50, gather, done)
         }
+        override fun submitKeyTable(text: String) {
+            val e = engine() ?: return
+            val armed = try { dev.vibeboard.engine.ModelKeyPriors.requested(e, text) } catch (_: Throwable) { false }
+            if (armed) e.predict(text, 1, { emptyList() }) { }   // only the boundary distribution is used (ModelKeyPriors.boundary); the outcome is dropped
+        }
     }
 
     private val sink = object : PredictSink {
