@@ -118,7 +118,7 @@ object VbTyping {
             val info = suggestions[i]
             if (info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
                 || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED) || info.word == typedWord) continue
-            val form = LearnedCapitals.formFor(info.word)?.takeIf { it != info.word && info.word.none { c -> c.isUpperCase() } } ?: continue
+            val form = (LearnedCapitals.formFor(info.word) ?: LearnedCapitals.compoundFormFor(info.word))?.takeIf { it != info.word && info.word.none { c -> c.isUpperCase() } } ?: continue
             suggestions[i] = info.copy(word = form)
         }
     }

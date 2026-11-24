@@ -50,6 +50,7 @@ import dev.vibeboard.collect.PredSlot
 class PredictGatingTest {
     private val latinIME = Robolectric.setupService(LatinIME::class.java)
     private var requests = 0
+    private var lows = 0
     private var textReads = 0
 
     private val env = object : PredictEnv {
@@ -61,6 +62,8 @@ class PredictGatingTest {
             return Predictor(PredictIndex(lex, IntArray(2) { 1 }), object : LanguageModel { override val name = "f"; override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) }, null, PredictConfig())
         }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { requests++ }
+        override fun shadowSampled() = true
+        override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { lows++ }
     }
     private val sink = object : PredictSink {
         override fun attachPred(eventId: Long, pred: PredEvent) = true
@@ -105,11 +108,11 @@ class PredictGatingTest {
         field(InputType.TYPE_CLASS_TEXT)
         latinIME.prefs().edit { putBoolean(LlmPrefs.PREDICTIONS, false); putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, false) }
         strip()
-        assertEquals(0, requests); assertEquals(0, textReads)
+        assertEquals(0, requests); assertEquals(0, textReads); assertEquals(0, lows)   // vb_llm_predictions off: no prediction request, no shadow comparison
         // the model off, the personal predictions on: the text is read for them, the model is never asked
         latinIME.prefs().edit { putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, true) }
         strip()
-        assertEquals(0, requests)
+        assertEquals(0, requests); assertEquals(0, lows)
         latinIME.prefs().edit { putBoolean(LlmPrefs.PREDICTIONS, true) }
         strip()
         assertEquals(1, requests)

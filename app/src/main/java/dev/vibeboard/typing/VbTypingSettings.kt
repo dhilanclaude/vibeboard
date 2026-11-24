@@ -155,7 +155,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
 
     /** the learned form of [typedWord] if it is typed in lower case and the learned form differs; null otherwise */
     fun learnedFormFor(typedWord: String): String? =
-        if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else LearnedCapitals.formFor(typedWord)?.takeIf { it != typedWord }
+        if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else (LearnedCapitals.formFor(typedWord) ?: LearnedCapitals.compoundFormFor(typedWord))?.takeIf { it != typedWord }
 
     /** whether [typedWord] is committed as a correction even where the normal autocorrection is off in this field */
     fun mayForceCorrectionFor(typedWord: String) =
