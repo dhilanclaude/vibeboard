@@ -24,7 +24,7 @@ class LlmRuntimeStaleImportTest {
         private var sent = false
         override fun read(): Int = throw UnsupportedOperationException()
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (!sent) { sent = true; "GGUF-test".toByteArray().copyInto(b, off); return 9 }
+            if (!sent) { sent = true; val g = GgufTestFile.bytes(); g.copyInto(b, off); return g.size }
             reading.countDown(); release.await(); return -1
         }
     }
