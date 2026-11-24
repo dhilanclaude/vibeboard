@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.core.content.edit
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,7 @@ import kotlinx.coroutines.delay
 fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     var confirmErase by remember { mutableStateOf(false) }
+    var confirmTracePrivate by remember { mutableStateOf(false) }
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     remember { dev.vibeboard.typing.CapsStore.init(ctx) } // vibeboard: the learned capitals are read in the background
     val swipeFit by produceState(dev.vibeboard.swipe.SwipeTyping.personalSwipes) {
@@ -134,6 +136,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_debug_overlay_summary))
                 SwitchPreference(stringResource(R.string.vb_debug_editor_trace_title), key = dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, default = false,
                     description = stringResource(R.string.vb_debug_editor_trace_summary))
+                SwitchPreference(stringResource(R.string.vb_debug_trace_private_title), key = dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, default = false,
+                    description = stringResource(R.string.vb_debug_trace_private_summary),
+                    allowCheckedChange = { on -> if (on) { confirmTracePrivate = true; false } else true }) // turning it on asks first
                 Preference(name = stringResource(R.string.vb_debug_editor_trace_copy), description = stringResource(R.string.vb_debug_editor_trace_copy_summary), onClick = {
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("editor trace", dev.vibeboard.typing.EditorTrace.export()))
@@ -244,6 +249,16 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             text = { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_off_ask else R.string.vb_personal_forget_all_confirm)) },
             confirmButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll() }) { Text(stringResource(R.string.vb_personal_delete)) } },
             dismissButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false }) { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_keep else android.R.string.cancel)) } },
+        )
+    if (confirmTracePrivate)
+        AlertDialog(
+            onDismissRequest = { confirmTracePrivate = false },
+            text = { Text(stringResource(R.string.vb_debug_trace_private_confirm)) },
+            confirmButton = { TextButton(onClick = {
+                confirmTracePrivate = false
+                ctx.prefs().edit { putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, true) }
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirmTracePrivate = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
     if (confirmLearnerReset)
         AlertDialog(

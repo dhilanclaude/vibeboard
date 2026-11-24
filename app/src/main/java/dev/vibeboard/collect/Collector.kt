@@ -434,6 +434,20 @@ class Collector(
         composingLettersLeft = letters
     }
 
+    /**
+     * The re-opened word was set back to the string that was typed for it ([typed]; dev.vibeboard.typing.WordMemory.continueTyped): its original taps
+     * are the composing word's taps again when they spell it, so that the word, continued, is one token of taps.
+     */
+    fun resumedAsTyped(typed: CharSequence) {
+        if (!seeingTaps) return
+        val b = buf ?: return
+        val o = b.orig ?: return
+        val letters = Aligner.letters(typed)
+        if (o.taps.isEmpty() || !o.taps.map { it.code }.toIntArray().contentEquals(letters)) return
+        b.entries.clear(); b.entries.addAll(o.taps); b.positionsKnown = true; b.tainted = false; b.typedLetters = o.taps.size
+        publish()
+    }
+
     /** The token before the composing word, for the join over a stray Space (dev.vibeboard.shadow.StrayJoin): its letter taps, the Space tap that ended it, the text committed for it. */
     class PrevWord(val taps: List<Tap>, val sep: Tap, val word: String)
 

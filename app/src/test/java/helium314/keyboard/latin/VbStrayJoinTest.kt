@@ -145,4 +145,42 @@ class VbStrayJoinTest : VbInputHarness() {
         typeTaps("lo"); space()
         assertEquals("hello ", text)
     }
+
+    /** the tap meant for n lands on the bar just below its top edge, in n's column */
+    private fun nOnTheBar() { t += 180; VbCollect.onTap(TestKb.tap('n'.code, t, 0f, (TestKb.cy(' '.code) - TestKb.cy('n'.code)) / TestKb.P * 0.55f, pressed = ' '.code)); key(' '.code) }
+
+    @Test fun aLetterTapOnTheBarIsJoinedAsThatLetterWithTheKeyboardsOwnCorrector() {
+        typeTaps("thi"); nOnTheBar(); typeTaps("g"); space()
+        assertEquals("thing ", text)
+        assertEquals(1L, counter(StrayJoin.C_JOINED_BY + "letter"))
+    }
+
+    @Test fun aLetterTapOnTheBarIsJoinedAsThatLetterWithTheDecoderActing() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        typeTaps("thi"); nOnTheBar(); typeTaps("g"); space()
+        assertEquals("thing ", text)
+    }
+
+    /** the fragment was corrected at the stray Space ("he'll"); Backspace re-opens the correction; the letters continue what was typed */
+    /** a lexicon in which a fragment typed "hwl" (a slip onto w) is corrected at its Space (to "hell" or "he'll") */
+    private fun withHeLl() { DecoderShadow.installLexiconForTest(Lexicon.of(*(lexicon.words.indices.map { lexicon.words[it] to lexicon.counts[it] } + ("he'll" to 400000L) + ("hell" to 400000L)).toTypedArray())); setText("") }
+
+    @Test fun backspaceAfterACorrectedFragmentContinuesTheTypedString() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true); withHeLl()
+        tapKey('h'); tapKey('e', dxP = 0.45f, registered = 'w'); tapKey('l'); space(-0.3f)
+        val corrected = text
+        assertTrue(corrected != "hwl ", "the fragment is corrected first (the case this test is about): $corrected")
+        backspace()
+        typeTaps("lo"); space()
+        assertEquals("hello ", text, "after '$corrected'")
+    }
+
+    @Test fun withTheSettingOffACorrectedWordContinuesAsItStands() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true); switch(StrayJoin.PREF, false); withHeLl()
+        tapKey('h'); tapKey('e', dxP = 0.45f, registered = 'w'); tapKey('l'); space(-0.3f)
+        val corrected = text.trim()
+        backspace()
+        typeTaps("lo"); space()
+        assertTrue(text.startsWith(corrected), "the correction stands and the letters follow it: $text")
+    }
 }

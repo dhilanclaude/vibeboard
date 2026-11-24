@@ -119,7 +119,7 @@ class VbAutoSpaceNextCharTest : VbInputHarness() {
         helo()
         setText("leaving the city ")
         setCursorPosition(9)
-        ShadowInputMethodService.nullReadsLeft = 1 // the editor does not answer the read after the next tap: the keyboard loses the cursor
+        ShadowInputMethodService.nullReadsLeft = 1000 // (vibeboard: the slow retries fail too) the editor does not answer the read after the next tap: the keyboard loses the cursor
         setCursorPosition(17)
         ShadowInputMethodService.nullReadsLeft = 0
         assertEquals(-1, connection.expectedSelectionStart, "precondition: the cursor position is unknown")
