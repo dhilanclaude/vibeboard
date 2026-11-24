@@ -42,6 +42,8 @@ interface PredictEnv {
     fun predictor(lead: String, capitalize: Boolean): Predictor?
     /** one model request on the model's worker; [gather] runs there. Never blocks the caller. */
     fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit)
+    /** the model's next-token distribution at [text] for the key targets only (dev.vibeboard.engine.ModelKeyPriors), no strip result; default: nothing */
+    fun submitKeyTable(text: String) {}
     /** what the personal predictions without the model need, or null (switch off, the store not usable in this field, no n-gram) */
     fun personalTable(): PersonalTable? = null
     /**
@@ -168,6 +170,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             // the model's context from the message's second word on.
             sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
             personalWithoutModel(req, ctx, at != null)
+            // the key targets still read the model at the first word of the field (its letter table; nothing reaches the strip)
+            env.submitKeyTable(req.prefix + text)
             return false
         }
         val modelText = req.prefix + text

@@ -76,12 +76,13 @@ object ModelKeyPriors {
     fun punctFor(slot: Long): DoubleArray? = marks?.takeIf { it.slot == slot }?.masses
 
     /** Main thread: a next-word prediction is about to ask [engine] about [text] (the text before the next word). */
-    @JvmStatic fun requested(engine: LlmEngine, text: String) {
-        if (!wanted()) { engine.boundaryTap = null; asked.set(null); return }
+    @JvmStatic fun requested(engine: LlmEngine, text: String): Boolean {
+        if (!wanted()) { engine.boundaryTap = null; asked.set(null); return false }
         asked.set(Ask(text, KeyPriors.slot()))
         engine.boundaryTokens = TOKENS
         engine.boundaryMarks = MARK_TOKENS
         engine.boundaryTap = tap
+        return true
     }
 
     /** Model worker: the prediction's decode of [text] gave [tokens] (best first) with their texts [pieces]. */

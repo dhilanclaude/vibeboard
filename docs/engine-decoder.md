@@ -2736,6 +2736,12 @@ A per-column constant (steps at the column sides) was tried first and cut pieces
 and `zero=1` (no context term) on a `field=` system, and `typist=iso` (a typist who lands at the printed centres with one spread: where the earlier
 one-width assumption is exact). RULE_VERSION 15.
 
+**The model's letter prior at a field start.** The model's letter table for the key targets ("Key targets use the language model") is read from the
+next-word prediction request after a space. At a field start (no word before the cursor) the prediction controller asks the model nothing (the strip
+keeps HeliBoard's, section 44), so the first word of every field had no model prior. There the controller now makes a key-table-only request
+(`PredictEnv.submitKeyTable`: the boundary distribution of the empty context, or of the previous message when that is the context; nothing reaches
+the strip). Words resumed after a cursor move into a word still have none (no boundary request), as before.
+
 ## 59. A failed read after a tap is read again; the editor trace in private fields (branch p2-fieldfix, phase2a-87b)
 
 **What the user saw.** In the search field of a chat app (no-suggestions field, search action; the keyboard suggests there anyway, section 43): type, press the search action (the app hides the keyboard), tap in the middle of the text, hold Backspace: one character at a time, no suggestions, until a letter is typed. The editor trace of section 56 was empty for the whole episode because the field is private (nothing is kept from it, `Keep`).

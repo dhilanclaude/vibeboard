@@ -55,6 +55,8 @@ class PredictControllerTest {
         override fun shadowSampled() = sampled
         override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { lowJobs.add(Job(text, gather, done, Thread.currentThread())) }
         override fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { jobs.add(Job(text, gather, done, Thread.currentThread())) }
+        val keyTables = ArrayList<String>()
+        override fun submitKeyTable(text: String) { keyTables.add(text) }
         fun runPosted() { val p = ArrayList(posted); posted.clear(); p.forEach { it.run() } }
     }
 
@@ -393,6 +395,7 @@ class PredictControllerTest {
         assertFalse(start(words("lol"), text = "... - "), "punctuation is no word")
         assertTrue(env.jobs.isEmpty() && env.posted.isEmpty())
         assertEquals(null, shownSet)
+        assertEquals(listOf("", "\n", "... - "), env.keyTables, "the key targets still read the model at a field start")
         val (event, p) = sink.preds.last()
         assertEquals(77L, event)
         assertEquals(PredictController.ARRIVAL_SKIPPED_NO_CONTEXT, p.arrival)
