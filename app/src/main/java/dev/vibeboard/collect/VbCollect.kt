@@ -716,6 +716,8 @@ object VbCollect {
 
     /** Same, from any thread, with the reason when there are none ([TapsWhy]). */
     /** the token before the composing word for the join over a stray Space (see [Collector.previousForJoin]); main thread */
+    /** the re-opened word was set back to its typed string (see [Collector.resumedAsTyped]) */
+    @JvmStatic fun resumedAsTyped(typed: CharSequence) = safe { it.collector.resumedAsTyped(typed) }
     @JvmStatic fun previousForJoin(): Collector.PrevWord? = try { rt?.collector?.previousForJoin() } catch (_: Throwable) { null }
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
 

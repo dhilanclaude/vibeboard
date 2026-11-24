@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.typing
 
+import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.common.CoordinateUtils
 import helium314.keyboard.latin.InputStyle
 import helium314.keyboard.latin.LastComposedWord
 import helium314.keyboard.latin.RichInputConnection
@@ -169,6 +171,25 @@ class WordMemory {
     fun isJoinRestore(composer: WordComposer, picked: String): Boolean = resumedEntry?.let { isJoin(it) && isRestore(composer, picked) } == true
 
     private fun isJoin(e: Entry) = e.kind == Kind.AUTOCORRECTED && e.typed.contains(' ') && !e.committed.contains(' ')
+
+    /**
+     * A corrected word re-opened from this memory (Backspace over the Space after it) and continued with a letter at its end: the user is extending
+     * what they typed ("hel", a stray Space corrected it to another word, Backspace, then "lo"), so the composer is set back to the typed string
+     * with its touches and the letter follows it; the whole word is decided at its real end (docs/engine-decoder.md, section "Stray spaces").
+     * Returns the typed string (the caller puts it into the editor) or null when this does not apply.
+     */
+    fun continueTyped(composer: WordComposer): String? {
+        val e = resumedEntry ?: return null
+        if (e.kind != Kind.AUTOCORRECTED || !composer.isResumedFromMemory || composer.isBatchMode || resumedSplitBefore != 0) return null
+        if (composer.isCursorFrontOrMiddleOfComposingWord || resumedText != composer.typedWord || composer.typedWord != e.committed) return null
+        if (e.typed == e.committed || e.typed.isEmpty() || !e.typed.all { it.isLetter() || it == '\'' }) return null
+        val cps = e.typed.codePoints().toArray()
+        composer.setComposingWord(cps, CoordinateUtils.newCoordinateArray(cps.size, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE))
+        composer.inputPointers.copy(e.pointers)
+        composer.markResumedFromMemory()
+        resumedEntry = null; resumedText = null; resumedSuggestions = null
+        return e.typed
+    }
 
     fun splitPrefixLength(composer: WordComposer, picked: String): Int =
         resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0

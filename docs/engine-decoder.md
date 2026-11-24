@@ -2656,7 +2656,11 @@ session (memory only). The HeliBoard Backspace revert (off by default) is disabl
 **Backspace over a stray Space.** If the user sees the stray Space and deletes it at once, HeliBoard re-opens the first token and the next letters
 extend it. Before this section the collector published no taps for a re-opened word, so the decoder never decided it (reason RESUMED) and the
 keyboard's own corrector did. Now a re-opened word into which letters were typed, with every tap known, is one token of taps again: the decoder
-decides "hel" + "lo" as one word from all five taps. Unchanged re-opened words stay the keyboard's.
+decides "hel" + "lo" as one word from all five taps. Unchanged re-opened words stay the keyboard's. If the fragment had been corrected at the stray Space ("hel" -> "he'll"), the
+re-opened word is that correction; the first letter typed at its end then sets the word back to the string that was typed, with its taps
+(`WordMemory.continueTyped`, `Collector.resumedAsTyped`), and the letter follows it: "hel" + "lo" again, decided as one word at its real end, in both
+modes. On the emulator (build phase2a-90) Backspace over the stray Space after "hel" gave "he'lllo" four times out of four: the correction was resumed
+and extended. This applies only with the setting on; a corrected word re-opened and left as it stands is unchanged.
 
 **A fragment left as typed.** The first plan held back a correction of a fragment that begins likely words (`Decoder.decode(fragment = true)` adds
 p x the best unigram below the fragment to the typed string's probability). In the simulation below it changed few stray pairs (the join already
