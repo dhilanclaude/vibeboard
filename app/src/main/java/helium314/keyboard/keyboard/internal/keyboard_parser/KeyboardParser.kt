@@ -106,9 +106,9 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         if (element.isAlphabet)
             addSymbolPopupKeys(baseKeys)
         if (element.isAlphaOrSymbol && params.mId.numberRowEnabled && !VbLayout.hidesNumberRow(params)) { // vibeboard: VbLayout check
-            val newLabelFlags = defaultLabelFlags or
-                    if (Settings.getValues().mShowNumberRowHints) 0 else Key.LABEL_FLAGS_DISABLE_HINT_LABEL
-            baseKeys.add(0, numberRow.mapTo(mutableListOf()) { it.copy(newLabelFlags = newLabelFlags) })
+            val newLabelFlags = if (VbLayout.numberKeysShowHints(params)) defaultLabelFlags and Key.LABEL_FLAGS_DISABLE_HINT_LABEL.inv() // vibeboard: the symbol modes show their symbol as a hint, also on the symbols page
+                else defaultLabelFlags or if (Settings.getValues().mShowNumberRowHints) 0 else Key.LABEL_FLAGS_DISABLE_HINT_LABEL
+            baseKeys.add(0, VbLayout.numberKeys(params, numberRow.map { it.copy(newLabelFlags = newLabelFlags) }).toMutableList())
         }
         if (!params.mAllowRedundantPopupKeys)
             params.baseKeys = baseKeys.flatMap { row -> row.map { it.toKeyParams(params) } }
@@ -126,6 +126,8 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         val bottomIndexOffset = baseKeys.size - functionalKeysBottom.size
 
         val functionalKeys = mutableListOf<Pair<List<KeyParams>, List<KeyParams>>>()
+        // vibeboard: the number row shows the symbol of its long press as a hint in the LaTeX and shift modes: the symbols pages must not switch the hints off again below
+        val vbNumberHints = element.isAlphaOrSymbol && params.mId.numberRowEnabled && !VbLayout.hidesNumberRow(params) && VbLayout.numberKeysShowHints(params)
         val baseKeyParams = baseKeys.mapIndexed { i, it ->
             val row: List<KeyData> = if (element.isAlphaOrSymbol && i == baseKeys.lastIndex - 1 && params.setTabletExtraKeys) {
                 // add bottom row extra keys
@@ -146,7 +148,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
                     else 0
                 if (DebugFlags.DEBUG_ENABLED)
                     Log.v(TAG, "adding key ${key.label}, ${key.code}")
-                key.toKeyParams(params, defaultLabelFlags or extraFlags)
+                key.toKeyParams(params, (if (vbNumberHints && i == 0) defaultLabelFlags and Key.LABEL_FLAGS_DISABLE_HINT_LABEL.inv() else defaultLabelFlags) or extraFlags)
             }
         }
         return setReasonableWidths(baseKeyParams, functionalKeys)

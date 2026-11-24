@@ -1320,6 +1320,12 @@ New dictionary:
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Vibeboard layout</string>
+    <string name="vb_number_keys">Number key long press</string>
+    <string name="vb_number_keys_summary">What a long press on a number key offers (Vibeboard layout with the number row)</string>
+    <string name="vb_number_keys_none">Nothing</string>
+    <string name="vb_number_keys_latex">LaTeX symbols</string>
+    <string name="vb_number_keys_shift">Shift symbols</string>
+    <string name="vb_number_keys_super">Superscripts and fractions</string>
     <string name="vb_enter_width">Enter key width</string>
     <string name="vb_enter_width_summary">Bottom row: the extra width comes from the space bar. Left end: narrow; right end: wide; the middle is the default</string>
     <string name="vb_greek_popups">Greek letters in long-press menus</string>
