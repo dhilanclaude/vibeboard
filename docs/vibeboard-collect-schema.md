@@ -232,6 +232,7 @@ text without re-opening a word: a space, punctuation), `other` (nothing the coll
 `commit_wait.<0..4>` (time from the release of the key that committed a word, Space or punctuation, to the commit: <10, <20, <40, <80, >=80 ms) and
 `commit_wait_ms` (their sum). New names only (no schema change for them).
 Missing-space repair (`vb_repair_missing_spaces`, docs/engine-decoder.md section 27): `spacefix.proposed` (a strip showed a split), `spacefix.split` (committed), `spacefix.restored` (the user restored the typed string), `spacefix.not_ready` (no decode in time at a commit), `spacefix.blocked` (a string restored before); timing stage `space_repair`. New names only: no schema change.
+Stray spaces (`vb_repair_stray_spaces`, docs/engine-decoder.md section 57): `strayspace.checked` (a joinable pair had a result at the commit), `strayspace.joined` and `strayspace.joined.removed` / `.letter` / `.other` (the Space tap read as not meant, as a letter, or the joined word has other corrections too), `strayspace.restored` (the two tokens restored from the strip), `strayspace.not_ready`, `strayspace.blocked` (a pair restored before in the session); scorecard `corr.strayspace` / `restored.strayspace`; timing stage `stray_join`. New names only: no schema change.
 
 ### touch.histograms
 

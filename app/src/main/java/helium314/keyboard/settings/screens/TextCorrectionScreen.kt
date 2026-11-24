@@ -127,6 +127,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
         VbTypingSettings.PREF_REPAIR_MISSING_SPACES,
+        VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_DECODER_CASCADE,
         VbTypingSettings.PREF_MODEL_EVERY_WORD,
@@ -457,6 +458,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_repair_missing_spaces, R.string.vb_repair_missing_spaces_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_REPAIR_MISSING_SPACES)
+    },
+    Setting(context, VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
+        R.string.vb_repair_stray_spaces, R.string.vb_repair_stray_spaces_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_REPAIR_STRAY_SPACES)
     },
     Setting(context, VbTypingSettings.PREF_DECODER_CORRECTS,
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary
