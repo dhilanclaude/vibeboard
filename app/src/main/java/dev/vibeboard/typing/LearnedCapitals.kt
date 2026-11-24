@@ -51,6 +51,19 @@ object LearnedCapitals {
     @JvmStatic fun formFor(word: String): String? = if (word.length < 2) null else model.learnedForm(word) ?: pluralOf(word)
 
     /**
+     * The form of a lower-case hyphen compound ("zkq-based", "non-zkq", "zkq-to-zkq"; [dev.vibeboard.engine.decode.Compounds.parts]) in which each side has its
+     * learned form ([formFor]: the learned capitals with their mixed-case rule, and the acronym plural "zkqs" -> "ZKQs"): "ZKQ-based", "non-ZKQ", "ZKQ-to-ZKQ". A side
+     * without a learned form is untouched; null when no side has one (or [word] is no compound). A side the user wrote with a capital never gets here
+     * (callers skip words with capitals).
+     */
+    @JvmStatic fun compoundFormFor(word: String): String? {
+        val parts = dev.vibeboard.engine.decode.Compounds.parts(word) ?: return null
+        var changed = false
+        val out = parts.map { p -> val f = if (p.length < 2) null else formFor(p)?.takeIf { it != p }; if (f != null) changed = true; f ?: p }
+        return if (changed) out.joinToString("-") else null
+    }
+
+    /**
      * Whether a lower-case string is a word of the keyboard's main dictionary in that spelling ("its", "ids"; not "gps", which the dictionary lists only as
      * "GPS"). Set by the keyboard (Suggest); until then every string counts as a word, so no plural form is made.
      */
@@ -158,6 +171,9 @@ object LearnedCapitals {
             null -> false
             Obs.Neutral -> model.touch(typed)
             Obs.Lower -> {
+                // a hyphen compound is observed side by side: each side is a word of its own (undoing the form of a compound is a lower-case use of its sides)
+                val vbParts = dev.vibeboard.engine.decode.Compounds.parts(typed)
+                if (vbParts != null) return observeSides(vbParts, formsApply && compoundFormFor(typed) != null)
                 // a lower-case word that had an automatic form and was committed in lower case all the same: the user undid the form (restored the typed
                 // word): strong evidence, two lower-case observations
                 val rejected = formsApply && formFor(typed) != null
@@ -168,6 +184,17 @@ object LearnedCapitals {
             }
             is Obs.Capital -> model.observe(typed, obs.form, createIfMissing = true)
         }
+    }
+
+    private fun observeSides(parts: List<String>, rejected: Boolean): Boolean {
+        var c = false
+        for (p in parts) {
+            if (p.length < 2 || !p.all { it.isLetter() || it == '\'' || it == '’' }) continue
+            val hadForm = formFor(p) != null
+            c = model.observe(p, "", createIfMissing = pluralOf(p) != null) or c
+            if (rejected && hadForm) c = model.observe(p, "", createIfMissing = false) or c   // the form was undone: two lower-case uses, as for a word alone
+        }
+        return c
     }
 
     /**

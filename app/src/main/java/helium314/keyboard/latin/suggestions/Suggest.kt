@@ -287,7 +287,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val vbHandlePrefix = wordComposer.vbHandlePrefix   // null: not a username (the part after the @ of an address): protected, nothing offered
         if (wordComposer.isVbHandle && vbHandlePrefix != null && !resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled) {
             val hs = dev.vibeboard.shadow.HandleCorrect.suggest(typedWordString, vbHandlePrefix,
-                vbCorrectionSwitch && vbHandlePrefix == "" && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord)
+                vbCorrectionSwitch && vbHandlePrefix == "" && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord, wordComposer.vbHandleKind)
             if (hs != null) {
                 val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                     SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)

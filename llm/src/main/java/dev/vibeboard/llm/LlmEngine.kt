@@ -330,8 +330,15 @@ class LlmEngine(
      * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
      */
     fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
+        predictAs(Purpose.PREDICT, textBeforeCursor, topK, gather, callback)
+
+    /** The same at the lowest priority ([Purpose.LOW]: only when nothing else waits, never loads the model, any other request cancels it; the shadow comparisons). */
+    fun predictLow(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
+        predictAs(Purpose.LOW, textBeforeCursor, topK, gather, callback)
+
+    private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
         enqueue(object : JobBase() {
-            override val purpose: Int get() = Purpose.PREDICT
+            override val purpose: Int get() = forPurpose
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)

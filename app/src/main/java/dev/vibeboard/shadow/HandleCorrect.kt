@@ -34,20 +34,21 @@ object HandleCorrect {
     class Result(val correction: String?, val completions: List<String>)
 
     private class Known(val stamp: Long, val all: List<Pair<String, Int>>, val lex: Lexicon?)
-    @Volatile private var known: Known? = null
+    /** the known tokens of each kind ('@' handles, '#' hashtags): never mixed */
+    private val knownByKind = java.util.concurrent.ConcurrentHashMap<Char, Known>()
 
     /** the known handles, most used first, and a trie of those made of letters only (cached by the store's change count) */
-    private fun knownHandles(): Known? {
+    private fun knownHandles(kind: Char): Known? {
         val m = VbPersonal.modelForUse() ?: return null
         val stamp = m.changeCount()
-        known?.takeIf { it.stamp == stamp }?.let { return it }
+        knownByKind[kind]?.takeIf { it.stamp == stamp }?.let { return it }
         val all = ArrayList<Pair<String, Int>>()
-        VbPersonal.forEachHandle { h, f -> all += h to f }
+        VbPersonal.forEachHandle(kind) { h, f -> all += h to f }
         val letters = all.filter { (h, _) -> h.length >= 2 && h.all { it in 'a'..'z' } }
         // the stored frequency is 100 + 10 log2(1 + count): back to a count
         val lex = if (letters.isEmpty()) null else Lexicon(letters.map { it.first }.toTypedArray(),
             LongArray(letters.size) { 2.0.pow((letters[it].second - 100) / 10.0).toLong().coerceAtLeast(1L) }, unkMass = P_NEW)
-        return Known(stamp, all.sortedByDescending { it.second }, lex).also { known = it }
+        return Known(stamp, all.sortedByDescending { it.second }, lex).also { knownByKind[kind] = it }
     }
 
     /** the language model of a handle: a known handle's share (with 1 - [P_NEW]), [P_NEW] for any other string */
@@ -73,8 +74,11 @@ object HandleCorrect {
      * Suggest, for the composing word [typed] of a handle: [prefix] is what was typed of the username before this word ("" right after the "@"; see
      * WordComposer.getVbHandlePrefix), [correct] whether a correction may be made (autocorrection on, a fresh word). Null when nothing is known.
      */
-    @JvmStatic fun suggest(typed: String, prefix: String, correct: Boolean): Result? = try {
-        val k = knownHandles()
+    @JvmStatic fun suggest(typed: String, prefix: String, correct: Boolean): Result? = suggest(typed, prefix, correct, '@')
+
+    /** The same for a token of [kind] ('@' or '#'): only tokens of that kind are known to it. */
+    @JvmStatic fun suggest(typed: String, prefix: String, correct: Boolean, kind: Char): Result? = try {
+        val k = knownHandles(kind)
         if (k == null || k.all.isEmpty() || typed.isEmpty()) null else {
             val t = typed.lowercase(); val full = prefix.lowercase() + t
             val comp = LinkedHashSet<String>()
@@ -83,7 +87,7 @@ object HandleCorrect {
             if (prefix.isEmpty() && k.lex != null && t.length >= 2 && t.all { it in 'a'..'z' }) {
                 val r = decode(k.lex, typed)
                 if (r != null) {
-                    if (correct && r.output != r.literal && VbPersonal.handleUses(t) == 0) correction = r.output
+                    if (correct && r.output != r.literal && VbPersonal.handleUses(kind, t) == 0) correction = r.output
                     for (h in r.ranked) if (!h.isLiteral && h.text != r.literal && h.text != correction) comp += h.text
                 }
             }
@@ -92,5 +96,5 @@ object HandleCorrect {
     } catch (_: Throwable) { null }
 
     /** tests: forget the cached handles */
-    fun resetForTest() { known = null }
+    fun resetForTest() { knownByKind.clear() }
 }

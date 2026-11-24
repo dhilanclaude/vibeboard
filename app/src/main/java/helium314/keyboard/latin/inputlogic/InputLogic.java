@@ -1322,6 +1322,16 @@ public final class InputLogic {
             final InputTransaction inputTransaction,
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
+        // vibeboard: vb_absorb_space_after_pick: the first space typed right after the automatic space of a tapped suggestion (nothing in between, the cursor
+        // not moved: mVbAutoSpaceKind is PICK only then) is swallowed. The space before the cursor stays, so the state stays WEAK (a mark typed next still
+        // replaces it); nothing is counted as a double space, so no ". " comes of it.
+        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK
+                && !mWordComposer.isComposingWord() && inputTransaction.getSettingsValues().mVbTyping.getAbsorbSpaceAfterPick()) {
+            cancelDoubleSpacePeriodCountdown();
+            mSpaceState = SpaceState.WEAK;
+            VbCollect.countOnly("pick.space_absorbed");
+            return;
+        }
         mSpaceState = SpaceState.NONE;
         final SettingsValues sv = inputTransaction.getSettingsValues();
 
@@ -1473,8 +1483,10 @@ public final class InputLogic {
             if (mWordComposer.isSingleLetter()) {
                 mWordComposer.setCapitalizedModeAtStartComposingTime(inputTransaction.getShiftState());
                 { final CharSequence vbBefore = mConnection.getTextBeforeCursor(dev.vibeboard.typing.Handles.WINDOW, 0); // vibeboard: a word right after "@" is a handle
-                  mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.follows(vbBefore));
-                  mWordComposer.setVbHandlePrefix(dev.vibeboard.typing.Handles.usernamePrefix(vbBefore)); }
+                  final char vbKind = dev.vibeboard.typing.Handles.kindOf(vbBefore, mWordComposer.getTypedWord()); // vibeboard: "@" or "#" before the word
+                  mWordComposer.setVbHandle(vbKind != dev.vibeboard.typing.Handles.NONE);
+                  mWordComposer.setVbHandleKind(vbKind);
+                  mWordComposer.setVbHandlePrefix(vbKind == dev.vibeboard.typing.Handles.NONE ? null : dev.vibeboard.typing.Handles.namePrefix(vbBefore, vbKind)); }
             }
             setComposingTextInternal(getTextWithUnderline(mWordComposer.getTypedWord()), 1);
         } else {
@@ -2240,8 +2252,8 @@ public final class InputLogic {
         // it ends (not at the "_" or "." inside it), with what was typed of it before this word (dev.vibeboard.typing.Handles, VbPersonal.onHandle)
         if (mWordComposer.isComposingWord() && mWordComposer.isVbHandle()) {
             final String vbPrefix = mWordComposer.getVbHandlePrefix();
-            if (vbPrefix != null && dev.vibeboard.typing.Handles.endsHandle(mVbCommitSeparator))
-                dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, vbPrefix + word, mVbRestoring);
+            if (vbPrefix != null && dev.vibeboard.typing.Handles.endsToken(mVbCommitSeparator, mWordComposer.getVbHandleKind()))
+                dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, mWordComposer.getVbHandleKind(), vbPrefix + word, mVbRestoring);
             return;
         }
         dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
@@ -2341,10 +2353,10 @@ public final class InputLogic {
         if (mWordComposer.isComposingWord()) return;
         final SuggestedWords vbShown = mSuggestedWords;
         dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, vbShown,
-                getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()) != CapsMode.OFF,
+                dev.vibeboard.typing.VbTyping.textAsksCapital(getCurrentAutoCapsState(settingsValues)), // vibeboard: what the TEXT asks for (auto-capitalisation at a sentence start), never the Shift key
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
-                words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Caps Lock gives all capitals, whatever source
+                words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Shift and Caps Lock set the case of the words, they do not choose them
                     getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())));
     }
 
@@ -2476,10 +2488,12 @@ public final class InputLogic {
         mWordComposer.setComposingWord(codePoints, getCoordinatesForCurrentKeyboard(codePoints));
         { // vibeboard: a resumed word right after "@" is a handle (dev.vibeboard.typing.Handles)
             final CharSequence vbBefore = mConnection.getTextBeforeCursor(numberOfCharsInWordBeforeCursor + dev.vibeboard.typing.Handles.WINDOW, 0);
-            mWordComposer.setVbHandle(vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
-                    && dev.vibeboard.typing.Handles.follows(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor)));
-            mWordComposer.setVbHandlePrefix(vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
-                    ? dev.vibeboard.typing.Handles.usernamePrefix(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor)) : null);
+            final char vbKind = vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
+                    ? dev.vibeboard.typing.Handles.kindOf(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor), typedWordString) : dev.vibeboard.typing.Handles.NONE;
+            mWordComposer.setVbHandle(vbKind != dev.vibeboard.typing.Handles.NONE);
+            mWordComposer.setVbHandleKind(vbKind);
+            mWordComposer.setVbHandlePrefix(vbKind == dev.vibeboard.typing.Handles.NONE ? null
+                    : dev.vibeboard.typing.Handles.namePrefix(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor), vbKind));
         }
         VbCollect.composingRestarted(typedWordString); // vibeboard
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
@@ -3047,7 +3061,7 @@ public final class InputLogic {
         }
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
-        if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly("handles.corrected"); // vibeboard: toward a handle typed before
+        if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly(mWordComposer.getVbHandleKind() == '#' ? "hashtags.corrected" : "handles.corrected"); // vibeboard: toward a handle typed before
         boolean isBatchMode = mWordComposer.isBatchMode();
         commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
         if (!typedWord.equals(stringToCommit)) {
@@ -3168,6 +3182,7 @@ public final class InputLogic {
         VbCollect.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", chosenWord, commitType, // vibeboard
                 separatorString, chosenWordInfo, mSuggestedWords, mWordComposer.isBatchMode());
         dev.vibeboard.shadow.PrevCheck.afterCommit(chosenWord, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: shadow right-context check of the word before (lowest model priority, nothing visible)
+        dev.vibeboard.predict.VbPredict.onWordCommitted(chosenWord); // vibeboard: the previous-message shadow comparison (numbers only)
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;

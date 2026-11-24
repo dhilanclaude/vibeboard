@@ -48,6 +48,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** tapping a suggestion inserts a real space (backspace deletes it) instead of the phantom space */
     val spaceAfterPick = prefs.getBoolean(PREF_SPACE_AFTER_PICK, DEFAULT_SPACE_AFTER_PICK)
 
+    /** the first space typed right after the automatic space of a tapped suggestion is swallowed (no second space, never a ". " from double-space-period) */
+    val absorbSpaceAfterPick = prefs.getBoolean(PREF_ABSORB_SPACE_AFTER_PICK, DEFAULT_ABSORB_SPACE_AFTER_PICK)
+
     /** the automatic space after . , ; : ! ? is a real space inserted at once, not a phantom space that appears with the next letter */
     val autospaceImmediate = correctsInOverridden && prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
 
@@ -152,7 +155,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
 
     /** the learned form of [typedWord] if it is typed in lower case and the learned form differs; null otherwise */
     fun learnedFormFor(typedWord: String): String? =
-        if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else LearnedCapitals.formFor(typedWord)?.takeIf { it != typedWord }
+        if (!learnedCapitalsActive || typedWord.any { it.isUpperCase() }) null else (LearnedCapitals.formFor(typedWord) ?: LearnedCapitals.compoundFormFor(typedWord))?.takeIf { it != typedWord }
 
     /** whether [typedWord] is committed as a correction even where the normal autocorrection is off in this field */
     fun mayForceCorrectionFor(typedWord: String) =
@@ -190,6 +193,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_AUTOCORRECT_INDICATOR = "vb_autocorrect_indicator"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
+        const val PREF_ABSORB_SPACE_AFTER_PICK = "vb_absorb_space_after_pick"
         const val PREF_PUNCT_EATS_TYPED_SPACE = "vb_punct_eats_typed_space"
         const val PREF_DIGITS_IN_WORDS = "vb_digits_in_words"
         const val PREF_FIX_DIGIT_SLIPS = "vb_fix_digit_slips"
@@ -251,6 +255,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_UNDERLINE_ONLY_IN_TEXT = true
         const val DEFAULT_AUTOCORRECT_INDICATOR = false
         const val DEFAULT_SPACE_AFTER_PICK = true
+        const val DEFAULT_ABSORB_SPACE_AFTER_PICK = false
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_FIX_DIGIT_SLIPS = true
         const val DEFAULT_DIGITS_IN_WORDS = true

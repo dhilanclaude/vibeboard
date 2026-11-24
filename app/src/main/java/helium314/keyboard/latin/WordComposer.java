@@ -89,6 +89,7 @@ public final class WordComposer {
         mVbResumedFromMemory = other.mVbResumedFromMemory;
         mVbHandle = other.mVbHandle;
         mVbHandlePrefix = other.mVbHandlePrefix;
+        mVbHandleKind = other.mVbHandleKind;
         mIsBatchMode = other.mIsBatchMode;
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
@@ -129,6 +130,7 @@ public final class WordComposer {
         mVbResumedFromMemory = false;
         mVbHandle = false;
         mVbHandlePrefix = null;
+        mVbHandleKind = dev.vibeboard.typing.Handles.NONE;
         mIsResumed = false;
         mIsBatchMode = false;
         mRejectedBatchModeSuggestion = null;
@@ -452,6 +454,9 @@ public final class WordComposer {
     public void setVbHandle(final boolean handle) { mVbHandle = handle; }
     public boolean isVbHandle() { return mVbHandle; }
     // vibeboard: for a handle that is a username ("@" at the start of the chunk): the part of it typed before this word ("" right after the "@"); null otherwise
+    private char mVbHandleKind = dev.vibeboard.typing.Handles.NONE; // vibeboard: '@' or '#' (dev.vibeboard.typing.Handles.kindOf)
+    public void setVbHandleKind(final char kind) { mVbHandleKind = kind; }
+    public char getVbHandleKind() { return mVbHandleKind; }
     private String mVbHandlePrefix;
     public void setVbHandlePrefix(final String prefix) { mVbHandlePrefix = prefix; }
     public String getVbHandlePrefix() { return mVbHandlePrefix; }

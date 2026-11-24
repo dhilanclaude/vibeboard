@@ -53,6 +53,10 @@ interface PredictEnv {
     fun runPersonal(job: Runnable) { job.run() }
     /** the form a lower-case word is shown in (the keyboard's capital rules), capitalised at a sentence start if [capitalize] */
     fun display(word: String, capitalize: Boolean): String = if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
+    /** the shadow comparison of the previous message draws this request (one in vb_shadow_sample_every; [PrevMessageShadow]); default never */
+    fun shadowSampled(): Boolean = false
+    /** one model request at the lowest priority (only when nothing else waits, never loads the model); the default has no model */
+    fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { done(LlmOutcome.NoModel) }
 }
 
 /** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
@@ -66,6 +70,8 @@ interface PredictSink {
     fun timing(stage: String, ms: Float, n: Int)
     /** a scorecard counter of the open field ([dev.vibeboard.collect.VbCollect.countArm]) */
     fun count(metric: String) {}
+    /** a counter `prevmsg.<name>` of the previous-message shadow comparison ([PrevMessageShadow]; numbers only) */
+    fun countPrev(name: String) {}
 }
 
 /** A strip of predictions that was just shown, and what is needed to replace it. */
@@ -74,7 +80,7 @@ class StripRequest(
     val shown: SuggestedWords,
     /** the text before the cursor as the model should read it (see Truecase) */
     val text: String,
-    /** the shift state asks for capitalised predictions (a sentence start) */
+    /** the TEXT asks for a capital where the next word goes (a sentence start with automatic capitalisation on), decided from the text and the setting, never from Shift or Caps Lock (they only set the case of the words shown, see VbTyping.predictionsInCase) */
     val capitalize: Boolean,
     /** the offensive-word filter, null when the setting is off */
     val blocked: ((String) -> Boolean)?,
@@ -91,9 +97,11 @@ class StripRequest(
      * are none. Only the model reads it; the store and the n-gram never do.
      */
     val prefix: String = "",
+    /** which message of the field this is ([MessageMemory.epoch]; 0: unknown): the per-message counters of the previous-message comparison */
+    val messageId: Long = 0L,
 ) {
     /** the same request for another strip object (the start-suggestions hint counts as an empty strip) */
-    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix)
+    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix, messageId)
 }
 
 /** A strip of next-word predictions made here: in an empty field the start suggestions do not take its place (dev.vibeboard.start.VbStart.apply). */
@@ -114,6 +122,9 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     private val touchEpoch = AtomicInteger()
     @Volatile private var pointersDown = 0
     @Volatile private var latest = 0L
+    /** the shadow comparison of the previous message as the model's context (see [PrevMessageShadow]) */
+    val shadow = PrevMessageShadow(env, sink)
+    private var lastMessageId = 0L
 
     /** From the input view's dispatchTouchEvent (any touch on the keyboard or the strip): [action] is MotionEvent.getActionMasked, [pointerCount] its pointer count. */
     fun onTouch(action: Int, pointerCount: Int) {
@@ -168,7 +179,10 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         val predictor = env.predictor(lead, modelCap) ?: run { personalWithoutModel(req, ctx, at != null); return false }
         val id = seq.incrementAndGet(); latest = id
         if (req.prefix.isNotEmpty()) sink.count("pred.prev_message")
+        // per message: how often a previous message was available at all (messages in which the model was asked at least once)
+        if (req.messageId != 0L && req.messageId != lastMessageId) { lastMessageId = req.messageId; sink.countPrev("msgs"); if (req.prefix.isNotEmpty()) sink.countPrev("msgs_with_prev") }
         askModel(req, id, predictor, shape, ctx, modelText, if (modelCap && !req.capitalize) START_LOWER else 0)
+        shadow.onRequest(req, predictor, ctx)
         return true
     }
 

@@ -268,6 +268,7 @@ class KeyVizTest {
         val priv = KeyViz.render(kb, 0, 0, hit, snap, priorInEffect = true, priorExpected = true, w, h, privateField = true)
         assertTrue(priv.text.startsWith("Key-target overlay: Private field: nothing kept; Key targets PROTECTED"), priv.text)
         val off = KeyViz.render(kb, 0, 0, hit, null, priorInEffect = false, priorExpected = false, w, h, privateField = false)
-        assertTrue(off.text.startsWith("Key-target overlay: No prior in this field: static regions"), off.text)
+        assertTrue(off.text.startsWith("Key-target overlay: No prior in this field: ") && ("printed keys" in off.text || "personal hit regions" in off.text), off.text)
+        assertTrue("bold = in effect now" in off.text, off.text)
     }
 }

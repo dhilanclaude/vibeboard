@@ -323,16 +323,22 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
      * and faded like words and known from the second use, but without pairs or triples, outside the words' mass, and never given out by the readers of words
      * ([forEachWord], [topWords], [continuations], [userNext], [lnWeights]). Every handle the store KNOWS with its frequency (without the "@"), as [userF].
      */
-    fun forEachHandle(sink: (String, Int) -> Unit) {
+    fun forEachHandle(sink: (String, Int) -> Unit) = forEachHandle(HANDLE_PREFIX[0], sink)
+
+    /** The same for the tokens that start with [kind]: "@" (handles) or "#" (hashtags, channel names): each kind its own class, never mixed. */
+    fun forEachHandle(kind: Char, sink: (String, Int) -> Unit) {
         val list = readBlocking {
             val s = scale()
-            ArrayList<Pair<String, Int>>().also { l -> for ((w, id) in ids) { if (!isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w.substring(1) to fOf(t.cnt[sl] / s)) } }
+            ArrayList<Pair<String, Int>>().also { l -> for ((w, id) in ids) { if (!isHandle(w) || w[0] != kind) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w.substring(1) to fOf(t.cnt[sl] / s)) } }
         }
         for ((w, f) in list) sink(w, f)
     }
 
     /** how many times the handle [name] (without the "@") was kept, known or not (0: never) */
-    fun handleUses(name: String): Int = readBlocking { ids[HANDLE_PREFIX + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) t.uses[s] else 0 } ?: 0 }
+    fun handleUses(name: String): Int = handleUses(HANDLE_PREFIX[0], name)
+
+    /** how many times the token [kind] + [name] was kept (see [forEachHandle]) */
+    fun handleUses(kind: Char, name: String): Int = readBlocking { ids[kind + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) t.uses[s] else 0 } ?: 0 }
     /** the faded count of [w] after [c1] (and [c2] before that); 0 if not stored */
     fun countOf(w: String, c1: String? = null, c2: String? = null): Double = readBlocking {
         val a = ids[w] ?: return@readBlocking 0.0
@@ -574,7 +580,9 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         const val KNOWN_USES = 2
         /** the key of a handle in the store: "@" + the handle (see [forEachHandle]) */
         const val HANDLE_PREFIX = "@"
-        @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX)
+        /** the key prefix of a hashtag or channel name (a token that starts with "#"): its own class, like a handle */
+        const val HASHTAG_PREFIX = "#"
+        @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX) || w.startsWith(HASHTAG_PREFIX)
         private const val MAGIC = 0x56425053   // "VBPS"
         private const val VERSION = 2
         /** key tags: 0 word, 1 pair, 2 triple, then the start entries (boundary, word) and (word before, boundary, word); from [TAG_BCTX] on context slots of starts (never stored in files) */

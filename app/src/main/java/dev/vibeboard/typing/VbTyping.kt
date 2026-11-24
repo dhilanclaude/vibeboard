@@ -63,9 +63,19 @@ object VbTyping {
         }
     }
 
-    /** next-word predictions (index 0 shown) under Caps Lock: all capitals, like the keyboard's own; other shift states unchanged (the predictor capitalises) */
+    /**
+     * Whether the TEXT asks for a capital where the next word goes (a sentence, line or field start with automatic capitalisation on): [autoCapsState] is
+     * InputLogic.getCurrentAutoCapsState (a TextUtils.CAP_MODE_* value, 0 = no), which reads the text and the setting, never the keyboard's shift state. The
+     * predictions (which words, in which order, from which index) depend on this and not on Shift.
+     */
+    @JvmStatic fun textAsksCapital(autoCapsState: Int): Boolean = autoCapsState != 0
+
+    /**
+     * Next-word predictions (index 0 shown) in the case of the shift state [mode] ([applyShiftCase]): Shift the first letter, Caps Lock (manual or automatic)
+     * all capitals, whatever source the words come from; the same words in the same order as without Shift.
+     */
     @JvmStatic fun predictionsInCase(words: helium314.keyboard.latin.suggestions.SuggestedWords, mode: CapsMode, locale: Locale): helium314.keyboard.latin.suggestions.SuggestedWords {
-        if (mode != CapsMode.MANUAL_LOCKED && mode != CapsMode.AUTO_LOCKED) return words
+        if (mode == CapsMode.OFF) return words
         val list = ArrayList(words.suggestedWordInfoList)
         applyShiftCase(list, mode, locale, 0)
         return helium314.keyboard.latin.suggestions.SuggestedWords(list, words.rawSuggestions, words.typedWordInfo, words.typedWordValid, words.willAutoCorrect,
@@ -108,7 +118,7 @@ object VbTyping {
             val info = suggestions[i]
             if (info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
                 || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED) || info.word == typedWord) continue
-            val form = LearnedCapitals.formFor(info.word)?.takeIf { it != info.word && info.word.none { c -> c.isUpperCase() } } ?: continue
+            val form = (LearnedCapitals.formFor(info.word) ?: LearnedCapitals.compoundFormFor(info.word))?.takeIf { it != info.word && info.word.none { c -> c.isUpperCase() } } ?: continue
             suggestions[i] = info.copy(word = form)
         }
     }

@@ -185,7 +185,7 @@ object VbPersonal {
     @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean, before: dev.vibeboard.glue.TextSource?) {
         try {
             if (!allowed(sv)) { recorder.reset(); return }
-            val prev = (if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString())?.takeIf { !it.contains('@') }   // a handle is no context
+            val prev = (if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString())?.takeIf { !it.contains('@') && !it.contains('#') }   // a handle or hashtag is no context
             var at: Boundary.At? = null
             if (prev == null && before != null) {
                 val text = before.textBeforeCursor(START_READ)?.toString()
@@ -204,22 +204,30 @@ object VbPersonal {
      * as a handle (the store's own class: PersonalModel.forEachHandle), same gating as words; [restored]: the user restored it over a correction (known at once).
      * Never a word of the store, of HeliBoard's history or of the decoder's user words.
      */
-    @JvmStatic fun onHandle(sv: SettingsValues, name: String, restored: Boolean) {
+    @JvmStatic fun onHandle(sv: SettingsValues, name: String, restored: Boolean) = onHandle(sv, '@', name, restored)
+
+    /** The same for a token of [kind]: '@' (a handle) or '#' (a hashtag or channel name, its own class: [PersonalModel.HASHTAG_PREFIX]). */
+    @JvmStatic fun onHandle(sv: SettingsValues, kind: Char, name: String, restored: Boolean) {
         try {
             if (!allowed(sv)) return
-            val key = PersonalModel.HANDLE_PREFIX + name.lowercase()
+            val key = (if (kind == '#') PersonalModel.HASHTAG_PREFIX else PersonalModel.HANDLE_PREFIX) + name.lowercase()
             if (key.length < 2 || key.length > 64 || key.any { it.isWhitespace() }) return
             recorder.endOfField()   // the pending word is kept with what it had: the handle is no context for it, nor it for the handle
             kept(key, null, null, restored)
-            VbCollect.countOnly(if (restored) "handles.restored" else "handles.kept")
+            VbCollect.countOnly(if (kind == '#') (if (restored) "hashtags.restored" else "hashtags.kept") else if (restored) "handles.restored" else "handles.kept")
         } catch (_: Throwable) {}
     }
 
     /** The known handles (without "@") with their stored frequency, for the handle correction and completions (any thread; nothing unless the store may be used here). */
     @JvmStatic fun forEachHandle(sink: (String, Int) -> Unit) { modelForUse()?.forEachHandle(sink) }
 
+    /** the known tokens of [kind] ('@' or '#'), without the sign */
+    @JvmStatic fun forEachHandle(kind: Char, sink: (String, Int) -> Unit) { modelForUse()?.forEachHandle(kind, sink) }
+
     /** how often the handle [name] was kept (0: never, or the store may not be used here) */
     @JvmStatic fun handleUses(name: String): Int = modelForUse()?.handleUses(name.lowercase()) ?: 0
+
+    @JvmStatic fun handleUses(kind: Char, name: String): Int = modelForUse()?.handleUses(kind, name.lowercase()) ?: 0
 
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }

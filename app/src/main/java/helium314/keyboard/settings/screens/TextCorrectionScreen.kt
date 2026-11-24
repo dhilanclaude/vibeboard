@@ -119,6 +119,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTOCORRECT_INDICATOR,
         VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
         VbTypingSettings.PREF_SPACE_AFTER_PICK,
+        VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK,
         VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE,
         VbTypingSettings.PREF_DIGITS_IN_WORDS,
         VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
@@ -416,6 +417,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_space_after_pick, R.string.vb_space_after_pick_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK)
+    },
+    Setting(context, VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK,
+        R.string.vb_absorb_space_after_pick, R.string.vb_absorb_space_after_pick_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
     },
     Setting(context, VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE,
         R.string.vb_punct_eats_typed_space, R.string.vb_punct_eats_typed_space_summary
