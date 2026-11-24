@@ -42,6 +42,8 @@ class TapFieldParams(
     val maxSigma: Double = 0.35,
     /** a key past a function key (its cell meets the printed one only across a corner a function key completes) cannot take a touch (an experiment: off) */
     val walls: Boolean = false,
+    /** the vertical touch width is kept within this factor of the horizontal one (a guard: equal key shapes, bounded anisotropy) */
+    val maxAxisRatio: Double = 1.5,
 ) {
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
@@ -63,11 +65,20 @@ class TapFieldParams(
  *
  * among P and the candidate keys whose cell lies within [TapFieldParams.reach] pitches of the touch (with [TapFieldParams.walls], an experiment left off:
  * if that key lies past a function key (no shared border
- * with P's cell, and a function key among their common neighbours: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is an isotropic Gaussian of the shared
- * width [sigmaP] (letter pitches) around the key's centre moved by the user's learned offset; a key wider than a letter (the space bar, a wide period)
- * has its centre stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys of a row, or between
- * two rows of equal height, is the printed border. Equal widths make every border a straight line (a parabola between a letter and the bar) that slides
- * with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighbourhood and, in Protected, by the core.
+ * with P's cell, and a function key among their common neighbours: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is a Gaussian with
+ * the shared widths [sigmaP] across and [sigmaYP] up and down (letter pitches; the same for every key, the vertical one kept within
+ * [TapFieldParams.maxAxisRatio] of the horizontal one) around the key's centre moved by the user's learned offset; a key wider than a letter (the space
+ * bar, a wide period) has its centre stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys
+ * of a row, or between two rows of equal height, is the printed border. Equal shapes make every border a straight line (a parabola between a letter and
+ * the bar) that slides with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighbourhood and, in Protected,
+ * by the core.
+ *
+ * The space bar's learned top edge ([spaceEdge], px per letter above the bar, from the personal hit regions' statistics) is part of the bar's touch term:
+ * on the printed centre line of such a letter the bar's term gets the constant that puts the border between the bar and that letter, with no
+ * prior, at the moved edge, and between those lines the constant is interpolated linearly (zero at the outer sides of the outermost columns), so that
+ * every border with the bar stays a continuous line. So the same function, with the context term zero, gives the bar about the area the hit regions
+ * give it, and with a prior the edge slides with the two keys' prior terms like every other border. Guards: at most 0.3 pitch up, never down, never
+ * closer than a quarter pitch below the letter's learned centre.
  *
  * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and never lose area: a touch in
  * their printed cell stays theirs. Immutable; any thread.
@@ -82,8 +93,15 @@ class TapField(
     /** null: no prior (every term 0) */
     val prior: KeyPrior?,
     val params: TapFieldParams,
+    /** the vertical touch width (letter pitches); by default [sigmaP]: one width for both axes */
+    sigmaYP: Double = sigmaP,
+    /** how far the space bar's top edge moves up into the column of a letter key above it (px; null or 0: the printed edge) */
+    spaceEdge: ((Int) -> Double)? = null,
 ) {
+    /** the horizontal touch width (letter pitches) */
     val sigma: Double = sigmaP.coerceIn(params.minSigma, params.maxSigma)
+    /** the vertical touch width (letter pitches) */
+    val sigmaY: Double = sigmaYP.coerceIn(params.minSigma, params.maxSigma).coerceIn(sigma / params.maxAxisRatio, sigma * params.maxAxisRatio)
     private val n = codes.size
     private val pitch = geometry.pitch
     private val keys = Array(n) { geometry.byCode[codes[it]] ?: error("no key ${codes[it]}") }
@@ -91,6 +109,10 @@ class TapField(
     /** the prior term of each candidate (cap applied, core not: that depends on the touch) */
     private val term = DoubleArray(n)
     private val inv: Double
+    private val invY: Double
+    /** the space bar's candidate index (-1: none) and the knots of its edge term: x ([colL]; [colR] the same array) and the added term */
+    private val spaceIdx: Int
+    private val colL: DoubleArray; private val colR: DoubleArray; private val colAdd: DoubleArray
     private val index = HashMap<Int, Int>(n * 2)
     /** per candidate: the candidates that can be eligible for a touch near its cell (itself first) */
     private val nearList: Array<IntArray>
@@ -98,8 +120,8 @@ class TapField(
     private val pair: Array<BooleanArray>
 
     init {
-        val sPx = sigma * pitch
-        inv = 1.0 / (2 * sPx * sPx)
+        val sPx = sigma * pitch; val sYPx = sigmaY * pitch
+        inv = 1.0 / (2 * sPx * sPx); invY = 1.0 / (2 * sYPx * sYPx)
         for (i in 0 until n) {
             index[codes[i]] = i
             val k = keys[i]
@@ -108,6 +130,35 @@ class TapField(
             val half = max(0.0, (k.w - pitch) / 2)
             x0[i] = k.cx - half + ox; x1[i] = k.cx + half + ox; yc[i] = k.cy + oy
         }
+        // the bar's learned edge, inside its touch term: per letter column the constant that equalises bar and letter at the moved edge (no prior)
+        spaceIdx = index[KeyPrior.SPACE] ?: -1
+        // knots: (x, term) at each column's centre line, zero at the outer ends of the outermost columns; linear in between, zero outside (a term
+        // continuous in x, so that every border with the bar is a continuous line: a step at a column's side would cut pieces off the letters there)
+        val kx = ArrayList<Double>(); val kv = ArrayList<Double>()
+        if (spaceIdx >= 0 && spaceEdge != null) {
+            val bar = keys[spaceIdx]; val barTop = bar.cy - bar.h / 2
+            val bl = bar.cx - bar.w / 2; val br = bar.cx + bar.w / 2
+            val cols = ArrayList<DoubleArray>()   // centre x, term, left, right
+            for (i in 0 until n) {
+                val k = keys[i]
+                if (!(k.isLetter || k.isDigit) || Math.abs(k.cy + k.h / 2 - barTop) > 3.0) continue
+                val l = max(k.cx - k.w / 2, bl); val r = min(k.cx + k.w / 2, br)
+                if (r - l < 0.2 * k.w) continue
+                // a guard as in the hit regions: never more than 0.3 pitch up (SpaceParams.MAX_SHIFT_P), never down
+                val shift = spaceEdge(codes[i]).coerceIn(0.0, 0.30 * pitch)
+                // and never closer than a quarter pitch below the letter's learned centre: the letter keeps its own centre and the taps around it
+                val yb = max(barTop - shift, yc[i] + 0.25 * pitch)
+                val add = if (shift > 0.0 && yb < barTop) max(0.0, rawTouch(i, k.cx, yb) - rawTouch(spaceIdx, k.cx, yb)) else 0.0
+                cols += doubleArrayOf(k.cx, add, l, r)
+            }
+            cols.sortBy { it[0] }
+            if (cols.any { it[1] > 0.0 }) {
+                kx += cols.first()[2]; kv += 0.0
+                for (c in cols) { kx += c[0]; kv += c[1] }
+                kx += cols.last()[3]; kv += 0.0
+            }
+        }
+        colL = kx.toDoubleArray(); colAdd = kv.toDoubleArray(); colR = colL
         if (prior != null) {
             val lp = DoubleArray(n)
             var maxLp = Double.NEGATIVE_INFINITY
@@ -134,11 +185,22 @@ class TapField(
     /** log p(x | [code]) up to the constant shared by all keys (natural log, per px^2 omitted); NEGATIVE_INFINITY for a non-candidate */
     fun logTouch(code: Int, x: Double, y: Double): Double = index[code]?.let { logTouchIdx(it, x, y) } ?: Double.NEGATIVE_INFINITY
 
-    private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
+    private fun rawTouch(i: Int, x: Double, y: Double): Double {
         val dx = if (x < x0[i]) x0[i] - x else if (x > x1[i]) x - x1[i] else 0.0
         val dy = y - yc[i]
-        return -(dx * dx + dy * dy) * inv
+        return -dx * dx * inv - dy * dy * invY
     }
+
+    private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
+        val l = rawTouch(i, x, y)
+        if (i != spaceIdx || colL.isEmpty() || x <= colL[0] || x >= colL[colL.size - 1]) return l
+        var c = 1
+        while (x > colL[c]) c++
+        return l + colAdd[c - 1] + (colAdd[c] - colAdd[c - 1]) * (x - colL[c - 1]) / (colL[c] - colL[c - 1])
+    }
+
+    /** the knots of the bar's learned edge term: (x px, term) (tests, the key-target view); empty when the edge does not move */
+    fun spaceColumns(): List<DoubleArray> = colL.indices.map { doubleArrayOf(colL[it], colAdd[it]) }
 
     /**
      * The key for a touch at ([x], [y]) (keyboard px) whose printed cell is that of [printed]. [why] (null or size >= 2): why[0] identifies the discrete
@@ -266,6 +328,13 @@ class TapField(
             var s = 0.0; var c = 0
             for (p in tm.params) if (p.code in 'a'.code..'z'.code) { s += (p.cov.a + p.cov.d) / 2; c++ }
             return if (c == 0) 0.3 else sqrt(s / c)
+        }
+
+        /** the shared widths (letter pitches) across and up and down: the root means of the letters' horizontal and vertical variances (before clamping) */
+        fun sharedSigmas(tm: TouchModel): DoubleArray {
+            var sa = 0.0; var sd = 0.0; var c = 0
+            for (p in tm.params) if (p.code in 'a'.code..'z'.code) { sa += p.cov.a; sd += p.cov.d; c++ }
+            return if (c == 0) doubleArrayOf(0.3, 0.3) else doubleArrayOf(sqrt(sa / c), sqrt(sd / c))
         }
 
         /** the learned offsets of a touch model as px offsets (letters and digits; other keys none) */

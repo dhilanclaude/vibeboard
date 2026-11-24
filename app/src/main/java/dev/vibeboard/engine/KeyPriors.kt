@@ -153,10 +153,7 @@ object KeyPriors {
         fun field(m: TapMode): TapField {
             val f = if (m == TapMode.FREE) fieldF else fieldP
             if (f != null) return f
-            val off = offsets
-            val built = TapField(geometry, TapField.candidates(geometry), { code ->
-                if (off == null || !(Keys.isAlignable(code))) null else off[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
-            }, TapField.sharedSigma(touch), prior, fieldParams(m))
+            val built = buildField(geometry, touch, offsets, prior, m)
             if (m == TapMode.FREE) fieldF = built else fieldP = built
             return built
         }
@@ -221,6 +218,53 @@ object KeyPriors {
     @JvmStatic fun currentState(): Long = state.get()
     /** the snapshot published last (tests, debug) */
     fun latest(): Snapshot? = snapshot
+
+    /**
+     * The decision function of [m] for a state: the touch term from the user's touch model ([TapField.sharedSigmas]: one width across, one up and
+     * down, the same for every key), the learned centres and the space bar's learned edge of the personal hit regions ([offsets], null when they are
+     * off), and the context term from [prior] (null: zero, the same function without context).
+     */
+    fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode): TapField {
+        val sg = TapField.sharedSigmas(touch)
+        return TapField(geometry, TapField.candidates(geometry), { code ->
+            if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
+        }, sg[0], prior, fieldParams(m), sigmaYP = sg[1],
+            spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.spaceEdge ?: 0f).toDouble() })
+    }
+
+    /** the touch model of the last prior computed for each layout (signature): the no-context decision function of that layout is built from it */
+    private val touchOf = java.util.concurrent.ConcurrentHashMap<String, TouchModel>()
+    private class Zero(val signature: String, val touch: TouchModel, val offsets: OffsetTable?, val mode: TapMode, val params: TapFieldParams, val field: TapField)
+    @Volatile private var zero: Zero? = null
+
+    /**
+     * The decision function without context for [signature] (Protected and Free when no prior is in play for a touch: a field where the machinery
+     * is off, a prior not ready yet, a second finger without one): the same function with the context term zero, so that the map never jumps
+     * between two models. Null with the setting off (Off keeps the personal hit regions), with the old rule, or before any prior was computed for
+     * the layout in this process (no touch model in memory yet: the hit regions then). Any thread; built once per touch model, offsets and mode.
+     */
+    @JvmStatic fun zeroField(signature: String): TapField? {
+        if (!enabled || oldRule) return null
+        val tm = touchOf[signature] ?: return null
+        val off = offsetsFor(signature); val m = mode; val p = fieldParams(m)
+        zero?.let { if (it.signature == signature && it.touch === tm && it.offsets === off && it.mode == m && it.params === p) return it.field }
+        val f = buildField(tm.geometry, tm, off, null, m)
+        zero = Zero(signature, tm, off, m, p, f)
+        return f
+    }
+
+    /** [zeroField] for the layout of [keyboard] (null for a keyboard that is not an alphabet) */
+    @JvmStatic fun zeroFor(keyboard: Keyboard?): TapField? = try {
+        if (keyboard == null || !enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { zeroField(it.profile.signature) }
+    } catch (_: Throwable) { null }
+
+    /** the key the no-context function [f] gives a touch at ([x], [y]) printed on [stock] ([decide] without a snapshot) */
+    @JvmStatic fun decideZero(f: TapField, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key {
+        if (why != null) { why[0] = -1; why[1] = -1 }
+        val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
+        val code = f.decide(x.toDouble(), y.toDouble(), pc, why)
+        return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }
+    }
 
     /** whether priors are in play now: the setting, and a field where the machinery runs ([VbCollect.machinery]: also private fields, where nothing is kept; never password, e-mail, URI, the lock screen) */
     @JvmStatic fun wanted(): Boolean = enabled && VbCollect.machinery()
@@ -295,6 +339,7 @@ object KeyPriors {
             val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null; snapshot = null; kept.clear()
             noRequest = NoRequest(id, WHY_MOVED); typedNow = null
         }
+        touchOf.clear(); zero = null   // the no-context function holds a touch model fitted from the erased statistics
         pending.set(null); synchronized(aheadQueue) { aheadQueue.clear() }; ModelKeyPriors.forget(); KeyViz.changed()
     }
 
@@ -633,8 +678,9 @@ object KeyPriors {
         val live = model != null && ModelKeyPriors.live
         val sig = r.geometry.profile.signature
         val offsets = offsetsFor(sig)
+        touchOf[sig] = st.touch.model
         return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets)
-            .also { if (!oldRule) it.field(mode) }   // the decision function is built here, on the prior's thread, not at the touch
+            .also { if (!oldRule) { it.field(mode); zeroField(sig) } }   // the decision functions (with and without context) are built here, on the prior's thread, not at the touch
     }
 
     fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
@@ -803,8 +849,11 @@ object KeyPriors {
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
+        touchOf.clear(); zero = null
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
+    fun setTouchForTest(signature: String, tm: TouchModel?) { if (tm == null) touchOf.remove(signature) else touchOf[signature] = tm; zero = null }
+    fun hasTouchForTest(signature: String): Boolean = touchOf.containsKey(signature)
     fun setShownForTest(g: KeyGeometry?) { shownGeometry = g }
     fun setKnobsForTest(legacy: Boolean, slow: Double = 1.0, addMs: Long = 0L) { this.legacy = legacy; slowFactor = slow; slowAddMs = addMs; knobsReadNs = clock() }
 }
@@ -846,7 +895,14 @@ class PriorTouch {
             val r = keyboard.mMostCommonKeyWidth / 4
             if (Math.abs(x - keptX) <= r && Math.abs(y - keptY) <= r) return k
         }
-        val s = snap ?: return static
+        val s = snap
+        if (s == null) {
+            // no prior in play for this touch: with Protected or Free the same decision function with the context term zero (Off: null, the hit regions)
+            val z = KeyPriors.zeroFor(keyboard) ?: return static
+            val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
+            if (first) { first = false; kept = out; keptX = x; keptY = y }
+            return out
+        }
         val out = KeyPriors.decide(s, keyboard, x, y, static, stock)
         if (first) {
             first = false; kept = out; keptX = x; keptY = y

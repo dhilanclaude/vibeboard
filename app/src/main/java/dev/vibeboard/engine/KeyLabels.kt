@@ -57,6 +57,7 @@ object KeyLabels {
     private var framesLeft = 0
     private var computedState = -1L
     private var computedSig: String? = null
+    private var computedZero = false
     private val out = FloatArray(2)
 
     /** the main keyboard view draws (main thread): it is the view whose labels move */
@@ -77,20 +78,21 @@ object KeyLabels {
         val sig = g.profile.signature
         val st = KeyPriors.currentState()
         val snap = KeyPriors.snapshotFor(st, sig)
-        if (snap == null) {
-            // no prior for this state: one is computing (keep the labels where they are), or none will come (back to the printed places)
-            if (KeyPriors.whyNotReady() in NO_PRIOR_COMING) setTargets(null, null)
-            return
+        // no prior for this state: one is computing (keep the labels where they are), or none will come: then the same decision function without
+        // context (KeyPriors.zeroField), or the printed places if there is none
+        val zero = if (snap != null) null else {
+            if (KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return
+            KeyPriors.zeroFor(keyboard) ?: run { setTargets(null, null); return }
         }
-        if (st == computedState && sig == computedSig) return
-        computedState = st; computedSig = sig
+        if (st == computedState && sig == computedSig && (zero != null) == computedZero) return
+        computedState = st; computedSig = sig; computedZero = zero != null
         val gen = generation.incrementAndGet()
         val mode = KeyPriors.mode
         val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
         executor.execute {
             if (generation.get() != gen) return@execute
             val t0 = System.nanoTime()
-            val res = try { centroids(keyboard, snap.field(mode), dx, dy) } catch (_: Throwable) { null }
+            val res = try { centroids(keyboard, zero ?: snap!!.field(mode), dx, dy) } catch (_: Throwable) { null }
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
             if (res != null && generation.get() == gen) post { if (generation.get() == gen) setTargets(sig, res) }
         }

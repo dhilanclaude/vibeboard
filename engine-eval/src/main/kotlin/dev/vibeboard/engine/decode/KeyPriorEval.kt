@@ -27,7 +27,9 @@ fun keyPriorEval(args: List<String>) {
     val geometry = ref.geometry()
     val sums = ex.modelSums(ref)
     val spread = (a["spread"] ?: "0.9").toDouble()
-    val tm = TouchModel.fit(geometry, sums, FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = spread))
+    // the typist (and the keyboard's model of them): `typist=iso` lands at the printed centres with one isotropic spread (where the earlier one-width assumption is exact)
+    val typist = a["typist"] ?: "perkey"
+    val tm = TouchModel.fit(geometry, sums, FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", Int.MAX_VALUE, 0.02)
     val chars = CharModel(lex.words, 1.0, 3)
@@ -83,7 +85,9 @@ fun keyPriorEval(args: List<String>) {
     // with a prior; `cmp=1` also compares it, tap by tap and at one uniform point per tap, with the old rule (PriorRule with gamma cap core reach of the
     // line, static base = the line's base) under the same prior; `adv=1` gives every letter tap a confidently wrong prior (its nearest neighbour 0.95)
     class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024,
-              val field: TapFieldParams? = null, val sigma: Double? = null, val punct: Boolean = true, val cmp: Boolean = false, val adv: Boolean = false)
+              val field: TapFieldParams? = null, val sigma: Double? = null, val punct: Boolean = true, val cmp: Boolean = false, val adv: Boolean = false,
+              /** `axes=1`: a width across and one up and down (TapField.sharedSigmas); `edge=1`: the space bar's edge (the static base's) inside the function; `zero=1`: no context term */
+              val axes: Boolean = false, val edge: Boolean = false, val zero: Boolean = false)
     val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
         "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
@@ -95,12 +99,28 @@ fun keyPriorEval(args: List<String>) {
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
             o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
             o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble()) },
-            o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1")
+            o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1")
     }
     val fieldOffsets = TapField.offsetsOf(tm)
     val fieldSigma = TapField.sharedSigma(tm)
+    val zeroKey = KeyPrior(DoubleArray(KeyPrior.CODES.size) { 1.0 }, 1.0, 0)   // the cache key of the field without context
     val candsP = TapField.candidates(geometry, true); val candsN = TapField.candidates(geometry, false)
     System.err.println("FIELD sigma=%.3f P (shared width of the typist's model, before clamping)".format(fieldSigma))
+    val fieldSigmas = TapField.sharedSigmas(tm)
+    // the static base's space edge as a move per letter column (px): where, on the letter's centre line, the bar takes over from the letter
+    val edgeShift = HashMap<Int, Double>()
+    for (c in aboveBar) {
+        val k = geometry.byCode[c]!!
+        if (staticOf(k.cx, barTop - 0.5, "edge") != 32) continue
+        var lo = barTop - 0.30 * geometry.pitch; var hi = barTop - 0.5    // lo: letter (or the top of the band), hi: bar
+        if (staticOf(k.cx, lo, "edge") == 32) { edgeShift[c] = 0.30 * geometry.pitch; continue }
+        repeat(40) { val m = (lo + hi) / 2; if (staticOf(k.cx, m, "edge") == 32) hi = m else lo = m }
+        edgeShift[c] = barTop - hi
+    }
+    System.err.println("FIELD sigmas x=%.3f y=%.3f P; edge px %s; typist %s".format(fieldSigmas[0], fieldSigmas[1], edgeShift.entries.sortedBy { it.key }.joinToString(" ") { "${it.key.toChar()}=%.1f".format(it.value) }, typist))
+    fun fieldFor(sys: Sys, pr: KeyPrior?, fp: TapFieldParams): TapField =
+        TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigmas[0].takeIf { sys.axes } ?: fieldSigma, if (sys.zero) null else pr, fp,
+            sigmaYP = sys.sigma ?: fieldSigmas[1].takeIf { sys.axes } ?: fieldSigma, spaceEdge = if (sys.edge) { c -> edgeShift[c] ?: 0.0 } else null)
     val letterKeys = geometry.keys.filter { it.isLetter }
     val areaTop = letterKeys.minOf { it.cy - it.h / 2 }; val areaBottom = bar.cy + bar.h / 2
     /** the confidently wrong prior for a tap aimed at [aim] landing at (x, y): the aim's nearest letter neighbour (to the touch) gets almost everything */
@@ -263,8 +283,7 @@ fun keyPriorEval(args: List<String>) {
                     else {
                         // the comma and period keys get the prior the app gives them without a model reading: the n-gram word end, floored
                         val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)
-                        val field = if (adv) TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigma, pr, fp)
-                            else fieldCache.getOrPut(prior) { TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigma, pr, fp) }
+                        val field = if (adv) fieldFor(sys, pr, fp) else fieldCache.getOrPut(if (sys.zero) zeroKey else prior) { fieldFor(sys, pr, fp) }
                         k = field.decide(x, y, printedOf(x, y).code)
                         if (sys.cmp) {
                             compare(m, sys, x, y, pr, field, "")

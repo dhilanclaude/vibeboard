@@ -2606,3 +2606,48 @@ letters and symbols pages with the number row on and off, the clamp, pixels at t
 **Editor trace (numbers only, as before).** New entries: `onBindInput`, `onUnbindInput`, `onWindowShown`, `onWindowHidden`, `onFinishInputView`, `subtype-changed` (a subtype change restarts the input logic with no start callback), `verify` (the check above), `write-sendKeyEvent` and `write-deleteSurroundingText` with `via=proxy|raw|none`. Every entry carries `life=` (b bound, i input started, v input view started, w window shown), `ic=` (how often the connection handed out changed) and `dropped=`.
 
 **Settings search.** The search indexed only the settings built by HeliBoard's own `create*Settings` functions; the Compose screens of Vibeboard (data, correction log, start suggestions, language model) build their rows directly and were not in the index, and a multi-word query could not match inside a title. `dev/vibeboard/settings/VbSearch.kt` lists every setting of those screens with title, summary and keywords; `SettingsContainer` includes them and matches multi-word queries. `VbSearchTest` reads the screens' sources and fails when a row shown there has no entry, when an entry points to a screen that does not show it, or to a route that does not exist.
+
+## 57. One touch model everywhere: two widths, the space bar's edge inside the function, no context = context term zero (branch p2-onefield)
+
+**What changed.** The decision function of Protected and Free ([TapField], section 47) keeps one Gaussian shape for every key, but the shape now has a
+width across (`sigma`) and one up and down (`sigmaY`) instead of one width for both: `log p(x | k) = -dx^2 / (2 sigma^2) - dy^2 / (2 sigmaY^2)`
+around the key's learned centre (printed centre + the hit regions' offset; the space bar a horizontal segment as before). Both widths come from the
+touch model the keyboard already fits from the collector's statistics: `TapField.sharedSigmas` = the root mean of the letters' horizontal and
+vertical variances (`TouchModel` per-key `Cov2.a`, `Cov2.d`, which come from the cells' second moments that were stored before this change). No new
+statistic is stored.
+
+The space bar's learned top edge ([SpaceEdge], the hit regions' move per letter column, section on the movable edge) is now part of the bar's touch
+term instead of a rule outside the function: on the printed centre line of each letter above the bar the bar's term gets the constant that puts the
+border between the bar and that letter, with no prior, at the moved edge; between those lines the constant is interpolated linearly, zero at the
+outer sides of the outermost columns. With a prior the edge slides with the two keys' prior terms like every other border. The term only ever adds
+to the bar: where the function's own border is already above the learned edge (a letter that lands high moves its centre up and the border with it)
+nothing changes.
+
+**No context.** In Protected and Free, a touch with no prior in play (none computed yet for the state, a second finger without one, a field where
+the machinery is off such as a password field) is decided by the same function with the context term zero (`KeyPriors.zeroField`), not by the
+personal hit regions: the map no longer jumps between two models when a prior arrives or goes (with a flat prior the function decides every pixel as
+without context: KeyZeroFieldTest). The no-context function is built on the prior's thread from the touch model of the last prior computed for the
+layout in this process; until there is one (the keyboard process started in a password field) the hit regions decide. "Erase collected data"
+drops that touch model (`KeyPriors.forget`). The key-target view's "static" map and the moving labels use the same function.
+Off is unchanged: the personal hit regions, pixel for pixel (KeyZeroFieldTest).
+
+**Why not per-key shapes.** The comparison of touch models on recorded taps (fit on earlier taps, test on later ones, plus 5-fold; wrong keys and
+held-out log-likelihood, with and without a letter-bigram context term whose weight was fitted per touch model) found: per-key covariances
+(shrunk toward the pooled one, with the log-determinant) and per row-and-hand covariances raise the touch log-likelihood but do not reduce wrong keys
+on LATER taps, with or without context, and they cost the space bar (a bottom-row letter with a tall spread takes Space taps); a rectangle-like
+likelihood (flat inside the moved cell, Gaussian outside) fits best with no flat part at all, i.e. it is the Gaussian with two widths; the two-width
+Gaussian is a small gain, the space bar's edge inside the function a larger one (Space taps the bare function gave to letters). Equal shapes also keep
+every border a straight line or a parabola, so the guards below are cheap. The numbers stay out of this repository (they are the user's).
+
+**Guards.** `sigmaY` within `TapFieldParams.maxAxisRatio` = 1.5 of `sigma` (both within 0.15..0.35 pitch as before); the edge at most 0.3 pitch up,
+never down, never closer than a quarter pitch below the letter's learned centre. Tests (OneFieldTest, standard geometry, synthetic numbers): the fast
+decision equals the definition (400k points); with equal widths and no edge it is exactly the earlier function (200k points); every key keeps its
+own learned centre with no prior (offsets up to 0.3 pitch: asserted; up to 0.5: counted, none lost); the bar never vanishes in Free; with no prior
+the border is at the moved edge on the letter's centre line; region maps (2 px grid) under random, adversarial (one key 95 %) and no priors: no
+island or thin region beyond crumbs of at most 12 cells; three of 240 maps have a crumb of 4-9 cells at the corner where Shift or Backspace meets
+two letters that the earlier function did not have on the same map (the same corners where section 47 found its crumbs of up to 3 cells).
+A per-column constant (steps at the column sides) was tried first and cut pieces off the letters there; the interpolation fixed it.
+
+**Simulation.** `EvalMain keyprior` takes `axes=1` (two widths), `edge=1` (the static base's space edge inside the function, as a move per column)
+and `zero=1` (no context term) on a `field=` system, and `typist=iso` (a typist who lands at the printed centres with one spread: where the earlier
+one-width assumption is exact). RULE_VERSION 14.

@@ -132,11 +132,19 @@ public class KeyDetector {
     // [why] (null or size >= 2): what the prior's rule weighed there (dev.vibeboard.engine.decode.PriorRule.decide), -1 -1 if it did not weigh
     public static Key vbDecideAt(final Keyboard keyboard, final KeyHit hit, final dev.vibeboard.engine.KeyPriors.Snapshot prior,
             final int touchX, final int touchY, final int[] why) {
+        return vbDecideAt(keyboard, hit, prior, prior == null ? dev.vibeboard.engine.KeyPriors.zeroFor(keyboard) : null, touchX, touchY, why);
+    }
+
+    // vibeboard: [zero] = the decision function without context the touch would use when [prior] is null (KeyPriors.zeroFor; null with the setting
+    // off: the hit regions), passed in so that a caller asking for every pixel looks it up once
+    public static Key vbDecideAt(final Keyboard keyboard, final KeyHit hit, final dev.vibeboard.engine.KeyPriors.Snapshot prior,
+            final dev.vibeboard.engine.decode.TapField zero, final int touchX, final int touchY, final int[] why) {
         if (why != null) { why[0] = -1; why[1] = -1; }
         final Key stock = stockKeyAt(keyboard, touchX, touchY);
         if (stock == null) return null;
         final Key decided = hit == null ? stock : dev.vibeboard.engine.HitGuard.detectQuiet(hit, touchX, touchY, stock);
-        return prior == null ? decided : dev.vibeboard.engine.HitGuard.priorQuiet(prior, keyboard, touchX, touchY, decided, stock, why);
+        if (prior == null) return zero == null ? decided : dev.vibeboard.engine.HitGuard.zeroQuiet(zero, keyboard, touchX, touchY, decided, stock, why);
+        return dev.vibeboard.engine.HitGuard.priorQuiet(prior, keyboard, touchX, touchY, decided, stock, why);
     }
 
     /** The stock detection: the key whose hitbox the touch point is in. */
