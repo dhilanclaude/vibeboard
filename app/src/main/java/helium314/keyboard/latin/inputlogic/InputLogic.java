@@ -204,21 +204,6 @@ public final class InputLogic {
     }
 
     /**
-     * vibeboard: an empty field asks for next-word predictions too (a message start, also when a chat app restarts its field at a send); they take the
-     * place of the hint to set start suggestions, never of start suggestions the user set (dev.vibeboard.predict.PredictController). Called by LatinIME
-     * after its start set the neutral strip (and cancelled pending updates).
-     */
-    public void vbPostStartStrip(final SettingsValues settingsValues) {
-        try {
-            final EditorInfo vbEi = mLatinIME.getCurrentInputEditorInfo();
-            if (vbEi != null && vbEi.initialSelStart <= 0 && vbEi.initialSelEnd <= 0 && settingsValues.needsToLookupSuggestions() && settingsValues.mBigramPredictionEnabled
-                    && TextUtils.isEmpty(androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextAfterCursor(vbEi, 1, 0)))
-                mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /**
      * Call this when the subtype changes.
      * @param combiningSpec the spec string for the combining rules
      * @param settingsValues the current settings values
@@ -843,11 +828,9 @@ public final class InputLogic {
                 && processedEvent.getKeyCode() != KeyCode.ALPHA
                 && processedEvent.getKeyCode() != KeyCode.SYMBOL)
             mLastComposedWord.deactivate();
-        // vibeboard: at a sentence start (. ! ? and a space, typed or automatic) or a line start the strip asks for next-word predictions; HeliBoard kept the
-        // punctuation (neutral) strip there (its space branch updates only after a word or with an empty strip, a line break sets the neutral strip).
-        // Asked whatever the strip shows now: the predictions after "thanks, " are still on the strip when Enter is handled and are then replaced by the
-        // neutral strip.
-        if (!processedEvent.isFunctionalKeyEvent() && !inputTransaction.requiresUpdateSuggestions() && vbAtStart(settingsValues)) {
+        // vibeboard: at a line start the strip asks for next-word predictions: HeliBoard sets the neutral strip after a line break and does not update it
+        // (after ". " its space branch already updates an empty strip; asking there too would change the automatic-space handling of the next key).
+        if (processedEvent.getCodePoint() == Constants.CODE_ENTER && !inputTransaction.requiresUpdateSuggestions() && vbAtStart(settingsValues)) {
             inputTransaction.setRequiresUpdateSuggestions();
             VbCollect.countArm("pred.start_ask");
         }

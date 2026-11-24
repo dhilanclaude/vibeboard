@@ -226,7 +226,7 @@ object VbPredict {
         try {
             // HeliBoard shows its neutral strip instead of an empty prediction list (no sentence starts in its dictionary): at a sentence, line or field
             // start an empty neutral strip counts as an empty prediction strip, so that the table, the store and the model can fill it
-            val startEmpty = !shown.isPrediction && shown.isEmpty
+            val startEmpty = !shown.isPrediction && shown.isEmpty()
             if (!shown.isPrediction && !startEmpty) return
             val modelOn = enabled()
             if (!modelOn && personalParams(withModel = false) == null) return

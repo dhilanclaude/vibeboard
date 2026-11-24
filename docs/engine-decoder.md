@@ -2104,11 +2104,14 @@ never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (s
 ". ", "? ", a line break and "thanks," + line break; the hint in an empty field; only words of HeliBoard's own history where it had learned some.
 
 **Now.**
-- `InputLogic.onCodeInput`: after any character event, when no strip update is pending and the text before the cursor ends at a sentence or line
-  start (`vbAtStart`, `Boundary.at`), the strip asks for predictions. LatinIME's start (after it set the neutral strip): an empty field asks too
-  (`InputLogic.vbPostStartStrip`). `VbPredict.onStripShown`: an EMPTY neutral strip at a start counts as an empty prediction strip (counter
-  `pred.start_from_neutral`). (A first version that re-asked whenever the neutral strip was set looped: the empty answer is turned into the neutral
-  strip again.)
+- `VbPredict.onStripShown`: an EMPTY neutral strip at a sentence, line or field start counts as an empty prediction strip (counter
+  `pred.start_from_neutral`); after ". " HeliBoard's space branch already updates the (empty) strip. `InputLogic.onCodeInput`: after a line break
+  (`vbAtStart`, `Boundary.at`) the strip asks for predictions (`pred.start_ask`), since HeliBoard sets the neutral strip there and does not update it.
+  Tried and dropped: re-asking whenever the neutral strip is set (it looped: the empty answer is turned into the neutral strip again); asking for
+  predictions at a field's start (a unit test then saw a typed space after ". " become a second space and lost its sentence-start predictions;
+  the cause was not traced); asking after every key at a sentence start (not needed once the empty neutral strip counts). So an empty field still
+  shows the start-suggestion hint until something updates the strip there (an app that empties its field after a send does, through HeliBoard's
+  cursor-move path).
 - `Boundary` (engine, personal): SENTENCE (0), LINE (1), FIELD (2, an empty field: a new message). `Boundary.at(text, whole)` gives the type and
   the folded word before the boundary (`Thanks,\n` gives LINE, `thanks`); a period after a single letter or a number ends no sentence, an ender with
   no space after it is no boundary. The context of the store and the pipeline is then `[word before, marker]` (`ContextWords.withBoundary`); a marker
