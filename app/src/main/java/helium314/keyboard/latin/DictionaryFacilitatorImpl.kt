@@ -592,6 +592,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     // Spell checker is using this, and has its own instance of DictionaryFacilitatorImpl,
     // meaning that it always has default mConfidence. So we cannot choose to only check preferred
     // locale, and instead simply return true if word is in any of the available dictionaries
+    // vibeboard: the main dictionary only, exact spelling (not the user's history, which learns whatever was typed)
+    override fun isMainDictionaryWord(word: String): Boolean =
+        dictionaryGroups.any { !it.isBlacklisted(word) && it.getDict(Dictionary.TYPE_MAIN)?.isValidWord(word) == true }
+
     override fun isValidSpellingWord(word: String): Boolean =
         dictionaryGroups.any { isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
 

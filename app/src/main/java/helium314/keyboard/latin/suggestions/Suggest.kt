@@ -51,6 +51,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
     private val mPlausibilityThreshold = 0f
     private val nextWordSuggestionsCache = HashMap<NgramContext, SuggestionResults>()
 
+    // vibeboard: the acronym-plural rule asks whether a lower-case string is a word of the main dictionary (LearnedCapitals.pluralOf)
+    init { dev.vibeboard.typing.LearnedCapitals.isDictionaryWord = { w -> mDictionaryFacilitator.isMainDictionaryWord(w) } }
+
     // cache cleared whenever LatinIME.loadSettings is called, notably on changing layout and switching input fields
     fun clearNextWordSuggestionsCache() = nextWordSuggestionsCache.clear()
 
@@ -99,7 +102,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 getNextWordSuggestions(ngramContext, keyboard, inputStyleIfNotPrediction, settingsValuesForSuggestion)
             else mDictionaryFacilitator.getSuggestionResults(wordComposer.composedDataSnapshot, ngramContext, keyboard,
                 settingsValuesForSuggestion, SESSION_ID_TYPING, inputStyleIfNotPrediction)
-            ).let { if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it }
+            ).let { if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive, capsMode != CapsMode.OFF) else it }
         val trailingSingleQuotesCount = StringUtils.getTrailingSingleQuotesCount(typedWordString)
         val suggestionsContainer = ArrayList(suggestionResults)
 
@@ -114,7 +117,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             val extendingPart = extendedWord.substring(0, extendedWord.length - typedWordString.length)
             altSuggestions.forEach {
                 if (it.word.startsWith(extendingPart) || (it.kind == SuggestedWordInfo.KIND_SHORTCUT && it.score > 0)) {
-                    val added = if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive) else it // vibeboard
+                    val added = if (keepLowercase) VbTyping.lowercase(it, mDictionaryFacilitator.mainLocale, vb.autoIActive, capsMode != CapsMode.OFF) else it // vibeboard
                     added.wordToReplace = extendedWord
                     suggestionsContainer.add(added)
                 }
@@ -152,6 +155,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: a correction the user blocked on the review screen, or a protected typed string, is never made (LearnedCorrections.blocks)
         val hasAutoCorrection = vbHasAutoCorrection && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
             (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word, "heliboard"))
+            // vibeboard: a typed hyphen is never removed or moved by the keyboard's own autocorrection (docs/engine-decoder.md, section "Hyphens")
+            && dev.vibeboard.engine.decode.Compounds.keepsHyphens(typedWordString, (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: typedWordString)
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
             SuggestedWordInfo.NOT_AN_INDEX , SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -213,7 +218,12 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 && !(typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
         dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && dev.vibeboard.collect.VbCollect.machinery() // vibeboard: every-word asking of the model (no effect without a ready model)
-        val rawDecoderDecision = if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
+        // vibeboard: a compound typed with hyphens is decided side by side by the decoder whichever corrector acts (docs/engine-decoder.md, section "Hyphens")
+        val vbSides = if (decoderEligible && !wordComposer.isBatchMode && '-' in typedWordString) dev.vibeboard.engine.decode.Compounds.parts(typedWordString) else null
+        val rawDecoderDecision = if (vbSides != null) LiveDecoder.decideCompound(typedWordString, vbSides, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
+                FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
+                if (vb.decoderCorrects && vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null)
+            else if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 if (vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
                 learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
@@ -284,12 +294,21 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 VbDecoderStrip.putAlternatives(suggestionsList, hs.completions, if (handleCorrection != null) 2 else 1)
             }
         }
+        // vibeboard: completions of a compound's last side ("non-kube" -> "non-kubectl"), the user's words first (section "Hyphens")
+        if (vbSides != null && !Settings.getValues().mIncognitoModeEnabled)
+            try { VbDecoderStrip.putAlternatives(suggestionsList, LiveDecoder.compoundCompletions(typedWordString, vbSides,
+                FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive)), if (decoderDecision?.word != null) 3 else 2) } catch (_: Throwable) {}
+        // vibeboard: a learned form of a word the user types both ways is offered, not applied (LearnedCapitals.offeredFor)
+        if (keepLowercase && vb.learnedCapitalsActive && !wordComposer.isVbHandle && !resultsArePredictions && !wordComposer.isBatchMode)
+            dev.vibeboard.typing.LearnedCapitals.offeredFor(typedWordString)?.let { VbDecoderStrip.putOffer(suggestionsList, it, 2) }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words
         val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null || handleCorrection != null
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
         if (keepLowercase && vb.learnedCapitals && !wordComposer.isVbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
+        // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)
+        if (!wordComposer.isVbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
             vbWillAutoCorrect,

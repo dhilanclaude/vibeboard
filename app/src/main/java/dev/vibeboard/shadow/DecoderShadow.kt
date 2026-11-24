@@ -62,7 +62,7 @@ object DecoderShadow : DecoderHook {
     /** the missing-space repair is in play (SpaceRepair): it decodes with the live decoder, so the lexicon and the n-gram are loaded for it too */
     @Volatile @JvmField var repairOn = false
 
-    private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long) {
+    private class LexState(val lexicon: Lexicon, val chars: CharModel, val mainKey: String, val personalPrint: Long, val compounds: dev.vibeboard.engine.decode.CompoundLexicon? = null) {
         @Volatile var asset: NgramAsset? = null
         @Volatile var ngramStatus = NgramStatus.NOT_REQUESTED
         /** the language of the dictionary this lexicon was built from: the n-gram asset is English only and follows it */
@@ -207,16 +207,22 @@ object DecoderShadow : DecoderHook {
         val key = DictionarySources.identity(file) ?: run { Timing.record("decoder_lexicon_noheader", 0f, 1); return }
         val cacheFile = File(File(ctx.filesDir, "vibeboard"), "decoder-lexicon.bin")
         var main = LexiconCache.read(cacheFile, key)
-        if (main == null) {
-            main = DictionarySources.readMain(file, locale)
-            if (main.isEmpty()) { Timing.record("decoder_lexicon_empty", 0f, 1); return }
-            val merged = LexiconBuilder.merge(main)
+        // the dictionary's hyphenated words (section "Hyphens"), cached beside the lexicon: the lexicon's cache holds no hyphenated words
+        val hyFile = File(File(ctx.filesDir, "vibeboard"), "decoder-hyphenated.bin")
+        var hyphenated = LexiconCache.read(hyFile, key)
+        if (main == null || hyphenated == null) {
+            val raw = DictionarySources.readMain(file, locale)
+            if (raw.isEmpty()) { Timing.record("decoder_lexicon_empty", 0f, 1); return }
+            val merged = LexiconBuilder.merge(raw)
+            hyphenated = LexiconBuilder.hyphenated(raw)
             LexiconCache.write(cacheFile, key, merged)
+            LexiconCache.write(hyFile, key, hyphenated)
             main = merged
         }
         val personal = DictionarySources.personal(ctx, locale)
         val lexicon = LexiconBuilder.toLexicon(LexiconBuilder.merge(main, personal))
-        val state = LexState(lexicon, CharModel(lexicon.words, 1.0, 3, charExtras(ctx, locale)), key, LexiconBuilder.fingerprint(personal))
+        val state = LexState(lexicon, CharModel(lexicon.words, 1.0, 3, charExtras(ctx, locale)), key, LexiconBuilder.fingerprint(personal),
+            try { dev.vibeboard.engine.decode.CompoundLexicon.build(lexicon, hyphenated) } catch (_: Throwable) { null })
         // the n-gram asset follows the language of the lexicon: a rebuilt lexicon of the same language keeps what was loaded (or found missing) instead of reading
         // the file again; another language drops the asset (English only: status 3) and a return to English loads it again at the next need
         state.lang = locale.language
@@ -435,7 +441,7 @@ object DecoderShadow : DecoderHook {
         val sig = g.profile.signature
         requestTouchModel(g)
         val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
-        return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus)
+        return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus, ls.compounds)
     }
     /** the printed-centre touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
     private val shadowDefaults = ConcurrentHashMap<String, ShadowTouchModel>()
@@ -449,7 +455,7 @@ object DecoderShadow : DecoderHook {
         val kg = usableGeometry(g) ?: return null
         val sig = g.profile.signature
         val touch = touchModels[sig]?.touch ?: shadowDefaults.getOrPut(sig) { ShadowTouch.default(kg, SystemClock.uptimeMillis()) }
-        return LiveState(ls.lexicon, ls.chars, touch, ls.asset, ls.ngramStatus)
+        return LiveState(ls.lexicon, ls.chars, touch, ls.asset, ls.ngramStatus, ls.compounds)
     }
 
     // ---- DecoderHook
@@ -617,7 +623,9 @@ object DecoderShadow : DecoderHook {
     class LexiconParts(val lexicon: Lexicon, val chars: CharModel, val asset: NgramAsset?)
     @JvmStatic fun lexiconParts(): LexiconParts? = lex?.let { LexiconParts(it.lexicon, it.chars, it.asset) }
 
-    @JvmStatic fun installLexiconForTest(lexicon: Lexicon) { lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L).also { it.lang = "en" } }
+    @JvmStatic fun installLexiconForTest(lexicon: Lexicon, hyphenated: List<Pair<String, Int>> = emptyList()) {
+        lex = LexState(lexicon, CharModel(lexicon.words), "test", 0L, dev.vibeboard.engine.decode.CompoundLexicon.build(lexicon, hyphenated)).also { it.lang = "en" }
+    }
 
     /** tests: the lexicon was rebuilt for the language [lang] (the same adoption of the n-gram asset as after a real rebuild) */
     @JvmStatic fun rebuildLexiconForTest(lexicon: Lexicon, lang: String) {
@@ -629,4 +637,6 @@ object DecoderShadow : DecoderHook {
 }
 
 /** What the live decision needs: the lexicon, the touch model of the geometry (the default one until the personal one is built) and the engine's geometry. */
-class LiveState(val lexicon: Lexicon, val chars: CharModel, val touch: ShadowTouchModel, val asset: NgramAsset? = null, val ngramStatus: Int = NgramStatus.NOT_REQUESTED)
+class LiveState(val lexicon: Lexicon, val chars: CharModel, val touch: ShadowTouchModel, val asset: NgramAsset? = null, val ngramStatus: Int = NgramStatus.NOT_REQUESTED,
+                /** the hyphenated dictionary words (engine Compounds, docs section "Hyphens"); null: none */
+                val compounds: dev.vibeboard.engine.decode.CompoundLexicon? = null)

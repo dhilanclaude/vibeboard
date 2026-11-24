@@ -694,6 +694,8 @@ object VbCollect {
 
     /** Read-only copy of the taps of the composing word [typed] (null if they do not spell it exactly, see [Collector.composingTaps]); main thread. */
     @JvmStatic fun composingTaps(typed: String): List<Tap>? = try { rt?.collector?.composingTaps(typed) } catch (_: Throwable) { null }
+    /** the letter taps of a composing word typed with hyphens (Collector.composingTapsParts; section "Hyphens"); null if none or they do not fit */
+    @JvmStatic fun composingTapsParts(typed: String): List<Tap>? = try { rt?.collector?.composingTapsParts(typed) } catch (_: Throwable) { null }
 
     /** Same, from any thread, with the reason when there are none ([TapsWhy]). */
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }

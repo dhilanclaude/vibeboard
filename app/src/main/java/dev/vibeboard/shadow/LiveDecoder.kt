@@ -7,6 +7,7 @@ import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.CaseUtil
 import dev.vibeboard.engine.decode.CharModel
+import dev.vibeboard.engine.decode.Compounds
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.Decoder
@@ -88,8 +89,13 @@ object LiveDecoder {
      * (CascadeLive.MIN_LETTERS 2), and replacing a typed string of one or two letters needs an extra margin ([SHORT_MARGINS] in the decoder,
      * CascadeRule.SHORT_MARGINS in the mixture); a typed one-letter chat abbreviation (u, r, y, k, n, c, b) gets [CHAT_LETTER_BONUS].
      * 9: a handle (a word typed after "@") is corrected toward handles the user typed before (dev.vibeboard.shadow.HandleCorrect, section "Handles").
+     * 10: hyphens (section "Hyphens"): a compound typed with hyphens is decided side by side (each side a word: its taps, candidates and protection; the
+     * hyphens stay; every side known: kept as typed), in both correctors' modes; hyphenated dictionary words are candidates of every word ([P_OMIT_HYPHEN]);
+     * and the plural or possessive of a learned acronym ("llms" -> "LLMs") is a learned form (dev.vibeboard.typing.LearnedCapitals.pluralOf).
      */
-    const val RULE_VERSION = 9
+    const val RULE_VERSION = 10
+    /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
+    const val P_OMIT_HYPHEN = 0.2
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -321,7 +327,80 @@ object LiveDecoder {
             decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
             decoderMass = SubtreeMass.of(d.lm, st.lexicon, st.chars); cached = null
         }
+        if (d.compounds !== st.compounds) { d.compounds = st.compounds; cached = null }
         return d
+    }
+
+    /**
+     * A compound typed with hyphens (engine Compounds, docs section "Hyphens"; [sides] from Compounds.parts of [typed]): each side is decided like a word
+     * (its taps, the decoder's candidates, the protection of words the user's dictionaries know), the hyphens stay where they were typed; a compound whose
+     * sides are all known, or that is itself a hyphenated dictionary word or a word of the user's dictionaries, is kept as typed. Called by Suggest whichever
+     * corrector acts (the keyboard's own has no notion of the sides); [cascade]: the model's second opinion on the last side (decoder acting only).
+     */
+    fun decideCompound(typed: String, sides: List<String>, context: List<String>, user: UserDict?, cascade: CascadeLive.Settings? = null): LiveDecision? {
+        try {
+            val taps = VbCollect.composingTapsParts(typed) ?: return note(typed, LiveWhy.NON_TAP)
+            if (taps.isEmpty()) return note(typed, LiveWhy.TOO_FEW_TAPS)
+            val g = taps[0].geometry
+            if (taps.any { it.geometry.profile != g.profile }) return note(typed, LiveWhy.MISMATCH)
+            val st = DecoderShadow.liveState(g) ?: return note(typed, if (DecoderShadow.lexiconSize == 0) LiveWhy.NO_LEXICON else LiveWhy.LAYOUT)
+            val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+            val lower = sides.map { it.lowercase().replace('’', '\'') }
+            val whole = lower.joinToString("-")
+            val uc = userContext(st.lexicon, typed, user)
+            val known = HashMap<String, Double?>()
+            fun sideLp(s: String): Double? = known.getOrPut(s) {
+                if (st.lexicon.indexOf(s) >= 0) null else userContext(st.lexicon, s, user).knownF.takeIf { it >= 1 }?.let { UserWords.lpOf(st.lexicon, it) }
+            }
+            val allKnown = st.compounds?.isKnown(whole) == true || (user?.frequency(typed) ?: -1) >= 1 || (user?.frequency(whole) ?: -1) >= 1 ||
+                Compounds.sidesKnown(lower) { s -> st.lexicon.indexOf(s) >= 0 || sideLp(s) != null }
+            val ctx = if (st.asset != null) context else emptyList()
+            val r = synchronized(lock) {
+                val d = decoderFor(st)
+                val t0 = System.nanoTime()
+                d.userWords = uc.words
+                d.decodeCompound(xs, ys, lower, ctx, { _, s -> sideLp(s) }, allKnown).also { Timing.record("decoder_compound", (System.nanoTime() - t0) / 1e6f, taps.size) }
+            }
+            if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
+            decisions++; lastThread = Thread.currentThread()
+            val cas = if (cascade != null && !allKnown && DecoderShadow.liveCorrects) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
+            val output = (cas.output ?: r.output).let { o ->
+                if (o != r.literal && (!Compounds.keepsHyphens(r.literal, o) || dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder"))) r.literal else o }
+            last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, allKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1)
+            VbCollect.countOnly(if (allKnown) "hyphen.kept_known" else if (output != r.literal) "hyphen.corrected" else "hyphen.kept")
+            val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
+            if (output == r.literal) return LiveDecision(true, null, others.map { caseLike(typed, it) })
+            return LiveDecision(false, caseLike(typed, output), others.map { caseLike(typed, it) })
+        } catch (_: Throwable) {
+            Timing.record("decoder_compound_failed", 0f, 1)
+            return note(typed, LiveWhy.OTHER)
+        }
+    }
+
+    /** [word] (a decided compound) in the case of the typed compound side by side: "Jean-luc" typed keeps "Jean" capitalised and "luc" as decided */
+    fun caseLike(typed: String, word: String): String {
+        val a = typed.split('-'); val b = word.split('-')
+        if (a.size != b.size) return CaseUtil.apply(typed, word)
+        return b.indices.joinToString("-") { i -> if (a[i] == b[i]) a[i] else CaseUtil.apply(a[i], b[i]) }
+    }
+
+    /**
+     * Completions of the last side of a typed compound ("non-kube" -> "non-kubectl"): the words of the user's dictionaries first, then the lexicon's, that
+     * start with the last side (at least two letters) and are longer, most frequent first, written with the sides before it as typed. Suggest offers them in
+     * the strip; at most [k].
+     */
+    fun compoundCompletions(typed: String, sides: List<String>, user: UserDict?, k: Int = 2): List<String> {
+        val last = sides.last()
+        if (last.length < 2 || sides.size < 2) return emptyList()
+        val st = DecoderShadow.lexiconParts() ?: return emptyList()
+        val p = last.lowercase()
+        val head = typed.substring(0, typed.length - last.length)
+        val out = ArrayList<String>(k)
+        val uw = if (user != null) (try { DecoderShadow.userWords(st.lexicon, user) } catch (_: Throwable) { null }) else null
+        for (lx in listOfNotNull(uw, st.lexicon)) {
+            for (w in lx.words) { if (out.size >= k) break; if (w.length > p.length && w.startsWith(p) && w !in out) out += w }
+        }
+        return out.map { head + CaseUtil.apply(last, it) }
     }
     private var decoderMass: SubtreeMass? = null
 
@@ -401,7 +480,7 @@ object LiveDecoder {
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
                 shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
-                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS))
+                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

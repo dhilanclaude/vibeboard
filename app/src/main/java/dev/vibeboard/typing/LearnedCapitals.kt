@@ -30,6 +30,11 @@ object LearnedCapitals {
     const val WINDOW = 12
     const val DECAY = 0.8
     const val MAX_ENTRIES = 3000
+    /**
+     * A word typed both ways: with this many lower-case observations in its window (the user's own lower-case typing, a restored form counting twice) its
+     * learned form is no longer applied automatically but offered in the strip ([offeredFor]). A word with one habit (GPU, a name) has at most one.
+     */
+    const val MIXED_LOWER = 2
 
     /** what is observed when a word is committed */
     sealed class Obs {
@@ -43,7 +48,38 @@ object LearnedCapitals {
     val model = CapsModel()
 
     /** the form the user's lower-case typing of [word] comes out in, or null (it stays as it is) */
-    @JvmStatic fun formFor(word: String): String? = if (word.length < 2) null else model.learnedForm(word)
+    @JvmStatic fun formFor(word: String): String? = if (word.length < 2) null else model.learnedForm(word) ?: pluralOf(word)
+
+    /**
+     * Whether a lower-case string is a word of the keyboard's main dictionary in that spelling ("its", "ids"; not "gps", which the dictionary lists only as
+     * "GPS"). Set by the keyboard (Suggest); until then every string counts as a word, so no plural form is made.
+     */
+    @Volatile @JvmField var isDictionaryWord: (String) -> Boolean = { true }
+
+    /**
+     * Plurals and possessives of learned acronyms (docs/engine-decoder.md, section "Acronym plurals"): [word] typed in lower case as an all-capitals
+     * learned form followed by "s", "'s" or "’s" comes out as that form with the ending as typed ("llms" -> "LLMs", "llm's" -> "LLM's" once "LLM" is
+     * learned), without the plural being learned on its own. Null (no form) when:
+     *  - [word] has its own entry: its own learned form is used by [formFor] before this; an entry without one whose recency-weighted majority is lower case
+     *    means the user's own use keeps it in lower case;
+     *  - the lower-case string is a word of the main dictionary ([isDictionaryWord]): "its" is never "ITs" because "IT" is learned;
+     *  - the base is not learned in capitals only (two letters or more, none lower case): a learned name ("Paris") makes no plural.
+     */
+    @JvmStatic fun pluralOf(word: String, automatic: Boolean = true): String? {
+        if (word.any { it.isUpperCase() }) return null
+        val ending = when {
+            word.endsWith("'s") || word.endsWith("’s") -> word.takeLast(2)
+            word.endsWith("s") -> "s"
+            else -> return null
+        }
+        val base = word.dropLast(ending.length)
+        if (base.length < 2 || !base.all { it.isLetter() }) return null
+        val form = (if (automatic) model.learnedForm(base) else model.learnedAnyForm(base)) ?: return null
+        if (!dev.vibeboard.engine.decode.PhoneLexicon.isAcronymForm(form) || !form.all { it.isLetter() }) return null
+        if (model.mostlyLower(word)) return null
+        if (try { isDictionaryWord(word) } catch (_: Throwable) { true }) return null
+        return form + ending
+    }
 
     /** the number of learned words (words with a form that is applied now), for the settings screen */
     @JvmStatic fun learnedCount(): Int = model.learnedCount()
@@ -107,7 +143,7 @@ object LearnedCapitals {
      */
     @JvmStatic fun onCommit(vb: VbTypingSettings, chosen: String, typed: String, mode: CapsMode?, textBeforeCursor: (Int) -> CharSequence?) {
         if (!vb.learnedCapitals || typed.isEmpty() || !dev.vibeboard.collect.Keep.allowed()) return // nothing is learned in a private field
-        val changed = observe(chosen, typed, mode ?: CapsMode.OFF) { // the shift state is unknown for a word that did not start with a letter key
+        val changed = observe(chosen, typed, mode ?: CapsMode.OFF, vb.learnedCapitalsActive) { // the shift state is unknown for a word that did not start with a letter key
             val before = textBeforeWord(textBeforeCursor(typed.length + 40), typed)
             before == null || isSentenceStart(before)
         }
@@ -115,15 +151,32 @@ object LearnedCapitals {
     }
 
     /** the part of [onCommit] without settings and editor: true if the model changed */
-    fun observe(chosen: String, typed: String, mode: CapsMode, sentenceStart: () -> Boolean): Boolean {
+    fun observe(chosen: String, typed: String, mode: CapsMode, formsApply: Boolean = true, sentenceStart: () -> Boolean): Boolean {
         // only what the user typed is evidence: a correction or a tapped suggestion (including a learned form that was applied) is neutral
         if (chosen != typed) return model.touch(chosen)
         return when (val obs = classify(typed, mode, sentenceStart)) {
             null -> false
             Obs.Neutral -> model.touch(typed)
-            Obs.Lower -> model.observe(typed, "", createIfMissing = false)
+            Obs.Lower -> {
+                // a lower-case word that had an automatic form and was committed in lower case all the same: the user undid the form (restored the typed
+                // word): strong evidence, two lower-case observations
+                val rejected = formsApply && formFor(typed) != null
+                // a lower-case plural of a learned acronym is remembered too: the user's own lower-case use of it can then keep it as typed ([pluralOf])
+                val c = model.observe(typed, "", createIfMissing = pluralOf(typed) != null)
+                if (rejected) model.observe(typed, "", createIfMissing = false)
+                c
+            }
             is Obs.Capital -> model.observe(typed, obs.form, createIfMissing = true)
         }
+    }
+
+    /**
+     * A learned form that is not automatic because the user demonstrably types the word both ways ([MIXED_LOWER] lower-case observations or more in its
+     * window): it is offered in the strip instead (Suggest), null otherwise. The same for the plural of such an acronym.
+     */
+    @JvmStatic fun offeredFor(word: String): String? {
+        if (word.length < 2 || formFor(word) != null || word.any { it.isUpperCase() }) return null
+        return model.learnedAnyForm(word) ?: pluralOf(word, automatic = false)
     }
 
     internal fun learnedOf(observations: List<String>): String? {
@@ -155,7 +208,19 @@ object LearnedCapitals {
 
         private fun key(word: String) = word.lowercase(Locale.ROOT)
 
-        @Synchronized fun learnedForm(word: String): String? = entries[key(word)]?.learned
+        /** the automatic form of [word]: its learned form unless the window also holds [MIXED_LOWER] lower-case observations or more */
+        @Synchronized fun learnedForm(word: String): String? = entries[key(word)]?.takeIf { e -> e.obs.count { it.isEmpty() } < MIXED_LOWER }?.learned
+
+        /** the learned form of [word], automatic or not */
+        @Synchronized fun learnedAnyForm(word: String): String? = entries[key(word)]?.learned
+
+        /** whether [word] has an entry whose observations are, recency weighted, mostly lower case (strictly more than half) */
+        @Synchronized fun mostlyLower(word: String): Boolean {
+            val e = entries[key(word)] ?: return false
+            var w = 1.0; var lower = 0.0; var total = 0.0
+            for (i in e.obs.indices.reversed()) { if (e.obs[i].isEmpty()) lower += w; total += w; w *= DECAY }
+            return lower * 2 > total
+        }
 
         @Synchronized fun learnedCount() = entries.values.count { it.learned != null }
         @Synchronized fun size() = entries.size

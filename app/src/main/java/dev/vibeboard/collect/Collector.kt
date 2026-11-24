@@ -305,7 +305,7 @@ class Collector(
         publish()
             return
         }
-        if (t == null) b.tainted = true
+        if (t == null && code != HYPHEN) b.tainted = true // a hyphen (long press, symbols page) is a visible word boundary, not a lost tap (section "Hyphens")
         val index = b.entries.size
         b.entries.add(t)
         b.typedLetters++
@@ -435,7 +435,8 @@ class Collector(
     }
 
     /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
-    private class Published(val taps: List<Tap>?, val why: Int)
+    /** [hyphenAt]: for each hyphen of the composing word, the number of letter taps before it (section "Hyphens"); empty: none */
+    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS)
     @Volatile private var published = Published(null, TapsWhy.NO_TAPS)
 
     private fun publish() {
@@ -447,10 +448,31 @@ class Collector(
             else -> {
                 val taps = ArrayList<Tap>(b.entries.size)
                 var ok = true
-                for (t in b.entries) { if (t == null || !Keys.isAlignable(t.code)) { ok = false; break }; taps.add(t) }
-                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK) else Published(null, TapsWhy.NON_TAP)
+                var hy: ArrayList<Int>? = null
+                for (t in b.entries) {
+                    // an untainted word has a null entry only for a hyphen (letterTyped); a hyphen tapped on the symbols page has its tap
+                    if (t == null || t.code == HYPHEN) { (hy ?: ArrayList<Int>().also { hy = it }).add(taps.size); continue }
+                    if (!Keys.isAlignable(t.code)) { ok = false; break }
+                    taps.add(t)
+                }
+                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK, hy?.toIntArray() ?: NO_HYPHENS) else Published(null, TapsWhy.NON_TAP)
             }
         }
+    }
+
+    /**
+     * The letter taps of a composing word typed with hyphens ("non-tech": the taps of n o n t e c h), for the decision side by side (section "Hyphens"):
+     * only when the taps spell the letters of [typed] and its hyphens sit where they were typed; null otherwise. [composingTapsWhy] keeps refusing such a
+     * word (NON_TAP), so every other user of the taps sees what it saw before.
+     */
+    fun composingTapsParts(typed: CharSequence): List<Tap>? {
+        val p = published
+        val taps = p.taps ?: return null
+        if (p.hyphenAt.isEmpty()) return null
+        if (!taps.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))) return null
+        val at = ArrayList<Int>(); var letters = 0
+        for (c in typed) { if (c == '-') at.add(letters) else if (Character.isLetterOrDigit(c)) letters++ }
+        return if (at.toIntArray().contentEquals(p.hyphenAt)) taps else null
     }
 
     /**
@@ -461,6 +483,7 @@ class Collector(
     fun composingTapsWhy(typed: CharSequence): Pair<List<Tap>?, Int> {
         val p = published
         val taps = p.taps ?: return null to p.why
+        if (p.hyphenAt.isNotEmpty()) return null to TapsWhy.NON_TAP // a hyphenated word: see composingTapsParts
         if (!taps.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))) return null to TapsWhy.MISMATCH
         return taps to TapsWhy.OK
     }
@@ -728,3 +751,7 @@ class Collector(
 
     companion object { const val IDLE_MS = 30_000L }
 }
+
+/** a hyphen in the composing word (section "Hyphens" of docs/engine-decoder.md) */
+private const val HYPHEN = 0x2D
+private val NO_HYPHENS = IntArray(0)
