@@ -2096,15 +2096,22 @@ stores refuse and the source scan above.
 
 **What happened before.** After `. `, `? `, `! ` (typed or automatic space) and after a line break HeliBoard kept its neutral (punctuation) strip:
 the space branch of `handleSeparatorEvent` updates the strip only after a word or when the strip is empty, a line break sets the neutral strip, and
-with `suggest_punctuation` off (the default) that strip is empty. The prediction hook (`vbPredictAfterStrip`) was not reached there, so neither the
-model nor the personal table was asked (a user export of build 53: 7 of 533 model requests had no word before them in their sentence). In an
-empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was never asked with
-no word in the field (arrival 6). Emulator, build phase2a-74: see the boundary emulator summaries (scripts/vbbound_emu.sh).
+with `suggest_punctuation` off (the default) that strip is empty; and when the strip was updated there, HeliBoard's dictionary has no sentence
+starts, its empty list becomes the neutral strip again, which is not a prediction strip, so the prediction hook (`VbPredict.onStripShown`) returned
+at once. Neither the model nor the personal table was asked (a user export of build 53: 7 of 533 model requests had no word before them in their
+sentence). In an empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was
+never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (scripts/vbbound_emu.sh, auto-capitalisation off): empty strip after
+". ", "? ", a line break and "thanks," + line break; the hint in an empty field; only words of HeliBoard's own history where it had learned some.
 
 **Now.**
-- `InputLogic.onCodeInput`: after any character event, when no strip update is pending, the strip is not a prediction strip and the text before the
-  cursor ends at a sentence or line start (`vbAtStart`, `Boundary.at`), the strip asks for predictions. `InputLogic.startInput`: an empty field asks
-  for predictions too.
+- `VbPredict.onStripShown`: an EMPTY neutral strip at a sentence, line or field start counts as an empty prediction strip (counter
+  `pred.start_from_neutral`); after ". " HeliBoard's space branch already updates the (empty) strip. `InputLogic.onCodeInput`: after a line break
+  (`vbAtStart`, `Boundary.at`) the strip asks for predictions (`pred.start_ask`), since HeliBoard sets the neutral strip there and does not update it.
+  Tried and dropped: re-asking whenever the neutral strip is set (it looped: the empty answer is turned into the neutral strip again); asking for
+  predictions at a field's start (a unit test then saw a typed space after ". " become a second space and lost its sentence-start predictions;
+  the cause was not traced); asking after every key at a sentence start (not needed once the empty neutral strip counts). So an empty field still
+  shows the start-suggestion hint until something updates the strip there (an app that empties its field after a send does, through HeliBoard's
+  cursor-move path).
 - `Boundary` (engine, personal): SENTENCE (0), LINE (1), FIELD (2, an empty field: a new message). `Boundary.at(text, whole)` gives the type and
   the folded word before the boundary (`Thanks,\n` gives LINE, `thanks`); a period after a single letter or a number ends no sentence, an ender with
   no space after it is no boundary. The context of the store and the pipeline is then `[word before, marker]` (`ContextWords.withBoundary`); a marker
