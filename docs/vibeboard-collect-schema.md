@@ -391,6 +391,18 @@ From build 77 (branch p2-boundary; no schema change): the pause switch is remove
 n = 1) and `predict_prev_message` (one with the previous message as context); scorecard counters `sc.<arm>.pred.start_sentence|start_line|start_field`
 (a prediction strip at that kind of start), `sc.<arm>.pred.start_filled` (the table's sentence starts filled empty slots without the model),
 `sc.<arm>.pred.prev_message` (the previous message was the model's context). No text, no words.
+From build 85 (branch p2-shiftfix; no schema change, new names only; docs/engine-decoder.md section 52): `pick.space_absorbed` (a space typed right after the automatic
+space of a tapped suggestion was swallowed, setting `vb_absorb_space_after_pick`, off by default); `hashtags.kept`, `hashtags.restored`, `hashtags.corrected` (as
+`handles.*`, for a token that starts with "#"). The previous message as the model's context, shadow comparison, counts only (`prevmsg.<name>`, same rows and gating as
+every counter; nothing in a private field, where the message memory is off): `msgs` (messages in which the model was asked at least once) and `msgs_with_prev` (of
+those, a previous message was in memory); `sampled` (a prediction request made with a previous message was drawn, one in `vb_shadow_sample_every`, by a coin that
+knows nothing of the text), `answered` (both low-priority model answers came), `late` (the next word was committed before they did), `dropped` (a low-priority
+request was cancelled or failed), `unused` (a new text came before a commit); and, per cell `all`, `pos2`, `pos3`, `pos4` (the committed word was the 2nd, 3rd or
+4th-or-later of its message) and `punct` / `nopunct` (the previous message ended with `. ! ?` or not): `<cell>.n` (compared: both answers in, the next word
+committed), `.w1` / `.w3` (the committed word was the model's top-1 / within its top-3 with the previous message), `.o1` / `.o3` (the same without it), `.b1` /
+`.c1` (top-1 only with / only without), `.b3` / `.c3` (top-3 only with / only without): the paired differences for the confidence interval. Timing stages
+`prevmsg_with` and `prevmsg_without` (ms of the model's context, token and scoring steps of each low-priority request, n = candidates scored). The words are compared
+and forgotten on the device. Analysis: `scripts/vibeboard_decoder_shadow_analysis.py --prevmsg EXPORT` (section 19).
 With the personal store in use its weight replaces the rank-based history boost in the ranking; without it the history boost (history candidates get up to 64 times their probability, never less than half, see docs/engine-decoder.md) is part of the ranking and is not logged. Gating: the same as every other log (nothing in password, no-learning, incognito, email, address and the app's own fields; the switch `vb_collect_tuning`).
 
 **Schema 20: the user's words in the decoder's scores** (branch p2-mixstore). Each decoder candidate gains two fields (named in

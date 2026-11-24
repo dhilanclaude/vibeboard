@@ -80,6 +80,7 @@ object VbPredict {
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
         override fun shadowSampled(): Boolean = try {
+            if (prefs?.getBoolean("vb_prevmsg_shadow", true) == false) return false   // hidden switch (adb on an emulator): the baseline of the A/B for the extra model time
             val every = (prefs?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
             every <= 1 || java.util.concurrent.ThreadLocalRandom.current().nextInt(every) == 0
         } catch (_: Throwable) { false }

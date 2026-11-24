@@ -31,6 +31,14 @@ class ShiftCaseTest {
         assertEquals(listOf("LOOKS", "SHOULD", "SEEMS"), inCase(CapsMode.AUTO_LOCKED, *w))
     }
 
+    @Test fun aLearnedCapitalFormIsAFormNotADifferentWordOrOrder() {
+        // a word the user always capitalises may show capitalised with Shift off; the words and their order are the same under every shift state
+        val w = arrayOf("GPU", "should", "seems")
+        val off = inCase(CapsMode.OFF, *w)
+        assertEquals(listOf("GPU", "should", "seems"), off)
+        for (m in listOf(CapsMode.MANUAL, CapsMode.MANUAL_LOCKED)) assertEquals(off.map { it.lowercase() }, inCase(m, *w).map { it.lowercase() })
+    }
+
     @Test fun aWordWithItsOwnCapitalsKeepsItUnderShiftAndEveryWordIsCapitalUnderCapsLock() {
         assertEquals(listOf("iPhone", "Should", "I"), inCase(CapsMode.MANUAL, "iPhone", "should", "I"))
         assertEquals(listOf("IPHONE", "SHOULD", "I"), inCase(CapsMode.MANUAL_LOCKED, "iPhone", "should", "I"))
