@@ -71,6 +71,13 @@ class SwipeMixTest {
         assertEquals(2, SwipeEnds.trimRunOn(v, geo)!!.size)
     }
 
+    @Test fun aBottomRowOvershootThatGrazesTheBarIsNotARunOn() {
+        // i, then down to n (756, 514) and a little beyond, into the top of the bar (top edge 586): untouched
+        val t = trace(810 to 229, 790 to 372, 757 to 514, 757 to 588, 755 to 601)
+        assertFalse(SwipeEnds.endsOnSpace(t, geo))
+        assertSame(t, SwipeEnds.trimSpace(t, geo)); assertSame(t, SwipeEnds.trimRunOn(t, geo))
+    }
+
     @Test fun theCommaAndPeriodAreNotTheSpaceBar() {
         // ends on the period key (x 891, row 4): kept as it is
         val t = trace(300 to 372, 700 to 400, 891 to 657)

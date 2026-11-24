@@ -36,9 +36,11 @@ object SwipeEnds {
     /**
      * A word swipe that runs on to the space bar means the word and then a space: the trailing points that lie on the space bar ([KeyboardGeometry] key
      * code 32, its whole cell) are not part of the word. Returns the trace without them, the trace itself if it does not end on the space bar, or null if
-     * fewer than two points would remain (nothing of a word is left).
+     * fewer than two points would remain (nothing of a word is left). A swipe ends on the space bar only if its last point lies [BAR_DEPTH] of the bar's
+     * height or more below the bar's top edge: a bottom-row letter's overshoot only grazes the bar (5 of 400 real traces end in its top quarter).
      */
     fun trimSpace(t: SwipeTrace, geo: KeyboardGeometry): SwipeTrace? {
+        if (!endsOnSpace(t, geo)) return t
         val space = geo.byCode[32] ?: return t
         var n = t.size
         while (n > 0 && space.contains(t.xs[n - 1].toDouble(), t.ys[n - 1].toDouble())) n--
@@ -83,6 +85,11 @@ object SwipeEnds {
     /** whether the trace ends on the space bar */
     fun endsOnSpace(t: SwipeTrace, geo: KeyboardGeometry): Boolean {
         val space = geo.byCode[32] ?: return false
-        return t.size > 0 && space.contains(t.xs[t.size - 1].toDouble(), t.ys[t.size - 1].toDouble())
+        if (t.size == 0) return false
+        val x = t.xs[t.size - 1].toDouble(); val y = t.ys[t.size - 1].toDouble()
+        return space.contains(x, y) && y >= space.cy - space.h / 2 + BAR_DEPTH * space.h
     }
+
+    /** how deep into the space bar (share of its height below its top edge) a swipe must end to have run on to it */
+    const val BAR_DEPTH = 0.25
 }
