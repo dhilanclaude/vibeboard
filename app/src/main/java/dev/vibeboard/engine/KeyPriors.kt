@@ -114,7 +114,9 @@ object KeyPriors {
     /** [preview]: computed only for the key-target view (the setting is off): no timing is recorded; [slot]: the word slot ([slot]) of the state;
      *  [ahead]: computed ahead for a state that may come ([stateId] is then [AHEAD_ID]) */
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val context: List<String>, val geometry: KeyGeometry, val preview: Boolean = false,
-                  val slot: Long = -1, val ahead: Boolean = false, val downMs: Long = 0L) {
+                  val slot: Long = -1, val ahead: Boolean = false, val downMs: Long = 0L,
+                  /** the last side of a word typed with hyphens (docs section "Hyphens"): the model's letter table of the word slot does not apply to it */
+                  val noModel: Boolean = false) {
         val key: StateKey by lazy { StateKey.of(typed, taps, context, geometry) }
     }
     const val AHEAD_ID = -1L
@@ -144,6 +146,8 @@ object KeyPriors {
     @Volatile var runner: (Runnable) -> Unit = { executor.execute(it) }
     /** the taps of the composing word (the collector; tests) */
     @Volatile var tapsOf: (String) -> List<Tap>? = { VbCollect.composingTaps(it) }
+    /** the letter taps of a word typed with hyphens (tests replace it) */
+    @Volatile var tapsPartsOf: (String) -> List<Tap>? = { VbCollect.composingTapsParts(it) }
     /** the clock (System.nanoTime; tests) */
     @Volatile var clock: () -> Long = { System.nanoTime() }
 
@@ -269,15 +273,26 @@ object KeyPriors {
         try {
             if (typed == null || !computeWanted()) return
             val preview = !enabled
-            val t = typed.toString()
-            val context = if (prevWords == null) emptyList() else LiveDecoder.contextFrom(prevWords)
+            var t = typed.toString()
+            var context = if (prevWords == null) emptyList() else LiveDecoder.contextFrom(prevWords)
             lastAsk = Pair(t, context)
-            val taps: List<Tap>
+            var taps: List<Tap>
             val geometry: KeyGeometry
-            if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
+            // a word typed with hyphens (docs section "Hyphens"): the prior is that of its last side, after the previous words and the sides before it
+            val sides = if ('-' in t) dev.vibeboard.engine.decode.Compounds.parts(t) else null
+            if (sides != null) {
+                val last = sides.last()
+                val all = tapsPartsOf(t) ?: return
+                val n = last.count { it.isLetterOrDigit() }
+                if (n > all.size) return
+                taps = all.subList(all.size - n, all.size)
+                context = LiveDecoder.contextFrom(((prevWords ?: emptyArray()).toList() + sides.dropLast(1)).toTypedArray())
+                t = last
+                geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
+            } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else { taps = tapsOf(t) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
             if (taps.any { it.geometry.profile != geometry.profile }) return
-            val req = Request(id, t, taps, context, geometry, preview, slot)
+            val req = Request(id, t, taps, context, geometry, preview, slot, noModel = sides != null)
             lastRequest = req
             noRequest = null
             checkRollover(req)
@@ -325,7 +340,7 @@ object KeyPriors {
 
     /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
     private fun adoptFor(s: Snapshot, r: Request): Snapshot {
-        val model = try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
+        val model = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
         val live = model != null && ModelKeyPriors.live
         return Snapshot(r.stateId, s.signature, if (live) model!! else s.ngram, s.touch, s.geometry, s.ngram, model, live, s.cands, ahead = true)
     }
@@ -540,7 +555,7 @@ object KeyPriors {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
         val prior = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
         // the model-mixed prior: a lookup in the word's letter table when it is there (never waited for), timed apart from the n-gram's prior
-        val model = if (r.ahead) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
+        val model = if (r.ahead || r.noModel) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
         val live = model != null && ModelKeyPriors.live
         return Snapshot(r.stateId, r.geometry.profile.signature, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead)
     }
@@ -698,7 +713,7 @@ object KeyPriors {
     fun resetForTest() {
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
         downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; lastRequest = null; keyIndex = null; compute = ::computeLive
-        runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }
+        runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L

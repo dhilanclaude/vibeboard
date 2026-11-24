@@ -149,6 +149,9 @@ public interface DictionaryFacilitator {
     /** vibeboard: how frequent the word is in the dictionaries (-1 if it is in none), for choosing between corrections */
     default int getFrequency(final String word) { return isValidSpellingWord(word) ? 1 : -1; }
 
+    /** vibeboard: whether [word] is a word of the main dictionary in exactly this spelling (the acronym-plural rule of the learned capitals) */
+    default boolean isMainDictionaryWord(final String word) { return isValidSpellingWord(word); }
+
     /** vibeboard: receives the words of the user's own dictionaries (see [#forEachUserWord]) */
     interface UserWordSink { void word(String word, int frequency); }
 

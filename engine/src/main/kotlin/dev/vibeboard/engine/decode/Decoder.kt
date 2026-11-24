@@ -119,6 +119,14 @@ class DecoderParams(
      * (section "Short words"). They are not lexicon words, so nothing is ever corrected to them. 0: off.
      */
     var chatLetterBonus: Double = 0.0,
+    /**
+     * Hyphens (docs/engine-decoder.md, section "Hyphens"): the probability that a hyphen of a hyphenated dictionary word was not typed ("wellknown" for
+     * "well-known"). The hyphenated words ([Decoder.compounds]) are candidates of every one-word search with ln of this per hyphen added to their touch
+     * term. 0: no hyphenated candidates (the rule before rule version 10).
+     */
+    var pOmitHyphen: Double = 0.0,
+    /** the language-model score a side typed before a hyphen gets when it is one of [Compounds.PREFIXES] and no word (dictionary frequency, [UserWords] scale) */
+    var prefixF: Int = UserWords.MIN_F,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -497,8 +505,25 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (a != null && from == 0) a.total += accumulate(uw, userMassFor(uw), xs, ys, to, a.ref, a.kp, false)
             for ((w, v) in shortlist(uw, u1, u2)) out += Pair(uw.words[w], v)
         }
+        // hyphenated dictionary words typed without their hyphens (section "Hyphens"): the search of all the touches only, never a side of a compound
+        val cl = compounds
+        if (compoundsOn && cl != null && from == 0) {
+            if (bestByComp.size < cl.lex.size) bestByComp = DoubleArray(cl.lex.size) { Double.NEGATIVE_INFINITY }
+            search(cl.lex, bestByComp, xs, ys, from, to)
+            val lo = ln(params.pOmitHyphen)
+            for ((w, v) in shortlist(cl.lex, 4, 2)) { val f = cl.formOf(w); out += Pair(f, v + lo * Compounds.hyphens(f)) }
+        }
         return out
     }
+
+    /**
+     * The hyphenated dictionary words ([CompoundLexicon], section "Hyphens"): a third small trie, searched like the user words when
+     * [DecoderParams.pOmitHyphen] > 0. Set by the caller; null means none.
+     */
+    @Volatile var compounds: CompoundLexicon? = null
+    private var bestByComp = DoubleArray(0)
+    /** whether the current decode searches [compounds] (not for a side of a typed compound) */
+    private var compoundsOn = false
 
     /** the multi-word readings of the latest [candidates] call with segmentation */
     private var multi: List<Multi> = emptyList()
@@ -514,6 +539,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val u = BooleanArray(texts.size)
         val uw = userWords
         if (uw != null) for (i in texts.indices) { val j = uw.indexOf(texts[i]); if (j >= 0) { u[i] = true; if (uw.lp[j] > s[i]) s[i] = uw.lp[j] } }
+        // a hyphenated dictionary word: the background knows no such token; its probability is the dictionary's frequency (like a user word's)
+        val cl = compounds
+        if (cl != null) for (i in texts.indices) if ('-' in texts[i]) { val lp = cl.lpOf(texts[i]) ?: continue; s[i] = lp; b[i] = lp }
         lastBase = b; lastUser = u
         return s
     }
@@ -689,7 +717,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      * It is added if the search did not find it and it is the literal with apostrophes or has one letter per touch; otherwise it changes nothing.
      */
     fun decode(xs: DoubleArray, ys: DoubleArray, context: List<String>, literalLp: Double? = null, literalText: String? = null, prior: PriorRequest? = null,
-               extra: Pair<String, Double>? = null): DecodeResult {
+               extra: Pair<String, Double>? = null,
+               /** a side of a typed compound ([decodeCompound]): one word only, no segmentation and no hyphenated candidates */
+               oneWord: Boolean = false): DecodeResult {
         setMoves()
         prior?.result = null
         val m = xs.size
@@ -703,12 +733,13 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val texts = ArrayList<String>(); val tl = ArrayList<Double>(); val nw = ArrayList<Int>()
         val pa = if (prior != null && m <= maxTouches) PriorAcc(prior.mass, prior.kp, priorStart(xs, ys, context, prior.mass, literalText)) else null
         acc = pa
-        val segment = p.allowHiddenSpace && !p.legacyHiddenSpace && p.maxWords > 1
+        val segment = p.allowHiddenSpace && !p.legacyHiddenSpace && p.maxWords > 1 && !oneWord
         var multiR: List<Multi> = emptyList()
+        compoundsOn = !oneWord && p.pOmitHyphen > 0.0 && compounds != null
         try {
             for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK, segment)) { texts += t; tl += v; nw += 1 }
             multiR = multi; multi = emptyList()
-        } finally { acc = null }
+        } finally { acc = null; compoundsOn = false }
         if (prior != null) prior.result = if (pa != null) priorEnd(pa.total, prior.kp, m) else KeyPrior.flat(prior.kp, m)
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
@@ -792,6 +823,71 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (bestOther.score - lit.score > need) out = bestOther.text
         }
         return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown)
+    }
+
+    /**
+     * A compound typed with hyphens (section "Hyphens"): [sides] are its sides in lower case as [Compounds.parts] gives them (an empty last side: a trailing
+     * hyphen), [xs]/[ys] the taps of their letters in order (the hyphens are not taps of the letter layout). Each side is a word of its own: decoded with its
+     * own taps, one word only, after [context] and the sides before it as they were decided; [sideLp] gives the probability of a side the caller knows as a
+     * word (a user word: index, side; null if none), and a side typed before a hyphen that is one of [Compounds.PREFIXES] is known with
+     * [DecoderParams.prefixF]. A side of one letter stays as typed ("x-ray", "e-mail"). When every side is known ([allKnown]) nothing is decoded: the
+     * compound stays as typed. The hyphens are never moved or removed: the output is the decided sides joined by them.
+     *
+     * The result reads like a one-word result for the caller: [DecodeResult.literal] is the typed compound, the ranked hypotheses are those of the last
+     * decoded side, each written with the decided sides before it (scores summed over the sides, so they compare), the literal compound among them.
+     */
+    fun decodeCompound(xs: DoubleArray, ys: DoubleArray, sides: List<String>, context: List<String>, sideLp: (Int, String) -> Double? = { _, _ -> null },
+                       allKnown: Boolean = false): DecodeResult {
+        val literalAll = sides.joinToString("-")
+        val n = sides.sumOf { normAp(it).length }
+        if (n != xs.size || n == 0) return DecodeResult(literalAll, listOf(Hypothesis(literalAll, 0.0, 0.0, 0.0, true, 1)), literalAll)
+        val out = ArrayList<String>(sides.size)
+        var fixedTouch = 0.0; var fixedLm = 0.0; var litTouch = 0.0; var litLm = 0.0
+        var lastR: DecodeResult? = null
+        var lastPrefix = ""
+        var at = 0
+        val ctx = ArrayList<String>(context)
+        val lastSide = sides.indexOfLast { it.isNotEmpty() }
+        for ((i, s) in sides.withIndex()) {
+            if (s.isEmpty()) { out += s; continue }
+            val len = normAp(s).length
+            val sx = xs.copyOfRange(at, at + len); val sy = ys.copyOfRange(at, at + len)
+            at += len
+            val known = sideLp(i, s) ?: if (i < sides.size - 1 && s in Compounds.PREFIXES && lex.indexOf(s) < 0) UserWords.lpOf(lex, params.prefixF) else null
+            if (allKnown || len < 2) {
+                out += s
+                if (i == lastSide) lastPrefix = out.dropLast(1).joinToString("-")
+                ctx += s
+                continue
+            }
+            val r = decode(sx, sy, ctx, known, s.replace("'", "").takeIf { it.length == len }, oneWord = true)
+            val chosen = r.ranked.firstOrNull { it.text == r.output } ?: r.ranked.first { it.isLiteral }
+            val lit = r.ranked.first { it.isLiteral }
+            // the side's own spelling with apostrophes where the decoder kept the literal ("don't" typed as such)
+            val word = if (r.output == r.literal && normAp(s) == r.literal) s else r.output
+            if (i == lastSide) { lastR = r; lastPrefix = out.joinToString("-") }
+            else { fixedTouch += chosen.touchLogLik; fixedLm += chosen.lmLogProb }
+            litTouch += lit.touchLogLik; litLm += lit.lmLogProb
+            out += word
+            ctx += word
+        }
+        val output = out.joinToString("-")
+        val r = lastR ?: return DecodeResult(literalAll, listOf(Hypothesis(literalAll, litTouch, litLm, litLm + params.alpha * litTouch, true, 1)), output)
+        val tail = if (sides.last().isEmpty()) "-" else ""
+        fun lifted(t: String) = (if (lastPrefix.isEmpty()) t else "$lastPrefix-$t") + tail
+        val hyps = ArrayList<Hypothesis>(r.ranked.size + 1)
+        var haveLiteral = false
+        for (h in r.ranked) {
+            if (h.words != 1) continue
+            val text = if (h.isLiteral && h.text == normAp(sides[lastSide])) lifted(sides[lastSide]) else lifted(h.text)
+            val isLit = text == literalAll
+            haveLiteral = haveLiteral || isLit
+            val t = h.touchLogLik + fixedTouch; val l = h.lmLogProb + fixedLm
+            hyps += Hypothesis(text, t, l, l + params.alpha * t, isLit, 1, h.lmBase + fixedLm, h.userWord)
+        }
+        if (!haveLiteral) hyps += Hypothesis(literalAll, litTouch, litLm, litLm + params.alpha * litTouch, true, 1)
+        hyps.sortByDescending { it.score }
+        return DecodeResult(literalAll, hyps, output, false, r.literalUnknown)
     }
 }
 

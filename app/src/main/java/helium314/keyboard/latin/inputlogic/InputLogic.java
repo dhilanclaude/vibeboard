@@ -2346,7 +2346,8 @@ public final class InputLogic {
                 getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()) != CapsMode.OFF,
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
-                words -> mSuggestionStripViewAccessor.setSuggestions(words));
+                words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Caps Lock gives all capitals, whatever source
+                    getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())));
     }
 
     // vibeboard: the text before the cursor ends at a sentence or line start (dev.vibeboard.engine.personal.Boundary) and predictions are on

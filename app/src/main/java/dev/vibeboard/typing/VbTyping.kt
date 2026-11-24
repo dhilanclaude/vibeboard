@@ -25,8 +25,52 @@ object VbTyping {
      * Whether suggestions for [typedWord] have to be lower-cased: the user typed no capital, and Shift, caps lock or
      * automatic capitalisation are not active for this word (a typed capital always means the normal behaviour).
      */
-    fun mustKeepLowercase(typedWord: String, capsMode: CapsMode) =
-        capsMode == CapsMode.OFF && typedWord.none { it.isUpperCase() }
+    fun mustKeepLowercase(typedWord: String, capsMode: CapsMode) = when (capsMode) {
+        CapsMode.OFF -> typedWord.none { it.isUpperCase() }
+        // Shift or an automatic capital at the word start: the capital is the shift state's, not a word the user spelled with a capital; the words are
+        // chosen and ranked in lower case as without Shift, and the shift state only sets their case at the end ([applyShiftCase])
+        CapsMode.MANUAL, CapsMode.AUTO -> typedWord.drop(1).none { it.isUpperCase() }
+        else -> false
+    }
+
+    /**
+     * [word] in the case of the shift state [mode]: Caps Lock (manual or automatic) all capitals; Shift or an automatic capital the first letter, unless
+     * the word has a capital after its first letter (a learned or mixed form such as "iPhone", "LLMs" keeps its form); off: unchanged.
+     */
+    fun shiftCase(word: String, mode: CapsMode, locale: Locale): String = when (mode) {
+        CapsMode.MANUAL_LOCKED, CapsMode.AUTO_LOCKED -> word.uppercase(locale)
+        CapsMode.MANUAL, CapsMode.AUTO -> if (word.isEmpty() || word.drop(1).any { it.isUpperCase() }) word
+            else word.substring(0, 1).uppercase(locale) + word.substring(1)
+        else -> word
+    }
+
+    /**
+     * Every strip entry from index [from] on in the case of the shift state [mode] ([shiftCase]), whatever source added it (the keyboard's words, the
+     * decoder's, learned corrections and forms, splits, completions), so that Shift and Caps Lock change the case of what the strip shows and not which words it
+     * shows; shortcut expansions and app-defined entries stay exactly as written. Exact duplicates that the case makes are removed (the first is kept).
+     */
+    fun applyShiftCase(suggestions: MutableList<SuggestedWordInfo>, mode: CapsMode, locale: Locale, from: Int = 1) {
+        if (mode == CapsMode.OFF) return
+        val seen = HashSet<String>()
+        var i = from
+        while (i < suggestions.size) {
+            val info = suggestions[i]
+            val keep = info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED)
+            val w = if (keep) info.word else shiftCase(info.word, mode, locale)
+            if (!seen.add(w)) { suggestions.removeAt(i); continue }
+            if (w != info.word) suggestions[i] = info.copy(word = w)
+            i++
+        }
+    }
+
+    /** next-word predictions (index 0 shown) under Caps Lock: all capitals, like the keyboard's own; other shift states unchanged (the predictor capitalises) */
+    @JvmStatic fun predictionsInCase(words: helium314.keyboard.latin.suggestions.SuggestedWords, mode: CapsMode, locale: Locale): helium314.keyboard.latin.suggestions.SuggestedWords {
+        if (mode != CapsMode.MANUAL_LOCKED && mode != CapsMode.AUTO_LOCKED) return words
+        val list = ArrayList(words.suggestedWordInfoList)
+        applyShiftCase(list, mode, locale, 0)
+        return helium314.keyboard.latin.suggestions.SuggestedWords(list, words.rawSuggestions, words.typedWordInfo, words.typedWordValid, words.willAutoCorrect,
+            words.isObsoleteSuggestions, words.inputStyle, words.sequenceNumber)
+    }
 
     /**
      * [info] without capitals, except for the I forms if [keepIForms] (automatic I is on); shortcut expansions are
@@ -134,6 +178,13 @@ object VbDecoderStrip {
         }
     }
 
+
+    /** [word] offered at index [at] (a learned capital form that is not applied: LearnedCapitals.offeredFor), unless the list has it in exactly this form */
+    fun putOffer(suggestions: MutableList<SuggestedWordInfo>, word: String, at: Int) {
+        if (suggestions.isEmpty() || suggestions.drop(1).any { it.word == word }) return
+        suggestions.add(at.coerceIn(1, suggestions.size), SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE - 1, SuggestedWordInfo.KIND_CORRECTION,
+            Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
+    }
     fun correction(word: String) = SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
         Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
 }
