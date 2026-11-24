@@ -252,7 +252,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      */
     private fun personalWithoutModel(req: StripRequest, ctx: List<String>, atStart: Boolean): Boolean {
         try {
-            val pt = (if (atStart) env.startTable() else env.personalTable()) ?: return false
+            val pt = (if (atStart) env.startTable() else env.personalTable()) ?: run { if (atStart) sink.count("pred.start_no_table"); return false }
             val shown = req.shown
             val hb = ArrayList<HbCand>(MAX_HB)
             for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
@@ -272,7 +272,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                     val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
-                    if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots) }
+                    if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots, atStart = atStart) }
+                    else if (atStart) env.postMain { sink.count(if (!fillable) "pred.start_full" else "pred.start_nothing") }
                 } catch (_: Throwable) {
                 }
             }
@@ -288,9 +289,13 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      * the others.
      */
     private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false,
-                                keep: BooleanArray = BooleanArray(3) { true }) {
+                                keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false) {
         try {
-            if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) return
+            if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+                // at a start, why the table's words were not shown (numbers only): a newer request, a touch, a finger down, the strip changed meanwhile
+                if (atStart) sink.count("pred.start_void_" + when { id != latest -> "newer"; epoch != touchEpoch.get() -> "touch"; pointersDown > 0 -> "down"; else -> "changed" })
+                return
+            }
             val shown = req.shown
             val own = ranked.map { r -> if (r.hbRank >= 0) shown.getWord(r.hbRank) else env.display(r.key, req.capitalize) }
             val words = if (!fillOnly) own else {
