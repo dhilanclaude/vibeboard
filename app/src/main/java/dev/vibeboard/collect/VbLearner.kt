@@ -197,7 +197,7 @@ object VbLearner {
     /** The review screen taught the final word of an event still in memory ([TaughtOutcome]): a signal of its own. */
     @JvmStatic fun onTaught(d: DecoderEvent?, taught: IntArray?) {
         val row = d?.learnRow ?: return
-        if (taught == null || taught.size < TaughtOutcome.SIZE || !loaded) return
+        if (taught == null || taught.size < TaughtOutcome.SIZE || !loaded || !Keep.allowed()) return
         val y = finalOf(row, taught[3], taught[1]) ?: return
         run { learn(row, y, true, null) }
     }
@@ -241,7 +241,7 @@ object VbLearner {
      * gamma prefers of the two.
      */
     @JvmStatic fun onTap(dTouch: Double, dPrior: Double, explicit: Boolean, registeredDefault: Boolean) {
-        if (!loaded || !dTouch.isFinite() || !dPrior.isFinite()) return
+        if (!loaded || !dTouch.isFinite() || !dPrior.isFinite() || !Keep.allowed()) return
         run {
             synchronized(model) { model.gamma.observe(dTouch, dPrior, explicit, registeredDefault); model.touched() }
             scheduleSave()
