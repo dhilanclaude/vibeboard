@@ -206,7 +206,6 @@ object VbPersonal {
      */
     @JvmStatic fun onHandle(sv: SettingsValues, name: String, restored: Boolean) {
         try {
-            android.util.Log.i("VbDiag", "TEMP-DIAG onHandle len=${name.length} restored=$restored allowed=${allowed(sv)}") // TEMP-DIAG
             if (!allowed(sv)) return
             val key = PersonalModel.HANDLE_PREFIX + name.lowercase()
             if (key.length < 2 || key.length > 64 || key.any { it.isWhitespace() }) return
