@@ -784,8 +784,11 @@ public final class InputLogic {
      *     {@link helium314.keyboard.keyboard.KeyboardSwitcher#getKeyboardCapsMode()}
      * @return the complete transaction object
      */
+    private boolean mVbNumberSymbol; // vibeboard: the key code being processed was chosen from the popup of a number key (no automatic space after it)
+
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+        mVbNumberSymbol = dev.vibeboard.layout.VbLayout.takeNumberSymbol(); // vibeboard
         mJustRevertedACommit = false;
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
         mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
@@ -1608,7 +1611,7 @@ public final class InputLogic {
             }
         } else {
             if (SpaceState.PHANTOM == inputTransaction.getSpaceState()
-                    && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
+                    && !mVbNumberSymbol && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
                 // If we are in phantom space state, and the user presses a separator, we want to
                 // stay in phantom space state so that the next keypress has a chance to add the
                 // space. For example, if I type "Good dat", pick "day" from the suggestion strip
@@ -1631,7 +1634,7 @@ public final class InputLogic {
                 if (((wasComposingWord && !vbDigitsOnly) || vbSwappedPickSpace || vbBarePeriod) // vibeboard: vbSwappedPickSpace, vbDigitsOnly, vbBarePeriod
                         && !(settingsValues.mVbTyping.getAutospaceSkipSingleLetter() && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.noSpaceAfter(vbTypedWord, codePoint))
                         && settingsValues.mAutospaceAfterPunctuation
-                        && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
+                        && !mVbNumberSymbol && (settingsValues.isUsuallyFollowedBySpace(codePoint) || isInsideDoubleQuoteOrAfterDigit)) {
                     mSpaceState = SpaceState.PHANTOM;
                 }
             }

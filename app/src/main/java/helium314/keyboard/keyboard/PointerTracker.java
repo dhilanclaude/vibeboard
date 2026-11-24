@@ -1246,6 +1246,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (key.hasNoPanelAutoPopupKey()) {
             cancelKeyTracking();
             final int popupKeyCode = key.getPopupKeys()[0].mCode;
+            if (dev.vibeboard.layout.VbLayout.isNumberSymbolKey(key)) dev.vibeboard.layout.VbLayout.numberSymbolPending = true; // vibeboard
             sListener.onPressKey(popupKeyCode, 0, 1, HapticEvent.NO_HAPTICS);
             sListener.onCodeInput(popupKeyCode, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false);
             sListener.onReleaseKey(popupKeyCode, false);
@@ -1275,6 +1276,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int translatedY = popupKeysPanel.translateY(mLastY);
         popupKeysPanel.onDownEvent(translatedX, translatedY, mPointerId, SystemClock.uptimeMillis());
         mPopupKeysPanel = popupKeysPanel;
+        dev.vibeboard.layout.VbLayout.popupOpened(key); // vibeboard
         if (mKeySwipeAllowed) {
             mKeySwipeAllowed = false;
             sInKeySwipe = false;

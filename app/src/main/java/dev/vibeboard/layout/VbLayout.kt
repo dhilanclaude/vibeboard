@@ -96,6 +96,22 @@ object VbLayout {
         }
     }
 
+    /** a number key with a symbol popup (latex or shift mode) opened its popup, and the symbol chosen from it is on its way to InputLogic: it gets no automatic space after it */
+    @JvmField var numberPopupOpen = false
+    @JvmField var numberSymbolPending = false
+
+    @JvmStatic fun isNumberSymbolKey(key: Key): Boolean {
+        if (key.code !in '0'.code..'9'.code) return false
+        val m = Settings.getValues()?.mVbNumberKeys
+        return m == NUMKEYS_LATEX || m == NUMKEYS_SHIFT
+    }
+
+    /** called when a popup panel opens for [key] */
+    @JvmStatic fun popupOpened(key: Key) { numberPopupOpen = isNumberSymbolKey(key) }
+
+    /** whether the key code being processed came from the popup of a number key (read once per key event, by InputLogic) */
+    @JvmStatic fun takeNumberSymbol(): Boolean { val v = numberSymbolPending; numberSymbolPending = false; return v }
+
     /** popup type for the Greek letters, see [GreekPopups]; only used when listed in a subtype's popup order */
     const val POPUP_KEYS_GREEK = "greek"
 

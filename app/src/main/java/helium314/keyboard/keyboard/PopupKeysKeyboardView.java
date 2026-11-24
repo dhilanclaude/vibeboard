@@ -231,6 +231,7 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
      * Performs the specific action for this panel when the user presses a key on the panel.
      */
     protected void onKeyInput(final Key key, final int x, final int y) {
+        if (dev.vibeboard.layout.VbLayout.numberPopupOpen) dev.vibeboard.layout.VbLayout.numberSymbolPending = true; // vibeboard: the symbol of a number key popup
         if (mListener != null) {
             final int code = key.getCode();
             if (code == KeyCode.MULTIPLE_CODE_POINTS) {
