@@ -323,7 +323,7 @@ class ShadowInputMethodService {
             if (queueIfBatch { deleteSurroundingText(beforeLength, afterLength) }) return true
             callLog.add("deleteSurroundingText:$beforeLength")
             // delete only before or after selection
-            text = textBeforeCursor.substring(0, textBeforeCursor.length - beforeLength) +
+            text = textBeforeCursor.substring(0, textBeforeCursor.length - minOf(beforeLength, textBeforeCursor.length)) + // vibeboard: an editor deletes what is there
                 text.substring(selectionStart, selectionEnd) +
                 textAfterCursor.substring(afterLength)
 

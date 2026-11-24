@@ -76,6 +76,8 @@ public class SettingsValues {
     public final boolean mVbGreekPopups; // vibeboard
     public final String mVbNumberKeys; // vibeboard
     public final int mVbEnterWidth; // vibeboard
+    public final int mVbSymbolsWidth; // vibeboard
+    public final int mVbCommaWidth; // vibeboard
     public final String mVbHapticStyle; // vibeboard
     public final int mVbHapticStrength; // vibeboard
     public final String mVbHapticProfile; // vibeboard
@@ -229,6 +231,8 @@ public class SettingsValues {
         mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
         mVbNumberKeys = prefs.getString(Settings.PREF_VB_NUMBER_KEYS, Defaults.PREF_VB_NUMBER_KEYS); // vibeboard
         mVbEnterWidth = prefs.getInt(Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH); // vibeboard
+        mVbSymbolsWidth = prefs.getInt(Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH); // vibeboard
+        mVbCommaWidth = prefs.getInt(Settings.PREF_VB_COMMA_WIDTH, Defaults.PREF_VB_COMMA_WIDTH); // vibeboard
         mVbHapticStyle = prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE); // vibeboard
         mVbHapticStrength = prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH); // vibeboard
         mVbHapticProfile = prefs.getString(Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE); // vibeboard
