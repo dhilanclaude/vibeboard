@@ -91,10 +91,11 @@ class VbKeyPriorPaceTest : VbInputHarness() {
 
     @Test fun aStateThatMovedOnDuringTheComputationGetsNoSnapshot() {
         val live = KeyPriors.compute
-        KeyPriors.compute = { r -> val s = live(r); KeyPriors.invalidate(); s }   // a commit (or any event) lands while the prior is being computed
+        var first = -2L
+        KeyPriors.compute = { r -> val s = live(r); if (first == -2L) { first = r.stateId; KeyPriors.invalidate() }; s }   // a commit (or any event) lands while the first prior is being computed
         fastTap('c'); fastTap('a')
-        // no snapshot for a state that moved on; the prior kept from the computation is taken again for the new state by the request that follows the move
-        assertTrue(KeyPriors.latest().let { it == null || it.stateId == KeyPriors.currentState() })
+        // the state that moved on is never given the snapshot (the request that follows the move may take the same prior again, for its own state id)
+        assertTrue(KeyPriors.latest().let { it == null || it.stateId != first }, "the moved-on state got a snapshot")
     }
 
     @Test fun anEraseDropsTheSnapshotWithTheTouchModels() {
