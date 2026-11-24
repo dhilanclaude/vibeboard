@@ -436,7 +436,7 @@ public class LatinIME extends InputMethodService implements
                     executePendingImsCallback(latinIme, editorInfo, restarting);
                     final long vbStart = System.nanoTime(); // vibeboard
                     latinIme.onStartInputViewInternal(editorInfo, restarting);
-                    Timing.record("keyboard_start", (System.nanoTime() - vbStart) / 1e6f, 1); // vibeboard
+                    VbCollect.timeFieldStart("keyboard_start", (System.nanoTime() - vbStart) / 1e6f, editorInfo); // vibeboard: never for a private field
                     mAppliedEditorInfo = editorInfo;
                 }
                 cancelDeallocateMemory();
@@ -952,7 +952,7 @@ public class LatinIME extends InputMethodService implements
             setNavigationBarColor();
             workaroundForHuaweiStatusBarIssue();
         }
-        Timing.record("keyboard_show", (System.nanoTime() - vbShown) / 1e6f, 1); // vibeboard
+        VbCollect.timeFieldStart("keyboard_show", (System.nanoTime() - vbShown) / 1e6f, getCurrentInputEditorInfo()); // vibeboard: never for a private field
     }
 
     @Override
