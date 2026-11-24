@@ -43,9 +43,12 @@ class EnterWidthLayoutTest {
             .setSubtypeMode("keyboard").setSubtypeExtraValue(extra).build()
     }
 
-    @kotlin.test.AfterTest fun restore() = latinIME.prefs().edit { remove(Settings.PREF_VB_ENTER_WIDTH); remove(Settings.PREF_SHOW_NUMBER_ROW); remove(Settings.PREF_SHOW_EMOJI_KEY) }
+    @kotlin.test.AfterTest fun restore() = latinIME.prefs().edit { remove(Settings.PREF_VB_ENTER_WIDTH); remove(Settings.PREF_VB_SYMBOLS_WIDTH); remove(Settings.PREF_VB_COMMA_WIDTH); remove(Settings.PREF_SHOW_NUMBER_ROW); remove(Settings.PREF_SHOW_EMOJI_KEY) }
 
-    private fun setting(v: Int?) = latinIME.prefs().edit { if (v == null) remove(Settings.PREF_VB_ENTER_WIDTH) else putInt(Settings.PREF_VB_ENTER_WIDTH, v) }
+    // the 123 and comma keys are pinned to their widths from before their settings existed (0.15 and 0.1): this class is about the Enter key
+    private fun setting(v: Int?) = latinIME.prefs().edit {
+        if (v == null) remove(Settings.PREF_VB_ENTER_WIDTH) else { putInt(Settings.PREF_VB_ENTER_WIDTH, v); putInt(Settings.PREF_VB_SYMBOLS_WIDTH, 100); putInt(Settings.PREF_VB_COMMA_WIDTH, 0) }
+    }
     private fun numberRow(on: Boolean) = latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_NUMBER_ROW, on) }
 
     private class Built(val keyboard: Keyboard, val bottom: List<Key.KeyParams>)

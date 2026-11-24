@@ -90,6 +90,8 @@ fun PreferencesScreen(
         R.string.vb_category_layout, // vibeboard
         Settings.PREF_VB_GREEK_POPUPS, // vibeboard
         Settings.PREF_VB_ENTER_WIDTH, // vibeboard
+        Settings.PREF_VB_SYMBOLS_WIDTH, // vibeboard
+        Settings.PREF_VB_COMMA_WIDTH, // vibeboard
         Settings.PREF_VB_NUMBER_KEYS, // vibeboard
         Settings.PREF_VB_SLIDE_POPUP, // vibeboard
         if (prefs.getBoolean(Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP)) Settings.PREF_VB_SLIDE_POPUP_LETTERS else null, // vibeboard
@@ -173,6 +175,26 @@ fun createPreferencesSettings(context: Context) = listOf(
             name = setting.title,
             key = setting.key,
             default = Defaults.PREF_VB_ENTER_WIDTH,
+            description = { VbLayout.enterWidthDescription(it.toInt()) },
+            range = 0f..100f,
+            stepSize = 10,
+        ) { KeyboardLayoutSet.onKeyboardThemeChanged(); KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
+    },
+    Setting(context, Settings.PREF_VB_SYMBOLS_WIDTH, R.string.vb_symbols_width, R.string.vb_symbols_width_summary) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = Defaults.PREF_VB_SYMBOLS_WIDTH,
+            description = { VbLayout.enterWidthDescription(it.toInt()) },
+            range = 0f..100f,
+            stepSize = 10,
+        ) { KeyboardLayoutSet.onKeyboardThemeChanged(); KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
+    },
+    Setting(context, Settings.PREF_VB_COMMA_WIDTH, R.string.vb_comma_width, R.string.vb_comma_width_summary) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = Defaults.PREF_VB_COMMA_WIDTH,
             description = { VbLayout.enterWidthDescription(it.toInt()) },
             range = 0f..100f,
             stepSize = 10,

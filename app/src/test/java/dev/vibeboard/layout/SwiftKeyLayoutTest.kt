@@ -235,7 +235,7 @@ class SwiftKeyLayoutTest {
     private fun widths(row: List<KeyParams>) = row.map { it.mWidth }
 
     @Test fun bottomRowWidths() {
-        latinIME.prefs().edit { putInt(Settings.PREF_VB_ENTER_WIDTH, 0) } // the narrow end of the Enter width setting (the default is halfway, see EnterWidthLayoutTest)
+        latinIME.prefs().edit { putInt(Settings.PREF_VB_ENTER_WIDTH, 0); putInt(Settings.PREF_VB_SYMBOLS_WIDTH, 100); putInt(Settings.PREF_VB_COMMA_WIDTH, 0) } // Enter narrow, 123 wide, comma narrow: the bottom row from before these settings (the defaults are in SideKeyWidthLayoutTest)
         // 123 1.5, comma 1, space 5 (the rest), period 1.5, Enter 1 -- in units of a key (0.1 of the width)
         val letters = rows(subtype(), KeyboardElement.ALPHABET)[4]
         assertEquals(listOf(0.15f, 0.1f, 0.5f, 0.15f, 0.1f), widths(letters).map { Math.round(it * 1000) / 1000f })
@@ -252,7 +252,7 @@ class SwiftKeyLayoutTest {
     }
 
     @Test fun bottomRowVariantsKeepThePeriodAtLeastAsWideAsEnter() {
-        latinIME.prefs().edit { putInt(Settings.PREF_VB_ENTER_WIDTH, 0) }
+        latinIME.prefs().edit { putInt(Settings.PREF_VB_ENTER_WIDTH, 0); putInt(Settings.PREF_VB_SYMBOLS_WIDTH, 100); putInt(Settings.PREF_VB_COMMA_WIDTH, 0) }
         val email = rows(subtype(), KeyboardElement.ALPHABET, KeyboardMode.EMAIL)[4]
         val uri = rows(subtype(), KeyboardElement.ALPHABET, KeyboardMode.URL)[4]
         for ((name, row) in listOf("email" to email, "uri" to uri)) {
