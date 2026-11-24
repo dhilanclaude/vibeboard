@@ -235,8 +235,8 @@ object VbPredict {
      * the connection's cache; [capitalize]: the keyboard capitalises now (a sentence start); [stillCurrent] is true while nothing was
      * typed since; [show] puts words on the strip.
      */
-    @JvmStatic fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
-                                stillCurrent: CurrentCheck, show: StripSetter) {
+    @JvmStatic @JvmOverloads fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
+                                stillCurrent: CurrentCheck, show: StripSetter, atFieldStart: Boolean = false) {
         try {
             // HeliBoard shows its neutral strip instead of an empty prediction list (no sentence starts in its dictionary): at a sentence, line or field
             // start an empty neutral strip counts as an empty prediction strip, so that the table, the store and the model can fill it
@@ -258,7 +258,7 @@ object VbPredict {
                 shown.sequenceNumber) else shown
             // the previous message(s) of this field while a new message is typed (the whole field is read), only with the model and the switch on
             val prefix = if (modelOn && whole && memoryAllowed(sv) && fieldNormal()) messages.prefix(messages.currentField, now()) { m -> LlmGlueCoreText.form(m) } else ""
-            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn)
+            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn && !atFieldStart) // at a field start the model is never asked (no word before the cursor): not even loaded for it (modelReady preloads)
         } catch (_: Throwable) {
         }
     }
