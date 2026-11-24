@@ -296,7 +296,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         }
         // vibeboard: completions of a compound's last side ("non-kube" -> "non-kubectl"), the user's words first (section "Hyphens")
         if (vbSides != null && !Settings.getValues().mIncognitoModeEnabled)
-            try { VbDecoderStrip.putAlternatives(suggestionsList, LiveDecoder.compoundCompletions(typedWordString, vbSides,
+            try { VbDecoderStrip.putFirst(suggestionsList, LiveDecoder.compoundCompletions(typedWordString, vbSides,
                 FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive)), if (decoderDecision?.word != null) 3 else 2) } catch (_: Throwable) {}
         // vibeboard: a learned form of a word the user types both ways is offered, not applied (LearnedCapitals.offeredFor)
         if (keepLowercase && vb.learnedCapitalsActive && !wordComposer.isVbHandle && !resultsArePredictions && !wordComposer.isBatchMode)
