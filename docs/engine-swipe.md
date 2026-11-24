@@ -427,3 +427,67 @@ the population values as prior (section 4.5: helps from about 20 kept swipes).
 See [engine-decoder.md](engine-decoder.md) section 29: the word bubble after a swipe has its own switch (`vb_swipe_preview_text`, off by
 default), decode timings are recorded only where data is collected, and the app commits what the offline decoder ranks first.
 
+
+## 9. The model re-ranks swipes; long press or swipe; the end on the space bar (branch p2-swipemodel, rule version 12)
+
+### 9.1 The model re-ranks the decoder's best five
+Until now the on-device model was not used for swipes: the decoder ranked by n-gram + alpha x shape (alpha 0.5) only. Now the decoder's best
+`SwipeMix.CANDIDATES` = 5 words go to the model as whole words after the text before the cursor, and are ordered by the tapped words' mixture with
+weights of their own (a swipe's shape evidence is not a tap's touch evidence):
+
+    score = shape log-likelihood + w_ngram x the decoder's language-model score + w_model x the model's whole-word log probability
+
+Fit and judgement (engine-eval `SwipeEvalKt hwsdump`, How-We-Swipe: development users to fit by top-1 on a grid, held-out test users to report;
+sentence context = up to six words before the word in its sentence; beam 400 as in the app; 17,057 test swipes of 257 users; differences paired,
+95% intervals by a bootstrap over users):
+
+| test users, 17,057 swipes                | today top-1 | model top-1 | diff (95%)        | today top-3 | model top-3 |
+|------------------------------------------|-------------|-------------|-------------------|-------------|-------------|
+| with the sentence context                | 78.01       | 80.28       | +2.27 (1.93-2.65) | 86.23       | 86.62       |
+| no context at all (every swipe)          | 72.77       | 77.34       | +4.57 (4.06-5.06) | 84.56       | 85.65       |
+| first word of a sentence (3,998)         | 71.81       | 77.16       | +5.35 (4.33-6.36) | 84.72       | 85.62       |
+
+The model closes 28% of the 8.2-point gap between first choice and top three. Weights: LFM2.5 350M 0.5 / 0.95 (the best development cells lie on a
+flat ridge, 0.4-0.6 / 0.9-1.15); SmolLM2 135M Q8_0 0.3 / 1.05 (+2.52 with context); a model outside the table 0.4 / 1.0. Refitting the n-gram weight
+alone (no model) gains only +0.5, so the gain is the model's. Eight candidates instead of five add 0.04 points; three lose 0.06. The weights live in
+`ModelProfile.swipeNgramWeight/swipeModelWeight` next to the tapped words' weights.
+
+### 9.2 When the model answers: the commit waits briefly, never replaces
+A swipe commits at finger-up. Three ways to use an answer that needs about 37 ms on the phone (median; p90 59 ms for tapped words):
+(a) wait for it before committing, (b) commit at once and replace the word when the answer disagrees, (c) only order the strip's alternatives.
+(c) leaves first choice where it is (78.01) and gains 0.46 points of top three only. (b) gains what (a) gains but changes the committed word on the
+screen after the fact in 5.6% of swipes (956 of 17,057 test swipes change their first word; 284 of those for the worse): a word that jumps after it
+appeared is the thing a swipe typist notices most. (a) gains +1.7 points if 78% of answers come in time, +2.1 at 90%, for a delay of the answer's time
+on a swipe that already takes several hundred ms. Chosen: (a), with the tapped words' machinery: `SwipeModel` asks the model to evaluate the context
+when the swipe starts (lowest priority, while the finger moves), asks about the five words at finger-up (first priority, the cascade's request), and
+waits on InputLogicHandler's thread (never the main thread) as long as an `AdaptiveWait` of this device's swipe answers plans, at most 60 ms; a late
+answer changes nothing on the screen (timing `swipe_model_late`). In a private field the answer is used but nothing is kept (`Keep`): no timing
+entries, and the answer times teach the wait nothing. Timing entries: `swipe_model_used` (n = 1 if the first word changed), `swipe_model_timeout`,
+`swipe_model_skipped`, `swipe_model_none`, `swipe_model` (model ms), `swipe_model_late`. Test hook: the system property
+`debug.vibeboard.swipe_model_wait_ms` makes every swipe wait up to that long (a slow emulator's answers then count as in time).
+
+### 9.3 Long press or swipe, never both
+The user's rule: once a long press has fired on a letter or number key (its popup shows, or its one popup character was typed), the gesture stays a
+long press: sliding only selects among the popup's entries and it can never become a word swipe. And the reverse: a finger that went more than half a
+key width from where it went down before the long press fired has started a swipe; the long-press timer is cancelled and not started again for that
+finger, and the word swipe starts as soon as the finger is on another letter key, however slowly it moved (HeliBoard's start needs a fast move first,
+which a creeping start never makes: that is how 3 of 400 real swipes became popups). `GestureGuard`, one per PointerTracker. Of the How-We-Swipe test
+users' swipes 95.7% are half a key from their start before the 300 ms timeout (median 107 ms); 4.3% get there later and are still decided by the timer.
+A finger that leaves a popup after a long press types nothing when it lifts (before, the key under the finger was typed once the popup had gone). The space bar's hold-then-slide cursor control, Backspace's delete swipe, the modifiers and every key with swipe typing off are not guarded and behave as before.
+
+The rule has a price on real traces: 17 of the 400 test-user traces of the emulator check rest on their first key past the timeout (up to 960 ms) before they move. The old build let such a swipe take over from the popup and typed the word; now the popup wins. On the emulator that cost 7 of the 400 words (1.75 points). A longer long-press timeout (the existing setting) would win them back at the price of slower popups; that is the user's choice.
+
+### 9.4 The end on the space bar
+A word swipe that runs on to the space bar means the word and then a space. Cutting the points on the bar is not enough: the way down to the bar
+crosses the bottom rows. On real test-user traces with a synthetic run-on (the finger keeps its direction a little, then bends down to a random point
+on the bar; 2,392 development-user swipes, three run-ons each), first choice: the trace alone 79.9%, with the run-on as it is 15.1% (an earlier run of 2,989 swipes; the "like" -> "lev" of the first emulator test), cut at the bar 26.0%, cut back along the straight way down to the bar 73.1% (tolerance 0.3 key widths; 0.08: 65; 0.15: 67.5; 0.25: 72.8; 0.4: 73.0). Decoding twice (two tolerances) and keeping the more confident answer reached 74.2% for twice the work and was not taken. The cut costs words whose last letter is in the bottom row (54.5% against 70.2% for a cut at the bar; 12% of swipes).
+`SwipeEnds` cuts the points on the bar and then, walking back, every point that lies within 0.3 key widths of a straight line from it to the first point on the bar (the finger turns towards the bar at the last letter). The finger must end a quarter of the bar's height or more inside the bar (`SwipeEnds.BAR_DEPTH`): 5 of the 400 real traces end in its top quarter, overshoots of bottom-row letters, and are left alone (cutting them lost 3 words). If nothing decodes from what is left, the trace cut only at the bar is decoded. The commit then adds the one automatic space every swipe gets. A swipe that is all on the space bar gives no word, and a swipe
+without a word now commits nothing: before, InputLogicHandler handed the PREVIOUS strip to the commit when a batch had no suggestions, so its first
+word was typed.
+
+### 9.5 Backspace, the number row, comma and period
+A swipe that starts on Backspace is still a delete swipe. Emulator checks (section 9.6) cover word swipes that cross Backspace, start or end on the
+number row, start on the comma key and end on the period key.
+
+### 9.6 On the emulator
+Emulator, the 400 real test-user traces of section 8.3 injected with their own timing, model imported (build phase2a-82-t1): the emulator's model needs about 1.2 s per answer, so with the wait as built (at most 60 ms) no answer comes in time and the order is the decoder's: 283/400 words right. With the test hook forcing every answer in time: 292/400 (16 gained, 7 lost: +2.25 points, as offline). Against phase2a-81 (293/400) the build lost 10: 7 to the long-press rule (above) and 3 bottom-row overshoots that grazed the top of the space bar, which led to the depth rule of 9.4. Finger-up to text without the wait: 81 ms median (82 before). Synthetic swipes that run on to the space bar commit the word and one space; a word swipe that crosses Backspace types its word; a swipe that starts on Backspace still deletes; swipes that start on the number row decode as before. 0 crashes.

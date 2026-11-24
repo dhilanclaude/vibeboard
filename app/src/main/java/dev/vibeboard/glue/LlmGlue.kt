@@ -243,6 +243,9 @@ class LlmGlueCore(
 
     fun cascadeReady(): Boolean = enabled() && modelReady() && warmAt != 0L && nowMs() - warmAt < WARM_MS
 
+    /** swipes (dev.vibeboard.swipe.SwipeModel): the model is on and loaded; no warm context needed, the swipe's own prefetch evaluates it while the finger moves */
+    fun swipeReady(): Boolean = enabled() && modelReady()
+
     /**
      * Queues the cascade's request: [words] are scored as whole words after [context] (the text before the composing word, as the model should read it); the scores
      * (one per word, -infinity where the model could not score it) and the model's time in ms go to [done], on the model's worker thread; null scores = no answer
@@ -498,6 +501,10 @@ object LlmGlue {
 
     /** Whether the cascade may ask the model for the word being typed (see [LlmGlueCore.cascadeReady]). Any thread. */
     @JvmStatic fun cascadeReady(): Boolean = try { core.cascadeReady() } catch (_: Throwable) { false }
+    /** swipes: the model may be asked (on and loaded) */
+    @JvmStatic fun swipeReady(): Boolean = try { core.swipeReady() } catch (_: Throwable) { false }
+    /** swipes: the text before the cursor as the model reads it (nothing is composing at a swipe's start), null: unreadable. Main thread. */
+    @JvmStatic fun swipeContext(source: TextSource): String? = try { core.readContext("", source, count = false) } catch (_: Throwable) { null }
 
     /** Whether a cascade request waits or runs (any thread). */
     @JvmStatic fun cascadeBusy(): Boolean = try { core.cascadeBusy() } catch (_: Throwable) { true }

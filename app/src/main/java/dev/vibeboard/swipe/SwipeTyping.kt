@@ -12,6 +12,8 @@ import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.UnigramLm
 import dev.vibeboard.engine.swipe.SwipeDecoder
+import dev.vibeboard.engine.swipe.SwipeEnds
+import dev.vibeboard.engine.swipe.SwipeMix
 import dev.vibeboard.engine.swipe.SwipePersonal
 import dev.vibeboard.engine.swipe.SwipeSums
 import dev.vibeboard.engine.swipe.SwipeParams
@@ -124,6 +126,9 @@ object SwipeTyping {
     private class Decoded(val trace: SwipeTrace, val geometry: KeyboardGeometry, val keyGeometry: KeyGeometry?, val params: SwipeParams, val words: List<String>)
     @Volatile private var last: Decoded? = null
     @Volatile private var pending: Decoded? = null
+    /** the last finished swipe gave no word (InputLogicHandler then hands the previous strip to the commit: it must commit nothing) */
+    @Volatile private var noResult = false
+    @JvmStatic fun noResult(): Boolean = noResult
 
     /** The suggestions for a batch input (a gesture); empty for the updates during the gesture, a password field, or a trace that is not a swipe. */
     @JvmStatic fun suggestions(composer: WordComposer, ngramContext: NgramContext, keyboard: Keyboard, inputStyle: InputStyle, sequenceNumber: Int,
@@ -131,6 +136,7 @@ object SwipeTyping {
         if (inputStyle != InputStyle.TAIL_BATCH) return SuggestedWords.emptyInstance
         val sv = Settings.getValues()
         last = null
+        noResult = true
         if (sv.mInputAttributes.mIsPasswordField) return SuggestedWords.emptyInstance
         val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { timing("swipe_failed", 0f); null }
         if (d == null || d.words.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
@@ -143,6 +149,7 @@ object SwipeTyping {
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             raw += w
         }
+        noResult = false
         last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw)   // the strip's words in strip order, for the outcome
         return SuggestedWords(out, null, out[0], true, false, false, inputStyle, sequenceNumber)
     }
@@ -170,7 +177,7 @@ object SwipeTyping {
         val ys = IntArray(n) { p.yCoordinates[it] - pad[1] }
         val ts = IntArray(n) { p.times[it] }
         val params = current()
-        return synchronized(lock) {
+        val found = synchronized(lock) {
             var d = decoder
             // new parameters are picked up here, at the start of a swipe, never during one
             if (d == null || decLex !== lexicon || decGeom !== kg || decParams !== params) {
@@ -182,13 +189,21 @@ object SwipeTyping {
                 m = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
                 lm = m; lmLex = lexicon; lmAsset = parts.asset
             }
-            val trace = SwipeTrace(xs, ys, ts)
+            // a word swipe that runs on to the space bar means the word, then the space: the way down to the bar is not part of the word (the commit adds the
+            // space; SwipeEnds); if nothing decodes from what is left, the trace cut only at the bar
+            val raw = SwipeTrace(xs, ys, ts)
+            val atBar = SwipeEnds.trimSpace(raw, kg) ?: return null
+            var trace = SwipeEnds.trimRunOn(raw, kg) ?: atBar
             val t0 = System.nanoTime()
-            val r = d.decode(trace, context, m, SUGGESTIONS)
+            var r = d.decode(trace, context, m, maxOf(SUGGESTIONS, SwipeMix.CANDIDATES))
+            if (r.isEmpty() && trace !== atBar) { trace = atBar; r = d.decode(trace, context, m, maxOf(SUGGESTIONS, SwipeMix.CANDIDATES)) }
             timing(T_DECODE, (System.nanoTime() - t0) / 1e6f)
             decodesForTest++
-            Decoded(trace, kg, if (geometryForTest != null) keyGeometryForTest else keyGeom, params, r.map { it.word })
+            Triple(trace, r, if (geometryForTest != null) keyGeometryForTest else keyGeom)
         }
+        // the model's re-ranking (SwipeModel): waits at most SwipeModel.WAIT_MS on this thread, never on the main thread; else the decoder's order
+        val ranked = SwipeModel.rerank(found.second, VbCollect.collecting()).take(SUGGESTIONS)
+        return Decoded(found.first, kg, found.third, params, ranked.map { it.word })
     }
 
     /** Decode timings only where data is collected (numbers only, as for "suggest"): a swipe in a password, incognito or no-learning
