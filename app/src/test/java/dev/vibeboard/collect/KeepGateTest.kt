@@ -80,6 +80,7 @@ class KeepGateTest {
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
         "collect/ui/BackupControls.kt" to "exception: settings screen",
+        "collect/ui/VibeboardDataScreen.kt" to "exception: settings screen (a preference switch of the editor trace, set after its confirmation dialog)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",

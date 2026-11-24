@@ -190,6 +190,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_HIDE_COMPOSING_UNDERLINE = "vb_hide_composing_underline"
         const val PREF_UNDERLINE_ONLY_IN_TEXT = "vb_underline_only_in_text"
         const val PREF_DEBUG_EDITOR_TRACE = "vb_debug_editor_trace"
+        /** the editor trace also records private fields (incognito, no learning, no suggestions), without fingerprints, marked priv=1; off by default, asks for confirmation */
+        const val PREF_DEBUG_TRACE_PRIVATE = "vb_debug_trace_private"
         const val PREF_AUTOCORRECT_INDICATOR = "vb_autocorrect_indicator"
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
