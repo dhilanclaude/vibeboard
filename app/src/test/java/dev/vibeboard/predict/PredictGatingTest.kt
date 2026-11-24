@@ -50,13 +50,14 @@ import dev.vibeboard.collect.PredSlot
 class PredictGatingTest {
     private val latinIME = Robolectric.setupService(LatinIME::class.java)
     private var requests = 0
+    private var modelReadyCalls = 0
     private var lows = 0
     private var textReads = 0
 
     private val env = object : PredictEnv {
         override fun nowMs() = 0L
         override fun postMain(r: Runnable) {}
-        override fun modelReady() = true
+        override fun modelReady(): Boolean { modelReadyCalls++; return true }
         override fun predictor(lead: String, capitalize: Boolean): Predictor {
             val lex = Lexicon.of("lol" to 5L, "ok" to 3L)
             return Predictor(PredictIndex(lex, IntArray(2) { 1 }), object : LanguageModel { override val name = "f"; override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) }, null, PredictConfig())
@@ -102,6 +103,13 @@ class PredictGatingTest {
         field(InputType.TYPE_CLASS_TEXT)
         strip()
         assertEquals(1, requests)
+    }
+
+    /** a field start asks for start suggestions (table, store) only: the model is not asked, and not even preloaded (modelReady loads an unloaded model) */
+    @Test fun aFieldStartNeverTouchesTheModel() {
+        modelReadyCalls = 0
+        field(InputType.TYPE_CLASS_TEXT)
+        assertEquals(0, modelReadyCalls); assertEquals(0, requests)
     }
 
     @Test fun switchOffMeansTodaysStripNothingIsAskedOrRead() {
