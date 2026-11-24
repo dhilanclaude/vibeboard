@@ -141,7 +141,8 @@ object CascadeLive {
             return Eval(-1, null, ticket)
         }
         val lm = ticket.lm ?: return Eval(UNAVAILABLE, null, ticket)
-        val out = CascadeRule.decide(set, r.literal, lm) ?: return Eval(UNAVAILABLE, null, ticket)
+        val mp = dev.vibeboard.llm.ModelProfiles.active   // the weights fitted for the installed model (rule version 11)
+        val out = CascadeRule.decide(set, r.literal, lm, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight) ?: return Eval(UNAVAILABLE, null, ticket)
         ticket.used = true
         ticket.change = when { out == r.output -> SAME; out == r.literal -> LITERAL; else -> OTHER }
         return Eval(if (ticket.waitedMs >= 0f) USED_WAITED else USED_READY, out, ticket)

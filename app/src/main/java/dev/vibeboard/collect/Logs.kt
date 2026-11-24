@@ -140,7 +140,8 @@ internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, 
         dev.vibeboard.engine.decode.Hypothesis(strings.getOrNull(j) ?: "\u0000$j", c.touchLl.toDouble(), lm, 0.0, j == lit, c.words, lm - (c.userLp ?: 0f).toDouble(), c.userWord)
     }
     val m = DoubleArray(idx.size) { model(idx[it]) ?: Double.NEGATIVE_INFINITY }
-    val out = dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m) ?: return null
+    val mp = dev.vibeboard.llm.ModelProfiles.active
+    val out = dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight) ?: return null
     if (out == litText) return lit
     val k = set.indexOfFirst { !it.isLiteral && it.text == out }
     return if (k < 0) lit else idx[k]

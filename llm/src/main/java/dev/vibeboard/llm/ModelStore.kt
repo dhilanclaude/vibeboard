@@ -14,6 +14,10 @@ class StagedModel internal constructor(
     /** the catalog entry with this hash, null for a model the app does not know */
     val known: PinnedModel?,
     val sourceName: String?,
+    /** what the header of the file says (it was read and checked while staging) */
+    val gguf: GgufInfo? = null,
+    /** the table's entry for this file (a model the app has a profile for), null for any other */
+    val knownFile: KnownModelFile? = null,
 )
 
 sealed class ImportResult {
@@ -24,17 +28,40 @@ sealed class ImportResult {
     /** hash is known but the size is not, or the file is cut short: nothing is kept */
     class Corrupt(val reason: String) : ImportResult()
     class NotAModel(val reason: String) : ImportResult()
+    /** the private storage does not have room for the file; nothing is kept */
+    class NoSpace(val reason: String) : ImportResult()
     class Failed(val reason: String) : ImportResult()
 }
 
-data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: String, val known: PinnedModel?)
+data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: String, val known: PinnedModel?, val gguf: GgufInfo? = null) {
+    /**
+     * What is derived from this model (the next-word index, the key-target letter tables, cached scores, the mixture weights) belongs to it and to nobody
+     * else: it is rebuilt or dropped when this changes.
+     */
+    val identity: String get() = identityOf(sha256, sizeBytes)
+    val profile: ModelProfile get() = ModelProfiles.forFile(sha256, sizeBytes)
+    /** the file is one the app has verified to work: in the catalogue or in the profile table */
+    val verified: Boolean get() = known != null || ModelProfiles.knownFile(sha256, sizeBytes) != null
+    /** the name to show: the table's, else the file's own (its header), else null */
+    val displayName: String? get() = if (profile.known) profile.title else gguf?.name
+
+    companion object {
+        /** size and the first 16 hex digits of the SHA-256: enough to tell any two files apart */
+        fun identityOf(sha256: String, sizeBytes: Long) = sha256.take(16).lowercase() + "-" + sizeBytes
+    }
+}
 
 /**
  * The imported model lives in app-private storage ([dir]); there is one slot. Importing copies through a temporary
  * file in the same directory while hashing it, and only a complete, checked file is moved into place (atomically),
  * so a partial file is never left behind and never used. Nothing in here touches the network.
  */
-class ModelStore(private val dir: File, private val catalog: List<PinnedModel> = ModelCatalog.all) {
+class ModelStore(
+    private val dir: File,
+    private val catalog: List<PinnedModel> = ModelCatalog.all,
+    /** bytes the private storage can still hold (tests replace it) */
+    private val freeSpace: (File) -> Long = { it.usableSpace },
+) {
     private val modelFile get() = File(dir, MODEL_NAME)
     private val infoFile get() = File(dir, INFO_NAME)
 
@@ -59,6 +86,10 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         progress: (Long) -> Unit = {},
         isCancelled: () -> Boolean = { false },
     ): ImportResult {
+        // room first: the old model stays until the new one is complete, so the whole new file must fit next to it
+        val need = (if (expectedBytes != null && expectedBytes > 0) expectedBytes else 0L) + SPACE_RESERVE
+        val free = try { freeSpace(dir) } catch (_: Throwable) { Long.MAX_VALUE }
+        if (free < need) return ImportResult.NoSpace(noSpaceText(need, free))
         val tmp = File(dir, TEMP_PREFIX + System.nanoTime())
         markLive(tmp)
         var keep = false   // a staged file stays live until it is installed or discarded
@@ -79,6 +110,10 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
                             System.arraycopy(buf, 0, magic, magicLen, take)
                             magicLen += take
                         }
+                        if (magicLen == 4 && total == 0L && String(magic, Charsets.US_ASCII) != "GGUF") {   // the wrong kind of file: stop at once, do not copy a gigabyte
+                            tmp.delete()
+                            return ImportResult.NotAModel("This is not a GGUF model file.")
+                        }
                         digest.update(buf, 0, n)
                         out.write(buf, 0, n)
                         total += n
@@ -95,18 +130,29 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
                 tmp.delete()
                 return ImportResult.Corrupt("The copy is incomplete ($total of $expectedBytes bytes).")
             }
+            // the header: a file that is cut short, has no vocabulary or an impossible tensor table is refused here, with the reason
+            val head = GgufInfo.read(tmp)
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             val known = catalog.firstOrNull { it.sha256.equals(sha, true) }
-            val staged = StagedModel(tmp, total, sha, known, sourceName)
+            val knownFile = ModelProfiles.knownFile(sha, total)
+            val staged = StagedModel(tmp, total, sha, known, sourceName, (head as? GgufRead.Ok)?.info, knownFile)
             if (known != null && known.sizeBytes != total) {   // cannot happen for a real SHA-256 match; be strict anyway
                 tmp.delete()
                 return ImportResult.Corrupt("Size does not match the expected ${known.sizeBytes} bytes.")
             }
-            if (known == null) {
+            if (known == null && knownFile == null) {
                 // a truncated download of a known file has an unknown hash: tell it apart by size
                 catalog.firstOrNull { it.sizeBytes != total && sourceName != null && it.fileName.equals(sourceName, true) }?.let {
                     tmp.delete()
                     return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Download it again.")
+                }
+                ModelProfiles.files.firstOrNull { it.sizeBytes != total && sourceName != null && it.fileName.equals(sourceName, true) }?.let {
+                    tmp.delete()
+                    return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Copy it again.")
+                }
+                if (head is GgufRead.Bad) {   // after the size check above: a cut-off copy of a known file is "corrupt", with a better message
+                    tmp.delete()
+                    return ImportResult.NotAModel(head.reason)
                 }
                 keep = true
                 return ImportResult.Unknown(staged)
@@ -115,6 +161,8 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             return ImportResult.Verified(staged)
         } catch (e: IOException) {
             tmp.delete()
+            if (e.message?.contains("ENOSPC") == true || e.message?.contains("No space left", true) == true)
+                return ImportResult.NoSpace(noSpaceText(need, try { freeSpace(dir) } catch (_: Throwable) { 0L }))
             return ImportResult.Failed(e.message?.take(120) ?: "read or write error")
         } catch (e: SecurityException) {
             tmp.delete()
@@ -134,7 +182,7 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             // rename(2) replaces an existing file atomically (java.nio.file is not available below API 26)
             if (!staged.file.renameTo(modelFile)) throw IOException("rename failed")
             File(modelFile.path + LlmEngine.LOAD_MARKER).delete()   // a new file: the marker of the old one says nothing about it
-            tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n")
+            tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n" + (staged.gguf?.let { infoLines(it) } ?: ""))
             if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
             installed()
         } catch (e: IOException) {
@@ -161,6 +209,25 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
         private const val MODEL_NAME = "model.gguf"
         private const val INFO_NAME = "model.info"
         private const val TEMP_PREFIX = ".import-"
+
+        /** room kept free beyond the file itself while it is copied */
+        const val SPACE_RESERVE = 64L shl 20
+
+        private fun mbText(bytes: Long) = "${bytes / 1048576} MB"
+        fun noSpaceText(need: Long, free: Long) =
+            "Not enough free space for this model: it needs ${mbText(need)} (the file and some room to spare) and the phone has ${mbText(maxOf(free, 0L))} free. Free some space and try again."
+
+        /** the header facts as lines after the hash and the size: architecture, vocabulary, file type, context length, name (last: free text) */
+        private fun infoLines(g: GgufInfo) = "${g.architecture}\n${g.vocabSize}\n${g.fileType ?: ""}\n${g.contextLength ?: ""}\n${g.name ?: ""}\n"
+
+        /** the header facts from the info file, or (an info file from before they were kept) from the model file itself; null if neither can be read */
+        private fun ggufFrom(lines: List<String>, model: File): GgufInfo? {
+            val arch = lines.getOrNull(2)?.takeIf { it.isNotEmpty() }
+            val vocab = lines.getOrNull(3)?.toIntOrNull()
+            if (arch != null && vocab != null)
+                return GgufInfo(0, arch, lines.getOrNull(6)?.takeIf { it.isNotEmpty() }, vocab, lines.getOrNull(4)?.toIntOrNull(), 0L, lines.getOrNull(5)?.toLongOrNull())
+            return (GgufInfo.read(model) as? GgufRead.Ok)?.info
+        }
 
         private val live = HashSet<String>()
         private fun markLive(f: File) = synchronized(live) { live.add(f.absolutePath) }
@@ -202,7 +269,13 @@ class ModelStore(private val dir: File, private val catalog: List<PinnedModel> =
             val sha = lines.firstOrNull()?.takeIf { it.length == 64 } ?: return null
             val size = lines.getOrNull(1)?.toLongOrNull() ?: return null
             if (f.length() != size) return null   // changed behind our back: treat as not installed
-            return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) })
+            return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) }, ggufFrom(lines, f))
+        }
+
+        /** Size and modification time of the model file and its info file (four stat calls): changes when a model is imported or deleted, by whichever process did it. */
+        fun fingerprint(dir: File): String {
+            val m = File(dir, MODEL_NAME); val i = File(dir, INFO_NAME)
+            return "${m.length()}/${m.lastModified()}/${i.length()}/${i.lastModified()}"
         }
 
         /** Two stat calls, no object creation: for code that must stay free of cost while there is no model. */

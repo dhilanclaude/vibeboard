@@ -129,7 +129,10 @@ class LlmEngine(
         if (lines.size >= 2 && lines[1] == settings.appVersion) lines[0].toIntOrNull() ?: 0 else 0
     } catch (_: Throwable) { 0 }
 
+    private abstract class JobBase : Job { override var epoch = 0 }
     private interface Job {
+        /** the engine's [generation] when the job was queued: a job of an older generation was asked for a model that has been replaced */
+        var epoch: Int
         /** [Purpose]: decides the order and who may abort whom */
         val purpose: Int get() = Purpose.SHADOW
         fun run(): Boolean          // false: the model must be considered broken
@@ -152,6 +155,19 @@ class LlmEngine(
 
     // worker-thread state
     @Volatile private var modelPath: String? = null
+    /** the identity of the model at [modelPath] (see [setModel]), and the text it reads before the user's text; worker thread */
+    private var modelIdentity: String? = null
+    private var modelPriming: String? = null
+    private val keyLock = Any()
+    private var requestedKey: String? = null
+
+    /** Changes (to a value no engine has had before) whenever [setModel] is given another model, also at the first model. Caches derived from a model carry the generation they were made for. */
+    @Volatile var generation: Int = nextGeneration.incrementAndGet()
+        private set
+
+    /** Called on the thread of [setModel] when the model is replaced, removed or set for the first time; quick, never blocks. */
+    fun interface ModelListener { fun onModelChanged(generation: Int) }
+    @Volatile var modelListener: ModelListener? = null
     private var loaded = false
     private var backendReady = false
     private var blockedUntil = 0L
@@ -171,13 +187,34 @@ class LlmEngine(
 
     // ---- public API ----
 
-    /** Use the model file at [path] (null: none). Replaces and unloads the current one. */
-    fun setModel(path: String?, pinned: Boolean = false) = control {
+    /**
+     * Use the model file at [path] (null: none). Replaces and unloads the current one. [identity] says which model the file is (see
+     * [InstalledModel.identity]; null: the path is the identity): a different identity at the same path (a model imported over the old one, which
+     * keeps its file name) is a different model, unloaded and loaded again like a different path. [priming]: the text the model reads before the user's
+     * text (null or [ModelProfiles.DEFAULT_PRIMING]: the native default).
+     *
+     * When the model changes, [generation] changes at once (caller's thread) and [modelListener] is told, so that what was derived from the old model
+     * is dropped; requests that were waiting for the old model are answered "superseded" when the worker switches.
+     */
+    fun setModel(path: String?, pinned: Boolean = false, identity: String? = null, priming: String? = null) {
+        val key = if (path == null) null else path + "\u0001" + (identity ?: "")
+        val changed = synchronized(keyLock) {
+            if (key == requestedKey) false else { requestedKey = key; generation = nextGeneration.incrementAndGet(); true }
+        }
+        if (changed) try { modelListener?.onModelChanged(generation) } catch (_: Throwable) {}
+        setModelOnWorker(path, pinned, identity ?: path, priming)
+    }
+
+    private fun setModelOnWorker(path: String?, pinned: Boolean, identity: String?, priming: String?) = control {
         modelPinned = pinned   // a hash-verified known model never gets a marker and is never refused
         markerChecked = false; loadInterrupted = false   // a model that was just imported is a new chance, whatever happened to the last one
-        if (path != modelPath) {
+        modelPriming = priming
+        if (path != modelPath || identity != modelIdentity) {
             unloadModel("model_change")
+            if (modelPath != null) emit("llm_model_change", 0f)   // a model replaced or removed (not the first one)
+            dropWaiting()
             modelPath = path
+            modelIdentity = identity
             blockedUntil = 0L
             failures = 0
             blocks = 0
@@ -254,7 +291,7 @@ class LlmEngine(
     fun score(request: ScoreRequest, callback: (LlmOutcome<ScoreResult>) -> Unit) = score(request, Purpose.SHADOW, callback)
 
     /** Scores [request] as a job of [forPurpose] ([Purpose.SHADOW] by default: log-only; the cascade uses [Purpose.DECISION]). */
-    fun score(request: ScoreRequest, forPurpose: Int = Purpose.SHADOW, callback: (LlmOutcome<ScoreResult>) -> Unit) = enqueue(object : Job {
+    fun score(request: ScoreRequest, forPurpose: Int = Purpose.SHADOW, callback: (LlmOutcome<ScoreResult>) -> Unit) = enqueue(object : JobBase() {
         override val purpose: Int get() = forPurpose
         override fun run(): Boolean {
             val ctx = backend.setContext(request.textBeforeCursor)
@@ -273,7 +310,7 @@ class LlmEngine(
 
     /** The model's own best whole-word continuations of [textBeforeCursor] for the typed [prefix]. */
     fun nextWords(textBeforeCursor: String, prefix: String, k: Int, callback: (LlmOutcome<NextWordsResult>) -> Unit) =
-        enqueue(object : Job {
+        enqueue(object : JobBase() {
             override fun run(): Boolean {
                 val ctx = backend.setContext(textBeforeCursor)
                 if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
@@ -293,7 +330,7 @@ class LlmEngine(
      * in one batch. Latest wins like every request. [LlmOutcome.Done] with an empty word list when [gather] returned none.
      */
     fun predict(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
-        enqueue(object : Job {
+        enqueue(object : JobBase() {
             override val purpose: Int get() = Purpose.PREDICT
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
@@ -331,7 +368,7 @@ class LlmEngine(
      * request, a newer prefetch replaces a waiting one, and a running prefetch is not cancelled by a score request (that request needs the same
      * context and would evaluate it anyway). [done] (worker thread) gets the context info, null if it did not run.
      */
-    fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = enqueue(object : Job {
+    fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = enqueue(object : JobBase() {
         override val purpose: Int get() = Purpose.CONTEXT
         override fun run(): Boolean {
             val ctx = backend.setContext(textBeforeCursor)
@@ -401,6 +438,7 @@ class LlmEngine(
      */
     private fun enqueue(job: Job) {
         val p = job.purpose
+        job.epoch = generation
         val replaced = ArrayList<Job>(1)
         var refused = false
         var refusedWhy = "stopped"
@@ -581,7 +619,13 @@ class LlmEngine(
         guarded { backend.clearCancel() }   // a cancel that came before the load started belongs to the request that is being replaced
         // an unknown model only: the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more)
         if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n") } catch (_: Throwable) {}
-        val err = try { guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error" } finally {
+        // the priming text of the model's profile goes in inside the same window (nothing may cancel it); the default text is the native one, nothing to do
+        val err = try {
+            (guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error").ifEmpty {
+                val p = modelPriming?.takeIf { it != ModelProfiles.DEFAULT_PRIMING }
+                if (p == null) "" else (guarded { backend.setPriming(p) } ?: "native error").also { if (it.isNotEmpty()) guarded { backend.unload() } }
+            }
+        } finally {
             try { marker.delete() } catch (_: Throwable) {}
             loadingNow = false
         }
@@ -595,6 +639,16 @@ class LlmEngine(
         lastError = ""
         state = State.Ready
         return true
+    }
+
+    /** Answers every waiting request "superseded": they were asked for the model that has just been replaced. Worker thread. */
+    private fun dropWaiting() {
+        val left = lock.withLock {
+            val l = ArrayList<Job>(); val g = generation
+            for (q in waiting) { val it = q.iterator(); while (it.hasNext()) { val j = it.next(); if (j.epoch != g) { l.add(j); it.remove() } } }   // requests made after setModel are for the new model
+            l
+        }
+        left.forEach { it.drop("superseded") }
     }
 
     private fun fail(message: String): Boolean {
@@ -623,6 +677,9 @@ class LlmEngine(
 
     companion object {
         /** appended to the model path: the file that says a load is (or was, if the process died) in progress */
+        /** one counter for all engines: a generation is never seen twice, even by an engine made after another was shut down */
+        private val nextGeneration = java.util.concurrent.atomic.AtomicInteger()
+
         const val LOAD_MARKER = ".loading"
         /** an unknown model is refused when this many loads in a row have started and not finished */
         const val REFUSE_AFTER = 2

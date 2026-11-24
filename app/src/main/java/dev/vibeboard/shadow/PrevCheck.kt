@@ -85,7 +85,7 @@ object PrevCheck {
                     if (scores == null) { Timing.record("prev_check_dropped", ms.toFloat(), 1); return@submitPrev }
                     Timing.record("prev_check_model", ms.toFloat(), strings.size)
                     if (generation.get() != g) return@submitPrev
-                    val d = PrevWordRule.decide(alts, scores, margin)
+                    val d = PrevWordRule.decide(alts, scores, margin, weight = dev.vibeboard.llm.ModelProfiles.active.modelWeight)
                     val ok = tl.updatePrev(id) { pl ->
                         pl.status = CHECKED
                         if (d != null) {

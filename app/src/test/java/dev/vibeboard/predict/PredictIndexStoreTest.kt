@@ -60,4 +60,25 @@ class PredictIndexStoreTest {
         assertTrue(q !== p)
         assertEquals("Lol", q.gather(emptyList(), emptyList(), listOf(TokenLp(7, -2f))).first { it.key == "lol" }.display)
     }
+
+    /** A model with another vocabulary imported over the first: its token ids are not the first one's, so the index is built again from the new model's tokens, with no restart. */
+    @Test fun aNewModelGetsANewIndexBuiltFromItsOwnTokens() {
+        DecoderShadow.installLexiconForTest(lex)
+        var second = false
+        backend.firstTokenOf = { w -> if (!second) (if (w == "the") 9 else 7) else (if (w == "the") 19 else 17) }
+        val p1 = awaitPredictor()!!
+        assertEquals(setOf("lol", "lmao", "haha"), p1.gather(emptyList(), emptyList(), listOf(TokenLp(7, -2f))).map { it.key }.toSet())
+        val builds1 = PredictIndexStore.builds
+        val gen1 = engine.generation
+        // the same path, another identity: the model was replaced
+        second = true
+        engine.setModel(file.path, pinned = true, identity = "other-model")
+        assertTrue(engine.generation != gen1)
+        val p2 = awaitPredictor()!!
+        assertTrue(p2 !== p1, "a different pipeline")
+        assertEquals(builds1 + 1, PredictIndexStore.builds, "the index was built again")
+        assertTrue(p2.gather(emptyList(), emptyList(), listOf(TokenLp(7, -2f))).isEmpty(), "the old model's ids find nothing")
+        assertEquals(setOf("lol", "lmao", "haha"), p2.gather(emptyList(), emptyList(), listOf(TokenLp(17, -2f))).map { it.key }.toSet())
+        assertEquals(setOf("the"), p2.gather(emptyList(), emptyList(), listOf(TokenLp(19, -1f))).map { it.key }.toSet())
+    }
 }

@@ -92,8 +92,10 @@ object LiveDecoder {
      * 10: hyphens (section "Hyphens"): a compound typed with hyphens is decided side by side (each side a word: its taps, candidates and protection; the
      * hyphens stay; every side known: kept as typed), in both correctors' modes; hyphenated dictionary words are candidates of every word ([P_OMIT_HYPHEN]);
      * and the plural or possessive of a learned acronym ("llms" -> "LLMs") is a learned form (dev.vibeboard.typing.LearnedCapitals.pluralOf).
+     * 11: the mixture weights and the priming text belong to the installed model (dev.vibeboard.llm.ModelProfiles: the first model keeps 0.2 / 0.45, another
+     * known model has its own fit, an unknown one generic weights; section "Another model"); nothing changes for the first model.
      */
-    const val RULE_VERSION = 10
+    const val RULE_VERSION = 11
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     const val BEAM = 32

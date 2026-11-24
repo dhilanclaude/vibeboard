@@ -458,6 +458,18 @@ object LlmGlue {
     /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
     private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1) }
 
+    /**
+     * The model was replaced or removed (an import over the old one, a deletion; also by another process, see [fieldChanged]): everything that was derived
+     * from the old model is dropped here or by its own generation check (the next-word index: PredictIndexStore): waiting and queued requests, the cascade's
+     * tickets (their scores are the old model's), the key-target letter table. Called on the thread that changed the model; quick.
+     */
+    private val modelEvents = LlmEngine.ModelListener { _ ->
+        try { core.reset() } catch (_: Throwable) {}
+        try { dev.vibeboard.shadow.CascadeLive.reset() } catch (_: Throwable) {}
+        try { dev.vibeboard.engine.ModelKeyPriors.forget() } catch (_: Throwable) {}
+        Timing.record("model_changed", 0f, 1)
+    }
+
     private val realCore by lazy {
         LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
             hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
@@ -526,6 +538,7 @@ object LlmGlue {
     /** From LatinIME.onCreate. Stores the context only. */
     @JvmStatic fun init(context: Context) {
         try { app = context.applicationContext; prefs = context.applicationContext.prefs() } catch (_: Throwable) {}
+        LlmRuntime.modelListener = modelEvents
     }
 
     /** Next to VbCollect.onSuggestions, with its result. Keystroke path (any thread): remembers references only. */
@@ -542,7 +555,11 @@ object LlmGlue {
     }
 
     /** Field start and end (from VbCollect): forgets the last word's candidate references. */
-    @JvmStatic fun fieldChanged() { try { core.clearSeen(); dev.vibeboard.shadow.CascadeLive.reset() } catch (_: Throwable) {} }
+    @JvmStatic fun fieldChanged() {
+        try { core.clearSeen(); dev.vibeboard.shadow.CascadeLive.reset() } catch (_: Throwable) {}
+        // a model imported or deleted by another process (the settings) since this process looked: the same change as an import here
+        try { app?.let { LlmRuntime.refreshIfFileChanged(it) } } catch (_: Throwable) {}
+    }
 
     @JvmStatic fun onTrimMemory(level: Int) { try { LlmRuntime.onTrimMemory(level) } catch (_: Throwable) {} }
     @JvmStatic fun onLowMemory() { try { LlmRuntime.onLowMemory() } catch (_: Throwable) {} }

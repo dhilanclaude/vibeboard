@@ -329,6 +329,17 @@ JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setMemo(JNIEnv *, jclass
     }
 }
 
+// Replaces the priming text (the prefix the model reads before the user's text); "" on success.
+JNIEXPORT jstring JNICALL Java_dev_vibeboard_llm_NativeLlm_setPriming(JNIEnv *env, jclass, jstring text) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (g_llm.set_priming(to_utf8(env, text))) return from_utf8(env, std::string());
+        return from_utf8(env, "priming evaluation failed");
+    } catch (...) {
+        return from_utf8(env, "priming exception");
+    }
+}
+
 }  // extern "C"
 
 // The text of each token id as the vocabulary spells it ("" for an id out of range or text that is not valid UTF-8). Context independent: the key

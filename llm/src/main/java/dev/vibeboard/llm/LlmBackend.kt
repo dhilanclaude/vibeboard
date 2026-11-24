@@ -115,6 +115,8 @@ interface LlmBackend {
     fun setStrategy(strategy: Int) {}
     /** Average milliseconds to copy the context state to a spare sequence and to restore it; null on failure. */
     fun stateOps(): Pair<Double, Double>? = null
+    /** Replaces the text the model reads before the user's text (clears everything cached); "" on success, else a short error. */
+    fun setPriming(text: String): String = ""
     /** The native word memo: contexts kept (0 = off); any call drops what it holds. */
     fun setMemo(contexts: Int) {}
 }
@@ -165,6 +167,8 @@ class NativeBackend : LlmBackend {
     }
 
     override fun setMemo(contexts: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setMemo(contexts) }
+
+    override fun setPriming(text: String): String = if (NativeLlm.ensureLibrary()) NativeLlm.setPriming(text) else "native library not available"
 
     private companion object {
         /** numbers before the per-word triples in NativeLlm.scoreWords (see vb_llm_jni.cpp) */

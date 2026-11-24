@@ -60,6 +60,9 @@ object LlmRuntime {
 
     @Volatile private var staleCheckedDir: String? = null   // one directory per process in the keyboard; tests use several
 
+    /** Told when the model changes (see [LlmEngine.ModelListener]); the glue of the app sets it once, every engine made here passes its changes on. */
+    @Volatile var modelListener: LlmEngine.ModelListener? = null
+
     /**
      * Whether a model is imported, without creating the engine or the store. The first call in a process also removes
      * the partial file of an import that was interrupted by the app being killed (in the background, and only if there
@@ -90,8 +93,30 @@ object LlmRuntime {
             app.applicationInfo.nativeLibraryDir ?: "",
             LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = ThreadSetup.PRESETS[LlmPrefs.threadPreset(p)], appVersion = appVersion(app)),
         )
-        engine.setModel(store.installed()?.file?.path, store.installed()?.known != null)
+        engine.modelListener = LlmEngine.ModelListener { g -> modelListener?.onModelChanged(g) }
+        seenFingerprint = ModelStore.fingerprint(dir(app))
+        applyModel(engine, store.installed())
         return Instance(engine, store)
+    }
+
+    /** the profile first (the rule reads it at once), then the engine: a model of another identity at the same path is a different model to it */
+    private fun applyModel(engine: LlmEngine, m: InstalledModel?) {
+        ModelProfiles.active = m?.profile ?: ModelProfiles.LFM_350M
+        engine.setModel(m?.file?.path, m?.verified == true, m?.identity, m?.profile?.priming)
+    }
+
+    @Volatile private var seenFingerprint: String? = null
+
+    /**
+     * For a place that runs often (the start of a field): two to four stat calls tell whether the model files changed since this process last looked,
+     * which they do when another process (the settings) imported or deleted a model. If so, [modelChanged] runs.
+     */
+    fun refreshIfFileChanged(context: Context) {
+        val fp = ModelStore.fingerprint(dir(context.applicationContext))
+        val before = seenFingerprint
+        if (fp == before) return
+        seenFingerprint = fp
+        if (before != null) modelChanged(context)
     }
 
     /**
@@ -120,7 +145,13 @@ object LlmRuntime {
     /** Call after importing or deleting a model. */
     fun modelChanged(context: Context) {
         installedCache = null
-        val i = instance ?: return   // no engine yet: it will see the new model when it is created
-        i.engine.setModel(i.store.installed()?.file?.path, i.store.installed()?.known != null)
+        val d = dir(context.applicationContext)
+        seenFingerprint = ModelStore.fingerprint(d)
+        val i = instance
+        if (i == null) {   // no engine yet: it will see the new model when it is created; the rule's weights are the new model's from now on
+            ModelProfiles.active = ModelStore.installedIn(d)?.profile ?: ModelProfiles.LFM_350M
+            return
+        }
+        applyModel(i.engine, i.store.installed())
     }
 }
