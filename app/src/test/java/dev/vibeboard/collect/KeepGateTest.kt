@@ -82,6 +82,7 @@ class KeepGateTest {
         "collect/ui/BackupControls.kt" to "exception: settings screen",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
+        "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",
         "start/StartSuggestionsScreen.kt" to "exception: settings screen",
         "personal/VbPersonal.kt" to "gate:personal/VbPersonal.kt",                    // personal word store: recording passes allowed()
         "typing/LearnedCapitals.kt" to "gate:typing/LearnedCapitals.kt",              // learned capitals

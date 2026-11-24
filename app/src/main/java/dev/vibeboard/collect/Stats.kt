@@ -124,6 +124,8 @@ data class TapSample(
     val intervalPrevMs: Int, val intervalSameMs: Int, val durationMs: Int,
     val prevSameKey: Int, val prevSameDx100: Int, val prevSameDy100: Int, val prevKey: Int,
     val major100: Int, val minor100: Int, val orientation100: Int, val swapped: Boolean, val pos: Int, val lenClass: Int,
+    /** schema 25: the decision function's terms and the thumb's travel ([TapTerms.FIELDS]); [TapTerms.NONE] for rows of earlier documents */
+    val ext: TapTerms.Ext = TapTerms.NONE,
 )
 
 /**
@@ -333,6 +335,7 @@ class StatsStore(private val random: Random = Random()) {
             t.durationMs.toInt(), psKey, psDx, psDy, if (t.hasPrev) t.prevCode else 0,
             r100(t.major / p), r100(t.minor / p), r100(t.orientation.toDouble()), l.swapped, l.pos.ordinal,
             when { l.wordLen <= 3 -> 0; l.wordLen <= 6 -> 1; else -> 2 },
+            TapTerms.of(t, l.target),
         )
     }
 

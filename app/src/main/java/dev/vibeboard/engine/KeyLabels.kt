@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
+import dev.vibeboard.collect.Timing
+import dev.vibeboard.collect.VbTouch
+import dev.vibeboard.engine.decode.TapField
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Moving key labels ("Move key labels", one switch per mode of "Key targets"; docs/engine-decoder.md "One decision function"): the printed letter of
+ * each candidate key (letters, digits, comma, period; never the space bar's label) is drawn at the centroid of the region the decision function
+ * ([TapField]) gives that key in the current state, so the labels show where the keys are now. The key backgrounds stay where they are.
+ *
+ * Centroids: after every new state's prior ([KeyViz.changed] is the hook: every state change and every published prior), a coarse raster of the decision
+ * function over the keyboard ([STEP] px; the same function a tap gets, through [KeyPriors.Snapshot.field]) on a low-priority thread gives each key's
+ * region centroid minus the centroid of its printed cell in the same raster, i.e. the offset by which its label moves. Never on the touch path; a
+ * newer state replaces a computation not yet started. No prior for the state (field start, password and other fields where the machinery is off, the
+ * setting off): the offsets go to zero; while a new state's prior is computing the last offsets stay.
+ *
+ * Drawing (main thread): the keyboard view asks [offset] while drawing a key's label; the label moves from where it is towards the target over a few
+ * frames ([FRAMES]) and is kept inside its own printed cell, clear of the hint letters at its top right and the popup hint at its bottom right ([place]):
+ * labels can never overlap each other (each stays inside its own cell) and never leave the keyboard.
+ */
+object KeyLabels {
+    /** the switch of the live mode */
+    @Volatile @JvmField var enabled = false
+    const val STEP = 6
+    /** frames over which a label moves to its new place (about 100 ms at 60 Hz) */
+    const val FRAMES = 6
+
+    @JvmStatic fun setEnabled(on: Boolean) {
+        enabled = on
+        if (!on) post { setTargets(null, null) }
+    }
+
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private fun post(r: () -> Unit) { try { main.post(r) } catch (_: Throwable) {} }
+    private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "vb-key-labels").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } } }
+    private val generation = AtomicInteger()
+
+    // main thread only
+    private var viewRef: WeakReference<MainKeyboardView>? = null
+    private var targetSig: String? = null
+    private var target = HashMap<Int, FloatArray>()
+    private val current = HashMap<Int, FloatArray>()
+    private var framesLeft = 0
+    private var computedState = -1L
+    private var computedSig: String? = null
+    private val out = FloatArray(2)
+
+    /** the main keyboard view draws (main thread): it is the view whose labels move */
+    @JvmStatic fun attach(view: MainKeyboardView) { if (viewRef?.get() !== view) viewRef = WeakReference(view) }
+
+    /** a state changed or a prior was published (any thread) */
+    @JvmStatic fun changed() { if (enabled || current.isNotEmpty()) post { request() } }
+
+    /** whether labels may move on [keyboard] now: the switch, a field where the machinery runs (so a prior can exist), an alphabet layout */
+    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = enabled && KeyPriors.wanted() && KeyPriors.applicable(keyboard)
+
+    /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
+    private fun request() {
+        val view = viewRef?.get() ?: return
+        val keyboard = view.keyboard ?: return
+        if (!wanted(keyboard)) { setTargets(null, null); return }
+        val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { setTargets(null, null); return }
+        val sig = g.profile.signature
+        val st = KeyPriors.currentState()
+        val snap = KeyPriors.snapshotFor(st, sig)
+        if (snap == null) {
+            // no prior for this state: one is computing (keep the labels where they are), or none will come (back to the printed places)
+            if (KeyPriors.whyNotReady() in NO_PRIOR_COMING) setTargets(null, null)
+            return
+        }
+        if (st == computedState && sig == computedSig) return
+        computedState = st; computedSig = sig
+        val gen = generation.incrementAndGet()
+        val mode = KeyPriors.mode
+        val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
+        executor.execute {
+            if (generation.get() != gen) return@execute
+            val t0 = System.nanoTime()
+            val res = try { centroids(keyboard, snap.field(mode), dx, dy) } catch (_: Throwable) { null }
+            try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
+            if (res != null && generation.get() == gen) post { if (generation.get() == gen) setTargets(sig, res) }
+        }
+    }
+
+    private val NO_PRIOR_COMING = intArrayOf(KeyPriors.WHY_FIELD, KeyPriors.WHY_NO_TAPS, KeyPriors.WHY_FAILED, KeyPriors.WHY_GEOMETRY)
+
+    /**
+     * Per mapped key code, the offset (px; x, y) from the centroid of its printed cell to the centroid of its region under [field], on a [STEP] px raster of
+     * [keyboard] (view px; the touch is view + ([cx], [cy]), the key detector's correction). Keys whose region is empty keep offset 0. Any thread.
+     */
+    fun centroids(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): HashMap<Int, FloatArray> {
+        val w = keyboard.mOccupiedWidth; val h = keyboard.mOccupiedHeight
+        val sums = HashMap<Int, DoubleArray>()   // code -> [n, sx, sy, nPrinted, px, py]
+        var y = STEP / 2
+        while (y < h) {
+            var x = STEP / 2
+            while (x < w) {
+                val stock = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
+                if (stock != null) {
+                    val pc = VbTouch.mapKey(stock.code)
+                    if (field.isCandidate(pc)) {
+                        val d = field.decide((x + cx).toDouble(), (y + cy).toDouble(), pc)
+                        sums.getOrPut(d) { DoubleArray(6) }.let { it[0] += 1.0; it[1] += x.toDouble(); it[2] += y.toDouble() }
+                        sums.getOrPut(pc) { DoubleArray(6) }.let { it[3] += 1.0; it[4] += x.toDouble(); it[5] += y.toDouble() }
+                    }
+                }
+                x += STEP
+            }
+            y += STEP
+        }
+        val res = HashMap<Int, FloatArray>()
+        for ((code, s) in sums) {
+            if (code == 32 || s[0] <= 0 || s[3] <= 0) continue
+            res[code] = floatArrayOf((s[1] / s[0] - s[4] / s[3]).toFloat(), (s[2] / s[0] - s[5] / s[3]).toFloat())
+        }
+        return res
+    }
+
+    /** main thread: new targets ([sig] null: back to the printed places) */
+    private fun setTargets(sig: String?, t: HashMap<Int, FloatArray>?) {
+        targetSig = sig
+        target = t ?: HashMap()
+        if (t == null) { computedState = -1L; computedSig = null }
+        framesLeft = FRAMES
+        frame()
+    }
+
+    private val frameCallback = Choreographer.FrameCallback { frame() }
+
+    /** one animation step: every label a 1/framesLeft part of the way to its target; the keys that moved are redrawn */
+    private fun frame() {
+        val view = viewRef?.get() ?: return
+        val t0 = System.nanoTime()
+        val keyboard = view.keyboard
+        val changedCodes = HashSet<Int>()
+        val codes = HashSet<Int>(current.keys); codes.addAll(target.keys)
+        val k = if (framesLeft <= 1) 1f else 1f / framesLeft
+        for (c in codes) {
+            val tg = target[c]; val cur = current[c] ?: FloatArray(2)
+            val tx = tg?.get(0) ?: 0f; val ty = tg?.get(1) ?: 0f
+            val nx = cur[0] + (tx - cur[0]) * k; val ny = cur[1] + (ty - cur[1]) * k
+            if (Math.abs(nx - cur[0]) >= 0.25f || Math.abs(ny - cur[1]) >= 0.25f || (k == 1f && (nx != cur[0] || ny != cur[1]))) changedCodes.add(c)
+            if (tg == null && Math.abs(nx) < 0.25f && Math.abs(ny) < 0.25f) current.remove(c) else { cur[0] = nx; cur[1] = ny; current[c] = cur }
+        }
+        if (keyboard != null && changedCodes.isNotEmpty()) {
+            for (key in keyboard.sortedKeys) if (!key.isSpacer && VbTouch.mapKey(key.code) in changedCodes) view.invalidateKey(key)
+        }
+        framesLeft--
+        if (framesLeft > 0 && changedCodes.isNotEmpty()) try { Choreographer.getInstance().postFrameCallback(frameCallback) } catch (_: Throwable) {}
+        else framesLeft = 0
+        try { Timing.recordHist("key_label_frame", (System.nanoTime() - t0) / 1e6f, changedCodes.size) } catch (_: Throwable) {}
+    }
+
+    /**
+     * Where to draw the label of [key] (main thread, from the keyboard view's onDraw): the offset (px) from its printed place, already clamped by
+     * [place]; null for none (the setting off, no offset, another keyboard). [w], [h] the key's drawn size; [lw], [lh] the label's width and height;
+     * [hw], [hh] the hint label's box at the top right (0: none); [pw], [ph] the popup hint's box at the bottom right (0: none).
+     */
+    @JvmStatic fun offset(view: Any, key: Key, w: Float, h: Float, lw: Float, lh: Float, hw: Float, hh: Float, pw: Float, ph: Float): FloatArray? {
+        if (current.isEmpty() || view !== viewRef?.get()) return null
+        val c = current[VbTouch.mapKey(key.code)] ?: return null
+        if (!place(c[0], c[1], w, h, lw, lh, hw, hh, pw, ph, out)) return null
+        return out
+    }
+
+    /**
+     * Clamps a label offset ([dx], [dy]) for a key of size [w] x [h] whose label box is [lw] x [lh] around the key's centre: the box stays inside the
+     * key with a margin of 4 % of its smaller side and clear of the hint box ([hw] x [hh] at the top right) and the popup hint box ([pw] x [ph] at the
+     * bottom right); first clamped into the key, then shortened along its direction until it is clear of both hints. Writes [out]; false if the
+     * result is no move at all.
+     */
+    @JvmStatic fun place(dx: Float, dy: Float, w: Float, h: Float, lw: Float, lh: Float, hw: Float, hh: Float, pw: Float, ph: Float, out: FloatArray): Boolean {
+        val m = 0.04f * minOf(w, h)
+        val maxX = maxOf(0f, w / 2 - lw / 2 - m); val maxY = maxOf(0f, h / 2 - lh / 2 - m)
+        var x = dx.coerceIn(-maxX, maxX); var y = dy.coerceIn(-maxY, maxY)
+        fun clear(ox: Float, oy: Float): Boolean {
+            val l = w / 2 + ox - lw / 2; val r = w / 2 + ox + lw / 2; val t = h / 2 + oy - lh / 2; val b = h / 2 + oy + lh / 2
+            val hintHit = hw > 0 && hh > 0 && r > w - hw && t < hh
+            val popHit = pw > 0 && ph > 0 && r > w - pw && b > h - ph
+            return !hintHit && !popHit
+        }
+        if (!clear(x, y)) {
+            if (!clear(0f, 0f)) { out[0] = 0f; out[1] = 0f; return false }   // the printed place itself touches a hint: the label stays there
+            var lo = 0f; var hi = 1f
+            repeat(12) { val mid = (lo + hi) / 2; if (clear(x * mid, y * mid)) lo = mid else hi = mid }
+            x *= lo; y *= lo
+        }
+        out[0] = x; out[1] = y
+        return x != 0f || y != 0f
+    }
+
+    /** tests */
+    fun resetForTest() { enabled = false; current.clear(); target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun currentForTest(): Map<Int, FloatArray> = current
+}
