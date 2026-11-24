@@ -710,6 +710,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
+        dev.vibeboard.typing.EditorTrace.lifeInput = true; // vibeboard
         // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning, no-suggestion or incognito fields)
         dev.vibeboard.typing.EditorTrace.start(
                 helium314.keyboard.latin.utils.KtxKt.prefs(this).getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false),
@@ -725,6 +726,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInputView(final EditorInfo editorInfo, final boolean restarting) {
+        dev.vibeboard.typing.EditorTrace.lifeView = true; // vibeboard
         dev.vibeboard.typing.EditorTrace.callback("onStartInputView", "restarting=" + restarting); // vibeboard
         mHandler.onStartInputView(editorInfo, restarting);
         mStatsUtilsManager.onStartInputView();
@@ -732,6 +734,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(final boolean finishingInput) {
+        dev.vibeboard.typing.EditorTrace.lifeView = false; dev.vibeboard.typing.EditorTrace.callback("onFinishInputView", "finishing=" + finishingInput); // vibeboard
         StatsUtils.onFinishInputView();
         mHandler.onFinishInputView(finishingInput);
         mStatsUtilsManager.onFinishInputView();
@@ -741,6 +744,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        dev.vibeboard.typing.EditorTrace.lifeInput = false; dev.vibeboard.typing.EditorTrace.lifeView = false; // vibeboard
         dev.vibeboard.typing.EditorTrace.callback("onFinishInput", ""); // vibeboard
         mHandler.onFinishInput();
         BackgroundGatheringCache.saveOrClear(this);
@@ -756,6 +760,7 @@ public class LatinIME extends InputMethodService implements
             return;
         }
         InputMethodSubtype oldSubtype = mRichImm.getCurrentSubtype().getRawSubtype();
+        dev.vibeboard.typing.EditorTrace.callback("subtype-changed", "same=" + subtype.equals(oldSubtype)); // vibeboard: a change starts the input logic again (InputLogic.onSubtypeChanged) with no start callback
         if (subtype.equals(oldSubtype)) {
             // onStartInput may be called more than once, resulting in duplicate subtype switches
             return;
@@ -894,6 +899,7 @@ public class LatinIME extends InputMethodService implements
                 // initialSelStart and initialSelEnd sometimes are lying. Make a best effort to
                 // work around this bug.
                 mInputLogic.mConnection.tryFixIncorrectCursorPosition();
+                mInputLogic.vbFieldVerified(); // vibeboard: the field was read from the live connection
                 if (mInputLogic.mConnection.isCursorTouchingWord(currentSettingsValues.mSpacingAndPunctuations, true)) {
                     mHandler.postResumeSuggestions(true /* shouldDelay */);
                 }
@@ -946,7 +952,20 @@ public class LatinIME extends InputMethodService implements
     }
 
     @Override
+    public void onBindInput() {
+        dev.vibeboard.typing.EditorTrace.lifeBound = true; dev.vibeboard.typing.EditorTrace.callback("onBindInput", ""); // vibeboard
+        super.onBindInput();
+    }
+
+    @Override
+    public void onUnbindInput() {
+        dev.vibeboard.typing.EditorTrace.lifeBound = false; dev.vibeboard.typing.EditorTrace.callback("onUnbindInput", ""); // vibeboard
+        super.onUnbindInput();
+    }
+
+    @Override
     public void onWindowShown() {
+        dev.vibeboard.typing.EditorTrace.lifeWindow = true; dev.vibeboard.typing.EditorTrace.callback("onWindowShown", "viewStarted=" + dev.vibeboard.typing.EditorTrace.lifeView); // vibeboard
         super.onWindowShown();
         final long vbShown = System.nanoTime(); // vibeboard
         if (isInputViewShown()) {
@@ -961,6 +980,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowHidden() {
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
+        dev.vibeboard.typing.EditorTrace.lifeWindow = false; dev.vibeboard.typing.EditorTrace.callback("onWindowHidden", ""); // vibeboard
         VbCollect.keyboardHidden(); // vibeboard
         closeMainKeyboard();
         clearNavigationBarColor();

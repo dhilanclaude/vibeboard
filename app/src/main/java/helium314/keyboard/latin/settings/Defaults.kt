@@ -205,6 +205,8 @@ object Defaults {
     const val PREF_VB_GREEK_POPUPS = true
     const val PREF_VB_NUMBER_KEYS = "none" // vibeboard: long press on the number keys: none, latex, shift, super (the superscripts and fractions of before)
     const val PREF_VB_ENTER_WIDTH = 50 // vibeboard: 0 = narrow Enter (10% of the row), 100 = the earlier wide one (15%), 50 = halfway (12.5%)
+    const val PREF_VB_SYMBOLS_WIDTH = 50 // vibeboard: width of the 123 / abc key, same scale and default as the Enter key: 0 = 10% of the row, 100 = 15%, 50 = halfway (12.5%)
+    const val PREF_VB_COMMA_WIDTH = 100 // vibeboard: width of the comma key, same scale as the Enter key; the default is the width of the period key (15%)
     const val PREF_VB_HAPTIC_STYLE = "vibeboard" // or "classic" (HeliBoard duration-based vibration)
     const val PREF_VB_HAPTIC_STRENGTH = 60 // Cherry MX Brown at 60: TICK 0.84 + LOW_TICK 0.48 on a phone whose vibration motor has distinct tick effects
     const val PREF_VB_HAPTIC_PROFILE = "cherry_brown"

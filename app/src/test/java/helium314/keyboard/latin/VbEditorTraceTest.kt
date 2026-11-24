@@ -47,7 +47,7 @@ class VbEditorTraceTest : VbInputHarness() {
         assertTrue(lines.any { it.contains("call=setComposingText") && Regex("args=\\[len=\\d+,1]").containsMatchIn(it) })
         assertTrue(lines.any { it.contains("call=deleteSurroundingText") || it.contains("call=sendKeyEvent") })
         assertTrue(lines.any { it.contains("call=getTextBeforeCursor") && Regex("res=\\[len=\\d+ fp=[0-9a-f]+]").containsMatchIn(it) })
-        assertTrue(lines.all { Regex("^t=\\d+ (call|cb)=[\\w-]+ args=\\[[^\\]]*] res=\\[[^\\]]*]( d=\\d+)? \\| cursor=-?\\d+(\\.\\.-?\\d+)? composing=-?\\d+ cache=-?\\d+/[0-9a-f]+ nest=-?\\d+ slow=[01] tag=\\S*$").matches(it) }, lines.firstOrNull { !Regex("^t=\\d+ (call|cb)=\\w+ ").containsMatchIn(it) })
+        assertTrue(lines.all { Regex("^t=\\d+ (call|cb)=[\\w-]+ args=\\[[^\\]]*] res=\\[[^\\]]*]( d=\\d+)? \\| cursor=-?\\d+(\\.\\.-?\\d+)? composing=-?\\d+ cache=-?\\d+/[0-9a-f]+ nest=-?\\d+ slow=[01] tag=\\S* life=[b-][i-][v-][w-] ic=\\d+ dropped=\\d+$").matches(it) }, lines.firstOrNull { !Regex("^t=\\d+ (call|cb)=\\w+ ").containsMatchIn(it) })
         assertFalse(EditorTrace.export().contains("qzx"), "typed text must not be in the trace")
         assertTrue(lines.any { it.contains("tag=key") })
     }

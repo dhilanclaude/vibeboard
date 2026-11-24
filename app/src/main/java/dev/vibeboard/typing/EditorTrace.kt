@@ -44,6 +44,17 @@ object EditorTrace {
     @JvmField var composerLength: IntSupplier? = null
     @Volatile private var tag = ""
 
+    /** entries refused by the privacy gate ([dev.vibeboard.collect.Keep]) since the last one that was kept: shown as dropped= on that one, so a
+     *  stretch of private fields (whose start callbacks are never kept) is visible instead of looking like a missing callback */
+    private var dropped = 0
+    /** how often the editor connection handed to [wrap] changed (ic=): a new number is a new connection */
+    private var connectionGen = 0
+    /** life cycle of the keyboard as the system last told it: b=bound, i=input started (onStartInput, not yet finished), v=input view started, w=window shown */
+    @Volatile @JvmField var lifeInput = false
+    @Volatile @JvmField var lifeView = false
+    @Volatile @JvmField var lifeWindow = false
+    @Volatile @JvmField var lifeBound = false
+
     private val ring = arrayOfNulls<String>(CAPACITY)
     private var next = 0
     private var count = 0
@@ -80,13 +91,21 @@ object EditorTrace {
         callback("onStartInput", "restarting=$restarting pkg=${packageName ?: "?"} inputType=0x${Integer.toHexString(inputType)} imeOptions=0x${Integer.toHexString(imeOptions)}")
     }
 
-    @Synchronized @JvmStatic fun clear() { ring.fill(null); next = 0; count = 0; t0 = -1L; tag = ""; mac = newMac() }
+    @Synchronized @JvmStatic fun clear() { ring.fill(null); next = 0; count = 0; t0 = -1L; tag = ""; dropped = 0; mac = newMac() }
 
     @JvmStatic fun callback(name: String, numbers: String) { if (active) add("cb", name, numbers, "", -1) }
+
+    /** a write the keyboard is about to make (key event, delete): numbers only, plus whether it goes through the traced connection (via=proxy), an untraced one (via=raw) or nowhere (via=none) */
+    @JvmStatic fun write(name: String, numbers: String, ic: InputConnection?) {
+        if (!active) return
+        val via = if (ic == null) "none" else if (Proxy.isProxyClass(ic.javaClass)) "proxy" else "raw"
+        add("cb", "write-$name", "$numbers via=$via", "", -1)
+    }
 
     @JvmStatic fun wrap(ic: InputConnection?): InputConnection? {
         if (!active || ic == null) return ic
         if (ic === lastTarget) return lastProxy
+        connectionGen++
         val proxy = Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
             val start = System.nanoTime()
             val result = try {
@@ -124,7 +143,7 @@ object EditorTrace {
     /** one entry: d= is the duration of a call in ms (wall clock on the calling thread); cursor= is the keyboard's expected selection
      *  (start, and ..end when it is a range; -1 = unknown), nest= its batch-edit depth, slow=1 while it is in the slow-connection mode */
     @Synchronized private fun add(kind: String, name: String, args: String, result: String, nanos: Long) {
-        if (!dev.vibeboard.collect.Keep.allowed()) return // nothing is kept from a private field (the gate also covers the incognito switch turned on in an open field)
+        if (!dev.vibeboard.collect.Keep.allowed()) { dropped++; return } // nothing is kept from a private field; only the number of refusals is counted
         val now = SystemClock.uptimeMillis()
         if (t0 < 0) t0 = now
         val b = belief
@@ -139,6 +158,9 @@ object EditorTrace {
             .append(" cache=").append(b?.cacheLength() ?: -1).append('/').append(Integer.toHexString(b?.cacheFingerprint() ?: 0))
             .append(" nest=").append(b?.nestLevel() ?: -1).append(" slow=").append(if (b?.slow() == true) 1 else 0)
             .append(" tag=").append(tag)
+            .append(" life=").append(if (lifeBound) "b" else "-").append(if (lifeInput) "i" else "-").append(if (lifeView) "v" else "-").append(if (lifeWindow) "w" else "-")
+            .append(" ic=").append(connectionGen).append(" dropped=").append(dropped)
+        dropped = 0
         ring[next] = sb.toString()
         next = (next + 1) % CAPACITY
         if (count < CAPACITY) count++
