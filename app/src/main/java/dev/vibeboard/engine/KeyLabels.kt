@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * ([TapField]) gives that key in the current state, so the labels show where the keys are now. The key backgrounds stay where they are.
  *
  * Centroids: after every new state's prior ([KeyViz.changed] is the hook: every state change and every published prior), a coarse raster of the decision
- * function over the keyboard ([STEP] px; the printed key of every raster point computed once per keyboard; the same function a tap gets, through [KeyPriors.Snapshot.field]) on a low-priority thread gives each key's
+ * function over the keyboard (a ninth of a key width; the printed key of every raster point computed once per keyboard; the same function a tap gets, through [KeyPriors.Snapshot.field]) on a low-priority thread gives each key's
  * region centroid minus the centroid of its printed cell in the same raster, i.e. the offset by which its label moves. Never on the touch path; a
  * newer state replaces a computation not yet started. No prior for the state (field start, password and other fields where the machinery is off, the
  * setting off): the offsets go to zero; while a new state's prior is computing the last offsets stay.
@@ -33,9 +33,11 @@ import java.util.concurrent.atomic.AtomicInteger
 object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
-    const val STEP = 8
-    /** frames over which a label moves to its new place (about 100 ms at 60 Hz) */
-    const val FRAMES = 6
+    /** the raster step: a ninth of a key width (12 px on a phone of 1080 px), at least 3 px */
+    const val STEP_PER_KEY = 9
+    fun stepOf(keyboard: Keyboard): Int = maxOf(3, keyboard.mMostCommonKeyWidth / STEP_PER_KEY)
+    /** frames over which a label moves to its new place (about 35 ms at 60 Hz; every frame redraws the whole keyboard view, so few) */
+    const val FRAMES = 2
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
@@ -97,7 +99,7 @@ object KeyLabels {
     private val NO_PRIOR_COMING = intArrayOf(KeyPriors.WHY_FIELD, KeyPriors.WHY_NO_TAPS, KeyPriors.WHY_FAILED, KeyPriors.WHY_GEOMETRY)
 
     /**
-     * Per mapped key code, the offset (px; x, y) from the centroid of its printed cell to the centroid of its region under [field], on a [STEP] px raster of
+     * Per mapped key code, the offset (px; x, y) from the centroid of its printed cell to the centroid of its region under [field], on a raster of a ninth of a key width px raster of
      * [keyboard] (view px; the touch is view + ([cx], [cy]), the key detector's correction). Keys whose region is empty keep offset 0. Any thread.
      */
     fun centroids(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): HashMap<Int, FloatArray> {
@@ -130,9 +132,10 @@ object KeyLabels {
         val w = keyboard.mOccupiedWidth; val h = keyboard.mOccupiedHeight
         val xs = ArrayList<Int>(); val ys = ArrayList<Int>(); val cs = ArrayList<Int>()
         val printed = HashMap<Int, DoubleArray>()
-        var y = STEP / 2
+        val step = stepOf(keyboard)
+        var y = step / 2
         while (y < h) {
-            var x = STEP / 2
+            var x = step / 2
             while (x < w) {
                 val stock = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
                 if (stock != null) {
@@ -144,9 +147,9 @@ object KeyLabels {
                         p[0] += 1.0; p[1] += x.toDouble(); p[2] += y.toDouble()
                     }
                 }
-                x += STEP
+                x += step
             }
-            y += STEP
+            y += step
         }
         return Grid(keyboard, cx, cy, xs.size, xs.toIntArray(), ys.toIntArray(), cs.toIntArray(), printed).also { grid = it }
     }
@@ -174,7 +177,7 @@ object KeyLabels {
             val tg = target[c]; val cur = current[c] ?: FloatArray(2)
             val tx = tg?.get(0) ?: 0f; val ty = tg?.get(1) ?: 0f
             val nx = cur[0] + (tx - cur[0]) * k; val ny = cur[1] + (ty - cur[1]) * k
-            if (Math.abs(nx - cur[0]) >= 0.25f || Math.abs(ny - cur[1]) >= 0.25f || (k == 1f && (nx != cur[0] || ny != cur[1]))) changedCodes.add(c)
+            if (Math.abs(nx - cur[0]) >= 0.5f || Math.abs(ny - cur[1]) >= 0.5f || (k == 1f && (nx != cur[0] || ny != cur[1]))) changedCodes.add(c)
             if (tg == null && Math.abs(nx) < 0.25f && Math.abs(ny) < 0.25f) current.remove(c) else { cur[0] = nx; cur[1] = ny; current[c] = cur }
         }
         if (keyboard != null && changedCodes.isNotEmpty()) {
