@@ -117,6 +117,7 @@ class SlideOpensPopupTest {
     private fun Keyboard.eligible(code: Int, free: Boolean = true) = SlideOpensPopup.eligible(key(code), this, free)
 
     @Test fun realKeys() {
+        latinIME.prefs().edit { putString(Settings.PREF_VB_NUMBER_KEYS, "super") } // the number keys have popups in this value of the number key setting only
         val kb = keyboard(KeyboardElement.ALPHABET)
         assertTrue(kb.eligible('.'.code)) // the period key: slide right selects "?"
         assertTrue(kb.eligible('e'.code))
