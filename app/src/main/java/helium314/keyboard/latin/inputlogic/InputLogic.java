@@ -847,8 +847,10 @@ public final class InputLogic {
         // punctuation (neutral) strip there (its space branch updates only after a word or with an empty strip, a line break sets the neutral strip).
         // Asked whatever the strip shows now: the predictions after "thanks, " are still on the strip when Enter is handled and are then replaced by the
         // neutral strip.
-        if (!processedEvent.isFunctionalKeyEvent() && !inputTransaction.requiresUpdateSuggestions() && vbAtStart(settingsValues))
+        if (!processedEvent.isFunctionalKeyEvent() && !inputTransaction.requiresUpdateSuggestions() && vbAtStart(settingsValues)) {
             inputTransaction.setRequiresUpdateSuggestions();
+            VbCollect.countArm("pred.start_ask");
+        }
         mConnection.endBatchEdit();
         VbCollect.eventDone(); // vibeboard
         vbKeyPrior(); // vibeboard
