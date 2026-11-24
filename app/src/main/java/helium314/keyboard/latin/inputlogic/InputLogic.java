@@ -210,11 +210,17 @@ public final class InputLogic {
      */
     public void vbAfterNeutralStrip(final SettingsValues settingsValues) {
         // vibeboard: the neutral strip was set (after punctuation, a line break, a swap of a space, ...) at a sentence or line start: predictions are asked
-        // for instead (posted, so they come after the neutral strip; never twice while one is pending)
+        // for instead. Checked once the key's handling is over (the automatic space after a mark is inserted after the neutral strip is set), and asked
+        // after the neutral strip; never twice while an update is pending.
         try {
-            if (mLatinIME.mHandler.hasPendingUpdateSuggestions() || !vbAtStart(settingsValues)) return;
-            mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
-            VbCollect.countArm("pred.start_ask_neutral");
+            mLatinIME.mHandler.post(() -> {
+                try {
+                    if (mLatinIME.mHandler.hasPendingUpdateSuggestions() || !vbAtStart(settingsValues)) return;
+                    mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
+                    VbCollect.countArm("pred.start_ask_neutral");
+                } catch (Throwable ignored) {
+                }
+            });
         } catch (Throwable ignored) {
         }
     }
