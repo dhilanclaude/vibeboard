@@ -355,6 +355,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void finishComposingText() {
+        vbRefreshIc(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -680,6 +681,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void deleteTextBeforeCursor(final int beforeLength) {
+        vbRefreshIc(); // vibeboard
+        dev.vibeboard.typing.EditorTrace.write("deleteSurroundingText", "before=" + beforeLength + " cursor=" + mExpectedSelStart + " cache=" + vbCachedLength(), mIC);
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         // TODO: the following is incorrect if the cursor is not immediately after the composition.
@@ -722,6 +725,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void sendKeyEvent(final KeyEvent keyEvent) {
+        vbRefreshIc(); // vibeboard
+        dev.vibeboard.typing.EditorTrace.write("sendKeyEvent", "act=" + keyEvent.getAction() + " key=" + keyEvent.getKeyCode() + " cursor=" + mExpectedSelStart + " cache=" + vbCachedLength(), mIC);
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DebugFlags.DEBUG_ENABLED) // no details, might be too sensitive
             Log.d(TAG, "key event with action "+keyEvent.getAction()+", is control: "+Character.isISOControl(keyEvent.getUnicodeChar()));
@@ -856,6 +861,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * invalid arguments were passed.
      */
     public boolean setSelection(final int start, final int end) {
+        vbRefreshIc(); // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         if (DebugFlags.DEBUG_ENABLED)
@@ -1290,6 +1296,38 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public boolean hasSelection() {
         return mExpectedSelEnd != mExpectedSelStart;
+    }
+
+    // vibeboard: the editor connection the system hands out now (writes and live reads never use one remembered from earlier)
+    private void vbRefreshIc() { mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); }
+
+    /**
+     * vibeboard: the editor's own selection, read from the live connection now, not from what the keyboard believes: {start, end} or null when the
+     * connection is gone or the editor does not answer (getExtractedText without text, then the text before the cursor as a second source).
+     * Never touches the keyboard's caches.
+     */
+    public int[] vbLiveSelection() {
+        vbRefreshIc();
+        if (!isConnected()) return null;
+        final ExtractedTextRequest r = new ExtractedTextRequest();
+        r.hintMaxChars = 0; r.hintMaxLines = 0; r.token = 1; r.flags = 0;
+        final ExtractedText et = mIC.getExtractedText(r, 0);
+        if (et != null && et.selectionStart >= 0 && et.selectionEnd >= 0) {
+            return new int[] { et.selectionStart + et.startOffset, et.selectionEnd + et.startOffset };
+        }
+        final CharSequence before = mIC.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
+        if (before == null) return null;
+        final CharSequence selected = mIC.getSelectedText(0);
+        final int s = before.length();
+        return new int[] { s, s + (selected == null ? 0 : selected.length()) }; // short fields only: the length of the text before the cursor is the position
+    }
+
+    /** vibeboard: forget the position (reads failed): the next backspace is a plain key event and no composing state is assumed */
+    public void vbForgetPosition() {
+        mExpectedSelStart = mExpectedSelEnd = INVALID_CURSOR_POSITION;
+        mCommittedTextBeforeComposingText.setLength(0);
+        mComposingText.setLength(0);
+        mVbReadFailed = true;
     }
 
     public boolean isCursorPositionKnown() {

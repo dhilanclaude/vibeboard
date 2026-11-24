@@ -176,6 +176,7 @@ public final class InputLogic {
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
         vbMessageStart(settingsValues); // vibeboard: before the connection forgets the previous text (an app that restarts its field at a send)
         mConnection.onStartInput();
+        mVbUnverified = true; // vibeboard: not read from the live field yet (see vbVerifyAgainstEditor)
         if (!mWordComposer.getTypedWord().isEmpty()) {
             // For messaging apps that offer send button, the IME does not get the opportunity
             // to capture the last word. This block should capture those uncommitted words.
@@ -234,6 +235,7 @@ public final class InputLogic {
      * Clean up the input logic after input is finished.
      */
     public void finishInput() {
+        mVbUnverified = true; // vibeboard: until a start (or the check on the next key) has read the field from the live connection
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             vbCommitAtEnd(); // vibeboard
@@ -800,6 +802,7 @@ public final class InputLogic {
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
         if (!event.isKeyRepeat()) vbRelearnCursor(); // vibeboard
+        if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -2772,6 +2775,40 @@ public final class InputLogic {
      * (the typed word is composed as one word). If the read fails again the key still acts at the editor's cursor: the connection
      * addresses nothing by position while the cursor is unknown and no composing region is left in the editor.
      */
+    /**
+     * vibeboard: the keyboard never acts on a field with a state it did not read from a live connection. Set when input finishes (and before the
+     * first start); cleared when a start has read the field (vbFieldVerified) or the check on a key has. While it is set, and on every Backspace
+     * while the keyboard believes there is no text before the cursor, the selection is read from the live editor first and, when it differs from
+     * the belief, the caches are rebuilt from the editor (so Backspace deletes word by word on hold and suggestions come back). When the editor
+     * does not answer, the position is forgotten and Backspace is a plain key event (one character, no composing state assumed).
+     * Seen in a field the keyboard had finished input on and was shown again without a start the trace could show (see EditorTrace).
+     */
+    private boolean mVbUnverified = true;
+    private int mVbVerifyFailures = 0;
+    public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }
+    private void vbVerifyAgainstEditor(final SettingsValues settingsValues, final boolean isBackspace) {
+        if (mWordComposer.isComposingWord()) return;
+        final boolean believesNoText = mConnection.getExpectedSelectionStart() <= 0 || mConnection.vbCachedLength() == 0;
+        if (!mVbUnverified && !(isBackspace && believesNoText)) return;
+        final String why = mVbUnverified ? "unverified" : "backspace-believed-empty";
+        final int[] sel = mConnection.vbLiveSelection();
+        if (sel == null) { // no live answer: the dumb but correct behaviour (plain key events, no position, no composing state), asked again a few keys later
+            mConnection.vbForgetPosition();
+            mVbUnverified = ++mVbVerifyFailures < 3;
+            dev.vibeboard.typing.EditorTrace.callback("verify", why + " live=none known=0");
+            return;
+        }
+        mVbUnverified = false;
+        mVbVerifyFailures = 0;
+        final boolean same = sel[0] == mConnection.getExpectedSelectionStart() && sel[1] == mConnection.getExpectedSelectionEnd()
+                && (mConnection.vbCachedLength() > 0 || sel[0] == 0);
+        dev.vibeboard.typing.EditorTrace.callback("verify", why + " live=" + sel[0] + "," + sel[1] + " believed=" + mConnection.getExpectedSelectionStart() + "," + mConnection.getExpectedSelectionEnd() + " cache=" + mConnection.vbCachedLength() + " same=" + (same ? 1 : 0));
+        if (same) return;
+        resetEntireInputState(sel[0], sel[1], false);
+        mConnection.tryFixIncorrectCursorPosition();
+        if (isBackspace) restartSuggestionsOnWordTouchedByCursor(settingsValues);
+    }
+
     private int mVbRelearnTriedStart = -1;
     private int mVbRelearnTriedEnd = -1;
     private void vbRelearnCursor() {
