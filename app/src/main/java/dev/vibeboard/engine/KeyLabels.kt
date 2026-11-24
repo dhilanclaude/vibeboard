@@ -33,9 +33,9 @@ import java.util.concurrent.atomic.AtomicInteger
 object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
-    const val STEP = 8
-    /** frames over which a label moves to its new place (about 100 ms at 60 Hz) */
-    const val FRAMES = 6
+    const val STEP = 12
+    /** frames over which a label moves to its new place (about 70 ms at 60 Hz) */
+    const val FRAMES = 4
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
@@ -174,7 +174,7 @@ object KeyLabels {
             val tg = target[c]; val cur = current[c] ?: FloatArray(2)
             val tx = tg?.get(0) ?: 0f; val ty = tg?.get(1) ?: 0f
             val nx = cur[0] + (tx - cur[0]) * k; val ny = cur[1] + (ty - cur[1]) * k
-            if (Math.abs(nx - cur[0]) >= 0.25f || Math.abs(ny - cur[1]) >= 0.25f || (k == 1f && (nx != cur[0] || ny != cur[1]))) changedCodes.add(c)
+            if (Math.abs(nx - cur[0]) >= 0.5f || Math.abs(ny - cur[1]) >= 0.5f || (k == 1f && (nx != cur[0] || ny != cur[1]))) changedCodes.add(c)
             if (tg == null && Math.abs(nx) < 0.25f && Math.abs(ny) < 0.25f) current.remove(c) else { cur[0] = nx; cur[1] = ny; current[c] = cur }
         }
         if (keyboard != null && changedCodes.isNotEmpty()) {
