@@ -37,7 +37,7 @@ class VbKeyPriorInputTest : VbInputHarness() {
         KeyPriors.compute = { null }                 // the asks are what is checked here, not the decoder
         KeyPriors.runner = { it.run() }
         word("hello", 200); word("world", 200)
-        latinIME.prefs().edit { putBoolean(KeyPriors.PREF, true) }
+        latinIME.prefs().edit { putString(KeyPriors.MODE_PREF, "protected") }
         setInputType(InputType.TYPE_CLASS_TEXT)   // a new field reads the setting
     }
 
@@ -59,7 +59,7 @@ class VbKeyPriorInputTest : VbInputHarness() {
     }
 
     @Test fun theSwitchOffAsksNothing() {
-        latinIME.prefs().edit { putBoolean(KeyPriors.PREF, false) }
+        latinIME.prefs().edit { putString(KeyPriors.MODE_PREF, "off") }
         setInputType(InputType.TYPE_CLASS_TEXT)
         type("hello wor")
         assertNull(KeyPriors.lastAsk)
