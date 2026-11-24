@@ -2352,9 +2352,9 @@ beyond: 229, 237, 254, 575. Free at gamma 0.5 can take a tap near the centre of 
 gamma 1 is not usable.
 
 **Moving labels** (`KeyLabels`, "Move key labels", one switch per mode: on in Free, off in Protected). After every state change and published prior
-(`KeyViz.changed` is the hook) a low-priority thread rasterises the function over the keyboard on a 12 px grid (the same `TapField` a tap gets; the printed key of each point once per keyboard) and
-takes per key the centroid of its region minus the centroid of its printed cell; the main thread moves each label a quarter of the remaining way per
-frame (about 70 ms), redrawing only the keys that moved by half a pixel or more. A label stays inside its own printed cell (4 % margin) and never covers more of the hint letter at the
+(`KeyViz.changed` is the hook) a low-priority thread rasterises the function over the keyboard on a raster of a ninth of a key width (12 px on the phone; the same `TapField` a tap gets; the printed key of each point once per keyboard) and
+takes per key the centroid of its region minus the centroid of its printed cell; the main thread moves each label half of the remaining way per
+frame (two frames, about 35 ms: each frame redraws the whole keyboard view), only when a label moved by half a pixel or more. A label stays inside its own printed cell (4 % margin) and never covers more of the hint letter at the
 top right than at its printed place, so labels never overlap or leave the keyboard; the space bar's label moves too. No prior (field start, password fields, the setting off):
 the labels go back. Key backgrounds stay.
 
