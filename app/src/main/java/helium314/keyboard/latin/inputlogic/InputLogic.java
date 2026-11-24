@@ -383,7 +383,7 @@ public final class InputLogic {
             mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - vbSplitBefore, vbEnd);
             if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion, true);
         } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
-        android.util.Log.i("VbDiag", "TEMP-DIAG pick memRestore=" + vbMemoryRestore + " restore=" + vbRestore + " splitBefore=" + vbSplitBefore + " handle=" + mWordComposer.isVbHandle() + " resumedMem=" + mWordComposer.isResumedFromMemory() + " typed=" + mWordComposer.getTypedWord().length() + " sugg=" + suggestion.length()); // TEMP-DIAG
+        android.util.Log.i("VbDiag", "TEMP-DIAG pick memRestore=" + vbMemoryRestore + " restore=" + vbRestore + " splitBefore=" + vbSplitBefore + " handle=" + mWordComposer.isVbHandle() + " resumedMem=" + mWordComposer.isResumedFromMemory() + " why=" + mVbWordMemory.whyNot(mWordComposer, suggestion) + " typed=" + mWordComposer.getTypedWord().length() + " sugg=" + suggestion.length()); // TEMP-DIAG
         mVbRestoring = vbRestore;
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);

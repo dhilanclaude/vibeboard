@@ -206,12 +206,13 @@ object VbCollect {
     /**
      * keyboard_start / keyboard_show: timed for the field they belong to, judged from its own EditorInfo, never for one that is private,
      * whatever order the system calls the input method in (seen on the emulator: the first opening of a no-suggestions field after an ordinary
-     * one was timed with the gate still open).
+     * one was timed with the gate still open). Nor for a start that is no text field at all (TYPE_NULL): between two apps the launcher starts input with
+     * such an editor (logged on the emulator: package of the launcher, input type 0), and its pair of entries sat right before the first private
+     * field opened after an ordinary one; no keyboard is shown for it, so there is nothing to time.
      */
     @JvmStatic fun timeFieldStart(stage: String, ms: Float, ei: EditorInfo?) {
         val r = rt ?: return
-        try { if (ei != null && willBePrivate(r.app, ei)) { android.util.Log.i("VbTiming", "TEMP skip $stage pkg=${ei.packageName} it=${ei.inputType} opt=${ei.imeOptions}"); return } } catch (_: Throwable) { return } // TEMP-DIAG
-        android.util.Log.i("VbTiming", "TEMP record $stage pkg=${ei?.packageName} it=${ei?.inputType} opt=${ei?.imeOptions} priv=${Keep.isPrivate()}") // TEMP-DIAG
+        try { if (ei != null && (ei.inputType == InputType.TYPE_NULL || willBePrivate(r.app, ei))) return } catch (_: Throwable) { return }
         Timing.record(stage, ms, 1)
     }
 

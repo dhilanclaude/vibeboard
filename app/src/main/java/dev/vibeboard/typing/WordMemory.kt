@@ -149,6 +149,12 @@ class WordMemory {
      * Whether picking [picked] now restores the typed string of an autocorrected word: the composer shows the correction that was committed, resumed from this
      * memory, and [picked] is the string that was typed for it. Read before the pick is committed (the commit changes the entry).
      */
+    /** TEMP-DIAG */
+    fun whyNot(composer: WordComposer, picked: String): String {
+        val e = resumedEntry ?: return "noEntry"
+        return "kind=${e.kind} resumedMem=${composer.isResumedFromMemory} batch=${composer.isBatchMode} resumedText=${resumedText?.length}/${composer.typedWord.length} eq=${resumedText == composer.typedWord} pickedLen=${picked.length} typedLen=${e.typed.length} pickedEqTyped=${picked == e.typed} splitBefore=${resumedSplitBefore} committedEq=${composer.typedWord == e.committed} commLen=${e.committed.length}"
+    }
+
     fun isRestore(composer: WordComposer, picked: String): Boolean {
         val e = resumedEntry ?: return false
         if (e.kind != Kind.AUTOCORRECTED || !composer.isResumedFromMemory || composer.isBatchMode || resumedText != composer.typedWord || picked != e.typed) return false
