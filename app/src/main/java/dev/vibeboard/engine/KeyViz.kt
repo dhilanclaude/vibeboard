@@ -79,9 +79,11 @@ object KeyViz {
      * the static regions can have features of one pixel), and per [STEP] block whether either of them changes inside it.
      */
     class Base(val keyboard: Keyboard, val hit: KeyHit?, val cx: Int, val cy: Int, val w: Int, val h: Int, val keys: Array<Key>,
-               val index: IdentityHashMap<Key, Int>, val stock: Labels, val static: Labels, val nx: Int, val ny: Int, val mixed: BooleanArray) {
+               val index: IdentityHashMap<Key, Int>, val stock: Labels, val static: Labels, val nx: Int, val ny: Int, val mixed: BooleanArray,
+               /** the decision function without context the static map was made with (Protected, Free), null: the hit regions or the printed cells */
+               val zero: dev.vibeboard.engine.decode.TapField? = null) {
         fun matches(keyboard: Keyboard, hit: KeyHit?, cx: Int, cy: Int, w: Int, h: Int) =
-            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h
+            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h && KeyPriors.zeroFor(keyboard) === zero
     }
 
     fun base(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, w: Int, h: Int): Base {
@@ -89,11 +91,12 @@ object KeyViz {
         val index = IdentityHashMap<Key, Int>(keys.size * 2)
         for (i in keys.indices) index[keys[i]] = i + 1
         val stock = IntArray(maxOf(0, w * h)); val static = IntArray(maxOf(0, w * h))
+        val zero = KeyPriors.zeroFor(keyboard)
         for (y in 0 until h) for (x in 0 until w) {
             val p = y * w + x
             val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
             stock[p] = if (s == null) 0 else index[s] ?: 0
-            val d = KeyDetector.vbDecideAt(keyboard, hit, null, x + cx, y + cy, null)
+            val d = KeyDetector.vbDecideAt(keyboard, hit, null, zero, x + cx, y + cy, null)
             static[p] = if (d == null) 0 else index[d] ?: 0
         }
         val nx = maxOf(0, (w + STEP - 1) / STEP); val ny = maxOf(0, (h + STEP - 1) / STEP)
@@ -105,7 +108,7 @@ object KeyViz {
             for (y in y0 until y1) { for (x in x0 until x1) { val p = y * w + x; if (stock[p] != a || static[p] != b) { m = true; break } }; if (m) break }
             mixed[j * nx + i] = m
         }
-        return Base(keyboard, hit, cx, cy, w, h, keys, index, Labels(w, h, keys, stock), Labels(w, h, keys, static), nx, ny, mixed)
+        return Base(keyboard, hit, cx, cy, w, h, keys, index, Labels(w, h, keys, stock), Labels(w, h, keys, static), nx, ny, mixed, zero)
     }
 
     /**
@@ -226,7 +229,7 @@ object KeyViz {
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
         val on = KeyPriors.mode.name + (if (KeyLabels.enabled) " (labels move)" else "")
         // what the "static" decision is (no prior): the personal hit regions when they are on, else the printed keys
-        val stat = if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
+        val stat = if (b.zero != null) "the same function without context" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
@@ -238,8 +241,8 @@ object KeyViz {
             else -> "No prior in this field: $stat"
         }
         // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
-        val width = try { prior?.field(KeyPriors.mode)?.sigma } catch (_: Throwable) { null }   // the decision function's shared touch width
-        val text = "Key-target overlay: $mode" + (if (width != null) " (width %.2f key)".format(width) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val fw = try { prior?.field(KeyPriors.mode) ?: b.zero } catch (_: Throwable) { null }   // the decision function's shared touch widths (across, up and down)
+        val text = "Key-target overlay: $mode" + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }

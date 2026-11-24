@@ -98,7 +98,7 @@ object LiveDecoder {
      * comes within the wait; a long press and a word swipe exclude each other; a swipe that runs on to the space bar is cut back to its last letter.
      */
     /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
-    const val RULE_VERSION = 14
+    const val RULE_VERSION = 15
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
