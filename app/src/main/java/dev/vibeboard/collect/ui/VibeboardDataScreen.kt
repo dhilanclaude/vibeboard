@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import helium314.keyboard.latin.utils.prefs
 import dev.vibeboard.collect.CollectPrefs
 import dev.vibeboard.collect.KeyKind
 import dev.vibeboard.collect.SecureStore
@@ -94,8 +95,16 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 ListPreference(spaceEdgeSetting,
                     listOf(stringResource(R.string.vb_hit_space_off) to "off", stringResource(R.string.vb_hit_space_cautious) to "cautious", stringResource(R.string.vb_hit_space_bold) to "bold"),
                     dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_key_priors_title), key = dev.vibeboard.engine.KeyPriors.PREF, default = dev.vibeboard.engine.KeyPriors.DEFAULT,
-                    description = stringResource(R.string.vb_key_priors_summary))
+                // "Key targets": off / protected / free (the old on/off switch is migrated by modeFrom, which also gives the value shown)
+                val keyTargetsSetting = remember { Setting(ctx, dev.vibeboard.engine.KeyPriors.MODE_PREF, R.string.vb_key_targets_title) { } }
+                val keyTargetsNow = remember { dev.vibeboard.engine.KeyPriors.modeFrom(ctx.prefs()).pref }
+                ListPreference(keyTargetsSetting,
+                    listOf(stringResource(R.string.vb_key_targets_off) to "off", stringResource(R.string.vb_key_targets_protected) to "protected", stringResource(R.string.vb_key_targets_free) to "free"),
+                    keyTargetsNow, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
+                SwitchPreference(stringResource(R.string.vb_key_labels_protected_title), key = dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF,
+                    default = dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT, description = stringResource(R.string.vb_key_labels_protected_summary))
+                SwitchPreference(stringResource(R.string.vb_key_labels_free_title), key = dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF,
+                    default = dev.vibeboard.engine.KeyPriors.LABELS_FREE_DEFAULT, description = stringResource(R.string.vb_key_labels_free_summary))
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
                     description = stringResource(R.string.vb_key_priors_model_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_title), key = dev.vibeboard.engine.KeyViz.PREF, default = dev.vibeboard.engine.KeyViz.DEFAULT,

@@ -454,7 +454,17 @@ public class KeyboardView extends View {
                 paint.clearShadowLayer();
             }
             blendAlpha(paint, params.mAnimAlpha);
-            canvas.drawText(label, 0, label.length(), labelX, labelBaseline, paint);
+            // vibeboard: moving key labels (dev.vibeboard.engine.KeyLabels): the label moves towards the centroid of its key's region, inside its own
+            // cell and clear of the hint letter at the top right (one volatile read when the setting is off)
+            float vbDx = 0f, vbDy = 0f;
+            if (dev.vibeboard.engine.KeyLabels.enabled && this instanceof MainKeyboardView) {
+                final String vbHint = mShowsHints ? key.getHintLabel() : null;
+                final float vbHs = vbHint == null ? 0f : key.selectHintTextSize(params) * mHintFontSizeMultiplier;
+                final float[] vbOff = dev.vibeboard.engine.KeyLabels.offset(this, key, keyWidth, keyHeight, paint.measureText(label), labelCharHeight,
+                        vbHint == null ? 0f : vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding, vbHs * 1.4f + mKeyHintLetterPadding, 0f, 0f);
+                if (vbOff != null) { vbDx = vbOff[0]; vbDy = vbOff[1]; }
+            }
+            canvas.drawText(label, 0, label.length(), labelX + vbDx, labelBaseline + vbDy, paint);
             // Turn off drop shadow and reset x-scale.
             paint.clearShadowLayer();
             paint.setTextScaleX(1.0f);

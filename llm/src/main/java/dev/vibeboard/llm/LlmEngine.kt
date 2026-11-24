@@ -96,9 +96,14 @@ class LlmEngine(
      * be quick (it delays the prediction's scoring); what it throws is contained ("llm_boundary_tap_error"). Not called when the context evaluation
      * failed or was cancelled; no other request calls it.
      */
-    fun interface BoundaryTap { fun boundary(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) }
+    fun interface BoundaryTap {
+        fun boundary(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>)
+        /** just before [boundary] when [boundaryMarks] > 0: the best [boundaryMarks] tokens of the WHOLE distribution (punctuation included) and their texts */
+        fun marks(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) {}
+    }
     @Volatile var boundaryTap: BoundaryTap? = null
     @Volatile var boundaryTokens: Int = 0
+    @Volatile var boundaryMarks: Int = 0
 
     @Volatile var state: State = State.NoModel
         private set
@@ -302,6 +307,8 @@ class LlmEngine(
                 val top = if (all.size > topK) all.subList(0, topK) else all
                 if (top.isEmpty()) return failJob(callback, "no_tokens", "no next tokens")
                 if (tap != null) try {
+                    val nm = boundaryMarks
+                    if (nm > 0) { val mk = backend.topTokens(nm, false); tap.marks(textBeforeCursor, mk, backend.tokenPieces(IntArray(mk.size) { mk[it].id })) }
                     tap.boundary(textBeforeCursor, all, backend.tokenPieces(IntArray(all.size) { all[it].id }))
                 } catch (_: Throwable) { emit("llm_boundary_tap_error", 0f) }
                 // the caller's code: if it throws, the request fails but the model did nothing wrong

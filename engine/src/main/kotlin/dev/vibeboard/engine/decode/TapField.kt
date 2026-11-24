@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/** How the tap decision uses the context (the "Key targets" setting). */
+enum class TapMode {
+    /** the printed cells (or the personal hit regions): no context */
+    OFF,
+    /** the single decision function with the protected core and the cap as limits on its prior term */
+    PROTECTED,
+    /** the single decision function without core and cap; the one-pitch neighbourhood and the space bar's floor stay */
+    FREE;
+
+    /** the stored value of the setting */
+    val pref: String get() = name.lowercase()
+
+    companion object {
+        fun of(s: String?): TapMode? = entries.firstOrNull { it.pref == s }
+    }
+}
+
+/**
+ * The parameters of [TapField]. [gamma]: the exponent of the next-key probability. [capNats]: the prior term of a key is never more than this many nats
+ * below that of the most likely candidate (Protected; infinite: no limit). [core]: inside this central fraction of the printed key's cell
+ * ([PriorRule.inCore]) no other key's prior term may exceed the printed key's (Protected; 0: no core). [reach]: only the printed key and keys whose cell
+ * lies within this many letter pitches of the touch can be chosen. [minProb]: every candidate's probability is floored at this inside the prior term.
+ * [spaceFloor]: the space bar's probability is floored at this inside the prior term (Free: the bar can never vanish). [minSigma], [maxSigma]: the range
+ * (letter pitches) of the shared touch width. Generic values, not fitted to anyone's typing.
+ */
+class TapFieldParams(
+    val gamma: Double = 0.5,
+    val capNats: Double = Double.POSITIVE_INFINITY,
+    val core: Double = 0.0,
+    val reach: Double = 1.0,
+    val minProb: Double = 1e-4,
+    val spaceFloor: Double = 0.0,
+    val minSigma: Double = 0.15,
+    val maxSigma: Double = 0.35,
+    /** a key past a function key (its cell meets the printed one only across a corner a function key completes) cannot take a touch (an experiment: off) */
+    val walls: Boolean = false,
+) {
+    companion object {
+        /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
+        fun protected(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0)
+        /** the operating point of "Free": no core, no cap; reach 1; the space bar's probability floored at 2 % */
+        fun free(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
+        fun of(mode: TapMode, gamma: Double = 0.5): TapFieldParams? = when (mode) {
+            TapMode.OFF -> null
+            TapMode.PROTECTED -> protected(gamma)
+            TapMode.FREE -> free(gamma)
+        }
+    }
+}
+
+/**
+ * The single tap decision: for a touch at (x, y) whose printed cell is that of key P, the key k maximising
+ *
+ *     log p(x | k) + T(k),     T(k) = gamma * ln P(k | context)   (with the limits of [TapFieldParams])
+ *
+ * among P and the candidate keys whose cell lies within [TapFieldParams.reach] pitches of the touch (with [TapFieldParams.walls], an experiment left off:
+ * if that key lies past a function key (no shared border
+ * with P's cell, and a function key among their common neighbours: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is an isotropic Gaussian of the shared
+ * width [sigmaP] (letter pitches) around the key's centre moved by the user's learned offset; a key wider than a letter (the space bar, a wide period)
+ * has its centre stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys of a row, or between
+ * two rows of equal height, is the printed border. Equal widths make every border a straight line (a parabola between a letter and the bar) that slides
+ * with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighbourhood and, in Protected, by the core.
+ *
+ * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and never lose area: a touch in
+ * their printed cell stays theirs. Immutable; any thread.
+ */
+class TapField(
+    val geometry: KeyboardGeometry,
+    /** the candidates (letters, digits, the space bar, comma, period) */
+    val codes: IntArray,
+    /** the learned offset (px, x and y) of a candidate's centre; null: none */
+    centreOffset: (Int) -> DoubleArray?,
+    sigmaP: Double,
+    /** null: no prior (every term 0) */
+    val prior: KeyPrior?,
+    val params: TapFieldParams,
+) {
+    val sigma: Double = sigmaP.coerceIn(params.minSigma, params.maxSigma)
+    private val n = codes.size
+    private val pitch = geometry.pitch
+    private val keys = Array(n) { geometry.byCode[codes[it]] ?: error("no key ${codes[it]}") }
+    private val x0 = DoubleArray(n); private val x1 = DoubleArray(n); private val yc = DoubleArray(n)
+    /** the prior term of each candidate (cap applied, core not: that depends on the touch) */
+    private val term = DoubleArray(n)
+    private val inv: Double
+    private val index = HashMap<Int, Int>(n * 2)
+    /** per candidate: the candidates that can be eligible for a touch near its cell (itself first) */
+    private val nearList: Array<IntArray>
+    private val slack = 0.5 * geometry.pitch
+    private val pair: Array<BooleanArray>
+
+    init {
+        val sPx = sigma * pitch
+        inv = 1.0 / (2 * sPx * sPx)
+        for (i in 0 until n) {
+            index[codes[i]] = i
+            val k = keys[i]
+            val o = centreOffset(codes[i])
+            val ox = o?.get(0) ?: 0.0; val oy = o?.get(1) ?: 0.0
+            val half = max(0.0, (k.w - pitch) / 2)
+            x0[i] = k.cx - half + ox; x1[i] = k.cx + half + ox; yc[i] = k.cy + oy
+        }
+        if (prior != null) {
+            val lp = DoubleArray(n)
+            var maxLp = Double.NEGATIVE_INFINITY
+            for (i in 0 until n) {
+                var p = max(prior.prob(codes[i]), params.minProb)
+                if (codes[i] == KeyPrior.SPACE && params.spaceFloor > 0) p = max(p, params.spaceFloor)
+                lp[i] = ln(p); maxLp = max(maxLp, lp[i])
+            }
+            for (i in 0 until n) term[i] = max(params.gamma * (lp[i] - maxLp), -params.capNats)
+        }
+        // the neighbour lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
+        val t = topologyOf(geometry, codes, keys, index, params.reach)
+        nearList = t.near; pair = t.pair
+    }
+
+    fun isCandidate(code: Int): Boolean = index.containsKey(code)
+
+    /** the prior term of [code] (no core limit), 0 for a key that is not a candidate */
+    fun term(code: Int): Double = index[code]?.let { term[it] } ?: 0.0
+
+    /** log p(x | [code]) up to the constant shared by all keys (natural log, per px^2 omitted); NEGATIVE_INFINITY for a non-candidate */
+    fun logTouch(code: Int, x: Double, y: Double): Double = index[code]?.let { logTouchIdx(it, x, y) } ?: Double.NEGATIVE_INFINITY
+
+    private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
+        val dx = if (x < x0[i]) x0[i] - x else if (x > x1[i]) x - x1[i] else 0.0
+        val dy = y - yc[i]
+        return -(dx * dx + dy * dy) * inv
+    }
+
+    /**
+     * The key for a touch at ([x], [y]) (keyboard px) whose printed cell is that of [printed]. [why] (null or size >= 2): why[0] identifies the discrete
+     * inputs of the decision at this point (which neighbours were eligible, whether the core applied), why[1] the chosen code; within a block of
+     * points with equal why[0] the decision is an argmax of smooth scores (the key-target view samples it on that basis). For a non-candidate [printed]:
+     * [printed], why = -1, -1.
+     */
+    fun decide(x: Double, y: Double, printed: Int, why: IntArray? = null): Int {
+        val pi: Int = index[printed] ?: run { if (why != null) { why[0] = -1; why[1] = -1 }; return printed }
+        val pk = keys[pi]
+        val core = params.core > 0 && PriorRule.inCore(x, y, pk, pitch, params.core)
+        // a touch given to [printed] from further outside its cell than the slack (keyboard margins): every candidate is looked at
+        val far = x < pk.cx - pk.w / 2 - slack || x > pk.cx + pk.w / 2 + slack || y < pk.cy - pk.h / 2 - slack || y > pk.cy + pk.h / 2 + slack
+        val tP = term[pi]
+        var best = pi; var bs = logTouchIdx(pi, x, y) + tP
+        var mask = (if (core) 1 shl 30 else 0) or (if (far) 1 shl 28 else 0)
+        val list = if (far) null else nearList[pi]
+        val m = list?.size ?: n
+        for (q in 0 until m) {
+            val i = if (list != null) list[q] else q
+            if (i == pi || !PriorRule.near(geometry, codes[i], x, y, params.reach)) continue
+            mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
+            var t = term[i]
+            if (core && t > tP) t = tP
+            val s = logTouchIdx(i, x, y) + t
+            if (s > bs) { bs = s; best = i }
+        }
+        // a key past a function key (meeting P's cell only at a corner a function key completes) never takes the touch: P keeps it
+        if (params.walls && best != pi && !pair[pi][best]) { best = pi; mask = mask or (1 shl 29) }
+        if (why != null) { why[0] = mask; why[1] = codes[best] }
+        return codes[best]
+    }
+
+    /**
+     * Among the keys this function could give a touch at ([x], [y]) printed on [printed] (near the touch and not past a function key, as in [decide]),
+     * the one other than [exclude] whose touch term is highest; -1 if there is none. The competitor of a tap in the per-tap record.
+     */
+    fun competitor(x: Double, y: Double, printed: Int, exclude: Int): Int {
+        val pi = index[printed] ?: return -1
+        var best = -1; var bl = Double.NEGATIVE_INFINITY
+        for (i in 0 until n) {
+            if (codes[i] == exclude || (params.walls && !pair[pi][i]) || (i != pi && !PriorRule.near(geometry, codes[i], x, y, params.reach))) continue
+            val l = logTouchIdx(i, x, y)
+            if (l > bl) { bl = l; best = codes[i] }
+        }
+        return best
+    }
+
+    /** [decide] by the definition, over every candidate (tests) */
+    fun decideBrute(x: Double, y: Double, printed: Int): Int {
+        val pi = index[printed] ?: return printed
+        val core = params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
+        var best = pi; var bs = logTouchIdx(pi, x, y) + term[pi]
+        for (i in 0 until n) {
+            if (i == pi || !PriorRule.near(geometry, codes[i], x, y, params.reach)) continue
+            val t = if (core) min(term[i], term[pi]) else term[i]
+            val s = logTouchIdx(i, x, y) + t
+            if (s > bs) { bs = s; best = i }
+        }
+        return if (!params.walls || adjacentOrVia(pi, best)) codes[best] else codes[pi]
+    }
+
+    private fun adjacentOrVia(pi: Int, k: Int): Boolean {
+        if (pi == k || adjacent(keys[pi], keys[k], pitch)) return true
+        val via = geometry.keys.filter { g -> g.code != codes[pi] && g.code != codes[k] && adjacent(keys[pi], g, pitch) && adjacent(g, keys[k], pitch) }
+        return via.isNotEmpty() && via.all { index.containsKey(it.code) }
+    }
+
+    companion object {
+        /**
+         * Whether the cells of [a] and [b] share a border: they touch (a gap of at most a twentieth of a pitch) along one axis and overlap by more than
+         * that along the other. Cells that meet only at a corner are not neighbours: a region that crossed such a corner would join its key only at a
+         * point.
+         */
+        fun adjacent(a: Key, b: Key, pitch: Double): Boolean {
+            val tol = 0.05 * pitch
+            val gapX = max(a.cx - a.w / 2 - (b.cx + b.w / 2), b.cx - b.w / 2 - (a.cx + a.w / 2))
+            val gapY = max(a.cy - a.h / 2 - (b.cy + b.h / 2), b.cy - b.h / 2 - (a.cy + a.h / 2))
+            return (gapX <= tol && gapX >= -tol && gapY < -tol) || (gapY <= tol && gapY >= -tol && gapX < -tol)
+        }
+
+        private class Topology(val geometry: KeyboardGeometry, val codes: IntArray, val reach: Double, val near: Array<IntArray>, val pair: Array<BooleanArray>)
+        @Volatile private var topology: Topology? = null
+
+        /**
+         * Which candidate can take a touch printed on which: the cells share a border, or every key that borders both is a candidate (two keys meeting
+         * at a corner of four letters, a key across the corner of the row below or above); never past a function key (Backspace beside m and below l:
+         * a region crossing there would join its key only at a point). With the reach, the touch decides which of them are near enough.
+         */
+        private fun topologyOf(geometry: KeyboardGeometry, codes: IntArray, keys: Array<Key>, index: Map<Int, Int>, reach: Double): Topology {
+            topology?.let { if (it.geometry === geometry && it.reach == reach && it.codes.contentEquals(codes)) return it }
+            val n = codes.size; val pitch = geometry.pitch; val all = geometry.keys
+            val pair = Array(n) { i -> BooleanArray(n) { j -> i == j || adjacent(keys[i], keys[j], pitch) || run {
+                val via = all.filter { g -> g.code != codes[i] && g.code != codes[j] && adjacent(keys[i], g, pitch) && adjacent(g, keys[j], pitch) }
+                via.isNotEmpty() && via.all { index.containsKey(it.code) }
+            } } }
+            // per key: the candidates whose cell lies within the reach (plus half a pitch of slack) of its cell: all that can be near a touch it is given
+            val r = reach * pitch + 0.5 * pitch
+            val near = Array(n) { i -> (listOf(i) + (0 until n).filter { j -> j != i && rectDist(keys[i], keys[j]) <= r }).toIntArray() }
+            return Topology(geometry, codes.copyOf(), reach, near, pair).also { topology = it }
+        }
+
+        /** distance between two cells (0 when they touch or overlap) */
+        fun rectDist(a: Key, b: Key): Double {
+            val dx = max(max(a.cx - a.w / 2 - (b.cx + b.w / 2), b.cx - b.w / 2 - (a.cx + a.w / 2)), 0.0)
+            val dy = max(max(a.cy - a.h / 2 - (b.cy + b.h / 2), b.cy - b.h / 2 - (a.cy + a.h / 2)), 0.0)
+            return sqrt(dx * dx + dy * dy)
+        }
+
+        /** whether the cells of [a] and [b] meet only at a corner */
+        fun cornerOnly(a: Key, b: Key, pitch: Double): Boolean {
+            val tol = 0.05 * pitch
+            val gapX = max(a.cx - a.w / 2 - (b.cx + b.w / 2), b.cx - b.w / 2 - (a.cx + a.w / 2))
+            val gapY = max(a.cy - a.h / 2 - (b.cy + b.h / 2), b.cy - b.h / 2 - (a.cy + a.h / 2))
+            return Math.abs(gapX) <= tol && Math.abs(gapY) <= tol
+        }
+
+        /** the candidates of a geometry: letters, digits, the space bar, and (with [punctuation]) comma and period */
+        fun candidates(g: KeyboardGeometry, punctuation: Boolean = true): IntArray =
+            g.keys.filter { it.isLetter || it.isDigit || it.code == KeyPrior.SPACE || (punctuation && (it.code == ','.code || it.code == '.'.code)) }
+                .map { it.code }.distinct().toIntArray()
+
+        /** the shared width (letter pitches) of a touch model: the root mean of the letters' per-axis variances (before clamping) */
+        fun sharedSigma(tm: TouchModel): Double {
+            var s = 0.0; var c = 0
+            for (p in tm.params) if (p.code in 'a'.code..'z'.code) { s += (p.cov.a + p.cov.d) / 2; c++ }
+            return if (c == 0) 0.3 else sqrt(s / c)
+        }
+
+        /** the learned offsets of a touch model as px offsets (letters and digits; other keys none) */
+        fun offsetsOf(tm: TouchModel): (Int) -> DoubleArray? = { code ->
+            if ((code in 'a'.code..'z'.code || code in '0'.code..'9'.code) && tm.covers(code)) {
+                val k = tm.geometry.byCode[code]!!; val c = tm.shiftedCentre(code)
+                doubleArrayOf(c[0] - k.cx, c[1] - k.cy)
+            } else null
+        }
+    }
+}
+
+/**
+ * The next-key probability of the comma and period keys for the decision function. The n-gram knows no punctuation: its prior gives the end of a word a
+ * probability and splits it by fixed shares ([KeyPriorParams]: period 6 %, comma 4 %). At a word start (nothing typed yet) the model's next-token
+ * distribution at the boundary, when it was read for this word slot, gives the mass of the tokens that begin with a comma or a period directly after the
+ * previous word (a mark typed after the space attaches to that word). Every value is floored at [BASE], so the keys keep their own area where nothing
+ * is known.
+ */
+object PunctuationPrior {
+    const val BASE = 0.01
+    private val CODES = intArrayOf(','.code, '.'.code)
+
+    /** [prior] with the comma and period entries set: [model] = (comma, period) masses at a word start, or null */
+    fun apply(prior: KeyPrior, wordStart: Boolean, model: DoubleArray?, base: Double = BASE): KeyPrior {
+        val c = if (wordStart && model != null) model[0] else prior.prob(','.code)
+        val p = if (wordStart && model != null) model[1] else prior.prob('.'.code)
+        return prior.withProbs(CODES, doubleArrayOf(maxOf(c, base), maxOf(p, base)))
+    }
+
+    /** the (comma, period) masses among [pieces] (token texts) with natural-log probabilities [logProbs]: tokens whose text begins with that mark */
+    fun masses(pieces: List<String>, logProbs: DoubleArray): DoubleArray {
+        val out = DoubleArray(2)
+        for (i in 0 until minOf(pieces.size, logProbs.size)) {
+            val s = pieces[i]
+            if (s.isEmpty() || logProbs[i].isNaN()) continue
+            when (s[0]) { ',' -> out[0] += kotlin.math.exp(logProbs[i]); '.' -> out[1] += kotlin.math.exp(logProbs[i]) }
+        }
+        return out
+    }
+}
+
+/** A prior with everything but the flat floor of [kp] on [code]: the confidently wrong context of the worst-case simulation and tests. */
+fun peakedPrior(code: Int, kp: KeyPriorParams): KeyPrior {
+    val lexNext = DoubleArray(KeyPrior.CODES.size); lexNext[KeyPrior.indexOf(code)] = 1.0
+    return KeyPrior.mix(lexNext, 1.0, kp.unknownFloor, kp, 1)
+}
+
+/** Connectivity and thinness of a label map (the tests of the decision function and of the key-target overlay use it). */
+object RegionCheck {
+    class Result(val problems: List<String>, val tips: Int, val pieces: Int)
+
+    /**
+     * Problems of the label map [g] ([w] x [h]): every label must be ONE 4-connected piece containing a [minWidth] x [minWidth] square of its own label,
+     * apart from raster tips: pieces of at most [tipPx] pixels that touch a pixel of the same label diagonally (where a region narrows to a point, at
+     * a corner where three regions meet, the pixel centres inside it can touch only at their corners). Anything else (an island, a second piece, a
+     * piece without a square of [minWidth]) is a problem.
+     */
+    fun check(g: IntArray, w: Int, h: Int, minWidth: Int, tipPx: Int = 3, ignore: Int? = null, crumbsOk: Boolean = false): Result {
+        val out = ArrayList<String>()
+        val comp = IntArray(w * h) { -1 }
+        val stack = IntArray(w * h)
+        val sq = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x
+            sq[p] = if (x == 0 || y == 0 || g[p - 1] != g[p] || g[p - w] != g[p] || g[p - w - 1] != g[p]) 1 else 1 + minOf(sq[p - 1], sq[p - w], sq[p - w - 1])
+        }
+        class Piece(val lab: Int, val size: Int, val thick: Boolean, val start: Int, val diag: Boolean)
+        val pieces = ArrayList<Piece>()
+        var nc = 0
+        for (p0 in 0 until w * h) {
+            if (comp[p0] >= 0) continue
+            val lab = g[p0]; var sp = 0; stack[sp++] = p0; comp[p0] = nc
+            var thick = false; var size = 0; var diag = false
+            while (sp > 0) {
+                val p = stack[--sp]; size++
+                if (sq[p] >= minWidth) thick = true
+                val x = p % w; val y = p / w
+                if (x > 0 && comp[p - 1] < 0 && g[p - 1] == lab) { comp[p - 1] = nc; stack[sp++] = p - 1 }
+                if (x < w - 1 && comp[p + 1] < 0 && g[p + 1] == lab) { comp[p + 1] = nc; stack[sp++] = p + 1 }
+                if (y > 0 && comp[p - w] < 0 && g[p - w] == lab) { comp[p - w] = nc; stack[sp++] = p - w }
+                if (y < h - 1 && comp[p + w] < 0 && g[p + w] == lab) { comp[p + w] = nc; stack[sp++] = p + w }
+                for (dy in intArrayOf(-1, 1)) for (dx in intArrayOf(-1, 1)) {
+                    val xx = x + dx; val yy = y + dy
+                    if (xx in 0 until w && yy in 0 until h && g[yy * w + xx] == lab && g[y * w + xx] != lab && g[yy * w + x] != lab) diag = true
+                }
+            }
+            pieces.add(Piece(lab, size, thick, p0, diag)); nc++
+        }
+        var tips = 0
+        for ((lab, ps) in pieces.groupBy { it.lab }) {
+            if (lab == ignore) continue   // no key (the keyboard's margins): any shape
+            val main = ps.maxByOrNull { it.size }!!
+            if (!main.thick) out.add("label $lab: its largest piece (${main.size} px) has no ${minWidth}x$minWidth square at ${main.start % w},${main.start / w}")
+            for (p in ps) if (p !== main) {
+                if (p.size <= tipPx && (p.diag || crumbsOk)) tips++
+                else out.add("label $lab: a second piece of ${p.size} px at ${p.start % w},${p.start / w}")
+            }
+        }
+        return Result(out, tips, pieces.size)
+    }
+}

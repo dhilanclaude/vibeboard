@@ -2,6 +2,7 @@
 package dev.vibeboard.engine
 
 import dev.vibeboard.collect.KeyGeometry
+import dev.vibeboard.collect.Keys
 import dev.vibeboard.collect.Tap
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
@@ -11,6 +12,10 @@ import dev.vibeboard.engine.decode.KeyPriorParams
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.PriorRule
 import dev.vibeboard.engine.decode.PriorRuleParams
+import dev.vibeboard.engine.decode.PunctuationPrior
+import dev.vibeboard.engine.decode.TapField
+import dev.vibeboard.engine.decode.TapFieldParams
+import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.engine.decode.TouchModel
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.LiveDecoder
@@ -38,8 +43,50 @@ import java.util.concurrent.atomic.AtomicReference
  * work on the decoder yields to a due prior ([yieldTo]); the job's thread runs just under the main thread.
  */
 object KeyPriors {
+    /** the earlier on/off switch: true means [TapMode.PROTECTED], false [TapMode.OFF] while [MODE_PREF] has not been chosen ([modeOf]) */
     const val PREF = "vb_key_priors"
     const val DEFAULT = false
+    /** the setting "Key targets": off, protected or free ([TapMode.pref]) */
+    const val MODE_PREF = "vb_key_targets"
+    /** a fresh install: off, as the on/off switch was (the user's own choice is migrated by [modeOf]) */
+    val DEFAULT_MODE = TapMode.OFF
+    /** "Move key labels": one switch per mode (on in Free, off in Protected by default) */
+    const val LABELS_PROTECTED_PREF = "vb_key_labels_protected"
+    const val LABELS_FREE_PREF = "vb_key_labels_free"
+    const val LABELS_PROTECTED_DEFAULT = false
+    const val LABELS_FREE_DEFAULT = true
+
+    /** the mode from the stored values: [chosen] the new setting if it was ever set; [legacyOn] the old switch if it was ever set */
+    @JvmStatic fun modeOf(chosen: String?, legacyOn: Boolean?): TapMode =
+        TapMode.of(chosen) ?: when (legacyOn) { true -> TapMode.PROTECTED; false -> TapMode.OFF; null -> DEFAULT_MODE }
+
+    /** [modeOf] the preferences; the old switch's value is written once as the new setting and the old key removed */
+    @JvmStatic fun modeFrom(p: android.content.SharedPreferences): TapMode {
+        val chosen = if (p.contains(MODE_PREF)) p.getString(MODE_PREF, null) else null
+        val legacy = if (p.contains(PREF)) p.getBoolean(PREF, DEFAULT) else null
+        val m = modeOf(chosen, legacy)
+        if (chosen == null && legacy != null) try { p.edit().putString(MODE_PREF, m.pref).remove(PREF).apply() } catch (_: Throwable) {}
+        return m
+    }
+
+    /** whether labels move in [m] (the switch of that mode) */
+    @JvmStatic fun labelsFrom(p: android.content.SharedPreferences, m: TapMode): Boolean = when (m) {
+        TapMode.OFF -> false
+        TapMode.PROTECTED -> p.getBoolean(LABELS_PROTECTED_PREF, LABELS_PROTECTED_DEFAULT)
+        TapMode.FREE -> p.getBoolean(LABELS_FREE_PREF, LABELS_FREE_DEFAULT)
+    }
+
+    /** sets the mode ([enabled] follows: on unless [TapMode.OFF]) */
+    @JvmStatic fun setMode(m: TapMode) { if (m != TapMode.OFF) mode = m; enabled = m != TapMode.OFF }
+
+    /** the mode in effect when [enabled] (and the one the key-target view previews when not); never OFF */
+    @Volatile @JvmField var mode = TapMode.PROTECTED
+    /** tests and comparisons only: the rule before the single decision function ([PriorRule] over the static decision) */
+    @Volatile @JvmField var oldRule = false
+    /** the decision function's weights per mode (generic values, docs/engine-decoder.md "One decision function") */
+    val FIELD_PROTECTED = TapFieldParams.protected(0.5)
+    val FIELD_FREE = TapFieldParams.free(0.5)
+    fun fieldParams(m: TapMode): TapFieldParams = if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
     /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0
@@ -87,12 +134,27 @@ object KeyPriors {
      */
     class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry,
                    val ngram: KeyPrior = prior, val model: KeyPrior? = null, val modelLive: Boolean = false,
-                   cands: IntArray? = null, val ahead: Boolean = false) {
+                   cands: IntArray? = null, val ahead: Boolean = false,
+                   /** the personal hit regions' offsets of this layout when they are on (the learned centres of the decision function), else null */
+                   val offsets: OffsetTable? = null) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
         /** when it was published (System.nanoTime), for the lead of a touch over it */
         @Volatile var publishedNs = 0L
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
-        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead)
+        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
+        @Volatile private var fieldP: TapField? = null
+        @Volatile private var fieldF: TapField? = null
+        /** the single decision function of [m] for this state (built once per mode, any thread; immutable) */
+        fun field(m: TapMode): TapField {
+            val f = if (m == TapMode.FREE) fieldF else fieldP
+            if (f != null) return f
+            val off = offsets
+            val built = TapField(geometry, TapField.candidates(geometry), { code ->
+                if (off == null || !(Keys.isAlignable(code))) null else off[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
+            }, TapField.sharedSigma(touch), prior, fieldParams(m))
+            if (m == TapMode.FREE) fieldF = built else fieldP = built
+            return built
+        }
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
@@ -553,11 +615,18 @@ object KeyPriors {
 
     private fun computeLive(r: Request): Snapshot? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
-        val prior = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
+        val prior0 = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
         // the model-mixed prior: a lookup in the word's letter table when it is there (never waited for), timed apart from the n-gram's prior
-        val model = if (r.ahead || r.noModel) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior, record = !r.preview)
+        val model0 = if (r.ahead || r.noModel) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior0, record = !r.preview)
+        // the comma and period keys' prior (the decision function's punctuation candidates): the model's marks at a word start, else the n-gram's word end
+        val punct = if (r.typed.isEmpty() && !r.ahead && !r.noModel) ModelKeyPriors.punctFor(r.slot) else null
+        val prior = PunctuationPrior.apply(prior0, r.typed.isEmpty(), punct)
+        val model = model0?.let { PunctuationPrior.apply(it, r.typed.isEmpty(), punct) }
         val live = model != null && ModelKeyPriors.live
-        return Snapshot(r.stateId, r.geometry.profile.signature, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead)
+        val sig = r.geometry.profile.signature
+        val offsets = if (HitEngine.enabled) HitEngine.tableFor(sig) else null
+        return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets)
+            .also { if (!oldRule) it.field(mode) }   // the decision function is built here, on the prior's thread, not at the touch
     }
 
     fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
@@ -589,7 +658,7 @@ object KeyPriors {
         val k = synchronized(publishLock) { keptFor(r.key) } ?: return null
         if (k.snap.signature != signature) return null
         rolloverAssumed = r.key
-        return Snapshot(AHEAD_ID, k.snap.signature, k.snap.prior, k.snap.touch, k.snap.geometry, k.snap.ngram, null, false, k.snap.cands, ahead = true)
+        return Snapshot(AHEAD_ID, k.snap.signature, k.snap.prior, k.snap.touch, k.snap.geometry, k.snap.ngram, null, false, k.snap.cands, ahead = true, offsets = k.snap.offsets)
             .also { it.publishedNs = k.snap.publishedNs }
     }
 
@@ -623,10 +692,18 @@ object KeyPriors {
     /** The key with the prior for a touch at ([x], [y]) (keyboard coordinates) that the static rule gives to [static] and the printed cells to [stock]. */
     fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key = decide(s, keyboard, x, y, static, stock, null)
 
-    /** [decide]; [why]: see [PriorRule.decide] (the key-target view) */
+    /**
+     * [decide]; [why]: see [TapField.decide] / [PriorRule.decide] (the key-target view). With the single decision function (every mode but the old rule)
+     * the static decision plays no part: the function's touch term carries the learned offsets itself; [static] is only what is returned when the
+     * function keeps the key the static rule would give.
+     */
     fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key {
         if (why != null) { why[0] = -1; why[1] = -1 }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
+        if (!oldRule) {
+            val code = s.field(mode).decide(x.toDouble(), y.toDouble(), pc, why)
+            return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }
+        }
         val printed = s.geometry.byCode[pc] ?: return static
         val code = PriorRule.decide(x.toDouble(), y.toDouble(), sc, printed, s.prior, s.touch, s.cands, RULE, why)
         if (code == sc) return static
@@ -711,6 +788,7 @@ object KeyPriors {
 
     /** tests */
     fun resetForTest() {
+        oldRule = false; mode = TapMode.PROTECTED
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
         downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; lastRequest = null; keyIndex = null; compute = ::computeLive
         runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }

@@ -15,6 +15,7 @@ import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.PriorRule
 import dev.vibeboard.engine.decode.SubtreeMass
+import dev.vibeboard.engine.decode.TapMode
 import kotlin.math.floor
 
 /**
@@ -45,6 +46,8 @@ object KeyTargetShadow : KeyTargetHook {
             KeyTargetTally.count(job, static, KeyTargetTally.MODE_ON)
             // the third rule, the model-mixed prior: decided after the word on the decoder's thread from the snapshot each touch used
             if (ModelKeyPriors.shadowWanted()) DecoderShadow.executor.execute { modelShadow(job, static) }
+            // the modes of "Key targets" side by side on these taps (each touch kept its snapshot)
+            if (dev.vibeboard.collect.VbCollect.collecting()) DecoderShadow.executor.execute { modeShadow(job, static) }
             return
         }
         if (KeyPriors.enabled || !DecoderShadow.enabled) return
@@ -140,6 +143,49 @@ object KeyTargetShadow : KeyTargetHook {
             Timing.record("key_shadow_model_failed", 0f, 1)
         }
     }
+
+    /**
+     * The modes of "Key targets" compared on real taps (counters only; docs/engine-decoder.md "One decision function"): for every labelled tap whose touch
+     * had a prior, the key each mode would have given it with that touch's own snapshot: `keyshadow.vs_off` (the static rule), `vs_old` (the rule before
+     * the single decision function: [PriorRule] over the static key), `vs_protected` and `vs_free` (the decision function), each counted by
+     * [KeyTargetTally.count] against the key the live mode assigned (zone `punct` where the comma or period key is any of the keys involved); per word
+     * `keyshadow.live_MODE.words` names the live mode. The mode that is live has `differ` 0 by construction (a built-in check). Timing `key_shadow_modes`.
+     */
+    private fun modeShadow(job: KeyTargetJob, static: IntArray) {
+        try {
+            val t0 = System.nanoTime()
+            val n = job.labels.size
+            val off = IntArray(n) { Tap.NO_CODE }; val old = IntArray(n) { Tap.NO_CODE }
+            val pro = IntArray(n) { Tap.NO_CODE }; val fre = IntArray(n) { Tap.NO_CODE }
+            val punct = BooleanArray(n)
+            var any = false
+            for (k in 0 until n) {
+                val t = job.labels[k].tap
+                val s = t.priorSnap as? KeyPriors.Snapshot ?: continue
+                if (job.states[k] < 0 || k >= static.size) continue
+                any = true
+                val x = floor(t.x.toDouble()); val y = floor(t.y.toDouble())
+                val pc = if (t.stockCode != Tap.NO_CODE) t.stockCode else s.geometry.printedKey(x, y).code
+                off[k] = static[k]
+                old[k] = decideWith(t, s, static[k], s.cands)
+                pro[k] = s.field(TapMode.PROTECTED).decide(x, y, pc)
+                fre[k] = s.field(TapMode.FREE).decide(x, y, pc)
+                punct[k] = isPunct(off[k]) || isPunct(old[k]) || isPunct(pro[k]) || isPunct(fre[k]) || isPunct(t.code) || isPunct(pc) || isPunct(job.labels[k].target)
+            }
+            if (!any) return
+            job.count("keyshadow.live_${if (KeyPriors.oldRule) "old" else KeyPriors.mode.pref}.words", 1)
+            KeyTargetTally.count(job, off, "vs_off", punct)
+            KeyTargetTally.count(job, old, "vs_old", punct)
+            KeyTargetTally.count(job, pro, "vs_protected", punct)
+            KeyTargetTally.count(job, fre, "vs_free", punct)
+            Timing.record("key_shadow_modes", (System.nanoTime() - t0) / 1e6f, n)
+        } catch (_: Throwable) {
+            Timing.record("key_shadow_modes_failed", 0f, 1)
+        }
+    }
+
+    /** tests: the modes' shadow of [job] on the calling thread */
+    fun modeShadowForTest(job: KeyTargetJob, static: IntArray) = modeShadow(job, static)
 
     /** tests: the model-mixed shadow of [job] on the calling thread */
     fun modelShadowForTest(job: KeyTargetJob, static: IntArray) = modelShadow(job, static)

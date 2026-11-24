@@ -43,6 +43,7 @@ fun keyPriorEval(args: List<String>) {
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
     val rnd = Random(seed * 7919 + 17)
+    val rnd2 = Random(seed * 31 + 5)   // the comparison's uniform points (the taps of every system stay those of the earlier runs)
 
     val cands = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
     val alnum = geometry.keys.filter { it.isLetter || it.isDigit }
@@ -78,7 +79,11 @@ fun keyPriorEval(args: List<String>) {
     // the model-mixed prior (docs/engine-decoder.md, "Model-mixed key targets"): `mix=A,B [floor=F] [k=K]` on a system with a prior. The model is asked once per
     // word of a sentence after the first, with the intended words before it as the text (as the keyboard's prediction after a space reads the field; a
     // sentence is a message here, so its first word has no model prior, as at a field start), for its best K word-start tokens.
-    class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024)
+    // the single decision function (docs/engine-decoder.md, "One decision function"): `field=protected|free [gamma=G] [sigma=S] [punct=0|1]` on a system
+    // with a prior; `cmp=1` also compares it, tap by tap and at one uniform point per tap, with the old rule (PriorRule with gamma cap core reach of the
+    // line, static base = the line's base) under the same prior; `adv=1` gives every letter tap a confidently wrong prior (its nearest neighbour 0.95)
+    class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024,
+              val field: TapFieldParams? = null, val sigma: Double? = null, val punct: Boolean = true, val cmp: Boolean = false, val adv: Boolean = false)
     val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
         "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
@@ -88,7 +93,44 @@ fun keyPriorEval(args: List<String>) {
     val systems = specs.map { l ->
         val t = l.split(Regex("\\s+")); val o = t.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
-            o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt())
+            o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
+            o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble()) },
+            o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1")
+    }
+    val fieldOffsets = TapField.offsetsOf(tm)
+    val fieldSigma = TapField.sharedSigma(tm)
+    val candsP = TapField.candidates(geometry, true); val candsN = TapField.candidates(geometry, false)
+    System.err.println("FIELD sigma=%.3f P (shared width of the typist's model, before clamping)".format(fieldSigma))
+    val letterKeys = geometry.keys.filter { it.isLetter }
+    val areaTop = letterKeys.minOf { it.cy - it.h / 2 }; val areaBottom = bar.cy + bar.h / 2
+    /** the confidently wrong prior for a tap aimed at [aim] landing at (x, y): the aim's nearest letter neighbour (to the touch) gets almost everything */
+    fun advPrior(aim: Int, x: Double, y: Double): KeyPrior {
+        var nb = -1; var bd = Double.MAX_VALUE
+        for (k in letterKeys) if (k.code != aim) { val d = (k.cx - x) * (k.cx - x) + (k.cy - y) * (k.cy - y); if (d < bd) { bd = d; nb = k.code } }
+        return peakedPrior(nb, kp)
+    }
+    val whyOld = IntArray(2)
+    /** compares the field's decision [kNew] with the old rule's at (x, y); counters with suffix [sfx] */
+    fun compare(m: Metrics, sys: Sys, x: Double, y: Double, prior: KeyPrior, field: TapField, sfx: String) {
+        val pk = printedOf(x, y)
+        val kNew = field.decide(x, y, pk.code)
+        val st = staticOf(x, y, sys.base)
+        val old = PriorRule.decide(x, y, st, pk, prior, tm, cands, sys.rule!!, whyOld)
+        m.add("cmp_n$sfx")
+        if (kNew == old) return
+        m.add("cmp_differ$sfx")
+        val k0 = whyOld[0]
+        val d = 0.1 * geometry.pitch
+        fun oldAt(xx: Double, yy: Double): Int { val p2 = printedOf(xx, yy); return PriorRule.decide(xx, yy, staticOf(xx, yy, sys.base), p2, prior, tm, cands, sys.rule) }
+        val why = when {
+            kNew == ','.code || kNew == '.'.code || old == ','.code || old == '.'.code -> "punct"
+            (st == 32) != (pk.code == 32) -> "spaceedge"
+            k0 >= 0 && k0 != st -> "seam"                                // the old base rules (static regions, touch model) disagree here
+            oldAt(x + d, y) != old || oldAt(x - d, y) != old || oldAt(x, y + d) != old || oldAt(x, y - d) != old -> "border"
+            PriorRule.inCore(x, y, pk, geometry.pitch, sys.rule.core) -> "core"
+            else -> "other"
+        }
+        m.add("cmp_$why$sfx")
     }
     val metrics = systems.map { Metrics() }
     val times = ArrayList<Long>()
@@ -172,6 +214,7 @@ fun keyPriorEval(args: List<String>) {
         val tables = tablesFor(sent)
         val mixCache = HashMap<String, KeyPrior>()
         for ((s, sys) in systems.withIndex()) {
+            val fieldCache = java.util.IdentityHashMap<KeyPrior, TapField>()
             val m = metrics[s]
             val out = ArrayList<String>(); val lit = ArrayList<String>()
             val tx = ArrayList<Double>(); val ty = ArrayList<Double>(); val ts = StringBuilder(); var start = 0
@@ -214,7 +257,31 @@ fun keyPriorEval(args: List<String>) {
                             p
                         }
                     }
-                    k = PriorRule.decide(x, y, st, printedOf(x, y), prior, tm, cands, sys.rule)
+                    val fp = sys.field
+                    val adv = sys.adv && aim != 32
+                    if (fp == null) k = PriorRule.decide(x, y, st, printedOf(x, y), if (adv) advPrior(aim, x, y) else prior, tm, cands, sys.rule)
+                    else {
+                        // the comma and period keys get the prior the app gives them without a model reading: the n-gram word end, floored
+                        val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)
+                        val field = if (adv) TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigma, pr, fp)
+                            else fieldCache.getOrPut(prior) { TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigma, pr, fp) }
+                        k = field.decide(x, y, printedOf(x, y).code)
+                        if (sys.cmp) {
+                            compare(m, sys, x, y, pr, field, "")
+                            // one uniform point of the letter rows and the space bar's row under the same prior: the area view of the differences
+                            val ux = rnd2.nextDouble() * geometry.widthPx; val uy = areaTop + rnd2.nextDouble() * (areaBottom - areaTop)
+                            compare(m, sys, ux, uy, pr, field, "_area")
+                        }
+                    }
+                    if (adv) {
+                        // where the tap landed: distance from the aimed key's centre in pitches
+                        val ak = geometry.byCode[aim]!!
+                        val dist = Math.hypot(x - ak.cx, y - ak.cy) / geometry.pitch
+                        val bin = if (dist < 0.2) "0" else if (dist < 0.35) "1" else "2"
+                        m.add("adv_taps_$bin"); if (k != aim) m.add("adv_wrong_$bin")
+                        if (st == aim && k != aim) m.add("adv_flip_bad_$bin")
+                    }
+                    if (k == ','.code || k == '.'.code) m.add("to_punct")
                 }
                 val isOol = wi >= 0 && ool[wi]
                 val sfx = if (wi < 0) "" else if (isOol) "_ool" else "_lex"
@@ -321,6 +388,20 @@ fun keyPriorMerge(args: List<String>) {
             "%.2f±%.2f".format(mu, se) + (dd?.let { " (%+.2f±%.2f)".format(it.first, it.second) } ?: "")
         }
         println(lab + "\t" + cells.joinToString("\t"))
+    }
+    // the single decision function's extra counters (systems with field= and cmp=1 / adv=1): rates over the summed counts of all shards
+    val extra = listOf("to_punct" to listOf("taps_lex", "taps_ool", "taps_space"))
+    for (lab in labels) {
+        val tot = Metrics(); for (sh in shards) for ((k, v) in sh[lab]!!.v) tot.add(k, v)
+        val parts = ArrayList<String>()
+        for ((num, den) in extra) { val d = den.sumOf { tot[it] }; if (tot[num] > 0 && d > 0) parts += "$num/1000=%.2f".format(1000 * tot[num] / d) }
+        for (sfx in listOf("", "_area")) if (tot["cmp_n$sfx"] > 0) {
+            val n = tot["cmp_n$sfx"]; val df = tot["cmp_differ$sfx"]
+            parts += "cmp$sfx differ=%.3f%%".format(100 * df / n) + listOf("seam", "spaceedge", "punct", "border", "core", "other").joinToString("") { w ->
+                " $w=%.1f%%".format(if (df > 0) 100 * tot["cmp_$w$sfx"] / df else 0.0) }
+        }
+        for (b in listOf("0", "1", "2")) if (tot["adv_taps_$b"] > 0) parts += "adv_d$b wrong/1000=%.1f flipbad/1000=%.1f (n=%.0f)".format(1000 * tot["adv_wrong_$b"] / tot["adv_taps_$b"], 1000 * tot["adv_flip_bad_$b"] / tot["adv_taps_$b"], tot["adv_taps_$b"])
+        if (parts.isNotEmpty()) println("EXTRA\t$lab\t" + parts.joinToString("; "))
     }
     // cost of the prior by taps so far (first system with a prior)
     val withPrior = labels.firstOrNull { l -> shards[0][l]!!.v.keys.any { it.startsWith("prior_len_") } }

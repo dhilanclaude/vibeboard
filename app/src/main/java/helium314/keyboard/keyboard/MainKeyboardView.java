@@ -581,12 +581,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         return mTimerHandler.popDoubleTapShiftKeyTimer();
     }
 
+
+    // vibeboard: the key detector's correction (touch = view + correction), for the moving key labels' raster
+    public int keyDetectorCorrectionX() { return mKeyDetector.getTouchX(0); }
+    public int keyDetectorCorrectionY() { return mKeyDetector.getTouchY(0); }
     // vibeboard: debug overlay (key cells, tap points of the current word, candidate scores)
     @Override
     protected void onDraw(@NonNull final Canvas canvas) {
         super.onDraw(canvas);
         VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
         dev.vibeboard.engine.KeyViz.draw(canvas, this, mKeyDetector); // vibeboard: key targets (debug; one volatile read when off)
+        if (dev.vibeboard.engine.KeyLabels.enabled) dev.vibeboard.engine.KeyLabels.attach(this); // vibeboard: moving key labels
     }
 
     @SuppressLint("ClickableViewAccessibility")
