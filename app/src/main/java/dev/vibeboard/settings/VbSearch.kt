@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.settings
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import dev.vibeboard.collect.CollectPrefs
+import dev.vibeboard.collect.CorrLog
+import dev.vibeboard.collect.LearnedBackup
+import dev.vibeboard.collect.VbLearner
+import dev.vibeboard.engine.HitEngine
+import dev.vibeboard.engine.KeyPriors
+import dev.vibeboard.engine.KeyViz
+import dev.vibeboard.engine.ModelKeyPriors
+import dev.vibeboard.llm.LlmPrefs
+import dev.vibeboard.personal.PersonalPrefs
+import dev.vibeboard.shadow.DecoderShadow
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.latin.R
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.SettingsDestination
+import helium314.keyboard.settings.preferences.Preference
+
+/**
+ * The settings search of the screens that Vibeboard added to HeliBoard's settings.
+ *
+ * HeliBoard's search ([helium314.keyboard.settings.SettingsContainer]) only knows the [Setting]s that the screens of
+ * HeliBoard create. Vibeboard's own Compose screens build their rows directly, so nothing of them was searchable.
+ * Every setting, button and switch of those screens is listed here once ([entries]) with where it is shown, and
+ * [createSettings] turns the list into search results that open that screen. A screen listed in [VbScreen] gets an entry
+ * of its own. VbSearchTest fails when a row of one of these screens has no entry, when an entry is not on its screen,
+ * and when a screen is not in the navigation graph.
+ *
+ * The typing, haptic, space and layout settings of Vibeboard are on HeliBoard's screens and are created there as
+ * [Setting]s (search results show them in place, like all of HeliBoard's), VbSearchTest checks those too.
+ */
+enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val summary: Int?, val keywords: String) {
+    DATA(SettingsDestination.VibeboardData, R.string.vb_data_title, R.string.vb_data_summary,
+        "privacy statistics collect logging debug export erase delete personal learned key targets decoder backup"),
+    CORRECTION_LOG(SettingsDestination.CorrectionLog, R.string.vb_corrlog_title, R.string.vb_corrlog_view_summary,
+        "view review corrections autocorrect debug export clear"),
+    START(SettingsDestination.StartSuggestions, R.string.vb_start_title, R.string.vb_start_enabled_summary,
+        "empty text box own three suggestions words phrases greeting"),
+    MODEL(SettingsDestination.LanguageModel, R.string.vb_llm_title, R.string.vb_llm_no_model_summary,
+        "model llm gguf import download neural network predictions suggestions benchmark threads speed"),
+    ;
+
+    val entryKey get() = "vb_screen_" + name.lowercase()
+}
+
+/**
+ * One searchable item: [key] is the preference key, or a name of its own for rows that are buttons; [screen] is the
+ * screen that shows it; a result opens [opens] instead where the row itself opens another screen.
+ */
+class VbEntry(
+    val key: String,
+    @StringRes val title: Int,
+    @StringRes val summary: Int?,
+    val keywords: String,
+    val screen: VbScreen,
+    val opens: VbScreen? = null,
+)
+
+object VbSearch {
+    private const val COLLECT = "collect data statistics logging privacy"
+    private const val DEBUG = "debug developer"
+
+    val entries: List<VbEntry> = VbScreen.values().map { VbEntry(it.entryKey, it.title, it.summary, it.keywords, it) } + listOf(
+        // Vibeboard data
+        VbEntry(HitEngine.PREF, R.string.vb_hit_title, R.string.vb_hit_summary,
+            "touch tap thumb accuracy keys typos learn regions", VbScreen.DATA),
+        VbEntry(HitEngine.SPACE_PREF, R.string.vb_hit_space_title, R.string.vb_hit_space_summary,
+            "spacebar space bar top edge reach letter keys", VbScreen.DATA),
+        VbEntry(KeyPriors.MODE_PREF, R.string.vb_key_targets_title, R.string.vb_key_targets_summary,
+            "key targets context aware protected free off hit regions decoder touch keyboard", VbScreen.DATA),
+        VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_protected_title, R.string.vb_key_labels_protected_summary,
+            "key targets labels letters move draw", VbScreen.DATA),
+        VbEntry(KeyPriors.LABELS_FREE_PREF, R.string.vb_key_labels_free_title, R.string.vb_key_labels_free_summary,
+            "key targets labels letters move draw", VbScreen.DATA),
+        VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
+            "key targets language model llm next letter", VbScreen.DATA),
+        VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
+            "key targets overlay regions visualise draw $DEBUG", VbScreen.DATA),
+        VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
+            "key targets overlay language model compare $DEBUG", VbScreen.DATA),
+        VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
+            "$COLLECT thumbs taps keys", VbScreen.DATA),
+        VbEntry(CollectPrefs.TUNING, R.string.vb_collect_tuning_title, R.string.vb_collect_tuning_summary,
+            "$COLLECT scores ranks outcomes suggestions word boundaries", VbScreen.DATA),
+        VbEntry(CollectPrefs.TIMING, R.string.vb_collect_timing_title, R.string.vb_collect_timing_summary,
+            "$COLLECT speed slow performance latency", VbScreen.DATA),
+        VbEntry(CollectPrefs.TAP_SAMPLE, R.string.vb_collect_tap_sample_title, R.string.vb_collect_tap_sample_summary,
+            "$COLLECT touch taps offset", VbScreen.DATA),
+        VbEntry(DecoderShadow.PREF, R.string.vb_decoder_shadow_title, R.string.vb_decoder_shadow_summary,
+            "decoder experimental word log numbers $COLLECT", VbScreen.DATA),
+        VbEntry(CollectPrefs.WARNINGS, R.string.vb_collect_warnings_title, R.string.vb_collect_warnings_summary,
+            "saving problems storage errors message suggestion strip", VbScreen.DATA),
+        VbEntry(CollectPrefs.DEBUG_OVERLAY, R.string.vb_debug_overlay_title, R.string.vb_debug_overlay_summary,
+            "overlay key cells tap points candidate scores draw $DEBUG", VbScreen.DATA),
+        VbEntry(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, R.string.vb_debug_editor_trace_title, R.string.vb_debug_editor_trace_summary,
+            "trace editor calls record text field log $DEBUG", VbScreen.DATA),
+        VbEntry("vb_debug_editor_trace_copy", R.string.vb_debug_editor_trace_copy, R.string.vb_debug_editor_trace_copy_summary,
+            "trace editor clipboard export $DEBUG", VbScreen.DATA),
+        VbEntry("vb_debug_editor_trace_file", R.string.vb_debug_editor_trace_file, null,
+            "trace editor export save file $DEBUG", VbScreen.DATA),
+        VbEntry("vb_debug_editor_trace_clear", R.string.vb_debug_editor_trace_clear, R.string.vb_debug_editor_trace_clear_summary,
+            "trace editor delete $DEBUG", VbScreen.DATA),
+        VbEntry(CorrLog.PREF, R.string.vb_corrlog_title, R.string.vb_corrlog_summary,
+            "correction log corrections autocorrect text store review $DEBUG", VbScreen.DATA),
+        VbEntry("vb_corrlog_view", R.string.vb_corrlog_view, R.string.vb_corrlog_view_summary,
+            "correction log corrections review export clear", VbScreen.DATA, opens = VbScreen.CORRECTION_LOG),
+        VbEntry("vb_data_export", R.string.vb_data_export, R.string.vb_data_export_summary,
+            "export save file json statistics share $COLLECT", VbScreen.DATA),
+        VbEntry("vb_data_erase", R.string.vb_data_erase, R.string.vb_data_erase_summary,
+            "erase delete wipe remove reset privacy $COLLECT", VbScreen.DATA),
+        VbEntry(LearnedBackup.PREF, R.string.vb_backup_title, R.string.vb_backup_summary,
+            "backup android cloud google learned data", VbScreen.DATA),
+        VbEntry("vb_backup_file_make", R.string.vb_backup_file_make, R.string.vb_backup_file_make_summary,
+            "backup export save file passphrase encrypted learned data", VbScreen.DATA),
+        VbEntry("vb_backup_file_restore", R.string.vb_backup_file_restore, R.string.vb_backup_file_restore_summary,
+            "backup import restore load file passphrase learned data", VbScreen.DATA),
+        VbEntry("vb_data_caps_forget", R.string.vb_data_caps_forget, R.string.vb_data_caps_forget_summary,
+            "capitals capital letters uppercase learned forget delete erase", VbScreen.DATA),
+        VbEntry(PersonalPrefs.PREF, R.string.vb_personal_store, R.string.vb_personal_store_summary,
+            "personal language store words phrases pairs memory learn privacy", VbScreen.DATA),
+        VbEntry("vb_personal_forget_hour", R.string.vb_personal_forget_hour, R.string.vb_personal_forget_hour_summary,
+            "personal forget delete erase recent privacy", VbScreen.DATA),
+        VbEntry("vb_personal_forget_day", R.string.vb_personal_forget_day, R.string.vb_personal_forget_day_summary,
+            "personal forget delete erase recent privacy", VbScreen.DATA),
+        VbEntry("vb_personal_forget_all", R.string.vb_personal_forget_all, R.string.vb_personal_forget_all_summary,
+            "personal forget delete erase everything privacy", VbScreen.DATA),
+        VbEntry(VbLearner.PREF, R.string.vb_learned_weights, R.string.vb_learned_weights_summary,
+            "learner learned decision weights decoder trust taps", VbScreen.DATA),
+        VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
+            "learner learned decision weights decoder defaults delete", VbScreen.DATA),
+        // Correction log
+        VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
+            "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),
+        VbEntry("vb_corrlog_clear", R.string.vb_corrlog_clear, null,
+            "correction log corrections delete erase", VbScreen.CORRECTION_LOG),
+        // Start suggestions
+        VbEntry(Settings.PREF_VB_START_ENABLED, R.string.vb_start_enabled, R.string.vb_start_enabled_summary,
+            "start suggestions empty text box own words phrases", VbScreen.START),
+        VbEntry(Settings.PREF_VB_START_SUGGESTION_PREFIX + 1, R.string.vb_start_left, null,
+            "start suggestion empty text box own word phrase", VbScreen.START),
+        VbEntry(Settings.PREF_VB_START_SUGGESTION_PREFIX + 2, R.string.vb_start_middle, null,
+            "start suggestion empty text box own word phrase", VbScreen.START),
+        VbEntry(Settings.PREF_VB_START_SUGGESTION_PREFIX + 3, R.string.vb_start_right, null,
+            "start suggestion empty text box own word phrase", VbScreen.START),
+        // Language model
+        VbEntry("vb_llm_import", R.string.vb_llm_import, R.string.vb_llm_import_summary,
+            "model language llm gguf file import load add", VbScreen.MODEL),
+        VbEntry("vb_llm_delete", R.string.vb_llm_delete, null,
+            "model language llm gguf remove erase", VbScreen.MODEL),
+        VbEntry("vb_llm_interrupted", R.string.vb_llm_interrupted, R.string.vb_llm_interrupted_summary,
+            "model language llm retry load crashed", VbScreen.MODEL),
+        VbEntry("vb_llm_download", R.string.vb_llm_category_download, R.string.vb_llm_download_explainer,
+            "model language llm gguf get internet browser licence license", VbScreen.MODEL),
+        VbEntry(LlmPrefs.SHADOW, R.string.vb_llm_shadow, R.string.vb_llm_shadow_summary,
+            "model language llm measure evaluation background", VbScreen.MODEL),
+        VbEntry(LlmPrefs.PREDICTIONS, R.string.vb_llm_predictions, R.string.vb_llm_predictions_summary,
+            "model language llm next word predictions suggestions", VbScreen.MODEL),
+        VbEntry(LlmPrefs.RERANK, R.string.vb_llm_rerank, R.string.vb_llm_rerank_summary,
+            "model language llm order rank suggestions", VbScreen.MODEL),
+        VbEntry(LlmPrefs.THREADS, R.string.vb_llm_threads, null,
+            "model language llm cpu cores speed performance", VbScreen.MODEL),
+        VbEntry(LlmPrefs.STRATEGY, R.string.vb_llm_strategy, null,
+            "model language llm scoring batched sequential speed performance", VbScreen.MODEL),
+        VbEntry(LlmPrefs.THREAD_PRESET, R.string.vb_llm_thread_setup, null,
+            "model language llm threads cpu cores speed performance", VbScreen.MODEL),
+        VbEntry("vb_llm_benchmark", R.string.vb_llm_benchmark, R.string.vb_llm_benchmark_summary,
+            "model language llm speed performance test timing", VbScreen.MODEL),
+    )
+
+    /** the entries as search results: a result shows where the setting is and opens that screen */
+    fun createSettings(context: Context): List<Setting> = entries.map { entry ->
+        Setting(context, entry.key, entry.title, entry.summary, entry.keywords) { setting ->
+            val target = entry.opens ?: entry.screen
+            val where = if (entry.key == entry.screen.entryKey) null else stringResource(entry.screen.title)
+            Preference(
+                name = setting.title,
+                description = listOfNotNull(where, setting.description).joinToString("\n").ifEmpty { null },
+                onClick = { SettingsDestination.navigateTo(target.route) },
+            )
+        }
+    }
+}

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import dev.vibeboard.settings.VbSearch // vibeboard
 import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.settings.screens.createAboutSettings
 import helium314.keyboard.settings.screens.createAdvancedSettings
@@ -26,6 +27,9 @@ class SettingsContainer(context: Context) {
 
     operator fun get(key: Any): Setting? = map[key]
 
+    /** keys of all searchable settings */ // vibeboard
+    val keys: Set<String> get() = map.keys
+
     // filtering could be more elaborate, but should be good enough for a start
     // always have all settings in search, because:
     //  don't show disabled settings -> users confused
@@ -33,16 +37,19 @@ class SettingsContainer(context: Context) {
     //  show, but change will not do anything because another setting needs to be enabled first -> probably best
     fun filter(searchTerm: String): List<Setting> {
         val term = searchTerm.lowercase()
-        val results = mutableSetOf<Setting>()
+        val results = LinkedHashSet<Setting>()
         list.forEach { setting -> if (setting.title.lowercase().startsWith(term)) results.add(setting) }
         list.forEach { setting -> if (setting.title.lowercase().split(' ').any { it.startsWith(term) }) results.add(setting) }
-        list.forEach { setting ->
-            if (setting.description?.lowercase()?.split(' ')?.any { it.startsWith(term) } == true)
-                results.add(setting)
-        }
+        // vibeboard: several words ("key targets") match when each starts a word of the title, then of title, description or keywords
+        val words = splitWords(term)
+        list.forEach { setting -> if (words.all { w -> setting.titleWords.any { it.startsWith(w) } }) results.add(setting) }
+        list.forEach { setting -> if (words.all { w -> setting.allWords.any { it.startsWith(w) } }) results.add(setting) }
         return results.toList()
     }
 }
+
+private val wordSeparators = Regex("[^\\p{L}\\p{N}]+")
+private fun splitWords(text: String) = text.lowercase().split(wordSeparators).filter { it.isNotEmpty() } // vibeboard
 
 @Immutable
 class Setting(
@@ -50,10 +57,14 @@ class Setting(
     val key: String,
     @StringRes titleId: Int,
     @StringRes descriptionId: Int? = null,
+    /** vibeboard: extra words that find this setting in the search (synonyms, the screen it is on) */
+    val keywords: String = "",
     private val content: @Composable (Setting) -> Unit
 ) {
     val title = context.getString(titleId)
     val description = descriptionId?.let { context.getString(it) }
+    internal val titleWords = splitWords(title)
+    internal val allWords = titleWords + splitWords(description.orEmpty()) + splitWords(keywords)
 
     @Composable
     fun Preference() {
@@ -65,7 +76,8 @@ class Setting(
 private fun createSettings(context: Context) = createAboutSettings(context) + createAppearanceSettings(context) +
         createCorrectionSettings(context) + createPreferencesSettings(context) + createToolbarSettings(context) +
         createLayoutSettings(context) + createAdvancedSettings(context) +
-        if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()
+        (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()) +
+        VbSearch.createSettings(context) // vibeboard: the settings that live on Vibeboard's own screens
 
 object SettingsWithoutKey {
     const val EDIT_PERSONAL_DICTIONARY = "edit_personal_dictionary"
