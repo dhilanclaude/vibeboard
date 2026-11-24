@@ -2216,3 +2216,65 @@ Measurement (numbers only; no schema change, new counter and timing names):
 
 A deterministic test (`KeyPriorsAheadTest`, fake clock, synthetic two-thumb timing with rollover) compares both schedulings at job times of 6, 20
 and 40 ms. The decision of a tap still never waits: no prior means the static regions, as before.
+
+## 46. Hyphens, acronym plurals, words typed both ways, the strip under Shift (rule version 10, branch p2-compound)
+
+### Hyphens
+Before: "-" joins a composing word for the keyboard (a hyphenated string is one word), the keyboard's dictionary has hyphenated entries ("well-known",
+"t-shirt"), but the decoder decoded no token containing a hyphen (the collector published no taps for it) and its lexicon had no hyphenated words.
+
+- **A typed hyphen is a visible boundary.** A token that `Compounds.parts` accepts (two to four runs of letters joined by single hyphens; a trailing hyphen
+  allowed) is decided side by side by `Decoder.decodeCompound`: each side with its own taps, one word only (no segmentation, no hyphenated candidates), after
+  the previous words and the sides before it as decided; each side has the protection a word has (the lexicon's probability, a user word's stored frequency).
+  A side of one letter stays as typed ("x-ray", "e-mail"). The hyphens are never moved or removed: the output is the decided sides joined by them. The
+  ranked list reads like a one-word result: the last side's hypotheses written with the sides before it, scores summed over the sides, the typed compound
+  among them, so the model's second opinion (cascade) works on it unchanged.
+- **Who decides.** The keyboard's own corrector has no notion of sides, so a typed compound is decided by the decoder in both modes (Suggest:
+  `LiveDecoder.decideCompound`); the model is asked only with the decoder acting. Anything else with a hyphen (digits "3-4", "covid-19"; a leading or doubled
+  hyphen "--force", "a--b") is left to the keyboard as before, and the keyboard's own autocorrection may not remove or move a typed hyphen
+  (`Compounds.keepsHyphens`).
+- **Known sides are kept.** A compound whose sides are all known stays as typed: a lexicon word, a word of the user's dictionaries or personal store,
+  one of `Compounds.PREFIXES` before a hyphen (non, pre, anti, re, co, self, post, semi, multi, ...: a fixed list from common style-guide rules), a single
+  letter; or the whole compound is a hyphenated dictionary word or a user word. So "non-" + a personal technical word is accepted and keeps the
+  protection the word has alone; a slip in it is corrected toward it like any user word. A side that is unknown is treated exactly as the same string typed
+  alone (corrected toward a close known word at the usual rate); no extra protection.
+- **Completions.** While a compound is typed, the strip offers its last side's completions (the user's words first, then the lexicon's, last side of two
+  letters or more): "non-kube" -> "non-kubectl".
+- **Hyphenated dictionary words are candidates.** `CompoundLexicon`: the dictionary's hyphenated words (decoder form: lower case, a-z sides) as a small trie
+  of their letters, frequency on the user-word scale (`UserWords.countOf`), searched with every one-word decode like the user words; a candidate's touch
+  term gets ln `pOmitHyphen` per hyphen (the hyphen was not typed). Entries whose letters are a lexicon word ("email", "online", "startup") are not in the
+  trie: such a run-on is a word as typed. So a run-on "wellknown" competes as "well-known" with the one-word and the multi-word readings under the same rule.
+  The phone keeps the hyphenated words in a cache beside the lexicon's (`decoder-hyphenated.bin`).
+- **Key targets.** The key prior of a hyphenated composing word is that of its last side, after the previous words and the sides before it; the model's
+  letter table (which is per word slot) is not mixed in after a hyphen.
+- **Collector.** A hyphen (long press, symbols page) no longer taints the composing word: `composingTapsParts` gives the letter taps of a hyphenated word
+  when its hyphens sit where they were typed; `composingTapsWhy` still refuses it, so every other user of the taps sees what it saw before.
+
+**Simulation** (public text, 996,770 words, 2,915 hyphenated tokens, generic typist; engine-eval kind `hyph`): typed compounds, words wrong per 1,000
+hyphenated tokens 502 (main: kept as typed) -> 144 (slips fixed 72 %, wrongly changed 6.7 %; clean tokens 8.3 false corrections per 1,000, none on
+hyphenated dictionary words); run-ons recovered as the hyphenated entry 0 % (main) -> 78 % at pOmitHyphen 0.05, 91 % at 0.2, 93 % at 0.3; ordinary text
+unchanged within noise up to 0.2 (one false "todo" -> "to-do" in 500,000 words). **pOmitHyphen = 0.2.** Must-stay strings kept (ranges, covid-19,
+--force, my-app-v2, names typed right). Not repaired: slips in hyphenated words whose sides are not words themselves (wi-fi, sci-fi, co-op): each
+side is decided as a word on its own, and the side decode does not know the whole entry (rare; left as is).
+
+### Acronym plurals (LearnedCapitals.pluralOf)
+A word typed in lower case as a learned all-capitals form followed by "s", "'s" or "’s" comes out as that form with the ending as typed: "llms" -> "LLMs",
+"llm's" -> "LLM's" as soon as "LLM" is learned, without learning the plural. It is a learned form like the base, so it is a forced correction in both
+modes (protected from any correction). Not when: the plural has its own entry (its own learned form wins; an entry whose recency-weighted majority is lower
+case keeps it in lower case: the user's own use says otherwise; undoing the form once records two lower-case uses); the lower-case string is a word of the
+main dictionary in that spelling ("its" is never "ITs"; "gps" is not a word, "GPS" is an acronym entry); the base's learned form is not capitals only.
+
+### Words typed both ways (LearnedCapitals.MIXED_LOWER)
+A learned form is applied automatically only while its window holds fewer than two lower-case observations; otherwise it is offered in the strip
+(`offeredFor`) and the typed word stays. A lower-case typing that had an automatic form and was committed in lower case anyway (the user restored it)
+counts as two lower-case observations. "LOL" typed three times then "lol" restored once: no automatic form; "LOL, lol, LOL, lol, LOL, LOL": LOL learned
+(recent majority) but offered, not applied. GPU typed in capitals every time (at most one stray lower case): automatic as before. The plural of such an
+acronym follows its base: offered, not applied.
+
+### The strip under Shift and Caps Lock
+Rule: the shift state changes the case of what the strip shows, not which words it shows. With Shift (or an automatic capital) at the word start the words
+are chosen and ranked in lower case as without Shift (`VbTyping.mustKeepLowercase`); at the end every entry, whatever source added it, gets the case of the
+shift state (`VbTyping.applyShiftCase`: Caps Lock all capitals; Shift the first letter unless the word has a capital after its first letter, so a mixed
+form such as "iPhone" keeps its form). Next-word predictions under Caps Lock are put in capitals the same way (`predictionsInCase`). Known remainders:
+the keyboard's native lookup still sees the shifted capital of the typed word (it may score capitalised dictionary words differently); a learned form is not
+applied while Shift is on.
