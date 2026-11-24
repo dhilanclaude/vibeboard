@@ -107,10 +107,10 @@ object VbLayout {
     }
 
     /** called when a popup panel opens for [key] */
-    @JvmStatic fun popupOpened(key: Key) { numberPopupOpen = isNumberSymbolKey(key); android.util.Log.w("VBNK", "popupOpened code=${key.code} open=$numberPopupOpen") }
+    @JvmStatic fun popupOpened(key: Key) { numberPopupOpen = isNumberSymbolKey(key); }
 
     /** whether the key code being processed came from the popup of a number key (read once per key event, by InputLogic) */
-    @JvmStatic fun takeNumberSymbol(): Boolean { val v = numberSymbolPending; numberSymbolPending = false; android.util.Log.w("VBNK", "take $v"); return v }
+    @JvmStatic fun takeNumberSymbol(): Boolean { val v = numberSymbolPending; numberSymbolPending = false; return v }
 
     /** popup type for the Greek letters, see [GreekPopups]; only used when listed in a subtype's popup order */
     const val POPUP_KEYS_GREEK = "greek"
