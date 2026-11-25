@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 26)
+# Vibeboard collected data: export schema (schema 27)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -448,6 +448,13 @@ Stages of the model-mixed key targets: `key_prior_model` (the letter-table looku
 of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown bonus to it (not a lexicon word, not known through the user's dictionaries,
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
+
+**Schema 27: the mixture weights in effect** (branch p2-sliptail-cw; docs/engine-decoder.md, section 49). Export-only header fields, numbers only:
+`mix_weights_fields` (`ngram,model`), `mix_weights_in_effect` (the two weights of the word decision as it takes them now, three decimals, e.g. `0.220,0.580`: the
+user's own numbers while the setting `vb_custom_mix` is on, else the learned ones while `vb_learned_weights` is on and something was learned, else the loaded
+model's catalogue values) and `mix_weights_custom` (1 when they are the user's own numbers, else 0). `learner_word0_defaults` keeps recording the catalogue's
+values; a reader that wants the weights that decided uses `mix_weights_in_effect` when present (earlier schemas: `learner_word0_defaults`). Swipe weights are not
+affected by the setting.
 
 **Schema 26: the learner of the decision weights** (branch p2-learner; docs/engine-decoder.md, "Learned decision weights"). Header fields, strings of
 numbers only (never a word): `learner_mode` (`shadow`: the switch `vb_learned_weights` is off and the defaults decide; `live`: the learned values

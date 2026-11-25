@@ -462,7 +462,8 @@ object VbCollect {
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
             withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
-            // schema 26: the learner of the decision weights, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
+            // schema 26 and 27: the learner of the decision weights and the mixture weights in effect, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
+            try { dev.vibeboard.llm.MixWeights.load(r.app.prefs()) } catch (_: Throwable) {}   // schema 27: the setting as stored (the export may run before any word was decided in this process)
             try { VbLearner.exportMeta(withDay, VbLearner.live) } catch (_: Throwable) {}
             // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()

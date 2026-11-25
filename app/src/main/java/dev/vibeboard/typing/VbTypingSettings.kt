@@ -109,6 +109,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
     /** the decision weights learned on the phone act (word decision and key targets; dev.vibeboard.collect.VbLearner); off: they are learned in shadow only */
     val learnedWeights = prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT)
+    /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalogue's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
+    val customMix: dev.vibeboard.llm.MixWeights.Custom? = dev.vibeboard.llm.MixWeights.read(prefs)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
     val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
 

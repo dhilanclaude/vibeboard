@@ -146,7 +146,7 @@ internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, 
     val mp = dev.vibeboard.llm.ModelProfiles.active
     // with the switch vb_learned_weights on and something learned: the learned weights, as the live decision (CascadeLive.evaluate)
     val lw = VbLearner.liveWord(mp)
-    val out = (if (lw == null) dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight)
+    val out = (if (lw == null) dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp))
         else dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(litText), unknown),
             userWeight = lw.user, shortMargins = lw.shortMargins())) ?: return null
     if (out == litText) return lit
