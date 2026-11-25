@@ -2955,3 +2955,58 @@ two-thumb timing); nothing in the UI sets it.
 
 **Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
+
+## 64. Key priors at word starts: why many had none, and the export split (branch p2-coverage, schema 29)
+
+A key prior (section 45) is asked for when the state changes and computed ahead at touch-down. A first press of a word found it not ready far more often than any later press of a
+word, and the counters of one export could not say which build they came from. This section lists every way a press at a word start can find no prior, what was found by
+typing at human speed on the emulator, what was fixed, and the numbers that now make the share readable per build.
+
+**How a press at a word start finds no prior.** `prior.wordstart` counts the first press after a state with no letters typed (after a Space, a punctuation mark, Enter, a pick, a
+cursor move, at a field start); `prior.why.*` says why a press found none. The causes, from the code and from the emulator:
+
+| cause | `why` | found | fixed |
+|---|---|---|---|
+| the letters geometry was unknown: a state with no letters needs the shown geometry to be asked for; the geometry was set by every `KeyDetector.setKeyboard`, also by the detector of a long-press popup, which is no letters keyboard, so every long press made the geometry unknown until the main keyboard was set again (a Shift change, a page switch) | `no_taps` | reproduced: 19 long presses in 209 words gave 65 % of word starts with a prior (97 of the 108 misses were this) | yes: only the main view tells the geometry (`MainKeyboardView.setKeyboard`), a popup keyboard is ignored |
+| the same on the symbols page: a word start announced while that page was shown (a `?`, `!` or `:` typed there, then Space) got no request, and nothing asked again when the letters came back | `no_taps` | by code and in the same run | yes: `KeyPriors.geometryShown` asks again for the state that had no request |
+| a state the input logic never announced: `onTextInput` (an emoji, a pasted text, a key with a text) changed the text and ended without telling the prior | none: the old prior counted as ready, for the old context | by code | yes: announced at its end |
+| the job of the state had not finished at the touch-down (a thread busy, a second finger, a rebuild) | `running`, `queued`, `superseded`, `lock`, `rebuild`, `behind_ahead` | 2-3 % of word starts, mostly the press right after a punctuation mark (nothing is computed ahead for punctuation keys) | no (timing, not a missing request) |
+| after a cursor move or a re-opened word | `moved` | asked at once since section 53; all ready in the runs below | the model's table for a re-opened word was never asked for: yes |
+| the first press of a field, or after the keyboard was shown | `field_start` | asked in `onStartInputView`; none missed | - |
+| after an autocorrection, a pick, a split, a stray-space join, Enter, Backspace into the previous word | - | announced at the end of every key and pick; 99-100 % ready | - |
+| a word with an apostrophe typed on the symbols page, or a letter typed through a popup, in it | `no_taps` (mid-word, not a word start) | the taps do not spell the word, so no prior for its later letters | no (6.8 % of all presses in the run below) |
+| swipe typing: no state announced after a swiped word | none: a stale prior | by code; swipe typing is off by default | no |
+
+New counters tell the cause of each press: `prior.ws.cause.<name>` and `_ready` (`other`, `space`, `space_corrected`, `punct`, `enter`, `backspace`, `pick`, `field`, `moved`) and
+`prior.ws.why.<name>`; `prior.resumed` / `prior.resumed_model` count the first press in a re-opened word and whether the model's table was there; the stage `key_prior_reask` counts how
+often the symbols-page case was repaired.
+
+**Emulator, before and after** (synthetic text of common words; the tap rig at a 105 ms cycle +- 25 % and about 135 ms per tap with the injection; commas, periods, `?`/`!`/`:` on the
+symbols page, line breaks, typos that get autocorrected, a suggestion picked, Backspace into the previous word, cursor moves, contractions, long presses; no model):
+
+| | word-start presses | with a prior | without: `no_taps` | not finished: running or queued |
+|---|---|---|---|---|
+| before (the same build without the fix) | 306 | 198 (64.7 %) | 97 | 8 |
+| after | 308 | 299 (97.1 %) | 0 | 9 |
+
+By cause, before / after (with a prior of all): Space 50/69 -> 68/68, Space that corrected the word 98/141 -> 141/143, punctuation 23/59 -> 52/59, Enter 5/7 -> 7/7, cursor move
+9/12 -> 13/13, Backspace 1/3 -> 3/3, pick 2/2 -> 2/2. The same typing without long presses gave 95.1 % of word starts with a prior (313 of 329) before the fix.
+
+**The model's letter table.** It is made inside a model request (section 38) and used for the word slot it was asked for. Two things kept it from the word start:
+(1) a re-opened word (after a cursor move) never asked for one: `VbPredict.keyTableAfterResume` now does, from the text before the word; (2) at a word start the only request was the
+next-word prediction of the suggestion strip, which HeliBoard posts 100 ms after the Space and which is moot when a letter is typed first, so a word whose first letter followed the
+Space quickly never had a table at all. `VbPredict.keyTableAtWordStart` now asks the model for the table when the word is committed (a Space, a punctuation mark, Enter, a pick): a job of
+`Purpose.CONTEXT` (`LlmEngine.predictTable`: not aborted by the prediction that follows for the same text, which then finds the context ready; the prefetch of the cascade is skipped
+for a text already asked). Counters `pred.key_table_start` and `pred.key_table_resume` count the requests. The emulator's model needs over a second per request (about 40 times a
+phone's), so a table never arrives in time for a word typed at human speed there: the share of presses with the table could not be measured on it, only that the requests are made.
+
+**Export split (schema 29).** `docs/vibeboard-collect-schema.md`, "Schema 29": decoder events carry `build` (versionCode) and `model_marker` (the first 8 hex digits of the model file's
+hash as a number, 0 none); sampled taps carry `kt_vc`, `kt_why`, `kt_cause`; counters `prior.b<versionCode>.*` and `keymodel.b<versionCode>.*` give the ready share per build.
+The analysis script's `render_key_split` and `vibeboard_split_by_rule.py` read them.
+
+**The hidden switch of the previous-message shadow comparison.** `vb_prevmsg_shadow` (a boolean preference, default on) is now one tested function (`VbPredict.shadowDraw`): off, no
+request is drawn whatever `vb_shadow_sample_every` says. On the emulator (model imported, every request sampled, the stored value read back, eight messages): switch on, 33 requests
+sampled and answered, the low-priority purpose took 25.3 s of 75.3 s of model time; switch off, none sampled, no `prevmsg_*` stage, 0.0 s of 54.1 s.
+
+**Not verified.** The share of presses with the model's table on a phone (the emulator's model is too slow); the effect of the new table request on a phone's model time (one more
+context job per word whose strip prediction did not come, none extra when it did); the symbols-page case with a keyboard that returns to the letters by itself.
