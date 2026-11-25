@@ -16,9 +16,9 @@ object SlipEvidence {
     const val FRAGMENT = 2
 
     class Params(
-        /** a neighbour (one insertion, deletion, substitution or transposition away) must have at least this unigram log probability to count as "a much more likely word" */
+        /** a neighbor (one insertion, deletion, substitution or transposition away) must have at least this unigram log probability to count as "a much more likely word" */
         val neighbourLp: Double = -8.0,
-        /** shortest string tested for a neighbour (short strings are one edit from many words) */
+        /** shortest string tested for a neighbor (short strings are one edit from many words) */
         val neighbourMinLen: Int = 4,
         /** a string that begins a word with at least this unigram log probability is a fragment of it */
         val fragmentLp: Double = -8.0,
@@ -29,7 +29,7 @@ object SlipEvidence {
 
     val DEFAULT = Params()
 
-    /** [NONE], [NEIGHBOUR] or [FRAGMENT] for the folded string [w] (letters and apostrophes; anything else: [NONE]) against [lex]. */
+    /** [NONE], [NEIGHBOR] or [FRAGMENT] for the folded string [w] (letters and apostrophes; anything else: [NONE]) against [lex]. */
     fun kind(lex: Lexicon, w: String, p: Params = DEFAULT): Int {
         if (w.isEmpty() || w.length > 24 || w.any { Sym.of(it) < 0 } || lex.indexOf(w) >= 0) return NONE
         if (p.useFragment && w.length >= p.fragmentMinLen && fragment(lex, w, p.fragmentLp)) return FRAGMENT

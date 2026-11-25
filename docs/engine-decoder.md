@@ -2957,14 +2957,14 @@ two-thumb timing); nothing in the UI sets it.
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
 
 
-**94b: two-thumb centres that one-handed typing does not move.** With the switch on, every posture uses its own centres, the two-thumb
-posture included: the two-thumb centres come from the taps attributed to two thumbs only (posterior-weighted sums, posture 0 of
+**94b: two-thumb centers that one-handed typing does not move.** With the switch on, every posture uses its own centers, the two-thumb
+posture included: the two-thumb centers come from the taps attributed to two thumbs only (posterior-weighted sums, posture 0 of
 `touch.posture`), so a stretch of one-handed tapping (attributed to a one-thumb posture) no longer moves them. While the detector is unsure
-(no one-thumb posture at 0.6 or more) the decision uses the two-thumb centres: two thumbs are the usual posture, and an unsure tap is
+(no one-thumb posture at 0.6 or more) the decision uses the two-thumb centers: two thumbs are the usual posture, and an unsure tap is
 mostly a two-thumb one. The pooled history from before the posture was tracked cannot be re-attributed: it is each posture's starting
-point (20 taps per group, 8 per key, as above), so each key's two-thumb centre becomes the mean of its own two-thumb taps within a few
-dozen of them. With the switch off the decision uses the pooled centres, exactly as before. Shadow counters `posture.shadow_two.taps|decided|
-differs|posture_right|pooled_right`: labelled taps decided with two thumbs, the two-thumb centres against the pooled ones.
+point (20 taps per group, 8 per key, as above), so each key's two-thumb center becomes the mean of its own two-thumb taps within a few
+dozen of them. With the switch off the decision uses the pooled centers, exactly as before. Shadow counters `posture.shadow_two.taps|decided|
+differs|posture_right|pooled_right`: labeled taps decided with two thumbs, the two-thumb centers against the pooled ones.
 The angle evidence starts once each half has 100 learned taps (was 300): a 12-bin histogram with one pseudo-count per bin already ranks the
 bins that hold a tenth of the taps or more after about 100 taps, and the evidence is halved and capped at 2 nats, so a rough histogram
 cannot decide alone. Calibration rounds typed one-handed show that a thumb reaching across the keyboard keeps roughly the angle it has on its

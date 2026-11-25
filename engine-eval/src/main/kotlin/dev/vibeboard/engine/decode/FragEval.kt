@@ -13,10 +13,10 @@ import java.util.Random
  *
  * Each writer's text is typed by a simulated typist who makes the slips below, and what the keyboard would COMMIT is replayed into a real [PersonalModel]
  * under each rule (the store's own code decides what is known):
- *  - genuine strings: tokens outside the lexicon that the writer uses again and again (>= 3 times), typed as they are. Class N: usually capitalised in the
+ *  - genuine strings: tokens outside the lexicon that the writer uses again and again (>= 3 times), typed as they are. Class N: usually capitalized in the
  *    middle of a sentence (names); class S: the rest with >= 5 uses (slang, technical terms, and the writer's own habitual slips: the labels of the text
  *    cannot tell those apart, so S is reported on its own and read as an upper bound of the delay);
- *  - slips made by the simulated typist, all outside the lexicon: typos (a letter dropped, doubled, swapped, a neighbouring key; [habit] of them are the
+ *  - slips made by the simulated typist, all outside the lexicon: typos (a letter dropped, doubled, swapped, a neighboring key; [habit] of them are the
  *    typist's habit for that word) left in the text with probability [left] (the autocorrection missed it, the user did not notice), and strings left behind
  *    by a stray Space (the beginning of a word, [stray] of the words, the repair failing with probability 1 - [repair]); a slip is kept with probability
  *    [prot] instead of [left] while the store knows that very string (that is the harm: the decoder protects it); the user fixes a slip they left, by hand

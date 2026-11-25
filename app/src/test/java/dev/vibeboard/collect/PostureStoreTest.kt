@@ -85,7 +85,7 @@ class PostureStoreTest {
         assertNull(VbPosture.decidingTable("sig", null), "no personal centres: nothing")
     }
 
-    /** labelled taps of [codes] attributed by [post], landing [dx] key pitches right of the key's centre */
+    /** labeled taps of [codes] attributed by [post], landing [dx] key pitches right of the key's center */
     private fun attributed(stats: StatsStore, gen: SyntheticTyper, codes: String, reps: Int, post: FloatArray, dx: Float) {
         repeat(reps) { for (ch in codes) {
             val t0 = gen.tap(ch.code, 150)
@@ -110,7 +110,7 @@ class PostureStoreTest {
             assertEquals(o.x, after[o.code]!!.x, 1e-4f, "two-thumb centre x of ${o.code}")
             assertEquals(o.y, after[o.code]!!.y, 1e-4f)
         }
-        // the right thumb's centres did move, by most of the 0.3 pitch
+        // the right thumb's centers did move, by most of the 0.3 pitch
         val r = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.RIGHT)
         val moved = codes.map { r[it.code]!!.x - before[it.code]!!.x }.average()
         assertTrue(moved > 0.2 * TestKb.P, "right-thumb centres moved $moved px")
