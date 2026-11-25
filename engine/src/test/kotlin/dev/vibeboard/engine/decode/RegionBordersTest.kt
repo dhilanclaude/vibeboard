@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.decode
+
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The borders as line work ([RegionBorders]) against the pixel-exact map of the same decision function ([TapField], the real function; synthetic geometry,
+ * priors and offsets only): no prior, uniform, random and adversarial priors, both modes, with and without learned offsets and a moved space edge, on
+ * the phone-like layout (1080 x 717) and on three others. The exact map is the reference (the picture of the key-target overlay is made from the same
+ * kind of map); every border pixel of it must be within [TOL] px of a line of the fast result, every line point within [TOL] px of a border pixel of the
+ * exact map, and every region of at least [MIN_AREA] px of it must have a border in the fast result.
+ */
+class RegionBordersTest {
+    companion object { const val TOL = 2.0; const val HARD = 6.5; const val MIN_AREA = 25 }
+
+    private fun scaled(g: KeyboardGeometry, sx: Double, sy: Double, keep: (Key) -> Boolean = { true }, dy: Double = 0.0) =
+        KeyboardGeometry(g.widthPx * sx, g.pitch * sx, g.keys.filter(keep).map { Key(it.code, it.cx * sx, it.cy * sy + dy, it.w * sx, it.h * sy) })
+
+    private val std = KeyboardGeometry.standard()
+    private val layouts: List<Pair<String, KeyboardGeometry>> = listOf(
+        "phone 1080x717" to std,
+        "squat 1080 rows 100" to scaled(std, 1.0, 100.0 / 142.0),
+        "four rows (no digits)" to scaled(std, 1.0, 1.0, keep = { !it.isDigit }, dy = -142.0),
+        "tablet 1600" to scaled(std, 1600.0 / 1080.0, 1.2),
+    )
+
+    private class Map(val geo: KeyboardGeometry, val tf: TapField, val w: Int, val h: Int, val g: IntArray, val cand: (Int) -> Boolean)
+
+    private fun printedGrid(geo: KeyboardGeometry, w: Int, h: Int): IntArray {
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            // the cell containing the point; else (the margins) the nearest cell of the same row (edge keys have enlarged hit boxes), else the nearest by distance
+            val k = geo.keyAt(x.toDouble(), y.toDouble())
+                ?: geo.keys.filter { y >= it.cy - it.h / 2 && y < it.cy + it.h / 2 }.minByOrNull { abs(x - it.cx) - it.w / 2 }
+                ?: geo.keys.minByOrNull { k ->
+                    val dx = maxOf(0.0, abs(x - k.cx) - k.w / 2); val dy = maxOf(0.0, abs(y - k.cy) - k.h / 2); dx * dx + dy * dy
+                }!!
+            out[y * w + x] = k.code
+        }
+        return out
+    }
+    private val printedCache = HashMap<KeyboardGeometry, IntArray>()
+
+    private fun randomPrior(rnd: Random): KeyPrior {
+        val lexNext = DoubleArray(KeyPrior.CODES.size)
+        repeat(1 + rnd.nextInt(4)) { lexNext[rnd.nextInt(KeyPrior.CODES.size)] += rnd.nextDouble() }
+        if (rnd.nextInt(3) == 0) lexNext[KeyPrior.indexOf(32)] += 2 * rnd.nextDouble()
+        return KeyPrior.mix(lexNext, lexNext.sum(), 0.001 + 0.3 * rnd.nextDouble(), KeyPriorParams(), 1)
+    }
+
+    private fun build(geo: KeyboardGeometry, rnd: Random, mode: TapMode, priorKind: Int, offsets: Boolean): Map {
+        val cands = TapField.candidates(geo)
+        val prior = when (priorKind) {
+            0 -> null
+            1 -> KeyPrior.flat(KeyPriorParams())
+            2 -> randomPrior(rnd)
+            else -> peakedPrior(if (rnd.nextInt(4) == 0) 32 else 'a'.code + rnd.nextInt(26), KeyPriorParams())
+        }
+        val m = HashMap<Int, DoubleArray>(); val edges = HashMap<Int, Double>()
+        val bar = geo.byCode[32]!!; val barTop = bar.cy - bar.h / 2
+        if (offsets) for (k in geo.keys) if (k.isLetter || k.isDigit) {
+            m[k.code] = doubleArrayOf((rnd.nextDouble() - 0.5) * 0.4 * geo.pitch, (rnd.nextDouble() - 0.5) * 0.4 * geo.pitch)
+            if (k.isLetter && abs(k.cy + k.h / 2 - barTop) <= 3.0 && rnd.nextInt(4) != 0) edges[k.code] = rnd.nextDouble() * 0.30 * geo.pitch
+        }
+        val tf = TapField(geo, cands, { m[it] }, 0.15 + 0.2 * rnd.nextDouble(), prior, TapFieldParams.of(mode, 0.5)!!, sigmaYP = 0.15 + 0.2 * rnd.nextDouble(),
+            spaceEdge = if (offsets) { c -> edges[c] ?: 0.0 } else null)
+        val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()
+        val printed = printedCache.getOrPut(geo) { printedGrid(geo, w, h) }
+        val g = IntArray(w * h) { tf.decide((it % w).toDouble(), (it / w).toDouble(), printed[it]) }
+        val set = cands.toHashSet()
+        return Map(geo, tf, w, h, g) { set.contains(it) }
+    }
+
+    private fun fast(m: Map): RegionBorders {
+        val seedX = IntArray(m.geo.keys.size) { m.geo.keys[it].cx.toInt().coerceIn(0, m.w - 1) }
+        val seedY = IntArray(m.geo.keys.size) { m.geo.keys[it].cy.toInt().coerceIn(0, m.h - 1) }
+        return RegionBorders.trace(m.w, m.h, seedX, seedY, { a, b -> m.cand(a) || m.cand(b) }) { x, y -> m.g[y * m.w + x] }
+    }
+
+    /** distances in px: exact border points to the fast lines (coverage), fast line points to the exact border (spurious), regions missed, and the exact points not covered */
+    private class Score(val cover: Double, val spurious: Double, val missed: List<Int>, val farPoints: Int, val exactPoints: Int = 0, val worst: String = "", val detail: List<String> = emptyList())
+
+    private fun score(m: Map, b: RegionBorders): Score {
+        val w = m.w; val h = m.h; val g = m.g
+        val hz = BooleanArray(w * h); val vt = BooleanArray(w * h)     // a border between pixel x and x+1 (at x + 0.5, y); between y and y+1 (at x, y + 0.5)
+        val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+        val area = HashMap<Int, Int>()
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x; area.merge(g[p], 1, Int::plus)
+            if (x + 1 < w && g[p] != g[p + 1] && (m.cand(g[p]) || m.cand(g[p + 1]))) { hz[p] = true; xs.add(x + 0.5f); ys.add(y.toFloat()) }
+            if (y + 1 < h && g[p] != g[p + w] && (m.cand(g[p]) || m.cand(g[p + w]))) { vt[p] = true; xs.add(x.toFloat()); ys.add(y + 0.5f) }
+        }
+        // fast samples every half pixel, in 4 px buckets
+        val sx = ArrayList<Float>(); val sy = ArrayList<Float>(); val sl = ArrayList<String>(); val detail = ArrayList<String>()
+        for (l in b.lines) for (i in 0 until l.size - 1) {
+            val len = hypot((l.xs[i + 1] - l.xs[i]).toDouble(), (l.ys[i + 1] - l.ys[i]).toDouble()); val n = maxOf(1, (len / 0.5).toInt())
+            for (k in 0..n) { sx.add(l.xs[i] + (l.xs[i + 1] - l.xs[i]) * k / n); sy.add(l.ys[i] + (l.ys[i + 1] - l.ys[i]) * k / n); sl.add("${l.a}|${l.b}#$i/${l.size}") }
+        }
+        val bw = w / 4 + 2; val bh = h / 4 + 2
+        val buckets = Array(bw * bh) { IntArrayList() }
+        for (i in sx.indices) { val bx = (sx[i] / 4).toInt().coerceIn(0, bw - 1); val by = (sy[i] / 4).toInt().coerceIn(0, bh - 1); buckets[by * bw + bx].add(i) }
+        var cover = 0.0; var far = 0; var worst = ""; var wx = 0f; var wy = 0f
+        for (i in xs.indices) {
+            val bx = (xs[i] / 4).toInt(); val by = (ys[i] / 4).toInt()
+            var best = Double.MAX_VALUE
+            // look in growing rings of buckets until a point is found and no nearer one can exist
+            var r = 1
+            while (r <= 4) {
+                for (yy in maxOf(0, by - r)..minOf(bh - 1, by + r)) for (xx in maxOf(0, bx - r)..minOf(bw - 1, bx + r)) {
+                    val bk = buckets[yy * bw + xx]
+                    for (q in 0 until bk.n) { val j = bk.a[q]; val d = hypot((sx[j] - xs[i]).toDouble(), (sy[j] - ys[i]).toDouble()); if (d < best) best = d }
+                }
+                if (best <= 4.0 * (r - 1) + 1e-9 || best < 4.0) break
+                r++
+            }
+            if (best > cover) { cover = best; wx = xs[i]; wy = ys[i]; val xi = floor(xs[i].toDouble()).toInt(); val yi = floor(ys[i].toDouble()).toInt(); worst = if (xs[i] != xi.toFloat()) "(${xs[i]},${ys[i]}) ${g[yi * w + xi]}|${g[yi * w + xi + 1]}" else "(${xs[i]},${ys[i]}) ${g[yi * w + xi]}|${g[(yi + 1) * w + xi]}" }
+            if (best > TOL) { far++; if (detail.size < 3) detail += "exact (${xs[i]},${ys[i]}) %.1f away".format(best) }
+        }
+        var spurious = 0.0
+        for (j in sx.indices) {
+            val qx = sx[j]; val qy = sy[j]; var best = Double.MAX_VALUE
+            val ix = floor(qx.toDouble()).toInt(); val iy = floor(qy.toDouble()).toInt()
+            for (yy in maxOf(0, iy - 5)..minOf(h - 1, iy + 6)) for (xx in maxOf(0, ix - 5)..minOf(w - 1, ix + 6)) {
+                val p = yy * w + xx
+                if (hz[p]) { val d = hypot(xx + 0.5 - qx, yy - qy.toDouble()); if (d < best) best = d }
+                if (vt[p]) { val d = hypot(xx - qx.toDouble(), yy + 0.5 - qy); if (d < best) best = d }
+            }
+            if (best > TOL && detail.size < 16) detail += "line ${sl[j]} at (${qx},${qy}) %.1f from exact".format(best)
+            if (best > spurious) spurious = best
+        }
+        val have = b.labels()
+        val missed = area.filter { (l, a) -> a >= MIN_AREA && m.cand(l) && l !in have }.keys.toList()
+        var nearStr = "worst (${wx},${wy}) ${worst}"
+        if (cover >= 50) { val ws = worst.substringAfter(") ").split("|"); val la = ws[0].toInt(); val lb = ws[1].toInt(); for (l in b.lines) if (l.a == la || l.b == la || l.a == lb || l.b == lb) nearStr += "\nLINE ${l.a}|${l.b} n=${l.size} (%.0f,%.0f)->(%.0f,%.0f)".format(l.xs[0], l.ys[0], l.xs[l.size - 1], l.ys[l.size - 1]); nearStr += "\nJUNCTIONS " + b.junctions.filter { hypot((it[0] - wx).toDouble(), (it[1] - wy).toDouble()) < 80 }.joinToString(" ") { "(%.1f,%.1f)".format(it[0], it[1]) } }
+        if (cover > 3.1 && cover < 50) for (l in b.lines) { val near = (0 until l.size).filter { hypot((l.xs[it] - wx).toDouble(), (l.ys[it] - wy).toDouble()) < 60 }; if (near.isNotEmpty()) nearStr += "\nNEAR ${l.a}|${l.b}: " + near.joinToString(" ") { "(%.1f,%.1f)".format(l.xs[it], l.ys[it]) } }
+        return Score(cover, if (sx.isEmpty()) 0.0 else spurious, missed, far, xs.size, worst, detail + nearStr)
+    }
+
+    private class IntArrayList { var a = IntArray(4); var n = 0; fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v } }
+
+    @Test fun bordersAgreeWithThePixelExactMap() {
+        val rnd = Random(2611)
+        var farSum = 0L; var exactSum = 0L; var beyond2 = 0; var maps = 0; var worstCover = 0.0; var worstSpur = 0.0; var evalsSum = 0L; var evalsMax = 0; var incomplete = 0; var missedTotal = 0
+        val bad = ArrayList<String>(); var shown = 0
+        for ((name, geo) in layouts) for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (kind in 0..3) for (offsets in listOf(false, true)) for (rep in 0 until 2) {
+            if (kind == 0 && rep > 0) continue
+            val m = build(geo, rnd, mode, kind, offsets)
+            val b = fast(m)
+            val s = score(m, b)
+            maps++; farSum += s.farPoints; exactSum += s.exactPoints; beyond2 += if (s.cover > TOL || s.spurious > TOL) 1 else 0; evalsSum += b.evals; evalsMax = maxOf(evalsMax, b.evals); if (!b.complete) incomplete++
+            worstCover = maxOf(worstCover, s.cover); worstSpur = maxOf(worstSpur, s.spurious); missedTotal += s.missed.size
+            if ((s.cover > 3.1 || s.spurious > 3.1) && shown++ < 6) println("REGIONBORDERS detail $name $mode prior $kind offsets $offsets: ${s.detail}")
+            if (s.cover > HARD || s.spurious > HARD || s.missed.isNotEmpty() || !b.complete)
+                bad += "$name $mode prior $kind offsets $offsets rep $rep: cover %.2f (%d exact points beyond ${TOL}px) spurious %.2f worst at ${s.worst} missed ${s.missed} complete ${b.complete} lines ${b.lines.size} evals ${b.evals}".format(s.cover, s.farPoints, s.spurious)
+        }
+        println("REGIONBORDERS tolerance: exact border pixels beyond ${TOL} px of a line: $farSum of $exactSum (%.4f %%), maps with any point beyond ${TOL} px: $beyond2 of $maps".format(100.0 * farSum / exactSum))
+        println("REGIONBORDERS: $maps maps, worst exact->fast %.2f px, worst fast->exact %.2f px, regions missed $missedTotal, incomplete $incomplete, calls of the decision per map: mean ${evalsSum / maps}, max $evalsMax".format(worstCover, worstSpur))
+        assertTrue(bad.isEmpty(), "${bad.size} of $maps maps beyond ${HARD}px:\n" + bad.take(12).joinToString("\n"))
+    }
+
+    @Test fun costOfTheTrace() {
+        val rnd = Random(3)
+        val m = build(std, rnd, TapMode.FREE, 2, true)
+        repeat(30) { fast(m) }
+        val t0 = System.nanoTime(); var evals = 0
+        repeat(100) { evals += fast(m).evals }
+        val ms = (System.nanoTime() - t0) / 1e6 / 100
+        val t1 = System.nanoTime(); var s = 0
+        repeat(200000) { s += m.tf.decide((it * 7 % m.w).toDouble(), (it * 13 % m.h).toDouble(), 113) }
+        val perDecide = (System.nanoTime() - t1) / 200000.0
+        println("REGIONBORDERS evals by phase (ray, tight, wide, bisect, ring, tight-after-fail, sweep, refine; wide-after-fail added to wide-class 2 and 6 collide): " + fast(m).stats.joinToString(" ")); println("REGIONBORDERS cost: %.3f ms per trace on this JVM, ${evals / 100} decisions per trace, one TapField.decide %.0f ns (${s % 2})".format(ms, perDecide))
+        assertTrue(ms < 50.0)
+    }
+
+    @Test fun aSwappedDecisionIsTracedToo() {
+        // the tracer knows nothing of the formula: a different function (a bent border, an island) is followed as well
+        val w = 400; val h = 300
+        fun f(x: Int, y: Int): Int {
+            if ((x - 300.0) * (x - 300.0) + (y - 150.0) * (y - 150.0) < 40.0 * 40.0) return 3          // a disc inside region 2
+            val edge = 200 + 30 * Math.sin(y / 40.0)
+            return if (x < edge) 1 else 2
+        }
+        val b = RegionBorders.trace(w, h, intArrayOf(100, 350, 300), intArrayOf(150, 150, 150)) { x, y -> f(x, y) }
+        assertEquals(setOf(1, 2, 3), b.labels())
+        assertTrue(b.lines.size >= 2, "lines ${b.lines.size}")
+        for (l in b.lines) for (i in 0 until l.size) {
+            val x = l.xs[i].toDouble(); val y = l.ys[i].toDouble()
+            var near = false
+            for (dx in -2..2) for (dy in -2..2) { val xi = (x + dx).toInt(); val yi = (y + dy).toInt(); if (xi in 0 until w - 1 && yi in 0 until h - 1 && (f(xi, yi) != f(xi + 1, yi) || f(xi, yi) != f(xi, yi + 1))) near = true }
+            assertTrue(near, "vertex $x,$y of ${l.a}|${l.b} is not on a border")
+        }
+    }
+}

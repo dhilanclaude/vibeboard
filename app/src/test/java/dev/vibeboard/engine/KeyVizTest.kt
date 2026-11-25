@@ -179,7 +179,7 @@ class KeyVizTest {
         }
         assertTrue(differ > 0, "the context rule would move some points")
         assertTrue(pic.summary.altReach > 0, "dashed reach ${pic.summary.altReach}")
-        assertEquals(pic.bitmap.width, w)
+        assertEquals(pic.bitmap!!.width, w)
     }
 
     @Test fun thePreviewIsComputedButNoTouchUsesIt() {
@@ -270,5 +270,69 @@ class KeyVizTest {
         val off = KeyViz.render(kb, 0, 0, hit, null, priorInEffect = false, priorExpected = false, w, h, privateField = false)
         assertTrue(off.text.startsWith("Key-target overlay: No prior in this field: ") && ("printed keys" in off.text || "personal hit regions" in off.text), off.text)
         assertTrue("bold = in effect now" in off.text, off.text)
+    }
+
+    // ---- the borders as line work (KeyViz.borders / renderFast) against the pixel-exact map
+
+    /** (borders within 3 px of the view edge are left out: one-pixel strips of "no key" there) worst distances (px) exact border -> fast lines and fast lines -> exact border, and the labels of at least 25 px that have no line */
+    private fun compare(map: KeyViz.Labels, b: dev.vibeboard.engine.decode.RegionBorders, rule: BooleanArray): Triple<Double, Double, List<Int>> {
+        val w = map.w; val h = map.h; val g = map.grid
+        val ex = ArrayList<DoubleArray>(); val area = HashMap<Int, Int>()
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = y * w + x; val a = g[p]; area.merge(a, 1, Int::plus)
+            if (x + 1 < w && g[p + 1] != a && a != 0 && g[p + 1] != 0 && (rule[a] || rule[g[p + 1]])) ex.add(doubleArrayOf(x + 0.5, y.toDouble()))
+            if (y + 1 < h && g[p + w] != a && a != 0 && g[p + w] != 0 && (rule[a] || rule[g[p + w]])) ex.add(doubleArrayOf(x.toDouble(), y + 0.5))
+        }
+        val fs = ArrayList<DoubleArray>()
+        for (l in b.lines) for (i in 0 until l.size - 1) {
+            val n = maxOf(1, Math.hypot((l.xs[i + 1] - l.xs[i]).toDouble(), (l.ys[i + 1] - l.ys[i]).toDouble()).toInt())
+            for (k in 0..n) fs.add(doubleArrayOf(l.xs[i] + (l.xs[i + 1] - l.xs[i]) * k.toDouble() / n, l.ys[i] + (l.ys[i + 1] - l.ys[i]) * k.toDouble() / n))
+        }
+        fun nearest(p: DoubleArray, set: List<DoubleArray>): Double { var best = Double.MAX_VALUE; for (q in set) { val d = (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]); if (d < best) best = d }; return Math.sqrt(best) }
+        var cover = 0.0; for (e in ex) { if (e[0] < 3 || e[1] < 3 || e[0] > w - 4 || e[1] > h - 4) continue; val d = nearest(e, fs); if (d > cover) { cover = d; if (d > 8) { val xi = Math.floor(e[0]).toInt(); val yi = Math.floor(e[1]).toInt(); println("KEYSHAPES worst exact (${e[0]},${e[1]}) %.1f labels ${if (e[0] != xi.toDouble()) g[yi * w + xi].toString() + "|" + g[yi * w + xi + 1] else g[yi * w + xi].toString() + "|" + g[(yi + 1) * w + xi]} lines of those labels: ".format(d) + b.lines.filter { l -> val la = g[yi * w + xi]; l.a == la || l.b == la }.joinToString(" ") { l -> "${l.a}|${l.b}(%.0f,%.0f)->(%.0f,%.0f)".format(l.xs[0], l.ys[0], l.xs[l.size - 1], l.ys[l.size - 1]) }) } } }
+        val spurious = fs.filter { it[0] >= 3 && it[1] >= 3 && it[0] <= w - 4 && it[1] <= h - 4 }.maxOfOrNull { nearest(it, ex) } ?: 0.0
+        val have = b.labels()
+        val missed = area.filter { (l, a) -> a >= 25 && l > 0 && rule[l] && l !in have }.keys.toList()
+        return Triple(cover, spurious, missed)
+    }
+
+    @Test fun fastBordersAgreeWithTheExactPicture() {
+        val rnd = Random(20261125)
+        var worstCover = 0.0; var worstSpur = 0.0; var missed = 0; var maps = 0; var calls = 0L
+        for (context in 0 until 10) {
+            HitEngine.reset()
+            if (context % 3 != 2) HitEngine.install(randomTable(rnd))
+            KeyPriors.enabled = true
+            KeyPriors.setMode(if (context % 2 == 0) dev.vibeboard.engine.decode.TapMode.PROTECTED else dev.vibeboard.engine.decode.TapMode.FREE)
+            val cx = rnd.nextInt(-4, 5); val cy = rnd.nextInt(-4, 8)
+            val d = KeyDetector().also { it.setKeyboard(kb, cx.toFloat(), cy.toFloat()) }
+            val hit = HitEngine.keyHitFor(kb)
+            val snap = snapshot(if (context == 0) weighted('e'.code, 0.97) else randomPrior(rnd))
+            KeyPriors.publishForTest(snap)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            for (prior in listOf<KeyPriors.Snapshot?>(snap, null)) {
+                val exact = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), hit, prior, w, h)
+                val fast = KeyViz.borders(kb, d.getTouchX(0), d.getTouchY(0), hit, prior, w, h)
+                val rule = KeyViz.ruleKeys(KeyViz.keysOf(kb))
+                val (cover, spur, miss) = compare(exact, fast, rule)
+                maps++; calls += fast.evals; missed += miss.size
+                worstCover = maxOf(worstCover, cover); worstSpur = maxOf(worstSpur, spur)
+                assertTrue(fast.complete, "context $context: the trace hit a limit")
+                assertTrue(cover <= 3.0 && spur <= 3.0 && miss.isEmpty(), "context $context prior ${prior != null}: exact->fast %.2f fast->exact %.2f missed $miss".format(cover, spur))
+            }
+        }
+        println("KEYSHAPES phone-like app maps: $maps, worst exact->fast %.2f px, fast->exact %.2f px, missed $missed, mean calls ${calls / maps}".format(worstCover, worstSpur))
+    }
+
+    @Test fun theShapesPictureHasOnlyTheThinLines() {
+        HitEngine.reset(); HitEngine.install(randomTable(Random(5)))
+        KeyPriors.enabled = true
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        KeyPriors.publishForTest(snapshot(weighted('e'.code, 0.9)))
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        val shapes = KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = true)
+        assertTrue(shapes != null && shapes.eff != null && shapes.alt == null && shapes.textBitmap == null && shapes.bitmap == null && shapes.text.isEmpty() && shapes.shapesOnly, "shapes picture")
+        val dbg = KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = false)
+        assertTrue(dbg != null && dbg.eff != null && dbg.alt != null && dbg.text.contains("bold = in effect now"), "debug overlay picture: ${dbg?.text}")
     }
 }
