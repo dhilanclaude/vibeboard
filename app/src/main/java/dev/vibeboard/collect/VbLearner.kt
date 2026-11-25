@@ -184,7 +184,7 @@ object VbLearner {
      * the candidates the mixture looks at, whose final word is known and among them, in a field where something may be kept.
      */
     @JvmStatic fun onWord(fieldClass: Int, d: DecoderEvent, strings: List<String>, outcome: TuningOutcome, how: Int) {
-        if (fieldClass != FieldClass.NORMAL.id || !Keep.allowed() || !loaded) return
+        if (Quiet.on || fieldClass != FieldClass.NORMAL.id || !Keep.allowed() || !loaded) return
         val row = rowOf(d, strings) ?: return
         d.learnRow = row
         val y = finalOf(row, d.finalIndex, d.finalIsTyped) ?: return
@@ -198,7 +198,7 @@ object VbLearner {
     /** The review screen taught the final word of an event still in memory ([TaughtOutcome]): a signal of its own. */
     @JvmStatic fun onTaught(d: DecoderEvent?, taught: IntArray?) {
         val row = d?.learnRow ?: return
-        if (taught == null || taught.size < TaughtOutcome.SIZE || !loaded || !Keep.allowed()) return
+        if (Quiet.on || taught == null || taught.size < TaughtOutcome.SIZE || !loaded || !Keep.allowed()) return
         val y = finalOf(row, taught[3], taught[1]) ?: return
         run { learn(row, y, true, null) }
     }
@@ -242,7 +242,7 @@ object VbLearner {
      * gamma prefers of the two.
      */
     @JvmStatic fun onTap(dTouch: Double, dPrior: Double, explicit: Boolean, registeredDefault: Boolean) {
-        if (!loaded || !dTouch.isFinite() || !dPrior.isFinite() || !Keep.allowed()) return
+        if (Quiet.on || !loaded || !dTouch.isFinite() || !dPrior.isFinite() || !Keep.allowed()) return
         run {
             synchronized(model) { model.gamma.observe(dTouch, dPrior, explicit, registeredDefault); model.touched() }
             scheduleSave()

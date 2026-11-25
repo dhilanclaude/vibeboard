@@ -5,6 +5,8 @@ package dev.vibeboard.collect
 class CollectConfig {
     @Volatile var touch = true
     @Volatile var tuning = true
+    /** the setting itself (with the quiet switch [tuning] is false but a word still gets a number so that the model gets its context request, see VbCollect.onSuggestions) */
+    @Volatile var tuningPref = true
     @Volatile var tapSample = true
 }
 
@@ -194,18 +196,26 @@ class Collector(
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
         if (!seeingTaps) return
-        if (!collectingTaps) { linker.link(tap); VbPosture.onTap(tap, null, 0); inbox = tap; return } // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
+        val t0 = Cpu.begin()
+        if (!collectingTaps) { linker.link(tap); postureTap(tap, null, 0); inbox = tap; Cpu.end(Cpu.Stage.TAP_LINK, t0); return } // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
         closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
         lastActivity = now()
         linker.link(tap)
+        Cpu.end(Cpu.Stage.TAP_LINK, t0)
         val w = week()
-        VbPosture.onTap(tap, store, w)   // the posture posterior at this tap (docs/engine-decoder.md, "Posture")
-        store.addTapObservation(tap, w)
-        nearEdge.onTap(tap, w)
-        priorWatch.onTap(tap, w)
+        postureTap(tap, store, w)   // the posture posterior at this tap (docs/engine-decoder.md, "Posture")
+        val quiet = Quiet.on   // measuring-only work below is skipped with "Only what typing needs"
+        val t1 = Cpu.begin()
+        if (!quiet) {
+            store.addTapObservation(tap, w)
+            nearEdge.onTap(tap, w)
+            priorWatch.onTap(tap, w)
+        }
         inbox = tap
+        Cpu.end(Cpu.Stage.TAP_COLLECT, t1)
+        val t2 = Cpu.begin()
         when {
-            Keys.isAlignable(tap.code) -> { store.count(w, Counter.CHARS); store.count(w, Scorecard.name(arm, "taps")) }
+            Keys.isAlignable(tap.code) -> { store.count(w, Counter.CHARS); if (!quiet) store.count(w, Scorecard.name(arm, "taps")) }
             tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
             else -> {
                 if (!tap.engineGained) store.addSpecialTap(tap, w, config.tapSample)
@@ -213,6 +223,16 @@ class Collector(
                 if (tap.code == Keys.BACKSPACE) store.count(w, Counter.BACKSPACES)
             }
         }
+        Cpu.end(Cpu.Stage.TOUCH_LEARN, t2)
+    }
+
+    /** the posture posterior: needed for the text while the posture setting (or its test override) is on, else measuring only, and not computed at all with the quiet switch */
+    private fun postureTap(tap: Tap, st: StatsStore?, w: Int) {
+        val live = VbPosture.live || VbPosture.forced != null
+        if (!live && Quiet.on) return
+        val t = Cpu.begin()
+        VbPosture.onTap(tap, st, w)
+        Cpu.end(if (live) Cpu.Stage.POSTURE else Cpu.Stage.POSTURE_SHADOW, t)
     }
 
     /** Called when the keyboard has finished handling one key event, so a tap cannot be matched with a later event. */
@@ -227,7 +247,7 @@ class Collector(
 
     /** counts [metric] for the arm of the open field */
     fun countArm(metric: String, by: Long = 1) {
-        if (!collectingTaps || by <= 0) return
+        if (!collectingTaps || by <= 0 || Quiet.on) return
         store.count(week(), Scorecard.name(arm, metric), by)
     }
 
@@ -596,7 +616,7 @@ class Collector(
         // the key-target shadow: every letter's tap is there, so the taps before each one are the composing state it was typed in
         val keyClean = orig == null && b.positionsKnown && spellsTyped && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null && Keys.isAlignable(it.code) }
         val kt = keyTargets
-        val keyCtx = if (keyClean && kt != null && typed != null) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
+        val keyCtx = if (keyClean && kt != null && typed != null && !Quiet.on) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
             reps, epochDay(), tid, oc, sep = sep, keyClean = keyClean, keyCtx = keyCtx, corrKind = kindNow)
         pending.add(p)
@@ -609,7 +629,7 @@ class Collector(
      * ([Scorecard.waitBucket]) and `commit_wait_ms` (the sum).
      */
     private fun scoreCommit(finalText: CharSequence, source: CommitSource) {
-        if (!collectingTaps) return
+        if (!collectingTaps || Quiet.on) return
         val words = finalText.split(' ').count { it.isNotEmpty() }
         if (words > 0) countArm("words", words.toLong())
         if (source == CommitSource.PREDICTION) countArm("pred.taken")

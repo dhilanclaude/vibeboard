@@ -3146,7 +3146,132 @@ carries its length (`personal_store_cleanup`). The review screen's block list is
 outside the lexicon (and known), slip-like (and known), clean-up length, doubted, vouched, fixed, known words by frequency band; `personal.kept_suspect`,
 `personal.fix`, `personal.fix_unknown`. Analysis: `--store`.
 
-## 67. Suggestions after punctuation (branch p2-coverage, phase2a-95b; rule version 19)
+## 67. Battery: what the keyboard computes per word, and the quiet switch (setting `vb_quiet`, branch p2-quiet, schema 32)
+
+**Why.** The keyboard looked power-hungry and nobody had measured it; only the language model's wall time was known (the newest phone export: about 21 s of model time per
+100 words: decisions 7.4, next-word predictions 7.9, shadow scoring 3.0). This section is the account of everything the keyboard computes per key press and per word, a
+switch that stops all work that only measures, and a line that shows the effect on the phone itself. Real battery drain is not measured and cannot be from here: the account
+is processor time of the keyboard's own threads (`Debug.threadCpuTimeNanos`, the model's threads read from `/proc/self/task/TID/schedstat`), not the screen, radio or other apps.
+
+**The account** (`dev.vibeboard.collect.Cpu`; stages and groups in the table below). `Cpu.begin()` / `Cpu.end(stage, t0)` take the calling thread's CPU time around a stage (two
+clock reads and three atomic additions, about a microsecond; no stage is measured inside another on the same thread, so sums do not count twice). The model's threads (the
+worker and the compute pool inherit the name `vb-llm`) are read per job by `LlmEngine.cpuListener` (`dev.vibeboard.llm.ThreadCpu`) and filed by purpose: decision and context
+requests as "model decisions", predictions as "model predictions", shadow and low-priority scoring as "shadow scoring". The meter's own cost is estimated (pairs x the cost of one
+pair, measured once) and counted in "measuring only" (stage `meter`). The totals live in memory and are added to the stored counters at every save, export and change of the
+switch: `cpu.q0.<stage>.us` / `.n` while the quiet switch was off, `cpu.q1....` while on, `cpu.q?.words` (committed words typed or picked, the denominator of every figure) and
+`cpu.q?.proc_us` (CPU time of the whole process, added with the first activity after a quiet spell, so a flush that finds nothing new changes nothing: it must not make the store
+look changed). Numbers only.
+
+| stage (counter name) | group | what it is | measured where |
+|---|---|---|---|
+| `tap_link` | needed | the tap is tied to the word it spells (decoder input) | `Collector.onTap`, main thread |
+| `key_prior` | needed | the key targets computed ahead of the touch (and the decode of the word with the live decision) | `KeyPriors` job thread (its own thread CPU reading) |
+| `key_labels` | needed | positions of the moving key labels | `KeyLabels` executor and frame callback |
+| `decode_live` | needed | the decoder's decision for the word | `Suggest` (reuses the key-prior thread's decode where it has one) |
+| `touch_learn` | needed | labelling the word's taps, the cells of the touch statistics, the commit's bookkeeping | `Collector.onTap` rest, `VbCollect.onCommit` |
+| `touch_model` | needed | the decoder's touch model rebuilt from the statistics | `DecoderShadow.requestTouchModel`, collect thread |
+| `lexicon` | needed | lexicon, n-gram and user words (when the decoder decides, repairs spaces or reads swipes; else it counts as `decoder_shadow`) | `DecoderShadow` builder thread |
+| `personal` | needed | the personal store learns the committed word | `VbPersonal.onLearn` |
+| `posture` | needed | the posture posterior, with the posture setting on | `Collector.postureTap` |
+| `llm_decision` | decisions | model threads' CPU for decision and context requests | `LlmEngine.runJob` via `ThreadCpu` |
+| `llm_glue_decision` | decisions | the keyboard's side of the model decisions: reading the context, the request; in quiet mode the one request per word | `LlmGlue` |
+| `key_model` | decisions | the model-mixed key table of a word | `ModelKeyPriors.boundary` |
+| `llm_predict` | predictions | model threads' CPU for next-word predictions | `LlmEngine.runJob` |
+| `llm_glue_predict` | predictions | the keyboard's side of the predictions (strip request, ranking) | `PredictController.onStripShown` |
+| `llm_shadow` | measuring only | model threads' CPU for shadow and low-priority scoring, and the glue's commit work for it | `LlmEngine.runJob`, `LlmGlue.onCommit` |
+| `decoder_shadow` | measuring only | the shadow decoder's run per word (and the lexicon work when nothing but the shadow reads it) | `DecoderShadow.run`, decoder thread |
+| `key_shadow` | measuring only | the key-target shadow of a word | `KeyTargetShadow` jobs |
+| `tap_collect` | measuring only | per-tap statistics (histograms, near-edge, prior watch) | `Collector.onTap` |
+| `stats_extra` | measuring only | confusion table, race table, shadow of the posture centres in the labeled taps | `StatsStore.addLabel` |
+| `posture_shadow` | measuring only | the posture posterior with the posture setting off | `Collector.postureTap` |
+| `tuning_log` | measuring only | the word records (candidates, outcome) | `VbCollect.onSuggestions`, `onCommit` |
+| `learner` | measuring only | the learner of the decision weights | `StatsStore.addLabel` |
+| `overlay` | measuring only | debug overlay and key target drawing (off by default) | `MainKeyboardView.onDraw` |
+| `store_save` | measuring only | encoding, encrypting and writing the statistics file | `VbCollect.save` |
+| `meter` | measuring only | this account itself (estimated: pairs x the cost of one pair) | `Cpu.flushInto` |
+
+
+**The quiet switch** ("Only what typing needs", `Quiet.PREF` = `vb_quiet`, off by default; Vibeboard data screen, the last rows of the screen, in the settings search). It is read at
+every field start (and when the row is switched) in `VbCollect.readConfig`, which applies it to the individual switches without changing their stored values: they work again
+the moment it is off. On, it stops: the shadow decoder (`DecoderShadow.enabled` false: no capture, no shadow run, no key-target shadow, no decoder events) and with it the
+comparisons; the shadow scoring of the candidates by the model (the glue still sends one request per word, for the typed word only: a request answered without evaluating the whole
+text again is what makes the context "warm", and the cascade may only ask the model while it is warm; without that request the model decisions would stop. The word still gets a
+number that no record has, `VbCollect.QUIET_ID_BASE`, so the glue follows it exactly as before); the learner (`VbLearner.onTap/onWord/onTaught`; its learned values stay as they are
+and stay in use where its switch is on); the posture and key-target shadows and the posture posterior while the posture setting is off (a posture setting that is on keeps it:
+it decides); the word records (tuning log), the timing log, the sample of single taps and the space sample, the statistics that only the export reads (histograms, confusion, race
+table, near-edge, prior watch), every counter but `words.*`, `chars_typed` and `cpu.*` (`Quiet.countsAnyway`), the scorecard, the correction log, the overlays (debug overlay, key
+target drawing), the editor trace, the previous-message check and the previous-message shadow comparison. It keeps: the decoder and its decisions, key targets and their prior
+computation, the model's decisions and predictions, HeliBoard's own work, the personal store's learning of words and corrections, learned capitals and corrections, and the touch
+statistics the decoder's touch model and the personal hit regions are built from. The numbers export says so: header field `quiet` ("1" while on at the export) and the `battery`
+block (`quiet_now`); the counters `cpu.q1.*` hold only the windows in which it was on, and a window with `quiet` on has no tuning events, no sample and no shadow data by design.
+
+**The battery line** (`VbCollect.batteryLines`, shown in the last row of the Vibeboard data screen and in the export's `battery` block): CPU time per 100 words by group (needed
+for typing, language model decisions, language model predictions, measuring only) and for the whole process, one line for the time the quiet switch was off and one for the time it
+was on, from the counters above (at least 20 words). Turning the model's predictions off removes the "predictions" group; the quiet switch removes most of "measuring only".
+
+**Tests.** `CpuTest` (clock, groups, flush, battery line, counters rule, export block), `VbQuietTest` (360 words typed with noisy taps through Suggest and InputLogic: the strips,
+decisions and text are identical with the switch on and off; with it on nothing is recorded that the list says is off; the touch statistics go on), `VbQuietLearnerTest`,
+`QuietGlueTest` (the model still gets the typed word), `ThreadCpuTest` (the engine reports the model threads' CPU per purpose), `SecureStoreTest.aSaveTooSoon...`.
+
+**Measured (emulator and phone).** The emulator is `emulator-vm`: an x86_64 Android 34 virtual processor, 4 vCPUs, on an n2-standard-8 server core (Intel Xeon 2.80 GHz), nested virtualization;
+a window is 250 to 311 words of one tap script replayed at a human pace (8 taps/s asked, 4.5 achieved), the decoder on, the first model (LFM2.5 350M, Q4_K_M) imported. Ratios carry
+over to a phone, absolute numbers do not: the model runs about 20 times slower here than on the phone (110 s of model wall time per 100 words against 5.2 s), so it saturates the
+worker (about 3 cores busy: the compute pool's threads, which spin between operations, make model CPU time 2.2 to 3.1 times its wall time), and how that CPU is shared between decisions,
+predictions and shadow scoring moves with the queue from run to run. CPU time per 100 words, ms:
+
+| window | needed | model decisions | model predictions | measuring only (of it: not the model) | whole process |
+|---|---|---|---|---|---|
+| A, quiet off, predictions on (302 words) | 60 | 197,197 | 43,339 | 27,167 (1,138) | 317,631 |
+| A again, other build (266 words) | 73 | 118,267 | 111,257 | 28,542 (1,350) | 307,989 |
+| B, quiet on, predictions on (266) | 54 | 198,608 | 42,050 | 12,417 (346) | 302,198 |
+| C, quiet off, predictions off (311) | 53 | 193,868 | 21 | 59,595 (1,204) | 303,296 |
+| D, quiet on, predictions off (266) | 43 | 196,191 | 13 | 7,657 (380) | 257,834 |
+
+Largest non-model entries in A (ms per 100 words): `key_shadow` 626, `decoder_shadow` 304, `store_save` 130, `touch_learn` 34, `tuning_log` 23, `meter` 22 (the account's own cost: under 0.01% of the process). What
+the numbers say: the language model is more than 95% of what the keyboard computes on the emulator; "needed for typing" apart from the model is about 0.06 s per 100 words; the quiet
+switch takes the non-model measuring-only work from 1.1 to 1.35 s to 0.35 s per 100 words (-74%; what is left is the saving of the statistics and the meter) and the shadow scoring of the model from
+27 s to 12 s (-56%: one request for the typed word instead of about ten candidates; the context evaluation, which keeps the cascade's context warm, stays); predictions off removes the
+predictions group; both together took the process from 308 to 258 s per 100 words (-16%), because the emulator's model stays saturated by the decisions.
+
+The phone (newest export, 5,210 words, build 0.2.89b; wall time of the timing stages, ms per 100 words, which includes waiting): model decisions 5,919 (1.5 requests per word), predictions
+5,831, shadow scoring 2,767, `key_prior` + `key_prior_ahead` 4,055 (5.4 per word), `key_label_*` 1,841, decoder in shadow 740, previous-word check 574, space repair 192, stray join 186, key-target shadow 142,
+model-mixed key table 40; and **`store_save` 34,608**: 3,329 saves of 542 ms each in 5,210 words, 0.64 per word.
+
+**Models for the battery** (the coordinator's survey, `runs/vibeboard/tinymodel`). distilgpt2 Q8_0 (91,293,952 bytes) and pythia-70m Q8_0 (76,721,760 bytes) were imported over the installed model through
+the Language model screen with no restart of the keyboard process, mapped and loaded within a second, scored words (cascade requests answered, `llm_cascade_score` 298 and 316 in 160-word windows), gave next-word
+predictions (137 and 141 contexts, 130 strips shown), corrected the synthetic lines ("wierd" to "weird", "wrold" to "world", "becuase" to "because", "hte" to "the", "dont" to "don't"), survived the swap back to the first model, 0
+crashes. Nothing in the glue needed a change. Both are in the catalogue (`ModelProfiles.DISTILGPT2_Q8_0` weights 0.25 / 0.52, `PYTHIA_70M_Q8_0` 0.24 / 0.53, generic swipe weights; known by SHA-256 and size, so the Language model screen
+shows them as known and does not ask "Unknown model file"). CPU time per 100 words, emulator, quiet off, predictions on:
+
+| model | decisions | predictions | shadow scoring | whole process | model wall time per 100 words |
+|---|---|---|---|---|---|
+| LFM2.5 350M Q4_K_M | 193,127 | 55,787 | 38,822 | 339,057 | 111.8 s |
+| distilgpt2 Q8_0 | 101,857 | 36,127 | 11,949 | 223,959 (-34%) | 69.5 s (-38%) |
+| pythia-70m Q8_0 | 93,998 | 28,897 | 5,348 | 206,977 (-39%) | 62.1 s (-44%) |
+
+Not checked: that the decisions equal the evaluation tool's for the same inputs (only that the corrections above come out), the quality of the suggestions on real typing, and the phone's speed
+(survey: about 35% and 57% less time per call on x86). Memory held by the loaded model (the process on the emulator): resident 201 MB with no model, 519 MB with the first model loaded (its 229 MB file is mapped), 261 MB after the
+10-minute idle unload.
+
+**Waste removed** (no decision changed; each with its before and after).
+
+1. *The statistics file was rewritten at every hide and every field end.* `VbCollect.keyboardHidden` and `fieldEnded` saved the whole encrypted file at once whenever anything had changed, although every
+   commit has queued its own save a minute after the typing. On the phone that was 0.64 writes per word, 542 ms wall each: 34.6 s per 100 words, the largest single item of the account (three times all the model's decisions).
+   Now they write only when the last write is older than a minute, else the queued save takes the change (`SecureStore.dirty`, `HIDE_SAVE_GAP_MS`); an export still writes at once. Emulator, 20 messages of 3 words with the keyboard hidden after each (35 s apart, slower than the one-minute batch, so the file is written about once a minute either way): 11 writes before, 10 after (`store_save` timing count, 400 words); the emulator's cadence cannot show the effect, the phone's (0.64 writes per word) is the case this is for: not verified on a phone.
+2. *The Vibeboard data screen kept seven polling timers alive after it was left.* Its status, learner, personal, posture and counter lines were read every 2 s with `produceState` loops that ran for as long as the
+   settings activity existed, also stopped behind another app, with the keyboard hidden (the statistics are summed under a lock at each read). They now run only while the screen is shown (`pollWhileShown`, STARTED).
+   Emulator, keyboard hidden after the screen was opened, threads without the model's: 67.3 ms CPU per minute and 3.54 wake-ups per second before (5 min), 1.4 ms per minute and 0.07 wake-ups per second after.
+3. *A flush of the account must not make the store look changed* (found while building it: the process CPU time added at every flush would have made every hide write the file): the process time comes with the next flush that has activity.
+
+Examined, not changed: the shadow decoder decodes each word a second time (740 ms wall per 100 words on the phone, 0.3 s CPU on the emulator; its numbers are the logged data and need the same decoder state, so reusing the live
+decode is a separate, tested change); the user-word walk every 60 s (0.9 s per 100 words); `key_label_centroids` (1.8 s per 100 words, a visible feature). Wake-ups while hidden otherwise: none periodic found in the keyboard's own code (idle check after a
+commit, the lexicon check at 3 minutes only on a change, the model's 10-minute unload timer); a hidden process with the data screen closed used 1.4 ms of CPU a minute.
+
+
+**What is not verified.** Real battery drain on a phone (screen, radio, thermal state, big and little cores) is not measurable here: the emulator is an x86 virtual processor on a
+server core, so only the ratios between stages carry over to a phone, not the absolute numbers; the stage that dominates on a phone (the model) runs on the emulator at another
+speed. The account's own cost is estimated, not measured separately. A phone export with the new build is the first real figure.
+## 68. Suggestions after punctuation (branch p2-coverage, phase2a-95b; rule version 19)
 
 Reported: no predictions after commas or periods. Measured on the emulator (the strip after `we met at the station` plus the mark; n-gram only, and with the model imported), builds
 phase2a-77b (when sentence starts were built), phase2a-84 (before the shift fix), phase2a-85b (with it), phase2a-94 and phase2a-99: the same on every build, so no change broke it;

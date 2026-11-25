@@ -52,7 +52,8 @@ object CollectCodec {
     /** 29: export-only key mix_margin_in_effect (the mixture's replacement margin as the word decision takes it now; the user's own number while vb_custom_mix is on and the margin is set) */
     /** 30: decoder events gain build (the app versionCode) and model_marker (the first 8 hex digits of the installed model file's SHA-256 as a number, 0 none); sampled taps gain kt_vc (versionCode), kt_why (why no prior was ready, KeyPriors.WHY_*, 0 ready) and kt_cause (what produced a word start, KeyPriors.CAUSE_*, -1 not a word start); counters prior.b<versionCode>.*, prior.ws.cause.*, prior.ws.why.* */
     /** 31: export-only keys personal_store_* (numbers about the personal store: entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list length, doubted, vouched, fixed, frequency bands) and counters personal.* */
-    const val SCHEMA = 31
+    /** 32: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 67); counters cpu.q0.* and cpu.q1.* */
+    const val SCHEMA = 32
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -280,6 +281,19 @@ object CollectCodec {
             raw("}")
             raw(","); name("ring_fields"); strs(listOf("day", "stage", "ms", "n"))
             raw(","); name("ring"); list(timingRing) { raw("["); l(it.day); raw(","); str(it.stage); raw(","); f(it.ms); raw(","); i(it.n); raw("]") }
+            raw("}")
+            // schema 30: the battery account (docs/engine-decoder.md, "Battery"): thread CPU time in microseconds, summed over the weeks, one row for the time the quiet switch was off (quiet 0)
+            // and one for the time it was on (quiet 1); the counters cpu.q0.* and cpu.q1.* hold the same per week. "quiet_now": the switch is on at this export (a window in which it was on has no shadow data)
+            raw(","); name("battery"); raw("{"); name("quiet_now"); i(if (Quiet.on) 1 else 0)
+            raw(","); name("groups"); strs(Cpu.GROUPS)
+            raw(","); name("stages"); strs(Cpu.Stage.values().map { it.key + ":" + Cpu.GROUPS[it.group] })
+            raw(","); name("fields"); strs(listOf("quiet", "words", "proc_us") + Cpu.GROUPS.map { it + "_us" } + Cpu.Stage.values().map { it.key + "_us" })
+            raw(","); name("rows"); list(Cpu.columns(s.counterSums("cpu.")::get)) { c ->
+                raw("["); i(if (c.quiet) 1 else 0); raw(","); l(c.words); raw(","); l(c.procUs)
+                for (g in c.groupUs) { raw(","); l(g) }
+                for (s2 in Cpu.Stage.values()) { raw(","); l(c.stageUs[s2.key] ?: 0L) }
+                raw("]")
+            }
             raw("}")
             raw("}")
             w.flush()

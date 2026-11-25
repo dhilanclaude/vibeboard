@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 30)
+# Vibeboard collected data: export schema (schema 32)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -448,6 +448,16 @@ Stages of the model-mixed key targets: `key_prior_model` (the letter-table looku
 of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown bonus to it (not a lexicon word, not known through the user's dictionaries,
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
+
+**Schema 32: the battery account and the quiet switch** (branch p2-quiet; docs/engine-decoder.md, "Battery"). One new top-level header field and one new top-level block, numbers only,
+and new counter names (new names need no bump on their own; the block does). `quiet` (a string, "1" or "0"): the setting "Only what typing needs" (`vb_quiet`) is on at the export. While it is
+on the keyboard records no tuning events, timing, tap sample, statistics, correction log or shadow data, so a window of the export in which it was on has none of them by design (the
+counters `cpu.q1.*` and `words.*`, `chars_typed` still grow). `battery`: `quiet_now` (0/1), `groups` (`needed`, `decisions`, `predictions`, `measure`), `stages` (rows
+`"stage:group"`), `fields` (`quiet`, `words`, `proc_us`, one `<group>_us` per group, then one `<stage>_us` per stage) and `rows`: one row for the time the quiet switch was off (quiet 0)
+and one for the time it was on (quiet 1), summed over the weeks, in microseconds of thread CPU time (`words` = committed words typed or picked, `proc_us` = CPU time of the whole
+keyboard process while the account was running). The same numbers are the per-week counters `cpu.q0.<stage>.us` / `cpu.q0.<stage>.n` (calls) / `cpu.q0.words` / `cpu.q0.proc_us` and the
+same with `q1`. The model's stages (`llm_decision`, `llm_predict`, `llm_shadow`) are the CPU time of the threads named `vb-llm` per job, filed by purpose. Readers skip the block. The
+analysis script prints it with `--battery` (section 23).
 
 **Schema 30: which build and which model wrote a record** (branch p2-coverage; docs/engine-decoder.md, section 65). Numbers only, nothing is text and nothing is recorded
 in private fields (the same gate as every other row). A counter row is keyed by calendar week, so an export that mixes builds could not say which build a figure came from; now it can:

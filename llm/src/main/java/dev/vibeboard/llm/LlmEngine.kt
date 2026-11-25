@@ -400,6 +400,8 @@ class LlmEngine(
      * Energy proxy: milliseconds the worker spent in model jobs (scoring, prediction, prefetch; not loading) since the engine was made, and the
      * tokens they put through the model (context tokens evaluated + scoring rows). Any thread; the glue reads differences per committed word.
      */
+    /** the battery account: (purpose, CPU ns of the model threads) after each job; the threads are those named vb-llm ([ThreadCpu]). Worker thread. */
+    @Volatile var cpuListener: ((Int, Long) -> Unit)? = null
     @Volatile var busyMs = 0.0
         private set
     @Volatile var busyTokens = 0L
@@ -567,12 +569,15 @@ class LlmEngine(
             return
         }
         val t0 = System.nanoTime()
+        val cpuL = cpuListener
+        val cpu0 = if (cpuL != null) ThreadCpu.modelNanos() else 0L
         jobFailure = ""
         accountPurpose = job.purpose
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
         val ms = (System.nanoTime() - t0) / 1e6
         busyMs += ms
         busyMsBy[job.purpose] += ms
+        if (cpuL != null) { val d = ThreadCpu.modelNanos() - cpu0; if (d > 0) try { cpuL(job.purpose, d) } catch (_: Throwable) {} }
         lastUse = nowMs()
         // aborted for a job of a higher priority: back to the head of its queue (unless a newer job of its kind replaced it meanwhile), answered when it has run
         var putBack = false
@@ -649,7 +654,7 @@ class LlmEngine(
         guarded { backend.setStrategy(settings.strategy) }
         if (settings.thread.affinity || settings.thread.singleThreads > 0 || settings.thread.poll != 50 || !settings.thread.pool)
             guarded { backend.configureThreads(settings.thread, settings.threads) }
-        loaded = true
+        loaded = true; ThreadCpu.forget()
         lastUse = nowMs()
         lastError = ""
         state = State.Ready

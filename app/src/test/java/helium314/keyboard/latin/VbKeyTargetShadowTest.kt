@@ -64,7 +64,7 @@ class VbKeyTargetShadowTest : VbInputHarness() {
     }
     private fun word(w: String) { for (c in w) tap(c); tap(' ') }
     private fun counters(prefix: String): Map<String, Long> =
-        VbCollect.data()!!.stats.counters.filterKeys { it.name.startsWith(prefix) }.entries.groupBy({ it.key.name }, { it.value }).mapValues { it.value.sum() }
+        VbCollect.data()!!.stats.let { st -> synchronized(st) { st.counters.filterKeys { it.name.startsWith(prefix) }.entries.groupBy({ it.key.name }, { it.value }).mapValues { it.value.sum() } } }   // a save on the collect thread adds the battery counters meanwhile
     private fun sum(c: Map<String, Long>, what: String) = c.filterKeys { it.endsWith(".$what") }.values.sum()
 
     @Test fun withTheSwitchOffTheShadowComputesTheContextAwareKeyOfEveryLabelledTap() {

@@ -226,6 +226,25 @@ class SecureStoreTest {
         assertEquals(listOf(1, 2), d.tuning.ring.toList().map { it.typedLength })
     }
 
+    // ---- a write soon after the last one is left to the batched save (the keyboard hiding or a field ending asks with a minimum interval)
+
+    @Test fun aSaveTooSoonAfterTheLastOneWaitsAndTheStoreSaysItIsDirty() {
+        val d = newData(); fill(d, 300)
+        val s = store(d); s.load()
+        assertTrue(s.dirty(), "the filled data is not on disk yet")
+        assertTrue(s.save(minIntervalMs = 60_000))
+        assertFalse(s.dirty())
+        d.stats.count(202648, "x.y")
+        assertTrue(s.dirty())
+        clock += 30_000
+        assertFalse(s.save(minIntervalMs = 60_000), "30 s after the last write: not again yet")
+        assertTrue(s.dirty(), "and still to be written")
+        clock += 31_000
+        assertTrue(s.save(minIntervalMs = 60_000))
+        assertFalse(s.dirty())
+        assertFalse(s.save(minIntervalMs = 0), "nothing changed: no write at all")
+    }
+
     // ---- which key: the lock screen decides
 
     private fun keyByte(f: File = file) = f.readBytes()[4].toInt()

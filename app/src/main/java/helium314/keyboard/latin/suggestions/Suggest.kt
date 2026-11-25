@@ -222,6 +222,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         dev.vibeboard.llm.MixWeights.setCustom(vb.customMix) // vibeboard: the custom mixture weights (switch, off by default) replace the catalog's and the learned ones
         // vibeboard: a compound typed with hyphens is decided side by side by the decoder whichever corrector acts (docs/engine-decoder.md, section "Hyphens")
         val vbSides = if (decoderEligible && !wordComposer.isBatchMode && '-' in typedWordString) dev.vibeboard.engine.decode.Compounds.parts(typedWordString) else null
+        val vbCpu0 = dev.vibeboard.collect.Cpu.begin()
         val rawDecoderDecision = if (vbSides != null) LiveDecoder.decideCompound(typedWordString, vbSides, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
                 FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 if (vb.decoderCorrects && vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null)
@@ -229,6 +230,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 if (vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
                 learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
+        dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.DECODE_LIVE, vbCpu0)
         // vibeboard: every-word asking in shadow (decoder switch off): the same request as a live decision would make, timed for the log; nothing visible changes
         if (!vb.decoderCorrects && vb.modelEveryWord && decoderEligible && dev.vibeboard.collect.VbCollect.collecting())
             LiveDecoder.shadowAsk(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),

@@ -721,7 +721,7 @@ public class LatinIME extends InputMethodService implements
         mInputLogic.mConnection.vbForgetHiddenSelection(); // vibeboard: a new input brings a new initial selection
         // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning, no-suggestion or incognito fields)
         final android.content.SharedPreferences vbPrefs = helium314.keyboard.latin.utils.KtxKt.prefs(this);
-        final boolean vbTraceOn = vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false);
+        final boolean vbTraceOn = !vbPrefs.getBoolean(dev.vibeboard.collect.Quiet.PREF, false) && vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false); // "Only what typing needs" stops the trace
         final int vbVariation = editorInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION;
         final boolean vbTextClass = (editorInfo.inputType & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT;
         final android.app.KeyguardManager vbKm = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
