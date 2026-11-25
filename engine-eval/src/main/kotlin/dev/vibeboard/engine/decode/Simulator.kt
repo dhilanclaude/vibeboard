@@ -19,7 +19,10 @@ class SimToken(
 }
 
 /** One token of [Simulator.typeStray]: its taps, the bar tap that ended it (NaN: the sentence's end), [stray] ('s', 'x' or '-'), intended words [w0]..[w1] it touches. */
-class StrayTok(val xs: DoubleArray, val ys: DoubleArray, val sepX: Double, val sepY: Double, val stray: Char, val w0: Int, val w1: Int)
+class StrayTok(val xs: DoubleArray, val ys: DoubleArray, val sepX: Double, val sepY: Double, val stray: Char, val w0: Int, val w1: Int) {
+    /** [stray] 'e' (the word's last letter landed on the bar): a second Space tap followed it */
+    var dbl = false
+}
 
 /** Rates of the typing mistakes that the touch model does not produce by itself (per word): generic round defaults, or [fromCounters] of an export. */
 class SimRates(
@@ -129,6 +132,10 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     var strayWhere: String = "edge"
     /** an inner letter tap whose touch lands on the bar registers as Space (true), or is drawn again (false, as [type] does) */
     var strayNatural: Boolean = false
+    /** per word whose last letter is c, v, b, n or m (not a sentence's last word): the probability that the tap for that letter lands on the bar */
+    var strayLast: Double = 0.0
+    /** after such a tap, the probability that the user's own Space follows (a second Space); otherwise the next word follows directly */
+    var strayLastSpace: Double = 0.5
 
     /** A touch of [code] that lands on the bar (its model conditioned on the bar, by rejection; null: none in 50,000 draws). */
     private fun onBar(code: Int, rnd: Random): DoubleArray? {
@@ -138,7 +145,7 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
 
     /**
      * The touches of a sentence with stray spaces: tokens as the keyboard sees them (split at every tap that registered as Space), each with the bar tap
-     * that ended it ([StrayTok.sepX], NaN at the sentence's end), whether that tap was a stray inside a word ([StrayTok.stray]: 's' a letter's tap on the
+     * that ended it ([StrayTok.sepX], NaN at the sentence's end), whether that tap was a stray inside a word ([StrayTok.stray]: 'e' the last letter's tap on the bar, 's' a letter's tap on the
      * bar, 'x' not meant at all, '-' an intended space) and the intended words it covers. Missed spaces (an intended space on a letter) glue words as in [type].
      */
     fun typeStray(words: List<String>, rnd: Random): List<StrayTok> {
@@ -146,6 +153,7 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
         var cx = ArrayList<Double>(); var cy = ArrayList<Double>(); var w0 = 0
         fun cut(x: Double, y: Double, kind: Char, wLast: Int, wNext: Int) {
             if (cx.isNotEmpty()) out += StrayTok(cx.toDoubleArray(), cy.toDoubleArray(), x, y, kind, w0, wLast)
+            else if (out.isNotEmpty() && kind == '-' && out.last().stray == 'e') out.last().dbl = true   // the Space after a last letter that landed on the bar: a second Space
             else if (out.isNotEmpty() && kind != '-') { /* a stray right after a separator: nothing to join; dropped */ }
             cx = ArrayList(); cy = ArrayList(); w0 = wNext
         }
@@ -158,7 +166,17 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
                 if (c.isNotEmpty()) subAt = c[rnd.nextInt(c.size)]
             }
             if (subAt < 0 && straySpurious > 0.0 && n >= 2 && rnd.nextDouble() < straySpurious) spurAt = 1 + rnd.nextInt(n - 1)
+            // the word's last letter (c v b n m) lands on the bar; then the user's own Space follows ([strayLastSpace]) or is never tapped
+            var lastAt = -1; var lastSpace = true
+            if (subAt < 0 && spurAt < 0 && strayLast > 0.0 && n >= 2 && wi < words.size - 1 && a[n - 1] in slipKeys && rnd.nextDouble() < strayLast) {
+                lastAt = n - 1; lastSpace = rnd.nextDouble() < strayLastSpace
+            }
+            var endCut = false
             for (j in 0 until n) {
+                if (j == lastAt) {
+                    val p = onBar(a[j], rnd)
+                    if (p != null) { cut(p[0], p[1], 'e', wi, wi + 1); endCut = true; continue }
+                }
                 if (j == spurAt) {
                     val p = if (strayWhere == "edge") onBar(slipKeys[rnd.nextInt(slipKeys.size)], rnd) else onBar(32, rnd)
                     if (p != null) cut(p[0], p[1], 'x', wi, wi)
@@ -173,6 +191,7 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
                 cx += p[0]; cy += p[1]
             }
             if (wi == words.size - 1) break
+            if (endCut && !lastSpace) continue        // the next word follows the bar tap directly
             val sp = draw(32, rnd, true)
             val k = geometry.printedKey(sp[0], sp[1])
             if (k.code == 32 || !(k.isLetter || k.isDigit)) cut(sp[0], sp[1], '-', wi, wi + 1)

@@ -36,6 +36,8 @@ class WordMemory {
         val inputStyle: InputStyle,
         /** the characters in front of the word when it was committed; empty if it was the start of the field */
         val contextBefore: String,
+        /** made outside the composing path ([rememberCorrection]): the strip shows the word and the typed string even without candidates */
+        val forced: Boolean = false,
     )
 
     // newest first
@@ -167,6 +169,23 @@ class WordMemory {
      * and their spaces) belong to the split and are replaced with it when [picked] is the typed string or the split itself (InputLogic widens the composing region
      * before the pick). 0: not a split, or another pick.
      */
+    /**
+     * A word the keyboard made outside the composing path ([committed] for the token [typed]: a second Space made the first Space tap the token's last letter,
+     * dev.vibeboard.shadow.StrayJoin), with [contextBefore] the text in front of it: remembered like an autocorrection, so that Backspace over its Space
+     * re-opens it with the typed token in the strip.
+     */
+    fun rememberCorrection(sv: SettingsValues, committed: String, typed: String, contextBefore: String) {
+        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField || committed.isEmpty() || typed.isEmpty()) return
+        if (jumped) clear()
+        val ctx = contextBefore.takeLast(CONTEXT_CHARS)
+        entries.removeAll { it.typed == typed && it.contextBefore == ctx }
+        entries.add(0, Entry(committed, typed, Kind.AUTOCORRECTED, InputPointers(MAX_WORD_LENGTH), emptyList(), null, false, InputStyle.TYPING, ctx, forced = true))
+        while (entries.size > MAX_WORDS) entries.removeAt(entries.size - 1)
+    }
+
+    /** whether picking [picked] restores the token of a word made at a second Space ([rememberCorrection]) */
+    fun isForcedRestore(composer: WordComposer, picked: String): Boolean = resumedEntry?.let { it.forced && !isJoin(it) && isRestore(composer, picked) } == true
+
     /** whether picking [picked] restores the two tokens of a join over a stray Space (see [isRestore]) */
     fun isJoinRestore(composer: WordComposer, picked: String): Boolean = resumedEntry?.let { isJoin(it) && isRestore(composer, picked) } == true
 
@@ -229,7 +248,7 @@ class WordMemory {
     }
 
     private fun displayFor(entry: Entry, wordText: String): SuggestedWords? {
-        if (entry.candidates.size <= 1 && !isJoin(entry)) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
+        if (entry.candidates.size <= 1 && !isJoin(entry) && !entry.forced) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
         if (entry.committed == entry.typed) {
             // the word as it was typed: the original list, typed word where it was
             return SuggestedWords(ArrayList(entry.candidates), null, entry.typedWordInfo, entry.typedWordValid,
@@ -247,7 +266,7 @@ class WordMemory {
         list.add(typedInfo)
         entry.candidates.filter { it.word != entry.committed && it.word != entry.typed }.distinctBy { it.word }.forEach { list.add(it) }
         // a join: the strip shows size - 1 items (SuggestedWords.wordCountToShow), so the joined word comes once more, third, never shown
-        if (isJoin(entry) && list.size < 3) list.add(SuggestedWordInfo(entry.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION,
+        if ((isJoin(entry) || entry.forced) && list.size < 3) list.add(SuggestedWordInfo(entry.committed, "", 0, SuggestedWordInfo.KIND_CORRECTION,
             Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
         // The typed word info of the SuggestedWords is what InputLogic makes the autocorrection (what Space, a mark or Enter commit):
         // it must be the word that is in the editor now, never the other one. The typed string is only restored by tapping it.

@@ -376,6 +376,7 @@ public final class InputLogic {
         // (or, before Space: tapping the typed string while the keyboard was going to correct it)
         // vibeboard: the two tokens of a join over a stray Space restored (dev.vibeboard.shadow.StrayJoin): two strings, no word to unlearn or to learn
         final boolean vbJoinRestore = mVbWordMemory.isJoinRestore(mWordComposer, suggestion);
+        if (mVbWordMemory.isForcedRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.StrayJoin.onEndRestore(suggestion);
         if (vbJoinRestore) dev.vibeboard.shadow.StrayJoin.onRestore(suggestion);
         final boolean vbMemoryRestore = !vbJoinRestore && settingsValues.mVbTyping.getLearnOnRestore() && mVbWordMemory.isRestore(mWordComposer, suggestion);
         final boolean vbRestore = vbMemoryRestore || (settingsValues.mVbTyping.getLearnOnRestore() && mSuggestedWords.getWillAutoCorrect()
@@ -1629,7 +1630,11 @@ public final class InputLogic {
             insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
         }
 
-        if (tryPerformDoubleSpacePeriod(event, inputTransaction)) {
+        if (Constants.CODE_SPACE == codePoint && !wasComposingWord && vbTryLetterEnd(event, settingsValues)) {
+            // vibeboard: the first Space tap was the word's last letter (dev.vibeboard.shadow.StrayJoin); this Space is the word's one Space
+            mSpaceState = SpaceState.WEAK;
+            inputTransaction.setRequiresUpdateSuggestions();
+        } else if (tryPerformDoubleSpacePeriod(event, inputTransaction)) {
             mSpaceState = SpaceState.DOUBLE;
             inputTransaction.setRequiresUpdateSuggestions();
             StatsUtils.onDoubleSpacePeriod();
@@ -2141,6 +2146,27 @@ public final class InputLogic {
      * @param inputTransaction The transaction in progress.
      * @return true if we applied the double-space-to-period transformation, false otherwise.
      */
+    // vibeboard: stray spaces at a word's end (dev.vibeboard.shadow.StrayJoin, docs/engine-decoder.md "Stray spaces"): a Space right after the Space that ended
+    // a word, before the double-space period acts. If the decoder reads the first Space tap as the word's last letter ("whe" + n on the bar), the word gets
+    // that letter and keeps one Space; Backspace over it re-opens the word with the typed token in the strip.
+    private boolean vbTryLetterEnd(final Event event, final SettingsValues settingsValues) {
+        if (event.isSuggestionStripPress() || settingsValues.mIncognitoModeEnabled || !dev.vibeboard.shadow.StrayJoin.active()) return false;
+        final CharSequence before = mConnection.getTextBeforeCursor(64, 0);
+        final String word = dev.vibeboard.shadow.StrayJoin.atSecondSpace(before);
+        if (word == null) return false;
+        final String b = before.toString();
+        final int n = dev.vibeboard.shadow.StrayJoin.lastPrefixLength();
+        if (n <= 1 || b.length() < n) return false;
+        final String typed = b.substring(b.length() - n, b.length() - 1);
+        final int end = mConnection.getExpectedSelectionStart();
+        mVbWordMemory.rememberCorrection(settingsValues, word, typed, b.substring(0, b.length() - n));
+        mConnection.setComposingRegion(end - n, end);
+        mConnection.commitText(word + " ", 1);
+        mLastComposedWord = LastComposedWord.NOT_A_COMPOSED_WORD;
+        VbCollect.committedTextDeleted(typed.length());
+        return true;
+    }
+
     private boolean tryPerformDoubleSpacePeriod(final Event event,
             final InputTransaction inputTransaction) {
         // Check the setting, the typed character and the countdown. If any of the conditions is
