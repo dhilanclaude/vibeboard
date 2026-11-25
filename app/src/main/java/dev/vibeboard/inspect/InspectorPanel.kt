@@ -128,12 +128,12 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
             val fav = if (d >= 0) best.text else lit.text
             body.addView(note("typed \"${lit.text}\" against best other reading \"${best.text}\": ${DecisionBreakdown.odds(d)} for \"$fav\" (${nats(d, true)} nats for \"${best.text}\")", small = true))
         }
+        val ev = synchronized(s.evals) { s.evals.toList() }
+        for (e in ev) body.addView(evalNotes(s, b, e))   // the evaluated words first: they are what the user just asked for
+        if (ev.isEmpty() && DecisionInspector.evalActive) body.addView(note("Type a word on the keyboard; it is scored against the same taps and context as this decision.", small = true))
         body.addView(table(s, b))
         val j = DecisionInspector.joinOf(s)
         if (j != null && j.text != null) body.addView(note("Stray-space join with the word before: \"${j.text}\" (${when (j.kind) { 'x' -> "the Space tap was not meant"; 'l' -> "the Space tap was a letter"; 's' -> "split"; else -> "with other corrections" }}) scored ${nats(j.score)} against ${nats(j.pairScore)} as two words, lead ${nats(j.lead)}; it joins above a lead of ${nats(dev.vibeboard.shadow.LiveDecoder.JOIN_MARGIN)}.", small = true))
-        val ev = synchronized(s.evals) { s.evals.toList() }
-        for (e in ev) body.addView(evalNotes(s, b, e))
-        if (ev.isEmpty() && DecisionInspector.evalActive) body.addView(note("Type a word on the keyboard; it is scored against the same taps and context as this decision.", small = true))
     }
 
     private fun addMeta(s: Snap, b: DecisionBreakdown.Breakdown?) {
@@ -185,8 +185,8 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
             val tr = row(cells)
             if (isBest) tr.setBackgroundColor(0x3300A050) else if (r.isLiteral) tr.setBackgroundColor(0x220080FF)
             t.addView(tr)
+            if (r.isLiteral) for (e in synchronized(s.evals) { s.evals.toList() }) t.addView(evalRow(s, b, e))   // the evaluated rows right under the typed one
         }
-        for (e in synchronized(s.evals) { s.evals.toList() }) t.addView(evalRow(s, b, e))
         val hs = HorizontalScrollView(context)
         hs.addView(t)
         return hs
