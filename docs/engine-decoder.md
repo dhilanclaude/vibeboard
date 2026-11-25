@@ -2751,3 +2751,32 @@ the strip). Words resumed after a cursor move into a word still have none (no bo
 **Fix.** (1) After the immediate retries, slower ones follow (`UIHandler.postResetCachesSlow`: 150, 300, 600, 1000, 1500, 2000, 3000, 4000 ms), also after a failed read on `onUpdateSelection`; the first success resumes the word at the cursor. (2) Every key press and every Backspace repeat tries the read again (`vbRelearnCursor`), with a growing pause after each failure (250 ms doubling to 4 s), so a hold goes over to word deletion as soon as the editor answers again. (3) While the editor never answers the behaviour is unchanged: plain key events, no composing state, no position assumed. Trace entry `retry-slow step=N`.
 
 **Editor trace in private fields.** New switch `vb_debug_trace_private` (Vibeboard data, next to the editor trace switch; off by default; effective only while the editor trace is on; turning it on asks for confirmation in a dialog that says what it does). With it on, entries from fields that are private for the keyboard (incognito, no personalised learning, no suggestions) are recorded: names of calls, timings, lengths and cursor numbers, never text, no fingerprints (`res=[len=N]`, `cache=N` without `/hash`), each entry marked `priv=1`. Password (including visible and web), e-mail and address fields, the keyboard's own app and the lock screen are never recorded, whatever the switch says. With it off nothing is recorded from a private field (not even its package name); the first entry after it is `cb=private-gap args=[events=N]`, so a trace says why it is empty. The `dropped=` field of section 56 is replaced by that entry. Tests `VbTracePrivateTest`, `VbCursorRetryTest`; the switch has a search entry (`VbSearchTest`).
+
+## 60. A view restart without an input restart works from what the editor reported (branch p2-viewrestart, phase2a-93)
+
+Symptom: in a single-line field with the no-suggestions flag whose search action hides the keyboard without clearing focus, typing two words,
+pressing the action, tapping into the middle of the text and holding Backspace deleted one character at a time with no suggestions, until a
+letter was typed. The editor trace (private-field switch on) showed the keyboard's belief "cursor 0, cache empty" while the editor had just
+answered 8 characters before the cursor.
+
+Cause, four links:
+1. The view was shown again without a new input (`onStartInputView(restarting=false)` and no `onStartInput`), so the EditorInfo still held the
+   selection from the focus time (an empty field: 0). The start reset the caches from it. The tap's selection update, which arrived while the view
+   was hidden, had been dropped (`onUpdateSelection` only acts on a shown view).
+2. The reload after that reset cut the text it read to the believed position (`vbCapToCursor`, meant for editors that answer with text from before
+   our deletions) and so cached nothing; the stock fix-up for a lying initial position (`tryFixIncorrectCursorPosition`) read the text before the
+   cursor through the cache, found it empty, and let the position 0 stand over 8 characters.
+3. `isBelatedExpectedUpdate` accepted any cursor update lying between the old position and the believed one as an echo of our own typing, whatever
+   the time since our last write, and also updates that did not move the cursor at all. Every later update of the editor (8, then 7, 6, ...) was dropped.
+4. `vbVerifyAgainstEditor` returned early whenever a word was composing, and a word composing over a believed empty field is the contradiction itself
+   (the word had been resumed at the wrong place: region 0..3 instead of 5..11).
+
+Fix:
+- `RichInputConnection.vbNoteHiddenSelection` keeps the newest selection reported while the view is hidden (forgotten at a real `onStartInput` and
+  at `onFinishInputView`); the view start uses it (`vbStartSelection`) instead of the EditorInfo's.
+- `tryFixIncorrectCursorPosition` reads the live editor and rebuilds position and cache from that text ("cursor-corrected" in the trace). A read that
+  contradicts the belief corrects the belief, not the other way round.
+- An update counts as an echo of our own writes only within 1.5 s of a write of ours and only if it moves the cursor (`vbWrote`, `VB_ECHO_WINDOW_MS`).
+- The Backspace check also runs when a word is composing and the keyboard believes there is no text before the cursor, and acts on what it reads.
+Tests: `VbViewRestartTest` (7 tests, all failing before). Existing tests for fast typing against lagging editors (`VbAsyncEditorTest`,
+`VbCursorRetryTest`, `VbFieldReturnTest`) are unchanged and pass.
