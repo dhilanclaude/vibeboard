@@ -362,6 +362,8 @@ class TuningLog(private val day: () -> Long) {
         var pred: PredEvent? = null
         /** debug correction log only (null while it is off): what the keyboard's own corrector knew and the decoder's context words */
         var corrHb: CorrHb? = null
+        /** the keyboard's dictionary knows the typed string (memory only, for the word-into-word counters; never exported) */
+        var typedValid: Boolean? = null
         var corrTexts: CorrDecoderTexts? = null
         /** debug correction log only: the missing-space repair committed this word as two words */
         var spaceSplit = false
@@ -373,6 +375,8 @@ class TuningLog(private val day: () -> Long) {
     @Volatile var corrSink: CorrSink? = null
 
     /** Debug correction log: the keyboard's own view of the typed string of an open event (only called while the log is on). */
+    /** whether the keyboard's dictionary knows the typed string of [eventId] (memory only) */
+    @Synchronized fun noteTypedValid(eventId: Long, valid: Boolean) { open[eventId]?.typedValid = valid }
     @Synchronized fun attachCorrHb(eventId: Long, hb: CorrHb) { open[eventId]?.corrHb = hb }
     /** Debug correction log: the missing-space repair split this event's word (only called while the log is on). */
     @Synchronized fun markSpaceSplit(eventId: Long, words: Int = 2, bounds: String = "") { open[eventId]?.let { it.spaceSplit = true; it.splitWords = words; it.splitBounds = bounds } }
@@ -482,6 +486,8 @@ class TuningLog(private val day: () -> Long) {
         changes++
         val o = open.remove(eventId) ?: return
         val d = o.decoder
+        // section "Slips": a word the keyboard knows replaced by another word while the decoder decided (counted, the strings are not kept)
+        try { countWordToWord(o.typed, o.committed, o.typedValid, d, outcome) } catch (_: Throwable) {}
         if (d != null) completeDecoder(o, d, finalWord)
         if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
@@ -492,6 +498,10 @@ class TuningLog(private val day: () -> Long) {
         ring.add(ev)
         // debug correction log (off by default): gets the strings of this word once, here, and keeps nothing of the event
         sink?.let { s -> try { s.word(CorrWord(o.fieldClass, o.typed, o.committed, o.corrHb, d, o.decoderStrings, o.corrTexts, outcome, finalWord, how, o.spaceSplit, o.splitWords, o.splitBounds, ev.ref)) } catch (_: Throwable) {} }
+    }
+
+    private fun countWordToWord(typed: String?, committed: String?, typedValid: Boolean?, d: DecoderEvent?, outcome: TuningOutcome) {
+        for (c in wordToWordCounters(typed, committed, typedValid, d, outcome)) VbCollect.countOnly(c)
     }
 
     private val refRandom = java.util.Random()
@@ -646,4 +656,19 @@ class SegLog(var words: Int, var tapBounds: Int, var omitBounds: Int, var leadOn
              var committed: Int = -1, var finalIs: Int = -1) {
     /** memory only, never stored: the reading itself (compared with the committed and the final word when the event closes) */
     @Transient var text: String? = null
+}
+
+/** Section "Slips": the decoder (live) replaced a word the keyboard's dictionary knows by another word (counter; the strings are not kept). */
+const val WORD_TO_WORD = "decoder.word_to_word"
+/** ... and the user restored the typed word (undo through Backspace or the strip). */
+const val WORD_TO_WORD_RESTORED = "decoder.word_to_word.restored"
+
+/**
+ * The counters a finished word bumps (section "Slips"): [WORD_TO_WORD] when the decoder made the live decision and the committed word differs from a typed
+ * string the keyboard's dictionary knows (not by case or apostrophes only, one word), and [WORD_TO_WORD_RESTORED] as well when the user restored the typed word.
+ */
+fun wordToWordCounters(typed: String?, committed: String?, typedValid: Boolean?, d: DecoderEvent?, outcome: TuningOutcome): List<String> {
+    if (d == null || !d.live || typedValid != true || typed == null || committed == null) return emptyList()
+    if (committed.contains(' ') || committed.replace("'", "").equals(typed.replace("'", ""), ignoreCase = true)) return emptyList()
+    return if (outcome.undone) listOf(WORD_TO_WORD, WORD_TO_WORD_RESTORED) else listOf(WORD_TO_WORD)
 }

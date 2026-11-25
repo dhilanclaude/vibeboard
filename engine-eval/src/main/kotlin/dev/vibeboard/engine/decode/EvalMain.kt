@@ -82,6 +82,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val spread = (a["spread"] ?: "0.9").toDouble()
     val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
     val truth = TouchModel.fit(geometry, sums, fitOpt)
+    // the typist's slips (slip=SHARE[,SAME_ROW,ABOVE,BELOW]): the simulated fingers slip, the decoders' touch models do not unless a system asks (dslip, tdump)
+    val slipArg = (a["slip"] ?: "0").split(',').map { it.toDouble() }
+    val typist = if (slipArg[0] > 0.0) truth.withSlip(slipArg[0], if (slipArg.size >= 4) slipArg.subList(1, 4).toDoubleArray() else TouchModel.SLIP_DIRECTIONS) else truth
     val models = HashMap<String, TouchModel>()
     fun touchModel(name: String, covScale: Double): TouchModel = models.getOrPut("$name/$covScale") {
         val o = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread * covScale)
@@ -117,7 +120,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
         .let { ShortWords.inject(it, (a["shortinject"] ?: "0").toDouble(), seed, lex) }   // must-stay short strings (ShortDump.kt)
-    val sim = Simulator(geometry, truth, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble() }
+    val sim = Simulator(geometry, typist, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble()
+        it.rwInject = (a["rwinject"] ?: "0").toDouble() }
     SegBook.reset(a["segbase"])
     val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
     val rnd = Random(seed * 7919 + 17)
@@ -208,6 +212,16 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val fd = FeatureDump(d1, CountingLm(lm(o["lm2"] ?: "real"), label), p, (o["k"] ?: "8").toInt(), (o["t"] ?: "2.5").toDouble(),
                     (o["tu"] ?: o["t"] ?: "2.5").toDouble(), pw)
                 EvalSystem(label) { t, ctx -> fd.run(t, ctx) }
+            }
+            "tdump" -> {   // slips (TailDump.kt): one decoder per assumed slip share (slips=S1:S2:...), the model scores the union of their sets
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val shares = (o["slips"] ?: "0").split(':').map { it.toDouble() }
+                val dirs = o["sdirs"]?.split(':')?.map { it.toDouble() }?.toDoubleArray() ?: TouchModel.SLIP_DIRECTIONS
+                val decs = shares.map { s -> Decoder(lex, if (s > 0) tm.withSlip(s, dirs) else tm, lm(o["lm"] ?: "ngram"), p) }
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("tdump: out=PREFIX")}-$seed.tsv"), true)
+                val td = TailDump(decs, CountingLm(lm(o["lm2"] ?: "real"), label), (o["k"] ?: "4").toInt(), lex, pw)
+                EvalSystem(label) { t, ctx -> td.run(t, ctx) }
             }
             "sdump" -> {   // short words (ShortDump.kt): the feature dump with typed and intended lengths, the intended string's class and the short-unknown bonus
                 val p = decParams(o)

@@ -660,6 +660,7 @@ object VbCollect {
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             if (id == 0L) { latest = null; return 0 } // refused by the log ([Keep])
+            r.data.tuning.noteTypedValid(id, words.typedWordValid)
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
                 r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
                     dev.vibeboard.typing.LearnedCorrections.noteFor(typed), dev.vibeboard.typing.LearnedCorrections.positionFor(typed))) // vibeboard: what a learned correction did for this word, and its position bucket

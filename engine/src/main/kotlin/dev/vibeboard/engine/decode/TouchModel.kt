@@ -52,13 +52,23 @@ class FitOptions(
     val variant: TouchVariant = TouchVariant.PER_KEY,
     /** multiplies every covariance (a deliberately mis-set model, for sensitivity runs) */
     val covScale: Double = 1.0,
+    /** share of a letter's taps that slip onto an adjacent letter's core ([TouchModel.slip]; 0: none) and the weights of the directions ([TouchModel.slipDirections]) */
+    val slip: Double = 0.0,
+    val slipDirections: DoubleArray = TouchModel.SLIP_DIRECTIONS,
 )
 
 /**
  * P(touch point | intended key): per key a 2-D Gaussian (mean = centre + learned offset) as a two-scale mixture
  * (core and wide, same mean) plus a small uniform share over the keyboard. Coordinates in and out are keyboard px.
+ *
+ * Slips (docs/engine-decoder.md, section "Slips"): with [slip] > 0 a share [slip] of the taps aimed at a letter land squarely on an adjacent letter, drawn
+ * from that letter's core Gaussian; the adjacent letters ([TapField.adjacent]: cells sharing a border) share the slip by the weights [slipDirections]
+ * (same row, the row above, the row below), normalised over the neighbours the letter has. So the evidence a single tap gives against an adjacent letter
+ * saturates: at a letter's centre the neighbour's density is never below about [slip] x its weight of the letter's own, however narrow the core. With
+ * [slip] = 0 the model is the one before (same values, same random draws).
  */
-class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val tailWeight: Double, val tailScale: Double, val outlier: Double) {
+class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val tailWeight: Double, val tailScale: Double, val outlier: Double,
+                 val slip: Double = 0.0, val slipDirections: DoubleArray = SLIP_DIRECTIONS) {
     val keyCodes: IntArray = params.map { it.code }.toIntArray()
     private val index = HashMap<Int, Int>().also { m -> keyCodes.forEachIndexed { i, c -> m[c] = i } }
     val params: List<KeyParams> = params
@@ -70,6 +80,11 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     private val ia = DoubleArray(n); private val ib = DoubleArray(n); private val id = DoubleArray(n); private val lc = DoubleArray(n)
     private val wa = DoubleArray(n); private val wb = DoubleArray(n); private val wd = DoubleArray(n); private val lw = DoubleArray(n)
     private val lWeightCore = ln(max(1e-12, 1 - tailWeight - outlier))
+    /** per key: the adjacent letters a slip lands on (indices), their shares (sum 1) and ln(slip x share); empty when [slip] is 0 or the key is not a letter */
+    private val slipTo: Array<IntArray>
+    private val slipShare: Array<DoubleArray>
+    private val slipLn: Array<DoubleArray>
+    private val lWeightCoreSlip: Double = ln(max(1e-12, 1 - tailWeight - outlier - slip))
     private val lWeightWide = if (tailWeight > 0) ln(tailWeight) else Double.NEGATIVE_INFINITY
     private val lOutlier = ln(max(1e-12, outlier)) - ln(geometry.areaP)
     private val chol = Array(n) { DoubleArray(3) }       // core Cholesky (l11, l21, l22)
@@ -90,6 +105,22 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
             setup(core, ia, ib, id, lc, chol)
             setup(wide, wa, wb, wd, lw, cholW)
         }
+        require(slip in 0.0..0.2) { "slip $slip" }
+        val nb = if (slip > 0) slipNeighbours(geometry, keyCodes, slipDirections) else null
+        slipTo = Array(n) { i -> nb?.get(i)?.first ?: IntArray(0) }
+        slipShare = Array(n) { i -> nb?.get(i)?.second ?: DoubleArray(0) }
+        slipLn = Array(n) { i -> DoubleArray(slipShare[i].size) { ln(slip * slipShare[i][it]) } }
+    }
+
+    /** this model with another slip share (and direction weights); everything else the same */
+    fun withSlip(s: Double, directions: DoubleArray = slipDirections): TouchModel = TouchModel(geometry, params, tailWeight, tailScale, outlier, s, directions)
+
+    /** the adjacent letters (key codes) a tap aimed at [code] can slip onto, with their shares; empty without slips */
+    fun slipTargets(code: Int): List<Pair<Int, Double>> = index[code]?.let { i -> slipTo[i].indices.map { keyCodes[slipTo[i][it]] to slipShare[i][it] } } ?: emptyList()
+
+    private fun coreLog(j: Int, xp: Double, yp: Double): Double {
+        val dx = xp - mxP[j]; val dy = yp - myP[j]
+        return lc[j] - 0.5 * (dx * dx * ia[j] + 2 * dx * dy * ib[j] + dy * dy * id[j])
     }
 
     fun hasKey(code: Int) = index.containsKey(code)
@@ -110,7 +141,8 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     fun logDensityIdx(i: Int, xp: Double, yp: Double): Double {
         val dx = xp - mxP[i]; val dy = yp - myP[i]
         val q = dx * dx * ia[i] + 2 * dx * dy * ib[i] + dy * dy * id[i]
-        val core = lWeightCore + lc[i] - 0.5 * q
+        val to = slipTo[i]
+        val core = (if (to.isEmpty()) lWeightCore else lWeightCoreSlip) + lc[i] - 0.5 * q
         var m = max(core, lOutlier)
         var wideTerm = Double.NEGATIVE_INFINITY
         if (tailWeight > 0) {
@@ -120,6 +152,13 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
         }
         var s = exp(core - m) + exp(lOutlier - m)
         if (tailWeight > 0) s += exp(wideTerm - m)
+        if (to.isEmpty()) return m + ln(s)
+        // slips onto the adjacent letters' cores (a running log-sum-exp, no allocation)
+        val sl = slipLn[i]
+        for (k in to.indices) {
+            val t = sl[k] + coreLog(to[k], xp, yp)
+            if (t > m) { s = s * exp(m - t) + 1.0; m = t } else s += exp(t - m)
+        }
         return m + ln(s)
     }
 
@@ -134,7 +173,15 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
             val top = g.keys.minOf { it.cy - it.h / 2 }; val bottom = g.keys.maxOf { it.cy + it.h / 2 }
             return doubleArrayOf(rnd.nextDouble() * g.widthPx, top + rnd.nextDouble() * (bottom - top))
         }
-        val wide = tailWeight > 0 && rnd.nextDouble() < tailWeight / max(1e-12, 1 - outlier)
+        if (slipTo[i].isNotEmpty() && rnd.nextDouble() < slip / max(1e-12, 1 - outlier)) {
+            // a slip: the core of an adjacent letter, chosen by the shares
+            var u2 = rnd.nextDouble(); var k = 0
+            while (k < slipTo[i].size - 1 && u2 >= slipShare[i][k]) { u2 -= slipShare[i][k]; k++ }
+            val j = slipTo[i][k]; val c = chol[j]
+            val z1 = rnd.nextGaussian(); val z2 = rnd.nextGaussian()
+            return doubleArrayOf((mxP[j] + c[0] * z1) * pitch, (myP[j] + c[1] * z1 + c[2] * z2) * pitch)
+        }
+        val wide = tailWeight > 0 && rnd.nextDouble() < tailWeight / max(1e-12, 1 - outlier - (if (slipTo[i].isEmpty()) 0.0 else slip))
         val ch = if (wide) cholW[i] else chol[i]
         val z1 = rnd.nextGaussian(); val z2 = rnd.nextGaussian()
         val dx = ch[0] * z1; val dy = ch[1] * z1 + ch[2] * z2
@@ -142,15 +189,37 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     }
 
     companion object {
+        /** the weights of a slip's directions: an adjacent letter in the same row, in the row above, in the row below (generic: every neighbour alike) */
+        val SLIP_DIRECTIONS = doubleArrayOf(1.0, 1.0, 1.0)
+
+        /**
+         * For each of [codes]: the adjacent letters ([TapField.adjacent]) as indices into [codes], and their shares of a slip by [directions] (same row: centres
+         * within 0.3 pitch vertically; above; below), normalised to 1. Keys that are not letters, or have no adjacent letter, get none.
+         */
+        fun slipNeighbours(geometry: KeyboardGeometry, codes: IntArray, directions: DoubleArray): Array<Pair<IntArray, DoubleArray>> {
+            val p = geometry.pitch
+            val keys = codes.map { geometry.byCode[it] }
+            return Array(codes.size) { i ->
+                val a = keys[i]
+                if (a == null || !a.isLetter) return@Array Pair(IntArray(0), DoubleArray(0))
+                val js = codes.indices.filter { j -> j != i && keys[j]?.isLetter == true && TapField.adjacent(a, keys[j]!!, p) }
+                val w = js.map { j -> val b = keys[j]!!; directions[if (Math.abs(b.cy - a.cy) < 0.3 * p) 0 else if (b.cy < a.cy) 1 else 2] }
+                val tot = w.sum()
+                if (js.isEmpty() || tot <= 0) Pair(IntArray(0), DoubleArray(0))
+                else Pair(js.filterIndexed { k, _ -> w[k] > 0 }.toIntArray(), w.filter { it > 0 }.map { it / tot }.toDoubleArray())
+            }
+        }
+
         /** Hand-made model: every key a Gaussian of the given sd (in P) around its (shifted) centre. */
         fun simple(geometry: KeyboardGeometry, sd: Double, offsets: (Key) -> DoubleArray = { doubleArrayOf(0.0, 0.0) },
-                   tailWeight: Double = 0.0, tailScale: Double = 4.0, outlier: Double = 0.002): TouchModel {
+                   tailWeight: Double = 0.0, tailScale: Double = 4.0, outlier: Double = 0.002, slip: Double = 0.0,
+                   slipDirections: DoubleArray = SLIP_DIRECTIONS): TouchModel {
             val ps = geometry.keys.map { k ->
                 val o = offsets(k)
                 val s = if (k.code == 32) 1.5 * sd else sd   // the bar is much larger than a letter key, so its spread is 1.5 times a key's (a generic choice); isotropic
                 KeyParams(k.code, o[0], o[1], Cov2(s * s, 0.0, s * s), 0.0)
             }
-            return TouchModel(geometry, ps, tailWeight, tailScale, outlier)
+            return TouchModel(geometry, ps, tailWeight, tailScale, outlier, slip, slipDirections)
         }
 
         /** Fits a model from per-key offset sums (keys by code; missing keys fall back to their row-and-hand group). */
@@ -163,7 +232,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
             // isotropic variant: one sd for all keys, printed centres
             if (o.variant == TouchVariant.ISOTROPIC_CENTRES) {
                 val v = if (glob.n >= 5) (glob.sxx + glob.syy) / (2 * glob.n) else 0.09
-                return TouchModel(geometry, geometry.keys.map { KeyParams(it.code, 0.0, 0.0, Cov2(v * o.covScale, 0.0, v * o.covScale), sums[it.code]?.n ?: 0.0) }, o.tailWeight, o.tailScale, o.outlier)
+                return TouchModel(geometry, geometry.keys.map { KeyParams(it.code, 0.0, 0.0, Cov2(v * o.covScale, 0.0, v * o.covScale), sums[it.code]?.n ?: 0.0) }, o.tailWeight, o.tailScale, o.outlier, o.slip, o.slipDirections)
             }
             // row-and-hand groups
             val groupSums = HashMap<Int, KeySums>()
@@ -184,7 +253,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
                 if (k.code == 32 && o.spaceY != null) { oy = o.spaceY.first; c = Cov2(cov.a, 0.0, o.spaceY.second * o.spaceY.second) }
                 params += KeyParams(k.code, mean[0], oy, c.floored(o.floorSd) * o.covScale, s.n)
             }
-            return TouchModel(geometry, params, o.tailWeight, o.tailScale, o.outlier)
+            return TouchModel(geometry, params, o.tailWeight, o.tailScale, o.outlier, o.slip, o.slipDirections)
         }
 
         private fun secondMoment(s: KeySums, mx: Double, my: Double): Cov2 =

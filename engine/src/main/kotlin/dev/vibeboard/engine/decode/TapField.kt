@@ -97,7 +97,18 @@ class TapField(
     sigmaYP: Double = sigmaP,
     /** how far the space bar's top edge moves up into the column of a letter key above it (px; null or 0: the printed edge) */
     spaceEdge: ((Int) -> Double)? = null,
+    /**
+     * the touch model's slip share ([TouchModel.slip], section "Slips"): a letter's touch term is the mixture of its own Gaussian and, with this share,
+     * its adjacent letters' Gaussians by [slipDirections] ([TouchModel.slipNeighbours]); kept at most [MAX_SLIP]. 0: the function before.
+     */
+    slip: Double = 0.0,
+    slipDirections: DoubleArray = TouchModel.SLIP_DIRECTIONS,
 ) {
+    /** the slip share in use (at most [MAX_SLIP]) */
+    val slip: Double = slip.coerceIn(0.0, MAX_SLIP)
+    private val slipTo: Array<IntArray>
+    private val slipLn: Array<DoubleArray>
+    private val lnStay: Double = ln(1 - this.slip)
     /** the horizontal touch width (letter pitches) */
     val sigma: Double = sigmaP.coerceIn(params.minSigma, params.maxSigma)
     /** the vertical touch width (letter pitches) */
@@ -159,6 +170,9 @@ class TapField(
             }
         }
         colL = kx.toDoubleArray(); colAdd = kv.toDoubleArray(); colR = colL
+        val nb = if (this.slip > 0) TouchModel.slipNeighbours(geometry, codes, slipDirections) else null
+        slipTo = Array(n) { i -> nb?.get(i)?.first ?: IntArray(0) }
+        slipLn = Array(n) { i -> nb?.get(i)?.second?.let { s -> DoubleArray(s.size) { ln(this.slip * s[it]) } } ?: DoubleArray(0) }
         if (prior != null) {
             val lp = DoubleArray(n)
             var maxLp = Double.NEGATIVE_INFINITY
@@ -193,6 +207,17 @@ class TapField(
 
     private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
         val l = rawTouch(i, x, y)
+        val to = slipTo[i]
+        if (to.isNotEmpty()) {
+            // the letter's own Gaussian and, with the slip share, its adjacent letters' (the same widths, so the shared constant cancels)
+            var m = lnStay + l; var s = 1.0
+            val sl = slipLn[i]
+            for (k in to.indices) {
+                val t = sl[k] + rawTouch(to[k], x, y)
+                if (t > m) { s = s * Math.exp(m - t) + 1.0; m = t } else s += Math.exp(t - m)
+            }
+            return m + ln(s)
+        }
         if (i != spaceIdx || colL.isEmpty() || x <= colL[0] || x >= colL[colL.size - 1]) return l
         var c = 1
         while (x > colL[c]) c++
@@ -270,6 +295,13 @@ class TapField(
     }
 
     companion object {
+        /**
+         * The largest slip share the decision function takes: at a letter's centre an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
+         * nats below the letter's own (a neighbour's share is at most a half), above the widest gap the context term can open (Free: 0.5 x ln 10^4 = 4.6), so
+         * no context makes a key lose its own centre.
+         */
+        const val MAX_SLIP = 0.015
+
         /**
          * Whether the cells of [a] and [b] share a border: they touch (a gap of at most a twentieth of a pitch) along one axis and overlap by more than
          * that along the other. Cells that meet only at a corner are not neighbours: a region that crossed such a corner would join its key only at a
