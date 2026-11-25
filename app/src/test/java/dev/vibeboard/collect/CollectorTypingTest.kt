@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The collector against the current typing behaviour: autocorrections are undone by tapping the typed string of a resumed word. */
+/** The collector against the current typing behavior: autocorrections are undone by tapping the typed string of a resumed word. */
 class CollectorTypingTest {
     private fun Rig.restart(word: String) { tapKey(Keys.BACKSPACE); c.composingRestarted(word) } // backspace deleted the space, the word is composing again
     private fun Rig.tapStrip(word: String, typed: String, slot: Int = 1) { c.onCommit(word, CommitSource.PICK, false, slot, typed = typed); c.eventDone() }

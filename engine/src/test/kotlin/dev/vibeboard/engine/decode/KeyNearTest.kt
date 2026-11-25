@@ -7,13 +7,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The neighbourhood of the context-aware key targets ([PriorRuleParams.reach], [PriorRule.near]): the prior may only choose a key whose cell is
+ * The neighborhood of the context-aware key targets ([PriorRuleParams.reach], [PriorRule.near]): the prior may only choose a key whose cell is
  * within one letter pitch of the touch. Synthetic geometry and priors.
  */
 class KeyNearTest {
     private val geo = KeyboardGeometry.standard()
     private fun model(sd: Double) = TouchModel.simple(geo, sd, tailWeight = 0.04, tailScale = 3.0)
-    // the generic model (sd 0.30 key) and two narrower ones, as a fit to very regular taps gives (the emulator taps key centres): the narrower the
+    // the generic model (sd 0.30 key) and two narrower ones, as a fit to very regular taps gives (the emulator taps key centers): the narrower the
     // spreads, the more of the keyboard lies where every key is down to the tail or the uniform outlier floor and only the prior decides
     private val sds = doubleArrayOf(0.30, 0.15, 0.08)
     private val narrow = model(0.08)
@@ -57,7 +57,7 @@ class KeyNearTest {
             if (a != static) flipsBefore++
             if (a != b) {
                 changed++
-                // the former choice lay more than a pitch from the touch (sometimes a diagonal neighbour of the printed cell, from a touch at its far side)
+                // the former choice lay more than a pitch from the touch (sometimes a diagonal neighbor of the printed cell, from a touch at its far side)
                 val far = geo.byCode[k1]!!
                 assertTrue(!PriorRule.near(geo, k1, x, y, 1.0), "($x,$y) in ${printed.code}: $k1 was chosen before")
                 if (adjacent(far, printed)) changedAdjacentCell++

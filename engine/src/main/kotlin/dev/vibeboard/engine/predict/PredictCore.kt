@@ -114,7 +114,7 @@ class PredictIndex(val lexicon: Lexicon, private val first: IntArray, private va
     private fun lpOfRef(ref: Int) = if (ref >= 0) lexicon.lp[ref] else extraLp[-ref - 1]
     private fun keyOfRef(ref: Int) = if (ref >= 0) lexicon.words[ref] else extraKeys[-ref - 1]
 
-    /** the most frequent words whose tokenisation starts with [token] */
+    /** the most frequent words whose tokenization starts with [token] */
     fun wordsFor(token: Int): List<String> = byToken[token]?.map { keyOfRef(it) } ?: emptyList()
 
     fun firstToken(key: String): Int { val i = lexicon.indexOf(key); return if (i >= 0) first[i] else extraIndex[key]?.let { extraFirst[it] } ?: -1 }

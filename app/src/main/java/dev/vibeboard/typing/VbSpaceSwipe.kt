@@ -39,11 +39,11 @@ object VbSpaceSwipe {
     const val GUARD_MS = 100L
 
     enum class Decision {
-        /** immediate mode: a horizontal move that has not travelled far enough: still a tap, do nothing */
+        /** immediate mode: a horizontal move that has not traveled far enough: still a tap, do nothing */
         WAIT,
         /** immediate mode: the swipe may run now, whatever the timing */
         GO,
-        /** stock behaviour (switch off, or a vertical movement): the timed guard of HeliBoard applies */
+        /** stock behavior (switch off, or a vertical movement): the timed guard of HeliBoard applies */
         STOCK,
     }
 

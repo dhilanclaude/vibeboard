@@ -140,7 +140,7 @@ object KeyPriors {
     class Snapshot(val stateId: Long, val signature: String, val prior: KeyPrior, val touch: TouchModel, val geometry: KeyboardGeometry,
                    val ngram: KeyPrior = prior, val model: KeyPrior? = null, val modelLive: Boolean = false,
                    cands: IntArray? = null, val ahead: Boolean = false,
-                   /** the personal hit regions' offsets of this layout when they are on (the learned centres of the decision function), else null */
+                   /** the personal hit regions' offsets of this layout when they are on (the learned centers of the decision function), else null */
                    val offsets: OffsetTable? = null) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
         /** when it was published (System.nanoTime), for the lead of a touch over it */
@@ -152,7 +152,7 @@ object KeyPriors {
         @Volatile private var postureField: PostureField? = null
         /** the single decision function of [m] for this state (built once per mode, any thread; immutable) */
         fun field(m: TapMode): TapField {
-            // vibeboard: the posture-conditional centres (switch vb_posture_touch, off by default; docs/engine-decoder.md "Posture"): only for a
+            // vibeboard: the posture-conditional centers (switch vb_posture_touch, off by default; docs/engine-decoder.md "Posture"): only for a
             // one-thumb posture the detector is sure enough of; two thumbs (and the switch off) keep the function below exactly
             dev.vibeboard.collect.VbPosture.decidingTable(signature, offsets)?.let { pt ->
                 postureField?.let { if (it.table === pt && it.mode == m) return it.field }
@@ -228,7 +228,7 @@ object KeyPriors {
 
     /**
      * The decision function of [m] for a state: the touch term from the user's touch model ([TapField.sharedSigmas]: one width across, one up and
-     * down, the same for every key), the learned centres and the space bar's learned edge of the personal hit regions ([offsets], null when they are
+     * down, the same for every key), the learned centers and the space bar's learned edge of the personal hit regions ([offsets], null when they are
      * off), and the context term from [prior] (null: zero, the same function without context).
      */
     fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode): TapField {
@@ -257,11 +257,11 @@ object KeyPriors {
         return zeroFieldPooled(signature)
     }
 
-    /** the field of [Snapshot.field] with a posture's centres */
+    /** the field of [Snapshot.field] with a posture's centers */
     class PostureField(val table: OffsetTable, val mode: TapMode, val field: TapField)
     @Volatile private var postureZero: Zero? = null
 
-    /** [zeroField] with other learned centres ([table]: a posture's, docs/engine-decoder.md "Posture"); null where [zeroField] would be */
+    /** [zeroField] with other learned centers ([table]: a posture's, docs/engine-decoder.md "Posture"); null where [zeroField] would be */
     @JvmStatic fun zeroFieldWith(signature: String, table: OffsetTable): TapField? {
         if (!enabled || oldRule) return null
         val tm = touchOf[signature] ?: return null
@@ -272,7 +272,7 @@ object KeyPriors {
         return f
     }
 
-    /** [zeroField] with the pooled centres whatever the posture (the posture shadow compares the two) */
+    /** [zeroField] with the pooled centers whatever the posture (the posture shadow compares the two) */
     @JvmStatic fun zeroFieldPooled(signature: String): TapField? {
         if (!enabled || oldRule) return null
         val tm = touchOf[signature] ?: return null
@@ -445,7 +445,7 @@ object KeyPriors {
 
     /**
      * The letters of a word whose taps are not known (a word re-opened by the resume after a cursor move, an editor that restarted the input) as if tapped at
-     * the key centres of the layout shown: the next key's prior depends on the letters before it and on the previous words, so it can be asked for at once
+     * the key centers of the layout shown: the next key's prior depends on the letters before it and on the previous words, so it can be asked for at once
      * for the new position. null if a character is not a letter or digit key of that layout.
      */
     private fun centreTaps(word: String): List<Tap>? {
@@ -720,7 +720,7 @@ object KeyPriors {
     }
 
     private var niceNow = Int.MIN_VALUE
-    /** the prior's thread runs just under the main thread (one step less favourable); with [legacy] at its old priority (Java NORM - 1 = nice 10) */
+    /** the prior's thread runs just under the main thread (one step less favorable); with [legacy] at its old priority (Java NORM - 1 = nice 10) */
     private fun priority() {
         if (Thread.currentThread().name != THREAD) return
         try {

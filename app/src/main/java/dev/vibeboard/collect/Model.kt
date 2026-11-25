@@ -13,9 +13,9 @@ enum class Ctx { FIRST, SAME, OTHER }
 /**
  * Privacy class of the current text field. Everything except NORMAL is excluded from collection ([collected]: something may be kept).
  * [machinery]: the typing machinery (key targets, the decoder, the model's second opinion, missing-space repair, learned corrections and personal
- * words applied, next-word suggestions) runs in the field, reading its taps and text in memory only. NO_LEARNING (the app asked for no personalised
+ * words applied, next-word suggestions) runs in the field, reading its taps and text in memory only. NO_LEARNING (the app asked for no personalized
  * learning, or for no suggestions and the keyboard shows them anyway) and INCOGNITO are "private": the machinery runs, nothing is kept ([Keep]).
- * Password, e-mail and address fields, the lock screen and the keyboard's own app keep static regions and HeliBoard's behaviour.
+ * Password, e-mail and address fields, the lock screen and the keyboard's own app keep static regions and HeliBoard's behavior.
  */
 enum class FieldClass(val id: Int) {
     NORMAL(0), PASSWORD(1), NO_LEARNING(2), INCOGNITO(3), EMAIL(4), URI(5), OWN_APP(6), LOCKED(7), UNKNOWN(8);
@@ -45,7 +45,7 @@ object Keys {
     fun isAlignable(code: Int) = isLetter(code) || isDigit(code)
     fun fold(code: Int) = if (code > 0) Character.toLowerCase(code) else code
 
-    /** Keys that have statistics cells: letters and digits (labelled through words) and the others, whose label is always the key itself (tier plain). */
+    /** Keys that have statistics cells: letters and digits (labeled through words) and the others, whose label is always the key itself (tier plain). */
     fun isTargetKey(code: Int) = isAlignable(code) || code == SPACE || code == APOSTROPHE || code == COMMA || code == PERIOD ||
         code == BACKSPACE || code == ENTER || code == SHIFT || code == SYMBOLS
 
@@ -90,11 +90,11 @@ data class Profile(
     }
 }
 
-/** One key of the table of a profile: centre of the full cell and the size of the cell, in keyboard-view px. */
+/** One key of the table of a profile: center of the full cell and the size of the cell, in keyboard-view px. */
 class KeyCell(val code: Int, val cx: Float, val cy: Float, val width: Float, val height: Float)
 
 /**
- * A stable signature of a key table: FNV-1a over the keys in code order with their cell centre and size rounded to whole pixels,
+ * A stable signature of a key table: FNV-1a over the keys in code order with their cell center and size rounded to whole pixels,
  * as 16 hex digits. Two keyboards have the same signature exactly when all those numbers agree.
  */
 object GeometrySignature {
@@ -107,14 +107,14 @@ object GeometrySignature {
 }
 
 /**
- * Key cell centres (keyboard-view px, full cell including the gaps) of the alphabet layout under one [Profile]. The rows of
- * [centres] hold x and y, and optionally the cell width and height.
+ * Key cell centers (keyboard-view px, full cell including the gaps) of the alphabet layout under one [Profile]. The rows of
+ * [centers] hold x and y, and optionally the cell width and height.
  */
 class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray>) {
     fun hasKey(code: Int) = centres.containsKey(code)
     fun centreX(code: Int) = centres[code]?.get(0) ?: Float.NaN
     fun centreY(code: Int) = centres[code]?.get(1) ?: Float.NaN
-    /** Distance in units of P from (x, y) to the centre of [code]; +infinity if the layout has no such key. */
+    /** Distance in units of P from (x, y) to the center of [code]; +infinity if the layout has no such key. */
     fun distanceInPitches(code: Int, x: Float, y: Float): Float {
         val c = centres[code] ?: return Float.POSITIVE_INFINITY
         return Math.hypot((x - c[0]).toDouble(), (y - c[1]).toDouble()).toFloat() / profile.pitch
@@ -123,7 +123,7 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
 
     /**
      * Distance in units of P from (x, y) to the nearest point of the cell of [code] (0 inside it): for a wide key such as the space
-     * bar the centre says little. Falls back to the distance to the centre if the layout has no size for the key.
+     * bar the center says little. Falls back to the distance to the center if the layout has no size for the key.
      */
     fun distanceToCellInPitches(code: Int, x: Float, y: Float): Float {
         val c = centres[code] ?: return Float.POSITIVE_INFINITY
@@ -158,7 +158,7 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
         map
     }
 
-    /** Row of a key, 0 for the top row (the number row if shown), -1 if the layout has no such key: keys whose centres are less than half a row apart share a row. */
+    /** Row of a key, 0 for the top row (the number row if shown), -1 if the layout has no such key: keys whose centers are less than half a row apart share a row. */
     fun rowOf(code: Int): Int = rowMap[code] ?: -1
 }
 
@@ -192,7 +192,7 @@ class Tap(
     /** the previous tap's pointer was still down when this one went down */
     var rollover = false
     /** the posture posterior after this tap ([VbPosture]; two thumbs, right only, left only), null if none; memory only (the per-posture sums
-     *  of the labelled tap are weighted by it) */
+     *  of the labeled tap are weighted by it) */
     var posture: FloatArray? = null
     /** the posture the decision of this tap used or would use ([dev.vibeboard.engine.decode.Posture] ordinal); memory only */
     var postureDeciding = 0

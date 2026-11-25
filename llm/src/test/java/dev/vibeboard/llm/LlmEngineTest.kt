@@ -295,7 +295,7 @@ class LlmEngineTest {
         e.eventListener = LlmEngine.EngineListener { k, _ -> events += k }
         e.setModel(model.path)
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("warm", listOf("a")))
-        // predictions replaced while they run: each is cancelled (Superseded), many in a row
+        // predictions replaced while they run: each is canceled (Superseded), many in a row
         val outcomes = java.util.concurrent.CopyOnWriteArrayList<LlmOutcome<PredictResult>>()
         repeat(6) { i -> e.predict("text $i ", 4, { listOf("x") }) { outcomes += it }; Thread.sleep(10) }
         val end = System.currentTimeMillis() + 5000

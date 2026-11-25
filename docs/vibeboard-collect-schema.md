@@ -12,7 +12,7 @@ Booleans are 0/1.
 ## Conventions
 
 * **P** (pitch) = width of one letter-key cell in px of the profile (portrait QWERTY: keyboard width / 10). All offsets are
-  in units of P, for both axes. Key centre = centre of the key's full cell. Coordinates are keyboard-view pixels as
+  in units of P, for both axes. Key center = center of the key's full cell. Coordinates are keyboard-view pixels as
   delivered by the touch event, before any key-detection correction.
 * **side**: L if x < keyboard width / 2, else R. Index 0 = L, 1 = R.
 * **week**: ISO 8601 week as `year*100 + week` (e.g. 202647), from the device's local date at the time of the word.
@@ -23,14 +23,14 @@ Booleans are 0/1.
 * **tier** (index): 0 `plain`, 1 `auto`, 2 `pick`, 3 `gold`. How trustworthy the label (the key the user was aiming at) is:
   * `plain`: the word in the text equals what was typed (ignoring case): label = pressed key. Also all non-letter keys.
   * `auto`: an autocorrection changed the typed word and the user kept it; taps aligned to the corrected word.
-  * `pick`: the user picked a suggestion that completes the typed prefix; typed taps are labelled from that prefix.
+  * `pick`: the user picked a suggestion that completes the typed prefix; typed taps are labeled from that prefix.
   * `gold`: explicit evidence: the user picked a suggestion that corrected the whole word; reverted an autocorrection
     (labels are the typed keys); backspaced into a committed word and retyped it as a different word (original taps
-    aligned to it); or backspaced a letter and typed a neighbouring key at the same position.
+    aligned to it); or backspaced a letter and typed a neighboring key at the same position.
 * **ctx** (index): 0 `first` (no tap in the previous 1500 ms), 1 `same` (previous tap on the same side), 2 `other`.
 * **speed bin**: time from the previous tap's down to this tap's down: 0 <100 ms, 1 <170, 2 <260, 3 <400, 4 <=1500;
   `-1` for ctx `first`.
-* A tap is labelled only once its word is final (two further words committed, field left, keyboard hidden, cursor moved
+* A tap is labeled only once its word is final (two further words committed, field left, keyboard hidden, cursor moved
   by the user, or 30 s idle).
 * **Never collected**: password fields, fields with no-personalized-learning, fields that ask for no suggestions, incognito mode,
   email-address and URI fields, the app's own fields, a locked device. Private fields (no-personalized-learning, no suggestions
@@ -52,7 +52,7 @@ Booleans are 0/1.
 **Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n", "space_edge_px"]` (the fifth column was added with the
 movable space-bar edge; readers that know four columns ignore it) and `hit_offsets` hold, per profile, the table of landing
 offsets the engine last built for that geometry and used to decide which key a touch belongs to: for each key the offset (px, x to the right,
-y down) of where this user's thumbs land relative to the centre of the key's cell, shrunk toward the key's row/half-keyboard group, and
+y down) of where this user's thumbs land relative to the center of the key's cell, shrunk toward the key's row/half-keyboard group, and
 the number of taps behind it. Empty if the engine never built a table for the profile (switched off, no statistics, old data). Counters
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
@@ -68,31 +68,31 @@ which is what the estimate of the edge assumes); it is a Space press for everyth
 
 **Space sample** (`touch.sample_space`, since the build after phase2a-8). Space-bar taps in a reservoir of their own, so that Space taps (about one tap
 in six) do not crowd the letter rows out of `touch.sample`: `{"seen": N, "fields": SAMPLE_FIELDS, "rows": [...]}`, rows exactly like `touch.sample` rows
-(target 32; offsets `dx_100`/`dy_100` in key widths x 100 from the centre of the space bar's cell, so dx spans about +-250; taps further than 2.5 P from
-the centre are left out, as for the cells). Rows: the taps that registered as Space (tier plain, pressed 32), including the presses that the movable top
-edge of the bar gained (they are in no cell, see above), and the taps labelled as aimed at Space that landed on a letter key (tiers auto/gold, pressed =
+(target 32; offsets `dx_100`/`dy_100` in key widths x 100 from the center of the space bar's cell, so dx spans about +-250; taps further than 2.5 P from
+the center are left out, as for the cells). Rows: the taps that registered as Space (tier plain, pressed 32), including the presses that the movable top
+edge of the bar gained (they are in no cell, see above), and the taps labeled as aimed at Space that landed on a letter key (tiers auto/gold, pressed =
 that letter key). At most 4,000 rows, uniform over everything seen, random order, no timestamp or sequence number; `seen` counts every Space tap offered.
-The `touch.sample` is unchanged. A Space tap labelled as aimed at a letter (`words.space_for_letter`) is a row of `touch.sample` (target = the letter).
+The `touch.sample` is unchanged. A Space tap labeled as aimed at a letter (`words.space_for_letter`) is a row of `touch.sample` (target = the letter).
 Old documents without the list load with an empty one. Controlled by the same switch as the tap sample (`vb_collect_tap_sample`).
 
 **Missed spaces and spaces typed for letters** (since the build after phase2a-7). A tap on a letter key at the place of a space between two words
-of the final text is labelled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the
+of the final text is labeled as aimed at the space bar: target key 32 (space), tier as usual (auto when the keyboard split the token and the
 user kept it, gold when the user picked the two-word suggestion or fixed it), counted in `words.missed_space` (taps, not words; it is not part
-of the words total). It needs the tap to have landed within 1.6 P of the space bar's cell (rectangle, not centre: the bar is wide); otherwise the
+of the words total). It needs the tap to have landed within 1.6 P of the space bar's cell (rectangle, not center: the bar is wide); otherwise the
 tap stays an unlabelled extra tap. Three ways it arrives: (1) the committed text contains a space (a split suggestion committed by autocorrection,
 picked, or the retype of a re-opened word): the one extra tap that the alignment places at that space; (2) the user backspaced a letter tap and
-pressed Space right at its place (`hellob` to `hello` + space): the deleted tap is labelled gold; the mirror case (3) a Space tap deleted at once and
+pressed Space right at its place (`hellob` to `hello` + space): the deleted tap is labeled gold; the mirror case (3) a Space tap deleted at once and
 a letter typed in its place (`ca` + space, backspace, `n`) labels the Space tap as aimed at that letter (gold, `words.space_for_letter`, tap within
-1.6 P of the letter's centre). Nothing else is re-segmented: two words that were typed separately and later merged by hand are not one unit.
-In the cell data these labelled taps are in the cells of target 32 / the letter with the tier above, and in `touch.confusion` (target 32, pressed the
+1.6 P of the letter's center). Nothing else is re-segmented: two words that were typed separately and later merged by hand are not one unit.
+In the cell data these labeled taps are in the cells of target 32 / the letter with the tier above, and in `touch.confusion` (target 32, pressed the
 letter key, or the reverse). The Space taps that registered as Space stay in the tier-plain cell of target 32 (and the Space tap of case 3 stays there too).
 
 **Digits** (since the build that follows schema 2): number-row keys are taps like letters and the ten digits are target keys with cells
 of their own. Digits in a word are aligned like letters: a word typed and committed with digits (`h2o`, `2023`, `abc123`) is exact (tier
-plain, each digit tap labelled with its own key). A digit slip that is corrected to a letter (`5he` to `the`) or the reverse is an ordinary
-substitution under the usual rules (cost limit, tap within 1.6 P of the target key's centre): the tap is labelled with the key it was aimed
+plain, each digit tap labeled with its own key). A digit slip that is corrected to a letter (`5he` to `the`) or the reverse is an ordinary
+substitution under the usual rules (cost limit, tap within 1.6 P of the target key's center): the tap is labeled with the key it was aimed
 at, lands in that key's cell (about one row off) and in `touch.confusion` as (target, pressed digit or letter), and `touch.sample` rows can
-have digit codes as `pressed` or `target`. A digit tap outside any word is not labelled. `chars_typed` counts letters and digits.
+have digit codes as `pressed` or `target`. A digit tap outside any word is not labeled. `chars_typed` counts letters and digits.
 
 ### profiles
 
@@ -101,10 +101,10 @@ One object per geometry the statistics were gathered under; `id` is its index an
 2 right), `split`, `floating`, `number_row` (number row shown).
 
 **A profile is the actual key geometry** (schema 2). `signature` is a hash of the key table: FNV-1a (64 bit, 16 hex digits) over the
-keys in code order of (code, cell centre x, cell centre y, cell width, cell height), each number rounded to whole pixels, so any
+keys in code order of (code, cell center x, cell center y, cell width, cell height), each number rounded to whole pixels, so any
 change of key positions or sizes of one pixel or more is another profile (statistics of different geometries are never mixed in
 a cell), while sub-pixel noise is not. `key_fields` = `["code", "cx", "cy", "cell_width", "cell_height"]`; `key_table` has one row
-per key of the layout, in px of the keyboard view: the centre of the key's full cell (the frame all offsets are measured in) and
+per key of the layout, in px of the keyboard view: the center of the key's full cell (the frame all offsets are measured in) and
 the size of that cell (key width + horizontal gap, key height + vertical gap). Keys are the letters (lower-case code point), space
 (32), apostrophe (39), comma (44), period (46), backspace (-1), enter (-2), shift (-3), symbols (-4) and the digits of the number row
 (48..57, if the number row is shown). The keys that have no code of their own (emoji, language key, ...) are not in the table.
@@ -116,42 +116,42 @@ into it, its geometry was not recorded).
 
 Row: `[profile, week, tier, target, ctx, speed, <22 sums>]`; the sums are named by `touch.cell_fields`:
 
-* `n, sum_dx, sum_dy, sum_dxdx, sum_dydy, sum_dxdy`: over all taps in the cell, d = (touch - target centre) / P.
+* `n, sum_dx, sum_dy, sum_dxdx, sum_dydy, sum_dxdy`: over all taps in the cell, d = (touch - target center) / P.
 * `n_m, m_sum_dx, m_sum_dy, m_sum_dxdx, m_sum_dydy, m_sum_dxdy`: the same sums of d over the subset of taps that have a
   previous same-side tap within 1500 ms (the spec lists only n_m and the sums of d; the second moments of d over this
   subset are added so the residual covariance of the regression can be computed).
 * `sum_mx, sum_my, sum_mxmx, sum_mymy, sum_mxmy, sum_mxdx, sum_mxdy, sum_mydx, sum_mydy`: over the same subset,
-  m = (target centre - previous same-side touch point) / P.
+  m = (target center - previous same-side touch point) / P.
 * `far`: taps with |d| > 2.5, counted here instead of being added to the sums.
 
 The target of a tap is the key it was aiming at; for a substituted tap it differs from the key it pressed (see
 `touch.confusion`). For taps of a swapped pair the target is the key actually hit.
 
 **Fitting** (see `TouchFit.regression`): d = b + A m + noise with one intercept b per cell and a shared slope A:
-with centred sums per cell, `A = (sum Cmm)^-1 (sum Cmd)`, residual covariance = `(sum Cdd - A sum Cmd) / (n_m total - cells - 2)`.
+with centered sums per cell, `A = (sum Cmm)^-1 (sum Cmd)`, residual covariance = `(sum Cdd - A sum Cmd) / (n_m total - cells - 2)`.
 Spread by speed bin comes from fitting the cells of one speed bin.
 
 ### touch.confusion
 
-Row `[profile, week, tier, target, pressed, count]` for labelled taps whose target differs from the pressed key.
+Row `[profile, week, tier, target, pressed, count]` for labeled taps whose target differs from the pressed key.
 
 ### touch.race
 
 `gap_edges_ms` = [20,40,60,80,100,130,170,220,300]; rows `[profile, week, tier, gap_bin, cross, rollover, travel_bin, swapped, count]`
-for each pair of consecutive taps inside a labelled word whose targets are consecutive letters of the final word (not
+for each pair of consecutive taps inside a labeled word whose targets are consecutive letters of the final word (not
 swapped) or are the two halves of a transposition (swapped). Pairs around an extra or missed letter are not counted.
 
 **Everything in a race row is in the order the user MEANT the two keys** ("first" = the key meant first). For a pair that
 was not swapped that is also the order the taps arrived; for a swapped pair the tap that arrived second was meant first.
 This way the same bin means the same thing in swapped and not swapped rows, so P(swapped | covariates) is simply
-swapped rows / all rows of the cell. Each tap of a swapped pair is labelled with the key it hit (that is what its thumb aimed at).
+swapped rows / all rows of the cell. Each tap of a swapped pair is labeled with the key it hit (that is what its thumb aimed at).
 
 * `gap_bin`: (down time of the key meant second - down time of the key meant first), signed. `>= 0`: index into the edges,
   0 <20 ms ... 9 >=300 ms. Negative gaps (the key meant second went down first: it won the race) are `-1 - bin(|gap|)`, so
   `-1` is 0..19 ms earlier, `-2` 20..39 ms earlier, ... `-10` 300 ms or more earlier.
 * `cross`: the two taps are on different sides. `rollover`: the finger that went down first was still down when the other
   went down (the two touches overlapped in time).
-* `travel_bin`: log2(D2/P+1) - log2(D1/P+1), D1 and D2 = distance from that tap's previous same-side touch to its key's centre
+* `travel_bin`: log2(D2/P+1) - log2(D1/P+1), D1 and D2 = distance from that tap's previous same-side touch to its key's center
   (key meant first / second); 0 < -0.5 (the key meant second is much closer to its thumb), 1 middle, 2 > 0.5, 3 unknown (a tap had
   no same-side predecessor within 1500 ms).
 * `swapped`: the text received the two letters in the wrong order (adjacent transposition).
@@ -201,7 +201,7 @@ shows how many kept swipes are behind the current fit (0 below 10: the defaults)
 ### touch.counters
 
 Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
-extra_repeat, extra_adjacent, extra_other, transposition_same, transposition_cross, rejected` (labelled words by alignment
+extra_repeat, extra_adjacent, extra_other, transposition_same, transposition_cross, rejected` (labeled words by alignment
 class; `rejected`: cost above max(1, letters/4) or a substitution further than 1.6 P: spelling or word choice, not a slip,
 nothing learned); `words.untracked` (the taps do not spell the composing text: a letter that was not a tap, a popup letter, text
 changed behind the keyboard); `words.edited_unlabelled` (text of a pending word was deleted, or a re-opened word was changed and
@@ -211,7 +211,7 @@ resumed by backspace and committed again as the string that had been typed, by t
 backspace revert if that setting is on), `autocorrect.fixed_retype`; `mid_word_fixes`;
 `pick.slot.N`, `pick.letters.N` (suggestion picks by strip slot and by letters typed), `pick.prediction`; `chars_typed`;
 `backspaces`; `popup_longpress`, `key_repeat`, `swipe_space`, `swipe_backspace`; `space_slide_typed_space` (a touch on the space bar that slid at least one cursor step, about 26 px, sideways and still ended as a typed space: how often the "Instant" space bar swipe setting would have swallowed a space), `space_swipe_cursor_moved` (a space bar swipe that really moved the cursor); `taps_off_alphabet_layout`;
-`taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`. Context-aware key targets (`vb_key_priors`, off by default; docs/engine-decoder.md section 20): `prior.touches` (presses on the alphabet layout with the prior in play), `prior.ready` (of those, the prior for the current composing state was there when the finger went down), `prior.changed` (of those, it changed the key against the static rule), `prior.changed_deleted` and `prior.kept_deleted` (a changed / an unchanged press with the prior ready that had a Backspace press among the next two key presses; a press still waiting at the end of a field counts as not deleted). Key priors in time (docs/engine-decoder.md "Key priors in time"; no schema change): `prior.why.NAME` (a first-finger press without a ready prior, by reason: `running`, `queued`, `superseded`, `behind_ahead`, `lock`, `rebuild`, `field_start`, `moved`, `no_taps`, `failed`, `geometry`; their sum is `prior.touches - prior.ready`), `prior.rollover` / `prior.rollover_ready` / `prior.why.rollover` (presses of a second finger while the first was down; not in `prior.touches`), `prior.wordstart` / `prior.wordstart_ready` (first presses of a word), `prior.ahead` (ready presses whose prior was computed ahead or kept), `prior.model_first` / `prior.model_first_ready` (first presses of a word with a model loaded, and with the model's letter table there); timing stages (histogram only, not in the ring) `key_prior_late`, `key_prior_lead`, `key_prior_cpu`, `key_prior_ahead`, `key_prior_ahead_cpu`, `touch_main_down`, `touch_main_up`, `key_model_after_slot`, and `key_prior_ahead_wrong` (a second finger's prior assumed a state that did not come). With the prior on, `engine_taps.row<N>` and `engine_differs.row<N>` also count the presses it decided (the comparison is always with the printed cells), and a Space it gained from a letter cell is an `engine_space_gained` press (kept out of the tier-plain Space cell like the movable edge's). Shadow evaluation of the key targets (docs/engine-decoder.md section 23; no schema change): `keyshadow.MODE.TIER.ZONE.WHAT` with MODE `off` (switch off: b is the key the context-aware targets would have given) or `on` (switch on: b is the static key), TIER `plain`/`auto`/`pick`/`gold`, ZONE `core` (inside the inner half of the printed cell, where the prior never acts) or `edge`, WHAT `taps` (labelled taps judged), `a_wrong_only` (the assigned key is not the label's target, b is), `b_wrong_only`, `both_wrong`, `differ` (a != b); per word `keyshadow.MODE.words`, `keyshadow.off.no_state`, `keyshadow.off.no_note`, `keyshadow.off.failed`; timing stages `key_shadow` (n = taps of the word) and `key_shadow_build`.
+`taps_other_keys`; `taps_inverted_order`; `labels_without_key_centre`. Context-aware key targets (`vb_key_priors`, off by default; docs/engine-decoder.md section 20): `prior.touches` (presses on the alphabet layout with the prior in play), `prior.ready` (of those, the prior for the current composing state was there when the finger went down), `prior.changed` (of those, it changed the key against the static rule), `prior.changed_deleted` and `prior.kept_deleted` (a changed / an unchanged press with the prior ready that had a Backspace press among the next two key presses; a press still waiting at the end of a field counts as not deleted). Key priors in time (docs/engine-decoder.md "Key priors in time"; no schema change): `prior.why.NAME` (a first-finger press without a ready prior, by reason: `running`, `queued`, `superseded`, `behind_ahead`, `lock`, `rebuild`, `field_start`, `moved`, `no_taps`, `failed`, `geometry`; their sum is `prior.touches - prior.ready`), `prior.rollover` / `prior.rollover_ready` / `prior.why.rollover` (presses of a second finger while the first was down; not in `prior.touches`), `prior.wordstart` / `prior.wordstart_ready` (first presses of a word), `prior.ahead` (ready presses whose prior was computed ahead or kept), `prior.model_first` / `prior.model_first_ready` (first presses of a word with a model loaded, and with the model's letter table there); timing stages (histogram only, not in the ring) `key_prior_late`, `key_prior_lead`, `key_prior_cpu`, `key_prior_ahead`, `key_prior_ahead_cpu`, `touch_main_down`, `touch_main_up`, `key_model_after_slot`, and `key_prior_ahead_wrong` (a second finger's prior assumed a state that did not come). With the prior on, `engine_taps.row<N>` and `engine_differs.row<N>` also count the presses it decided (the comparison is always with the printed cells), and a Space it gained from a letter cell is an `engine_space_gained` press (kept out of the tier-plain Space cell like the movable edge's). Shadow evaluation of the key targets (docs/engine-decoder.md section 23; no schema change): `keyshadow.MODE.TIER.ZONE.WHAT` with MODE `off` (switch off: b is the key the context-aware targets would have given) or `on` (switch on: b is the static key), TIER `plain`/`auto`/`pick`/`gold`, ZONE `core` (inside the inner half of the printed cell, where the prior never acts) or `edge`, WHAT `taps` (labeled taps judged), `a_wrong_only` (the assigned key is not the label's target, b is), `b_wrong_only`, `both_wrong`, `differ` (a != b); per word `keyshadow.MODE.words`, `keyshadow.off.no_state`, `keyshadow.off.no_note`, `keyshadow.off.failed`; timing stages `key_shadow` (n = taps of the word) and `key_shadow_build`.
 Model-mixed key targets (`vb_key_priors_model`, off by default; docs/engine-decoder.md "Model-mixed key targets, in shadow"; no schema change): with key targets in play and a model loaded, `keyshadow.mix.TIER.ZONE.WHAT` as above with a = the key assigned (n-gram targets) and b = the model-mixed rule's key, only for taps whose word had the model's letter table in time (`keyshadow.mixon.*`: the switch on, a = model-mixed, b = n-gram), `keyshadow.mix.words`, `keyshadow.mix.check_differ` (built-in check, expected 0); per word `keymodel.words`, `keymodel.words_all` / `words_some` / `words_none` (every, some, no tap had the table), `keymodel.first_model` (the first tap had it), `keymodel.taps`, `keymodel.taps_model`. In modes mix and mixon a third ZONE `punct` holds the taps where the comma or period key took part (the shadow rule lets them move; never live).
 **Scorecard** (schema 21, docs/engine-decoder.md "The model-time budget and the scorecard"): counters named `sc.<arm>.<metric>`, same rows and gating as every
 counter (only where taps are collected: never in password, no-learning, incognito, e-mail address or URI fields, the app's own fields or a locked device;
@@ -224,7 +224,7 @@ export without any finer time. Metrics: `words` (committed words; a split by the
 letter shown); `corr.<kind>` (a committed word changed by a corrector: `hb` HeliBoard, `decoder` the word decoder's live decision, `learned` an automatic
 learned correction, `spacefix` the missing-space repair) and `restored.<kind>` (that correction taken back: Backspace right after, or the typed string
 picked after re-opening the word); `fix.later_typed` / `fix.later_corrected` (a committed word, kept as typed / corrected, re-opened and committed as
-another word: a hand fix), `fix.midword` (a backspaced letter replaced by a neighbouring key, labelled), `words.edited` (a word deleted or changed and left);
+another word: a hand fix), `fix.midword` (a backspaced letter replaced by a neighboring key, labeled), `words.edited` (a word deleted or changed and left);
 `bs.<kind>` per Backspace press by what it did, decided when the keyboard has handled it: `letter` (a letter of the composing word), `reopen` (re-opened a
 committed word), `word` (deleted the composing word with its text), `restore` (restored the typed string over a correction), `committed` (deleted committed
 text without re-opening a word: a space, punctuation), `other` (nothing the collector saw), `held` (each key repeat of a held Backspace);
@@ -244,7 +244,7 @@ same side, 1 = other side), `duration_ms`, `major_p`, `minor_p` (touch major/min
 
 ### touch.sample
 
-A uniform reservoir of at most 20,000 labelled taps in random order, with no timestamps or sequence numbers; `seen` is how
+A uniform reservoir of at most 20,000 labeled taps in random order, with no timestamps or sequence numbers; `seen` is how
 many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, target, pressed, dx_100, dy_100` (offset in P x 100),
 `ctx`, `interval_prev_ms`, `interval_same_ms` (rounded to 5 ms, -1 none), `duration_ms`, `prev_same_key` (0 none),
 `prev_same_dx_100`, `prev_same_dy_100` (that touch's offset from its own key), `prev_key` (0 none), `major_100`, `minor_100`
@@ -267,7 +267,7 @@ the 26 letters, the word has an apostrophe or other character that is not a tap,
 `tuning.decoder_fields`:
 
 `ms` (decoder time on the phone, ms), `lexicon_size` (words in the lexicon), `personal` (1: the touch model was fitted from the collected statistics,
-0: the printed-centre model with default spreads, used below 300 labelled letter taps), `taps` (taps in the token), `hidden_space` (1: a two-word
+0: the printed-center model with default spreads, used below 300 labeled letter taps), `taps` (taps in the token), `hidden_space` (1: a two-word
 hypothesis, a space hidden inside the token, was generated), `final_index` (index into its `candidates` of the candidate equal to the word that finally
 stood in the text after any undo or retype, -1 none, -2 the final word is not known: the word was edited away or the event ended unlabelled),
 `committed_is_final` (1/0/-1 unknown: the word HeliBoard committed is the final word), `final_is_typed` (1/0/-1: the typed, composing string is the final
@@ -284,7 +284,7 @@ numbers and flags. `final_index` is set when the event is finished, that is when
 left, the keyboard hidden, the cursor moved or after 30 s idle.
 
 Relation to the missed-space labels: the collector labels a tap as aimed at the space bar (`words.missed_space`) after the fact, from the final text
-containing a space where the taps have a letter. The decoder hypothesises the same thing before the commit (`hidden_space`, a candidate with `words` 2).
+containing a space where the taps have a letter. The decoder hypothesizes the same thing before the commit (`hidden_space`, a candidate with `words` 2).
 They agree when the final word has a space: that two-word string is then the candidate `final_index` points to, and the Labeller labels the tap at the
 split as Space. The decoder does not change what the collector labels.
 
@@ -307,7 +307,7 @@ split as Space. The decoder does not change what the collector labels.
 * `tapped`: the slot (0 left, 1 middle, 2 right) the user tapped, -1 none. Predictions that were not picked are logged as well (an event whose outcome is `chosen_index` -1).
 **Schema 15: the personal language store.** Each slot is `[source, score, personal]`: `source` 3 means the word came from the personal store's continuations; `personal` is the store's capped weight of the word as `round(log2(weight)) + 10` (1..17, 10 = factor 1), 0 when no entry of the store contributed or the store is not in use. The decoder element has a last element `personal_store` (named in `decoder_fields`): -1 the store was not in use for the decision (switched off, not loaded, locked, or a field where it is not used), 0 no entry contributed to the output, else the same code for the output string. Never a word. Readers of schema 14 documents treat a missing third slot element as 0 and a missing `personal_store` as -1.
 
-**Schema 16: the version of the decision rule.** The decoder element has a last element `rule_version` (named in `decoder_fields`): the version of the live decision rule (`LiveDecoder.RULE_VERSION`) that the would-be decision (`would_kind`, `would_index`) was taken with. 1: the rule up to schema 15 (one margin per language model: 3.5 nats with the n-gram, 3 with the unigram, 2 for apostrophe-only changes); 2: a literal outside the lexicon and the user's dictionaries needs only 2 nats with the n-gram (docs/engine-decoder.md section 21). It is bumped whenever the live rule changes. Readers of older documents treat a missing `rule_version` as 0 = recorded before schema 16, i.e. version 1. The candidates' scores do not depend on it; a judgement over a document that mixes versions either replays one stated rule from the logged scores or splits the logged decisions by version.
+**Schema 16: the version of the decision rule.** The decoder element has a last element `rule_version` (named in `decoder_fields`): the version of the live decision rule (`LiveDecoder.RULE_VERSION`) that the would-be decision (`would_kind`, `would_index`) was taken with. 1: the rule up to schema 15 (one margin per language model: 3.5 nats with the n-gram, 3 with the unigram, 2 for apostrophe-only changes); 2: a literal outside the lexicon and the user's dictionaries needs only 2 nats with the n-gram (docs/engine-decoder.md section 21). It is bumped whenever the live rule changes. Readers of older documents treat a missing `rule_version` as 0 = recorded before schema 16, i.e. version 1. The candidates' scores do not depend on it; a judgment over a document that mixes versions either replays one stated rule from the logged scores or splits the logged decisions by version.
 
 **Schema 17: every-word asking of the model** (setting `vb_model_every_word`, default on; branch p2-llmfast). The `cascade` element grows from seven to
 thirteen numbers: `[status, change, wait_ms, unsure, set_mask, would, would_index, asked, in_time, answer_ms, commit_ms, would_in_time, would_in_time_index]`.
@@ -337,16 +337,16 @@ ms = the call), `llm_blocked` (ms = length of the block that starts), `llm_refus
 word"). The decoder element has a last element `prev_check` (named in `decoder_fields`), null where no check was attempted (no model ready for the field,
 the word not checkable, an older build), else an array of ten numbers:
 `[status, alts, lead_left, lead_right, touch_lead, score, source, would, final_is, version]`. `status`: 1 checked (the model answered while the word's event
-was open), 2 asked but no answer while it was open (cancelled by other model requests, or late), 3 not asked: the text before the cursor did not end with
+was open), 2 asked but no answer while it was open (canceled by other model requests, or late), 3 not asked: the text before the cursor did not end with
 this word, one space and the next word (edited, cursor moved, punctuation between them), 4 no alternatives (none passed the cost gate: a touch prior of at least -5 nats, or a learned pair), 5 not asked: the model had a request for the
 word being typed. `alts`: alternatives scored (at most 5). For the best alternative by the rule: `lead_left` / `lead_right` its model log-odds over the
 committed word with the text before the word only / with the next word too (nats, model only, 0.25 steps; null when not checked), `touch_lead` its touch
 lead (null: not among the decoder's candidates), `score` its lead by the rule (touch lead, or -6 when unknown and not an apostrophe-only form, + 0.45 x
-`lead_right`), `source` 0 the decoder's candidates, 1 a learned-correction pair, 2 a real-word neighbour from the lexicon (-1 none), `would` 1 a revision
+`lead_right`), `source` 0 the decoder's candidates, 1 a learned-correction pair, 2 a real-word neighbor from the lexicon (-1 none), `would` 1 a revision
 would be proposed (score above the margin, 3 in version 1), 0 not, -1 no decision. `final_is`, filled in when the event closes: what the user finally kept
 for this word: 0 the committed word, 1 the best alternative, 2 another alternative of the set, 3 something else, -1 not known. `version`: the rule's
 version (`PrevWordRule.VERSION`). Numbers only: the strings stay in memory and are compared there. Timing stages: `prev_check_call` (n = strings),
-`prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (cancelled or failed), `prev_check_late` (answered after the
+`prev_check_model` (ms = the model's time for the check, n = strings), `prev_check_dropped` (canceled or failed), `prev_check_late` (answered after the
 event closed), `prev_check_busy`, `prev_check_stale`, `prev_check_none` (no alternatives). Readers of older documents find no `prev_check`.
 **Schema 23: what the user taught on the review screen** (branch p2-review; docs/engine-decoder.md, "Review my corrections"). (1) A tuning event row
 has two more elements after `pred`, named in `tuning.fields`: `ref` and `taught`. `ref` is a random positive number that the event shares with its entry in
@@ -398,7 +398,7 @@ space of a tapped suggestion was swallowed, setting `vb_absorb_space_after_pick`
 every counter; nothing in a private field, where the message memory is off): `msgs` (messages in which the model was asked at least once) and `msgs_with_prev` (of
 those, a previous message was in memory); `sampled` (a prediction request made with a previous message was drawn, one in `vb_shadow_sample_every`, by a coin that
 knows nothing of the text), `answered` (both low-priority model answers came), `late` (the next word was committed before they did), `dropped` (a low-priority
-request was cancelled or failed), `unused` (a new text came before a commit); and, per cell `all`, `pos2`, `pos3`, `pos4` (the committed word was the 2nd, 3rd or
+request was canceled or failed), `unused` (a new text came before a commit); and, per cell `all`, `pos2`, `pos3`, `pos4` (the committed word was the 2nd, 3rd or
 4th-or-later of its message) and `punct` / `nopunct` (the previous message ended with `. ! ?` or not): `<cell>.n` (compared: both answers in, the next word
 committed), `.w1` / `.w3` (the committed word was the model's top-1 / within its top-3 with the previous message), `.o1` / `.o3` (the same without it), `.b1` /
 `.c1` (top-1 only with / only without), `.b3` / `.c3` (top-3 only with / only without): the paired differences for the confidence interval. Timing stages
@@ -467,23 +467,25 @@ in private fields (the same gate as every other row). A counter row is keyed by 
 **Schema 28: posture** (branch p2-posture; docs/engine-decoder.md, "Posture"). Three new members of `touch`, numbers only, behind the same gate
 (nothing from a private field), erased with the collected data:
 - `posture`: `{"fields": ["profile", "posture", "target", "w", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy"], "rows": [...]}`: per profile,
-  posture (0 two thumbs, 1 right thumb only, 2 left thumb only) and key the labelled taps' landing sums (key pitches from the printed centre, as
+  posture (0 two thumbs, 1 right thumb only, 2 left thumb only) and key the labeled taps' landing sums (key pitches from the printed center, as
   in `cells`), each tap weighted by the posture detector's posterior at that tap. The same taps as `cells`, split by posture; no order, no time.
 - `posture_model`: 38 numbers, the detector's learned sums (`PostureLearned`: same-half movement law, cross-half two-thumb law, rollover rate,
   touch-angle histograms of each half, summed posterior); empty list before any.
 - `calibration`: `{"fields": [...], "rows": [...]}`, present with rows only when the user ran the posture calibration on the data screen: one
   row per tap of a round, fields `profile, posture` (the round's label), `seq` (order in the round), `t_ms` (down time since the round's first
-  tap), `gap_ms` (-1 first), `key`, `prev_key`, `dx_100, dy_100` (offset from the key's centre, P x 100), `x_100, y_100` (position, P x 100),
+  tap), `gap_ms` (-1 first), `key`, `prev_key`, `dx_100, dy_100` (offset from the key's center, P x 100), `x_100, y_100` (position, P x 100),
   `duration_ms, major_100, minor_100` (P x 100), `orientation_100` (rad x 100), `pressure_100`, `rollover`. The text typed is the fixed public
   sentence of the calibration; the rows keep the order of the round (this is the only part of the export with an order, and only for that
   sentence). At most 400 rows per posture; a redone round replaces the earlier one; left out of the backup copy like the tap samples.
 Counters (no schema change): `posture.*`, listed in docs/engine-decoder.md, "Posture".
 **Schema 29: the replacement margin in effect** (branch p2-inspector). One more export-only header field, a number: `mix_margin_in_effect` (three decimals, e.g. `0.500`): the mixture's replacement margin as the word decision takes it for a lexicon word now: the user's own third number of "Custom mixture weights" while that switch is on and the margin is set, else the learned margin while `vb_learned_weights` acts, else the default (`CascadeRule.MIX_MARGIN`). The short-word and apostrophe extras are not part of it.
 
+**Schema 31: numbers about the personal store** (branch p2-fragments; docs/engine-decoder.md, "Learning with doubt"). Sixteen more export-only header fields, numbers only, never a word: `personal_store_entries` (words in the store), `_known` (known to the decoder), `_once` and `_twice` (kept once or twice), `_not_in_lexicon` and `_not_in_lexicon_known` (outside every dictionary the decoder reads), `_slip_like` and `_slip_like_known` (of those, the ones that are a typo of or the beginning of a common word), `_cleanup` (the length of the one-time clean-up list on the data screen), `_doubted` (kept twice or more but not known), `_vouched` (the user vouched for them), `_fixed` (changed by hand at least once), `_band0` .. `_band3` (known words by stored frequency, 100-109, 110-119, 120-129, 130-140). Absent when the store or the lexicon was not ready at the export. Counters (`touch.counters`, as every counter): `personal.kept_suspect` (kept uses that looked like a slip), `personal.fix` (a committed word changed by hand or replaced from the strip), `personal.fix_unknown` (of those, the ones that made a word unknown).
+
 **Schema 27: the mixture weights in effect** (branch p2-sliptail-cw; docs/engine-decoder.md, section 49). Export-only header fields, numbers only:
 `mix_weights_fields` (`ngram,model`), `mix_weights_in_effect` (the two weights of the word decision as it takes them now, three decimals, e.g. `0.220,0.580`: the
 user's own numbers while the setting `vb_custom_mix` is on, else the learned ones while `vb_learned_weights` is on and something was learned, else the loaded
-model's catalogue values) and `mix_weights_custom` (1 when they are the user's own numbers, else 0). `learner_word0_defaults` keeps recording the catalogue's
+model's catalog values) and `mix_weights_custom` (1 when they are the user's own numbers, else 0). `learner_word0_defaults` keeps recording the catalog's
 values; a reader that wants the weights that decided uses `mix_weights_in_effect` when present (earlier schemas: `learner_word0_defaults`). Swipe weights are not
 affected by the setting.
 
@@ -506,11 +508,11 @@ beyond the key codes the rows already hold, no order. About 45 more bytes per ro
   (-1: a row before schema 25).
 - `kt_mode`: the rule in effect when the press used a prior (`kt_ready` 2 or 3): 1 Protected, 2 Free, 3 the rule before the single function (tests
   only); 0 otherwise.
-- `kt_comp`: the best competing neighbour (key code): among the keys the decision function could give this touch, other than the target, the one with
+- `kt_comp`: the best competing neighbor (key code): among the keys the decision function could give this touch, other than the target, the one with
   the highest touch term; 0 when the press had no prior, the target is not a candidate key, or the competitor's touch term is more than 8 nats below
   the target's.
 - `kt_lt_t_100`, `kt_lt_c_100`: the decision function's touch term of the target and of `kt_comp`, natural log x 100: -d^2 / (2 sigma^2) with d the
-  distance (key pitches) from the touch to the key's learned centre (to the centre segment of a wide key), up to a constant shared by all keys.
+  distance (key pitches) from the touch to the key's learned center (to the center segment of a wide key), up to a constant shared by all keys.
 - `kt_sigma_100`: the shared width sigma (key pitches x 100) that term used.
 - `kt_lpn_100`: 100 x (ln P(target) - ln P(kt_comp)) under the n-gram's next-key prior (probabilities floored at 1e-4 as the function does; comma and
   period as the function sees them). `kt_lpm_100`: the same under the model-mixed prior; 0 when `kt_model` is 0. `kt_model`: 1 the model's letter table
@@ -524,7 +526,7 @@ beyond the key codes the rows already hold, no order. About 45 more bytes per ro
 (The same-half travel is also computable exactly from `prev_same_key`, `prev_same_dx_100`, `prev_same_dy_100` and the key table, as before; the
 coarse fields add the travel from the previous touch of any kind, alternation and rollover.)
 Counters (no schema change): `keyshadow.vs_off|vs_old|vs_protected|vs_free.TIER.ZONE.WHAT` and `.words` (the key each mode of "Key targets" would
-have given every labelled tap whose touch had a prior, against the key the live mode gave; ZONE core, edge or punct), `keyshadow.live_MODE.words`
+have given every labeled tap whose touch had a prior, against the key the live mode gave; ZONE core, edge or punct), `keyshadow.live_MODE.words`
 (the live mode). Timings (histograms): `key_label_centroids` (the moving labels' raster per state), `key_label_frame` (one animation step, main
 thread), `key_shadow_modes`.
 
@@ -537,9 +539,9 @@ thread), `key_shadow_modes`.
   of `Key` coordinates), before the key detector's vertical correction is applied. Down and up times are the event times
   (uptime ms). Touch major/minor/orientation/pressure are the values of the touch event at the down: on devices that do
   not report them they are 0 (counted in the zero bin of the histograms).
-* The cell of a key is x: `key.x - gap/2 .. key.x + key.width + gap/2` (centre `key.x + key.width/2`), y: `key.y .. key.y +
+* The cell of a key is x: `key.x - gap/2 .. key.x + key.width + gap/2` (center `key.x + key.width/2`), y: `key.y .. key.y +
   key.height + vertical gap`. The visible key is drawn in the upper part of its cell, so a touch exactly on the visible
-  centre has dy of about `-vertical gap / (2 P)`; this is a constant that the per-key offsets absorb.
+  center has dy of about `-vertical gap / (2 P)`; this is a constant that the per-key offsets absorb.
 * P is the median over letter keys of (key width + horizontal gap); "keyboard width" is the keyboard's occupied width (the
   view is narrower than the screen in one-handed mode).
 * Words typed in fields without a composing word (suggestions off, as in password fields) produce no word events: their
@@ -599,11 +601,11 @@ document, not in the logs, not in logcat and not in the editor trace.
   was only ever typed in lower case has no entry.
 - What is observed: a word the user typed and committed (space, punctuation or a tap on the typed word in the strip) in an ordinary
   text field, only where the keyboard's own learning is on. Nothing is observed in password fields, fields that ask for no suggestions
-  or no personalised learning, in incognito mode, with "personalised suggestions" off, for gestures, or for a word that was committed
+  or no personalized learning, in incognito mode, with "personalized suggestions" off, for gestures, or for a word that was committed
   only because the user left it. A word the keyboard corrected or the user picked from the strip is no evidence either way.
 - Evidence for a capital: an all-caps form of at least 2 letters (anywhere, also under Caps Lock that the user switched on), a capital
   inside the word (iPhone), or a first-letter capital in the middle of a sentence. Nothing typed in a field that forces capitals (all-caps input type) is evidence, capital or lower case. A first-letter capital at the start of a sentence
-  (field, line, after . ! ? or an opening quote) or put there by automatic capitalisation is neutral. A lower-case use counts against the
+  (field, line, after . ! ? or an opening quote) or put there by automatic capitalization is neutral. A lower-case use counts against the
   capital forms, but only for words that already have an entry: lower-case uses before the first capital are not counted.
 - Rule: a form is learned when it is among the last 12 observations at least 3 times and its weight (1 for the newest observation, 0.8
   times less for each older one) is more than half of all weights. One tap on the typed word after a correction does not unlearn a form,
@@ -629,7 +631,7 @@ the export document, not in the logs (they get only the numeric codes above), no
 - What is recorded: a word is kept when the keyboard learns the next word or the field ends, unless the keyboard unlearned it first
   (Backspace into it, a reverted autocorrection, a rejected suggestion) or the next word was committed in its place; a pair or triple only
   for words typed one after the other in the same field and sentence. The same gating as HeliBoard's history dictionary plus: nothing with
-  `vb_personal_store` off, with "personalised suggestions" off, in password, no-learning, incognito, e-mail-address, web-address and the
+  `vb_personal_store` off, with "personalized suggestions" off, in password, no-learning, incognito, e-mail-address, web-address and the
   app's own fields, or while the device is locked; tokens with no letter, three or more digits, a letter-digit mix of 8+ characters, @ or
   ://, other symbols, more than 24 characters, or a case pattern that flips three or more times in 8+ characters are not stored and break
   the chain. A word is known to the decoder (protected as typed, in its trie of user words) from its second kept use, or at once when the user

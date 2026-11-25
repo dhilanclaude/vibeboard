@@ -40,7 +40,7 @@ data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: Strin
      */
     val identity: String get() = identityOf(sha256, sizeBytes)
     val profile: ModelProfile get() = ModelProfiles.forFile(sha256, sizeBytes)
-    /** the file is one the app has verified to work: in the catalogue or in the profile table */
+    /** the file is one the app has verified to work: in the catalog or in the profile table */
     val verified: Boolean get() = known != null || ModelProfiles.knownFile(sha256, sizeBytes) != null
     /** the name to show: the table's, else the file's own (its header), else null */
     val displayName: String? get() = if (profile.known) profile.title else gguf?.name

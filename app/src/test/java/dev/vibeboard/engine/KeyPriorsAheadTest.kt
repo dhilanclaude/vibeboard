@@ -104,11 +104,11 @@ class KeyPriorsAheadTest {
 
     @Test fun aPriorComputedForAnotherStateIsNeverUsed() {
         commitState(); runJobs()
-        down('c'); runJobs()                                   // computed ahead for c at the centre of c
+        down('c'); runJobs()                                   // computed ahead for c at the center of c
         up('v', TestKb.tap('v'.code, 0))                       // but v is committed (the finger slid)
         assertFalse(ready(), "the prior computed ahead for c is not taken for v")
         runJobs(); assertTrue(ready()); assertEquals("v|we", tagOf(KeyPriors.latest())); assertFalse(KeyPriors.latest()!!.ahead)
-        down('a'); runJobs()                                   // ahead: a at the centre of a
+        down('a'); runJobs()                                   // ahead: a at the center of a
         up('a', TestKb.tap('a'.code, 0, dxP = 0.2f))           // the same letter, another position: another state
         assertFalse(ready())
         runJobs(); assertEquals("va|we", tagOf(KeyPriors.latest())); assertFalse(KeyPriors.latest()!!.ahead)

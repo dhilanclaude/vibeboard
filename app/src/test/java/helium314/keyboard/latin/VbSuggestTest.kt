@@ -80,7 +80,7 @@ class VbSuggestTest {
         assertFalse(sw.willAutoCorrect)
         assertTrue(sw.typedWordValid)
 
-        // current behaviour without the switch: "Paris" is the autocorrection
+        // current behavior without the switch: "Paris" is the autocorrection
         setVb(keepLowercase = false, bestInMiddle = false)
         val stock = suggested("paris")
         assertEquals(listOf("paris", "Paris", "paris", "Parish", "Pairs"), stock.words)
@@ -136,7 +136,7 @@ class VbSuggestTest {
     @Test fun `Shift state of the keyboard counts as a requested capital`() {
         FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000))
         setVb(bestInMiddle = false)
-        // Shift tapped before the first letter: the manually shifted keyboard capitalises the suggestions as usual
+        // Shift tapped before the first letter: the manually shifted keyboard capitalizes the suggestions as usual
         val sw = suggested("m", capsMode = CapsMode.MANUAL)
         setVb(keepLowercase = false, bestInMiddle = false)
         assertEquals(suggested("m", capsMode = CapsMode.MANUAL).words, sw.words)
@@ -149,7 +149,7 @@ class VbSuggestTest {
         val sw = suggested("")
         assertEquals(listOf("paris", "I", "I'm", "monday", "I'll"), sw.words)
 
-        // automatic capitalisation (sentence start) and Shift are requested capitals: normal behaviour
+        // automatic capitalization (sentence start) and Shift are requested capitals: normal behavior
         assertEquals(listOf("Paris", "I", "I'm", "Monday", "I'll"), suggested("", capsMode = CapsMode.AUTO).words)
         assertEquals(listOf("Paris", "I", "I'm", "Monday", "I'll"), suggested("", capsMode = CapsMode.MANUAL).words)
 
@@ -283,7 +283,7 @@ class VbSuggestTest {
             assertTrue(it.willAutoCorrect)
             assertEquals(listOf("omw", "On my way, see you in 5 Minutes!", "omw", "owl"), it.words)
         }
-        // shifted or capitalised trigger: the expansion is still exactly as written
+        // shifted or capitalized trigger: the expansion is still exactly as written
         FakeDictionary.defaultTyping = emptyList()
         assertEquals("On my way, see you in 5 Minutes!", suggested("Omw").getInfo(1).word)
         assertEquals("On my way, see you in 5 Minutes!", suggested("OMW").getInfo(1).word)

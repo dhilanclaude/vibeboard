@@ -114,7 +114,7 @@ class VbStartTest : VbInputHarness() {
         assertFalse(isStart)
         setText("")
         assertTrue(isStart)
-        type("a") // composing a word: normal behaviour
+        type("a") // composing a word: normal behavior
         assertFalse(isStart)
     }
 

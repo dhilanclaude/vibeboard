@@ -13,14 +13,14 @@ import kotlin.math.roundToInt
 /**
  * The right-context check of the previous word, in shadow (nothing the user sees changes; docs/engine-decoder.md, section "Right-context check of the previous word").
  * Once word N+1 is committed, the model compares the committed word N with a few alternatives ([PrevWordRule.alternatives]: the decoder's candidates for N,
- * the other side of a learned-correction pair, real-word neighbours from the lexicon) given the text before N and the word N+1, and the rule
+ * the other side of a learned-correction pair, real-word neighbors from the lexicon) given the text before N and the word N+1, and the rule
  * ([PrevWordRule.decide]) says whether a revision would be proposed. The numbers go to N's word event ([PrevLog], decoder element `prev_check`); the
  * collector fills in what the user finally kept for N when the event closes (two committed words later), which is the label.
  *
  * Cost and priority: one request per checked word, straight to the model engine at its lowest priority ([dev.vibeboard.llm.LlmEngine.scoreLow]): it runs
  * only when nothing else waits, never loads the model, and any other request cancels it. Not asked when the cascade has a request for a word waiting or
  * running (status [BUSY]), when the model is not ready and warm for the field ([LlmGlue.cascadeReady]: nothing is recorded then), or outside collected fields.
- * Timing stages: prev_check_call (n = strings), prev_check_model (ms = the model's time, n = strings), prev_check_dropped (cancelled or failed), prev_check_late
+ * Timing stages: prev_check_call (n = strings), prev_check_model (ms = the model's time, n = strings), prev_check_dropped (canceled or failed), prev_check_late
  * (answered after N's event closed), prev_check_busy, prev_check_stale, prev_check_none (no alternatives).
  */
 object PrevCheck {

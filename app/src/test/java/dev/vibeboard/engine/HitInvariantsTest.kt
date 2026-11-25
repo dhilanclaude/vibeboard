@@ -159,7 +159,7 @@ class HitInvariantsTest {
                 val o = table[VbTouch.mapKey(key.code)]
                 // the region of a letter or digit is its cell moved by the offset, that of any other key its stock cell
                 val ox = if (alignable(key) && o != null) Math.round(o.x) else 0; val oy = if (alignable(key) && o != null) Math.round(o.y) else 0
-                // a point in the middle of its region: from the moved centre (stock centre if a function key's cell took that) toward the stock centre,
+                // a point in the middle of its region: from the moved center (stock center if a function key's cell took that) toward the stock center,
                 // the first with room for 6 px in every direction (the region of a letter next to a function key ends at that key's stock cell)
                 val sx = key.hitBox.centerX(); val sy = key.hitBox.centerY()
                 val roomy = { px: Int, py: Int -> d.detectHitKey(px, py) === key && (0 until 12).all { a -> val qx = px + Math.round(6 * cos(a * Math.PI / 6)).toInt(); val qy = py + Math.round(6 * sin(a * Math.PI / 6)).toInt(); d.detectStockHitKey(qx, qy) == null || d.detectHitKey(qx, qy) === key } }

@@ -4,7 +4,7 @@ package dev.vibeboard.collect
 import dev.vibeboard.engine.KeyPriors
 
 /**
- * One labelled word for the key-target shadow (see [KeyTargetTally]): the word's taps in order, the labels to judge, for each label the number of taps of
+ * One labeled word for the key-target shadow (see [KeyTargetTally]): the word's taps in order, the labels to judge, for each label the number of taps of
  * [taps] that came before its tap ([states]: the composing state the tap was made in, -1 unknown), the tier, what the hook captured at the commit, and
  * where the counts go. Memory only; built on the main thread when the word is final, read on any thread afterwards (nothing in it changes).
  */
@@ -17,16 +17,16 @@ class KeyTargetJob(
     val count: (String, Long) -> Unit,
 )
 
-/** Where the collector hands the labelled words of the key-target shadow (the app's dev.vibeboard.shadow.KeyTargetShadow). Both calls come from the main thread. */
+/** Where the collector hands the labeled words of the key-target shadow (the app's dev.vibeboard.shadow.KeyTargetShadow). Both calls come from the main thread. */
 interface KeyTargetHook {
     /** A word whose taps are known is being committed: references only (what the previous words were), constant work. Null: nothing to keep. */
     fun capture(typed: String): Any?
-    /** The word is final and labelled. Nothing heavy may run on the calling thread. */
+    /** The word is final and labeled. Nothing heavy may run on the calling thread. */
     fun evaluate(job: KeyTargetJob)
 }
 
 /**
- * The shadow evaluation of context-aware key targets (setting vb_key_priors), as counters only. For every labelled tap of a word whose final text is known
+ * The shadow evaluation of context-aware key targets (setting vb_key_priors), as counters only. For every labeled tap of a word whose final text is known
  * (the labels the touch statistics get: tiers plain, auto, pick, gold, the gold mid-word fixes included) the intended key (the label's target) is compared
  * with (a) the key the keyboard assigned and (b) the key the other rule would have assigned:
  *  - mode "off" (the switch is off, the default): b is the context-aware target, computed after the word is final on the decoder's thread from the prior the

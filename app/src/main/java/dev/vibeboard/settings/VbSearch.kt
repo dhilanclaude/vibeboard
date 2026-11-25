@@ -81,11 +81,11 @@ object VbSearch {
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
             "key targets language model llm next letter", VbScreen.DATA),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
-            "key targets overlay regions visualise draw $DEBUG", VbScreen.DATA),
+            "key targets overlay regions visualize draw $DEBUG", VbScreen.DATA),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
             "key targets overlay language model compare $DEBUG", VbScreen.DATA),
         VbEntry(KeyViz.PREF_SHAPES, R.string.vb_show_key_shapes_title, R.string.vb_show_key_shapes_summary,
-            "key targets shapes borders regions lines draw show visualise", VbScreen.DATA),
+            "key targets shapes borders regions lines draw show visualize", VbScreen.DATA),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
@@ -148,6 +148,8 @@ object VbSearch {
             "posture calibration delete erase", VbScreen.DATA),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
             "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DATA),
+        VbEntry("vb_slips_title", R.string.vb_slips_title, R.string.vb_slips_summary,
+            "slips learned words typos clean up cleanup forget keep check personal store fragments", VbScreen.DATA),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),
@@ -194,7 +196,7 @@ object VbSearch {
         VbEntry(LlmPrefs.CUSTOM_MIX_MARGIN, R.string.vb_llm_mix_margin, R.string.vb_llm_mix_margin_summary,
             "model language llm advanced mixture custom own replacement margin threshold lead number tuning", VbScreen.MODEL),
         VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
-            "model language llm advanced mixture weights custom catalogue default undo", VbScreen.MODEL),
+            "model language llm advanced mixture weights custom catalog default undo", VbScreen.MODEL),
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */

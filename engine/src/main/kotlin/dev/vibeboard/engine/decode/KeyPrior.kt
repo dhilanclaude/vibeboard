@@ -86,7 +86,7 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
         fun flat(kp: KeyPriorParams, touches: Int = 0): KeyPrior = mix(DoubleArray(CODES.size), 0.0, 1.0, kp, touches)
 
         /**
-         * [lexNext]: unnormalised weights of the next letters (indices 0..25) and of the end of the word (index [END]) from the lexicon hypotheses;
+         * [lexNext]: unnormalized weights of the next letters (indices 0..25) and of the end of the word (index [END]) from the lexicon hypotheses;
          * [lexTotal] their sum; [unknown] the share of the flat component (already floored).
          */
         internal fun mix(lexNext: DoubleArray, lexTotal: Double, unknown: Double, kp: KeyPriorParams, touches: Int): KeyPrior {
@@ -105,7 +105,7 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
 }
 
 /**
- * The tap decision with a key prior. [gamma] weighs the prior; [capNats] bounds what it can contribute (a key is penalised by at most this many
+ * The tap decision with a key prior. [gamma] weighs the prior; [capNats] bounds what it can contribute (a key is penalized by at most this many
  * nats against the most likely one, so only keys whose touch likelihood is within [capNats] of the best can ever win); [core] is the fraction of
  * a printed cell's half width and half height inside which a tap always keeps the static decision; for a key wider than [PriorRule.WIDE_KEY] letter
  * cells (the space bar) the whole width below a top band of the same relative depth ([PriorRule.inCore]).
@@ -166,7 +166,7 @@ object PriorRule {
 
     /**
      * Whether the cell of [code] lies within [reach] letter pitches of the touch (Euclidean distance from the point to the nearest point of the
-     * cell). With reach 1: from a letter's non-core part its neighbours across the nearer borders and corners (a key two over in the same row is at
+     * cell). With reach 1: from a letter's non-core part its neighbors across the nearer borders and corners (a key two over in the same row is at
      * least one pitch away); from the space bar's top band (a quarter of a row deep) the letters of the bottom row above and beside the touch, never
      * the row above them (more than one row height = 1.28 pitches up).
      */

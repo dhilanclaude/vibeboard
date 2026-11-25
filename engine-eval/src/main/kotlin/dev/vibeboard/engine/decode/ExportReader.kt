@@ -18,7 +18,7 @@ class ExportProfile(val id: Int, val widthPx: Double, val pitch: Double, val row
     fun key(code: Int): List<Double>? = keyTable.firstOrNull { it[0].toInt() == code }
 }
 
-/** One labelled tap of the export's uniform sample; dx, dy in P from the centre of the TARGET key. */
+/** One labeled tap of the export's uniform sample; dx, dy in P from the center of the TARGET key. */
 class TapRow(val profile: Int, val tier: Int, val target: Int, val pressed: Int, val dx: Double, val dy: Double)
 
 /** Aggregated statistics cell (summed over weeks); only the first six sums are kept. */

@@ -16,7 +16,7 @@ data class GgufInfo(
     val name: String?,
     /** number of entries of tokenizer.ggml.tokens */
     val vocabSize: Int,
-    /** general.file_type (the quantisation), null if absent */
+    /** general.file_type (the quantization), null if absent */
     val fileType: Int?,
     val tensorCount: Long,
     val contextLength: Long?,

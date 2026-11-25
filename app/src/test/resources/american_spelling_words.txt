@@ -1,0 +1,202 @@
+# British spelling -> American spelling. Used by the guard test AmericanSpellingTest (it fails when a user-visible
+# Vibeboard string contains a British form from the left column) and by the tool that converts text.
+# Whole words only; matching is case-insensitive and the case of the original is kept.
+# Line forms:   british=american      or      brit_stem/amer_stem: ending ending ...   (every ending is appended to both stems;
+# an ending written as - is the empty ending).
+centre=center
+centres=centers
+centred=centered
+centring=centering
+centrepiece=centerpiece
+colou/colo: r rs red ring rful rless rfully
+behaviou/behavio: r rs ral rally
+favou/favo: r rs red ring rite rites rable rably
+neighbou/neighbo: r rs red ring rhood rhoods ring
+honou/hono: r rs red ring rable rably
+humou/humo: r rs red rs
+labou/labo: r rs red ring
+rumou/rumo: r rs red
+flavou/flavo: r rs red ring rful rless
+harbou/harbo: r rs red
+vapou/vapo: r rs
+armou/armo: r red
+odou/odo: r rs
+endeavou/endeavo: r rs red
+splendou/splendo: r rs
+licence=license
+licences=licenses
+licenced=licensed
+recognis/recogniz: e es ed ing able ably ation
+organis/organiz: e es ed er ers ing ation ations ational
+realis/realiz: e es ed ing able ation ations
+analys/analyz: e es ed er ers ing
+paralys/paralyz: e es ed ing
+catalys/catalyz: e es ed
+customis/customiz: e es ed ing able ation ations
+normalis/normaliz: e es ed ing ation ations
+optimis/optimiz: e es ed er ers ing ation ations
+personalis/personaliz: e es ed ing ation ations
+initialis/initializ: e es ed ing ation ations
+serialis/serializ: e es ed ing ation ations
+visualis/visualiz: e es ed ing ation ations er
+summaris/summariz: e es ed ing ation ations
+synchronis/synchroniz: e es ed ing ation
+tokenis/tokeniz: e es ed er ers ing ation
+minimis/minimiz: e es ed ing ation
+maximis/maximiz: e es ed ing ation
+capitalis/capitaliz: e es ed ing ation
+localis/localiz: e es ed ing ation
+categoris/categoriz: e es ed ing ation ations
+authoris/authoriz: e es ed ing ation ations
+finalis/finaliz: e es ed ing ation
+utilis/utiliz: e es ed ing ation
+generalis/generaliz: e es ed ing ation ations
+randomis/randomiz: e es ed ing ation
+stabilis/stabiliz: e es ed ing ation er
+quantis/quantiz: e es ed ing ation
+prioritis/prioritiz: e es ed ing ation
+emphasis/emphasiz: e es ed ing
+apologis/apologiz: e es ed ing
+specialis/specializ: e es ed ing ation
+standardis/standardiz: e es ed ing ation
+memoris/memoriz: e es ed ing ation
+digitis/digitiz: e es ed ing ation
+centralis/centraliz: e es ed ing ation
+characteris/characteriz: e es ed ing ation
+harmonis/harmoniz: e es ed ing ation
+penalis/penaliz: e es ed ing
+sanitis/sanitiz: e es ed ing ation
+formalis/formaliz: e es ed ing ation
+neutralis/neutraliz: e es ed ing
+mobilis/mobiliz: e es ed ing ation
+modernis/moderniz: e es ed ing ation
+symbolis/symboliz: e es ed ing
+sympathis/sympathiz: e es ed ing
+theoris/theoriz: e es ed ing
+hypothesis/hypothesiz: e es ed ing
+familiaris/familiariz: e es ed ing ation
+criticis/criticiz: e es ed ing
+colonis/coloniz: e es ed ing ation
+subsidis/subsidiz: e es ed ing
+fertilis/fertiliz: e es ed ing ation
+equalis/equaliz: e es ed ing ation
+itemis/itemiz: e es ed ing
+italicis/italiciz: e es ed ing
+legitimis/legitimiz: e es ed ing
+jeopardis/jeopardiz: e es ed ing
+unrecognis/unrecogniz: ed able
+unorganis/unorganiz: ed
+uncategoris/uncategoriz: ed
+unauthoris/unauthoriz: ed
+unsynchronis/unsynchroniz: ed
+unoptimis/unoptimiz: ed
+unnormalis/unnormaliz: ed
+ordinalis/ordinaliz: e es ed ing
+grey=gray
+greys=grays
+greyed=grayed
+greying=graying
+greyish=grayish
+greyscale=grayscale
+catalogue=catalog
+catalogues=catalogs
+catalogued=cataloged
+cataloguing=cataloging
+labelled=labeled
+labelling=labeling
+cancelled=canceled
+cancelling=canceling
+modelled=modeled
+modelling=modeling
+travelled=traveled
+travelling=traveling
+traveller=traveler
+travellers=travelers
+levelled=leveled
+levelling=leveling
+signalled=signaled
+signalling=signaling
+totalled=totaled
+totalling=totaling
+fuelled=fueled
+fuelling=fueling
+channelled=channeled
+channelling=channeling
+tunnelled=tunneled
+tunnelling=tunneling
+dialled=dialed
+dialling=dialing
+counsellor=counselor
+counsellors=counselors
+jewellery=jewelry
+woollen=woolen
+judgement=judgment
+judgements=judgments
+acknowledgement=acknowledgment
+acknowledgements=acknowledgments
+learnt=learned
+spelt=spelled
+burnt=burned
+dreamt=dreamed
+leant=leaned
+spilt=spilled
+spoilt=spoiled
+smelt=smelled
+whilst=while
+amongst=among
+defence=defense
+defences=defenses
+offence=offense
+offences=offenses
+pretence=pretense
+fulfil=fulfill
+fulfils=fulfills
+enrol=enroll
+enrols=enrolls
+skilful=skillful
+skilfully=skillfully
+wilful=willful
+instalment=installment
+instalments=installments
+ageing=aging
+artefact=artifact
+artefacts=artifacts
+sceptical=skeptical
+sceptic=skeptic
+sceptics=skeptics
+scepticism=skepticism
+programme=program
+programmes=programs
+metre=meter
+metres=meters
+centimetre=centimeter
+centimetres=centimeters
+millimetre=millimeter
+millimetres=millimeters
+kilometre=kilometer
+kilometres=kilometers
+litre=liter
+litres=liters
+theatre=theater
+fibre=fiber
+fibres=fibers
+calibre=caliber
+manoeuvre=maneuver
+manoeuvres=maneuvers
+manoeuvring=maneuvering
+focussed=focused
+focussing=focusing
+enquiry=inquiry
+enquiries=inquiries
+enquire=inquire
+analogue=analog
+analogues=analogs
+maths=math
+mould=mold
+cosy=cozy
+tyre=tire
+tyres=tires
+kerb=curb
+full stop=period
+full stops=periods
+per cent=percent

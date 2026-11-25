@@ -279,7 +279,7 @@ class LlmGlueCore(
 
     /**
      * The right-context check's request: [words] scored after [context]; scores (one per word, -infinity where not scorable) and the model's ms go to [done]
-     * on the model's worker, null scores = no answer (cancelled by another request, failed, no model). Only while the model is on and loaded; it bypasses
+     * on the model's worker, null scores = no answer (canceled by another request, failed, no model). Only while the model is on and loaded; it bypasses
      * this queue (it must never wait in front of anything) and goes to the engine's lowest-priority slot.
      */
     fun submitPrev(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
@@ -476,7 +476,7 @@ object LlmGlue {
     private val realCore by lazy {
         LlmGlueCore(::enabled, VbCollect::currentEventId, { l -> ShadowScorer(engine(), l) }, sink,
             hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
-            contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }, // vibeboard: the model reads normally capitalised text
+            contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }, // vibeboard: the model reads normally capitalized text
             modelReady = { engine().state == LlmEngine.State.Ready },
             prefetcher = { c -> engine().prefetch(c) },
             busy = { engine().let { it.busyMs to it.busyTokens } },
@@ -529,7 +529,7 @@ object LlmGlue {
     }
 
     private fun engine(): LlmEngine {
-        val a = app ?: throw IllegalStateException("not initialised")
+        val a = app ?: throw IllegalStateException("not initialized")
         return LlmRuntime.get(a, prefs).engine.also { it.eventListener = engineEvents }
     }
 

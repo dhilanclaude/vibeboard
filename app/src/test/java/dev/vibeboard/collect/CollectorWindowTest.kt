@@ -64,7 +64,7 @@ class CollectorWindowTest {
         r.backspace(); r.backspace() // e, j
         r.type("he"); r.commitWord("the", typed = "the"); r.c.flush()
         assertEquals(3, r.letters(Tier.GOLD))
-        assertEquals(0L, r.counter(Counter.MIDWORD_FIX)) // the retype alignment already labelled the tap
+        assertEquals(0L, r.counter(Counter.MIDWORD_FIX)) // the retype alignment already labeled the tap
         assertEquals(1, r.lettersOf('h'.code, Tier.GOLD))
     }
 

@@ -34,7 +34,7 @@ class SlipTest {
             for (a in letters) for ((b, share) in s.slipTargets(a.code)) {
                 val c = centre(a)
                 val evidence = s.logDensity(a.code, c[0], c[1]) - s.logDensity(b, c[0], c[1])
-                // at a's centre b's density is at least slip x b's share of a's own core density: the evidence is bounded whatever the width
+                // at a's center b's density is at least slip x b's share of a's own core density: the evidence is bounded whatever the width
                 val shareBA = s.slipTargets(b).first { it.first == a.code }.second
                 assertTrue(evidence <= -ln(0.01 * shareBA) + 0.02, "$a vs ${b.toChar()} sd $sd: $evidence")
                 assertTrue(evidence > 0, "the letter itself stays more likely at its centre")
@@ -82,7 +82,7 @@ class SlipTest {
     }
 
     @Test fun aCleanTapOnTheNeighbourGetsCorrectedOnlyWithEnoughContext() {
-        // "us" typed with both taps at the key centres; "is" is the far likelier word: the tail lets a strong preference win, a weak one does not
+        // "us" typed with both taps at the key centers; "is" is the far likelier word: the tail lets a strong preference win, a weak one does not
         val lex = Lexicon.of("is" to 50000L, "us" to 8000L)
         val p = DecoderParams(alpha = 1.0, margin = 0.0, unknownMargin = 0.0)
         val xs = doubleArrayOf(centre('u')[0], centre('s')[0]); val ys = doubleArrayOf(centre('u')[1], centre('s')[1])

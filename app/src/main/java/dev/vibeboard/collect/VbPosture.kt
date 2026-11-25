@@ -10,7 +10,7 @@ import dev.vibeboard.engine.decode.PostureLearned
 
 /**
  * How the phone is held (docs/engine-decoder.md, "Posture"): the detector's posterior over two thumbs / right thumb only / left thumb only,
- * updated at every tap on the collector's thread; the per-posture centres of the touch model (the pooled centres moved by what the taps
+ * updated at every tap on the collector's thread; the per-posture centers of the touch model (the pooled centers moved by what the taps
  * attributed to a posture show, [PostureCentres]); the shadow counters; the calibration rounds the user runs from the data screen.
  * With [live] off (the default) nothing it computes changes a key: the posterior is logged as counters and shown on the overlay.
  */
@@ -21,7 +21,7 @@ object VbPosture {
      *  posterior to that posture (the rig cannot make thumb ellipses or real two-thumb timing); empty: the detector */
     const val PREF_TEST = "vb_posture_test"
 
-    /** the switch: the posture-conditional centres decide (Protected and Free key targets with the personal hit regions on) */
+    /** the switch: the posture-conditional centers decide (Protected and Free key targets with the personal hit regions on) */
     @Volatile @JvmStatic var live = DEFAULT
     @Volatile @JvmStatic var forced: Posture? = null
 
@@ -34,7 +34,7 @@ object VbPosture {
     @Volatile private var post: DoubleArray = detector.posterior()
     /** the posture the next touch's decision uses */
     @Volatile @JvmStatic var deciding: Posture = Posture.TWO; private set
-    /** the geometry of the last tap per layout signature (the posture centres need its rows and halves) */
+    /** the geometry of the last tap per layout signature (the posture centers need its rows and halves) */
     private val geoms = java.util.concurrent.ConcurrentHashMap<String, KeyGeometry>()
 
     // ---- calibration (only while the user runs it from the data screen)
@@ -107,9 +107,9 @@ object VbPosture {
     }
 
     /**
-     * The shadow of a labelled tap (called from [StatsStore.addLabel], so behind Keep): the key the centres of the posture its decision would
-     * use give and the key the pooled centres give (both without context), against the final text's key. Counters posture.shadow.* for taps
-     * with a one-thumb deciding posture, posture.shadow_two.* for the others (the two-thumb centres, learned from two-thumb taps only).
+     * The shadow of a labeled tap (called from [StatsStore.addLabel], so behind Keep): the key the centers of the posture its decision would
+     * use give and the key the pooled centers give (both without context), against the final text's key. Counters posture.shadow.* for taps
+     * with a one-thumb deciding posture, posture.shadow_two.* for the others (the two-thumb centers, learned from two-thumb taps only).
      */
     @JvmStatic fun shadow(tap: Tap, target: Int, store: StatsStore, week: Int) {
         try {
@@ -134,15 +134,15 @@ object VbPosture {
         } catch (_: Throwable) {}
     }
 
-    // ---- the per-posture centres
+    // ---- the per-posture centers
 
     private class Built(val pooled: OffsetTable, val version: Long, val table: OffsetTable)
     private val tables = HashMap<String, Built>()
 
     /**
-     * The centres the decision uses now for [signature] given the pooled ones: null = the pooled ones (the switch off, or no personal centres).
+     * The centers the decision uses now for [signature] given the pooled ones: null = the pooled ones (the switch off, or no personal centers).
      * With the switch on every posture has its own: a one-thumb posture while the detector is sure of it (posterior >= 0.6), else the two-thumb
-     * centres, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them.
+     * centers, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them.
      */
     @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
         if (!live || pooled == null) return null
@@ -150,9 +150,9 @@ object VbPosture {
     }
 
     /**
-     * The centres of [posture] for [signature]: the pooled centres moved by the posture's own taps ([PostureCentres]: per group with 20 taps
+     * The centers of [posture] for [signature]: the pooled centers moved by the posture's own taps ([PostureCentres]: per group with 20 taps
      * of the pooled value, per key with 8). The pooled history (from before the posture was tracked, one-handed taps included) cannot be
-     * re-attributed; it is only the starting point, and each key's centre becomes the mean of the posture's own taps as they accumulate.
+     * re-attributed; it is only the starting point, and each key's center becomes the mean of the posture's own taps as they accumulate.
      */
     @JvmStatic fun tableFor(signature: String, pooled: OffsetTable, posture: Posture): OffsetTable? {
         val store = VbCollect.data()?.stats ?: return null

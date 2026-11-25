@@ -10,9 +10,9 @@ package dev.vibeboard.swipe
  *    of a key or more from where it went down, or it moved at [SPEED_KEY_WIDTHS_PER_S] or faster over the last [SPEED_WINDOW_MS]. Then no popup opens,
  *    no other long-press timer starts for this finger, and the word swipe starts as soon as the finger is on another letter key, however slowly it
  *    moved (HeliBoard's own start needs a fast move first). A finger that is still at the timeout gets its popup and is a long press for good;
- *  - a finger that went [START_KEY_WIDTHS] of a key from where it went down before the timer fired has started a swipe at once (the timer is cancelled).
+ *  - a finger that went [START_KEY_WIDTHS] of a key from where it went down before the timer fired has started a swipe at once (the timer is canceled).
  * Keys other than letters and digits are not guarded: the space bar's hold-then-slide cursor control, Backspace's delete swipe and the modifiers keep
- * their own behaviour. PointerTracker owns one per finger; main thread only. Times are the touch events' uptime clock (ms).
+ * their own behavior. PointerTracker owns one per finger; main thread only. Times are the touch events' uptime clock (ms).
  */
 class GestureGuard {
     var longPressed = false; private set

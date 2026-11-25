@@ -110,7 +110,7 @@ object DecisionBreakdown {
     fun nats(v: Double, signed: Boolean = false): String =
         if (v.isNaN()) "n/a" else if (v.isInfinite()) (if (v > 0) "inf" else "-inf") else String.format(Locale.ROOT, if (signed) "%+.1f" else "%.1f", v)
 
-    /** "about 40 to 1" for a difference of [lead] nats in favour of the side the number is for (always at least 1 to 1) */
+    /** "about 40 to 1" for a difference of [lead] nats in favor of the side the number is for (always at least 1 to 1) */
     fun odds(lead: Double): String {
         val a = abs(lead)
         if (a.isNaN()) return "odds unknown"

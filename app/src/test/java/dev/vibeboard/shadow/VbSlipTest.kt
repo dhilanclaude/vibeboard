@@ -37,11 +37,11 @@ class VbSlipTest {
         // taps on their own key only: never below the generic share (the labels see few slips)
         val clean = StatsStore().also { s -> repeat(5000) { s.sample += tap('g', 'g', 0.05, 0.0) } }
         assertEquals(g, ShadowTouch.userSlip(clean, kg))
-        // a typist whose labelled taps land on the centre of the neighbour 5 % of the time: at most twice the generic share
+        // a typist whose labeled taps land on the center of the neighbor 5 % of the time: at most twice the generic share
         val p = kg.byCode['h'.code]!!.cx - kg.byCode['g'.code]!!.cx
         val sloppy = StatsStore().also { s -> repeat(20000) { s.sample += if (it % 20 == 0) tap('g', 'h', p / kg.pitch, 0.0) else tap('g', 'g', 0.0, 0.0) } }
         assertEquals(2 * g, ShadowTouch.userSlip(sloppy, kg), 1e-12)
-        // a tap on the neighbour near the shared border is not a slip
+        // a tap on the neighbor near the shared border is not a slip
         val border = StatsStore().also { s -> repeat(20000) { s.sample += if (it % 20 == 0) tap('g', 'h', 0.55, 0.0) else tap('g', 'g', 0.0, 0.0) } }
         assertEquals(g, ShadowTouch.userSlip(border, kg))
     }

@@ -69,8 +69,8 @@ class TapFieldTest {
     }!!
 
     /**
-     * With no prior and no offsets the regions are the nearest key centres (a horizontal segment for the wide keys): the printed cell everywhere
-     * except in the small corner triangles where two staggered rows meet (a touch there is nearer the centre of the key in the other row).
+     * With no prior and no offsets the regions are the nearest key centers (a horizontal segment for the wide keys): the printed cell everywhere
+     * except in the small corner triangles where two staggered rows meet (a touch there is nearer the center of the key in the other row).
      */
     @Test fun noPriorAndNoOffsetsGiveThePrintedCellsAwayFromStaggeredCorners() {
         for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) {

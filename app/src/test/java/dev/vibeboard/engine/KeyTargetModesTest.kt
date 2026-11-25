@@ -98,7 +98,7 @@ class KeyTargetModesTest {
 
     @Test fun theOldSwitchIsMigrated() {
         assertEquals(TapMode.OFF, KeyPriors.modeOf(null, null))                 // a fresh install: off, as the switch was
-        assertEquals(TapMode.PROTECTED, KeyPriors.modeOf(null, true))           // the switch on: today's behaviour
+        assertEquals(TapMode.PROTECTED, KeyPriors.modeOf(null, true))           // the switch on: today's behavior
         assertEquals(TapMode.OFF, KeyPriors.modeOf(null, false))
         assertEquals(TapMode.FREE, KeyPriors.modeOf("free", false))             // the new setting wins
         assertEquals(TapMode.PROTECTED, KeyPriors.modeOf("nonsense", true))
@@ -221,7 +221,7 @@ class KeyTargetModesTest {
             val a = boxes[i]; val b = boxes[j]
             assertFalse(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3], "labels $i and $j overlap")
         }
-        // the neighbours of the likely 'g' give way: f's region and label move left, h's right
+        // the neighbors of the likely 'g' give way: f's region and label move left, h's right
         assertTrue(c['f'.code]!![0] < -1f && c['h'.code]!![0] > 1f, "f ${c['f'.code]!![0]} h ${c['h'.code]!![0]}")
         // without a context the labels stay (no offset beyond the staggered corners' rounding)
         val flat = KeyLabels.centroids(kb, snapshot(KeyPrior.flat(KeyPriorParams())).field(TapMode.FREE), 0, 0)

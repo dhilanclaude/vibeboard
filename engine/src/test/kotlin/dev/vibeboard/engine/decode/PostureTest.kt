@@ -102,7 +102,7 @@ class PostureTest {
         val lim = doubleArrayOf(50.0, 50.0, 50.0)
         val none = PostureCentres.derive(pooled, group, DoubleArray(3), DoubleArray(3), DoubleArray(3), lim)
         for (i in pooled.indices) assertEquals(pooled[i], none[i], 1e-12)
-        // 200 taps of key 0 landing 10 px right of the pooled centre: key 0 moves most of the way, key 1 (same group, no taps) the group's shrunk difference, key 2 not at all
+        // 200 taps of key 0 landing 10 px right of the pooled center: key 0 moves most of the way, key 1 (same group, no taps) the group's shrunk difference, key 2 not at all
         val n = doubleArrayOf(200.0, 0.0, 0.0); val sx = doubleArrayOf(200.0 * 11.0, 0.0, 0.0); val sy = doubleArrayOf(200.0 * 2.0, 0.0, 0.0)
         val out = PostureCentres.derive(pooled, group, n, sx, sy, lim)
         assertTrue(out[0] > 10.0 && out[0] < 11.0, "key 0 x ${out[0]}")

@@ -83,7 +83,7 @@ class HitEngineTest {
             if (mine !== stock) {
                 differ++
                 val boxes = kb.sortedKeys.count { it.hitBox.contains(x, y) }
-                assertTrue(boxes >= 2, "($x,$y): ${stock.code} vs ${mine.code} but only one hit box contains it")   // the 1 px overlap of neighbouring boxes
+                assertTrue(boxes >= 2, "($x,$y): ${stock.code} vs ${mine.code} but only one hit box contains it")   // the 1 px overlap of neighboring boxes
             }
         }
         println("HIT geometric rule with zero offsets differs from stock at $differ of $total points (all in hit box overlaps)")
@@ -96,7 +96,7 @@ class HitEngineTest {
         val f = key('f'); val g = key('g')
         val x = g.hitBox.left + 5; val y = g.hitBox.top + g.hitBox.height() / 2
         assertSame(g, d.detectStockHitKey(x, y))
-        assertSame(f, d.detectHitKey(x, y))                         // f's region now reaches 20 px into g's cell and its centre is nearer
+        assertSame(f, d.detectHitKey(x, y))                         // f's region now reaches 20 px into g's cell and its center is nearer
         assertSame(f, d.detectHitKey(f.hitBox.centerX(), y))        // the middle of f is still f
         assertSame(g, d.detectHitKey(g.hitBox.centerX() + 10, y))
     }

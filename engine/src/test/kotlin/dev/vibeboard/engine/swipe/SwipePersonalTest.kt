@@ -18,7 +18,7 @@ class SwipePersonalTest {
     private val geo = KeyboardGeometry.standard()
     private val words = listOf("hello", "world", "keyboard", "typing", "quiet", "money", "the", "they", "went", "want", "paris", "definitely")
 
-    /** a trace through the key centres of [word] moved by (dx, dy) px, with jitter */
+    /** a trace through the key centers of [word] moved by (dx, dy) px, with jitter */
     private fun trace(word: String, dx: Double, dy: Double, rnd: Random, jitter: Double = 6.0): SwipeTrace {
         val ks = SwipeKeys.pathKeys(word)!!
         val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
@@ -54,7 +54,7 @@ class SwipePersonalTest {
 
     @Test fun aKnownOffsetIsRecoveredAndDecodingImproves() {
         val rnd = Random(2); val defaults = SwipeParams()
-        val dy = 0.45 * geo.pitch                                         // the swiper lands 0.45 key below the centres (defaults: 0.13)
+        val dy = 0.45 * geo.pitch                                         // the swiper lands 0.45 key below the centers (defaults: 0.13)
         val train = (0 until 200).map { words[it % words.size].let { w -> w to trace(w, 0.0, dy, rnd) } }
         val s = DoubleArray(SwipeSums.SIZE)
         for ((w, t) in train) SwipeSums.add(s, SwipeSums.of(t, w, geo, defaults)!!)

@@ -326,6 +326,7 @@ public final class InputLogic {
             Event event = Event.createPunctuationSuggestionPickedEvent(suggestionInfo);
             return onCodeInput(settingsValues, event, keyboardCapsMode, handler);
         }
+        if (mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !suggestionInfo.isEmoji()) dev.vibeboard.personal.VbPersonal.onStripPick(mWordComposer.getTypedWord(), suggestion); // vibeboard: picking another word over the typed string counts against it in the personal store
         if (GestureDataGatheringKt.useBackgroundGathering) {
             if (mWordComposer.isBatchMode())
                 // should only happen selecting different suggestion for gesture typed word
@@ -1835,6 +1836,7 @@ public final class InputLogic {
             // We also need to unlearn the selected text.
             CharSequence selection = mConnection.getSelectedText(0);
             if (!TextUtils.isEmpty(selection)) {
+                dev.vibeboard.personal.VbPersonal.onFixed(selection.toString()); // vibeboard
                 unlearnWord(selection.toString(), sv, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
             }
             int numCharsDeleted = mConnection.getExpectedSelectionEnd() - mConnection.getExpectedSelectionStart();
@@ -2057,6 +2059,7 @@ public final class InputLogic {
         if (!mConnection.isCursorFollowedByWordCharacter(settingsValues.mSpacingAndPunctuations)) {
             String wordBeingDeleted = getWordAtCursor(settingsValues);
             if (!TextUtils.isEmpty(wordBeingDeleted)) {
+                dev.vibeboard.personal.VbPersonal.onFixed(wordBeingDeleted); // vibeboard: a committed word changed by hand counts against it in the personal store
                 unlearnWord(wordBeingDeleted, settingsValues, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
                 return true;
             }
@@ -2424,7 +2427,7 @@ public final class InputLogic {
         if (mWordComposer.isComposingWord()) return;
         final SuggestedWords vbShown = mSuggestedWords;
         dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, vbShown,
-                dev.vibeboard.typing.VbTyping.textAsksCapital(getCurrentAutoCapsState(settingsValues)), // vibeboard: what the TEXT asks for (auto-capitalisation at a sentence start), never the Shift key
+                dev.vibeboard.typing.VbTyping.textAsksCapital(getCurrentAutoCapsState(settingsValues)), // vibeboard: what the TEXT asks for (auto-capitalization at a sentence start), never the Shift key
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
                 words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Shift and Caps Lock set the case of the words, they do not choose them
@@ -2864,7 +2867,7 @@ public final class InputLogic {
         if (!mVbUnverified && !(isBackspace && believesNoText)) return;
         final String why = mVbUnverified ? "unverified" : "backspace-believed-empty";
         final int[] sel = mConnection.vbLiveSelection();
-        if (sel == null) { // no live answer: the dumb but correct behaviour (plain key events, no position, no composing state), asked again a few keys later
+        if (sel == null) { // no live answer: the dumb but correct behavior (plain key events, no position, no composing state), asked again a few keys later
             mConnection.vbForgetPosition();
             mVbUnverified = ++mVbVerifyFailures < 3;
             dev.vibeboard.typing.EditorTrace.callback("verify", why + " live=none known=0");
@@ -3223,7 +3226,7 @@ public final class InputLogic {
     }
 
     // vibeboard: learned capitals watch the committed word where the history dictionary would learn it (never in password, incognito or
-    // no-learning fields, with personalised dictionaries off, for gestures, or when the word is committed only because the user left it)
+    // no-learning fields, with personalized dictionaries off, for gestures, or when the word is committed only because the user left it)
     private void vbLearnCapitals(final SettingsValues settingsValues, final String chosenWord, final int commitType, final String separatorString) {
         if (!settingsValues.mVbTyping.getLearnedCapitals() || !mWordComposer.isComposingWord() || mWordComposer.isBatchMode()
                 || !settingsValues.needsToLookupSuggestions() || settingsValues.mIncognitoModeEnabled || !settingsValues.mUsePersonalizedDicts

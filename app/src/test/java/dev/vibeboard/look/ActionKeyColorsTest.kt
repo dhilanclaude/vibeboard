@@ -43,7 +43,7 @@ class ActionKeyColorsTest {
         assertEquals(accent, c.get(ColorType.ACTION_KEY_POPUP_KEYS_BACKGROUND))
         assertEquals(accent, c.get(ColorType.ACTION_KEY_BACKGROUND))
         assertFalse(c.plainActionKey)
-        // a dark key text would show: icon colour of an accent key does not follow the key text
+        // a dark key text would show: icon color of an accent key does not follow the key text
         val dark = DefaultColors(KeyboardTheme.STYLE_MATERIAL, false, accent, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color.BLACK, Color.BLACK)
         assertEquals(Color.WHITE, dark.get(ColorType.ACTION_KEY_ICON))
     }
