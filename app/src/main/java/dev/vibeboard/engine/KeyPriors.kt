@@ -275,8 +275,24 @@ object KeyPriors {
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
-        try { shownGeometry = if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { shownGeometry = null }
+        geometryShown(try { if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null })
     }
+
+    /**
+     * The letters keyboard of [g] is on show now (null: another page or a popup). A state announced while it was not had no request (no geometry to ask for): the
+     * prior of the word start that follows a symbol, a digit or a contraction typed on another page is asked for now, not after the first tap (main thread).
+     */
+    fun geometryShown(g: KeyGeometry?) {
+        shownGeometry = g
+        if (g == null || legacy) return
+        val a = announced ?: return
+        val nr = noRequest ?: return
+        if (nr.id != state.get() || nr.why != WHY_NO_TAPS || a.typed == null) return
+        Timing.record("key_prior_reask", 0f, 1)
+        stateChanged(a.typed, a.prev, WHY_NO_TAPS, approx = true, cause = causeNow)
+    }
+    private class Announced(val typed: String?, val prev: Array<String>?)
+    @Volatile private var announced: Announced? = null
 
     // ---- why a touch had no ready prior (counters prior.why.NAME, see PriorWatch)
 
@@ -416,7 +432,8 @@ object KeyPriors {
     /** whether [stateAfterReset] would do anything (InputLogic skips reading the context otherwise) */
     @JvmStatic fun aheadWanted(): Boolean = !legacy && wanted()
 
-    private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int, approx: Boolean = false) {
+    private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int, approx: Boolean = false, cause: Int = -1) {
+        announced = Announced(typed?.toString(), prevWords)
         val ctxKey = prevWords?.joinToString("\u0001")
         val id: Long; val slot: Long
         synchronized(publishLock) {
@@ -425,7 +442,7 @@ object KeyPriors {
             slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
             lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
             noRequest = NoRequest(id, whyIfNone); typedNow = t
-            causeNow = if (approx) (if (whyIfNone == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED) else pendingCause
+            causeNow = if (cause >= 0) cause else if (approx) (if (whyIfNone == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED) else pendingCause
             pendingCause = CAUSE_OTHER
         }
         try {

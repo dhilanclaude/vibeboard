@@ -295,6 +295,7 @@ public final class InputLogic {
         mSpaceState = SpaceState.NONE;
         inputTransaction.setDidAffectContents();
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        vbKeyPrior(dev.vibeboard.engine.KeyPriors.CAUSE_OTHER); // vibeboard: a text input (an emoji, a pasted text, a key with a text) changed the text: the next key's prior is asked for it
         return inputTransaction;
     }
 
