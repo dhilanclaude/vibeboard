@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.content.SharedPreferences
+import android.os.SystemClock
+import dev.vibeboard.collect.Keep
+import dev.vibeboard.collect.VbCollect
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.Keyboard
+import java.io.File
+import java.util.Locale
+
+/**
+ * The test hook (hidden debug setting [PREF], off by default; no screen, not in the settings search; documented in docs/engine-decoder.md). It
+ * exists so that an acceptance run on a release build can assert what the key decision does, which only debug builds could show before. Two things:
+ *
+ *  1. A synthetic offset table: with the hook on, the file [OFFSETS_FILE] in the app's own files directory (one key per line: the key's character or its
+ *     code, then dx and dy in px; # starts a comment) is used as the table of the personal hit regions for every alphabet keyboard instead of the table
+ *     built from statistics, so that a test can move key centers by known amounts and check that the decision follows. The file is read again when it
+ *     changes (checked at most every [CHECK_MS]).
+ *  2. One log line per touch, under the log tag [TAG], with the inputs of the first key decision that are not text: the key decided (its code), whether a
+ *     prior was in play and, if not, why not, whether the touch was the first after a word start or a cursor move, whether offsets (and synthetic ones)
+ *     were present, the context weight gamma in effect and the key-decision version.
+ *
+ * Nothing is stored or exported, nothing is logged in a private field or where the machinery is off, and with the hook off the cost is one volatile
+ * read per use.
+ */
+object TestHook {
+    const val PREF = "vb_test_hook"
+    const val DEFAULT = false
+    const val TAG = "VbTestHook"
+    const val OFFSETS_FILE = "vb_test_offsets.txt"
+    const val CHECK_MS = 500L
+    /** [PriorTouch]: the touch was not in play for a prior at all (setting off, popup or another kind of keyboard) */
+    const val NOT_IN_PLAY = -1
+
+    @Volatile @JvmField var on = DEFAULT
+    @Volatile private var dir: File? = null
+
+    /** read at the start of a field and when the settings are refreshed */
+    @JvmStatic fun apply(p: SharedPreferences, filesDir: File?) {
+        dir = filesDir
+        set(p.getBoolean(PREF, DEFAULT))
+    }
+
+    @JvmStatic fun set(v: Boolean) { on = v; if (!v) synchronized(this) { rows = null; table = null; stamp = -1L } }
+
+    private var rows: List<KeyOffset>? = null
+    private var table: OffsetTable? = null
+    private var stamp = -1L
+    private var checkedMs = 0L
+
+    /** the synthetic table for the keyboard geometry [signature], or null (hook off, no file); any thread */
+    @JvmStatic @Synchronized fun tableFor(signature: String): OffsetTable? {
+        if (!on) return null
+        val d = dir ?: return null
+        val now = SystemClock.uptimeMillis()
+        if (stamp == -1L || now - checkedMs >= CHECK_MS) {
+            checkedMs = now
+            val f = File(d, OFFSETS_FILE)
+            val st = try { if (f.isFile) f.lastModified() xor (f.length() shl 40) or 1L else 0L } catch (_: Throwable) { 0L }
+            if (st != stamp) {
+                stamp = st; table = null
+                rows = if (st == 0L) null else try { parse(f.readLines()) } catch (_: Throwable) { null }
+            }
+        }
+        val r = rows ?: return null
+        table?.let { if (it.signature == signature) return it }
+        return OffsetTable(signature, r, emptyList()).also { table = it }
+    }
+
+    /** the lines of an offsets file: "KEY DX DY" (KEY a single character or a code); bad lines are skipped */
+    fun parse(lines: List<String>): List<KeyOffset> {
+        val out = ArrayList<KeyOffset>()
+        for (raw in lines) {
+            val line = raw.substringBefore('#').trim()
+            if (line.isEmpty()) continue
+            val t = line.split(Regex("\\s+"))
+            if (t.size < 3) continue
+            val code = if (t[0].length == 1) t[0][0].lowercaseChar().code else t[0].toIntOrNull() ?: continue
+            val dx = t[1].toFloatOrNull() ?: continue; val dy = t[2].toFloatOrNull() ?: continue
+            out.add(KeyOffset(code, dx, dy, 100, 0f))
+        }
+        return out
+    }
+
+    private val WHY = arrayOf("none", "running", "queued", "superseded", "lock", "rebuild", "field", "moved", "no_taps", "failed", "rollover", "geometry", "behind_ahead")
+    fun whyName(why: Int): String = if (why == NOT_IN_PLAY) "not_in_play" else WHY.getOrNull(why) ?: "other"
+
+    /** the log line of one touch's first key decision (see the class comment); [why]/[info]: [KeyPriors.noteBegin]'s reason and packed info */
+    fun line(code: Int, prior: Boolean, why: Int, info: Int, offsets: Boolean, synthetic: Boolean, gamma: Double): String =
+        "tap key=$code prior=${if (prior) "yes" else "no"} why=${if (prior) "none" else whyName(why)} wordstart=${if (info and 64 != 0) 1 else 0} resumed=${if (info and (1 shl 14) != 0) 1 else 0}" +
+            " offsets=${if (offsets) "yes" else "no"} synthetic=${if (synthetic) "yes" else "no"} gamma=${String.format(Locale.ROOT, "%.2f", gamma)} kdv=${dev.vibeboard.engine.decode.KeyDecision.VERSION}"
+
+    @JvmStatic fun tap(keyboard: Keyboard, out: Key, prior: Boolean, why: Int, info: Int) {
+        try {
+            if (!on || !VbCollect.machinery() || Keep.isPrivate()) return
+            val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature
+            val synthetic = sig != null && tableFor(sig) != null
+            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()))
+        } catch (_: Throwable) {}
+    }
+}

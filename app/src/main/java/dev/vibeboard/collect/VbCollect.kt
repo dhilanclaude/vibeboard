@@ -160,7 +160,7 @@ object VbCollect {
      */
     @JvmStatic fun machinery(): Boolean = rt?.collector?.seeing == true
 
-    @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
+    @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()); dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) }
 
     private fun readConfig(r: Rt, p: SharedPreferences) {
         // "Only what typing needs" first: the measuring-only switches below are read through it (the settings themselves keep their values)
@@ -235,6 +235,7 @@ object VbCollect {
      * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
      */
     @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
+        dev.vibeboard.engine.KeyViz.fieldChanged() // the field that follows may be of another kind: no picture made so far is shown for it
         if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true)
     }
 
@@ -265,9 +266,11 @@ object VbCollect {
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) // the hidden test hook (off by default)
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
+        dev.vibeboard.engine.KeyViz.fieldChanged() // the class is known now: pictures asked for before it was are dropped
         Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
         maybeWarn(r, cls)

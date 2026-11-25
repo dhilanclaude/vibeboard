@@ -90,14 +90,17 @@ object HitEngine {
 
     /** The regions to use for [keyboard] now (main thread), null for the stock detection. Allocation-free when the table did not change. */
     /** what the personal hit regions of [keyboard] are built from (table and space mode; null: none): equal = the same regions on any keyboard object of that layout */
+    /** the table of a geometry: the test hook's synthetic one if it is on and has a file ([TestHook]; one volatile read when off), else the built one */
+    private fun tableOf(signature: String): OffsetTable? = (if (TestHook.on) TestHook.tableFor(signature) else null) ?: tables[signature]?.table
+
     @JvmStatic fun hitIdentity(keyboard: Keyboard): Any? = try {
-        if (!enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { g -> tables[g.profile.signature]?.table?.let { listOf(it, spaceMode) } }
+        if (!enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { g -> tableOf(g.profile.signature)?.let { listOf(it, spaceMode) } }
     } catch (_: Throwable) { null }
 
     @JvmStatic fun keyHitFor(keyboard: Keyboard): KeyHit? {
         if (!enabled || !applicable(keyboard)) return null
         val geometry = VbTouch.geometryFor(keyboard) ?: return null
-        val table = tables[geometry.profile.signature]?.table ?: return null
+        val table = tableOf(geometry.profile.signature) ?: return null
         val space = spaceMode != SpaceEdgeMode.OFF
         if (keyboard === cacheKeyboard && table === cacheTable && space == cacheSpace) return cacheHit
         val hit = try { KeyHit.build(keyboard, table, VbTouch::mapKey, space = space) } catch (_: Throwable) { null }
