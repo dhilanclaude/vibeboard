@@ -314,7 +314,7 @@ object KeyViz {
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth / 3).coerceIn(6, 40), decider(keyboard, cx, cy, hit, prior, ki))
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decider(keyboard, cx, cy, hit, prior, ki))
     }
 
     /** the self-check of a fast result: random short segments whose ends are decided differently must cross a drawn line; the number that do not */
@@ -499,7 +499,7 @@ object KeyViz {
             val d = detector ?: return
             val kb = d.keyboard ?: return
             askedFor = kb
-            if (!KeyPriors.applicable(kb) || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; return }   // (key shapes: only with the key targets on)
+            if (!KeyPriors.applicable(kb) || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
@@ -570,6 +570,7 @@ object KeyViz {
     private fun drawPicture(canvas: Canvas, p: Picture) {
         val t0 = System.nanoTime()
         val bmp = p.bitmap
+        if (p.shapesOnly && !KeyPriors.wanted()) return                    // the key targets were switched off (or the field has no machinery): nothing
         if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
         else if (p.shapesOnly) {
             val cols = Settings.getValues().mColors

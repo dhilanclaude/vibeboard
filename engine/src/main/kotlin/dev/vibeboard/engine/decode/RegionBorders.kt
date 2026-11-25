@@ -51,6 +51,8 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         private const val MAX_EVALS = 60000
         private const val MAX_LINES = 1500
         private const val MAX_STEP = 96.0
+        private const val CACHE_BITS = 15
+        private const val CACHE = 1 shl CACHE_BITS
         private const val MIN_STEP = 1.0
         private fun sq(v: Double) = v * v
         internal fun segDist2(px: Double, py: Double, ax: Double, ay: Double, bx: Double, by: Double): Double {
@@ -64,7 +66,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
          * per key centre is enough: every region that contains its seed is found; the rest follows from the junctions). [draw]: whether the border
          * between two labels is wanted.
          */
-        fun trace(w: Int, h: Int, seedXs: IntArray, seedYs: IntArray, draw: (Int, Int) -> Boolean = { _, _ -> true }, cell: Int = 32, decide: (Int, Int) -> Int): RegionBorders {
+        fun trace(w: Int, h: Int, seedXs: IntArray, seedYs: IntArray, draw: (Int, Int) -> Boolean = { _, _ -> true }, cell: Int = 48, decide: (Int, Int) -> Int): RegionBorders {
             val t = Tracer(w, h, draw, decide, cell)
             t.run(seedXs, seedYs)
             return t.result()
@@ -126,11 +128,19 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         val junctions = ArrayList<Junction>()
         val queue = ArrayDeque<Seed>()
 
+        // a small open-addressing cache of the labels already asked for (rings, bisections and probes meet the same pixels again and again)
+        private val ck = IntArray(CACHE) { -1 }; private val cv = IntArray(CACHE); private var cn = 0
+
         fun lab(x: Double, y: Double): Int {
             val ix = floor(x + 0.5).toInt(); val iy = floor(y + 0.5).toInt()
             if (ix < 0 || iy < 0 || ix >= w || iy >= h) return OUT
+            val key = iy * w + ix
+            var s = (key * -1640531535) ushr (32 - CACHE_BITS)
+            while (true) { val k = ck[s]; if (k == key) return cv[s]; if (k == -1) break; s = (s + 1) and (CACHE - 1) }
             evals++; byCat[cat]++
-            return decide(ix, iy)
+            val v = decide(ix, iy)
+            if (cn < CACHE * 6 / 10) { ck[s] = key; cv[s] = v; cn++ }
+            return v
         }
 
         fun wanted(a: Int, b: Int) = a != OUT && b != OUT && a != b && draw(a, b)
