@@ -156,6 +156,12 @@ object VbSearch {
             "quiet only what typing needs turns off stays shadow learner samples statistics traces overlays correction log list", VbScreen.DATA),
         VbEntry("vb_battery", R.string.vb_battery_title, R.string.vb_battery_none,
             "battery cpu time per 100 words processor power quiet model decisions predictions measuring", VbScreen.DATA),
+        VbEntry(dev.vibeboard.engine.ContextWeight.PREF, R.string.vb_gamma_title, R.string.vb_gamma_summary,
+            "key targets context weight gamma custom own number tuning protected free decision touch", VbScreen.DATA),
+        VbEntry(dev.vibeboard.engine.ContextWeight.PREF_VALUE, R.string.vb_gamma_value, null,
+            "key targets context weight gamma custom own number tuning", VbScreen.DATA),
+        VbEntry("vb_gamma_reset", R.string.vb_gamma_reset, R.string.vb_gamma_reset_summary,
+            "key targets context weight gamma custom reset default", VbScreen.DATA),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),

@@ -181,6 +181,7 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
+        dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)

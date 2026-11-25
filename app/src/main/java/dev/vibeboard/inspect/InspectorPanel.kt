@@ -117,6 +117,7 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         val pos = snaps.indexOf(s) + 1
         title.text = "word $pos of ${snaps.size}: \"${s.typed}\"" + (if (!s.committed) "  (being typed)" else "")
         body.addView(note(DecisionInspector.sentenceOf(s), bold = true))
+        body.addView(note(DecisionInspector.keyGammaLine(), small = true))
         val b = DecisionInspector.breakdownOf(s)
         if (b == null) { addMeta(s, null); return }
         body.addView(note(DecisionInspector.weightsLine(s), small = true))
