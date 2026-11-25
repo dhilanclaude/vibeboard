@@ -44,7 +44,7 @@ object Cpu {
         KEY_PRIOR(NEEDED, "key targets ahead of the touch"),
         KEY_LABELS(NEEDED, "key label positions"),
         DECODE_LIVE(NEEDED, "the decoder's decision"),
-        TOUCH_LEARN(NEEDED, "touch statistics of labelled words"),
+        TOUCH_LEARN(NEEDED, "touch statistics of labeled words"),
         TOUCH_MODEL(NEEDED, "touch model of the decoder"),
         LEXICON(NEEDED, "lexicon, n-gram, own words"),
         PERSONAL(NEEDED, "personal store, learned words and corrections"),
