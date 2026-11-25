@@ -2789,3 +2789,66 @@ learned offsets and a moved space edge: every exact border pixel within 2 px of 
 pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
 a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
 `KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
+
+## 61. Slips: the evidence one tap gives against a neighbouring key saturates (branch p2-sliptail, rule version 16)
+
+**Why.** The touch term of the decoder is a Gaussian per key (with a 4 % wide component) and that of the tap decision a Gaussian with two
+widths (section 58). A tap at the centre of one key then counts 8 to 11 nats against the neighbouring key at the usual widths (0.2 to 0.24 of a key), so
+replacing a typed word by another word that differs in one such letter needs the language models to prefer it by a factor of thousands to hundreds of
+thousands. Real typing has slips: taps that land squarely on the wrong key. A Gaussian calls them nearly impossible; the decision weights were fitted on
+simulated typists whose taps were drawn from that same Gaussian, so the simulation could not see the cost.
+
+**The model.** `TouchModel` gains a slip share `slip` (`FitOptions.slip`): a share `slip` of the taps aimed at a letter lands on an adjacent letter
+(`TapField.adjacent`: cells that share a border), drawn from that letter's core Gaussian; the neighbours share it by direction weights (same row, row
+above, row below; generic: all alike), normalised over the neighbours the letter has. Only letters slip, and only onto letters: a letter tap landing on
+the space bar is the stray-space case of section 57, a Space tap landing on a letter the hidden-space case of the segmentation, each with its own prior. So at a
+letter's centre an adjacent letter's density never falls below about `slip x share` times the letter's own, and the evidence of one tap against it is
+at most about `ln(1 / (slip x share))`. With `slip = 0` the model is the one before, value for value and random draw for random draw (tests).
+The decoder (`Decoder`, including the segmentation and the stray-space join, which call the same densities) uses it unchanged. The tap decision
+(`TapField`, parameter `slip`) uses the same mixture with its shared widths; `KeyPriors.buildField` passes the touch model's share. It is kept at most
+`TapField.MAX_SLIP` = 0.015 there: an adjacent letter's term at a key's centre then stays at least 4.9 nats below the key's own, above the widest gap the
+context term can open (Free: 0.5 x ln 10^4 = 4.6), so no context takes a key's own centre (test with random and extreme priors). Without context the
+map hardly moves (fewer than 0.2 % of points change key at the largest share).
+
+**The share.** Generic `ShadowTouch.SLIP` = 0.01, chosen on public text (below). The user's share comes from the tap sample the collector already keeps
+(`ShadowTouch.userSlip`, no new stored data): labelled letter taps that landed in the central half of an adjacent letter's cell, over all labelled letter
+taps, shrunk toward the generic share with 3,000 pseudo-taps, never below the generic share (labels see only the slips that were corrected or fixed by
+hand) and at most twice it. With the collected data erased it is the generic share.
+
+**Refit with the model in the loop** (:engine-eval `tdump`, `TailDump.kt`: one decoder per assumed slip share 0 / 0.003 / 0.01 / 0.02 / 0.04, the model
+scoring the union of their top-4 sets; `slip=` gives the simulated typist slips, `rwinject=` forces real-word slips; public text, own-style and casual,
+dev split for fitting, test split for the numbers below; typists: no slips, 0.3 % and 1.5 % of letter taps; 2,500-word shards, 3 own + 3 casual test
+shards per typist = 14,600 words of ordinary text, 2 casual shards with must-stay short strings injected (`shortinject=0.5`), 3 own shards with 8 % of words
+given a forced real-word slip).
+
+* The assumed share matters more than the weights. Refitting the n-gram and model weights, the margin and the short-word margins on the dev split for each
+  assumed share gained at most 0.06 points over the weights of today, within noise, and a fit on all typists together cost must-stay strings; so the weights
+  stay. Words wrong on the dev split (typist 0.3 %, first model, weights of today): assumed share 0: 2.98 %, 0.003: 2.85 %, 0.01: 2.81 %, 0.02: 2.86 %,
+  0.04: 2.92 %; the second model 2.84 / 2.72 / 2.70 / 2.77 / 2.84 %. A share of 0.01 is the minimum for both.
+* With share 0.01 and margin 0 the small model changes 4 to 6 more must-stay strings (of about 245) for the typists with few slips; a margin of 0.5 removes
+  that and also brings the number of real words wrongly replaced below today's. Shipped: share 0.01, margin 0.5, weights and short margins unchanged.
+
+Changes against today on the test split (words; "repl." = intended real words wrongly replaced, net; "rw" = real-word errors repaired, net; first model /
+second model):
+
+| typist | ordinary text: words wrong | repl. | rw | non-word repaired | must-stay set: words wrong, must-stay changed (+/-) | forced real-word slips: rw (+/-), repl. |
+|---|---|---|---|---|---|---|
+| no slips | -6 / +6 | -6 / -7 | -1 / -3 | 0 / -10 | -1, +2-2 / 0, +4-4 | +49-1, 0 / (not tabulated) |
+| 0.3 % | -20 / -13 | -4 / -2 | -1 / -4 | +16 / +14 | -4, +1-2 / -4, +3-4 | +34-4, +2 / +35-0, +1 |
+| 1.5 % | -108 / -107 | -4 / -3 | +9 / +7 | +84 / +85 | -49 / -33 | (as 0.3 %) |
+
+Of the real-word errors in the forced set (350 per typist) the first model repaired 51 % before and 59 % now (0.3 %: 34 more, 4 lost, against 2 more
+wrong replacements in the same 7,300 words: about 15 repairs per wrong replacement); on ordinary text the net count of wrong replacements falls for every typist and both models. Most of the gain on
+ordinary text is non-word repairs: deep slips whose correction the Gaussian used to veto.
+
+The third known model (SmolLM2 135M Q4_K_M) keeps the weights of the 8-bit file (0.22 / 0.58): with them and share 0.01, margin 0.5, its ordinary-text
+words wrong change by +2 / -3 / -91 (typists none / 0.3 % / 1.5 %) and must-stay strings are unchanged on balance; a refit for it (0.3 / 0.6) gained more
+on ordinary text (-18 / -32 / -121) but changed 9 to 10 more must-stay strings of about 245, so it was not taken.
+
+**What changed.** `TouchModel` / `FitOptions` slip share and directions, `TouchModel.slipNeighbours`, `withSlip`; `TapField` parameter `slip` (at most
+`MAX_SLIP`); `ShadowTouch.SLIP` 0.01 and `userSlip`; `KeyPriors.buildField` passes the share; `CascadeRule.MIX_MARGIN` 0 -> 0.5; rule version bumped. A
+setting for how bold corrections are was not built: the share and the margin trade repairs against must-stay strings in the same direction for every
+typist, and the custom mixture weights (section 49) already allow experiments.
+
+**Counters.** `decoder.word_to_word`: the decoder (live) replaced a typed string the keyboard's dictionary knows by another word (not by case or apostrophe
+only); `decoder.word_to_word.restored`: the user restored such a word. Counted through the tuning log, which refuses private fields; the strings are not kept.
