@@ -54,6 +54,10 @@ internal fun shownMixNgram(prefs: android.content.SharedPreferences, catalogue: 
 internal fun shownMixModel(prefs: android.content.SharedPreferences, catalogue: ModelProfile): Double =
     prefs.getString(LlmPrefs.CUSTOM_MIX_MODEL, null)?.let(MixWeights::parse)?.coerceIn(MixWeights.MODEL_MIN, MixWeights.MODEL_MAX) ?: catalogue.modelWeight
 
+/** the replacement margin the custom-weights row shows: what was stored (limited to its range), else the default in effect */
+internal fun shownMixMargin(prefs: android.content.SharedPreferences): Double =
+    prefs.getString(LlmPrefs.CUSTOM_MIX_MARGIN, null)?.let(MixWeights::parse)?.coerceIn(MixWeights.MARGIN_MIN, MixWeights.MARGIN_MAX) ?: dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN
+
 @Composable
 fun LanguageModelScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -231,10 +235,15 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 onClick = { editingMix = 2 },
             )
             Preference(
+                name = stringResource(R.string.vb_llm_mix_margin),
+                description = stringResource(R.string.vb_llm_mix_margin_summary, MixWeights.format(shownMixMargin(prefs)), MixWeights.format(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN)),
+                onClick = { editingMix = 3 },
+            )
+            Preference(
                 name = stringResource(R.string.vb_llm_mix_reset),
                 description = stringResource(R.string.vb_llm_mix_reset_summary),
                 onClick = {
-                    prefs.edit { remove(LlmPrefs.CUSTOM_MIX); remove(LlmPrefs.CUSTOM_MIX_NGRAM); remove(LlmPrefs.CUSTOM_MIX_MODEL) }
+                    prefs.edit { remove(LlmPrefs.CUSTOM_MIX); remove(LlmPrefs.CUSTOM_MIX_NGRAM); remove(LlmPrefs.CUSTOM_MIX_MODEL); remove(LlmPrefs.CUSTOM_MIX_MARGIN) }
                     MixWeights.load(prefs)
                     mixTick++
                 },
@@ -243,27 +252,28 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
     }
 
     if (editingMix != 0) {
-        val ngram = editingMix == 1
+        val which = editingMix
         val catalogue = ModelProfiles.active
-        val lo = if (ngram) MixWeights.NGRAM_MIN else MixWeights.MODEL_MIN
-        val hi = if (ngram) MixWeights.NGRAM_MAX else MixWeights.MODEL_MAX
+        val lo = when (which) { 1 -> MixWeights.NGRAM_MIN; 2 -> MixWeights.MODEL_MIN; else -> MixWeights.MARGIN_MIN }
+        val hi = when (which) { 1 -> MixWeights.NGRAM_MAX; 2 -> MixWeights.MODEL_MAX; else -> MixWeights.MARGIN_MAX }
         TextInputDialog(
             onDismissRequest = { editingMix = 0 },
             onConfirmed = { text ->
                 val v = MixWeights.parse(text)
                 if (v != null && v in lo..hi) {
                     // both numbers are stored together, so that the other one stays what the screen showed
-                    val n = if (ngram) v else shownMixNgram(prefs, catalogue)
-                    val m = if (ngram) shownMixModel(prefs, catalogue) else v
-                    prefs.edit { putString(LlmPrefs.CUSTOM_MIX_NGRAM, MixWeights.format(n)); putString(LlmPrefs.CUSTOM_MIX_MODEL, MixWeights.format(m)) }
+                    val n = if (which == 1) v else shownMixNgram(prefs, catalogue)
+                    val m = if (which == 2) v else shownMixModel(prefs, catalogue)
+                    val g = if (which == 3) v else shownMixMargin(prefs)
+                    prefs.edit { putString(LlmPrefs.CUSTOM_MIX_NGRAM, MixWeights.format(n)); putString(LlmPrefs.CUSTOM_MIX_MODEL, MixWeights.format(m)); putString(LlmPrefs.CUSTOM_MIX_MARGIN, MixWeights.format(g)) }
                     MixWeights.load(prefs)
                     mixTick++
                 }
                 editingMix = 0
             },
-            title = { Text(stringResource(if (ngram) R.string.vb_llm_mix_ngram else R.string.vb_llm_mix_model)) },
+            title = { Text(stringResource(when (which) { 1 -> R.string.vb_llm_mix_ngram; 2 -> R.string.vb_llm_mix_model; else -> R.string.vb_llm_mix_margin })) },
             description = { Text(stringResource(R.string.vb_llm_mix_range, MixWeights.format(lo), MixWeights.format(hi))) },
-            initialText = MixWeights.format(if (ngram) shownMixNgram(prefs, catalogue) else shownMixModel(prefs, catalogue)),
+            initialText = MixWeights.format(when (which) { 1 -> shownMixNgram(prefs, catalogue); 2 -> shownMixModel(prefs, catalogue); else -> shownMixMargin(prefs) }),
             keyboardType = KeyboardType.Decimal,
             checkTextValid = { t -> MixWeights.parse(t)?.let { it in lo..hi } == true },
         )

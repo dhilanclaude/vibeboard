@@ -73,6 +73,8 @@ object CascadeLive {
         @Volatile var plannedWaitMs = -1L
         /** a decision (a suggestion computation) used this ticket's scores */
         @Volatile var used = false
+        /** the text before the word as the model read it; kept only while the decision inspector is on (memory only) */
+        @Volatile var context: String? = null
         @Volatile var change = -1
         internal val latch = CountDownLatch(1)
         /** [now] (System.nanoTime() outside tests) of the ticket being made (the suggestion computation of the key that made this word and candidate set), of the request being queued, of the answer, and of the space or mark that committed the word (0: not yet) */
@@ -144,7 +146,7 @@ object CascadeLive {
         val mp = dev.vibeboard.llm.ModelProfiles.active   // the weights fitted for the installed model (rule version 11)
         // the switch vb_learned_weights (off by default): the weights learned on the phone (dev.vibeboard.collect.VbLearner) once they have moved; else the catalogue weights, or the user's custom ones (MixWeights; they win over the learned ones)
         val lw = dev.vibeboard.collect.VbLearner.liveWord(mp)
-        val out = (if (lw == null) CascadeRule.decide(set, r.literal, lm, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp))
+        val out = (if (lw == null) CascadeRule.decide(set, r.literal, lm, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp), margin = dev.vibeboard.llm.MixWeights.margin(CascadeRule.MIX_MARGIN))
             else CascadeRule.decide(set, r.literal, lm, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(r.literal), r.literalUnknown),
                 userWeight = lw.user, shortMargins = lw.shortMargins())) ?: return Eval(UNAVAILABLE, null, ticket)
         ticket.used = true
@@ -200,6 +202,7 @@ object CascadeLive {
     private fun submit(t: Ticket, context: String?) {
         if (t.submitted) return
         t.submitted = true
+        if (dev.vibeboard.inspect.DecisionInspector.on) t.context = context
         if (context == null) { finish(t, null, 0.0); return }
         Timing.record("cascade_call", 0f, t.strings.size)
         t.submittedAt = now()
@@ -262,6 +265,7 @@ object CascadeLive {
         if (System.currentTimeMillis() - activeAt > PREFETCH_ACTIVE_MS || !LlmGlue.cascadeReady()) return
         val c = readContext() ?: return
         if (c == prefetched) return
+        if (dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(c)) return   // the table request of this word slot reads the same text (a prefetch would replace it while it waits)
         prefetched = c
         LlmGlue.prefetchContext(c)
     }
@@ -344,6 +348,9 @@ object CascadeLive {
         val used = status == USED_READY || status == USED_WAITED
         return CascadeLog(status = status, change = if (used) change else -1, waitMs = if (status == USED_WAITED || status == TIMED_OUT) wait else null)
     }
+
+    /** the decision inspector dropped what it holds: the tickets forget the text the model read (memory only) */
+    fun forgetContexts() { synchronized(lock) { for (t in tickets.values) t.context = null } }
 
     /** a field change: the tickets go; the device's answer times stay (they describe the device, not the field) */
     fun reset() { synchronized(lock) { tickets.clear() }; pending = null; current = null; prefetched = null }

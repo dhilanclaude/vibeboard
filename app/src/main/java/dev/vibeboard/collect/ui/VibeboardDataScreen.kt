@@ -260,6 +260,10 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     onClick = { showCalibration = true })
                 Preference(name = stringResource(R.string.vb_posture_calibration_delete), description = stringResource(R.string.vb_posture_calibration_delete_summary),
                     onClick = { confirmCalibrationDelete = true })
+                // vibeboard: the decision inspector (debug; at the end of the screen so that the rows above keep their places)
+                PreferenceCategory(stringResource(R.string.vb_decision_inspector_header))
+                SwitchPreference(stringResource(R.string.vb_decision_inspector_title), key = dev.vibeboard.inspect.DecisionInspector.PREF, default = dev.vibeboard.inspect.DecisionInspector.DEFAULT,
+                    description = stringResource(R.string.vb_decision_inspector_summary)) { on -> dev.vibeboard.inspect.DecisionInspector.apply(on) }
             }
         }
     }

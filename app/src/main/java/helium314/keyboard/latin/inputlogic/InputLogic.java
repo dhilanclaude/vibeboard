@@ -295,6 +295,7 @@ public final class InputLogic {
         mSpaceState = SpaceState.NONE;
         inputTransaction.setDidAffectContents();
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        vbKeyPrior(dev.vibeboard.engine.KeyPriors.CAUSE_OTHER); // vibeboard: a text input (an emoji, a pasted text, a key with a text) changed the text: the next key's prior is asked for it
         return inputTransaction;
     }
 
@@ -419,7 +420,7 @@ public final class InputLogic {
 
         StatsUtils.onPickSuggestionManually(mSuggestedWords, suggestionInfo, mDictionaryFacilitator);
         StatsUtils.onWordCommitSuggestionPickedManually(suggestionInfo.getWord(), mWordComposer.isBatchMode());
-        vbKeyPrior(); // vibeboard
+        vbKeyPrior(dev.vibeboard.engine.KeyPriors.CAUSE_PICK); // vibeboard
         return inputTransaction;
     }
 
@@ -440,9 +441,21 @@ public final class InputLogic {
         } catch (final Throwable ignored) { }
     }
 
+    // vibeboard: what produced the state after this key (counters prior.ws.cause.*, KeyPriors.CAUSE_*)
+    private static int vbKeyPriorCause(final Event event, final InputTransaction transaction) {
+        final int code = event.getCodePoint();
+        if (event.getKeyCode() == KeyCode.DELETE) return dev.vibeboard.engine.KeyPriors.CAUSE_BACKSPACE;
+        if (code == Constants.CODE_ENTER) return dev.vibeboard.engine.KeyPriors.CAUSE_ENTER;
+        if (code == Constants.CODE_SPACE)
+            return transaction.didAutoCorrect() ? dev.vibeboard.engine.KeyPriors.CAUSE_SPACE_CORRECTED : dev.vibeboard.engine.KeyPriors.CAUSE_SPACE;
+        if (code > 0 && !Character.isLetterOrDigit(code)) return dev.vibeboard.engine.KeyPriors.CAUSE_PUNCT;
+        return dev.vibeboard.engine.KeyPriors.CAUSE_OTHER;
+    }
+
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
-    private void vbKeyPrior() {
+    private void vbKeyPrior(final int cause) {
+        dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
         if (!prior) dev.vibeboard.engine.KeyPriors.stateChanged(null, null);
@@ -456,6 +469,10 @@ public final class InputLogic {
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
+        // vibeboard: a word was committed: the model's letter table for the word that follows is asked for now, not by the strip's prediction 100 ms later (which a quick first letter makes moot)
+        if (prior && !mWordComposer.isComposingWord() && (cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE || cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE_CORRECTED
+                || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PUNCT || cause == dev.vibeboard.engine.KeyPriors.CAUSE_ENTER || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PICK))
+            dev.vibeboard.predict.VbPredict.keyTableAtWordStart(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0));
         // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
         if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
@@ -871,7 +888,7 @@ public final class InputLogic {
         }
         mConnection.endBatchEdit();
         VbCollect.eventDone(); // vibeboard
-        vbKeyPrior(); // vibeboard
+        vbKeyPrior(vbKeyPriorCause(processedEvent, inputTransaction)); // vibeboard
         return inputTransaction;
     }
 
@@ -2555,6 +2572,7 @@ public final class InputLogic {
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the re-opened word is the state now: its prior is asked for at once
+        dev.vibeboard.predict.VbPredict.keyTableAfterResume(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0), numberOfCharsInWordBeforeCursor); // vibeboard: and the model's letter table for it (the text before the word)
         dev.vibeboard.typing.LearnedCorrections.onResume(Settings.getValues(), typedWordString, numberOfCharsInWordBeforeCursor, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         // vibeboard: a word that is in the word memory comes back with the suggestions it had
         dev.vibeboard.typing.EditorTrace.tag("mem-resume");
@@ -3178,6 +3196,7 @@ public final class InputLogic {
         }
         if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly(mWordComposer.getVbHandleKind() == '#' ? "hashtags.corrected" : "handles.corrected"); // vibeboard: toward a handle typed before
         boolean isBatchMode = mWordComposer.isBatchMode();
+        if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.committed(typedWord, stringToCommit); // vibeboard: the decision inspector
         mVbWordMemory.joinTyped = vbJoinTyped;
         try {
             commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);

@@ -57,10 +57,10 @@ class MixWeightsTest {
     }
 
     /** the rule with the given weights on the logged numbers, as the live decision takes it (index into the candidates) */
-    private fun decideWith(c: Case, ngram: Double, model: Double): Int? {
+    private fun decideWith(c: Case, ngram: Double, model: Double, margin: Double = CascadeRule.MIX_MARGIN): Int? {
         val set = c.cands.indices.map { j -> val d = c.cands[j]; val lm = (d.ngramLp ?: d.uniLp).toDouble()
             Hypothesis(c.strs[j], d.touchLl.toDouble(), lm, 0.0, j == 0, d.words, lm - (d.userLp ?: 0f).toDouble(), d.userWord) }
-        val out = CascadeRule.decide(set, c.strs[0], c.model, ngramWeight = ngram, modelWeight = model) ?: return null
+        val out = CascadeRule.decide(set, c.strs[0], c.model, ngramWeight = ngram, modelWeight = model, margin = margin) ?: return null
         return c.strs.indexOf(out)
     }
 
@@ -174,6 +174,44 @@ class MixWeightsTest {
         MixWeights.setCustom(MixWeights.Custom(0.5, 0.5))
         val d = LinkedHashMap<String, String>(); VbLearner.exportMeta(d, true)
         assertEquals("0.500,0.500", d["mix_weights_in_effect"]); assertEquals("1", d["mix_weights_custom"])
-        assertEquals(28, CollectCodec.SCHEMA)
+        assertEquals(30, CollectCodec.SCHEMA)
+    }
+
+    @Test fun theThirdNumberIsTheReplacementMargin() {
+        // unset: the default in effect, whatever the weights are
+        MixWeights.setCustom(MixWeights.Custom(0.7, 0.2))
+        assertEquals(0.5, MixWeights.margin(CascadeRule.MIX_MARGIN), 0.0); assertFalse(MixWeights.marginIsCustom())
+        for ((i, c) in cases(2000, 21).withIndex()) assertEquals(decideWith(c, 0.7, 0.2), logged(c), "case $i")
+        // margin 0 with the option on reproduces the decisions of before the rule's margin was raised to 0.5 (build 91)
+        MixWeights.setCustom(MixWeights.Custom(0.7, 0.2, 0.0))
+        assertTrue(MixWeights.marginIsCustom()); assertEquals(0.0, MixWeights.margin(CascadeRule.MIX_MARGIN), 0.0)
+        var differs = 0
+        for ((i, c) in cases(2000, 21).withIndex()) {
+            assertEquals(decideWith(c, 0.7, 0.2, margin = 0.0), logged(c), "case $i: the pre-91 rule")
+            if (decideWith(c, 0.7, 0.2) != decideWith(c, 0.7, 0.2, margin = 0.0)) differs++
+        }
+        assertTrue(differs > 20, "the sample has decisions the margin changes: $differs")
+        // a larger one acts too
+        MixWeights.setCustom(MixWeights.Custom(0.7, 0.2, 2.5))
+        for ((i, c) in cases(500, 22).withIndex()) assertEquals(decideWith(c, 0.7, 0.2, margin = 2.5), logged(c), "case $i: margin 2.5")
+        // with the option off nothing changes
+        MixWeights.setCustom(null)
+        assertEquals(0.5, MixWeights.margin(CascadeRule.MIX_MARGIN), 0.0)
+        for ((i, c) in cases(500, 23).withIndex()) assertEquals(decideWith(c, MixWeights.ngram(), MixWeights.model()), logged(c), "case $i")
+        // stored numbers are limited to 0..3 when read; a comma is a decimal point; the switch off means no custom number
+        val p = ctx.prefs()
+        p.edit { putBoolean(LlmPrefs.CUSTOM_MIX, true); putString(LlmPrefs.CUSTOM_MIX_MARGIN, "7") }
+        MixWeights.load(p); assertEquals(3.0, MixWeights.custom()!!.margin!!, 0.0)
+        p.edit { putString(LlmPrefs.CUSTOM_MIX_MARGIN, "-1") }; MixWeights.load(p); assertEquals(0.0, MixWeights.custom()!!.margin!!, 0.0)
+        p.edit { putString(LlmPrefs.CUSTOM_MIX_MARGIN, "0,25") }; MixWeights.load(p); assertEquals(0.25, MixWeights.custom()!!.margin!!, 0.0)
+        p.edit { putBoolean(LlmPrefs.CUSTOM_MIX, false) }; MixWeights.load(p); assertNull(MixWeights.custom())
+        assertTrue(MixWeights.marginInRange(0.0) && MixWeights.marginInRange(3.0) && !MixWeights.marginInRange(3.01) && !MixWeights.marginInRange(-0.01))
+        // the export records it
+        MixWeights.setCustom(MixWeights.Custom(0.5, 0.5, 0.8))
+        val e = LinkedHashMap<String, String>(); VbLearner.exportMeta(e, false)
+        assertEquals("0.8", e["mix_margin_in_effect"])
+        MixWeights.setCustom(null)
+        val f = LinkedHashMap<String, String>(); VbLearner.exportMeta(f, false)
+        assertEquals("0.5", f["mix_margin_in_effect"])
     }
 }

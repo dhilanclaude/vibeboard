@@ -544,6 +544,8 @@ object DecoderShadow : DecoderHook {
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase())
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
+            if (dev.vibeboard.inspect.DecisionInspector.on && !c.live) dev.vibeboard.inspect.DecisionInspector.noteShadow(typed, r, c.xs, c.ys, context,
+                LiveState(ls.lexicon, ls.chars, touch, asset, status), uc.words, d.params, c.answer as? CascadeLive.Ticket, note?.stockWord?.takeIf { note.stockAuto == 1 })
             val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)
             val uni = shadowUni!!
             val uw = uc.words
@@ -579,6 +581,7 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
+        event.build = dev.vibeboard.collect.BuildMark.versionCode; event.modelMarker = dev.vibeboard.collect.BuildMark.modelMarker
             event.literalUnknown = r.literalUnknown // memory only: the learner's class margins
             // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus
             event.shortKind = if (knownUser || ls.lexicon.indexOf(r.literal) >= 0) 0 else

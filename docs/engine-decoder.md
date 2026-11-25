@@ -2956,6 +2956,7 @@ two-thumb timing); nothing in the UI sets it.
 **Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
 
+
 **94b: two-thumb centres that one-handed typing does not move.** With the switch on, every posture uses its own centres, the two-thumb
 posture included: the two-thumb centres come from the taps attributed to two thumbs only (posterior-weighted sums, posture 0 of
 `touch.posture`), so a stretch of one-handed tapping (attributed to a one-thumb posture) no longer moves them. While the detector is unsure
@@ -2968,3 +2969,125 @@ The angle evidence starts once each half has 100 learned taps (was 300): a 12-bi
 bins that hold a tenth of the taps or more after about 100 taps, and the evidence is halved and capped at 2 nats, so a rough histogram
 cannot decide alone. Calibration rounds typed one-handed show that a thumb reaching across the keyboard keeps roughly the angle it has on its
 own half in two-thumb typing, while the near half of a one-hand grip can differ (the near half gives no angle evidence in the detector).
+
+## 64. The decision inspector: the arithmetic of a word decision on the phone (setting `vb_decision_inspector`, branch p2-inspector)
+
+**Why.** The decoder decides each word by a score (touch log-likelihood + weighted n-gram + weighted model + weighted own-words term, a margin before it replaces the typed
+string). When a prediction is wrong the numbers were all there and none of them could be seen. The inspector shows them, for the word just decided and for the word being
+typed, with an input for any other word.
+
+**Switch and button.** `vb_decision_inspector` (Vibeboard data screen, a debug row at the end of the screen; in the settings search), off by default. On, the strip gets one
+more pinned key, `ToolbarKey.INSPECTOR`, at the right end (opposite the expand arrow). The key is in no list the user edits (not in the toolbar or pinned defaults, not in the
+customiser); the setting adds and removes it (`SuggestionStripView.updateInspectorKey`). A tap opens or closes the panel; a second tap or the close mark closes it.
+
+**Panel** (`dev.vibeboard.inspect.InspectorPanel`, drawn programmatically). The first child of the keyboard frame, above the strip, so strip and keys keep their places;
+its height counts as content for the insets and the touchable region (`InspectorUi.heightOf` in `KeyboardSwitcher.updateInsets`; without that the panel was not touchable).
+Scrollable both ways, monospace table. From the top: previous / next through the last ten decided words of the field (the word being typed is the newest, updating per key),
+the "evaluate a word" control, the close mark; one plain sentence ("Kept as typed: the best other reading, "x", led by 1.3, needed more than 1.5." / "Replaced: "x" led by
+4.2, needed more than 0.5."); the weights in effect and where they come from (catalogue: which model, "custom weights (set by you)", "learned on this phone"), the margin
+("margin (custom)" when the third number of the custom weights is set), the rule version, whether the decoder or HeliBoard's own corrector acted, whether the model's answer
+was in time, late (with how late) or not asked; the odds of the typed string against the best other reading ("about 40 to 1 for ..."); then the table, one row per reading:
+the typed string, the winner, and the best other readings (up to five; the best multi-word reading is always among them if there is one), each with touch, n-gram raw and
+weighted, model raw and weighted (or "not asked", "late", "no model", "asked, no answer yet", "model could not score", with the model's own time), the own-words term raw
+and weighted ("none" when the reading is not a user word), the margin that applies to replacing the typed string (base, short-word extra, or the apostrophe margin), the total
+and the lead over the typed string. A factor that does not exist for a reading is said, never shown as 0; a total that cannot be compared (a factor missing) is "n/a". Under the
+table: the stray-space join reading of the word with the word before it when the repair computed one. Numbers are nats with one decimal.
+
+**Which rule.** The breakdown is built from the decision's own objects (`DecisionBreakdown.of`): the decoder's hypotheses (touch, background n-gram `lmBase`, user part
+`lmLogProb - lmBase`), the cascade ticket's whole-word model scores, the weights captured when the mixture decided. When the model's scores were used (`CascadeLive` status
+ready or waited) the rule is the mixture (touch + n-gram weight x n-gram + user weight x own words + model weight x model; margin = base + short-word extra, or the apostrophe
+margin), computed with the same arithmetic as `CascadeRule.mixScore`, so the totals are bit-identical to the decision's. Otherwise (no model, not asked, or the answer came
+late) the rule is the decoder's own (alpha x touch + language model; margins of `DecoderParams`) and the totals are the hypotheses' own scores. The model's term of a reading
+outside the five the model scored is "not asked". What the decision finally committed (a learned or blocked correction, an explicit keyboard replacement) is added to the
+sentence when it differs from the rule's output.
+
+**Evaluate a word.** "evaluate a word" switches the keyboard to typing into the panel: letters and the apostrophe go into a one-word buffer, Backspace edits it, Space or Enter
+finishes it; a bar says "KEYBOARD TYPES INTO THE INSPECTOR". Nothing reaches the editor: `LatinIME.onEvent`, `onTextInput`, the four batch (swipe) entries, `pickSuggestionManually`
+and hardware keys return before the input logic; the taps are not given to the collector (`VbCollect.onTap`). Leaving the mode (the control, the close mark, a field change, the
+setting off) restores normal typing. The row for the string is scored against the SAME taps, context and user words as the shown decision, on the inspector's own thread:
+- touch term: `Decoder.alignTouch`, the decoder's own search (omissions, insertions, swaps, spelling moves, the same edit limit) over a lexicon holding just that word; several
+  words are laid end to end over the taps with a boundary that is a tap read as a space (the space key's density) or a space never tapped (`pOmitSpace`). No alignment within the
+  edit limit: the row says so and why. A string that was one of the decoder's readings takes the decision's own numbers.
+- n-gram and own-words terms: the language model's score of the string after the same previous words (`Decoder.evaluateWord`).
+- model term: the cascade's own score if the string was one of the readings it scored, else a whole-word question after the same text the model read for the decision
+  (kept on the ticket while the inspector is on), through `LlmGlue.submitPrev`, the engine's lowest priority; the row fills in when it answers. Without a ticket the model reads
+  the previous words only, and the panel says so.
+- rank among the readings with a total in the same scale (under the mixture only once the model answered); if the string was not a reading, why not
+  (`DecisionBreakdown.whyNot`): not in any dictionary; its taps cannot be aligned; cut at the shortlist (the decoder keeps the best 20 words by touch + unigram and 8 by touch
+  alone: the numbers are given); dropped by the beam search; a reading of several words behind the best one-word reading by more than the segmentation's prune, or beyond the best four.
+Limits: one word per evaluation (Space finishes it, so a reading of several words cannot be typed in; the engine takes them); a word the beam search lost but that is cut at the
+shortlist by the numbers above is reported at the shortlist (the decoder does not keep which stage dropped a word).
+
+**Memory.** The last ten decisions (typed string, taps' arrays, the decoder's result, the model's ticket) are references held by `DecisionInspector` in memory only: never stored,
+exported, logged, counted by name or put in the editor trace. They are dropped at a field start or end and when incognito is switched (`LiveDecoder.fieldChanged`), and when
+the setting goes off (also the text the tickets kept). Private fields behave like any other where the keyboard's machinery runs (nothing outlives the field); where the machinery is
+off (password, e-mail, address, lock screen, this keyboard's own screens) nothing is held and the panel says "not available here".
+
+**Cost.** Setting off: every hook is one read of a volatile boolean; nothing is computed or held (`VbInspectorTest.offIsIdenticalAndDoesNoWork`: the text typed is identical, the work
+counter stays 0). Setting on: a decision keeps references (one small object, no copy, no arithmetic); the breakdown is computed when the panel draws it. Timing check
+(`theHookCostsLessThanTheDecisionItself`, the live decision on the cached decode of the test lexicon, median of five runs of 150): 0.040 ms per call off, 0.042 ms on. Only the evaluate
+row costs a model call, at the lowest priority.
+
+**Custom weights, third number.** The "Custom mixture weights" option has a third number, the replacement margin (the base margin of the mixture, `CascadeRule.MIX_MARGIN` 0.5; the
+short-word and apostrophe extras stay on top), range 0 to 3, pre-filled with the default, same switch and reset, `vb_custom_mix_margin`. Margin 0 reproduces the decisions of before
+build 91 (`MixWeightsTest.theThirdNumberIsTheReplacementMargin`). Export schema 29: `mix_margin_in_effect`. The inspector shows "margin (custom)".
+
+**Tests.** `DecisionBreakdownTest` (engine): 20,000 random mixture decisions reproduce `CascadeRule.decide` bit for bit and the terms add up; 3,000 real decodes reproduce
+`DecodeResult.output` under the decoder's rule; the alignment equals the decoder's touch term for at least 90 % of its candidates and is never worse; impossible strings,
+two-word readings and their boundary kinds, why-not, wording. `VbInspectorTest` (14 tests through the real Suggest and InputLogic): off = identical text and no work; the
+breakdown of corrected and kept words; 200 random decisions reproduced, 16 of them replacements; keys typed into the inspector never reach the editor (also popup text, swipe);
+evaluated rows against the same taps; a field change and the setting off drop everything; private and password fields; the key is in no editable list.
+## 65. Key priors at word starts: why many had none, and the export split (branch p2-coverage, schema 30)
+
+A key prior (section 45) is asked for when the state changes and computed ahead at touch-down. A first press of a word found it not ready far more often than any later press of a
+word, and the counters of one export could not say which build they came from. This section lists every way a press at a word start can find no prior, what was found by
+typing at human speed on the emulator, what was fixed, and the numbers that now make the share readable per build.
+
+**How a press at a word start finds no prior.** `prior.wordstart` counts the first press after a state with no letters typed (after a Space, a punctuation mark, Enter, a pick, a
+cursor move, at a field start); `prior.why.*` says why a press found none. The causes, from the code and from the emulator:
+
+| cause | `why` | found | fixed |
+|---|---|---|---|
+| the letters geometry was unknown: a state with no letters needs the shown geometry to be asked for; the geometry was set by every `KeyDetector.setKeyboard`, also by the detector of a long-press popup, which is no letters keyboard, so every long press made the geometry unknown until the main keyboard was set again (a Shift change, a page switch) | `no_taps` | reproduced: 19 long presses in 209 words gave 65 % of word starts with a prior (97 of the 108 misses were this) | yes: only the main view tells the geometry (`MainKeyboardView.setKeyboard`), a popup keyboard is ignored |
+| the same on the symbols page: a word start announced while that page was shown (a `?`, `!` or `:` typed there, then Space) got no request, and nothing asked again when the letters came back | `no_taps` | by code and in the same run | yes: `KeyPriors.geometryShown` asks again for the state that had no request |
+| a state the input logic never announced: `onTextInput` (an emoji, a pasted text, a key with a text) changed the text and ended without telling the prior | none: the old prior counted as ready, for the old context | by code | yes: announced at its end |
+| the job of the state had not finished at the touch-down (a thread busy, a second finger, a rebuild) | `running`, `queued`, `superseded`, `lock`, `rebuild`, `behind_ahead` | 2-3 % of word starts, mostly the press right after a punctuation mark (nothing is computed ahead for punctuation keys) | no (timing, not a missing request) |
+| after a cursor move or a re-opened word | `moved` | asked at once since section 53; all ready in the runs below | the model's table for a re-opened word was never asked for: yes |
+| the first press of a field, or after the keyboard was shown | `field_start` | asked in `onStartInputView`; none missed | - |
+| after an autocorrection, a pick, a split, a stray-space join, Enter, Backspace into the previous word | - | announced at the end of every key and pick; 99-100 % ready | - |
+| a word with an apostrophe typed on the symbols page, or a letter typed through a popup, in it | `no_taps` (mid-word, not a word start) | the taps do not spell the word, so no prior for its later letters | no (6.8 % of all presses in the run below) |
+| swipe typing: no state announced after a swiped word | none: a stale prior | by code; swipe typing is off by default | no |
+
+New counters tell the cause of each press: `prior.ws.cause.<name>` and `_ready` (`other`, `space`, `space_corrected`, `punct`, `enter`, `backspace`, `pick`, `field`, `moved`) and
+`prior.ws.why.<name>`; `prior.resumed` / `prior.resumed_model` count the first press in a re-opened word and whether the model's table was there; the stage `key_prior_reask` counts how
+often the symbols-page case was repaired.
+
+**Emulator, before and after** (synthetic text of common words; the tap rig at a 105 ms cycle +- 25 % and about 135 ms per tap with the injection; commas, periods, `?`/`!`/`:` on the
+symbols page, line breaks, typos that get autocorrected, a suggestion picked, Backspace into the previous word, cursor moves, contractions, long presses; no model):
+
+| | word-start presses | with a prior | without: `no_taps` | not finished: running or queued |
+|---|---|---|---|---|
+| before (the same build without the fix) | 306 | 198 (64.7 %) | 97 | 8 |
+| after | 308 | 299 (97.1 %) | 0 | 9 |
+
+By cause, before / after (with a prior of all): Space 50/69 -> 68/68, Space that corrected the word 98/141 -> 141/143, punctuation 23/59 -> 52/59, Enter 5/7 -> 7/7, cursor move
+9/12 -> 13/13, Backspace 1/3 -> 3/3, pick 2/2 -> 2/2. The same typing without long presses gave 95.1 % of word starts with a prior (313 of 329) before the fix.
+
+**The model's letter table.** It is made inside a model request (section 38) and used for the word slot it was asked for. Two things kept it from the word start:
+(1) a re-opened word (after a cursor move) never asked for one: `VbPredict.keyTableAfterResume` now does, from the text before the word; (2) at a word start the only request was the
+next-word prediction of the suggestion strip, which HeliBoard posts 100 ms after the Space and which is moot when a letter is typed first, so a word whose first letter followed the
+Space quickly never had a table at all. `VbPredict.keyTableAtWordStart` now asks the model for the table when the word is committed (a Space, a punctuation mark, Enter, a pick): a job of
+`Purpose.CONTEXT` (`LlmEngine.predictTable`: not aborted by the prediction that follows for the same text, which then finds the context ready; the prefetch of the cascade is skipped
+for a text already asked). Counters `pred.key_table_start` and `pred.key_table_resume` count the requests. The emulator's model needs over a second per request (about 40 times a
+phone's), so a table never arrives in time for a word typed at human speed there: the share of presses with the table could not be measured on it, only that the requests are made.
+
+**Export split (schema 29).** `docs/vibeboard-collect-schema.md`, "Schema 30": decoder events carry `build` (versionCode) and `model_marker` (the first 8 hex digits of the model file's
+hash as a number, 0 none); sampled taps carry `kt_vc`, `kt_why`, `kt_cause`; counters `prior.b<versionCode>.*` and `keymodel.b<versionCode>.*` give the ready share per build.
+The analysis script's `render_key_split` and `vibeboard_split_by_rule.py` read them.
+
+**The hidden switch of the previous-message shadow comparison.** `vb_prevmsg_shadow` (a boolean preference, default on) is now one tested function (`VbPredict.shadowDraw`): off, no
+request is drawn whatever `vb_shadow_sample_every` says. On the emulator (model imported, every request sampled, the stored value read back, eight messages): switch on, 33 requests
+sampled and answered, the low-priority purpose took 25.3 s of 75.3 s of model time; switch off, none sampled, no `prevmsg_*` stage, 0.0 s of 54.1 s.
+
+**Not verified.** The share of presses with the model's table on a phone (the emulator's model is too slow); the effect of the new table request on a phone's model time (one more
+context job per word whose strip prediction did not come, none extra when it did); the symbols-page case with a keyboard that returns to the letters by itself.

@@ -117,6 +117,21 @@ class EnginePriorityTest {
         assertTrue(log.outcomes["d0"] is LlmOutcome.Done<*>, "the prefetch did not abort the running decision")
     }
 
+    @Test fun aKeyTableRequestIsAContextJobThatAPredictionOfTheSameTextDoesNotAbort() {
+        val b = FakeBackend(stepDelayMs = 40)
+        val e = engine(b)
+        val got = java.util.concurrent.atomic.AtomicReference<String>()
+        e.boundaryTap = LlmEngine.BoundaryTap { text, _, _ -> got.set(text) }
+        val log = Log()
+        e.predictTable("so far ", log.cb("table"))
+        waitFor("the table job runs") { "so far " in b.contexts }
+        e.predict("so far ", 5, { listOf("y") }, log.cb("pred"))   // the strip's own request for the text arrives while the table job runs
+        waitDone(log, "table", "pred")
+        assertTrue(log.outcomes["table"] is LlmOutcome.Done<*>, "the prediction did not abort it: ${log.outcomes}")
+        assertEquals("so far ", got.get(), "the boundary tap read the distribution")
+        assertEquals(listOf("table", "pred"), log.order.toList())
+    }
+
     @Test fun lowPriorityWorkRunsLastOnlyTheNewestWaitsAndAnythingAbortsIt() {
         val b = FakeBackend(stepDelayMs = 30)
         val e = engine(b)
