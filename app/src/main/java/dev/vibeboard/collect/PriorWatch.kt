@@ -24,7 +24,11 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
             i++
         }
         val st = tap.priorState
-        if (tap.priorModel != 0) { count(week, MODEL_FIRST); if (tap.priorModel == 2) count(week, MODEL_FIRST_READY) }
+        val b = BUILD + BuildMark.versionCode + "."
+        if (tap.priorModel != 0) {
+            count(week, MODEL_FIRST); count(week, b + "model_first")
+            if (tap.priorModel == 2) { count(week, MODEL_FIRST_READY); count(week, b + "model_first_ready") }
+        }
         if (st == KeyPriors.NOT_IN_PLAY) return
         if (tap.priorSecond) {
             // a second finger (rollover): counted apart, so that prior.touches / prior.ready keep their meaning (first fingers only)
@@ -32,11 +36,20 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
             if (st < KeyPriors.READY_SAME) { count(week, WHY + KeyPriors.whyName(KeyPriors.WHY_ROLLOVER)); return }
             count(week, ROLLOVER_READY)
         } else {
-            count(week, TOUCHES)
-            if (tap.priorWordStart) count(week, WORDSTART)
-            if (st < KeyPriors.READY_SAME) { count(week, WHY + KeyPriors.whyName(tap.priorWhy)); return }
+            val ws = tap.priorWordStart
+            val ready = st >= KeyPriors.READY_SAME
+            // per build (versionCode): the same counters, so that an export that mixes builds can be read per build
+            count(week, TOUCHES); count(week, b + "touches")
+            if (ready) { count(week, b + "ready") }
+            if (ws) {
+                count(week, WORDSTART); count(week, b + "wordstart")
+                val c = WS_CAUSE + KeyPriors.causeName(tap.priorCause)
+                count(week, c)
+                if (ready) { count(week, WORDSTART_READY); count(week, b + "wordstart_ready"); count(week, c + "_ready") }
+                else count(week, WS_WHY + KeyPriors.whyName(tap.priorWhy))
+            }
+            if (!ready) { count(week, WHY + KeyPriors.whyName(tap.priorWhy)); return }
             count(week, READY)
-            if (tap.priorWordStart) count(week, WORDSTART_READY)
         }
         if (tap.priorAhead) count(week, AHEAD)
         val changed = st == KeyPriors.READY_CHANGED
@@ -62,6 +75,11 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         /** first presses of a word, and of those with a ready prior */
         const val WORDSTART = "prior.wordstart"
         const val WORDSTART_READY = "prior.wordstart_ready"
+        /** schema 28: per build, prior.b<versionCode>.NAME for NAME touches, ready, wordstart, wordstart_ready, model_first, model_first_ready */
+        const val BUILD = "prior.b"
+        /** schema 28: first presses of a word by what produced the state ([KeyPriors.causeName]): prior.ws.cause.NAME and NAME_ready; those without a ready prior by [KeyPriors.whyName]: prior.ws.why.NAME */
+        const val WS_CAUSE = "prior.ws.cause."
+        const val WS_WHY = "prior.ws.why."
         /** ready presses (both kinds) whose prior was computed ahead of its state */
         const val AHEAD = "prior.ahead"
         /** first presses of a word with the model-mixed prior wanted (a model loaded), and of those with the model's letter table of the word there */

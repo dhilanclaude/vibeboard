@@ -419,7 +419,7 @@ public final class InputLogic {
 
         StatsUtils.onPickSuggestionManually(mSuggestedWords, suggestionInfo, mDictionaryFacilitator);
         StatsUtils.onWordCommitSuggestionPickedManually(suggestionInfo.getWord(), mWordComposer.isBatchMode());
-        vbKeyPrior(); // vibeboard
+        vbKeyPrior(dev.vibeboard.engine.KeyPriors.CAUSE_PICK); // vibeboard
         return inputTransaction;
     }
 
@@ -440,9 +440,21 @@ public final class InputLogic {
         } catch (final Throwable ignored) { }
     }
 
+    // vibeboard: what produced the state after this key (counters prior.ws.cause.*, KeyPriors.CAUSE_*)
+    private static int vbKeyPriorCause(final Event event, final InputTransaction transaction) {
+        final int code = event.getCodePoint();
+        if (event.getKeyCode() == KeyCode.DELETE) return dev.vibeboard.engine.KeyPriors.CAUSE_BACKSPACE;
+        if (code == Constants.CODE_ENTER) return dev.vibeboard.engine.KeyPriors.CAUSE_ENTER;
+        if (code == Constants.CODE_SPACE)
+            return transaction.didAutoCorrect() ? dev.vibeboard.engine.KeyPriors.CAUSE_SPACE_CORRECTED : dev.vibeboard.engine.KeyPriors.CAUSE_SPACE;
+        if (code > 0 && !Character.isLetterOrDigit(code)) return dev.vibeboard.engine.KeyPriors.CAUSE_PUNCT;
+        return dev.vibeboard.engine.KeyPriors.CAUSE_OTHER;
+    }
+
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
-    private void vbKeyPrior() {
+    private void vbKeyPrior(final int cause) {
+        dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
         if (!prior) dev.vibeboard.engine.KeyPriors.stateChanged(null, null);
@@ -871,7 +883,7 @@ public final class InputLogic {
         }
         mConnection.endBatchEdit();
         VbCollect.eventDone(); // vibeboard
-        vbKeyPrior(); // vibeboard
+        vbKeyPrior(vbKeyPriorCause(processedEvent, inputTransaction)); // vibeboard
         return inputTransaction;
     }
 

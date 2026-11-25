@@ -309,6 +309,32 @@ object KeyPriors {
         "geometry", "behind_ahead")
     @JvmStatic fun whyName(why: Int): String = WHY_NAMES.getOrElse(why) { "other" }
 
+    // ---- what produced the state of a word start (counters prior.ws.cause.NAME, set by InputLogic just before the state is announced)
+    const val CAUSE_OTHER = 0
+    /** a plain Space after a word */
+    const val CAUSE_SPACE = 1
+    /** a Space that changed the word (an autocorrection) */
+    const val CAUSE_SPACE_CORRECTED = 2
+    /** a punctuation mark committed the word */
+    const val CAUSE_PUNCT = 3
+    /** Enter (a line break, a send) */
+    const val CAUSE_ENTER = 4
+    /** Backspace */
+    const val CAUSE_BACKSPACE = 5
+    /** a suggestion was picked */
+    const val CAUSE_PICK = 6
+    /** a field started or the keyboard was shown */
+    const val CAUSE_FIELD = 7
+    /** the cursor moved, or a word was re-opened */
+    const val CAUSE_MOVED = 8
+    private val CAUSE_NAMES = arrayOf("other", "space", "space_corrected", "punct", "enter", "backspace", "pick", "field", "moved")
+    @JvmStatic fun causeName(cause: Int): String = CAUSE_NAMES.getOrElse(cause) { "other" }
+    /** the cause of the next state announced by [stateChanged] (main thread; consumed by it) */
+    @JvmStatic fun noteCause(cause: Int) { pendingCause = cause }
+    private var pendingCause = CAUSE_OTHER
+    /** the cause of the state now (main thread) */
+    private var causeNow = CAUSE_OTHER
+
     /** the state [id] has no request, because of [why] */
     private class NoRequest(val id: Long, val why: Int)
     @Volatile private var noRequest: NoRequest? = null
@@ -329,6 +355,7 @@ object KeyPriors {
         synchronized(publishLock) {
             val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null
             noRequest = NoRequest(id, why); typedNow = if (why == WHY_FIELD) "" else null
+            causeNow = if (why == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED; pendingCause = CAUSE_OTHER
             if (why == WHY_FIELD) lastAsk = null
         }
         KeyViz.changed()
@@ -398,6 +425,8 @@ object KeyPriors {
             slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
             lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
             noRequest = NoRequest(id, whyIfNone); typedNow = t
+            causeNow = if (approx) (if (whyIfNone == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED) else pendingCause
+            pendingCause = CAUSE_OTHER
         }
         try {
             if (typed == null || !computeWanted()) return
@@ -817,6 +846,7 @@ object KeyPriors {
     @JvmStatic fun unpackInfo(info: Int, tap: Tap) {
         tap.priorWhy = info and 31; tap.priorSecond = info and 32 != 0; tap.priorWordStart = info and 64 != 0; tap.priorAhead = info and 128 != 0
         tap.priorModel = (info shr 8) and 3
+        tap.priorCause = (info shr 10) and 15
     }
 
     /**
@@ -832,7 +862,7 @@ object KeyPriors {
         if (wordStart) {
             info = info or 64
             val model = try { if (ModelKeyPriors.shadowWanted()) (if (ModelKeyPriors.tableFor(slot()) != null) 2 else 1) else 0 } catch (_: Throwable) { 0 }
-            info = info or (model shl 8)
+            info = info or (model shl 8) or ((causeNow and 15) shl 10)
         }
         if (snap != null) {
             if (snap.ahead) info = info or 128
