@@ -2568,7 +2568,7 @@ public final class InputLogic {
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the re-opened word is the state now: its prior is asked for at once
-        dev.vibeboard.predict.VbPredict.keyTableAfterResume(settingsValues, n -> mConnection.getTextBeforeCursor(n, 0), numberOfCharsInWordBeforeCursor); // vibeboard: and the model's letter table for it (the text before the word)
+        dev.vibeboard.predict.VbPredict.keyTableAfterResume(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0), numberOfCharsInWordBeforeCursor); // vibeboard: and the model's letter table for it (the text before the word)
         dev.vibeboard.typing.LearnedCorrections.onResume(Settings.getValues(), typedWordString, numberOfCharsInWordBeforeCursor, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
         // vibeboard: a word that is in the word memory comes back with the suggestions it had
         dev.vibeboard.typing.EditorTrace.tag("mem-resume");
