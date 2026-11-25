@@ -15,7 +15,7 @@ import kotlin.math.exp
 class SimSwiper(
     /** mean and sd of the per-swipe global offset */
     var offMuX: Double = 0.0, var offMuY: Double = 0.08, var offSd: Double = 0.12,
-    /** sd of each via-point around its key centre (after the offset); the touch-down point gets [startSd] instead */
+    /** sd of each via-point around its key center (after the offset); the touch-down point gets [startSd] instead */
     var viaSd: Double = 0.15, var startSd: Double = 0.18,
     /** corner cut fraction, uniform in this range per swipe */
     var cutLo: Double = 0.05, var cutHi: Double = 0.35,

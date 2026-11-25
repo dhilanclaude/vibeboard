@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The lowest-priority score request (the right-context check of the previous word): never loads the model, runs last, is cancelled by anything else. */
+/** The lowest-priority score request (the right-context check of the previous word): never loads the model, runs last, is canceled by anything else. */
 class EngineLowTest {
     private lateinit var model: File
     private val engines = ArrayList<LlmEngine>()
@@ -48,7 +48,7 @@ class EngineLowTest {
         val r = low.get()
         assertIs<LlmOutcome.Done<ScoreResult>>(r)
         assertEquals(2, r.value.score.words.size)
-        // a slow low request is cancelled by a score request that arrives while it runs; the score request is answered
+        // a slow low request is canceled by a score request that arrives while it runs; the score request is answered
         b.stepDelayMs = 300
         val low2 = Box<ScoreResult>()
         val n0 = b.contexts.size; e.scoreLow(ScoreRequest("good ", listOf("morning"), 0)) { low2.cb(it) }

@@ -7,7 +7,7 @@ Package `dev.vibeboard.keyboard`. Everything below is `adb shell` unless stated.
    `bmgr enable true`; `bmgr transport com.android.localtransport/.LocalTransport` (`bmgr list transports` shows the name);
    `locksettings set-pin 1234`.
 2. Install the APK, enable and select Vibeboard, open Settings > Vibeboard data and switch on **Include learned data in Android backup**.
-3. Teach it: in a text field type a sentence with the same capitalised word in the middle four times ("we saw NASA today"), and about 300 more
+3. Teach it: in a text field type a sentence with the same capitalized word in the middle four times ("we saw NASA today"), and about 300 more
    letters. Hide the keyboard (this saves the statistics). Wait 25 s (the capitals are saved 20 s after a change). The data screen shows
    "Learned capitals: 1 words" and the tap counts; note them. Typing `nasa ` now gives `NASA `.
 4. The copies exist: `run-as dev.vibeboard.keyboard ls -l files/vb_backup` lists `stats.vbt` and `caps.vbt`. Switch the setting off and on

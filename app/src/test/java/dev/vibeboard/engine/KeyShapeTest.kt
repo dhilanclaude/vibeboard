@@ -26,8 +26,8 @@ import kotlin.test.assertTrue
 
 /**
  * The two pictures of the key-target view agree where the context says nothing: with a uniform prior and the same learned offsets, the decision function
- * (centres = printed centre + offset, one shared width) and the personal hit regions (the printed cells moved by the offsets) give a touch the same key,
- * except along the slanted borders of staggered rows, at the space bar (its edge is not a rectangle that moves) and at the one-pitch neighbourhood.
+ * (centers = printed center + offset, one shared width) and the personal hit regions (the printed cells moved by the offsets) give a touch the same key,
+ * except along the slanted borders of staggered rows, at the space bar (its edge is not a rectangle that moves) and at the one-pitch neighborhood.
  * Without the offsets the function's picture sits near the printed cells (this is what a snapshot made without them looked like). Synthetic numbers only.
  */
 @RunWith(RobolectricTestRunner::class)

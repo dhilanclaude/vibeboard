@@ -19,8 +19,8 @@ class HitTableTest {
     }
 
     @Test fun inSeveralRectanglesTheNearestCentreWins() {
-        val t = HitTable.of(rects(offsetB = -30), codes)               // b is now 70..170 and overlaps a at 70..100; centres a 49.5, b 119.5
-        assertEquals(0, t.detect(80, 50))                              // 30 px from a's centre, 40 from b's
+        val t = HitTable.of(rects(offsetB = -30), codes)               // b is now 70..170 and overlaps a at 70..100; centers a 49.5, b 119.5
+        assertEquals(0, t.detect(80, 50))                              // 30 px from a's center, 40 from b's
         assertEquals(1, t.detect(95, 50))                              // 45 from a's, 25 from b's
         assertEquals(1, t.detect(99, 50))
     }

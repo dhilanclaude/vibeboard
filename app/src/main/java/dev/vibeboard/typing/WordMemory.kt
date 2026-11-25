@@ -115,7 +115,7 @@ class WordMemory {
     }
 
     /**
-     * The composer was just set to [wordText] by the stock resume code (typed word with key centre coordinates).
+     * The composer was just set to [wordText] by the stock resume code (typed word with key center coordinates).
      * If this is a remembered word, restores the touch data (if the text is the typed string), marks the composer and
      * returns the suggestions to show; otherwise null.
      */

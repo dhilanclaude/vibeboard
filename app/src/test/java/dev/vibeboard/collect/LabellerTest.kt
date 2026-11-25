@@ -97,7 +97,7 @@ class LabellerTest {
         val deleted = TestKb.tap('p'.code, 1000)
         val l = assertNotNull(Labeller.replacement(deleted, 'o'.code, 4, PosClass.INNER))
         assertEquals('o'.code, l.target); assertEquals('p'.code, l.tap.code)
-        assertNull(Labeller.replacement(deleted, 'q'.code, 4, PosClass.INNER)) // not a neighbour
+        assertNull(Labeller.replacement(deleted, 'q'.code, 4, PosClass.INNER)) // not a neighbor
         assertNull(Labeller.replacement(deleted, 'p'.code, 4, PosClass.INNER)) // same key
     }
 }

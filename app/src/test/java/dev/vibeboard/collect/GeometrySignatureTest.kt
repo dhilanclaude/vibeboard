@@ -51,7 +51,7 @@ class GeometrySignatureTest {
         }
         val perProfile = stats.cells.entries.filter { it.key.target == '.'.code }.associate { it.key.profile to it.value }
         assertEquals(setOf(0, 1), perProfile.keys)
-        // the same touch is 44 px right of the centre in one profile and 10 px left of it in the other
+        // the same touch is 44 px right of the center in one profile and 10 px left of it in the other
         assertTrue(perProfile[0]!!.v[TouchCell.SDX] > 0 && perProfile[1]!!.v[TouchCell.SDX] < 0)
     }
 

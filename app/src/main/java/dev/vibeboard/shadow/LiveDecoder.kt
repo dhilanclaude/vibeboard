@@ -23,7 +23,7 @@ import dev.vibeboard.engine.personal.PersonalLm
 
 /**
  * What the word decoder decided for the composing token: [keep] the typed string, or replace it by [word] (one word, or two with a space when it
- * hypothesises a hidden space); [alternatives] are its next-best words for the strip.
+ * hypothesizes a hidden space); [alternatives] are its next-best words for the strip.
  */
 class LiveDecision(val keep: Boolean, val word: String?, val alternatives: List<String>)
 
@@ -59,7 +59,7 @@ object LiveWhy {
 /**
  * The decoder as the autocorrect decision (setting vb_decoder_corrects, experimental, off by default). Called by Suggest whenever suggestions for a
  * composing word are computed, which on the keyboard happens on its handler thread: the taps come from the collector's immutable snapshot, so
- * any thread may ask, and asks are serialised among themselves (the key path takes no lock). Unigram model of the phone lexicon, the live touch
+ * any thread may ask, and asks are serialized among themselves (the key path takes no lock). Unigram model of the phone lexicon, the live touch
  * model and the operating point the dev-text sweep gave for the unigram decoder (alpha 1.6, margin 3 nats, apostrophe margin 3). The result is
  * null, and the keyboard's own decision stands, whenever the token cannot be decoded; [LiveWhy] says why, and the reason is logged.
  */
@@ -98,7 +98,7 @@ object LiveDecoder {
      * comes within the wait; a long press and a word swipe exclude each other; a swipe that runs on to the space bar is cut back to its last letter.
      */
     /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
-    /** 16: slips (docs/engine-decoder.md, section "Slips"): the touch model gives a share of each letter's taps (generic 1 %) to its adjacent letters, so one tap's evidence against a neighbour saturates; the mixture's margin is 0.5 (was 0) */
+    /** 16: slips (docs/engine-decoder.md, section "Slips"): the touch model gives a share of each letter's taps (generic 1 %) to its adjacent letters, so one tap's evidence against a neighbor saturates; the mixture's margin is 0.5 (was 0) */
     /** 17: stray spaces at a word's end (section "Stray spaces"): a second Space right after a token's Space may make the first Space tap the token's last letter */
     const val RULE_VERSION = 17
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
@@ -437,7 +437,7 @@ object LiveDecoder {
         }
     }
 
-    /** [word] (a decided compound) in the case of the typed compound side by side: "Jean-luc" typed keeps "Jean" capitalised and "luc" as decided */
+    /** [word] (a decided compound) in the case of the typed compound side by side: "Jean-luc" typed keeps "Jean" capitalized and "luc" as decided */
     fun caseLike(typed: String, word: String): String {
         val a = typed.split('-'); val b = word.split('-')
         if (a.size != b.size) return CaseUtil.apply(typed, word)
@@ -473,7 +473,7 @@ object LiveDecoder {
     /**
      * The key prior for the tap after [taps] (the composing word [typed]; none at a word start), on the live decoder (same lexicon, touch model, n-gram,
      * user words and operating point as the live decision). With the live decision on and enough taps, the word is decoded with the prior read from the
-     * same search, and the decode is kept for [decide]. Any thread; serialised with [decide].
+     * same search, and the decode is kept for [decide]. Any thread; serialized with [decide].
      */
     fun priorFor(st: LiveState, typed: String, taps: List<dev.vibeboard.collect.Tap>, context: List<String>, kp: KeyPriorParams): KeyPrior {
         val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }

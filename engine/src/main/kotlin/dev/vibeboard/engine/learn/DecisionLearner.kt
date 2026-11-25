@@ -39,7 +39,7 @@ class Alt(val dTouch: Double, val dBase: Double, val dUser: Double, val dModel: 
  * A conditional logit (utility theta . x, the typed string's x = 0) learned online by summing each event's quadratic approximation at the current
  * estimate (the Laplace step of assumed-density filtering): H += w X'(diag p - p p')X, b += w (X'(y - p) + H_i theta). The estimate is the maximum of
  * that sum plus a Gaussian prior around (scale x defaults); the first coordinate is the scale, which no decision depends on, so its prior is weak and
- * the prior's centre follows the current scale. Everything decays with half-life [halfLife] (in event weight). Numbers only.
+ * the prior's center follows the current scale. Everything decays with half-life [halfLife] (in event weight). Numbers only.
  */
 class LogitSums(val k: Int) {
     val h = DoubleArray(k * k)
@@ -70,7 +70,7 @@ class LogitSums(val k: Int) {
         }
     }
 
-    /** the penalised estimate: prior precision [prec] around scale x [centre] (centre[0] = 1) */
+    /** the penalized estimate: prior precision [prec] around scale x [center] (center[0] = 1) */
     fun solve(prec: DoubleArray, centre: DoubleArray, start: DoubleArray): DoubleArray {
         var s = max(start[0], MIN_SCALE)
         var th = start.copyOf()
@@ -268,7 +268,7 @@ class WordLearner(val w0: WordWeights) {
 }
 
 /**
- * The key-target decision's gamma (TapField: log p(x | key) + gamma ln P(key | context)), from labelled taps whose nearest competitor is plausible:
+ * The key-target decision's gamma (TapField: log p(x | key) + gamma ln P(key | context)), from labeled taps whose nearest competitor is plausible:
  * P(label) = sig(a (lt_label - lt_comp) + c (lnP_label - lnP_comp)); c / a is the likelihood's gamma, which is 1 when the touch model and the prior are
  * calibrated. The default [g0] stays deliberately below that (a wrong flip costs more than a right one gains), so the live gamma is [g0] x c / a
  * (the same caution at the user's own calibration), within [LO]..[HI]. Explicit labels (picked, corrected by the user) weigh 1; labels from a word that

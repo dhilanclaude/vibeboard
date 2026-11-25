@@ -51,7 +51,7 @@ class KeyCoreTest {
             val x = k.cx + (rnd.nextDouble() - 0.5) * k.w; val y = k.cy + (rnd.nextDouble() - 0.5) * k.h
             val printed = geo.printedKey(x, y)
             if (printed.code != k.code) return@repeat
-            // the static decision: the printed key, or (personal regions) a random neighbouring candidate
+            // the static decision: the printed key, or (personal regions) a random neighboring candidate
             val static = if (rnd.nextInt(3) == 0) cands[rnd.nextInt(cands.size)] else printed.code
             val prior = randomPrior(rnd)
             assertEquals(oldCore(x, y, printed), PriorRule.inCore(x, y, printed, geo.pitch, 0.5), "core at ($x,$y) in ${printed.code}")

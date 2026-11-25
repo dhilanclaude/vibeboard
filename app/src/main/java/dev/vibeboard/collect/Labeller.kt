@@ -17,16 +17,16 @@ class TapLabel(
     val swapped: Boolean,
 )
 
-/** Two consecutive taps of a labelled word; [swapped] if they were typed in the wrong order. */
+/** Two consecutive taps of a labeled word; [swapped] if they were typed in the wrong order. */
 class RacePair(val first: Tap, val second: Tap, val swapped: Boolean)
 
-/** Outcome of labelling one word. [cls] is null if the word could not be labelled at all (counted as untracked). */
+/** Outcome of labeling one word. [cls] is null if the word could not be labeled at all (counted as untracked). */
 class LabelResult(
     val cls: AlignClass?,
     val tier: Tier?,
     val labels: List<TapLabel>,
     val racePairs: List<RacePair>,
-    /** extra taps that were labelled as aimed at the space between two words of the final text */
+    /** extra taps that were labeled as aimed at the space between two words of the final text */
     val missedSpaces: Int = 0,
 ) {
     companion object {
@@ -35,7 +35,7 @@ class LabelResult(
     }
 }
 
-/** Turns the taps of a finished word and the word that ended up in the text into labelled taps. Only letter taps count. */
+/** Turns the taps of a finished word and the word that ended up in the text into labeled taps. Only letter taps count. */
 object Labeller {
     /** Plain or autocorrected word: the taps of the composing word and the word committed in its place. */
     fun typed(taps: List<Tap>, finalWord: CharSequence, autocorrected: Boolean): LabelResult {
@@ -51,7 +51,7 @@ object Labeller {
 
     /**
      * The user picked suggestion [pickedWord] while the taps were the composing text. If the taps align to a prefix of the
-     * word (a completion) the taps are labelled from that prefix (tier pick); if they align to the whole word as a
+     * word (a completion) the taps are labeled from that prefix (tier pick); if they align to the whole word as a
      * correction the tier is gold (an explicit choice of the corrected word).
      */
     fun picked(taps: List<Tap>, pickedWord: CharSequence): LabelResult {
@@ -92,9 +92,9 @@ object Labeller {
         return if (a.accepted) fromAlignment(t, letters, a, Tier.GOLD, Aligner.spaceBoundaries(newWord)) else LabelResult.rejected()
     }
 
-    /** Gold (c): [deleted] was backspaced and [newKey], a neighbouring key, typed at the same position. */
+    /** Gold (c): [deleted] was backspaced and [newKey], a neighboring key, typed at the same position. */
     fun replacement(deleted: Tap, newKey: Int, wordLen: Int, pos: PosClass): TapLabel? {
-        // a letter replaced by the space key: the user meant the space (the space bar is judged by its rectangle, not its centre)
+        // a letter replaced by the space key: the user meant the space (the space bar is judged by its rectangle, not its center)
         if (newKey == Keys.SPACE) return missedSpace(deleted, wordLen)
         // a space that was typed where the word has a letter: it was aimed at that letter
         if (!(Keys.isAlignable(deleted.code) || deleted.code == Keys.SPACE) || deleted.code == newKey) return null
@@ -118,7 +118,7 @@ object Labeller {
         for (i in taps.indices) {
             val k = targets[i]
             if (k < 0) continue
-            // a substituted tap is labelled with the letter it was aligned to; a transposed tap with the key it hit
+            // a substituted tap is labeled with the letter it was aligned to; a transposed tap with the key it hit
             val target = if (swapped[i]) taps[i].code else letters[k]
             val pos = when { letters.size == 1 || k == 0 -> PosClass.FIRST; k == letters.size - 1 -> PosClass.LAST; else -> PosClass.INNER }
             labelIdx[i] = labels.size

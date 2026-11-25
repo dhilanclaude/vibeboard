@@ -24,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Sentence auto-capitalisation and the Shift key, with the real keyboard view and touch events (like InputTest). */
+/** Sentence auto-capitalization and the Shift key, with the real keyboard view and touch events (like InputTest). */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
     ShadowInputMethodService::class,

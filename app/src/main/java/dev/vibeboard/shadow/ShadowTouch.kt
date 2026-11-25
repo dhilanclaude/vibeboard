@@ -21,16 +21,16 @@ class ShadowTouchModel(val model: TouchModel, val personal: Boolean, val moves: 
 
 /** Builds the decoder's touch model from the collector's live statistics (the same cell sums an export carries). */
 object ShadowTouch {
-    /** with fewer labelled letter taps than this the printed-centre model with default spreads is used */
+    /** with fewer labeled letter taps than this the printed-center model with default spreads is used */
     const val MIN_LETTER_TAPS = 300.0
     /** generic spread of a landing point in key widths (a thumb on a key: a third of a key), the same for every key, for a typist with no data yet */
     const val DEFAULT_SD = 0.30
-    /** generic allowance for slips: 4 % of taps from a component three times as wide (a heavy tail; the fit and the printed-centre model both use it) */
+    /** generic allowance for slips: 4 % of taps from a component three times as wide (a heavy tail; the fit and the printed-center model both use it) */
     const val TAIL_WEIGHT = 0.04
     const val TAIL_SCALE = 3.0
     /**
      * Slips (docs/engine-decoder.md, section "Slips"): the generic share of letter taps that land squarely on an adjacent letter (TouchModel.slip), chosen on public text with
-     * simulated typists with and without slips; the evidence one tap gives against an adjacent letter saturates at about ln(1 / (SLIP x a neighbour's share)).
+     * simulated typists with and without slips; the evidence one tap gives against an adjacent letter saturates at about ln(1 / (SLIP x a neighbor's share)).
      */
     const val SLIP = 0.01
     /** pseudo-taps of the generic share in the user's estimate ([userSlip]) */
@@ -94,7 +94,7 @@ object ShadowTouch {
     }
 
     /**
-     * The user's slip share from the stored tap sample (labelled letter taps; no other stored data): the labelled taps aimed at a letter that landed in the
+     * The user's slip share from the stored tap sample (labeled letter taps; no other stored data): the labeled taps aimed at a letter that landed in the
      * central half of an adjacent letter's cell, shrunk toward [generic] with [SLIP_PRIOR_TAPS] pseudo-taps; never below [generic] (the labels see only
      * slips that were corrected or fixed by hand, so the count is a lower bound) and at most twice it. With the sample erased it is [generic].
      */

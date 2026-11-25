@@ -123,7 +123,7 @@ class VbCorrLogTest : VbInputHarness() {
     @Test fun aRestoredAutocorrectionAndAPickAreLoggedAsSuch() {
         switch(true)
         typeTaps("wierd "); assertEquals("weird ", text)
-        backspace()                                                        // reverts the autocorrection (HeliBoard's behaviour in this harness)
+        backspace()                                                        // reverts the autocorrection (HeliBoard's behavior in this harness)
         assertEquals("wierd", text)
         key(' '.code)
         typeTaps("wierd")

@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Additive statistics of tap offsets d = (touch - key centre) / P of one key (the export's cell sums, or built from tap rows). */
+/** Additive statistics of tap offsets d = (touch - key center) / P of one key (the export's cell sums, or built from tap rows). */
 class KeySums(var n: Double = 0.0, var sx: Double = 0.0, var sy: Double = 0.0, var sxx: Double = 0.0, var syy: Double = 0.0, var sxy: Double = 0.0) {
     fun add(o: KeySums) { n += o.n; sx += o.sx; sy += o.sy; sxx += o.sxx; syy += o.syy; sxy += o.sxy }
     fun addTap(dx: Double, dy: Double) { n += 1; sx += dx; sy += dy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy }
@@ -28,7 +28,7 @@ class Cov2(val a: Double, val b: Double, val d: Double) {
     }
 }
 
-/** Learned landing distribution of one key in P units: [ox], [oy] = offset of the mean from the cell centre, [cov] = full covariance. */
+/** Learned landing distribution of one key in P units: [ox], [oy] = offset of the mean from the cell center, [cov] = full covariance. */
 class KeyParams(val code: Int, val ox: Double, val oy: Double, val cov: Cov2, val n: Double)
 
 enum class TouchVariant { PER_KEY, PER_KEY_RAW, GROUP_ONLY, ISOTROPIC_CENTRES }
@@ -58,13 +58,13 @@ class FitOptions(
 )
 
 /**
- * P(touch point | intended key): per key a 2-D Gaussian (mean = centre + learned offset) as a two-scale mixture
+ * P(touch point | intended key): per key a 2-D Gaussian (mean = center + learned offset) as a two-scale mixture
  * (core and wide, same mean) plus a small uniform share over the keyboard. Coordinates in and out are keyboard px.
  *
  * Slips (docs/engine-decoder.md, section "Slips"): with [slip] > 0 a share [slip] of the taps aimed at a letter land squarely on an adjacent letter, drawn
  * from that letter's core Gaussian; the adjacent letters ([TapField.adjacent]: cells sharing a border) share the slip by the weights [slipDirections]
- * (same row, the row above, the row below), normalised over the neighbours the letter has. So the evidence a single tap gives against an adjacent letter
- * saturates: at a letter's centre the neighbour's density is never below about [slip] x its weight of the letter's own, however narrow the core. With
+ * (same row, the row above, the row below), normalized over the neighbors the letter has. So the evidence a single tap gives against an adjacent letter
+ * saturates: at a letter's center the neighbor's density is never below about [slip] x its weight of the letter's own, however narrow the core. With
  * [slip] = 0 the model is the one before (same values, same random draws).
  */
 class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val tailWeight: Double, val tailScale: Double, val outlier: Double,
@@ -126,7 +126,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     fun hasKey(code: Int) = index.containsKey(code)
     fun param(code: Int): KeyParams = params[index[code]!!]
 
-    /** Centre of the key shifted by its learned offset, px (the personal hit region rule). */
+    /** Center of the key shifted by its learned offset, px (the personal hit region rule). */
     fun shiftedCentre(code: Int): DoubleArray {
         val i = index[code]!!
         return doubleArrayOf(mxP[i] * pitch, myP[i] * pitch)
@@ -189,12 +189,12 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
     }
 
     companion object {
-        /** the weights of a slip's directions: an adjacent letter in the same row, in the row above, in the row below (generic: every neighbour alike) */
+        /** the weights of a slip's directions: an adjacent letter in the same row, in the row above, in the row below (generic: every neighbor alike) */
         val SLIP_DIRECTIONS = doubleArrayOf(1.0, 1.0, 1.0)
 
         /**
-         * For each of [codes]: the adjacent letters ([TapField.adjacent]) as indices into [codes], and their shares of a slip by [directions] (same row: centres
-         * within 0.3 pitch vertically; above; below), normalised to 1. Keys that are not letters, or have no adjacent letter, get none.
+         * For each of [codes]: the adjacent letters ([TapField.adjacent]) as indices into [codes], and their shares of a slip by [directions] (same row: centers
+         * within 0.3 pitch vertically; above; below), normalized to 1. Keys that are not letters, or have no adjacent letter, get none.
          */
         fun slipNeighbours(geometry: KeyboardGeometry, codes: IntArray, directions: DoubleArray): Array<Pair<IntArray, DoubleArray>> {
             val p = geometry.pitch
@@ -210,7 +210,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
             }
         }
 
-        /** Hand-made model: every key a Gaussian of the given sd (in P) around its (shifted) centre. */
+        /** Hand-made model: every key a Gaussian of the given sd (in P) around its (shifted) center. */
         fun simple(geometry: KeyboardGeometry, sd: Double, offsets: (Key) -> DoubleArray = { doubleArrayOf(0.0, 0.0) },
                    tailWeight: Double = 0.0, tailScale: Double = 4.0, outlier: Double = 0.002, slip: Double = 0.0,
                    slipDirections: DoubleArray = SLIP_DIRECTIONS): TouchModel {
@@ -229,7 +229,7 @@ class TouchModel(val geometry: KeyboardGeometry, params: List<KeyParams>, val ta
             for ((c, s) in sums) if (c in 'a'.code..'z'.code) glob.add(s)
             val gMean = if (glob.n >= 5) doubleArrayOf(glob.mx, glob.my) else doubleArrayOf(0.0, 0.0)
             val gCov = if (glob.n >= 5) secondMoment(glob, gMean[0], gMean[1]) else Cov2(0.09, 0.0, 0.09)
-            // isotropic variant: one sd for all keys, printed centres
+            // isotropic variant: one sd for all keys, printed centers
             if (o.variant == TouchVariant.ISOTROPIC_CENTRES) {
                 val v = if (glob.n >= 5) (glob.sxx + glob.syy) / (2 * glob.n) else 0.09
                 return TouchModel(geometry, geometry.keys.map { KeyParams(it.code, 0.0, 0.0, Cov2(v * o.covScale, 0.0, v * o.covScale), sums[it.code]?.n ?: 0.0) }, o.tailWeight, o.tailScale, o.outlier, o.slip, o.slipDirections)

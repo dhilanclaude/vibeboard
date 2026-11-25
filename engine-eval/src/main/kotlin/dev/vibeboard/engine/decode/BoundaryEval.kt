@@ -67,7 +67,7 @@ internal fun truecaseText(text: String): String {
     return out.toString()
 }
 
-/** would a word typed right after [text] be capitalised by the keyboard */
+/** would a word typed right after [text] be capitalized by the keyboard */
 private fun capNextAfter(text: String) = truecaseText(text + "x").last() == 'X'
 
 private val WORD_BD = Regex("^[^a-z']*([a-z]+(?:'[a-z]+)*)[^a-z']*$")

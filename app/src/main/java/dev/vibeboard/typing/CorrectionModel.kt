@@ -27,7 +27,7 @@ object CorrectionRules {
 
     /**
      * Whether [y] is a small edit of the typed string [x], the only kind of change that is learned: the same letters with apostrophes or hyphens
-     * added or removed (dont / don't, its / it's), or at most [allowedEdits] letter edits (insert, delete, replace, swap of neighbours; teh / the).
+     * added or removed (dont / don't, its / it's), or at most [allowedEdits] letter edits (insert, delete, replace, swap of neighbors; teh / the).
      * Capitals do not count as edits, but a change of capitals only is not a correction here (that is learned capitals' job), and neither is
      * anything longer apart (good / great: a rephrase).
      */
@@ -129,9 +129,9 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     private val byKey = LinkedHashMap<String, ArrayList<Pair>>() // least recently used first
     private var changes = 0L
-    /** blocked pairs "X\tZ" (normalised), oldest first */
+    /** blocked pairs "X\tZ" (normalized), oldest first */
     private val blocked = LinkedHashSet<String>()
-    /** protected typed strings (normalised), oldest first */
+    /** protected typed strings (normalized), oldest first */
     private val protectedSet = LinkedHashSet<String>()
 
     private fun bkey(typed: String, word: String) = CorrectionRules.norm(typed) + "\t" + CorrectionRules.norm(word)

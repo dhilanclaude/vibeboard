@@ -43,7 +43,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * "Nothing is kept from a private field, and the machinery runs there": for each private field class (no personalised learning, no suggestions asked
+ * "Nothing is kept from a private field, and the machinery runs there": for each private field class (no personalized learning, no suggestions asked
  * for and shown anyway, the user's incognito switch) a scripted session with every feature on gets key-target computations and a decoder decision,
  * and leaves the export, the store files, the correction log, the editor trace and the learned data byte for byte as they were. Password, e-mail
  * and address fields keep the machinery off. Synthetic text only.

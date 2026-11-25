@@ -12,10 +12,10 @@ import kotlin.test.assertTrue
 class NearEdgeTest {
     private val p = TestKb.P
     private val week = 202647
-    /** the printed edge is half a bar height above the bar's centre: in P relative to the centre */
+    /** the printed edge is half a bar height above the bar's center: in P relative to the center */
     private val edgeDy = -0.5f * TestKb.ROW_H / p
 
-    /** a press at [aboveP] pitches above (positive) or below (negative) the printed edge, [dxP] from the bar's centre, that produced [key] */
+    /** a press at [aboveP] pitches above (positive) or below (negative) the printed edge, [dxP] from the bar's center, that produced [key] */
     private fun nearTap(rig: Rig, key: Int, aboveP: Float, dxP: Float): Tap {
         rig.t += 150; rig.now = rig.t
         val tap = TestKb.tap(Keys.SPACE, rig.t, dxP, edgeDy - aboveP, pressed = key)

@@ -81,11 +81,11 @@ object VbSearch {
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
             "key targets language model llm next letter", VbScreen.DATA),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
-            "key targets overlay regions visualise draw $DEBUG", VbScreen.DATA),
+            "key targets overlay regions visualize draw $DEBUG", VbScreen.DATA),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
             "key targets overlay language model compare $DEBUG", VbScreen.DATA),
         VbEntry(KeyViz.PREF_SHAPES, R.string.vb_show_key_shapes_title, R.string.vb_show_key_shapes_summary,
-            "key targets shapes borders regions lines draw show visualise", VbScreen.DATA),
+            "key targets shapes borders regions lines draw show visualize", VbScreen.DATA),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
@@ -141,7 +141,7 @@ object VbSearch {
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
             "learner learned decision weights decoder defaults delete", VbScreen.DATA),
         VbEntry(dev.vibeboard.collect.VbPosture.PREF, R.string.vb_posture_touch_title, R.string.vb_posture_touch_summary,
-            "posture one handed thumb hand key centres targets", VbScreen.DATA),
+            "posture one handed thumb hand key centers targets", VbScreen.DATA),
         VbEntry("vb_posture_calibrate", R.string.vb_posture_calibrate, R.string.vb_posture_calibrate_summary,
             "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.DATA),
         VbEntry("vb_posture_calibration_delete", R.string.vb_posture_calibration_delete, R.string.vb_posture_calibration_delete_summary,
@@ -194,7 +194,7 @@ object VbSearch {
         VbEntry(LlmPrefs.CUSTOM_MIX_MARGIN, R.string.vb_llm_mix_margin, R.string.vb_llm_mix_margin_summary,
             "model language llm advanced mixture custom own replacement margin threshold lead number tuning", VbScreen.MODEL),
         VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
-            "model language llm advanced mixture weights custom catalogue default undo", VbScreen.MODEL),
+            "model language llm advanced mixture weights custom catalog default undo", VbScreen.MODEL),
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */

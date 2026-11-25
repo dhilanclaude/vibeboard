@@ -44,7 +44,7 @@ import kotlin.test.Test
  * the stock detection and the personal hit regions get wrong. The export is read from the path only; nothing of it is printed
  * except aggregates.
  *
- * Each sampled tap becomes a touch point: the centre of its target key's cell plus (dx, dy) of the sample. The wanted key is the
+ * Each sampled tap becomes a touch point: the center of its target key's cell plus (dx, dy) of the sample. The wanted key is the
  * tap's label (the key it was aimed at), the decision is the stock KeyDetector or the engine's KeyHit.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -88,7 +88,7 @@ class ReplayExportTest {
         assumeTrue("no export given (VB_REPLAY_EXPORT)", path != null)
         val data = CollectCodec.fromGzip(File(path!!).readBytes(), { 0L })
         val exported = data.stats
-        // the profile with the most labelled taps
+        // the profile with the most labeled taps
         val perProfile = HashMap<Int, Double>()
         for ((k, c) in exported.cells) perProfile.merge(k.profile, c.n, Double::plus)
         val pid = perProfile.maxByOrNull { it.value }!!.key
@@ -238,7 +238,7 @@ class ReplayExportTest {
 
     /**
      * The movable top edge of the space bar on a real export: the shift each column above the bar would get, and what it costs, measured
-     * on the labelled taps that were aimed at the letters above the bar (those the stock detection gave to the letter). Prints aggregates only.
+     * on the labeled taps that were aimed at the letters above the bar (those the stock detection gave to the letter). Prints aggregates only.
      * The benefit (missed spaces recovered) cannot be measured here: the export has no label for a tap that was aimed at the bar and landed on a
      * letter before the build that labels them.
      */
@@ -265,7 +265,7 @@ class ReplayExportTest {
         val bar = cur.keyTable().first { it.code == Keys.SPACE }
         println("SPACE built keyboard ${kb.mOccupiedWidth}x${kb.mOccupiedHeight}; bar cell x ${(bar.cx - bar.width / 2).toInt()}..${(bar.cx + bar.width / 2).toInt()} y ${(bar.cy - bar.height / 2).toInt()}..${(bar.cy + bar.height / 2).toInt()} (height ${f1(bar.height / pitch)} P)")
 
-        // what the export says about the Space taps that registered as Space (all in units of P, relative to the bar's cell centre)
+        // what the export says about the Space taps that registered as Space (all in units of P, relative to the bar's cell center)
         var n = 0.0; var sx = 0.0; var sxx = 0.0; var sy = 0.0; var syy = 0.0; var far = 0.0
         for ((k, c) in exported.cells) if (k.profile == pid && k.target == Keys.SPACE && k.tier == dev.vibeboard.collect.Tier.PLAIN) { n += c.n; sx += c.v[dev.vibeboard.collect.TouchCell.SDX]; sxx += c.v[dev.vibeboard.collect.TouchCell.SDXX]; sy += c.v[dev.vibeboard.collect.TouchCell.SDY]; syy += c.v[dev.vibeboard.collect.TouchCell.SDYY]; far += c.far }
         val mY = sy / n; val sdY = sqrt(syy / n - mY * mY); val mX = sx / n; val sdX = sqrt(sxx / n - mX * mX)
@@ -279,7 +279,7 @@ class ReplayExportTest {
         println("SPACE table: profiles used ${table.profilesUsed} (export profile $pid), letters with data ${table.offsets.count { it.n > 0 && Keys.isAlignable(it.code) }}")
         for (c in columns.values.sortedBy { cur.centreX(it.code) }) println("SPACE column ${Keys.name(c.code)}: shift ${f1(c.shiftPx.toDouble())} px = ${"%.3f".format(c.shiftPx / pitch)} P (unclamped ${"%.3f".format(c.rawShiftPx / pitch)} P); space landing ${"%.3f".format(c.spaceMeanPx / pitch)} P sd ${"%.3f".format(c.spaceSigmaPx / pitch)}; letter landing ${"%.3f".format(c.letterMeanPx / pitch)} P sd ${"%.3f".format(c.letterSigmaPx / pitch)}; letter taps ${c.letterTaps.toInt()}, Space taps in column (model) ${c.spaceTapsInColumn.toInt()}")
 
-        // the labelled taps as touch points
+        // the labeled taps as touch points
         val detector = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
         class Pt(val target: Int, val x: Float, val y: Float, val pressed: Int)
         val pts = exported.sample.filter { it.profile == pid && cur.hasKey(it.target) }.map {
@@ -358,7 +358,7 @@ class ReplayExportTest {
 
     /**
      * Summary of the Space sample of an export (when it has one): where taps land on the bar, as counts only. A coarse histogram of the
-     * landing points of the taps that registered as Space, the same for the taps labelled as aimed at Space that landed on a letter key, and a
+     * landing points of the taps that registered as Space, the same for the taps labeled as aimed at Space that landed on a letter key, and a
      * fit along the bar of one normal distribution against a mixture of two (means, spreads, shares). Nothing about the hit decision.
      */
     @Test fun replaySpaceSampleSummary() {

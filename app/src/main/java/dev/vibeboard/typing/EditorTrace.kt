@@ -92,7 +92,7 @@ object EditorTrace {
     @JvmStatic fun start(setting: Boolean, password: Boolean, packageName: String?, inputType: Int, imeOptions: Int, restarting: Boolean) =
         start(setting, password, false, false, packageName, inputType, imeOptions, restarting)
 
-    /** [hardOff]: password, e-mail, address, own app, lock screen: never recorded. [privateField]: incognito, no personalised learning, no suggestions: recorded only with [privateSwitch] (priv=1, no fingerprints) */
+    /** [hardOff]: password, e-mail, address, own app, lock screen: never recorded. [privateField]: incognito, no personalized learning, no suggestions: recorded only with [privateSwitch] (priv=1, no fingerprints) */
     @JvmStatic fun start(setting: Boolean, hardOff: Boolean, privateField: Boolean, privateSwitch: Boolean, packageName: String?, inputType: Int, imeOptions: Int, restarting: Boolean) {
         this.fieldPrivate = privateField; this.privateSwitch = privateSwitch
         if (!setting) { if (active || count > 0) clear(); active = false; return }

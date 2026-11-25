@@ -140,7 +140,7 @@ class PredictGatingTest {
     }
 
 
-    // no-personalised-learning fields (IME_FLAG_NO_PERSONALIZED_LEARNING) are class 2 of the log, excluded by the next test; the Robolectric editor shadow does not carry imeOptions into InputAttributes
+    // no-personalized-learning fields (IME_FLAG_NO_PERSONALIZED_LEARNING) are class 2 of the log, excluded by the next test; the Robolectric editor shadow does not carry imeOptions into InputAttributes
     @Test fun fieldClassesWhereTheMachineryIsOffAreExcludedHereAndPrivateOnesAreNot() {
         field(InputType.TYPE_CLASS_TEXT)
         for (cls in listOf(1, 4, 5, 6, 7, 8)) { VbPredict.fieldClassForTest = { cls }; strip() }   // password, e-mail, URI, own app, locked, unknown

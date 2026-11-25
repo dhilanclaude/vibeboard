@@ -151,7 +151,7 @@ class VbSearchTest {
             "custom mixture" to listOf(LlmPrefs.CUSTOM_MIX),
             "n-gram weight" to listOf(LlmPrefs.CUSTOM_MIX_NGRAM),
             "model weight" to listOf(LlmPrefs.CUSTOM_MIX_MODEL),
-            "reset to the catalogue" to listOf("vb_llm_mix_reset"),
+            "reset to the catalog" to listOf("vb_llm_mix_reset"),
         )
         for ((query, keys) in expected) {
             val found = find(query)

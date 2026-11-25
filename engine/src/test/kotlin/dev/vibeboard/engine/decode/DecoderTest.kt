@@ -139,7 +139,7 @@ class DecoderTest {
     }
 
     @Test fun personalOffsetShiftsTheDecision() {
-        // a typist whose touches land 0.4 key above centre: a touch at the top edge of 'x' belongs to 'x', not to the row above
+        // a typist whose touches land 0.4 key above center: a touch at the top edge of 'x' belongs to 'x', not to the row above
         val shifted = TouchModel.simple(geo, 0.2, offsets = { k -> if (k.isLetter) doubleArrayOf(0.0, -0.4) else doubleArrayOf(0.0, 0.0) })
         val k = geo.byCode['c'.code]!!
         val px = k.cx; val py = k.cy - 0.4 * geo.pitch

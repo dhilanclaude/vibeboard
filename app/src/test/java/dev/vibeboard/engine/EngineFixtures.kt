@@ -22,7 +22,7 @@ fun testGeometry(signature: String = "sigA", layout: String = "qwerty", width: I
     return KeyGeometry(Profile.of(false, width, 560, TestKb.P, TestKb.ROW_H, layout, signature = signature), centres)
 }
 
-/** Adds [n] labelled taps (tier plain) of [code], all landing at the offset ([dx], [dy]) px from the key's cell centre, to [stats]. */
+/** Adds [n] labeled taps (tier plain) of [code], all landing at the offset ([dx], [dy]) px from the key's cell center, to [stats]. */
 fun feed(stats: StatsStore, g: KeyGeometry, code: Int, dx: Float, dy: Float, n: Int, week: Int = 202647) {
     repeat(n) { i ->
         val tap = Tap(code, g.centreX(code) + dx, g.centreY(code) + dy, 1000L + i * 1000, g)
@@ -32,7 +32,7 @@ fun feed(stats: StatsStore, g: KeyGeometry, code: Int, dx: Float, dy: Float, n: 
 }
 
 /**
- * Adds [n] labelled taps of [code] spread normally around the offset ([mx], [my]) px from the key's cell centre (spreads [sx], [sy] px), to [stats];
+ * Adds [n] labeled taps of [code] spread normally around the offset ([mx], [my]) px from the key's cell center (spreads [sx], [sy] px), to [stats];
  * with [minDy] only taps with dy >= minDy are kept (those the stock edge of the key let through).
  */
 fun feedNormal(stats: StatsStore, g: KeyGeometry, code: Int, mx: Float, my: Float, sx: Float, sy: Float, n: Int, seed: Long,

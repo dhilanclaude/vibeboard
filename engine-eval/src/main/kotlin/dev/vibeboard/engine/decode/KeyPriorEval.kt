@@ -27,7 +27,7 @@ fun keyPriorEval(args: List<String>) {
     val geometry = ref.geometry()
     val sums = ex.modelSums(ref)
     val spread = (a["spread"] ?: "0.9").toDouble()
-    // the typist (and the keyboard's model of them): `typist=iso` lands at the printed centres with one isotropic spread (where the earlier one-width assumption is exact)
+    // the typist (and the keyboard's model of them): `typist=iso` lands at the printed centers with one isotropic spread (where the earlier one-width assumption is exact)
     val typist = a["typist"] ?: "perkey"
     val tm = TouchModel.fit(geometry, sums, FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
     status("loading")
@@ -83,7 +83,7 @@ fun keyPriorEval(args: List<String>) {
     // sentence is a message here, so its first word has no model prior, as at a field start), for its best K word-start tokens.
     // the single decision function (docs/engine-decoder.md, "One decision function"): `field=protected|free [gamma=G] [sigma=S] [punct=0|1]` on a system
     // with a prior; `cmp=1` also compares it, tap by tap and at one uniform point per tap, with the old rule (PriorRule with gamma cap core reach of the
-    // line, static base = the line's base) under the same prior; `adv=1` gives every letter tap a confidently wrong prior (its nearest neighbour 0.95)
+    // line, static base = the line's base) under the same prior; `adv=1` gives every letter tap a confidently wrong prior (its nearest neighbor 0.95)
     class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024,
               val field: TapFieldParams? = null, val sigma: Double? = null, val punct: Boolean = true, val cmp: Boolean = false, val adv: Boolean = false,
               /** `axes=1`: a width across and one up and down (TapField.sharedSigmas); `edge=1`: the space bar's edge (the static base's) inside the function; `zero=1`: no context term */
@@ -107,7 +107,7 @@ fun keyPriorEval(args: List<String>) {
     val candsP = TapField.candidates(geometry, true); val candsN = TapField.candidates(geometry, false)
     System.err.println("FIELD sigma=%.3f P (shared width of the typist's model, before clamping)".format(fieldSigma))
     val fieldSigmas = TapField.sharedSigmas(tm)
-    // the static base's space edge as a move per letter column (px): where, on the letter's centre line, the bar takes over from the letter
+    // the static base's space edge as a move per letter column (px): where, on the letter's center line, the bar takes over from the letter
     val edgeShift = HashMap<Int, Double>()
     for (c in aboveBar) {
         val k = geometry.byCode[c]!!
@@ -123,7 +123,7 @@ fun keyPriorEval(args: List<String>) {
             sigmaYP = sys.sigma ?: fieldSigmas[1].takeIf { sys.axes } ?: fieldSigma, spaceEdge = if (sys.edge) { c -> edgeShift[c] ?: 0.0 } else null)
     val letterKeys = geometry.keys.filter { it.isLetter }
     val areaTop = letterKeys.minOf { it.cy - it.h / 2 }; val areaBottom = bar.cy + bar.h / 2
-    /** the confidently wrong prior for a tap aimed at [aim] landing at (x, y): the aim's nearest letter neighbour (to the touch) gets almost everything */
+    /** the confidently wrong prior for a tap aimed at [aim] landing at (x, y): the aim's nearest letter neighbor (to the touch) gets almost everything */
     fun advPrior(aim: Int, x: Double, y: Double): KeyPrior {
         var nb = -1; var bd = Double.MAX_VALUE
         for (k in letterKeys) if (k.code != aim) { val d = (k.cx - x) * (k.cx - x) + (k.cy - y) * (k.cy - y); if (d < bd) { bd = d; nb = k.code } }
@@ -293,7 +293,7 @@ fun keyPriorEval(args: List<String>) {
                         }
                     }
                     if (adv) {
-                        // where the tap landed: distance from the aimed key's centre in pitches
+                        // where the tap landed: distance from the aimed key's center in pitches
                         val ak = geometry.byCode[aim]!!
                         val dist = Math.hypot(x - ak.cx, y - ak.cy) / geometry.pitch
                         val bin = if (dist < 0.2) "0" else if (dist < 0.35) "1" else "2"

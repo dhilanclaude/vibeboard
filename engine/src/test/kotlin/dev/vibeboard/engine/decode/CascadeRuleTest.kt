@@ -60,7 +60,7 @@ class CascadeRuleTest {
     }
 
     @Test fun aUserWordTheModelDislikesIsKeptWhereVersionFourReplacedIt() {
-        // the user's slang typed cleanly: touch favours it by 3, the model prefers the common word by 10 nats, the user's words lift it by 8 in the n-gram
+        // the user's slang typed cleanly: touch favors it by 3, the model prefers the common word by 10 nats, the user's words lift it by 8 in the n-gram
         val set = listOf(hu("ngl", 0.0, -6.0, -14.0, literal = true), hu("not", -3.0, -5.0, -5.0))
         val lm = doubleArrayOf(-16.0, -6.0)
         // version 4: typed -1.2 - 7.2 = -8.4, other -3 - 1.0 - 2.7 = -6.7: replaced; version 5: typed -2.8 + 4.0 - 7.2 = -6.0: kept

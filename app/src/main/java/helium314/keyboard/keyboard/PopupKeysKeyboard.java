@@ -311,7 +311,7 @@ public final class PopupKeysKeyboard extends Keyboard {
 
         // vibeboard: a key a little wider than a standard key (e.g. the 1.5 key wide period) anchors its popup like a standard
         // key at its left end, so the popup has the room to the right it had before the key was widened. Wider keys (space
-        // bar) keep the popup centred on the key.
+        // bar) keep the popup centered on the key.
         private int vbAnchorWidth(final Key key) {
             final int standard = mParams.mAbsolutePopupKeyWidth - key.getHorizontalGap(); // width of a standard key
             return key.getWidth() > standard && key.getWidth() < 2 * standard ? standard : key.getWidth();

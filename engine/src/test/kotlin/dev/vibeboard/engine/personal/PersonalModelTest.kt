@@ -174,7 +174,7 @@ class PersonalModelTest {
         assertTrue(w[0] > ln(2.0), "a repeated continuation is boosted: ${w[0]}")
         assertTrue(w[1] < 0.0 && w[2] < 0.0)
         for (x in w) assertTrue(x <= ln(50.0) + 1e-9 && x >= ln(0.5) - 1e-9)
-        // normalised: the background mass of the candidates is kept (as far as the bounds allow)
+        // normalized: the background mass of the candidates is kept (as far as the bounds allow)
         val before = bg.sumOf { exp(it) }; val after = bg.indices.sumOf { exp(bg[it] + w[it]) }
         assertTrue(abs(after - before) / before < 0.5, "$before $after")
     }
