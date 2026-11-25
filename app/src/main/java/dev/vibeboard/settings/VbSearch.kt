@@ -177,6 +177,14 @@ object VbSearch {
             "model language llm threads cpu cores speed performance", VbScreen.MODEL),
         VbEntry("vb_llm_benchmark", R.string.vb_llm_benchmark, R.string.vb_llm_benchmark_summary,
             "model language llm speed performance test timing", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX, R.string.vb_llm_custom_mix, R.string.vb_llm_custom_mix_summary,
+            "model language llm advanced mixture weights custom own n-gram ngram balance correction autocorrect tuning", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX_NGRAM, R.string.vb_llm_mix_ngram, null,
+            "model language llm advanced mixture weights custom own ngram number tuning", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX_MODEL, R.string.vb_llm_mix_model, null,
+            "model language llm advanced mixture weights custom own number tuning", VbScreen.MODEL),
+        VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
+            "model language llm advanced mixture weights custom catalogue default undo", VbScreen.MODEL),
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */

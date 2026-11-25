@@ -53,6 +53,15 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     /** Probability that the space between two words gets no tap at all (the words are glued: "helloworld"); 0: never (and no random numbers used). */
     var omitSpace: Double = 0.0
     private val slipKeys = intArrayOf('c'.code, 'v'.code, 'b'.code, 'n'.code, 'm'.code)
+    /** Probability per word typed without other mistakes that one of its taps lands on an adjacent letter making another lexicon word (a forced real-word slip, drawn from that letter's touch model); 0: never (and no random numbers used). */
+    var rwInject: Double = 0.0
+    /** forced real-word slips made so far */
+    var rwInjected: Int = 0
+    private val slipNb: Map<Int, IntArray> by lazy {
+        val codes = ('a'..'z').map { it.code }.filter { geometry.byCode[it] != null }.toIntArray()
+        val nb = TouchModel.slipNeighbours(geometry, codes, TouchModel.SLIP_DIRECTIONS)
+        codes.indices.associate { codes[it] to nb[it].first.map { j -> codes[j] }.toIntArray() }
+    }
     private val adjacent: Map<Int, IntArray> = ('a'..'z').associate { a ->
         val ka = geometry.byCode[a.code]!!
         a.code to ('a'..'z').filter { b -> b != a && geometry.byCode[b.code]!!.let { kb ->
@@ -178,7 +187,20 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
         val out = ArrayList<SimToken>()
         var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0; var slips = 0; var omits = 0
         for ((wi, w) in words.withIndex()) {
-            for (a in aims(w, rnd)) { val p = draw(a, rnd, false); curX += p[0]; curY += p[1]; trace?.add(doubleArrayOf(a.toDouble(), p[0], p[1])) }
+            val letters = aims(w, rnd)
+            // a forced real-word slip (rwInject): one tap of a word typed without other mistakes lands on an adjacent letter that makes another lexicon word
+            var forced = -1; var forcedTo = 0
+            if (rwInject > 0.0 && rnd.nextDouble() < rwInject && w.all { it in 'a'..'z' } && letters.size == w.length && letters.indices.all { letters[it] == w[it].code }) {
+                val opts = ArrayList<IntArray>()
+                for (i in w.indices) for (b in slipNb[w[i].code] ?: IntArray(0)) {
+                    val v = w.substring(0, i) + b.toChar() + w.substring(i + 1)
+                    if (lex.indexOf(v) >= 0) opts += intArrayOf(i, b)
+                }
+                if (opts.isNotEmpty()) { val o = opts[rnd.nextInt(opts.size)]; forced = o[0]; forcedTo = o[1]; rwInjected++ }
+            }
+            for ((li, a) in letters.withIndex()) {
+                val p = draw(if (li == forced) forcedTo else a, rnd, false); curX += p[0]; curY += p[1]; trace?.add(doubleArrayOf(a.toDouble(), p[0], p[1]))
+            }
             curW += w; if (oolFlags[wi]) ool++
             if (wi == words.size - 1) break
             if (omitSpace > 0.0 && rnd.nextDouble() < omitSpace) { hidden++; omits++; continue }

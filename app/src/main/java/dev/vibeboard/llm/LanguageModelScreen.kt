@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -28,6 +30,7 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
+import helium314.keyboard.settings.dialogs.TextInputDialog
 import helium314.keyboard.settings.filePicker
 import helium314.keyboard.settings.preferences.Preference
 import helium314.keyboard.settings.preferences.PreferenceCategory
@@ -45,6 +48,12 @@ internal fun openInBrowser(ctx: Context, url: String) {
     }
 }
 
+/** the numbers the custom-weights rows show: what was stored (limited to the ranges), else the loaded model's catalogue value */
+internal fun shownMixNgram(prefs: android.content.SharedPreferences, catalogue: ModelProfile): Double =
+    prefs.getString(LlmPrefs.CUSTOM_MIX_NGRAM, null)?.let(MixWeights::parse)?.coerceIn(MixWeights.NGRAM_MIN, MixWeights.NGRAM_MAX) ?: catalogue.ngramWeight
+internal fun shownMixModel(prefs: android.content.SharedPreferences, catalogue: ModelProfile): Double =
+    prefs.getString(LlmPrefs.CUSTOM_MIX_MODEL, null)?.let(MixWeights::parse)?.coerceIn(MixWeights.MODEL_MIN, MixWeights.MODEL_MAX) ?: catalogue.modelWeight
+
 @Composable
 fun LanguageModelScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -57,6 +66,8 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
     var benchmarkRunning by remember { mutableStateOf(false) }
     var threads by remember { mutableStateOf(runtime.engine.threads()) }
     val prefs = ctx.prefs()
+    var mixTick by remember { mutableStateOf(0) }       // bumped when the custom mixture weights change, so that their rows are read again
+    var editingMix by remember { mutableStateOf(0) }    // 0 none, 1 the n-gram weight, 2 the model weight
 
     val picker = filePicker { uri -> import.start(uri) }
 
@@ -196,7 +207,66 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     Text(it, Modifier.padding(16.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
+
+            // advanced, last on the screen: the user's own mixture weights (dev.vibeboard.llm.MixWeights); nothing is stored until something is changed here
+            val tick = mixTick
+            val catalogue = ModelProfiles.active
+            PreferenceCategory(stringResource(R.string.vb_llm_category_mix))
+            key(tick) {
+                SwitchPreference(
+                    name = stringResource(R.string.vb_llm_custom_mix),
+                    key = LlmPrefs.CUSTOM_MIX,
+                    default = false,
+                    description = stringResource(R.string.vb_llm_custom_mix_summary),
+                ) { MixWeights.load(prefs); mixTick++ }
+            }
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_ngram),
+                description = stringResource(R.string.vb_llm_mix_ngram_summary, MixWeights.format(shownMixNgram(prefs, catalogue)), MixWeights.format(catalogue.ngramWeight)),
+                onClick = { editingMix = 1 },
+            )
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_model),
+                description = stringResource(R.string.vb_llm_mix_model_summary, MixWeights.format(shownMixModel(prefs, catalogue)), MixWeights.format(catalogue.modelWeight)),
+                onClick = { editingMix = 2 },
+            )
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_reset),
+                description = stringResource(R.string.vb_llm_mix_reset_summary),
+                onClick = {
+                    prefs.edit { remove(LlmPrefs.CUSTOM_MIX); remove(LlmPrefs.CUSTOM_MIX_NGRAM); remove(LlmPrefs.CUSTOM_MIX_MODEL) }
+                    MixWeights.load(prefs)
+                    mixTick++
+                },
+            )
         }
+    }
+
+    if (editingMix != 0) {
+        val ngram = editingMix == 1
+        val catalogue = ModelProfiles.active
+        val lo = if (ngram) MixWeights.NGRAM_MIN else MixWeights.MODEL_MIN
+        val hi = if (ngram) MixWeights.NGRAM_MAX else MixWeights.MODEL_MAX
+        TextInputDialog(
+            onDismissRequest = { editingMix = 0 },
+            onConfirmed = { text ->
+                val v = MixWeights.parse(text)
+                if (v != null && v in lo..hi) {
+                    // both numbers are stored together, so that the other one stays what the screen showed
+                    val n = if (ngram) v else shownMixNgram(prefs, catalogue)
+                    val m = if (ngram) shownMixModel(prefs, catalogue) else v
+                    prefs.edit { putString(LlmPrefs.CUSTOM_MIX_NGRAM, MixWeights.format(n)); putString(LlmPrefs.CUSTOM_MIX_MODEL, MixWeights.format(m)) }
+                    MixWeights.load(prefs)
+                    mixTick++
+                }
+                editingMix = 0
+            },
+            title = { Text(stringResource(if (ngram) R.string.vb_llm_mix_ngram else R.string.vb_llm_mix_model)) },
+            description = { Text(stringResource(R.string.vb_llm_mix_range, MixWeights.format(lo), MixWeights.format(hi))) },
+            initialText = MixWeights.format(if (ngram) shownMixNgram(prefs, catalogue) else shownMixModel(prefs, catalogue)),
+            keyboardType = KeyboardType.Decimal,
+            checkTextValid = { t -> MixWeights.parse(t)?.let { it in lo..hi } == true },
+        )
     }
 
     ModelImportDialogs(import)

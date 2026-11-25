@@ -12,7 +12,7 @@ class CascadeRuleTest {
 
     @Test fun mixScoreWeighsTouchAtFaceValueAndBothLanguageModelsBelowIt() {
         assertEquals(-1.0 + 0.2 * -10.0 + 0.45 * -20.0, CascadeRule.mixScore(-1.0, -10.0, -20.0), 1e-12)
-        assertEquals(0.2, CascadeRule.MIX_NGRAM); assertEquals(0.45, CascadeRule.MIX_MODEL); assertEquals(0.0, CascadeRule.MIX_MARGIN)
+        assertEquals(0.2, CascadeRule.MIX_NGRAM); assertEquals(0.45, CascadeRule.MIX_MODEL); assertEquals(0.5, CascadeRule.MIX_MARGIN)
     }
 
     @Test fun aClearSlipIsReplaced() {

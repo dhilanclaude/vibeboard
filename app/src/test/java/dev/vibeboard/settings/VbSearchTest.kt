@@ -147,6 +147,11 @@ class VbSearchTest {
             "export" to listOf("vb_data_export", "vb_corrlog_export", "vb_backup_file_make"),
             "start suggestions" to listOf(VbScreen.START.entryKey, Settings.PREF_VB_START_ENABLED),
             "correction log" to listOf(VbScreen.CORRECTION_LOG.entryKey, "vb_corrlog_view"),
+            "mixture weights" to listOf(LlmPrefs.CUSTOM_MIX, LlmPrefs.CUSTOM_MIX_NGRAM, LlmPrefs.CUSTOM_MIX_MODEL, "vb_llm_mix_reset"),
+            "custom mixture" to listOf(LlmPrefs.CUSTOM_MIX),
+            "n-gram weight" to listOf(LlmPrefs.CUSTOM_MIX_NGRAM),
+            "model weight" to listOf(LlmPrefs.CUSTOM_MIX_MODEL),
+            "reset to the catalogue" to listOf("vb_llm_mix_reset"),
         )
         for ((query, keys) in expected) {
             val found = find(query)
@@ -158,6 +163,7 @@ class VbSearchTest {
         // and a result of a Vibeboard screen opens that screen
         assertEquals(VbScreen.DATA.route, route(KeyPriors.MODE_PREF))
         assertEquals(VbScreen.MODEL.route, route(LlmPrefs.THREADS))
+        for (k in listOf(LlmPrefs.CUSTOM_MIX, LlmPrefs.CUSTOM_MIX_NGRAM, LlmPrefs.CUSTOM_MIX_MODEL, "vb_llm_mix_reset")) assertEquals(VbScreen.MODEL.route, route(k), k)
         assertEquals(VbScreen.START.route, route(Settings.PREF_VB_START_ENABLED))
         assertEquals(VbScreen.CORRECTION_LOG.route, route("vb_corrlog_view"))
         assertEquals(VbScreen.CORRECTION_LOG.route, route("vb_corrlog_export"))
