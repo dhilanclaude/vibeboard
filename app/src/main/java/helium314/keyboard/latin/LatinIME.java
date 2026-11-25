@@ -1322,6 +1322,11 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) { // vibeboard: the decision inspector is being typed into: the key goes to its buffer, never to the editor
+            dev.vibeboard.inspect.DecisionInspector.evalKey(event.getCodePoint(), event.getKeyCode());
+            mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+            return;
+        }
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
             mRichImm.switchToShortcutIme(this);
         }
@@ -1332,7 +1337,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onTextInput(@Nullable String rawText) {
-        if (rawText == null) return;
+        if (rawText == null || dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: not into the editor while the inspector is typed into
         // TODO: have the keyboard pass the correct key code when we need it.
         Event event = Event.createSoftwareTextEvent(rawText, KeyCode.MULTIPLE_CODE_POINTS, null);
         InputTransaction completeInputTransaction = mInputLogic.onTextInput(mSettings.getCurrent(),
@@ -1343,20 +1348,24 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onStartBatchInput() {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
         mInputLogic.onStartBatchInput(mSettings.getCurrent(), mKeyboardSwitcher, mHandler);
         mGestureConsumer.onGestureStarted(mRichImm.getCurrentSubtypeLocale(), mKeyboardSwitcher.getKeyboard());
     }
 
     public void onUpdateBatchInput(final InputPointers batchPointers) {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
         mInputLogic.onUpdateBatchInput(batchPointers);
     }
 
     public void onEndBatchInput(final InputPointers batchPointers) {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
         mInputLogic.onEndBatchInput(batchPointers);
         mGestureConsumer.onGestureCompleted(batchPointers);
     }
 
     public void onCancelBatchInput() {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
         mInputLogic.onCancelBatchInput(mHandler);
         mGestureConsumer.onGestureCanceled();
     }
@@ -1443,6 +1452,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: nothing is sent to the editor while the inspector is typed into
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
         if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(

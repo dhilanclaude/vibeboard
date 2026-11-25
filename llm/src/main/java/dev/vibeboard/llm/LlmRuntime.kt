@@ -25,6 +25,8 @@ object LlmPrefs {
     const val CUSTOM_MIX_NGRAM = "vb_custom_mix_ngram"
     /** the custom model weight (a decimal number as text, 0 to 1.5); absent: the loaded model's catalogue value */
     const val CUSTOM_MIX_MODEL = "vb_custom_mix_model"
+    /** the custom replacement margin (a decimal number as text, 0 to 3): how far another reading must lead the typed string; absent: the default in effect (CascadeRule.MIX_MARGIN) */
+    const val CUSTOM_MIX_MARGIN = "vb_custom_mix_margin"
 
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)

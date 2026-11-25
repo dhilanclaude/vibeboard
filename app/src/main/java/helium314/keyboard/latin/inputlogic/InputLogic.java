@@ -3178,6 +3178,7 @@ public final class InputLogic {
         }
         if (autoCorrectionOrNull != null && mWordComposer.isVbHandle() && !typedWord.equals(stringToCommit)) VbCollect.countOnly(mWordComposer.getVbHandleKind() == '#' ? "hashtags.corrected" : "handles.corrected"); // vibeboard: toward a handle typed before
         boolean isBatchMode = mWordComposer.isBatchMode();
+        if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.committed(typedWord, stringToCommit); // vibeboard: the decision inspector
         mVbWordMemory.joinTyped = vbJoinTyped;
         try {
             commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);

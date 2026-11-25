@@ -544,6 +544,8 @@ object DecoderShadow : DecoderHook {
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase())
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
+            if (dev.vibeboard.inspect.DecisionInspector.on && !c.live) dev.vibeboard.inspect.DecisionInspector.noteShadow(typed, r, c.xs, c.ys, context,
+                LiveState(ls.lexicon, ls.chars, touch, asset, status), uc.words, d.params, c.answer as? CascadeLive.Ticket, note?.stockWord?.takeIf { note.stockAuto == 1 })
             val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)
             val uni = shadowUni!!
             val uw = uc.words

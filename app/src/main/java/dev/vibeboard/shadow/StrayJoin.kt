@@ -70,6 +70,8 @@ object StrayJoin {
     private const val BLOCK_MAX = 50
 
     @JvmStatic fun invalidate() { synchronized(lock) { state.incrementAndGet(); ready = null; expected = null } }
+    /** the join reading computed for the composing word [typed] (read by the decision inspector; null: none yet) */
+    @JvmStatic fun readyFor(typed: String): JoinResult? = synchronized(lock) { ready?.takeIf { it.typed == typed }?.result }
     @JvmStatic fun forget() { invalidate(); pending.set(null); lastJoin = null; synchronized(blocked) { blocked.clear() } }
     @JvmStatic fun fieldEnded() { synchronized(blocked) { blockedHere.clear() } }
 

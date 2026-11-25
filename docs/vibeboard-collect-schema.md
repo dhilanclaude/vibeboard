@@ -463,6 +463,7 @@ No text: the analysis replays the short-word rule from it exactly where HeliBoar
   sentence of the calibration; the rows keep the order of the round (this is the only part of the export with an order, and only for that
   sentence). At most 400 rows per posture; a redone round replaces the earlier one; left out of the backup copy like the tap samples.
 Counters (no schema change): `posture.*`, listed in docs/engine-decoder.md, "Posture".
+**Schema 29: the replacement margin in effect** (branch p2-inspector). One more export-only header field, a number: `mix_margin_in_effect` (three decimals, e.g. `0.500`): the mixture's replacement margin as the word decision takes it for a lexicon word now: the user's own third number of "Custom mixture weights" while that switch is on and the margin is set, else the learned margin while `vb_learned_weights` acts, else the default (`CascadeRule.MIX_MARGIN`). The short-word and apostrophe extras are not part of it.
 
 **Schema 27: the mixture weights in effect** (branch p2-sliptail-cw; docs/engine-decoder.md, section 49). Export-only header fields, numbers only:
 `mix_weights_fields` (`ngram,model`), `mix_weights_in_effect` (the two weights of the word decision as it takes them now, three decimals, e.g. `0.220,0.580`: the
