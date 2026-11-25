@@ -1293,6 +1293,17 @@ New dictionary:
     <string name="vb_personal_forget_day_summary">Delete what was learned in the last 25 hours</string>
     <string name="vb_personal_forget_all">Forget everything I typed</string>
     <string name="vb_personal_forget_all_summary">Delete all stored words and phrases at once</string>
+    <string name="vb_slips_header">Check what was learned</string>
+    <string name="vb_slips_title">Check learned words that look like slips</string>
+    <string name="vb_slips_summary">One-time clean-up: learned words that look like a typo of, or the beginning of, a common word</string>
+    <string name="vb_slips_intro">These words are in what the keyboard learned from you but look like a typo of, or the beginning of, a common word. The list stays on this phone and is never sent anywhere. Checked words are forgotten, with everything learned together with them; uncheck the ones you meant to type.</string>
+    <string name="vb_slips_loading">Looking at what was learned…</string>
+    <string name="vb_slips_empty">No learned word looks like a slip.</string>
+    <string name="vb_slips_not_ready">The keyboard has not finished loading its dictionary. Try again in a moment.</string>
+    <string name="vb_slips_more">Showing the first %1$d of %2$d.</string>
+    <string name="vb_slips_forget">Forget checked (%1$d)</string>
+    <string name="vb_slips_keep">Keep all</string>
+    <string name="vb_slips_confirm">Forget %1$d words and everything learned together with them? This cannot be undone.</string>
     <string name="vb_personal_forget_all_confirm">Delete all the words and phrases the keyboard has learned from your typing?</string>
     <string name="vb_personal_off_ask">Nothing will be learned or used now. Also delete the words and phrases already stored?</string>
     <string name="vb_personal_delete">Delete</string>

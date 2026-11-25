@@ -46,6 +46,8 @@ object CollectPrefs {
  * crash the keyboard. All calls except [onSuggestions], [timing] and the persistence tasks happen on the main thread.
  */
 object VbCollect {
+    /** the numbers of [dev.vibeboard.personal.VbPersonal.storeStats] that the export carries, as personal_store_<key> (schema 30) */
+    private val STORE_STAT_KEYS = listOf("entries", "known", "once", "twice", "not_in_lexicon", "not_in_lexicon_known", "slip_like", "slip_like_known", "cleanup", "doubted", "vouched", "fixed", "band0", "band1", "band2", "band3")
     private class Rt(val app: Context) {
         val config = CollectConfig()
         val data = CollectData(StatsStore(), TimingLog { today() }, TuningLog { today() })
@@ -481,6 +483,8 @@ object VbCollect {
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()
             withDay["learned_corrections_taught"] = lc.taughtCount().toString()
+            // schema 30: numbers about the personal store (never a word): entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list, doubted, vouched, fixed, bands
+            try { dev.vibeboard.personal.VbPersonal.storeStats()?.let { st -> for (k in STORE_STAT_KEYS) withDay["personal_store_$k"] = (st[k] ?: 0).toString() } } catch (_: Throwable) {}
         } catch (_: Throwable) {}
         CollectCodec.writeGzip(r.data, withDay, out)
         return true

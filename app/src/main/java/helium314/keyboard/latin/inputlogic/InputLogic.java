@@ -325,6 +325,7 @@ public final class InputLogic {
             Event event = Event.createPunctuationSuggestionPickedEvent(suggestionInfo);
             return onCodeInput(settingsValues, event, keyboardCapsMode, handler);
         }
+        if (mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !suggestionInfo.isEmoji()) dev.vibeboard.personal.VbPersonal.onStripPick(mWordComposer.getTypedWord(), suggestion); // vibeboard: picking another word over the typed string counts against it in the personal store
         if (GestureDataGatheringKt.useBackgroundGathering) {
             if (mWordComposer.isBatchMode())
                 // should only happen selecting different suggestion for gesture typed word
@@ -1818,6 +1819,7 @@ public final class InputLogic {
             // We also need to unlearn the selected text.
             CharSequence selection = mConnection.getSelectedText(0);
             if (!TextUtils.isEmpty(selection)) {
+                dev.vibeboard.personal.VbPersonal.onFixed(selection.toString()); // vibeboard
                 unlearnWord(selection.toString(), sv, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
             }
             int numCharsDeleted = mConnection.getExpectedSelectionEnd() - mConnection.getExpectedSelectionStart();
@@ -2040,6 +2042,7 @@ public final class InputLogic {
         if (!mConnection.isCursorFollowedByWordCharacter(settingsValues.mSpacingAndPunctuations)) {
             String wordBeingDeleted = getWordAtCursor(settingsValues);
             if (!TextUtils.isEmpty(wordBeingDeleted)) {
+                dev.vibeboard.personal.VbPersonal.onFixed(wordBeingDeleted); // vibeboard: a committed word changed by hand counts against it in the personal store
                 unlearnWord(wordBeingDeleted, settingsValues, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
                 return true;
             }

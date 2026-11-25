@@ -25,6 +25,6 @@ class ShortKindExportTest {
         assertEquals(CollectCodec.toText(d), CollectCodec.toText(back))
         val f = CollectCodec.DECODER_FIELDS
         assertEquals(listOf("prev_check", "segment", "short_kind"), f.takeLast(3))
-        assertTrue(text.contains("\"schema\":29"))
+        assertTrue(text.contains("\"schema\":30"))
     }
 }

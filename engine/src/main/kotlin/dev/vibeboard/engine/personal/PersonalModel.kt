@@ -35,6 +35,10 @@ class PersonalParams(
     /** the unordered delta buckets kept for "forget the last hour / day" */
     val bucketHours: Int = 25,
     val maxWords: Int = 500_000,
+    /** a use that looks like a slip ([SlipEvidence]) counts 1 / [slipDivisor] of an ordinary use towards a word being known (two ordinary uses are needed) */
+    val slipDivisor: Int = 2,
+    /** a word the user changed or deleted more than this share of its kept uses stops being known (0.5: fixed twice after being kept twice) */
+    val fixShare: Double = 0.5,
 )
 
 /**
@@ -96,10 +100,12 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         return id
     }
 
-    private fun add(key: Long, amt: Double, day: Int): Boolean {
+    private fun add(key: Long, amt: Double, day: Int, suspect: Boolean = false): Boolean {
         val s = t.getOrAdd(key)
-        val fresh = t.uses[s] == 0
-        t.cnt[s] += amt; t.uses[s] = min(t.uses[s] + 1, 1_000_000); t.day[s] = day
+        val u = t.uses[s]
+        val fresh = nUses(u) == 0
+        t.cnt[s] += amt; t.day[s] = day
+        t.uses[s] = pack(min(nUses(u) + 1, MAX_USES), min(nSusp(u) + (if (suspect) 1 else 0), 63), nFix(u), vouched(u))
         return fresh
     }
 
@@ -113,15 +119,16 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
      * [boundary] >= 0: [w] is the first word after a boundary of that type ([Boundary]) and [before] (folded, or null) the word before the boundary: the
      * start entries are counted too. True if the word just became known (its second kept use: see [KNOWN_USES]).
      */
-    fun observe(w: String, c1: String?, c2: String?, hour: Long, boundary: Int = -1, before: String? = null): Boolean = write {
+    fun observe(w: String, c1: String?, c2: String?, hour: Long, boundary: Int = -1, before: String? = null, suspect: Boolean = false): Boolean = write {
         clock++
         if (!params.halfLifeWords.isInfinite() && (clock - base) / params.halfLifeWords > 40) rebase()
         val amt = scale()
         val day = (hour / 24).toInt()
         val a = idOf(w, true) ?: return@write false
         val handle = isHandle(w)
-        val fresh = add(wordKey(a), amt, day)
-        val becameKnown = t.uses[t.find(wordKey(a))] == KNOWN_USES
+        val s0 = t.find(wordKey(a)); val wasKnown = s0 >= 0 && knownSlot(s0)
+        val fresh = add(wordKey(a), amt, day, suspect)
+        val becameKnown = !wasKnown && knownSlot(t.find(wordKey(a)))
         if (fresh && !handle) nWords++
         if (!handle) total += amt   // a handle is its own class: it is not part of the words' mass
         touch(hour, wordKey(a), amt)
@@ -195,7 +202,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             pb[i] = exp(max(bgLp[i], MIN_LP))
             val pb0 = exp(max(bgUniLp[i], MIN_LP))
             // a word counts from its second kept use (or a restore), like its known-word status: one unnoticed typo gets no weight
-            val id = ids[cands[i]]?.takeIf { x -> t.find(wordKey(x)).let { s0 -> s0 >= 0 && t.uses[s0] >= KNOWN_USES } }
+            val id = ids[cands[i]]?.takeIf { x -> t.find(wordKey(x)).let { s0 -> s0 >= 0 && knownSlot(s0) } }
             val c0 = if (id != null) cntOf(wordKey(id)) / s else 0.0
             contributed?.set(i, c0 > 0.0)
             var pr = pb[i] * ((c0 + l0 * pb0) / (n0 + l0)) / pb0
@@ -227,7 +234,24 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         out.toList()
     } ?: emptyList()
 
-    private fun isKnownId(id: Int): Boolean { val s = t.find(wordKey(id)); return s >= 0 && t.uses[s] >= KNOWN_USES }
+    /** known (protected as typed, in the user-word trie, weighed by the decoder): see [knownSlot]; caller holds the lock */
+    private fun knownSlot(s: Int): Boolean = isKnownUses(t.uses[s])
+
+    private fun isKnownUses(u: Int): Boolean { val n = nUses(u); val p = params; val sus = min(nSusp(u), n); return vouched(u) || (n >= KNOWN_USES && p.slipDivisor * (n - sus) + sus >= p.slipDivisor * KNOWN_USES && nFix(u) <= n * p.fixShare) }
+
+    /** One word entry of the store, for the data screen, the counters and the one-time clean-up (never exported with its text). */
+    class WordInfo(val uses: Int, val suspect: Int, val fixes: Int, val vouched: Boolean, val known: Boolean, val f: Int)
+
+    /** Every word entry (not handles) with its evidence; a background thread (waits for a write to finish). */
+    fun forEachEntry(sink: (String, WordInfo) -> Unit) {
+        val list = readBlocking {
+            val sc = scale()
+            ArrayList<Pair<String, WordInfo>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0) { val u = t.uses[sl]; l.add(w to WordInfo(nUses(u), nSusp(u), nFix(u), vouched(u), isKnownUses(u), fOf(t.cnt[sl] / sc))) } } }
+        }
+        for ((w, i) in list) sink(w, i)
+    }
+
+    private fun isKnownId(id: Int): Boolean { val s = t.find(wordKey(id)); return s >= 0 && knownSlot(s) }
 
     /**
      * The two context levels of [context] (oldest first): [vKey] the last token's context key, [uvKey] the last two tokens' (-1: none), and the entry key
@@ -289,12 +313,12 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun topWords(n: Int): List<String> = read {
         val s = scale()
         val l = ArrayList<Pair<String, Double>>()
-        for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to t.cnt[sl] / s) }
+        for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && knownSlot(sl)) l.add(w to t.cnt[sl] / s) }
         l.sortedByDescending { it.second }.take(n).map { it.first }
     } ?: emptyList()
 
     /** The stored frequency (on the scale of the keyboard's user dictionaries, 100..140) of a word the store KNOWS (kept twice, or restored by the user), -1 otherwise (or busy). A word kept once is counted but not known: a single unnoticed typo must not become protected. */
-    fun userF(w: String): Int = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0 && t.uses[s] >= KNOWN_USES) fOf(t.cnt[s] / scale()) else -1 } ?: -1 } ?: -1
+    fun userF(w: String): Int = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0 && knownSlot(s)) fOf(t.cnt[s] / scale()) else -1 } ?: -1 } ?: -1
 
     private fun fOf(c: Double): Int = (100 + 10 * ln(1 + max(0.0, c)) / ln(2.0)).roundToInt().coerceIn(100, 140)
 
@@ -302,17 +326,35 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun markKnown(w: String): Boolean = write {
         val id = ids[w] ?: return@write false
         val s = t.find(wordKey(id))
-        if (s < 0 || t.uses[s] >= KNOWN_USES) return@write false
-        t.uses[s] = KNOWN_USES
+        if (s < 0 || vouched(t.uses[s])) return@write false
+        val was = knownSlot(s)
+        t.uses[s] = pack(max(nUses(t.uses[s]), KNOWN_USES), 0, 0, true)   // the user vouched for it: restore, "add to my words", "keep" in the clean-up
         changes++
-        true
+        !was
     }
+
+    /**
+     * The user changed or deleted [w] (a committed word, edited by hand or replaced from the suggestion strip): one fix against it (at most 15). A word the user
+     * fixed more often than it was kept stops being known ([knownSlot]); a word the user vouched for never does. True if the word is in the store and became unknown by it.
+     */
+    fun noteFixed(w: String): Boolean = write {
+        val id = ids[w] ?: return@write false
+        val s = t.find(wordKey(id))
+        if (s < 0 || vouched(t.uses[s])) return@write false
+        val was = knownSlot(s)
+        t.uses[s] = pack(nUses(t.uses[s]), nSusp(t.uses[s]), min(nFix(t.uses[s]) + 1, 15), false)
+        changes++
+        was && !knownSlot(s)
+    }
+
+    /** The store has [w] and kept it at least twice, but its evidence is against it (slip-like, or fixed by hand more often than kept): it is not known. */
+    fun doubts(w: String): Boolean = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); s >= 0 && nUses(t.uses[s]) >= KNOWN_USES && !knownSlot(s) } ?: false } ?: false
 
     /** Every word with its frequency as [userF] gives it (a background thread; waits for a write to finish). */
     fun forEachWord(sink: (String, Int) -> Unit) {
         val list = readBlocking {
             val s = scale()
-            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w to fOf(t.cnt[sl] / s)) } }
+            ArrayList<Pair<String, Int>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && knownSlot(sl)) l.add(w to fOf(t.cnt[sl] / s)) } }
         }
         for ((w, f) in list) sink(w, f)
     }
@@ -329,7 +371,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun forEachHandle(kind: Char, sink: (String, Int) -> Unit) {
         val list = readBlocking {
             val s = scale()
-            ArrayList<Pair<String, Int>>().also { l -> for ((w, id) in ids) { if (!isHandle(w) || w[0] != kind) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && t.uses[sl] >= KNOWN_USES) l.add(w.substring(1) to fOf(t.cnt[sl] / s)) } }
+            ArrayList<Pair<String, Int>>().also { l -> for ((w, id) in ids) { if (!isHandle(w) || w[0] != kind) continue; val sl = t.find(wordKey(id)); if (sl >= 0 && knownSlot(sl)) l.add(w.substring(1) to fOf(t.cnt[sl] / s)) } }
         }
         for ((w, f) in list) sink(w, f)
     }
@@ -338,7 +380,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     fun handleUses(name: String): Int = handleUses(HANDLE_PREFIX[0], name)
 
     /** how many times the token [kind] + [name] was kept (see [forEachHandle]) */
-    fun handleUses(kind: Char, name: String): Int = readBlocking { ids[kind + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) t.uses[s] else 0 } ?: 0 }
+    fun handleUses(kind: Char, name: String): Int = readBlocking { ids[kind + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) nUses(t.uses[s]) else 0 } ?: 0 }
     /** the faded count of [w] after [c1] (and [c2] before that); 0 if not stored */
     fun countOf(w: String, c1: String? = null, c2: String? = null): Double = readBlocking {
         val a = ids[w] ?: return@readBlocking 0.0
@@ -371,8 +413,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             for ((key, d) in b) {
                 val s = t.find(key)
                 if (s < 0) continue
-                t.cnt[s] -= d[0]; t.uses[s] -= d[1].toInt()
-                if (t.uses[s] <= 0 || t.cnt[s] <= 1e-12) t.remove(key)
+                t.cnt[s] -= d[0]; t.uses[s] = pack(max(0, nUses(t.uses[s]) - d[1].toInt()), nSusp(t.uses[s]), nFix(t.uses[s]), vouched(t.uses[s]))
+                if (nUses(t.uses[s]) <= 0 || t.cnt[s] <= 1e-12) t.remove(key)
             }
         }
         cleanUp()
@@ -473,7 +515,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         DataOutputStream(GZIPOutputStream(bo)).use { o ->
             // version 2 adds the start entries after the triples; a store without any is written as version 1 (readable by older builds)
             val starts = t.keyList().filter { tagOf(it) == TAG_START || tagOf(it) == TAG_START2 }
-            o.writeInt(MAGIC); o.writeByte(if (starts.isEmpty()) 1 else VERSION); o.writeByte(if (withBuckets) 1 else 0)
+            val flagged = t.keyList().any { tagOf(it) == 0 && (t.uses[t.find(it)] ushr 20) != 0 }   // version 3: a word entry has slip evidence or fixes in the high bits of its uses
+            o.writeInt(MAGIC); o.writeByte(if (flagged) 3 else if (starts.isEmpty()) 1 else 2); o.writeByte(if (withBuckets) 1 else 0)
             val wordKeys = t.keyList().filter { tagOf(it) == 0 }
             o.writeInt(wordKeys.size)
             for (key in wordKeys) { val id = idA(key); val sl = t.find(key); dense[id] = dense.size; o.writeUTF(words[id]!!); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
@@ -482,7 +525,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
                 o.writeInt(ks.size)
                 for (key in ks) { val sl = t.find(key); writeKey(o, key, dense); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
             }
-            if (starts.isNotEmpty()) {
+            if (starts.isNotEmpty() || flagged) {
                 o.writeInt(starts.size)
                 for (key in starts) { val sl = t.find(key); writeKey(o, key, dense); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
             }
@@ -518,7 +561,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         DataInputStream(GZIPInputStream(ByteArrayInputStream(bytes))).use { i ->
             if (i.readInt() != MAGIC) return null
             val version = i.readByte().toInt()
-            if (version != 1 && version != VERSION) return null
+            if (version !in 1..VERSION) return null
             val hasBuckets = i.readByte().toInt() == 1
             val n = i.readInt(); require(n in 0..params.maxWords)
             val ws = ArrayList<String>(n); val wv = ArrayList<Triple<Float, Int, Int>>(n)
@@ -562,7 +605,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             }
             fun put(key: Long, c: Float, day: Int, uses: Int) {
                 val sl = t.getOrAdd(key)
-                t.cnt[sl] += c * s; t.uses[sl] = min(t.uses[sl] + uses, 1_000_000); t.day[sl] = max(t.day[sl], day)
+                t.cnt[sl] += c * s; t.uses[sl] = mergeUses(t.uses[sl], uses); t.day[sl] = max(t.day[sl], day)
             }
             for ((j, v) in p.wv.withIndex()) if (map[j] >= 0) put(wordKey(map[j]), v.first, v.second, max(1, v.third))
             for ((k, v) in p.ngrams) keyOf(k)?.let { put(it, v.first, v.second, max(1, v.third)) }
@@ -578,13 +621,22 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     companion object {
         /** kept uses after which a word is known to the decoder (protected as typed, in the user-word trie) */
         const val KNOWN_USES = 2
+        private const val USES_MASK = (1 shl 20) - 1
+        private const val MAX_USES = 1_000_000
+        /** a word entry's [uses] holds more than the number of uses: bits 20..25 the uses that looked like slips (see [SlipEvidence]), 26..29 the times the user changed or deleted it, bit 30 the user vouched for it */
+        internal fun nUses(u: Int) = u and USES_MASK
+        internal fun nSusp(u: Int) = (u ushr 20) and 0x3F
+        internal fun nFix(u: Int) = (u ushr 26) and 0xF
+        internal fun vouched(u: Int) = (u ushr 30) and 1 == 1
+        internal fun pack(n: Int, susp: Int, fix: Int, vouched: Boolean = false): Int = (n and USES_MASK) or (min(susp, 63) shl 20) or (min(fix, 15) shl 26) or (if (vouched) 1 shl 30 else 0)
+        internal fun mergeUses(a: Int, b: Int): Int = pack(min(nUses(a) + nUses(b), MAX_USES), nSusp(a) + nSusp(b), nFix(a) + nFix(b), vouched(a) || vouched(b))
         /** the key of a handle in the store: "@" + the handle (see [forEachHandle]) */
         const val HANDLE_PREFIX = "@"
         /** the key prefix of a hashtag or channel name (a token that starts with "#"): its own class, like a handle */
         const val HASHTAG_PREFIX = "#"
         @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX) || w.startsWith(HASHTAG_PREFIX)
         private const val MAGIC = 0x56425053   // "VBPS"
-        private const val VERSION = 2
+        private const val VERSION = 3
         /** key tags: 0 word, 1 pair, 2 triple, then the start entries (boundary, word) and (word before, boundary, word); from [TAG_BCTX] on context slots of starts (never stored in files) */
         internal const val TAG_START = 3
         internal const val TAG_START2 = 4
