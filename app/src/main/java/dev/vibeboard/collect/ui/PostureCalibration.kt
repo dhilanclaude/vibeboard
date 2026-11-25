@@ -93,5 +93,5 @@ fun postureSummary(): String {
     val cal = (0..2).joinToString("/") { s.calibrationCount(it).toString() }
     val now = VbPosture.posterior()
     return "Detected: $shares; $sw changes. Now: " + String.format(java.util.Locale.ROOT, "two %.2f, right %.2f, left %.2f", now[0], now[1], now[2]) +
-        ". Calibration taps kept (two/right/left): $cal." + (if (VbPosture.live) " The posture centers decide." else " Shadow only.")
+        ". Calibration taps kept (two/right/left): $cal." + (if (VbPosture.live) " Each posture's own centers decide." else " Shadow only.")
 }

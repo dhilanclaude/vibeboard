@@ -141,7 +141,7 @@ object VbSearch {
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
             "learner learned decision weights decoder defaults delete", VbScreen.DATA),
         VbEntry(dev.vibeboard.collect.VbPosture.PREF, R.string.vb_posture_touch_title, R.string.vb_posture_touch_summary,
-            "posture one handed thumb hand key centers targets", VbScreen.DATA),
+            "posture one handed thumb hand key centers centres targets two thumbs", VbScreen.DATA),
         VbEntry("vb_posture_calibrate", R.string.vb_posture_calibrate, R.string.vb_posture_calibrate_summary,
             "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.DATA),
         VbEntry("vb_posture_calibration_delete", R.string.vb_posture_calibration_delete, R.string.vb_posture_calibration_delete_summary,

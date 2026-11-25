@@ -1400,7 +1400,7 @@ New dictionary:
     <!-- vibeboard: posture (docs/engine-decoder.md, "Posture") -->
     <string name="vb_posture_header">How you hold the phone (posture)</string>
     <string name="vb_posture_touch_title">Key centers per posture</string>
-    <string name="vb_posture_touch_summary">Off: the posture (two thumbs, right thumb only, left thumb only) is only detected and counted. On: while the keyboard is sure you type with one thumb, the keys use the centers learned for that thumb, which start from your usual ones. Works with Key targets (Protected or Free) and the personal hit regions on.</string>
+    <string name="vb_posture_touch_summary">Off: the key centers are learned from all your taps, as before, and the posture (two thumbs, right thumb only, left thumb only) is only detected and counted. On: typing with two thumbs uses centers learned only from your two-thumb taps, so one-handed typing no longer moves them, and while the keyboard is sure you type with one thumb, that thumb\'s own centers are used. Works with Key targets (Protected or Free) and the personal hit regions on.</string>
     <string name="vb_posture_calibrate">Calibrate postures (about 2 minutes)</string>
     <string name="vb_posture_calibrate_summary">Type one public sentence twice with two thumbs, twice with your right thumb only and twice with your left thumb only. Only the numbers of each tap and the posture are kept, in the encrypted data; they are erased with it and exported with the numbers.</string>
     <string name="vb_posture_calibration_delete">Delete the calibration</string>
