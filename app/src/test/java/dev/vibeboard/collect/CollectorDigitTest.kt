@@ -39,7 +39,7 @@ class CollectorDigitTest {
         assertEquals(1, r.lettersOf('t'.code, Tier.AUTO)); assertEquals(0, r.lettersOf('5'.code, Tier.AUTO))
         assertEquals(mapOf(ConfusionKey(0, r.week, Tier.AUTO, 't'.code, '5'.code) to 1L), r.store.confusion)
         assertEquals(1L, r.counter(Counter.wordClass(AlignClass.SUB1)))
-        // the tap is on the centre of the 5 key: one row above the centre of t
+        // the tap is on the center of the 5 key: one row above the center of t
         val cell = r.store.cells.entries.single { it.key.target == 't'.code }.value
         assertTrue(abs(cell.v[TouchCell.SDY] + TestKb.ROW_H / TestKb.P) < 0.01, "dy ${cell.v[TouchCell.SDY]}")
         assertTrue(abs(cell.v[TouchCell.SDX]) < 0.01)
@@ -60,7 +60,7 @@ class CollectorDigitTest {
         val r = Rig()
         r.type("he")
         val r2 = Rig()
-        r2.tapKey('5'.code, dxP = 1.2f); r2.c.letterTyped('5'.code); r2.c.eventDone()      // 1.8 P from the centre of t
+        r2.tapKey('5'.code, dxP = 1.2f); r2.c.letterTyped('5'.code); r2.c.eventDone()      // 1.8 P from the center of t
         r2.type("he")
         r2.commitWord("the", CommitSource.TYPED, true, typed = "5he"); r2.c.flush()
         assertEquals(1L, r2.counter(Counter.wordClass(AlignClass.REJECTED)))

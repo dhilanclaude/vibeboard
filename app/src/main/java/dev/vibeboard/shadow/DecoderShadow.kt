@@ -101,7 +101,7 @@ object DecoderShadow : DecoderHook {
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
     /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
     @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
-    /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbours in it (any thread, read only) */
+    /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbors in it (any thread, read only) */
     @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 
 
@@ -410,7 +410,7 @@ object DecoderShadow : DecoderHook {
         val sig = g.profile.signature
         val now = SystemClock.uptimeMillis()
         val last = touchRequested[sig]
-        // a model that is still the printed-centre default (too few taps when it was built) is rebuilt soon, not after the usual interval: a new typist's own model is ready within seconds of the 300th tap
+        // a model that is still the printed-center default (too few taps when it was built) is rebuilt soon, not after the usual interval: a new typist's own model is ready within seconds of the 300th tap
         val wait = if (touchModels[sig]?.touch?.personal == false) EARLY_REBUILD_MS else REBUILD_MS
         if (last != null && now - last < wait) return
         touchRequested[sig] = now
@@ -425,7 +425,7 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun invalidate() { touchRequested.clear() }
 
     /**
-     * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-centre
+     * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-center
      * model (before this, a model fitted from the erased taps kept deciding for up to [REBUILD_MS], which made a run's first minutes depend on what had been typed before the erase).
      */
     @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear(); shadowDefaults.clear() }
@@ -445,7 +445,7 @@ object DecoderShadow : DecoderHook {
         val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
         return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus, ls.compounds)
     }
-    /** the printed-centre touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
+    /** the printed-center touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
     private val shadowDefaults = ConcurrentHashMap<String, ShadowTouchModel>()
 
     /**
@@ -583,6 +583,7 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
+        event.build = dev.vibeboard.collect.BuildMark.versionCode; event.modelMarker = dev.vibeboard.collect.BuildMark.modelMarker
             event.literalUnknown = r.literalUnknown // memory only: the learner's class margins
             // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus
             event.shortKind = if (knownUser || ls.lexicon.indexOf(r.literal) >= 0) 0 else

@@ -144,7 +144,7 @@ object CascadeLive {
         }
         val lm = ticket.lm ?: return Eval(UNAVAILABLE, null, ticket)
         val mp = dev.vibeboard.llm.ModelProfiles.active   // the weights fitted for the installed model (rule version 11)
-        // the switch vb_learned_weights (off by default): the weights learned on the phone (dev.vibeboard.collect.VbLearner) once they have moved; else the catalogue weights, or the user's custom ones (MixWeights; they win over the learned ones)
+        // the switch vb_learned_weights (off by default): the weights learned on the phone (dev.vibeboard.collect.VbLearner) once they have moved; else the catalog weights, or the user's custom ones (MixWeights; they win over the learned ones)
         val lw = dev.vibeboard.collect.VbLearner.liveWord(mp)
         val out = (if (lw == null) CascadeRule.decide(set, r.literal, lm, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp), margin = dev.vibeboard.llm.MixWeights.margin(CascadeRule.MIX_MARGIN))
             else CascadeRule.decide(set, r.literal, lm, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(r.literal), r.literalUnknown),
@@ -265,6 +265,7 @@ object CascadeLive {
         if (System.currentTimeMillis() - activeAt > PREFETCH_ACTIVE_MS || !LlmGlue.cascadeReady()) return
         val c = readContext() ?: return
         if (c == prefetched) return
+        if (dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(c)) return   // the table request of this word slot reads the same text (a prefetch would replace it while it waits)
         prefetched = c
         LlmGlue.prefetchContext(c)
     }

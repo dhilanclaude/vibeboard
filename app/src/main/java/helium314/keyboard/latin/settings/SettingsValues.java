@@ -173,7 +173,7 @@ public class SettingsValues {
     public final boolean mIncognitoWithoutOverride;
     public final boolean mSuggestClipboardContent;
     public final boolean mIncognitoModeEnabled;
-    /** vibeboard: the incognito icon: the user's own incognito mode, passwords, fields that ask for no personalised learning. Not shown when the only reason for not learning is [mSuggestionsOverridden]. */
+    /** vibeboard: the incognito icon: the user's own incognito mode, passwords, fields that ask for no personalized learning. Not shown when the only reason for not learning is [mSuggestionsOverridden]. */
     public boolean showIncognitoIcon() { return mIncognitoWithoutOverride; }
     public final boolean mLongPressSymbolsForNumpad;
 

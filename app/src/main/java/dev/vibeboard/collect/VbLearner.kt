@@ -237,7 +237,7 @@ object VbLearner {
     }
 
     /**
-     * A labelled tap (Stats.addLabel, behind [Keep]): [dTouch] / [dPrior] the label's touch term and prior log-probability minus its nearest plausible
+     * A labeled tap (Stats.addLabel, behind [Keep]): [dTouch] / [dPrior] the label's touch term and prior log-probability minus its nearest plausible
      * competitor's; [explicit] the word's label came from the user (picked, corrected); [registeredDefault] the key that registered is the one the default
      * gamma prefers of the two.
      */
@@ -294,7 +294,7 @@ object VbLearner {
 
     /** export fields (schema 26), numbers only: per model block (in order of last use) its values, estimate, defaults and counts; gamma's */
     @JvmStatic fun exportMeta(out: MutableMap<String, String>, liveNow: Boolean) {
-        // schema 27: the word weights the decision uses now (the user's custom ones, else the learned ones while they act, else the catalogue's) and whether they are custom
+        // schema 27: the word weights the decision uses now (the user's custom ones, else the learned ones while they act, else the catalog's) and whether they are custom
         exportMix(out, liveNow)
         synchronized(model) {
             out["learner_mode"] = if (liveNow) "live" else "shadow"

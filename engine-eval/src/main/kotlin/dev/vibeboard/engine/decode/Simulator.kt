@@ -237,5 +237,5 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     }
 }
 
-/** Touches for typing [letters] as the user's fingers would, with nothing injected: [clean] puts every touch on the centre of its key. */
+/** Touches for typing [letters] as the user's fingers would, with nothing injected: [clean] puts every touch on the center of its key. */
 fun Simulator.typeLetters(letters: String, rnd: Random, clean: Boolean): Pair<DoubleArray, DoubleArray> = typeLettersImpl(letters, rnd, clean)

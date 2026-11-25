@@ -72,7 +72,7 @@ class VbStrayJoinTest : VbInputHarness() {
         key(registered.code)
     }
     private fun typeTaps(word: String) = word.forEach { tapKey(it) }
-    /** a tap that registers as Space, [dyP] key widths above the bar's centre */
+    /** a tap that registers as Space, [dyP] key widths above the bar's center */
     private fun space(dyP: Float = 0f) { t += 180; VbCollect.onTap(TestKb.tap(' '.code, t, 0f, dyP)); key(' '.code) }
     /** [a], a brush of the bar's upper part, [b], then an ordinary Space */
     private fun split(a: String, b: String) { typeTaps(a); space(-0.3f); typeTaps(b); space() }

@@ -23,7 +23,7 @@ object TestKb {
     fun cx(code: Int) = geometry.centreX(code)
     fun cy(code: Int) = geometry.centreY(code)
 
-    /** A tap exactly on the centre of [code] (or at an offset in P), down at [downMs], up 60 ms later. */
+    /** A tap exactly on the center of [code] (or at an offset in P), down at [downMs], up 60 ms later. */
     fun tap(code: Int, downMs: Long, dxP: Float = 0f, dyP: Float = 0f, pressed: Int = code): Tap {
         val t = Tap(pressed, cx(code) + dxP * P, cy(code) + dyP * P, downMs, geometry, 0, 20f, 15f, 0.1f, 0.4f)
         t.upMs = downMs + 60

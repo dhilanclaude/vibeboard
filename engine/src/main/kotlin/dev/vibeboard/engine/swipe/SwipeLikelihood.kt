@@ -6,7 +6,7 @@ import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.ln
 
-/** Letter key centres in pitch units, moved by the per-key via offsets of the parameters. */
+/** Letter key centers in pitch units, moved by the per-key via offsets of the parameters. */
 class SwipeKeys(val geometry: KeyboardGeometry, p: SwipeParams) {
     val pitch = geometry.pitch
     val x = DoubleArray(26)
@@ -58,7 +58,7 @@ class WordPath {
         px[n] = x; py[n] = y; n++
     }
 
-    /** Via-points = key positions with interior corners pulled [kappa] of the way toward the chord of their neighbours; straight segments between. */
+    /** Via-points = key positions with interior corners pulled [kappa] of the way toward the chord of their neighbors; straight segments between. */
     fun build(keys: IntArray, k: SwipeKeys, kappa: Double, spacing: Double) {
         val m = keys.size
         if (vx.size < m) { vx = DoubleArray(m * 2); vy = DoubleArray(m * 2); via = IntArray(m * 2) }
@@ -101,7 +101,7 @@ class AlignStats {
  * log P(trace | word): a monotone alignment (Viterbi over path states; per resampled point: stay, advance 1, 2 or 3 states) of the resampled trace to
  * the word's expected path, then the exact Gaussian log-density of the aligned deviations under "trace = path + global offset b + local noise",
  * b integrated out (location term), the local deviations around b (shape term), plus touch-down and lift-off terms. Each point's terms are
- * weighted spacing / corr (tempered for the correlation of neighbouring points). Not thread-safe (scratch buffers): one per thread.
+ * weighted spacing / corr (tempered for the correlation of neighboring points). Not thread-safe (scratch buffers): one per thread.
  */
 class SwipeScorer(val keys: SwipeKeys, val p: SwipeParams) {
     val path = WordPath()

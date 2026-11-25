@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class SwipeDecoderTest {
     private val geo = KeyboardGeometry.standard()
 
-    /** A trace through the key centres of [word] (moved by dx, dy px), a point every 9 px, 8 ms apart, with optional jitter. */
+    /** A trace through the key centers of [word] (moved by dx, dy px), a point every 9 px, 8 ms apart, with optional jitter. */
     private fun trace(word: String, dx: Double = 0.0, dy: Double = 0.0, jitter: Double = 0.0, seed: Long = 1): SwipeTrace {
         val ks = SwipeKeys.pathKeys(word)!!
         val rnd = Random(seed)

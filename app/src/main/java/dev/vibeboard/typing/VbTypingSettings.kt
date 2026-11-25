@@ -8,7 +8,7 @@ import helium314.keyboard.latin.utils.InputTypeUtils
 
 /**
  * The Vibeboard typing preferences, read once per input field together with the other settings values
- * (see SettingsValues.mVbTyping). Defaults are the Vibeboard defaults; turning a switch off restores stock behaviour.
+ * (see SettingsValues.mVbTyping). Defaults are the Vibeboard defaults; turning a switch off restores stock behavior.
  * [overridden]: the app asked for no suggestions and the keyboard shows them anyway (SettingsValues.mSuggestionsOverridden). With
  * vb_correct_in_overridden_fields off nothing here rewrites the user's text in such a field (no automatic I, shortcuts, learned capitals, decoder
  * decision, cascade, digit fixes or automatic spacing); on, the field is typed in like any text field.
@@ -109,7 +109,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
     /** the decision weights learned on the phone act (word decision and key targets; dev.vibeboard.collect.VbLearner); off: they are learned in shadow only */
     val learnedWeights = prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT)
-    /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalogue's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
+    /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalog's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
     val customMix: dev.vibeboard.llm.MixWeights.Custom? = dev.vibeboard.llm.MixWeights.read(prefs)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
     val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS

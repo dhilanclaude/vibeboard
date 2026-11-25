@@ -54,7 +54,7 @@ object CascadeRule {
     const val MIX_MODEL = 0.45
     /**
      * replace the literal if the best other hypothesis scores more than this above it (touch nats; one margin for every kind of literal: separate ones did not
-     * help). 0 up to rule version 15; 0.5 since 16 (section "Slips"): with the slip share in the touch term a single clean tap on a neighbouring key no longer
+     * help). 0 up to rule version 15; 0.5 since 16 (section "Slips"): with the slip share in the touch term a single clean tap on a neighboring key no longer
      * vetoes a replacement, and the half nat keeps the number of real words wrongly replaced at or below what it was, for every simulated typist and both models.
      */
     const val MIX_MARGIN = 0.5

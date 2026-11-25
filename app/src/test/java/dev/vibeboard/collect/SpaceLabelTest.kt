@@ -41,13 +41,13 @@ class SpaceLabelTest {
 
     @Test fun theSpaceBarIsMeasuredByItsRectangleNotByItsCentre() {
         val g = TestKb.geometry
-        // on the b key, half a row above the bar's top edge: 0.65 P from the rectangle, but 1.4 P from the centre
+        // on the b key, half a row above the bar's top edge: 0.65 P from the rectangle, but 1.4 P from the center
         val x = TestKb.cx(b); val y = TestKb.cy(b)
         assertTrue(g.distanceToCellInPitches(Keys.SPACE, x, y) < 0.7f)
         assertTrue(g.distanceInPitches(Keys.SPACE, x, y) > 1.3f)
         // a point inside the bar is at distance 0, a point at the far end of a long bar is still near
         assertEquals(0f, g.distanceToCellInPitches(Keys.SPACE, TestKb.cx(Keys.SPACE) + 2f * TestKb.P, TestKb.cy(Keys.SPACE)))
-        // without a size for the key the centre is used (layouts of data stored earlier)
+        // without a size for the key the center is used (layouts of data stored earlier)
         assertEquals(g.distanceInPitches(Keys.COMMA, 0f, 0f), g.distanceToCellInPitches(Keys.COMMA, 0f, 0f))
     }
 
@@ -67,7 +67,7 @@ class SpaceLabelTest {
         store.addWord(Labeller.typed(taps("hellobworld"), "hello world", true), 1, false)
         val cell = store.cells.entries.single { it.key.target == Keys.SPACE }
         assertEquals(Tier.AUTO, cell.key.tier)
-        // the tap was in the middle of b, one row above the middle of the bar, one P to the right of its centre
+        // the tap was in the middle of b, one row above the middle of the bar, one P to the right of its center
         assertEquals(1.0, cell.value.v[TouchCell.SDX], 0.01)
         assertEquals(-TestKb.ROW_H / TestKb.P.toDouble(), cell.value.v[TouchCell.SDY], 0.01)
         assertEquals(1L, store.confusion[ConfusionKey(0, 1, Tier.AUTO, Keys.SPACE, b)])
@@ -112,7 +112,7 @@ class SpaceLabelTest {
 
     @Test fun aSpaceTapNearTheLetterOfTheFinalWordIsAimedAtThatLetter() {
         val n = 'n'.code
-        val near = TestKb.tap(Keys.SPACE, 1000, dxP = 2f)               // on the bar right under n: 1.3 P from n's centre
+        val near = TestKb.tap(Keys.SPACE, 1000, dxP = 2f)               // on the bar right under n: 1.3 P from n's center
         val far = TestKb.tap(Keys.SPACE, 1000)                          // in the middle of the bar: 2.4 P from n
         val l = assertNotNull(Labeller.replacement(near, n, 3, PosClass.INNER))
         assertEquals(n, l.target); assertEquals(Keys.SPACE, l.tap.code)

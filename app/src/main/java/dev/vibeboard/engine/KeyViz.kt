@@ -157,7 +157,7 @@ object KeyViz {
         val fine = BooleanArray(nx * ny)
         for (j in 0 until ny) for (i in 0 until nx) {
             val c = j * cw + i
-            if (b.mixed[j * nx + i]) fine[j * nx + i] = true            // the static map has its own pixels here: no neighbours needed
+            if (b.mixed[j * nx + i]) fine[j * nx + i] = true            // the static map has its own pixels here: no neighbors needed
             if (!agree(c, c + 1) || !agree(c, c + cw) || !agree(c, c + cw + 1)) {
                 for (jj in maxOf(0, j - 1)..minOf(ny - 1, j + 1)) for (ii in maxOf(0, i - 1)..minOf(nx - 1, i + 1)) fine[jj * nx + ii] = true
             }
@@ -184,7 +184,7 @@ object KeyViz {
                   val text: String = "",
                   /** the picture as line work (the fast path): the borders in effect, the other rule's borders (dashed), the text as a small bitmap; [bitmap] is then null */
                   val eff: Path? = null, val alt: Path? = null, val textBitmap: Bitmap? = null,
-                  /** the key shapes setting's picture: only the thin lines, in the theme's colour */
+                  /** the key shapes setting's picture: only the thin lines, in the theme's color */
                   val shapesOnly: Boolean = false,
                   /** when the input event that asked for this picture happened (uptime ms), and whether its latency was logged yet */
                   val eventAt: Long = 0L) {
@@ -198,7 +198,7 @@ object KeyViz {
     private const val THIN = 0xFF00E5FF.toInt()
     private const val LIMIT = 200
 
-    /** steps along the four axes from (x, y) to the nearest pixel of [g] labelled [target] (Int.MAX_VALUE: none within [LIMIT]) */
+    /** steps along the four axes from (x, y) to the nearest pixel of [g] labeled [target] (Int.MAX_VALUE: none within [LIMIT]) */
     private fun axisDist(g: IntArray, w: Int, h: Int, x: Int, y: Int, target: Int): Int {
         var best = Int.MAX_VALUE
         for (d in 1..LIMIT) {
@@ -424,7 +424,7 @@ object KeyViz {
 
     private val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = BOLD; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = THIN; pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f) }
-    /** the key shapes: thin, in the theme's text colour (HeliBoard has no separate key-border colour) at about 40 % */
+    /** the key shapes: thin, in the theme's text color (HeliBoard has no separate key-border color) at about 40 % */
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private var shapeColors: Any? = null
     private const val SHAPE_ALPHA = 0x66

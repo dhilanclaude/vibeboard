@@ -2,7 +2,7 @@
 package dev.vibeboard.engine.decode
 
 /**
- * Held-out log-likelihood of variants of the touch model on the export's labelled tap sample (real taps, five folds, each fold fitted from the
+ * Held-out log-likelihood of variants of the touch model on the export's labeled tap sample (real taps, five folds, each fold fitted from the
  * other four only). The statistics cells are not used: they contain the sample's taps.
  */
 object TouchValidation {
@@ -39,7 +39,7 @@ object TouchValidation {
         return out
     }
 
-    /** Which key a tap is attributed to: nearest printed centre, nearest shifted centre, maximum likelihood (per mille wrong), 5-fold. */
+    /** Which key a tap is attributed to: nearest printed center, nearest shifted center, maximum likelihood (per mille wrong), 5-fold. */
     fun keyDecision(ex: ExportData, opt: FitOptions, folds: Int = 5): Triple<Double, Double, Double> {
         val ref = ex.referenceProfile(); val geo = ref.geometry(); val ids = ex.profilesLike(ref)
         val rows = ex.sample.filter { it.profile in ids && it.target in 'a'.code..'z'.code }

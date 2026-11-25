@@ -18,7 +18,7 @@ class SpaceEdgeTest {
     private val p = TestKb.P
     private val barTop get() = TestKb.cy(Keys.SPACE) - TestKb.ROW_H / 2
 
-    /** synthetic data: Space taps land 0.3 P above the centre of the bar, spread 0.15 P, none above the bar's stock edge; letters above land per [letterMeans] */
+    /** synthetic data: Space taps land 0.3 P above the center of the bar, spread 0.15 P, none above the bar's stock edge; letters above land per [letterMeans] */
     private fun stats(spaceN: Int = 1700, letterN: Int = 150, letterSd: Float = 0.24f, letterMeans: Map<Char, Float> = mapOf('c' to -0.4f, 'v' to -0.3f, 'b' to -0.1f, 'n' to -0.2f, 'm' to -0.3f)): StatsStore {
         val s = StatsStore()
         feedNormal(s, g, Keys.SPACE, 1.0f * p, -0.3f * p, 1.0f * p, 0.15f * p, spaceN, 1, minDy = -TestKb.ROW_H / 2)
@@ -54,7 +54,7 @@ class SpaceEdgeTest {
         for (m in moves) assertTrue(m > 0f && m <= 0.30f * p + 0.01f, "shift $m")
         // b lands higher on its cell than c, so its boundary is lower in the cell: a smaller move
         assertTrue(t['b'.code]!!.spaceEdge < t['c'.code]!!.spaceEdge)
-        // nothing else moves: not the other letters, not the bar's neighbours
+        // nothing else moves: not the other letters, not the bar's neighbors
         for (o in t.offsets) if (o.code.toChar() !in "cvbnm") assertEquals(0f, o.spaceEdge, "${o.code}")
         assertNotNull(cols)
     }

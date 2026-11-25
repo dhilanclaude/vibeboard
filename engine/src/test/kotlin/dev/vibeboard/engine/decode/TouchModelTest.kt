@@ -24,7 +24,7 @@ class TouchModelTest {
     @Test fun fitRecoversOffsetsAndSpread() {
         val rnd = Random(3)
         val sums = HashMap<Int, KeySums>()
-        // left thumb lands 0.3 above centre with sd 0.2, right thumb 0.1 above with sd 0.3, whatever the key
+        // left thumb lands 0.3 above center with sd 0.2, right thumb 0.1 above with sd 0.3, whatever the key
         for (k in geo.keys) if (k.isLetter) {
             val left = geo.hand(k) == 0
             val s = KeySums()

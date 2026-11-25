@@ -6,8 +6,8 @@ package dev.vibeboard.engine
  * Plain arrays and loops: nothing is allocated per touch. Rectangles are half open like android.graphics.Rect.contains
  * (left <= x < right).
  *
- * A point inside exactly one rectangle goes to that key; inside several, to the one whose (moved) centre is nearest; inside none,
- * to the one whose rectangle is nearest, ties by nearest centre. Remaining ties go to the higher [tieCode], like HeliBoard's own
+ * A point inside exactly one rectangle goes to that key; inside several, to the one whose (moved) center is nearest; inside none,
+ * to the one whose rectangle is nearest, ties by nearest center. Remaining ties go to the higher [tieCode], like HeliBoard's own
  * detection does.
  */
 class HitTable(
@@ -54,7 +54,7 @@ class HitTable(
     }
 
     companion object {
-        /** A table from rectangles given as left, top, right, bottom and offsets already added; centres are the rectangle centres. */
+        /** A table from rectangles given as left, top, right, bottom and offsets already added; centers are the rectangle centers. */
         fun of(rects: List<IntArray>, tieCodes: IntArray): HitTable {
             val n = rects.size
             return HitTable(IntArray(n) { rects[it][0] }, IntArray(n) { rects[it][1] }, IntArray(n) { rects[it][2] }, IntArray(n) { rects[it][3] },

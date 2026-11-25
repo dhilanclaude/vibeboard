@@ -19,11 +19,11 @@ object LlmPrefs {
     /** index into [ThreadSetup.PRESETS]: pool, worker priority and cpu confinement of the compute threads */
     const val THREAD_PRESET = "vb_llm_thread_preset"
     const val DEFAULT_THREADS = 4
-    /** advanced, off by default: the two word-mixture weights below replace the catalogue's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
+    /** advanced, off by default: the two word-mixture weights below replace the catalog's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
     const val CUSTOM_MIX = "vb_custom_mix"
-    /** the custom n-gram weight (a decimal number as text, 0 to 1); absent: the loaded model's catalogue value */
+    /** the custom n-gram weight (a decimal number as text, 0 to 1); absent: the loaded model's catalog value */
     const val CUSTOM_MIX_NGRAM = "vb_custom_mix_ngram"
-    /** the custom model weight (a decimal number as text, 0 to 1.5); absent: the loaded model's catalogue value */
+    /** the custom model weight (a decimal number as text, 0 to 1.5); absent: the loaded model's catalog value */
     const val CUSTOM_MIX_MODEL = "vb_custom_mix_model"
     /** the custom replacement margin (a decimal number as text, 0 to 3): how far another reading must lead the typed string; absent: the default in effect (CascadeRule.MIX_MARGIN) */
     const val CUSTOM_MIX_MARGIN = "vb_custom_mix_margin"
@@ -107,8 +107,14 @@ object LlmRuntime {
         return Instance(engine, store)
     }
 
+    /** a short stable marker of the installed model for the export (numbers only): the first 8 hex digits of its SHA-256 as a number, 0 for none */
+    @Volatile @JvmStatic var modelMarker: Long = 0L
+        private set
+    @JvmStatic fun markerOf(sha256: String?): Long = sha256?.take(8)?.toLongOrNull(16) ?: 0L
+
     /** the profile first (the rule reads it at once), then the engine: a model of another identity at the same path is a different model to it */
     private fun applyModel(engine: LlmEngine, m: InstalledModel?) {
+        modelMarker = markerOf(m?.sha256)
         ModelProfiles.active = m?.profile ?: ModelProfiles.LFM_350M
         engine.setModel(m?.file?.path, m?.verified == true, m?.identity, m?.profile?.priming)
     }

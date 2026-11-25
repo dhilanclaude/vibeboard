@@ -35,7 +35,7 @@ object PersonalWeigher {
 }
 
 /**
- * A language model with the personal weight on top of [base]: ln P_base + ln w (see [PersonalModel.lnWeights]), normalised over the candidates of each call.
+ * A language model with the personal weight on top of [base]: ln P_base + ln w (see [PersonalModel.lnWeights]), normalized over the candidates of each call.
  * [unigram] gives the background's ln unigram probability of a candidate; [source] the store to use now (null: switched off, locked, not loaded: [base]
  * unchanged). Single-threaded use per instance like any [LanguageModel]; [last] keeps the weights of the latest call for the log.
  */

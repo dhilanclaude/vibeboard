@@ -12,7 +12,7 @@ enum class TapMode {
     OFF,
     /** the single decision function with the protected core and the cap as limits on its prior term */
     PROTECTED,
-    /** the single decision function without core and cap; the one-pitch neighbourhood and the space bar's floor stay */
+    /** the single decision function without core and cap; the one-pitch neighborhood and the space bar's floor stay */
     FREE;
 
     /** the stored value of the setting */
@@ -59,26 +59,26 @@ class TapFieldParams(
 }
 
 /**
- * The single tap decision: for a touch at (x, y) whose printed cell is that of key P, the key k maximising
+ * The single tap decision: for a touch at (x, y) whose printed cell is that of key P, the key k maximizing
  *
  *     log p(x | k) + T(k),     T(k) = gamma * ln P(k | context)   (with the limits of [TapFieldParams])
  *
  * among P and the candidate keys whose cell lies within [TapFieldParams.reach] pitches of the touch (with [TapFieldParams.walls], an experiment left off:
  * if that key lies past a function key (no shared border
- * with P's cell, and a function key among their common neighbours: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is a Gaussian with
+ * with P's cell, and a function key among their common neighbors: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is a Gaussian with
  * the shared widths [sigmaP] across and [sigmaYP] up and down (letter pitches; the same for every key, the vertical one kept within
- * [TapFieldParams.maxAxisRatio] of the horizontal one) around the key's centre moved by the user's learned offset; a key wider than a letter (the space
- * bar, a wide period) has its centre stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys
+ * [TapFieldParams.maxAxisRatio] of the horizontal one) around the key's center moved by the user's learned offset; a key wider than a letter (the space
+ * bar, a wide period) has its center stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys
  * of a row, or between two rows of equal height, is the printed border. Equal shapes make every border a straight line (a parabola between a letter and
- * the bar) that slides with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighbourhood and, in Protected,
+ * the bar) that slides with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighborhood and, in Protected,
  * by the core.
  *
  * The space bar's learned top edge ([spaceEdge], px per letter above the bar, from the personal hit regions' statistics) is part of the bar's touch term:
- * on the printed centre line of such a letter the bar's term gets the constant that puts the border between the bar and that letter, with no
+ * on the printed center line of such a letter the bar's term gets the constant that puts the border between the bar and that letter, with no
  * prior, at the moved edge, and between those lines the constant is interpolated linearly (zero at the outer sides of the outermost columns), so that
  * every border with the bar stays a continuous line. So the same function, with the context term zero, gives the bar about the area the hit regions
  * give it, and with a prior the edge slides with the two keys' prior terms like every other border. Guards: at most 0.3 pitch up, never down, never
- * closer than a quarter pitch below the letter's learned centre.
+ * closer than a quarter pitch below the letter's learned center.
  *
  * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and never lose area: a touch in
  * their printed cell stays theirs. Immutable; any thread.
@@ -87,7 +87,7 @@ class TapField(
     val geometry: KeyboardGeometry,
     /** the candidates (letters, digits, the space bar, comma, period) */
     val codes: IntArray,
-    /** the learned offset (px, x and y) of a candidate's centre; null: none */
+    /** the learned offset (px, x and y) of a candidate's center; null: none */
     centreOffset: (Int) -> DoubleArray?,
     sigmaP: Double,
     /** null: no prior (every term 0) */
@@ -141,15 +141,15 @@ class TapField(
             val half = max(0.0, (k.w - pitch) / 2)
             x0[i] = k.cx - half + ox; x1[i] = k.cx + half + ox; yc[i] = k.cy + oy
         }
-        // the bar's learned edge, inside its touch term: per letter column the constant that equalises bar and letter at the moved edge (no prior)
+        // the bar's learned edge, inside its touch term: per letter column the constant that equalizes bar and letter at the moved edge (no prior)
         spaceIdx = index[KeyPrior.SPACE] ?: -1
-        // knots: (x, term) at each column's centre line, zero at the outer ends of the outermost columns; linear in between, zero outside (a term
+        // knots: (x, term) at each column's center line, zero at the outer ends of the outermost columns; linear in between, zero outside (a term
         // continuous in x, so that every border with the bar is a continuous line: a step at a column's side would cut pieces off the letters there)
         val kx = ArrayList<Double>(); val kv = ArrayList<Double>()
         if (spaceIdx >= 0 && spaceEdge != null) {
             val bar = keys[spaceIdx]; val barTop = bar.cy - bar.h / 2
             val bl = bar.cx - bar.w / 2; val br = bar.cx + bar.w / 2
-            val cols = ArrayList<DoubleArray>()   // centre x, term, left, right
+            val cols = ArrayList<DoubleArray>()   // center x, term, left, right
             for (i in 0 until n) {
                 val k = keys[i]
                 if (!(k.isLetter || k.isDigit) || Math.abs(k.cy + k.h / 2 - barTop) > 3.0) continue
@@ -157,7 +157,7 @@ class TapField(
                 if (r - l < 0.2 * k.w) continue
                 // a guard as in the hit regions: never more than 0.3 pitch up (SpaceParams.MAX_SHIFT_P), never down
                 val shift = spaceEdge(codes[i]).coerceIn(0.0, 0.30 * pitch)
-                // and never closer than a quarter pitch below the letter's learned centre: the letter keeps its own centre and the taps around it
+                // and never closer than a quarter pitch below the letter's learned center: the letter keeps its own center and the taps around it
                 val yb = max(barTop - shift, yc[i] + 0.25 * pitch)
                 val add = if (shift > 0.0 && yb < barTop) max(0.0, rawTouch(i, k.cx, yb) - rawTouch(spaceIdx, k.cx, yb)) else 0.0
                 cols += doubleArrayOf(k.cx, add, l, r)
@@ -183,14 +183,14 @@ class TapField(
             }
             for (i in 0 until n) term[i] = max(params.gamma * (lp[i] - maxLp), -params.capNats)
         }
-        // the neighbour lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
+        // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
         val t = topologyOf(geometry, codes, keys, index, params.reach)
         nearList = t.near; pair = t.pair
     }
 
     fun isCandidate(code: Int): Boolean = index.containsKey(code)
 
-    /** the centre (x of the segment start, y; for a wide key the segment is [x0, x1]) the function uses for [code], px: (left, right, y); null for a non-candidate (debugging, tests) */
+    /** the center (x of the segment start, y; for a wide key the segment is [x0, x1]) the function uses for [code], px: (left, right, y); null for a non-candidate (debugging, tests) */
     fun centreOf(code: Int): DoubleArray? = index[code]?.let { doubleArrayOf((x0[it] + x1[it]) / 2, yc[it], x0[it], x1[it]) }
 
     /** the prior term of [code] (no core limit), 0 for a key that is not a candidate */
@@ -229,7 +229,7 @@ class TapField(
 
     /**
      * The key for a touch at ([x], [y]) (keyboard px) whose printed cell is that of [printed]. [why] (null or size >= 2): why[0] identifies the discrete
-     * inputs of the decision at this point (which neighbours were eligible, whether the core applied), why[1] the chosen code; within a block of
+     * inputs of the decision at this point (which neighbors were eligible, whether the core applied), why[1] the chosen code; within a block of
      * points with equal why[0] the decision is an argmax of smooth scores (the key-target view samples it on that basis). For a non-candidate [printed]:
      * [printed], why = -1, -1.
      */
@@ -296,15 +296,15 @@ class TapField(
 
     companion object {
         /**
-         * The largest slip share the decision function takes: at a letter's centre an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
-         * nats below the letter's own (a neighbour's share is at most a half), above the widest gap the context term can open (Free: 0.5 x ln 10^4 = 4.6), so
-         * no context makes a key lose its own centre.
+         * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
+         * nats below the letter's own (a neighbor's share is at most a half), above the widest gap the context term can open (Free: 0.5 x ln 10^4 = 4.6), so
+         * no context makes a key lose its own center.
          */
         const val MAX_SLIP = 0.015
 
         /**
          * Whether the cells of [a] and [b] share a border: they touch (a gap of at most a twentieth of a pitch) along one axis and overlap by more than
-         * that along the other. Cells that meet only at a corner are not neighbours: a region that crossed such a corner would join its key only at a
+         * that along the other. Cells that meet only at a corner are not neighbors: a region that crossed such a corner would join its key only at a
          * point.
          */
         fun adjacent(a: Key, b: Key, pitch: Double): Boolean {
@@ -422,7 +422,7 @@ object RegionCheck {
     /**
      * Problems of the label map [g] ([w] x [h]): every label must be ONE 4-connected piece containing a [minWidth] x [minWidth] square of its own label,
      * apart from raster tips: pieces of at most [tipPx] pixels that touch a pixel of the same label diagonally (where a region narrows to a point, at
-     * a corner where three regions meet, the pixel centres inside it can touch only at their corners). Anything else (an island, a second piece, a
+     * a corner where three regions meet, the pixel centers inside it can touch only at their corners). Anything else (an island, a second piece, a
      * piece without a square of [minWidth]) is a problem.
      */
     fun check(g: IntArray, w: Int, h: Int, minWidth: Int, tipPx: Int = 3, ignore: Int? = null, crumbsOk: Boolean = false): Result {

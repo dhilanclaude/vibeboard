@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 /**
  * vb_learn_on_restore: a word restored by tapping the typed string after an autocorrection (Backspace, then the left token of the strip) is learned at once,
  * so that one restore protects it, with the decoder switch on and off, through the real InputLogic. The fake facilitator stands in for the history
- * dictionary: what it does for a restored word (valid at once) is the native behaviour argued in docs/engine-decoder.md section 14, which a JVM test cannot run.
+ * dictionary: what it does for a restored word (valid at once) is the native behavior argued in docs/engine-decoder.md section 14, which a JVM test cannot run.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [

@@ -99,7 +99,7 @@ interface LlmBackend {
     fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> = emptyList()
     /** The text of each token id as the vocabulary spells it ("" where unknown); context independent. */
     fun tokenPieces(ids: IntArray): List<String> = List(ids.size) { "" }
-    /** First token of [lead] + word for each word (context independent), -1 where the word cannot be tokenised. */
+    /** First token of [lead] + word for each word (context independent), -1 where the word cannot be tokenized. */
     fun firstTokens(words: List<String>, lead: String): IntArray = IntArray(words.size) { -1 }
     /** Largest log-prob difference (tokens with p > 1e-3) between evaluating [text] in one decode and in chunks; null on failure. Clears the cache. */
     fun consistency(text: String): Double? = consistency(text, 13)

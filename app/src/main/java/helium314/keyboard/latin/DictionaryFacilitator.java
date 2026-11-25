@@ -158,7 +158,7 @@ public interface DictionaryFacilitator {
     /**
      * vibeboard: stored frequency (1..255) of the word in the dictionaries that learn from the user or that the user filled (personal, history, contacts, apps),
      * -1 if it is in none of them, was removed (blacklisted), or is possibly offensive while [blockOffensive]. The typed form, the lower case form and the
-     * capitalised form are tried. History entries show up only once the word has been used twice. Cheap (a lookup per dictionary): for the main thread.
+     * capitalized form are tried. History entries show up only once the word has been used twice. Cheap (a lookup per dictionary): for the main thread.
      */
     default int getUserFrequency(final String word, final boolean blockOffensive) { return -1; }
 

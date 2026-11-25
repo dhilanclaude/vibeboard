@@ -32,7 +32,7 @@ class ShiftCaseTest {
     }
 
     @Test fun aLearnedCapitalFormIsAFormNotADifferentWordOrOrder() {
-        // a word the user always capitalises may show capitalised with Shift off; the words and their order are the same under every shift state
+        // a word the user always capitalizes may show capitalized with Shift off; the words and their order are the same under every shift state
         val w = arrayOf("GPU", "should", "seems")
         val off = inCase(CapsMode.OFF, *w)
         assertEquals(listOf("GPU", "should", "seems"), off)

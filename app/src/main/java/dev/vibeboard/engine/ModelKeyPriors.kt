@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Source: the next-word prediction's decode after a space ([LlmEngine.predict], asked by dev.vibeboard.predict.VbPredict) already evaluates the text
  * before the next word; [requested] (main thread, when that request is made) asks it to read its distribution further ([TOKENS] word-start tokens, one
  * partial sort, no extra decode) and hand it to [boundary] (model worker), which builds the table for the word slot ([KeyPriors.slot]) of the request.
- * No prediction for a word (model predictions off or paused, the model not loaded, a field start without text, the request replaced or cancelled, an
+ * No prediction for a word (model predictions off or paused, the model not loaded, a field start without text, the request replaced or canceled, an
  * answer for a slot that has moved on): no table for that word, the n-gram's prior stands. A table that arrives while the word is being typed serves
  * from the next state on ([KeyPriors.modelArrived] recomputes the current one). Nothing waits for the model.
  *
@@ -97,6 +97,9 @@ object ModelKeyPriors {
         if (KeyPriors.slotStartNs != 0L) Timing.recordHist("key_model_after_slot", (System.nanoTime() - KeyPriors.slotStartNs) / 1e6f, 1)
         KeyPriors.modelArrived(a.slot)
     }
+
+    /** a table for [text] was already asked for in the word slot now (a request for it is under way or its answer is held): asking again would only repeat it (main thread) */
+    fun alreadyAsked(text: String): Boolean = asked.get()?.let { it.text == text && it.slot == KeyPriors.slot() } == true
 
     /** The table of word slot [slot], null if none arrived for it (any thread). */
     fun tableFor(slot: Long): ModelLetterTable? = held?.takeIf { it.slot == slot }?.table

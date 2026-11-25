@@ -91,7 +91,7 @@ class SwipeEval(val a: Map<String, String>) {
         m
     }
     fun isTwin(w: String) = (sigCount[SwipeKeys.pathKeys(w)!!.joinToString(",")] ?: 0) > 1
-    /** the straight path between two consecutive letters passes over another letter key's centre (within 0.3 pitch, inside the segment) */
+    /** the straight path between two consecutive letters passes over another letter key's center (within 0.3 pitch, inside the segment) */
     fun isInline(w: String): Boolean {
         val ks = SwipeKeys.pathKeys(w)!!
         val p = geo.pitch

@@ -77,7 +77,7 @@ abstract class VbInputHarness {
         latinIME.prefs().edit {
             clear()
             putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) // autocorrection on in every field, unless a test says otherwise
-            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // HeliBoard behaviour; VbBackspaceAutocorrectTest and VbHeldBackspaceTest use Vibeboard's default (off)
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // HeliBoard behavior; VbBackspaceAutocorrectTest and VbHeldBackspaceTest use Vibeboard's default (off)
         }
         setText("")
     }

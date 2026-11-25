@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Types 150k synthetic taps with a known touch model through the whole labelling and statistics path and recovers it from the sums. */
+/** Types 150k synthetic taps with a known touch model through the whole labeling and statistics path and recovers it from the sums. */
 class TouchModelRecoveryTest {
     private val week = 202647
     private val gen = SyntheticTyper(7)

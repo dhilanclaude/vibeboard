@@ -815,7 +815,7 @@ New dictionary:
     <!-- license link for about screen-->
     <string name="gnu_gpl">GNU General Public License v3.0</string>
     <string name="vb_notices_title">Third-party notices</string>
-    <string name="vb_notices_summary">The licences and credits of the code and data that Vibeboard builds on</string>
+    <string name="vb_notices_summary">The licenses and credits of the code and data that Vibeboard builds on</string>
     <string name="vb_notices_missing">The notices could not be read. They are in the NOTICE file of the source repository.</string>
     <!-- Button to close a dialog where neither "ok" nor "cancel" are suitable. Preferably 10 characters or less. -->
     <string name="dialog_close">Close</string>
@@ -1016,7 +1016,7 @@ New dictionary:
     <string name="vb_autocorrect_indicator_summary">Some apps underline a word while the keyboard is about to autocorrect it, and the underline comes and goes while typing. Off: no such mark.</string>
     <string name="vb_debug_editor_trace_title">Editor trace (debug)</string>
     <string name="vb_debug_trace_private_title">Editor trace also in private fields (debug)</string>
-    <string name="vb_debug_trace_private_summary">Only with the editor trace on. Records the calls of fields where the keyboard keeps nothing (incognito, no personalised learning, no suggestions) too: names of calls, timings, lengths and cursor numbers, never text and no fingerprints, each entry marked priv=1. Password, e-mail and address fields stay unrecorded. Off by default.</string>
+    <string name="vb_debug_trace_private_summary">Only with the editor trace on. Records the calls of fields where the keyboard keeps nothing (incognito, no personalized learning, no suggestions) too: names of calls, timings, lengths and cursor numbers, never text and no fingerprints, each entry marked priv=1. Password, e-mail and address fields stay unrecorded. Off by default.</string>
     <string name="vb_debug_trace_private_confirm">The editor trace will also record in incognito, no-learning and no-suggestion fields (for example the search bar of a chat app): the names of the calls between the keyboard and the app, their timings, lengths of texts and cursor positions, with the package name of the app. Never the text itself, and no fingerprints of it. Password, e-mail and address fields are never recorded. The trace stays in memory until you save or clear it. Turn this on?</string>
     <string name="vb_debug_editor_trace_summary">Records the last 4000 calls and callbacks (life cycle, key events and deletes sent) between the keyboard and the app\'s text field: lengths, positions, key codes, short fingerprints of texts and the package name of the app. Kept in memory until exported. Not in password fields.</string>
     <string name="vb_debug_editor_trace_copy">Copy editor trace</string>
@@ -1163,14 +1163,14 @@ New dictionary:
     <string name="vb_llm_custom_mix">Custom mixture weights</string>
     <string name="vb_llm_custom_mix_summary">Off: the weights fitted for the loaded model decide how much the language model and the n-gram count when a word is corrected. On: the numbers below replace them for any model and win over weights learned on the phone. Swipe typing keeps its own weights.</string>
     <string name="vb_llm_mix_ngram">N-gram weight</string>
-    <string name="vb_llm_mix_ngram_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalogue value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1; a number outside that range is not accepted.</string>
+    <string name="vb_llm_mix_ngram_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalog value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1; a number outside that range is not accepted.</string>
     <string name="vb_llm_mix_model">Model weight</string>
-    <string name="vb_llm_mix_model_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalogue value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1.5; a number outside that range is not accepted.</string>
+    <string name="vb_llm_mix_model_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalog value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1.5; a number outside that range is not accepted.</string>
     <string name="vb_llm_mix_margin">Replacement margin</string>
     <string name="vb_llm_mix_margin_summary">Now <xliff:g id="value">%1$s</xliff:g> (the default: <xliff:g id="catalogue">%2$s</xliff:g>). How many nats another reading must score above the typed string before it replaces it; one- and two-letter words and apostrophe forms need extra on top of it. Allowed: 0 to 3; a number outside that range is not accepted.</string>
     <string name="vb_llm_mix_range"><xliff:g id="min">%1$s</xliff:g> to <xliff:g id="max">%2$s</xliff:g>: type a number in this range. A number outside it is not accepted, and OK stays dimmed until the number is inside.</string>
-    <string name="vb_llm_mix_reset">Reset to the catalogue</string>
-    <string name="vb_llm_mix_reset_summary">Switches the custom weights off and forgets the numbers; the loaded model\'s catalogue weights decide again.</string>
+    <string name="vb_llm_mix_reset">Reset to the catalog</string>
+    <string name="vb_llm_mix_reset_summary">Switches the custom weights off and forgets the numbers; the loaded model\'s catalog weights decide again.</string>
     <string name="vb_llm_benchmark">Run benchmark</string>
     <string name="vb_llm_benchmark_summary">Load time, speed per token, scoring 20 candidates, and different thread counts</string>
     <string name="vb_llm_benchmark_running">Running…</string>
@@ -1200,11 +1200,11 @@ New dictionary:
     <string name="vb_collect_timing_title">Timing log</string>
     <string name="vb_collect_timing_summary">How long suggestions, keyboard start and storage take</string>
     <string name="vb_collect_tap_sample_title">Tap sample</string>
-    <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labelled taps (offset and gap to the previous tap) in random order, without timestamps</string>
+    <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labeled taps (offset and gap to the previous tap) in random order, without timestamps</string>
     <string name="vb_decoder_shadow_title">Word decoder, shadow mode</string>
     <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
     <string name="vb_swipe_personal">Swipe typing adapts to you</string>
-    <string name="vb_swipe_personal_summary">Learns how you swipe (how far from the key centres, how much you overshoot) from statistics of the swipes you keep, never from the paths themselves. Only matters with swipe typing on.</string>
+    <string name="vb_swipe_personal_summary">Learns how you swipe (how far from the key centers, how much you overshoot) from statistics of the swipes you keep, never from the paths themselves. Only matters with swipe typing on.</string>
     <string name="vb_data_swipe_fit">Swipe typing: personal fit from %d kept swipes (none below 10)</string>
     <string name="vb_swipe_typing">Swipe typing (experimental)</string>
     <string name="vb_swipe_preview_text">Show the swiped word in a bubble</string>
@@ -1244,7 +1244,7 @@ New dictionary:
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>
-    <string name="vb_data_counts">%1$d taps counted, %2$d labelled, %3$d words counted\n%4$d suggestion events, %5$d timing events, %6$d sampled taps, %7$d keyboard profiles</string>
+    <string name="vb_data_counts">%1$d taps counted, %2$d labeled, %3$d words counted\n%4$d suggestion events, %5$d timing events, %6$d sampled taps, %7$d keyboard profiles</string>
     <string name="vb_data_state_not_loaded">Storage has not been read yet</string>
     <string name="vb_data_state_ready">Storage ready, %1$d KB on disk</string>
     <string name="vb_data_state_locked">Device locked: counting in memory, will be merged when unlocked</string>
@@ -1399,8 +1399,8 @@ New dictionary:
 
     <!-- vibeboard: posture (docs/engine-decoder.md, "Posture") -->
     <string name="vb_posture_header">How you hold the phone (posture)</string>
-    <string name="vb_posture_touch_title">Key centres per posture</string>
-    <string name="vb_posture_touch_summary">Off: the posture (two thumbs, right thumb only, left thumb only) is only detected and counted. On: while the keyboard is sure you type with one thumb, the keys use the centres learned for that thumb, which start from your usual ones. Works with Key targets (Protected or Free) and the personal hit regions on.</string>
+    <string name="vb_posture_touch_title">Key centers per posture</string>
+    <string name="vb_posture_touch_summary">Off: the posture (two thumbs, right thumb only, left thumb only) is only detected and counted. On: while the keyboard is sure you type with one thumb, the keys use the centers learned for that thumb, which start from your usual ones. Works with Key targets (Protected or Free) and the personal hit regions on.</string>
     <string name="vb_posture_calibrate">Calibrate postures (about 2 minutes)</string>
     <string name="vb_posture_calibrate_summary">Type one public sentence twice with two thumbs, twice with your right thumb only and twice with your left thumb only. Only the numbers of each tap and the posture are kept, in the encrypted data; they are erased with it and exported with the numbers.</string>
     <string name="vb_posture_calibration_delete">Delete the calibration</string>

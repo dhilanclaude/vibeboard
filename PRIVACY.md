@@ -24,7 +24,7 @@ are ever stored". That is stronger than the code: the learned-capitals store, th
 ## What is recorded, and when
 
 Recording happens only while you type in an ordinary text field. **Nothing is recorded** (the words are only counted by field type, without
-their text) in password fields, fields that ask for no personalised learning, incognito mode (also the keyboard's "always incognito"
+their text) in password fields, fields that ask for no personalized learning, incognito mode (also the keyboard's "always incognito"
 setting), e-mail-address and web-address fields, the keyboard's own settings fields, and while the device is locked.
 In fields where an app asked for no suggestions the keyboard may show suggestions (the "Always show suggestions" setting, on by default) but learns and records nothing there.
 
@@ -32,8 +32,8 @@ Defaults are on, except where stated. All of it is on the device; "Export logs" 
 
 | What | Content | Default |
 |---|---|---|
-| Touch statistics (`vb_collect_touch`) | Sums and counts per key: the offset of each tap from the key centre, tap timing and gaps, touch size and pressure as the screen reports them, which keys were confused, key races, counters (words typed by class, backspaces, autocorrections fired and undone, suggestion picks by slot, ...). Grouped by keyboard geometry (screen size, layout, key table) and by ISO week. | on |
-| Tap sample (`vb_collect_tap_sample`) | A random sample of up to 20,000 labelled taps (and up to 4,000 space-bar taps): target key, key pressed, offset, intervals to the previous tap, touch size. In random order, no timestamps. | on |
+| Touch statistics (`vb_collect_touch`) | Sums and counts per key: the offset of each tap from the key center, tap timing and gaps, touch size and pressure as the screen reports them, which keys were confused, key races, counters (words typed by class, backspaces, autocorrections fired and undone, suggestion picks by slot, ...). Grouped by keyboard geometry (screen size, layout, key table) and by ISO week. | on |
+| Tap sample (`vb_collect_tap_sample`) | A random sample of up to 20,000 labeled taps (and up to 4,000 space-bar taps): target key, key pressed, offset, intervals to the previous tap, touch size. In random order, no timestamps. | on |
 | Suggestion log (`vb_collect_tuning`) | The last 5,000 word boundaries: for each, the day number, word length, the candidates' scores relative to the typed word, which one won, whether it was undone or fixed later. Since schema 14 also, as small buckets: how much text the model had as context (tokens and words), whether that context was warm, where the word stood in the field and sentence, and for next-word predictions which of the three shown words came from your history, the keyboard's word pairs or the model, their relative scores, how fast the model answered and which of the three you tapped. Since schema 15, for suggestions and decoder decisions, whether the personal language store contributed and its rounded factor. No letters. | on |
 | Timing log (`vb_collect_timing`) | The last 2,000 timings of keyboard stages (suggestion computation, keyboard start, decoder, language-model reads), with the day number. | on |
 | Word decoder, shadow mode (`vb_decoder_shadow`) | Runs the experimental decoder next to the keyboard and adds numbers about what it would have done to the suggestion log. Changes nothing you see. Words are compared in memory while the event is open and are not stored. | on |
@@ -146,7 +146,7 @@ It is not anonymous. In particular:
   words were that were typed one after the other. A person who suspects a particular text can check whether its word lengths match.
 - The statistics describe how you hold and use the phone: which thumb lands where, whether you type one-handed, your typing speed, your
   error and autocorrection-undo rates, which keys you confuse, how often you use backspace and swipe on the space bar. This is personal,
-  can recognise you across files, and says something about the phone, the layout and the screen you use.
+  can recognize you across files, and says something about the phone, the layout and the screen you use.
 - Day and week numbers show on which days and in which weeks you typed, and how much.
 - The device model and screen geometry can identify the phone.
 

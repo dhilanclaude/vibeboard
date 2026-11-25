@@ -12,7 +12,7 @@ import dev.vibeboard.collect.Tier
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** The learned landing offset of one key in px (where the thumb lands relative to the centre of the key's cell) and the taps behind it. */
+/** The learned landing offset of one key in px (where the thumb lands relative to the center of the key's cell) and the taps behind it. */
 class KeyOffset(val code: Int, val x: Float, val y: Float, val n: Int, /** for a letter above the space bar: how far the bar's top edge moves up into this letter's column, px (see [SpaceEdge]) */ val spaceEdge: Float = 0f)
 
 /** The offsets of every key of one keyboard geometry ([signature]), and which stored profiles contributed. */
@@ -26,7 +26,7 @@ class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profi
  * Builds the offsets of the personal hit regions from the statistics of the collector.
  *
  * Which taps count for a key of the current geometry: those of a stored profile whose key table is known if that table has the
- * same key with its cell centre and size within [CENTRE_TOLERANCE_PX] / [SIZE_TOLERANCE_PX] (so a layout change that moves some keys
+ * same key with its cell center and size within [CENTRE_TOLERANCE_PX] / [SIZE_TOLERANCE_PX] (so a layout change that moves some keys
  * leaves the data of all other keys in use); those of a stored profile without a key table (data from before the signature
  * existed) only for letters, apostrophe and digits and only if the profile's scalar geometry is the same as the current one (layout,
  * keyboard width and height, pitch and row height within half a pixel, number row, one-handed, split, floating): the other keys
@@ -48,7 +48,7 @@ object OffsetBuilder {
     /** What the shrinkage does; the defaults are what the keyboard uses. [perKey] false gives every key its group's value (no key level). */
     class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true, val space: SpaceParams = SpaceParams())
 
-    /** The mean landing point of the taps of a key, in px from the centre of its cell, and how many taps there are. */
+    /** The mean landing point of the taps of a key, in px from the center of its cell, and how many taps there are. */
     class KeyMean(val n: Double, val mx: Double, val my: Double)
 
     fun build(stats: StatsStore, g: KeyGeometry, params: Params = Params(), columnsOut: MutableMap<Int, SpaceColumn>? = null): OffsetTable {
@@ -154,7 +154,7 @@ object OffsetBuilder {
 
     private fun sameKey(stored: KeyCell?, now: KeyCell?): Boolean =
         // the space bar is what a change of the bottom row's widths (the Enter key setting) stretches: its taps are used for the vertical
-        // boundary to the letters above, which does not depend on its width, so for the bar only the row (centre y, height) has to be the same
+        // boundary to the letters above, which does not depend on its width, so for the bar only the row (center y, height) has to be the same
         if (stored != null && now != null && stored.code == Keys.SPACE) abs(stored.cy - now.cy) <= CENTRE_TOLERANCE_PX && abs(stored.height - now.height) <= SIZE_TOLERANCE_PX
         else
         stored != null && now != null &&

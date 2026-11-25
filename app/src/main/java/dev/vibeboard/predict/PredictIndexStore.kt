@@ -19,10 +19,10 @@ import java.util.concurrent.Executors
 
 /**
  * The first-token index of the keyboard's lexicon (the phone lexicon the decoder uses plus the user's own words): token -> the most frequent words whose
- * tokenisation starts with it. Built off the main thread from what [DecoderShadow] already holds in memory (its lexicon, the bundled n-gram and its trie of
+ * tokenization starts with it. Built off the main thread from what [DecoderShadow] already holds in memory (its lexicon, the bundled n-gram and its trie of
  * the user's words): it never reads or writes the keyboard's dictionary files. The tokens come from the model (a context-free call of its tokenizer, in chunks
  * on its worker so that predictions are not held up), so an index needs a loaded model; until it is built [predictor] returns null and the strip stays as
- * HeliBoard made it. One index per (what precedes the word, capitalised or not); they are built when first needed. A new lexicon invalidates them all.
+ * HeliBoard made it. One index per (what precedes the word, capitalized or not); they are built when first needed. A new lexicon invalidates them all.
  */
 object PredictIndexStore {
     private const val CHUNK = 8000
@@ -39,7 +39,7 @@ object PredictIndexStore {
     private val creating = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile var builds = 0; private set
 
-    /** the form a lower-case word is shown in: the keyboard's rules (automatic I, learned capitals), capitalised at a sentence start */
+    /** the form a lower-case word is shown in: the keyboard's rules (automatic I, learned capitals), capitalized at a sentence start */
     fun display(word: String, capitalize: Boolean): String {
         val vb = helium314.keyboard.latin.settings.Settings.getValues()?.mVbTyping
         if (vb?.autoIActive != false) VbTyping.automaticIForm(word)?.let { return it }

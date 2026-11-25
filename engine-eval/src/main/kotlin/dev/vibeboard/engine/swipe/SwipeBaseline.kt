@@ -7,7 +7,7 @@ import kotlin.math.hypot
 
 /**
  * Baseline: the method of a small open-source keyboard's glide typing, re-implemented. Candidates = words whose first and last keys are within
- * [radius] pitches of the trace's first and last points; trace and the word's key-centre polyline are both resampled to 32 points at equal arc
+ * [radius] pitches of the trace's first and last points; trace and the word's key-center polyline are both resampled to 32 points at equal arc
  * length; score = -(mean distance between corresponding points, in pitches) + lambda * ln P_unigram(word). A geometric distance plus a hand-tuned
  * language bonus, not a probability. Thread-safe (no scratch state).
  */

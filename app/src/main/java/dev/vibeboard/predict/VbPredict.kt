@@ -79,11 +79,7 @@ object VbPredict {
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
-        override fun shadowSampled(): Boolean = try {
-            if (prefs?.getBoolean("vb_prevmsg_shadow", true) == false) return false   // hidden switch (adb on an emulator): the baseline of the A/B for the extra model time
-            val every = (prefs?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
-            every <= 1 || java.util.concurrent.ThreadLocalRandom.current().nextInt(every) == 0
-        } catch (_: Throwable) { false }
+        override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
         override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             val e = engine() ?: return done(LlmOutcome.NoModel)
             e.predictLow(text, 50, gather, done)
@@ -235,9 +231,52 @@ object VbPredict {
     /** The text or the field changed under a pending request (a key, a pick, a cursor move). */
     @JvmStatic fun invalidate() { try { controller.invalidate() } catch (_: Throwable) {} }
 
+    /** the hidden switch of the previous-message shadow comparison (adb on an emulator): its default is on */
+    const val PREF_PREVMSG_SHADOW = "vb_prevmsg_shadow"
+
+    /**
+     * Whether this request is drawn for the shadow comparison of the previous message (which asks the model twice more, at the lowest priority): never with the switch
+     * [PREF_PREVMSG_SHADOW] off, whatever the sampling rate; else one in vb_shadow_sample_every, by a coin that knows nothing of the text. A switch that is not a boolean counts as off.
+     * [random] draws below its argument (tests).
+     */
+    @JvmStatic @JvmOverloads fun shadowDraw(p: SharedPreferences?, random: (Int) -> Int = { java.util.concurrent.ThreadLocalRandom.current().nextInt(it) }): Boolean {
+        val on = try { p?.getBoolean(PREF_PREVMSG_SHADOW, true) } catch (_: ClassCastException) { false }
+        if (on == false) return false
+        val every = (p?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
+        return every <= 1 || random(every) == 0
+    }
+
+    /**
+     * A word was re-opened by a cursor move (main thread, InputLogic): the key targets' letter table of the model for it, from the text before the word, as for the first
+     * word of a field (docs section 58): a table is otherwise made only inside a next-word prediction, which a re-opened word does not ask for. [wordChars]: the letters of
+     * the word before the cursor (they are not part of the context). Nothing reaches the strip; the outcome is dropped.
+     */
+    @JvmStatic fun keyTableAfterResume(sv: SettingsValues, source: TextSource, wordChars: Int) = keyTableNow(sv, source, wordChars, "pred.key_table_resume")
+
+    /**
+     * A word was committed (a Space, a punctuation mark, a line break, a pick: main thread, InputLogic, right after the key prior of the new word start was asked for): the
+     * model's letter table of the word that follows is asked for at once. It used to come only from the next-word prediction of the suggestion strip, which HeliBoard posts with
+     * a delay of 100 ms and which a letter typed sooner makes moot, so that a word whose first letter followed the Space quickly never had a table.
+     */
+    @JvmStatic fun keyTableAtWordStart(sv: SettingsValues, source: TextSource) = keyTableNow(sv, source, 0, "pred.key_table_start")
+
+    private fun keyTableNow(sv: SettingsValues, source: TextSource, wordChars: Int, counter: String) {
+        try {
+            if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
+            val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
+            if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
+            val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
+            if (text.isEmpty() || dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(text)) return   // nothing to read, or this very text is being read already
+            val e = engine() ?: return
+            if (dev.vibeboard.engine.ModelKeyPriors.requested(e, text)) { VbCollect.countArm(counter); e.predictTable(text) }   // the outcome is dropped: only the boundary tap uses it
+        } catch (_: Throwable) {
+        }
+    }
+
+
     /**
      * HeliBoard's predictions [shown] are on the strip (main thread, called from InputLogic.performUpdateSuggestionStripSync). [source] reads the text before the cursor from
-     * the connection's cache; [capitalize]: the keyboard capitalises now (a sentence start); [stillCurrent] is true while nothing was
+     * the connection's cache; [capitalize]: the keyboard capitalizes now (a sentence start); [stillCurrent] is true while nothing was
      * typed since; [show] puts words on the strip.
      */
     @JvmStatic @JvmOverloads fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
@@ -283,6 +322,12 @@ object VbPredict {
             val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS)?.toString() } catch (_: Throwable) { null } ?: return null
             val p = prefs
             return Truecase.apply(raw, raw.length < LlmGlueCore.READ_CHARS, p?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
+        }
+        /** the text before the cursor without the last [dropChars] characters (the letters of a re-opened word), in the form the model reads; null if it cannot be read */
+        fun readBefore(source: TextSource, dropChars: Int): String? {
+            val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS)?.toString() } catch (_: Throwable) { null } ?: return null
+            if (dropChars < 0 || raw.length < dropChars) return null
+            return Truecase.apply(raw.substring(0, raw.length - dropChars), raw.length < LlmGlueCore.READ_CHARS, prefs?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
         }
         /** a whole earlier message in the form the model reads */
         fun form(message: String): String =

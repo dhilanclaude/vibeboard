@@ -452,7 +452,7 @@ public final class WordComposer {
     }
 
     // vibeboard: the word directly follows "@" (since the last whitespace: a handle such as @name or @first_last, or the part after the @ of an
-    // address): no corrector replaces it, nothing splits it, nothing capitalises it (dev.vibeboard.typing.Handles). Set when the word starts or is resumed.
+    // address): no corrector replaces it, nothing splits it, nothing capitalizes it (dev.vibeboard.typing.Handles). Set when the word starts or is resumed.
     private boolean mVbHandle;
     public void setVbHandle(final boolean handle) { mVbHandle = handle; }
     public boolean isVbHandle() { return mVbHandle; }

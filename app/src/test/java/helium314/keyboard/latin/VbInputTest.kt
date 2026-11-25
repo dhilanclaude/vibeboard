@@ -106,7 +106,7 @@ class VbInputTest : VbInputHarness() {
     @Test fun `typed capitals are committed as typed`() {
         FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000), word("McDonald's", 400000))
         typeShifted("monady ")
-        assertEquals("Monday ", text) // Shift on the first letter: normal capitalised autocorrection
+        assertEquals("Monday ", text) // Shift on the first letter: normal capitalized autocorrection
         FakeKeyboard.element = KeyboardElement.ALPHABET_SHIFT_LOCKED
         type("MONADY")
         FakeKeyboard.element = KeyboardElement.ALPHABET
@@ -123,7 +123,7 @@ class VbInputTest : VbInputHarness() {
         assertTrue(inputLogic.getCurrentAutoCapsState(Settings.getValues()) != 0) // start of text
         type("hello. ")
         assertTrue(inputLogic.getCurrentAutoCapsState(Settings.getValues()) != 0) // after a sentence end
-        // predictions at the start of a sentence are capitalised: the automatic capitals are requested by the user
+        // predictions at the start of a sentence are capitalized: the automatic capitals are requested by the user
         FakeKeyboard.element = KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED
         inputLogic.performUpdateSuggestionStripSync(Settings.getValues(), InputStyle.TYPING)
         handleMessages()
@@ -195,7 +195,7 @@ class VbInputTest : VbInputHarness() {
         setText("")
         type("i ")
         assertEquals("I ", text)
-        // and the setting restores the plain behaviour
+        // and the setting restores the plain behavior
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTO_I, false) }
         setText("")
         type("i ")

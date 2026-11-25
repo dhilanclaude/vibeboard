@@ -12,10 +12,10 @@ import kotlin.test.assertTrue
 class NearEdgeTest {
     private val p = TestKb.P
     private val week = 202647
-    /** the printed edge is half a bar height above the bar's centre: in P relative to the centre */
+    /** the printed edge is half a bar height above the bar's center: in P relative to the center */
     private val edgeDy = -0.5f * TestKb.ROW_H / p
 
-    /** a press at [aboveP] pitches above (positive) or below (negative) the printed edge, [dxP] from the bar's centre, that produced [key] */
+    /** a press at [aboveP] pitches above (positive) or below (negative) the printed edge, [dxP] from the bar's center, that produced [key] */
     private fun nearTap(rig: Rig, key: Int, aboveP: Float, dxP: Float): Tap {
         rig.t += 150; rig.now = rig.t
         val tap = TestKb.tap(Keys.SPACE, rig.t, dxP, edgeDy - aboveP, pressed = key)
@@ -105,7 +105,7 @@ class NearEdgeTest {
         for (i in 0 until 30) s.addSpecialTap(TestKb.tap(Keys.SPACE, 1000L + i * 300L, 1.2f, -0.3f), week, true)
         s.addWord(Labeller.typed("hellobworld".mapIndexed { i, c -> TestKb.tap(c.code, 1000L + i * 200L) }, "hello world", true), week, true)
         val now = CollectCodec.toText(CollectData(s, TimingLog { 20779L }, TuningLog { 20779L }))
-        assertEquals(30, CollectCodec.SCHEMA)
+        assertEquals(31, CollectCodec.SCHEMA)
         // what schema 10 wrote: no near_edge element
         val old = now.replaceFirst("\"schema\":17", "\"schema\":10").replace(Regex("\"near_edge\":\\{[^}]*\\},?"), "")
         assertTrue(!old.contains("near_edge"))

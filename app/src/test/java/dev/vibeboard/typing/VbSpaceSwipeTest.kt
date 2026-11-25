@@ -84,7 +84,7 @@ class VbSpaceSwipeTest {
             assertEquals(-1, plan(mode, -30).stepsX)
         }
         assertEquals(0, plan(CAREFUL, 30).stepsX)
-        assertEquals(4, plan(CAREFUL, 120).stepsX) // careful: the jump after the key width is the old behaviour
+        assertEquals(4, plan(CAREFUL, 120).stepsX) // careful: the jump after the key width is the old behavior
     }
 
     @Test fun `normal - the cursor catches up when the guard passes`() {

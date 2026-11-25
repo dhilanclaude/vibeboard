@@ -17,7 +17,7 @@ enum class AlignClass {
 
 class Alignment(
     val cost: Int,
-    /** substitutions whose tap landed further than [Aligner.FAR_SUB_PITCHES] P from the target key's centre */
+    /** substitutions whose tap landed further than [Aligner.FAR_SUB_PITCHES] P from the target key's center */
     val farSubs: Int,
     val ops: List<AlignOp>,
     val accepted: Boolean,
@@ -28,7 +28,7 @@ class Alignment(
         val r = IntArray(nTaps) { -1 }
         for (op in ops) when (op.kind) {
             OpKind.MATCH, OpKind.SUB -> r[op.tap] = op.letter
-            // the taps hit the keys of the swapped letters: each tap is labelled with the key it pressed
+            // the taps hit the keys of the swapped letters: each tap is labeled with the key it pressed
             OpKind.TRANSPOSE -> { r[op.tap] = op.letter + 1; r[op.tap + 1] = op.letter }
             else -> {}
         }
@@ -169,7 +169,7 @@ object Aligner {
         }
     }
 
-    /** distance in P between the centres of the key of [tap] and key [other] */
+    /** distance in P between the centers of the key of [tap] and key [other] */
     private fun keyDistance(tap: Tap, other: Int): Float {
         val g = tap.geometry
         if (!g.hasKey(tap.code) || !g.hasKey(other)) return Float.POSITIVE_INFINITY

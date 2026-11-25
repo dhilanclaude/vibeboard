@@ -19,7 +19,7 @@ class CompoundTest {
     private fun decoder(p: DecoderParams = DecoderParams(alpha = 1.6, margin = 3.5, unknownMargin = 2.0)) =
         Decoder(lex, model, UnigramLm(lex, chars), p).also { it.compounds = compounds }
     private fun centre(c: Char) = geo.byCode[c.code]!!.let { doubleArrayOf(it.cx, it.cy) }
-    /** taps at the centres of the letters of [word] (hyphens and apostrophes are no taps) */
+    /** taps at the centers of the letters of [word] (hyphens and apostrophes are no taps) */
     private fun type(word: String): Pair<DoubleArray, DoubleArray> {
         val pts = word.filter { it in 'a'..'z' }.map { centre(it) }
         return Pair(DoubleArray(pts.size) { pts[it][0] }, DoubleArray(pts.size) { pts[it][1] })

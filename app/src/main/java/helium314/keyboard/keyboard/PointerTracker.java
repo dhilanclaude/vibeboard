@@ -1452,7 +1452,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (!(mVbBackspaceSent && code == KeyCode.DELETE)) // vibeboard: already sent at touch-down
             callListenerOnCodeInput(key, code, x, y, eventTime, false);
         callListenerOnRelease(key, code, false);
-        if (key.isEnabled()) { // vibeboard: key-release haptic; not reached for repeats, popups, swipes or cancelled touches
+        if (key.isEnabled()) { // vibeboard: key-release haptic; not reached for repeats, popups, swipes or canceled touches
             helium314.keyboard.latin.AudioAndHapticFeedbackManager.getInstance().performReleaseHaptic();
         }
     }

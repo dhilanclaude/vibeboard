@@ -104,11 +104,11 @@ class KeyPriorsAheadTest {
 
     @Test fun aPriorComputedForAnotherStateIsNeverUsed() {
         commitState(); runJobs()
-        down('c'); runJobs()                                   // computed ahead for c at the centre of c
+        down('c'); runJobs()                                   // computed ahead for c at the center of c
         up('v', TestKb.tap('v'.code, 0))                       // but v is committed (the finger slid)
         assertFalse(ready(), "the prior computed ahead for c is not taken for v")
         runJobs(); assertTrue(ready()); assertEquals("v|we", tagOf(KeyPriors.latest())); assertFalse(KeyPriors.latest()!!.ahead)
-        down('a'); runJobs()                                   // ahead: a at the centre of a
+        down('a'); runJobs()                                   // ahead: a at the center of a
         up('a', TestKb.tap('a'.code, 0, dxP = 0.2f))           // the same letter, another position: another state
         assertFalse(ready())
         runJobs(); assertEquals("va|we", tagOf(KeyPriors.latest())); assertFalse(KeyPriors.latest()!!.ahead)
@@ -249,6 +249,27 @@ class KeyPriorsAheadTest {
         assertEquals(2, counts["prior.model_first"]); assertEquals(1, counts["prior.model_first_ready"])
         val whys = counts.filterKeys { it.startsWith(PriorWatch.WHY) && it != PriorWatch.WHY + "rollover" }.values.sum()
         assertEquals(counts["prior.touches"]!! - counts["prior.ready"]!!, whys, "the reasons add up to the touches without a ready prior")
+    }
+
+    @Test fun aWordStartAnnouncedWhileAnotherPageWasShownIsAskedWhenTheLettersComeBack() {
+        KeyPriors.setShownForTest(null)                        // the symbols page: no letters geometry to ask for
+        typed = ""; words = arrayListOf("we")
+        KeyPriors.noteCause(KeyPriors.CAUSE_PUNCT); commitState(); runJobs()
+        assertFalse(ready()); assertEquals(KeyPriors.WHY_NO_TAPS, KeyPriors.whyNotReady())
+        KeyPriors.geometryShown(g); runJobs()                  // the letters are back: the prior is asked now, before the first tap
+        assertTrue(ready()); assertEquals("|we", tagOf(KeyPriors.latest()))
+        val n = computed.size
+        KeyPriors.geometryShown(g); runJobs()
+        assertEquals(n, computed.size, "a state that has its prior is not asked again")
+    }
+
+    @Test fun theCauseOfAWordStartTravelsWithTheTouch() {
+        val tap = TestKb.tap('a'.code, 0)
+        KeyPriors.unpackInfo(64 or (KeyPriors.CAUSE_PICK shl 10) or (2 shl 8) or KeyPriors.WHY_QUEUED, tap)
+        assertTrue(tap.priorWordStart); assertEquals(KeyPriors.CAUSE_PICK, tap.priorCause); assertEquals(2, tap.priorModel); assertEquals(KeyPriors.WHY_QUEUED, tap.priorWhy)
+        assertEquals("pick", KeyPriors.causeName(tap.priorCause)); assertEquals("other", KeyPriors.causeName(15))
+        val r = TestKb.tap('a'.code, 0); KeyPriors.unpackInfo((1 shl 14) or (2 shl 8) or (KeyPriors.CAUSE_MOVED shl 10), r)
+        assertTrue(r.priorResumed); assertFalse(r.priorWordStart); assertEquals(2, r.priorModel)
     }
 
     // ---- the ready share at a fast tempo, with a fake clock

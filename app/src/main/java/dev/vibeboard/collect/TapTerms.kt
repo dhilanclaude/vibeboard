@@ -9,7 +9,7 @@ import kotlin.math.ln
 import kotlin.math.max
 
 /**
- * Schema 25: what a sampled labelled tap ([TapSample.ext]) records of the single decision function and of the thumb's travel, numbers only (see
+ * Schema 25: what a sampled labeled tap ([TapSample.ext]) records of the single decision function and of the thumb's travel, numbers only (see
  * docs/vibeboard-collect-schema.md, "Schema 25"). With them the export can fit the prior's weight gamma (and the touch width) to the user's own taps by
  * maximum likelihood, and test whether where the thumb came from moves the landing point. Computed when the word's labels are stored (the collector's
  * thread), from the touch's own prior snapshot (memory only, [Tap.priorSnap]); same gate as every row of the sample ([Keep]).
@@ -17,7 +17,10 @@ import kotlin.math.max
 object TapTerms {
     val FIELDS = listOf(
         "kt_ready", "kt_mode", "kt_comp", "kt_lt_t_100", "kt_lt_c_100", "kt_sigma_100", "kt_lpn_100", "kt_lpm_100", "kt_model",
-        "mv_same_dir", "mv_same_dist", "mv_same_dt", "mv_prev_dir", "mv_prev_dist", "mv_prev_dt", "mv_alt", "mv_rollover")
+        "mv_same_dir", "mv_same_dist", "mv_same_dt", "mv_prev_dir", "mv_prev_dist", "mv_prev_dt", "mv_alt", "mv_rollover",
+        "kt_vc", "kt_why", "kt_cause")
+    /** the number of fields written by schemas 25 to 27 (older rows are padded with -1 for the later ones) */
+    const val FIELDS_V25 = 17
     /** the values of one row (compared by content, so that equal samples are equal) */
     class Ext(val v: IntArray) {
         override fun equals(other: Any?) = other is Ext && v.contentEquals(other.v)
@@ -96,6 +99,9 @@ object TapTerms {
             out[15] = if (t.prevSameSide) 0 else 1
         }
         out[16] = if (t.rollover) 1 else 0
+        out[17] = BuildMark.versionCode
+        out[18] = t.priorWhy
+        out[19] = if (t.priorWordStart) t.priorCause else -1
         return out
     }
 }

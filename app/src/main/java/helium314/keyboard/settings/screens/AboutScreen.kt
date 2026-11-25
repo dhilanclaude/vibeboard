@@ -109,7 +109,7 @@ fun createAboutSettings(context: Context) = listOf(
         Preference(
             name = it.title,
             description = it.description,
-            onClick = { showAsset(ctx, "LICENSE", R.string.license) }, // vibeboard: this project's own licence text, copied into the assets at build time
+            onClick = { showAsset(ctx, "LICENSE", R.string.license) }, // vibeboard: this project's own license text, copied into the assets at build time
             icon = R.drawable.ic_settings_about_license
         )
     },

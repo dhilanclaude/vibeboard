@@ -12,7 +12,7 @@ import kotlin.math.min
  * ([decide]: integer pixel -> label) and never by knowing its formula, so that they stay correct when the function changes (docs/engine-decoder.md,
  * "Key shapes: borders as line work").
  *
- * Method: a border is followed like a contour. From a seed (found by a ray from a key's centre: gallop to the first change of label, then bisect) it
+ * Method: a border is followed like a contour. From a seed (found by a ray from a key's center: gallop to the first change of label, then bisect) it
  * steps along the tangent; at every step the point is put back on the border by looking at the two labels on either side of the predicted point
  * (a tight probe, 1 px each side, accepts a straight border for two calls; otherwise bisection inside a bracket proportional to the step). The step
  * doubles while the border is straight and halves where it bends. A step that no longer shows the same two labels, down to 2 px, is the end of the
@@ -63,7 +63,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
 
         /**
          * The borders of the map of [decide] over the pixels 0 until [w] x 0 until [h]. [seedXs], [seedYs]: points from which rays look for borders (one
-         * per key centre is enough: every region that contains its seed is found; the rest follows from the junctions). [draw]: whether the border
+         * per key center is enough: every region that contains its seed is found; the rest follows from the junctions). [draw]: whether the border
          * between two labels is wanted.
          */
         fun trace(w: Int, h: Int, seedXs: IntArray, seedYs: IntArray, draw: (Int, Int) -> Boolean = { _, _ -> true }, cell: Int = 48, decide: Decision): RegionBorders {
@@ -173,7 +173,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         }
 
         /**
-         * The net under the rest: the function on a coarse grid (32 px); wherever two neighbouring samples differ for a wanted pair of labels and no line of
+         * The net under the rest: the function on a coarse grid (32 px); wherever two neighboring samples differ for a wanted pair of labels and no line of
          * that pair passes within about a cell, the border between them is found (bisection) and traced. Finds a region or a border that no ray from a seed
          * and no junction led to (anything wider than a cell).
          */
@@ -235,7 +235,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 val la = found[2].toInt(); val lb = found[3].toInt()
                 if (!wanted(la, lb)) continue
                 if (near(la, lb, found[0], found[1], 2.0)) return          // this border is traced: this key is covered
-                // the border's direction: across the ray (the usual case: a border between neighbours); the first step corrects it
+                // the border's direction: across the ray (the usual case: a border between neighbors); the first step corrects it
                 trace(la, lb, found[0], found[1], -d[1], d[0])
                 return
             }
@@ -420,7 +420,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
 
         /**
          * Where three regions meet, the lines that end there (their ends within 6 px of the junction the ring found) are put on one point: the intersection (least
-         * squares) of the lines through their last stretches, if it lies within 7 px of the ring's centre and the lines are not nearly parallel.
+         * squares) of the lines through their last stretches, if it lies within 7 px of the ring's center and the lines are not nearly parallel.
          */
         fun solveJunctions() {
             for (j in junctions) {

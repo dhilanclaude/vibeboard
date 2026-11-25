@@ -39,7 +39,7 @@ fun predictEval(args: List<String>) {
     check(err.isEmpty()) { "model load failed: $err" }
     NativeLlm.setStrategy(1)
 
-    // the first-token indexes: mid-sentence words (lead " ", lower case) and sentence-start words (no lead, capitalised)
+    // the first-token indexes: mid-sentence words (lead " ", lower case) and sentence-start words (no lead, capitalized)
     fun disp(key: String, cap: Boolean): String = iForm(key) ?: if (cap) key.replaceFirstChar { it.uppercaseChar() } else key
     fun index(lead: String, cap: Boolean): PredictIndex {
         val shown = Array(lexicon.size) { disp(lexicon.words[it], cap) }
@@ -154,7 +154,7 @@ fun predictEval(args: List<String>) {
 private fun iForm(key: String): String? =
     if (key == "i" || key.startsWith("i'") && key.substring(1) in setOf("'m", "'ll", "'ve", "'d")) "I" + key.substring(1) else null
 
-/** What the keyboard's Truecase does to a sentence typed in lower case: its first word capitalised, I forms. */
+/** What the keyboard's Truecase does to a sentence typed in lower case: its first word capitalized, I forms. */
 internal fun truecase(words: List<String>): List<String> =
     words.mapIndexed { i, w -> iForm(w) ?: if (i == 0) w.replaceFirstChar { it.uppercaseChar() } else w }
 

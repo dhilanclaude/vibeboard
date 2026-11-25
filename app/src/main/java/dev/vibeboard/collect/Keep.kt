@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicLong
  * correction log, the editor trace, the personal word store, learned capitals and learned corrections, hit-region data, and the in-memory
  * learning that outlives a word (missing-space repair's restore memory, the model's answer-time estimate).
  *
- * Rule: nothing is kept from a private field. A field is private when it asks for no personalised learning, when it asked for no suggestions and
+ * Rule: nothing is kept from a private field. A field is private when it asks for no personalized learning, when it asked for no suggestions and
  * the keyboard shows them anyway, when it is incognito, and in every field while the user's own incognito switch is on ([FieldClass.machinery]
  * says where the typing machinery still runs: it reads the taps and the text in memory, and that memory is dropped when the field ends).
  *

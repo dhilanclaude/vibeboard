@@ -183,7 +183,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     /**
      * ln of the personal weight of each candidate after [context] (folded words, oldest first; the last two are used): Witten-Bell smoothed personal
-     * probability over the background, divided by the background, bounded by [PersonalParams.floor] and [PersonalParams.cap], normalised so that the
+     * probability over the background, divided by the background, bounded by [PersonalParams.floor] and [PersonalParams.cap], normalized so that the
      * background mass of the candidates is unchanged, bounded again. [bgLp]: ln P(candidate | context) of the background; [bgUniLp]: its ln unigram
      * probability. [contributed], when given, is set for the candidates the store has counts for. Null when the store is empty or busy (weight 1).
      */

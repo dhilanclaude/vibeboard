@@ -71,7 +71,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
 
     @AfterTest fun decoderOff() { DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset() }
 
-    /** a key press with a tap at an offset (in P) from the centre of the key that the keyboard registered */
+    /** a key press with a tap at an offset (in P) from the center of the key that the keyboard registered */
     private fun tapKey(ch: Char, dxP: Float = 0f, dyP: Float = 0f) {
         t += 180
         VbCollect.onTap(TestKb.tap(ch.code, t, dxP, dyP))
@@ -85,7 +85,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         setText("")
     }
 
-    /** "cat" with the a tap landing 0.55 key widths to the right of its centre: on the s key, nearer to s than to a */
+    /** "cat" with the a tap landing 0.55 key widths to the right of its center: on the s key, nearer to s than to a */
     private fun slippedCat() { tapKey('c'); tapKey('s', dxP = -0.45f); tapKey('t') }
 
     @Test fun aNeighbouringKeySlipThatTheStockCorrectorLeavesAloneIsCorrected() {

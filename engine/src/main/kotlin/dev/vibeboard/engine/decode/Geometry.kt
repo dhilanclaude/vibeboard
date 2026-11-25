@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine.decode
 
-/** One key: centre and size of its full cell in keyboard-view pixels. [code]: lower-case letter, digit, 32 space, 44 comma, 46 period, negative = function keys. */
+/** One key: center and size of its full cell in keyboard-view pixels. [code]: lower-case letter, digit, 32 space, 44 comma, 46 period, negative = function keys. */
 class Key(val code: Int, val cx: Double, val cy: Double, val w: Double, val h: Double) {
     val isLetter get() = code in 'a'.code..'z'.code
     val isDigit get() = code in '0'.code..'9'.code
@@ -13,7 +13,7 @@ class KeyboardGeometry(val widthPx: Double, val pitch: Double, val keys: List<Ke
     val byCode: Map<Int, Key> = keys.associateBy { it.code }
     private val rowYs: List<Double> = keys.map { it.cy }.distinctBy { Math.round(it) }.sorted()
 
-    /** Row index (0 = top row of the keyboard view) of a key, by its centre height. */
+    /** Row index (0 = top row of the keyboard view) of a key, by its center height. */
     fun row(k: Key): Int = rowYs.indices.minByOrNull { Math.abs(rowYs[it] - k.cy) }!!
 
     /** 0 = left half, 1 = right half (as the collected statistics define the side of a tap). */
@@ -30,7 +30,7 @@ class KeyboardGeometry(val widthPx: Double, val pitch: Double, val keys: List<Ke
         return null
     }
 
-    /** The key a keyboard without any correction would register for a touch: the cell containing it, else the nearest centre. */
+    /** The key a keyboard without any correction would register for a touch: the cell containing it, else the nearest center. */
     fun printedKey(x: Double, y: Double): Key = keyAt(x, y) ?: nearest(x, y) { true }
 
     fun nearest(x: Double, y: Double, accept: (Key) -> Boolean): Key {

@@ -79,7 +79,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val geometry = ref.geometry()
     val ids = ex.profilesLike(ref)
     val sums = ex.modelSums(ref)
-    // the Gaussian fitted to the statistics cells can be wider than the real tap sample: a spread below 1 calibrates the simulated typist to the labelled sample (check with the validation tool)
+    // the Gaussian fitted to the statistics cells can be wider than the real tap sample: a spread below 1 calibrates the simulated typist to the labeled sample (check with the validation tool)
     val spread = (a["spread"] ?: "0.9").toDouble()
     val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
     val truth = TouchModel.fit(geometry, sums, fitOpt)
@@ -94,7 +94,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
             "generic" -> TouchModel.simple(geometry, 0.30, tailWeight = tw, tailScale = ts)   // what a new user gets: no data, the same generic spread for every key
             "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
-            "printedL" -> {   // printed centres for the letters, the personal model for the space bar and everything else
+            "printedL" -> {   // printed centers for the letters, the personal model for the space bar and everything else
                 val pr = TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
                 TouchModel(geometry, geometry.keys.map { k -> if (k.isLetter || k.isDigit) pr.param(k.code) else truth.param(k.code) }, 0.0, ts, 0.002)
             }
@@ -333,7 +333,7 @@ fun selfConsistencyMain(args: List<String>) {
 /**
  * `EvalMain tapscript data=DIR out=FILE seed=S words=N [split=test]`: writes simulated typing as a script for replay on a real keyboard, one JSON
  * object per line: {"id", "text" (the intended sentence; apostrophes are in the text but never tapped: the layout has no apostrophe key),
- * "taps": [{"k": aimed key ("a".."z", "space"), "dx", "dy": landing offset from that key's centre in key widths}]}. The taps are exactly the
+ * "taps": [{"k": aimed key ("a".."z", "space"), "dx", "dy": landing offset from that key's center in key widths}]}. The taps are exactly the
  * simulated fingers: every injected error, in order; a space that landed on a letter is still a "space" tap with its offset. Every sentence ends with a
  * Space tap on the bar. Same simulator and fitted touch model as the evaluation. Synthetic data derived from the user's touch model: never committed.
  */
@@ -378,7 +378,7 @@ fun tapScript(args: List<String>) {
         out, sentences, words, tapsTotal, tokens, 100.0 * wrongTokens / tokens))
 }
 
-/** Whether [w] differs from a word of [lex] by one substitution, deletion, insertion or swap of neighbours (a typo of it, as far as the lexicon can tell). */
+/** Whether [w] differs from a word of [lex] by one substitution, deletion, insertion or swap of neighbors (a typo of it, as far as the lexicon can tell). */
 fun oneEditFromLexicon(w: String, lex: Lexicon): Boolean {
     val abc = "abcdefghijklmnopqrstuvwxyz"
     for (i in w.indices) {

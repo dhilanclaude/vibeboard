@@ -10,7 +10,7 @@ class InTimeLookTest {
     private class Answer(override val answerStrings: List<String>, override val askedNs: Long, override val answeredNs: Long, override val committedNs: Long,
                          override val scores: DoubleArray?, override val budgetMs: Long = 40) : ModelAnswer
 
-    // candidates: 0 "cst" the literal (typed), 1 "cat", 2 "cut"; touch favours the literal a little, the n-gram favours "cat"
+    // candidates: 0 "cst" the literal (typed), 1 "cat", 2 "cut"; touch favors the literal a little, the n-gram favors "cat"
     private val cands = listOf(
         DecoderCandidate(touchLl = 0f, uniLp = -9f, letters = 3, words = 1, isLiteral = true, ngramLp = -12f),
         DecoderCandidate(touchLl = -1f, uniLp = -6f, letters = 3, words = 1, isLiteral = false, ngramLp = -5f),
