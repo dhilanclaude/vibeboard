@@ -93,6 +93,10 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             event = getHardwareKeyEventDecoder(keyEvent.deviceId).decodeHardwareKey(keyEvent)
         }
 
+        if (event.isHandled && dev.vibeboard.inspect.DecisionInspector.evalActive) { // vibeboard: typed into the decision inspector, not the editor
+            dev.vibeboard.inspect.DecisionInspector.evalKey(event.codePoint, event.keyCode)
+            return true
+        }
         if (event.isHandled) {
             inputLogic.onCodeInput(
                 settings.current, event,

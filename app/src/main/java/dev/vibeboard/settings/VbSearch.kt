@@ -140,6 +140,8 @@ object VbSearch {
             "learner learned decision weights decoder trust taps", VbScreen.DATA),
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
             "learner learned decision weights decoder defaults delete", VbScreen.DATA),
+        VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
+            "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DATA),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),

@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.inspect
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.method.ScrollingMovementMethod
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TableLayout
+import android.widget.TableRow
+import android.widget.TextView
+import dev.vibeboard.engine.decode.DecisionBreakdown
+import dev.vibeboard.engine.decode.DecisionBreakdown.ModelState
+import dev.vibeboard.engine.decode.DecisionBreakdown.nats
+import dev.vibeboard.inspect.DecisionInspector.EvalRow
+import dev.vibeboard.inspect.DecisionInspector.Snap
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.common.ColorType
+
+/**
+ * The decision inspector's panel (docs/engine-decoder.md, section "The decision inspector"): above the suggestion strip, scrollable, for the word decided most
+ * recently (live for the word being typed). Drawn only while it is open; it holds nothing the [DecisionInspector] does not hold.
+ */
+class InspectorPanel(context: Context) : LinearLayout(context) {
+    private val fg: Int = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+    private val bg: Int = Settings.getValues().mColors.get(ColorType.STRIP_BACKGROUND) or -0x1000000
+    private var index = -1          // -1: follow the newest decision
+    private val title = text(13f, bold = true)
+    private val body = LinearLayout(context).apply { orientation = VERTICAL }
+    private val modeBar = text(13f, bold = true)
+    private val evalBtn: TextView
+    private var refreshPosted = false
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(bg)
+        tag = TAG
+        val h = (resources.displayMetrics.heightPixels * 0.42f).toInt().coerceAtMost(dp(380))
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, h)
+        // top bar: previous, which word, next, evaluate, close
+        val bar = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(button("◀ prev") { step(-1) })
+        title.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        title.gravity = Gravity.CENTER
+        bar.addView(title)
+        bar.addView(button("next ▶") { step(+1) })
+        evalBtn = button("evaluate a word") { DecisionInspector.setEvaluating(!DecisionInspector.evalActive); refresh() }
+        bar.addView(evalBtn)
+        bar.addView(button("✕") { InspectorUi.hide(this) })
+        addView(bar)
+        modeBar.setBackgroundColor(Color.parseColor("#E65100")); modeBar.setTextColor(Color.WHITE); modeBar.visibility = GONE
+        modeBar.setPadding(dp(8), dp(4), dp(8), dp(4))
+        addView(modeBar)
+        val sv = ScrollView(context)
+        sv.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        sv.addView(body)
+        addView(sv)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        DecisionInspector.changed = Runnable { if (!refreshPosted) { refreshPosted = true; post { refreshPosted = false; refresh() } } }
+        refresh()
+    }
+
+    override fun onDetachedFromWindow() {
+        DecisionInspector.changed = null
+        DecisionInspector.setEvaluating(false)
+        super.onDetachedFromWindow()
+    }
+
+    /** the decision the panel shows now (the newest unless the user stepped back) */
+    fun shown(): Snap? {
+        val l = DecisionInspector.snaps()
+        if (l.isEmpty()) return null
+        return if (index < 0 || index >= l.size - 1) l.last() else l[index]
+    }
+
+    private fun step(d: Int) {
+        val l = DecisionInspector.snaps()
+        if (l.isEmpty()) return
+        val cur = if (index < 0 || index >= l.size - 1) l.size - 1 else index
+        val n = (cur + d).coerceIn(0, l.size - 1)
+        index = if (n >= l.size - 1) -1 else n
+        refresh()
+    }
+
+    fun refresh() {
+        body.removeAllViews()
+        evalBtn.text = if (DecisionInspector.evalActive) "stop evaluating" else "evaluate a word"
+        if (!DecisionInspector.available()) {
+            title.text = "Decision inspector"
+            body.addView(note("Not available here: the keyboard's machinery is off in this field (password, e-mail, address and similar fields, the lock screen, this keyboard's own screens)."))
+            modeBar.visibility = GONE
+            return
+        }
+        if (DecisionInspector.evalActive) {
+            modeBar.visibility = VISIBLE
+            val t = DecisionInspector.evalText()
+            modeBar.text = "KEYBOARD TYPES INTO THE INSPECTOR, not into the app.   ${if (t.isEmpty()) "type a word" else t}▂   (space or Enter evaluates)"
+        } else modeBar.visibility = GONE
+        val snaps = DecisionInspector.snaps()
+        val s = shown()
+        if (s == null) {
+            title.text = "Decision inspector"
+            body.addView(note("No word decided yet in this field. Type a word and a space; the numbers of the decision appear here. (Kept in memory only, dropped when the field changes.)"))
+            return
+        }
+        val pos = snaps.indexOf(s) + 1
+        title.text = "word $pos of ${snaps.size}: \"${s.typed}\"" + (if (!s.committed) "  (being typed)" else "")
+        body.addView(note(DecisionInspector.sentenceOf(s), bold = true))
+        val b = DecisionInspector.breakdownOf(s)
+        if (b == null) { addMeta(s, null); return }
+        body.addView(note(DecisionInspector.weightsLine(s), small = true))
+        addMeta(s, b)
+        val lit = b.literal
+        val best = b.best
+        if (lit != null && best != null && !lit.total.isNaN() && !best.total.isNaN()) {
+            val d = best.total - lit.total
+            val fav = if (d >= 0) best.text else lit.text
+            body.addView(note("typed \"${lit.text}\" against best other reading \"${best.text}\": ${DecisionBreakdown.odds(d)} for \"$fav\" (${nats(d, true)} nats for \"${best.text}\")", small = true))
+        }
+        body.addView(table(s, b))
+        val j = DecisionInspector.joinOf(s)
+        if (j != null && j.text != null) body.addView(note("Stray-space join with the word before: \"${j.text}\" (${when (j.kind) { 'x' -> "the Space tap was not meant"; 'l' -> "the Space tap was a letter"; 's' -> "split"; else -> "with other corrections" }}) scored ${nats(j.score)} against ${nats(j.pairScore)} as two words, lead ${nats(j.lead)}; it joins above a lead of ${nats(dev.vibeboard.shadow.LiveDecoder.JOIN_MARGIN)}.", small = true))
+        val ev = synchronized(s.evals) { s.evals.toList() }
+        for (e in ev) body.addView(evalNotes(s, b, e))
+        if (ev.isEmpty() && DecisionInspector.evalActive) body.addView(note("Type a word on the keyboard; it is scored against the same taps and context as this decision.", small = true))
+    }
+
+    private fun addMeta(s: Snap, b: DecisionBreakdown.Breakdown?) {
+        val who = if (s.corrector == DecisionInspector.DECODER) "the word decoder decided this word" else "HeliBoard's own corrector acted on this word (the decoder only looked)"
+        val model = when {
+            b == null -> ""
+            else -> {
+                val t = s.ticket
+                when {
+                    b.rule.mixture -> "; model's answer was in time" + (if (t != null && t.modelMs > 0) " (${Math.round(t.modelMs)} ms)" else "")
+                    t != null && t.lm != null -> "; model's answer was late" + lateText(t)
+                    t != null && !t.finished -> "; model asked, no answer yet"
+                    !s.modelReady -> "; no model ready"
+                    else -> "; model not asked about this word"
+                }
+            }
+        }
+        body.addView(note("$who; rule version ${s.ruleVersion}$model.", small = true))
+    }
+
+    private fun lateText(t: dev.vibeboard.shadow.CascadeLive.Ticket): String {
+        val c = t.committedAt; val a = t.answeredAt
+        return if (c != 0L && a != 0L) ", ${Math.round((a - c) / 1e6)} ms after the word ended" else ""
+    }
+
+    private fun table(s: Snap, b: DecisionBreakdown.Breakdown): View {
+        val ru = b.rule
+        val t = TableLayout(context)
+        t.setPadding(dp(4), dp(4), dp(4), dp(4))
+        val hdr = listOf("reading", "touch" + (if (ru.mixture) "" else "\n×" + wt(ru.touchW)), (if (s.ngram) "n-gram" else "unigram") + "\nraw", "\n×" + wt(ru.ngramW), "model\nraw", "\n×" + wt(ru.modelW),
+            "own words\nraw", "\n×" + wt(ru.userW), "needs", "total", "lead")
+        t.addView(row(hdr.map { cell(it, bold = true, align = Gravity.CENTER) }))
+        for (r in b.shown()) {
+            val isBest = b.replace && r.text == b.best?.text && !r.isLiteral
+            val label = when {
+                r.isLiteral -> "typed  ${r.text}"
+                isBest -> "→ ${r.text}"
+                else -> r.text
+            } + (if (r.words > 1) when { r.bounds.isEmpty() -> ""; else -> "  (" + r.bounds.map { if (it == 't') "tap = space" else "space omitted" }.joinToString(", ") + ")" } else "")
+            val cells = ArrayList<TextView>()
+            cells += cell(label, bold = r.isLiteral || isBest, align = Gravity.START, minDp = 110)
+            cells += cell(nats(r.touch))
+            cells += cell(nats(r.ngram)); cells += cell(nats(r.ngramW))
+            cells += modelCells(r)
+            if (r.user == 0.0) { cells += cell("none"); cells += cell("-") } else { cells += cell(nats(r.user)); cells += cell(nats(r.userW)) }
+            cells += cell(if (r.isLiteral) "-" else r.needText.ifEmpty { nats(r.need) }, minDp = 70)
+            cells += cell(if (r.total.isNaN()) "n/a" else nats(r.total), bold = true)
+            cells += cell(if (r.isLiteral) "-" else nats(r.lead, true), bold = true)
+            val tr = row(cells)
+            if (isBest) tr.setBackgroundColor(0x3300A050) else if (r.isLiteral) tr.setBackgroundColor(0x220080FF)
+            t.addView(tr)
+        }
+        for (e in synchronized(s.evals) { s.evals.toList() }) t.addView(evalRow(s, b, e))
+        val hs = HorizontalScrollView(context)
+        hs.addView(t)
+        return hs
+    }
+
+    private fun modelCells(r: DecisionBreakdown.Row): List<TextView> {
+        val ms = if (r.modelMs.isNaN() || r.modelMs <= 0) "" else "\n${Math.round(r.modelMs)} ms"
+        return when (r.modelState) {
+            ModelState.USED -> listOf(cell(nats(r.model) + ms), cell(nats(r.modelWeighted)))
+            ModelState.NOT_ASKED -> listOf(cell("not asked"), cell("-"))
+            ModelState.LATE -> listOf(cell(if (r.model.isNaN()) "late" else "late\n(${nats(r.model)}$ms)"), cell("not used"))
+            ModelState.NO_MODEL -> listOf(cell("no model"), cell("-"))
+            ModelState.UNSCORED -> listOf(cell("model could not score"), cell("-"))
+            ModelState.PENDING -> listOf(cell("asked, no answer yet"), cell("-"))
+        }
+    }
+
+    private fun evalRow(s: Snap, b: DecisionBreakdown.Breakdown, e: EvalRow): TableRow {
+        val ev = e.eval
+        val cells = ArrayList<TextView>()
+        cells += cell("▸ ${e.text}", bold = true, align = Gravity.START, minDp = 110)
+        if (ev == null) { cells += cell("working..."); while (cells.size < 11) cells += cell("") }
+        else {
+            val k = e.known
+            val touch = k?.touchLogLik ?: ev.touch
+            cells += cell(if (touch == null) "no alignment" else nats(touch))
+            cells += cell(nats(if (k != null) k.lmBase else ev.lmBase)); cells += cell(nats(b.rule.ngramW * (if (k != null) k.lmBase else ev.lmBase)))
+            val m = e.model
+            when (e.modelState) {
+                ModelState.USED -> { cells += cell(nats(m) + (if (e.modelMs > 0) "\n${Math.round(e.modelMs)} ms" else "")); cells += cell(if (b.rule.mixture) nats(b.rule.modelW * m) else "not used") }
+                ModelState.PENDING -> { cells += cell("asking..."); cells += cell("-") }
+                ModelState.NO_MODEL -> { cells += cell("no model"); cells += cell("-") }
+                else -> { cells += cell("model could not score"); cells += cell("-") }
+            }
+            val u = if (k != null) k.lmLogProb - k.lmBase else ev.lmLogProb - ev.lmBase
+            if (u == 0.0) { cells += cell("none"); cells += cell("-") } else { cells += cell(nats(u)); cells += cell(nats(b.rule.userW * u)) }
+            cells += cell("-")
+            val total = DecisionInspector.evalTotal(b, e)
+            cells += cell(if (total.isNaN()) "n/a" else nats(total), bold = true)
+            val lit = b.literal
+            cells += cell(if (total.isNaN() || lit == null || lit.total.isNaN()) "n/a" else nats(total - lit.total, true), bold = true)
+        }
+        val tr = row(cells)
+        tr.setBackgroundColor(0x33FF9800)
+        return tr
+    }
+
+    private fun evalNotes(s: Snap, b: DecisionBreakdown.Breakdown, e: EvalRow): View {
+        val ev = e.eval ?: return note("\"${e.text}\": working...", small = true)
+        val sb = StringBuilder("\"${e.text}\": ")
+        if (e.known != null) sb.append("it was one of the decoder's readings. ")
+        if (ev.touch == null) sb.append("touch term: no alignment (${ev.touchWhy}). ")
+        else if (e.known == null) sb.append("touch term from aligning the same taps to it (${if (ev.words > 1) "boundaries: " + ev.bounds.map { if (it == 't') "tap read as space" else "space omitted" }.joinToString(", ") + "; " else ""}insertions, omissions and swaps allowed up to the decoder's limit). ")
+        if (!ev.inLexicon && e.known == null) sb.append("Not in the dictionary: its language-model score is the unknown-word share. ")
+        DecisionInspector.rankText(b, e)?.let { sb.append("$it. ") } ?: run { if (e.modelState == ModelState.PENDING && b.rule.mixture) sb.append("Rank after the model answers. ") }
+        e.why?.let { sb.append("Not among the readings: $it. ") }
+        if (e.modelState == ModelState.NO_MODEL) sb.append("No model to ask. ")
+        if (s.ticket?.context == null && e.modelState != ModelState.NO_MODEL) sb.append("The model read the previous words only (the text before the word was not read for this decision). ")
+        return note(sb.toString().trim(), small = true)
+    }
+
+    // ---- small view helpers
+
+    private fun wt(v: Double) = java.lang.String.format(java.util.Locale.ROOT, "%.2f", v).trimEnd('0').trimEnd('.')
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun text(sp: Float, bold: Boolean = false): TextView = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); setTextColor(fg); if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun note(s: String, bold: Boolean = false, small: Boolean = false): TextView = text(if (small) 12f else 13.5f, bold).apply {
+        this.text = s; setPadding(dp(8), dp(3), dp(8), dp(3))
+    }
+
+    private fun button(label: String, onClick: () -> Unit): TextView = text(12.5f, bold = true).apply {
+        text = label; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { onClick() }
+        setBackgroundColor(0x22808080)
+        (layoutParams ?: LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)).let { layoutParams = it }
+    }
+
+    private fun cell(s: String, bold: Boolean = false, align: Int = Gravity.END, minDp: Int = 52): TextView = text(11.5f, bold).apply {
+        text = s; gravity = align or Gravity.CENTER_VERTICAL; typeface = Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        setPadding(dp(5), dp(3), dp(5), dp(3)); minWidth = dp(minDp)
+    }
+
+    private fun row(cells: List<TextView>): TableRow = TableRow(context).apply { for (c in cells) addView(c) }
+
+    companion object { const val TAG = "vb_inspector_panel" }
+}
+
+/** Puts the panel above the suggestion strip (the first child of the keyboard frame: the strip and the keys keep their places below it) and takes it away. */
+object InspectorUi {
+    private fun frameOf(strip: View): ViewGroup? = (strip.parent?.parent as? ViewGroup)
+
+    @JvmStatic fun panelOf(strip: View): InspectorPanel? = frameOf(strip)?.findViewWithTag<View>(InspectorPanel.TAG) as? InspectorPanel
+
+    /** the inspector key was tapped: open the panel, or close it if it is open */
+    @JvmStatic fun toggle(strip: View) {
+        val frame = frameOf(strip) as? LinearLayout ?: return
+        val p = panelOf(strip)
+        if (p != null) { hide(p); return }
+        frame.addView(InspectorPanel(strip.context), 0)
+    }
+
+    @JvmStatic fun hide(p: InspectorPanel) { DecisionInspector.setEvaluating(false); (p.parent as? ViewGroup)?.removeView(p) }
+
+    @JvmStatic fun remove(strip: View) { panelOf(strip)?.let { hide(it) } }
+}

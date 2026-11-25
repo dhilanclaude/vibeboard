@@ -198,13 +198,13 @@ object LiveDecoder {
     fun clearNote() { shadowNote = null }
 
     /** A field started or ended: what is held about its last word (the typed string, its taps, the cached decode) is dropped, so nothing of a private field outlives it; the decoder itself stays. */
-    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null }
+    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null; dev.vibeboard.inspect.DecisionInspector.fieldChanged() }
     fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */
-    fun deferToStock(typed: String) { last = Last(typed, LiveWhy.STOCK_EXPLICIT) }
+    fun deferToStock(typed: String) { last = Last(typed, LiveWhy.STOCK_EXPLICIT); if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.noteStock(typed) }
 
-    private fun note(typed: String, why: Int): LiveDecision? { last = Last(typed, why); return null }
+    private fun note(typed: String, why: Int): LiveDecision? { last = Last(typed, why); if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.noteNone(typed, why); return null }
 
     /** Suggest did not ask: the token is not one the decoder decides ([resumed]: a re-opened word); nothing is noted if the switch is off. */
     fun skipped(typed: String, switchOn: Boolean, resumed: Boolean): LiveDecision? =
@@ -275,6 +275,8 @@ object LiveDecoder {
             val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
                 if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null)
+            // the decision inspector (setting off: this line is one volatile read): the decision's own objects, no copy, no arithmetic
+            if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false) }
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
             if (output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) })

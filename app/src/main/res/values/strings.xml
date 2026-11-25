@@ -1384,4 +1384,9 @@ New dictionary:
     <string name="layout_swiftkey_more" tools:keep="@string/layout_swiftkey_more">More symbols (SwiftKey-like)</string>
     <string name="layout_swiftkey_functional" tools:keep="@string/layout_swiftkey_functional">Functional keys (SwiftKey-like)</string>
 
+    <!-- Decision inspector (debug) -->
+    <string name="vb_decision_inspector_header">Decision inspector</string>
+    <string name="vb_decision_inspector_title">Decision inspector (debug)</string>
+    <string name="vb_decision_inspector_summary">Pins a button at the right end of the suggestion strip that opens a panel with the arithmetic of the word decision: the typed word and the best other readings with their touch, n-gram, model and own-words terms, the margins, the weights and where they come from, and a control to evaluate another word against the same taps. What it shows is kept in memory only (the last ten words of the field), is never stored, exported or logged, and is dropped when the field changes. Off: no button, nothing computed or kept.</string>
+    <string name="inspector">Decision inspector</string>
 </resources>
