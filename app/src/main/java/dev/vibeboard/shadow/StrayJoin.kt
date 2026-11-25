@@ -37,6 +37,11 @@ object StrayJoin {
     const val C_END_RESTORED = "strayspace.end_restored"
     /** the word-end reading was not ready at the second Space and was decoded there */
     const val C_END_INLINE = "strayspace.end_inline"
+    /** the Space tap of the request was older than the token's last letter (not its Space), or changed before the second Space (decoded again) */
+    const val C_END_SEP_STALE = "strayspace.end_sep_stale"
+    const val C_END_SEP_CHANGED = "strayspace.end_sep_changed"
+    /** + neg, 0_5, 5_10, 10up: the word-end reading's lead at the second Space (nats), whatever was decided */
+    const val C_END_LEAD = "strayspace.end_lead."
     /** pairs the decoder considered (a joinable previous token and a decode at the commit), joined or not */
     const val C_CHECKED = "strayspace.checked"
 
@@ -45,7 +50,7 @@ object StrayJoin {
     @JvmStatic fun active(): Boolean = enabled && VbCollect.machinery()
 
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val prev: Collector.PrevWord, val context: List<String>, val geometry: KeyGeometry)
-    class Ready(val stateId: Long, val typed: String, val taps: List<Tap>, val prevWord: String, val result: JoinResult)
+    class Ready(val stateId: Long, val typed: String, val taps: List<Tap>, val prevWord: String, val result: JoinResult, val prevSep: Tap? = null)
 
     private val state = AtomicLong()
     private val lock = Any()
@@ -107,6 +112,7 @@ object StrayJoin {
     /** no composing word: if the last token was ended by a Space tap, its reading with that tap as its last letter, for a second Space ([atSecondSpace]) */
     private fun endState(id: Long, prevWords: Array<String>?) {
         val prev = VbCollect.previousForJoin() ?: return
+        if (prev.sep.downMs < prev.taps.last().downMs) { VbCollect.countOnly(C_END_SEP_STALE); return }   // not the Space that ended this token
         if (!eligibleString(prev.word) || prev.taps.size + 1 > MAX_TAPS || isBlocked("${prev.word}  ".lowercase())) return
         val g = prev.sep.geometry
         if (prev.taps.any { it.geometry.profile != g.profile }) return
@@ -140,7 +146,15 @@ object StrayJoin {
                 VbCollect.countOnly(C_END_INLINE)
                 r = compute(q) ?: return null
             }
+            // the token and the Space tap that ended it as the collector has them now: a tap linked after the request makes the result stale
+            val now = VbCollect.previousForJoin()
+            if (now != null && r.typed.isEmpty() && (now.sep !== r.prevSep || now.word != r.prevWord)) {
+                val q = lastEndRequest
+                VbCollect.countOnly(C_END_SEP_CHANGED)
+                if (q != null && now.sep.downMs >= now.taps.last().downMs) r = compute(Request(q.stateId, "", emptyList(), now, q.context, now.sep.geometry)) ?: return null
+            }
             val jr = r.result; val text = jr.text ?: return null
+            VbCollect.countOnly(C_END_LEAD + when { jr.lead < 0 -> "neg"; jr.lead < 5 -> "0_5"; jr.lead < 10 -> "5_10"; else -> "10up" })
             val tb = textBefore.toString()
             if (!tb.endsWith(r.prevWord + " ") || tb.endsWith("  ")) return null
             if (tb.length > r.prevWord.length + 1 && !tb[tb.length - r.prevWord.length - 2].isWhitespace()) return null
@@ -188,7 +202,7 @@ object StrayJoin {
 
     private fun computeLive(r: Request): Ready? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
-        if (r.typed.isEmpty()) return LiveDecoder.decodeLetterEnd(st, r.prev, r.context)?.let { Ready(r.stateId, "", r.taps, r.prev.word, it) }
+        if (r.typed.isEmpty()) return LiveDecoder.decodeLetterEnd(st, r.prev, r.context)?.let { Ready(r.stateId, "", r.taps, r.prev.word, it, r.prev.sep) }
         val res = LiveDecoder.decodeJoin(st, r.prev, r.typed, r.taps, r.context) ?: return null
         return Ready(r.stateId, r.typed.lowercase(), r.taps, r.prev.word, res)
     }
