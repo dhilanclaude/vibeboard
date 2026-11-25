@@ -229,7 +229,8 @@ object KeyPriors {
         return TapField(geometry, TapField.candidates(geometry), { code ->
             if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
         }, sg[0], prior, fieldParams(m), sigmaYP = sg[1],
-            spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.spaceEdge ?: 0f).toDouble() })
+            spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.spaceEdge ?: 0f).toDouble() },
+            slip = touch.slip, slipDirections = touch.slipDirections)
     }
 
     /** the touch model of the last prior computed for each layout (signature): the no-context decision function of that layout is built from it */

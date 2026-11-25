@@ -163,6 +163,7 @@ object VbLearner {
     /** the word weights a live decision uses with the model [p]: null with the switch off, before the store is read, or while nothing was learned (the defaults then act) */
     @JvmStatic fun liveWord(p: dev.vibeboard.llm.ModelProfile): WordWeights? {
         if (!live || !loaded) return null
+        if (dev.vibeboard.llm.MixWeights.isCustom()) return null   // the user's own mixture weights win over the learned ones (the learner keeps learning in shadow)
         val l = model.word(keyOf(p), defaultsOf(p), create = false) ?: return null
         return synchronized(model) { if (l.isDefault()) null else l.weights() }
     }
@@ -278,8 +279,21 @@ object VbLearner {
     private fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.3f", v)
     private fun ws(w: WordWeights) = listOf(w.ngram, w.user, w.model, w.kWord, w.kUnknown, w.kShort).joinToString(",") { f(it) }
 
+    /** schema 27, numbers only: `mix_weights_in_effect` "ngram,model" as the word decision uses them now; `mix_weights_custom` 1 when they are the user's own */
+    @JvmStatic fun exportMix(out: MutableMap<String, String>, liveNow: Boolean) {
+        val p = dev.vibeboard.llm.ModelProfiles.active
+        val custom = dev.vibeboard.llm.MixWeights.isCustom()
+        val lw = if (liveNow && !custom) liveWord(p) else null
+        out["mix_weights_fields"] = "ngram,model"
+        out["mix_weights_in_effect"] = if (lw != null) dev.vibeboard.llm.MixWeights.pair(lw.ngram, lw.model)
+            else dev.vibeboard.llm.MixWeights.pair(dev.vibeboard.llm.MixWeights.ngram(p), dev.vibeboard.llm.MixWeights.model(p))
+        out["mix_weights_custom"] = if (custom) "1" else "0"
+    }
+
     /** export fields (schema 26), numbers only: per model block (in order of last use) its values, estimate, defaults and counts; gamma's */
     @JvmStatic fun exportMeta(out: MutableMap<String, String>, liveNow: Boolean) {
+        // schema 27: the word weights the decision uses now (the user's custom ones, else the learned ones while they act, else the catalogue's) and whether they are custom
+        exportMix(out, liveNow)
         synchronized(model) {
             out["learner_mode"] = if (liveNow) "live" else "shadow"
             out["learner_fields"] = "ngram,user,model,k_word,k_unknown,k_short"

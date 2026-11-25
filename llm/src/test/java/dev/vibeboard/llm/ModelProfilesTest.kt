@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The catalogue of known model files, and the resolver of the mixture weights without preferences. */
+class ModelProfilesTest {
+    private val q4Sha = "e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5"
+    private val q8Sha = "813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455"
+
+    @AfterTest fun reset() { MixWeights.setCustom(null) }
+
+    @Test fun theFourBitSmolLm2IsKnownByItsIdentity() {
+        val p = ModelProfiles.SMOLLM2_135M_Q4_K_M
+        assertEquals("smollm2-135m-q4_k_m", p.id); assertEquals("SmolLM2 135M, Q4_K_M", p.title); assertTrue(p.known)
+        assertEquals(p, ModelProfiles.forFile(q4Sha, 101_016_128L))
+        assertEquals(p, ModelProfiles.forFile(q4Sha.uppercase(), 101_016_128L))
+        assertEquals(ModelProfiles.GENERIC, ModelProfiles.forFile(q4Sha, 101_016_129L), "same hash, other size: not the file")
+        assertEquals(ModelProfiles.GENERIC, ModelProfiles.forFile(q4Sha.replace('e', 'f'), 101_016_128L))
+        assertNull(ModelProfiles.knownFile(q4Sha, 5L))
+        assertEquals("SmolLM2-135M-Q4_K_M.gguf", ModelProfiles.knownFile(q4Sha, 101_016_128L)!!.fileName)
+        // for now the 8-bit file's weights, swipe weights and priming
+        val q8 = ModelProfiles.SMOLLM2_135M_Q8_0
+        assertEquals(q8.ngramWeight, p.ngramWeight, 0.0); assertEquals(q8.modelWeight, p.modelWeight, 0.0)
+        assertEquals(q8.swipeNgramWeight, p.swipeNgramWeight, 0.0); assertEquals(q8.swipeModelWeight, p.swipeModelWeight, 0.0)
+        assertEquals(q8.priming, p.priming)
+        assertEquals(ModelProfiles.SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT, p.ngramWeight, 0.0); assertEquals(ModelProfiles.SMOLLM2_135M_Q4_K_M_MODEL_WEIGHT, p.modelWeight, 0.0)
+        // the other entries are untouched
+        assertEquals(ModelProfiles.SMOLLM2_135M_Q8_0, ModelProfiles.forFile(q8Sha, 144_810_560L))
+        assertEquals(ModelProfiles.LFM_350M, ModelProfiles.forFile(ModelCatalog.Q4_K_M.sha256, ModelCatalog.Q4_K_M.sizeBytes))
+        assertEquals(5, ModelProfiles.files.size)
+        assertEquals(ModelProfiles.files.size, ModelProfiles.files.map { it.sha256 }.toSet().size, "one entry per file")
+        assertNotEquals(q4Sha, q8Sha)
+    }
+
+    @Test fun theResolverIsTheCataloguesWithTheSwitchOffAndTheUsersWithItOn() {
+        val old = ModelProfiles.active
+        try {
+            for (p in ModelProfiles.files.map { it.profile } + ModelProfiles.GENERIC) {
+                ModelProfiles.active = p
+                MixWeights.setCustom(null)
+                assertEquals(p.ngramWeight, MixWeights.ngram(), 0.0); assertEquals(p.modelWeight, MixWeights.model(), 0.0)
+                MixWeights.setCustom(MixWeights.Custom(0.4, 1.1))
+                assertEquals(0.4, MixWeights.ngram(), 0.0); assertEquals(1.1, MixWeights.model(), 0.0)
+                assertEquals(0.4, MixWeights.custom()!!.ngram); assertEquals(1.1, MixWeights.custom()!!.model)
+                // an explicit profile argument is replaced too: the custom weights are for whatever model is loaded
+                assertEquals(0.4, MixWeights.ngram(ModelProfiles.LFM_350M), 0.0)
+            }
+        } finally { ModelProfiles.active = old }
+    }
+
+    @Test fun numbersAreParsedFormattedAndRangeChecked() {
+        assertEquals(0.5, MixWeights.parse("0,5")); assertNull(MixWeights.parse("1e999")); assertNull(MixWeights.parse("-"))
+        assertTrue(MixWeights.ngramInRange(1.0)); assertTrue(!MixWeights.ngramInRange(1.0001))
+        assertTrue(MixWeights.modelInRange(1.5)); assertTrue(!MixWeights.modelInRange(1.5001)); assertTrue(!MixWeights.modelInRange(-0.0001))
+        assertEquals("0.22", MixWeights.format(0.22)); assertEquals("0.58", MixWeights.format(0.58)); assertEquals("0.220,0.580", MixWeights.pair(0.22, 0.58))
+    }
+}

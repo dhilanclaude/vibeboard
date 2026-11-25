@@ -219,6 +219,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
         dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && dev.vibeboard.collect.VbCollect.machinery() // vibeboard: every-word asking of the model (no effect without a ready model)
         dev.vibeboard.collect.VbLearner.live = vb.learnedWeights // vibeboard: the learned decision weights act (switch, off by default); they learn in shadow either way
+        dev.vibeboard.llm.MixWeights.setCustom(vb.customMix) // vibeboard: the custom mixture weights (switch, off by default) replace the catalogue's and the learned ones
         // vibeboard: a compound typed with hyphens is decided side by side by the decoder whichever corrector acts (docs/engine-decoder.md, section "Hyphens")
         val vbSides = if (decoderEligible && !wordComposer.isBatchMode && '-' in typedWordString) dev.vibeboard.engine.decode.Compounds.parts(typedWordString) else null
         val rawDecoderDecision = if (vbSides != null) LiveDecoder.decideCompound(typedWordString, vbSides, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),

@@ -39,11 +39,24 @@ object ModelProfiles {
     /** fitted on the development split of public text (conditional logit, n-gram weight 0.22, model weight 0.58; the first model's own fit on the same data: 0.22 / 0.49) */
     val SMOLLM2_135M_Q8_0 = ModelProfile("smollm2-135m-q8_0", "SmolLM2 135M, Q8_0", true, 0.22, 0.58, DEFAULT_PRIMING, swipeNgramWeight = 0.3, swipeModelWeight = 1.05)
 
+    /**
+     * The word-mixture weights of the 4-bit SmolLM2 file. For now the 8-bit file's (the same network, quantised further); the file's own fit replaces them here,
+     * in these two constants and nowhere else.
+     */
+    const val SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT = 0.22
+    const val SMOLLM2_135M_Q4_K_M_MODEL_WEIGHT = 0.58
+
+    /** the same network as [SMOLLM2_135M_Q8_0], 4-bit K-quant (Apache-2.0); the swipe weights and the priming are the 8-bit file's */
+    val SMOLLM2_135M_Q4_K_M = ModelProfile("smollm2-135m-q4_k_m", "SmolLM2 135M, Q4_K_M", true,
+        SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT, SMOLLM2_135M_Q4_K_M_MODEL_WEIGHT, DEFAULT_PRIMING,
+        swipeNgramWeight = SMOLLM2_135M_Q8_0.swipeNgramWeight, swipeModelWeight = SMOLLM2_135M_Q8_0.swipeModelWeight)
+
     val files: List<KnownModelFile> = listOf(
         KnownModelFile("7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4", 229_312_224L, "LFM2.5-350M-Q4_K_M.gguf", LFM_350M),
         KnownModelFile("85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50", 219_309_792L, "LFM2.5-350M-Q4_0.gguf", LFM_350M),
         KnownModelFile("be036a757295e550098b85e13f6af2735d0fa73b41e1156a40c7d8e8e32a5766", 379_217_632L, "LFM2.5-350M-Q8_0.gguf", LFM_350M),
         KnownModelFile("813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455", 144_810_560L, "SmolLM2-135M-Q8_0.gguf", SMOLLM2_135M_Q8_0),
+        KnownModelFile("e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5", 101_016_128L, "SmolLM2-135M-Q4_K_M.gguf", SMOLLM2_135M_Q4_K_M),
     )
 
     /** The table's entry for the file with this identity, null for a file it does not know. */

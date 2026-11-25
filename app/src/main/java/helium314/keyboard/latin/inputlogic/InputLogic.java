@@ -2840,8 +2840,9 @@ public final class InputLogic {
     private int mVbVerifyFailures = 0;
     public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }
     private void vbVerifyAgainstEditor(final SettingsValues settingsValues, final boolean isBackspace) {
-        if (mWordComposer.isComposingWord()) return;
         final boolean believesNoText = mConnection.getExpectedSelectionStart() <= 0 || mConnection.vbCachedLength() == 0;
+        // a composing word over a belief of "no text before the cursor" is itself the contradiction (a word resumed at the wrong place): read on
+        if (mWordComposer.isComposingWord() && !(isBackspace && believesNoText)) return;
         if (!mVbUnverified && !(isBackspace && believesNoText)) return;
         final String why = mVbUnverified ? "unverified" : "backspace-believed-empty";
         final int[] sel = mConnection.vbLiveSelection();

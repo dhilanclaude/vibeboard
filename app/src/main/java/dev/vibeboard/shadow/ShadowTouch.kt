@@ -28,6 +28,13 @@ object ShadowTouch {
     /** generic allowance for slips: 4 % of taps from a component three times as wide (a heavy tail; the fit and the printed-centre model both use it) */
     const val TAIL_WEIGHT = 0.04
     const val TAIL_SCALE = 3.0
+    /**
+     * Slips (docs/engine-decoder.md, section "Slips"): the generic share of letter taps that land squarely on an adjacent letter (TouchModel.slip), chosen on public text with
+     * simulated typists with and without slips; the evidence one tap gives against an adjacent letter saturates at about ln(1 / (SLIP x a neighbour's share)).
+     */
+    const val SLIP = 0.01
+    /** pseudo-taps of the generic share in the user's estimate ([userSlip]) */
+    const val SLIP_PRIOR_TAPS = 3000.0
     /** average letters per word and doubled-letter positions per word of ordinary English text, for turning the per-word counters into per-letter move rates */
     private const val AVG_LETTERS = 4.3
     private const val AVG_DOUBLES = 0.3
@@ -82,10 +89,31 @@ object ShadowTouch {
         val letterTaps = sums.entries.filter { it.key in 'a'.code..'z'.code }.sumOf { it.value.n }
         val moves = MoveModel.fromCounters({ name -> stats.counterTotal(name).toDouble() }, AVG_LETTERS, AVG_DOUBLES)
         if (letterTaps < MIN_LETTER_TAPS)
-            return ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE), false, moves, letterTaps, nowMs)
-        return ShadowTouchModel(TouchModel.fit(kg, sums, FitOptions(tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE)), true, moves, letterTaps, nowMs)
+            return ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = SLIP), false, moves, letterTaps, nowMs)
+        return ShadowTouchModel(TouchModel.fit(kg, sums, FitOptions(tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = userSlip(stats, kg))), true, moves, letterTaps, nowMs)
+    }
+
+    /**
+     * The user's slip share from the stored tap sample (labelled letter taps; no other stored data): the labelled taps aimed at a letter that landed in the
+     * central half of an adjacent letter's cell, shrunk toward [generic] with [SLIP_PRIOR_TAPS] pseudo-taps; never below [generic] (the labels see only
+     * slips that were corrected or fixed by hand, so the count is a lower bound) and at most twice it. With the sample erased it is [generic].
+     */
+    fun userSlip(stats: StatsStore, kg: KeyboardGeometry, generic: Double = SLIP): Double {
+        val rows = try { synchronized(stats) { ArrayList(stats.sample) } } catch (_: Throwable) { return generic }
+        var n = 0; var s = 0
+        for (r in rows) {
+            if (r.target !in 'a'.code..'z'.code) continue
+            val t = kg.byCode[r.target] ?: continue
+            n++
+            if (r.pressed == r.target || r.pressed !in 'a'.code..'z'.code) continue
+            val p = kg.byCode[r.pressed] ?: continue
+            if (!dev.vibeboard.engine.decode.TapField.adjacent(t, p, kg.pitch)) continue
+            val x = t.cx + r.dx100 / 100.0 * kg.pitch; val y = t.cy + r.dy100 / 100.0 * kg.pitch
+            if (abs(x - p.cx) <= p.w / 4 && abs(y - p.cy) <= p.h / 4) s++
+        }
+        return ((s + SLIP_PRIOR_TAPS * generic) / (n + SLIP_PRIOR_TAPS)).coerceIn(generic, 2 * generic)
     }
 
     fun default(kg: KeyboardGeometry, nowMs: Long) =
-        ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE), false, MoveModel(), 0.0, nowMs)
+        ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = SLIP), false, MoveModel(), 0.0, nowMs)
 }

@@ -2394,6 +2394,8 @@ The user imports a GGUF file and the keyboard runs it with llama.cpp. Until now 
 
 **Rule version 11**: the weights are read from the installed model's profile instead of constants. For the first model nothing changes.
 
+**Later additions to the table, and the user's own weights.** SmolLM2-135M Q4_K_M (101,016,128 bytes) is a third known file; until it has its own fit it uses the 8-bit file's weights, set in two constants (`SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT`, `..._MODEL_WEIGHT`). On the Language model screen, last, an advanced switch "Custom mixture weights" (`vb_custom_mix`, off by default) with two numbers (`vb_custom_mix_ngram`, 0 to 1, and `vb_custom_mix_model`, 0 to 1.5; a number outside its range is not accepted, and a stored one outside it is limited when read) and "Reset to the catalogue" lets the user replace the word-decision weights for whatever model is loaded. Everything that decides a word (`CascadeLive`, the log's replay in `Logs`, `PrevCheck`) reads the weights through `MixWeights` (`ngram()`, `model()`, `custom()`); with the switch off they are exactly the profile's values, with it on the custom ones win over the learned weights (the learner keeps learning in shadow; `VbLearner.liveWord` returns null). Swipe weights stay the catalogue's. The export (schema 27) records `mix_weights_in_effect` and `mix_weights_custom`. No rule version change: with the switch off the decisions are the same.
+
 **Import checks.** The first block decides "not a GGUF" at once (no copy of the rest); after the copy the header is read: version 2 or 3, architecture, vocabulary, tensor table, and where the tensor types are known the end of the last tensor must lie inside the file ("cut short"). Free space: the whole file plus 64 MB must fit next to the old model (which stays until the new one is complete); a full disk during the copy gives the same message.
 
 ## 50. Swipes and the model (rule version 12, branch p2-swipemodel)
@@ -2766,3 +2768,131 @@ the strip). Words resumed after a cursor move into a word still have none (no bo
 **Fix.** (1) After the immediate retries, slower ones follow (`UIHandler.postResetCachesSlow`: 150, 300, 600, 1000, 1500, 2000, 3000, 4000 ms), also after a failed read on `onUpdateSelection`; the first success resumes the word at the cursor. (2) Every key press and every Backspace repeat tries the read again (`vbRelearnCursor`), with a growing pause after each failure (250 ms doubling to 4 s), so a hold goes over to word deletion as soon as the editor answers again. (3) While the editor never answers the behaviour is unchanged: plain key events, no composing state, no position assumed. Trace entry `retry-slow step=N`.
 
 **Editor trace in private fields.** New switch `vb_debug_trace_private` (Vibeboard data, next to the editor trace switch; off by default; effective only while the editor trace is on; turning it on asks for confirmation in a dialog that says what it does). With it on, entries from fields that are private for the keyboard (incognito, no personalised learning, no suggestions) are recorded: names of calls, timings, lengths and cursor numbers, never text, no fingerprints (`res=[len=N]`, `cache=N` without `/hash`), each entry marked `priv=1`. Password (including visible and web), e-mail and address fields, the keyboard's own app and the lock screen are never recorded, whatever the switch says. With it off nothing is recorded from a private field (not even its package name); the first entry after it is `cb=private-gap args=[events=N]`, so a trace says why it is empty. The `dropped=` field of section 56 is replaced by that entry. Tests `VbTracePrivateTest`, `VbCursorRetryTest`; the switch has a search entry (`VbSearchTest`).
+
+## 60. Key shapes: the borders of the key regions as line work
+
+The key-target overlay (setting "Show key targets (debug)") used to draw the regions in effect from a pixel map: every pixel of the keyboard
+sampled through the real decision (`KeyDetector.vbDecideAt`), then refined pixel by pixel next to a change. Exact, but about 0.7 s per picture
+on the emulator (about 0.1 s on a phone), on a low-priority thread, so the lines trailed behind the key labels, which move at once.
+
+**Fast path.** `RegionBorders` (engine, `decode/RegionBorders.kt`) computes the borders as polylines from the decision function alone: it is
+given `decide(x, y) -> label` and knows nothing of its formula, so it stays correct when the function changes (a slip tail on the touch
+term, a different prior). Method: a border is followed like a contour. Seeds come from rays from every key's centre (gallop to the first
+change of label, then bisection to 1 px). Each step goes along the tangent (taken over a baseline of about 24 px); the point is put back on
+the border by looking at the two labels on either side of the predicted point (two calls accept a straight border; otherwise bisection in a
+bracket that grows with the step); the step doubles while the border is straight and halves where it bends. A step that no longer shows the
+same two labels, down to 1 px, is the end of the border: a ring of eight points round the end names the labels there, every other pair of labels it
+shows starts a border from that junction (its direction from a second ring point further out), and the junction is remembered so that later
+borders stop on it at once. A last pass puts the ends of the lines that meet at a junction on the least-squares intersection of their last
+stretches. Every segment of 10 px or more is checked at its midpoint and split where the border is more than 0.6 px off the chord. A coarse
+grid (32 px) of the function is the net under all of this: two neighbours that differ for a wanted pair of labels with no line of that pair near
+get their border traced too. Borders between two function keys are not wanted (the overlay never drew them).
+
+**Self-check, fallback.** After each trace `RegionBorders.verify` takes 60 random short segments whose ends the function decides differently and
+requires a drawn line to cross each (about 120 more calls). If the trace hit a limit or fails the check, the debug overlay falls back to the pixel-exact
+picture (`KeyViz.render`, kept as the reference and as the debug setting "Key-target view: pixel-exact picture"); the key shapes draw nothing.
+
+**Drawing.** The result is cached per snapshot as `Path`s; `onDraw` only draws the paths (the picture is rebuilt on the render thread when
+the state changes, at normal priority). The overlay keeps its meaning: bold lines in effect, dashed the comparison, a text line (as a small
+bitmap). The user setting "Show key shapes" (`vb_show_key_shapes`, off by default, effective only with Key targets Protected or Free) draws
+only the borders in effect as thin lines in the theme's text colour (about 40 % alpha; HeliBoard has no separate key-border colour), no
+text, no dashes, no fill; nothing is stored or exported; private fields draw as anywhere else; where the machinery is off nothing is drawn.
+
+**Tests.** `RegionBordersTest` (engine): the lines against the pixel-exact map of the real `TapField` on the phone-like layout (1080 x 717) and
+three others (squat rows, four rows without digits, a tablet), both modes, no prior, uniform, random and adversarial priors, with and without
+learned offsets and a moved space edge: every exact border pixel within 2 px of a line and every line point within 2 px of an exact border
+pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
+a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
+`KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
+
+## 61. A view restart without an input restart works from what the editor reported (branch p2-viewrestart, phase2a-93)
+
+Symptom: in a single-line field with the no-suggestions flag whose search action hides the keyboard without clearing focus, typing two words,
+pressing the action, tapping into the middle of the text and holding Backspace deleted one character at a time with no suggestions, until a
+letter was typed. The editor trace (private-field switch on) showed the keyboard's belief "cursor 0, cache empty" while the editor had just
+answered 8 characters before the cursor.
+
+Cause, four links:
+1. The view was shown again without a new input (`onStartInputView(restarting=false)` and no `onStartInput`), so the EditorInfo still held the
+   selection from the focus time (an empty field: 0). The start reset the caches from it. The tap's selection update, which arrived while the view
+   was hidden, had been dropped (`onUpdateSelection` only acts on a shown view).
+2. The reload after that reset cut the text it read to the believed position (`vbCapToCursor`, meant for editors that answer with text from before
+   our deletions) and so cached nothing; the stock fix-up for a lying initial position (`tryFixIncorrectCursorPosition`) read the text before the
+   cursor through the cache, found it empty, and let the position 0 stand over 8 characters.
+3. `isBelatedExpectedUpdate` accepted any cursor update lying between the old position and the believed one as an echo of our own typing, whatever
+   the time since our last write, and also updates that did not move the cursor at all. Every later update of the editor (8, then 7, 6, ...) was dropped.
+4. `vbVerifyAgainstEditor` returned early whenever a word was composing, and a word composing over a believed empty field is the contradiction itself
+   (the word had been resumed at the wrong place: region 0..3 instead of 5..11).
+
+Fix:
+- `RichInputConnection.vbNoteHiddenSelection` keeps the newest selection reported while the view is hidden (forgotten at a real `onStartInput` and
+  at `onFinishInputView`); the view start uses it (`vbStartSelection`) instead of the EditorInfo's.
+- `tryFixIncorrectCursorPosition` reads the live editor and rebuilds position and cache from that text ("cursor-corrected" in the trace). A read that
+  contradicts the belief corrects the belief, not the other way round.
+- An update counts as an echo of our own writes only within 1.5 s of a write of ours and only if it moves the cursor (`vbWrote`, `VB_ECHO_WINDOW_MS`).
+- The Backspace check also runs when a word is composing and the keyboard believes there is no text before the cursor, and acts on what it reads.
+Tests: `VbViewRestartTest` (7 tests, all failing before). Existing tests for fast typing against lagging editors (`VbAsyncEditorTest`,
+`VbCursorRetryTest`, `VbFieldReturnTest`) are unchanged and pass.
+
+## 62. Slips: the evidence one tap gives against a neighbouring key saturates (branch p2-sliptail, rule version 16)
+
+**Why.** The touch term of the decoder is a Gaussian per key (with a 4 % wide component) and that of the tap decision a Gaussian with two
+widths (section 58). A tap at the centre of one key then counts 8 to 11 nats against the neighbouring key at the usual widths (0.2 to 0.24 of a key), so
+replacing a typed word by another word that differs in one such letter needs the language models to prefer it by a factor of thousands to hundreds of
+thousands. Real typing has slips: taps that land squarely on the wrong key. A Gaussian calls them nearly impossible; the decision weights were fitted on
+simulated typists whose taps were drawn from that same Gaussian, so the simulation could not see the cost.
+
+**The model.** `TouchModel` gains a slip share `slip` (`FitOptions.slip`): a share `slip` of the taps aimed at a letter lands on an adjacent letter
+(`TapField.adjacent`: cells that share a border), drawn from that letter's core Gaussian; the neighbours share it by direction weights (same row, row
+above, row below; generic: all alike), normalised over the neighbours the letter has. Only letters slip, and only onto letters: a letter tap landing on
+the space bar is the stray-space case of section 57, a Space tap landing on a letter the hidden-space case of the segmentation, each with its own prior. So at a
+letter's centre an adjacent letter's density never falls below about `slip x share` times the letter's own, and the evidence of one tap against it is
+at most about `ln(1 / (slip x share))`. With `slip = 0` the model is the one before, value for value and random draw for random draw (tests).
+The decoder (`Decoder`, including the segmentation and the stray-space join, which call the same densities) uses it unchanged. The tap decision
+(`TapField`, parameter `slip`) uses the same mixture with its shared widths; `KeyPriors.buildField` passes the touch model's share. It is kept at most
+`TapField.MAX_SLIP` = 0.015 there: an adjacent letter's term at a key's centre then stays at least 4.9 nats below the key's own, above the widest gap the
+context term can open (Free: 0.5 x ln 10^4 = 4.6), so no context takes a key's own centre (test with random and extreme priors). Without context the
+map hardly moves (fewer than 0.2 % of points change key at the largest share).
+
+**The share.** Generic `ShadowTouch.SLIP` = 0.01, chosen on public text (below). The user's share comes from the tap sample the collector already keeps
+(`ShadowTouch.userSlip`, no new stored data): labelled letter taps that landed in the central half of an adjacent letter's cell, over all labelled letter
+taps, shrunk toward the generic share with 3,000 pseudo-taps, never below the generic share (labels see only the slips that were corrected or fixed by
+hand) and at most twice it. With the collected data erased it is the generic share.
+
+**Refit with the model in the loop** (:engine-eval `tdump`, `TailDump.kt`: one decoder per assumed slip share 0 / 0.003 / 0.01 / 0.02 / 0.04, the model
+scoring the union of their top-4 sets; `slip=` gives the simulated typist slips, `rwinject=` forces real-word slips; public text, own-style and casual,
+dev split for fitting, test split for the numbers below; typists: no slips, 0.3 % and 1.5 % of letter taps; 2,500-word shards, 3 own + 3 casual test
+shards per typist = 14,600 words of ordinary text, 2 casual shards with must-stay short strings injected (`shortinject=0.5`), 3 own shards with 8 % of words
+given a forced real-word slip).
+
+* The assumed share matters more than the weights. Refitting the n-gram and model weights, the margin and the short-word margins on the dev split for each
+  assumed share gained at most 0.06 points over the weights of today, within noise, and a fit on all typists together cost must-stay strings; so the weights
+  stay. Words wrong on the dev split (typist 0.3 %, first model, weights of today): assumed share 0: 2.98 %, 0.003: 2.85 %, 0.01: 2.81 %, 0.02: 2.86 %,
+  0.04: 2.92 %; the second model 2.84 / 2.72 / 2.70 / 2.77 / 2.84 %. A share of 0.01 is the minimum for both.
+* With share 0.01 and margin 0 the small model changes 4 to 6 more must-stay strings (of about 245) for the typists with few slips; a margin of 0.5 removes
+  that and also brings the number of real words wrongly replaced below today's. Shipped: share 0.01, margin 0.5, weights and short margins unchanged.
+
+Changes against today on the test split (words; "repl." = intended real words wrongly replaced, net; "rw" = real-word errors repaired, net; first model /
+second model):
+
+| typist | ordinary text: words wrong | repl. | rw | non-word repaired | must-stay set: words wrong, must-stay changed (+/-) | forced real-word slips: rw (+/-), repl. |
+|---|---|---|---|---|---|---|
+| no slips | -6 / +6 | -6 / -7 | -1 / -3 | 0 / -10 | -1, +2-2 / 0, +4-4 | +49-1, 0 / (not tabulated) |
+| 0.3 % | -20 / -13 | -4 / -2 | -1 / -4 | +16 / +14 | -4, +1-2 / -4, +3-4 | +34-4, +2 / +35-0, +1 |
+| 1.5 % | -108 / -107 | -4 / -3 | +9 / +7 | +84 / +85 | -49 / -33 | (as 0.3 %) |
+
+Of the real-word errors in the forced set (350 per typist) the first model repaired 51 % before and 59 % now (0.3 %: 34 more, 4 lost, against 2 more
+wrong replacements in the same 7,300 words: about 15 repairs per wrong replacement); on ordinary text the net count of wrong replacements falls for every typist and both models. Most of the gain on
+ordinary text is non-word repairs: deep slips whose correction the Gaussian used to veto.
+
+The third known model (SmolLM2 135M Q4_K_M) keeps the weights of the 8-bit file (0.22 / 0.58): with them and share 0.01, margin 0.5, its ordinary-text
+words wrong change by +2 / -3 / -91 (typists none / 0.3 % / 1.5 %) and must-stay strings are unchanged on balance; a refit for it (0.3 / 0.6) gained more
+on ordinary text (-18 / -32 / -121) but changed 9 to 10 more must-stay strings of about 245, so it was not taken.
+
+**What changed.** `TouchModel` / `FitOptions` slip share and directions, `TouchModel.slipNeighbours`, `withSlip`; `TapField` parameter `slip` (at most
+`MAX_SLIP`); `ShadowTouch.SLIP` 0.01 and `userSlip`; `KeyPriors.buildField` passes the share; `CascadeRule.MIX_MARGIN` 0 -> 0.5; rule version bumped. A
+setting for how bold corrections are was not built: the share and the margin trade repairs against must-stay strings in the same direction for every
+typist, and the custom mixture weights (section 49) already allow experiments.
+
+**Counters.** `decoder.word_to_word`: the decoder (live) replaced a typed string the keyboard's dictionary knows by another word (not by case or apostrophe
+only); `decoder.word_to_word.restored`: the user restored such a word. Counted through the tuning log, which refuses private fields; the strings are not kept.

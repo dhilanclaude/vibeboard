@@ -175,6 +175,8 @@ object VbCollect {
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
+        dev.vibeboard.engine.KeyViz.setExact(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
+        dev.vibeboard.engine.KeyViz.setShapes(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
@@ -462,7 +464,8 @@ object VbCollect {
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
             withDay["learned_corrections_automatic_pairs"] = lc.automaticCount().toString()
-            // schema 26: the learner of the decision weights, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
+            // schema 26 and 27: the learner of the decision weights and the mixture weights in effect, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
+            try { dev.vibeboard.llm.MixWeights.load(r.app.prefs()) } catch (_: Throwable) {}   // schema 27: the setting as stored (the export may run before any word was decided in this process)
             try { VbLearner.exportMeta(withDay, VbLearner.live) } catch (_: Throwable) {}
             // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
@@ -660,6 +663,7 @@ object VbCollect {
             }
             val id = r.data.tuning.begin(r.collector.fieldClass.id, typed.codePointCount(0, typed.length), cands, typed, list)
             if (id == 0L) { latest = null; return 0 } // refused by the log ([Keep])
+            r.data.tuning.noteTypedValid(id, words.typedWordValid)
             if (r.data.tuning.corrSink != null) // debug correction log: what the keyboard's own autocorrection would commit (index 1 when it will autocorrect)
                 r.data.tuning.attachCorrHb(id, CorrHb(words.typedWordValid, if (words.willAutoCorrect && words.size > 1) words.getWord(1) else typed,
                     dev.vibeboard.typing.LearnedCorrections.noteFor(typed), dev.vibeboard.typing.LearnedCorrections.positionFor(typed))) // vibeboard: what a learned correction did for this word, and its position bucket

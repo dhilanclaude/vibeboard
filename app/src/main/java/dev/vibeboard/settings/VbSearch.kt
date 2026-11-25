@@ -84,6 +84,10 @@ object VbSearch {
             "key targets overlay regions visualise draw $DEBUG", VbScreen.DATA),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
             "key targets overlay language model compare $DEBUG", VbScreen.DATA),
+        VbEntry(KeyViz.PREF_SHAPES, R.string.vb_show_key_shapes_title, R.string.vb_show_key_shapes_summary,
+            "key targets shapes borders regions lines draw show visualise", VbScreen.DATA),
+        VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
+            "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
             "$COLLECT thumbs taps keys", VbScreen.DATA),
         VbEntry(CollectPrefs.TUNING, R.string.vb_collect_tuning_title, R.string.vb_collect_tuning_summary,
@@ -173,6 +177,14 @@ object VbSearch {
             "model language llm threads cpu cores speed performance", VbScreen.MODEL),
         VbEntry("vb_llm_benchmark", R.string.vb_llm_benchmark, R.string.vb_llm_benchmark_summary,
             "model language llm speed performance test timing", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX, R.string.vb_llm_custom_mix, R.string.vb_llm_custom_mix_summary,
+            "model language llm advanced mixture weights custom own n-gram ngram balance correction autocorrect tuning", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX_NGRAM, R.string.vb_llm_mix_ngram, null,
+            "model language llm advanced mixture weights custom own ngram number tuning", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX_MODEL, R.string.vb_llm_mix_model, null,
+            "model language llm advanced mixture weights custom own number tuning", VbScreen.MODEL),
+        VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
+            "model language llm advanced mixture weights custom catalogue default undo", VbScreen.MODEL),
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */
