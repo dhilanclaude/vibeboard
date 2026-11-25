@@ -50,7 +50,9 @@ object CollectCodec {
     /** 27: export-only keys mix_weights_fields, mix_weights_in_effect ("ngram,model": the word-mixture weights the decision uses now) and mix_weights_custom (1 when they are the user's own, switch vb_custom_mix) */
     /** 28: touch.posture (per profile, posture and key the posterior-weighted landing sums), touch.posture_model (the posture detector's learned sums) and touch.calibration (the user's calibration rounds: per-tap numbers of a fixed public sentence with the posture label; only when the user ran one) */
     /** 29: export-only key mix_margin_in_effect (the mixture's replacement margin as the word decision takes it now; the user's own number while vb_custom_mix is on and the margin is set) */
-    const val SCHEMA = 30
+    /** 30: decoder events gain build (the app versionCode) and model_marker (the first 8 hex digits of the installed model file's SHA-256 as a number, 0 none); sampled taps gain kt_vc (versionCode), kt_why (why no prior was ready, KeyPriors.WHY_*, 0 ready) and kt_cause (what produced a word start, KeyPriors.CAUSE_*, -1 not a word start); counters prior.b<versionCode>.*, prior.ws.cause.*, prior.ws.why.* */
+    /** 31: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 66); counters cpu.q0.* and cpu.q1.* */
+    const val SCHEMA = 31
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -60,7 +62,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class") + TapTerms.FIELDS
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind", "build", "model_marker")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp", "user_lp", "user_word")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -247,6 +249,7 @@ object CollectCodec {
                     raw(","); dec.prev.let { pl -> if (pl == null) raw("null") else { raw("["); i(pl.status); raw(","); i(pl.alts); raw(","); f(pl.leadLeft); raw(","); f(pl.leadRight); raw(","); f(pl.touchLead); raw(","); f(pl.score); raw(","); i(pl.source); raw(","); i(pl.would); raw(","); i(pl.finalIs); raw(","); i(pl.version); raw("]") } }
                     raw(","); dec.segment.let { sl -> if (sl == null) raw("null") else { raw("["); i(sl.words); raw(","); i(sl.tapBounds); raw(","); i(sl.omitBounds); raw(","); f(sl.leadOne); raw(","); f(sl.leadTyped); raw(","); i(sl.rank); raw(","); i(sl.committed); raw(","); i(sl.finalIs); raw("]") } }
                     raw(","); i(dec.shortKind)
+                    raw(","); i(dec.build); raw(","); l(dec.modelMarker)
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -430,7 +433,9 @@ object CollectCodec {
                                 p.array {
                                     var len = 0
                                     p.array { k -> if (k < 20 + nx) { a[k] = p.int(); len = k + 1 } else p.skip() }
-                                    val ext = if (len >= 20 + nx) TapTerms.Ext(a.copyOfRange(20, 20 + nx)) else TapTerms.NONE   // rows before schema 25 have none
+                                    val ext = if (len >= 20 + nx) TapTerms.Ext(a.copyOfRange(20, 20 + nx))
+                                        else if (len >= 20 + TapTerms.FIELDS_V25) TapTerms.Ext(IntArray(nx) { i -> if (i < TapTerms.FIELDS_V25) a[20 + i] else -1 })   // schema 25-27 rows: the later fields are not recorded
+                                        else TapTerms.NONE   // rows before schema 25 have none
                                     (if (space) stats.sampleSpace else stats.sample).add(TapSample(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14],
                                         a[15], a[16], a[17] == 1, a[18], a[19], ext))
                                 }
@@ -510,6 +515,8 @@ object CollectCodec {
                             var ms = 0f; var lex = 0; var personal = false; var taps = 0; var hidden = false; var fin = -2; var cif = -1; var fit = -1; var live = false; var liveReason = 12; var lateChange = false; var lateGain: Float? = null; var lmKind = 0; var ngramStatus = -1; var knownUser = false; var wouldKind = -1; var wouldIndex = -1; var stockAuto = -1; var stockIndex = -1; var liveIndex = -1; var cascade: CascadeLog? = null; var personalStore = -1
                             var ruleVersion = 0
                             var shortKind = 0
+                            var build = 0
+                            var modelMarker = 0L
                             var prevLog: PrevLog? = null
                             var segLog: SegLog? = null
                             val dc = ArrayList<DecoderCandidate>()
@@ -617,10 +624,12 @@ object CollectCodec {
                                         segLog = sl
                                     }
                                     26 -> shortKind = p.int()
+                                    27 -> build = p.int()
+                                    28 -> modelMarker = p.long()
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind; it.build = build; it.modelMarker = modelMarker }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1

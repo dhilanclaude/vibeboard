@@ -65,10 +65,7 @@ object Cpu {
         POSTURE_SHADOW(MEASURE, "posture in shadow"),
         TUNING_LOG(MEASURE, "word records (tuning log)"),
         LEARNER(MEASURE, "learner"),
-        CORRLOG(MEASURE, "correction log"),
         OVERLAY(MEASURE, "overlays"),
-        TRACE(MEASURE, "editor trace"),
-        PREV_CHECK(MEASURE, "previous-message check"),
         STORE_SAVE(MEASURE, "saving the statistics"),
         METER(MEASURE, "this account (estimated)");
 

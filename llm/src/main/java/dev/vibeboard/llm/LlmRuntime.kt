@@ -111,8 +111,14 @@ object LlmRuntime {
         return Instance(engine, store)
     }
 
+    /** a short stable marker of the installed model for the export (numbers only): the first 8 hex digits of its SHA-256 as a number, 0 for none */
+    @Volatile @JvmStatic var modelMarker: Long = 0L
+        private set
+    @JvmStatic fun markerOf(sha256: String?): Long = sha256?.take(8)?.toLongOrNull(16) ?: 0L
+
     /** the profile first (the rule reads it at once), then the engine: a model of another identity at the same path is a different model to it */
     private fun applyModel(engine: LlmEngine, m: InstalledModel?) {
+        modelMarker = markerOf(m?.sha256)
         ModelProfiles.active = m?.profile ?: ModelProfiles.LFM_350M
         engine.setModel(m?.file?.path, m?.verified == true, m?.identity, m?.profile?.priming)
     }

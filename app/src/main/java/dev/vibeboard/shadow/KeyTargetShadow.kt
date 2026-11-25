@@ -118,6 +118,12 @@ object KeyTargetShadow : KeyTargetHook {
             if (withModel > 0) job.count("keymodel.taps_model", withModel.toLong())
             job.count(when { withModel == 0 -> "keymodel.words_none"; withModel == taps.size -> "keymodel.words_all"; else -> "keymodel.words_some" }, 1)
             if ((taps.firstOrNull()?.priorSnap as? KeyPriors.Snapshot)?.model != null) job.count("keymodel.first_model", 1)
+            // schema 28: the same per build (versionCode), so that "the model's table is in the prior" can be read per build of a mixed export
+            val bk = "keymodel.b" + dev.vibeboard.collect.BuildMark.versionCode + "."
+            job.count(bk + "words", 1); job.count(bk + "taps", taps.size.toLong())
+            if (withModel > 0) job.count(bk + "taps_model", withModel.toLong())
+            if (withModel == taps.size) job.count(bk + "words_all", 1)
+            if ((taps.firstOrNull()?.priorSnap as? KeyPriors.Snapshot)?.model != null) job.count(bk + "first_model", 1)
             if (mode == null) return
             var check = 0L
             // the shadow rule also lets the comma and period keys move (never live): their prior is the word end's share for them, competing with the

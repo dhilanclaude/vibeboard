@@ -312,6 +312,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         PointerTracker.setKeyDetector(mKeyDetector);
         VbTouch.onKeyboardSet(this); // vibeboard
+        // vibeboard: the key prior needs the geometry of the MAIN keyboard at a word start. Only this view tells it: the detectors of the long-press popups and of the
+        // more-suggestions panel also pass through KeyDetector.setKeyboard, and each long press used to make the geometry unknown until the main keyboard was set again
+        dev.vibeboard.engine.HitGuard.keyboardSet(keyboard);
         mPopupKeysKeyboardCache.clear();
 
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
