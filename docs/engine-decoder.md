@@ -3078,7 +3078,7 @@ sampled and answered, the low-priority purpose took 25.3 s of 75.3 s of model ti
 **Not verified.** The share of presses with the model's table on a phone (the emulator's model is too slow); the effect of the new table request on a phone's model time (one more
 context job per word whose strip prediction did not come, none extra when it did); the symbols-page case with a keyboard that returns to the letters by itself.
 
-## 66. Learning with doubt: strings that look like slips are not yet the user's words (branch p2-fragments, rule version 18, export schema 30)
+## 66. Learning with doubt: strings that look like slips are not yet the user's words (branch p2-fragments, rule version 18, export schema 31)
 
 **The hazard.** The personal store (section 19) counts every word the keyboard learns and KNOWS it from its second kept use; a string it knows that the
 lexicon lacks is protected as typed (the decoder keeps it, margin 3.5 instead of the unknown string's 2.0, no stray-space fragment hypothesis; the mixture
