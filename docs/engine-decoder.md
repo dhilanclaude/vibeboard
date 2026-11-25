@@ -2675,10 +2675,10 @@ one Space; the second tap is in both and cancels. A lead above `endMargin` (5) g
 restores the token after Backspace re-opens the word (`WordMemory.rememberCorrection`), and the token is then blocked for the session. Counters
 `strayspace.end_checked`, `strayspace.end_joined`, `strayspace.end_restored`; scorecard `corr.strayspace`. A word whose last letter is a key
 decision (key targets) is a letter tap and never reaches this reading: nothing is counted twice.
-Simulation (public text, 48k words formal + 48k casual; the last letter c v b n m of 15% of such words drawn on the bar, the user's Space after it in
-half of them; every sentence end also typed with two Spaces on the bar): recovered 53% formal / 36% casual of those word ends; the double-space
-period never triggered (0 of 3,424 and 0 of 4,979 sentence ends; 95% bound 0.11% / 0.08%). The prior is the lever: 0.05 recovers 21% / 11%, and
-lower values start to trigger on sentence ends (0.06% at 0.0001). When no second Space follows and the next word is typed at once ("whe" + bar +
+Simulation (public text, 32k words formal + 32k casual; the last letter c v b n m of 15% of such words drawn on the bar, the user's Space after it in
+half of them; every sentence end also typed with two Spaces on the bar): recovered 56% [50-63] formal / 36% [29-43] casual of those word ends; the
+word-end reading fired on 1 of 5,666 sentence ends typed with two Spaces (and on 0 of 8,403 in a second run at a stricter setting). The prior is the
+lever: 0.05 recovers 21% / 11%; 0.00005 recovers about 60% / 45% but fires on 0.06% of sentence ends. When no second Space follows and the next word is typed at once ("whe" + bar +
 "you"), the reading needs the tap as a letter AND an omitted Space; carried as several words in the join's search (`DecoderParams.joinSplit`) it
 recovered 2-3% at the join's margin, so it is off.
 
