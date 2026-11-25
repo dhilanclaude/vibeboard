@@ -240,6 +240,12 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 )
                 Preference(name = stringResource(R.string.vb_learner_reset), description = stringResource(R.string.vb_learner_reset_summary),
                     onClick = { confirmLearnerReset = true })
+                // vibeboard: the key shapes (display only; at the end of the screen so that the rows above keep their places)
+                PreferenceCategory(stringResource(R.string.vb_shapes_header))
+                SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
+                    description = stringResource(R.string.vb_show_key_shapes_summary))
+                SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
+                    description = stringResource(R.string.vb_show_key_targets_exact_summary))
             }
         }
     }

@@ -2753,3 +2753,39 @@ the strip). Words resumed after a cursor move into a word still have none (no bo
 **Fix.** (1) After the immediate retries, slower ones follow (`UIHandler.postResetCachesSlow`: 150, 300, 600, 1000, 1500, 2000, 3000, 4000 ms), also after a failed read on `onUpdateSelection`; the first success resumes the word at the cursor. (2) Every key press and every Backspace repeat tries the read again (`vbRelearnCursor`), with a growing pause after each failure (250 ms doubling to 4 s), so a hold goes over to word deletion as soon as the editor answers again. (3) While the editor never answers the behaviour is unchanged: plain key events, no composing state, no position assumed. Trace entry `retry-slow step=N`.
 
 **Editor trace in private fields.** New switch `vb_debug_trace_private` (Vibeboard data, next to the editor trace switch; off by default; effective only while the editor trace is on; turning it on asks for confirmation in a dialog that says what it does). With it on, entries from fields that are private for the keyboard (incognito, no personalised learning, no suggestions) are recorded: names of calls, timings, lengths and cursor numbers, never text, no fingerprints (`res=[len=N]`, `cache=N` without `/hash`), each entry marked `priv=1`. Password (including visible and web), e-mail and address fields, the keyboard's own app and the lock screen are never recorded, whatever the switch says. With it off nothing is recorded from a private field (not even its package name); the first entry after it is `cb=private-gap args=[events=N]`, so a trace says why it is empty. The `dropped=` field of section 56 is replaced by that entry. Tests `VbTracePrivateTest`, `VbCursorRetryTest`; the switch has a search entry (`VbSearchTest`).
+
+## 60. Key shapes: the borders of the key regions as line work
+
+The key-target overlay (setting "Show key targets (debug)") used to draw the regions in effect from a pixel map: every pixel of the keyboard
+sampled through the real decision (`KeyDetector.vbDecideAt`), then refined pixel by pixel next to a change. Exact, but about 0.7 s per picture
+on the emulator (about 0.1 s on a phone), on a low-priority thread, so the lines trailed behind the key labels, which move at once.
+
+**Fast path.** `RegionBorders` (engine, `decode/RegionBorders.kt`) computes the borders as polylines from the decision function alone: it is
+given `decide(x, y) -> label` and knows nothing of its formula, so it stays correct when the function changes (a slip tail on the touch
+term, a different prior). Method: a border is followed like a contour. Seeds come from rays from every key's centre (gallop to the first
+change of label, then bisection to 1 px). Each step goes along the tangent (taken over a baseline of about 24 px); the point is put back on
+the border by looking at the two labels on either side of the predicted point (two calls accept a straight border; otherwise bisection in a
+bracket that grows with the step); the step doubles while the border is straight and halves where it bends. A step that no longer shows the
+same two labels, down to 1 px, is the end of the border: a ring of eight points round the end names the labels there, every other pair of labels it
+shows starts a border from that junction (its direction from a second ring point further out), and the junction is remembered so that later
+borders stop on it at once. A last pass puts the ends of the lines that meet at a junction on the least-squares intersection of their last
+stretches. Every segment of 10 px or more is checked at its midpoint and split where the border is more than 0.6 px off the chord. A coarse
+grid (32 px) of the function is the net under all of this: two neighbours that differ for a wanted pair of labels with no line of that pair near
+get their border traced too. Borders between two function keys are not wanted (the overlay never drew them).
+
+**Self-check, fallback.** After each trace `RegionBorders.verify` takes 60 random short segments whose ends the function decides differently and
+requires a drawn line to cross each (about 120 more calls). If the trace hit a limit or fails the check, the debug overlay falls back to the pixel-exact
+picture (`KeyViz.render`, kept as the reference and as the debug setting "Key-target view: pixel-exact picture"); the key shapes draw nothing.
+
+**Drawing.** The result is cached per snapshot as `Path`s; `onDraw` only draws the paths (the picture is rebuilt on the render thread when
+the state changes, at normal priority). The overlay keeps its meaning: bold lines in effect, dashed the comparison, a text line (as a small
+bitmap). The user setting "Show key shapes" (`vb_show_key_shapes`, off by default, effective only with Key targets Protected or Free) draws
+only the borders in effect as thin lines in the theme's text colour (about 40 % alpha; HeliBoard has no separate key-border colour), no
+text, no dashes, no fill; nothing is stored or exported; private fields draw as anywhere else; where the machinery is off nothing is drawn.
+
+**Tests.** `RegionBordersTest` (engine): the lines against the pixel-exact map of the real `TapField` on the phone-like layout (1080 x 717) and
+three others (squat rows, four rows without digits, a tablet), both modes, no prior, uniform, random and adversarial priors, with and without
+learned offsets and a moved space edge: every exact border pixel within 2 px of a line and every line point within 2 px of an exact border
+pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
+a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
+`KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
