@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import dev.vibeboard.engine.decode.Decision
 import dev.vibeboard.engine.decode.RegionBorders
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
@@ -303,9 +304,9 @@ object KeyViz {
     }
 
     /** the real decision of a new touch at view pixel (x, y) with [prior] (null: none in play) as a label: index + 1 into the keys, 0 for none */
-    private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex): (Int, Int) -> Int {
+    private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex): Decision {
         val zero = KeyPriors.zeroFor(keyboard)
-        return { x, y -> val k = KeyDetector.vbDecideAt(keyboard, hit, prior, zero, x + cx, y + cy, null); if (k == null) 0 else ki.index[k] ?: 0 }
+        return Decision { x, y -> val k = KeyDetector.vbDecideAt(keyboard, hit, prior, zero, x + cx, y + cy, null); if (k == null) 0 else ki.index[k] ?: 0 }
     }
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */

@@ -66,7 +66,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
          * per key centre is enough: every region that contains its seed is found; the rest follows from the junctions). [draw]: whether the border
          * between two labels is wanted.
          */
-        fun trace(w: Int, h: Int, seedXs: IntArray, seedYs: IntArray, draw: (Int, Int) -> Boolean = { _, _ -> true }, cell: Int = 48, decide: (Int, Int) -> Int): RegionBorders {
+        fun trace(w: Int, h: Int, seedXs: IntArray, seedYs: IntArray, draw: (Int, Int) -> Boolean = { _, _ -> true }, cell: Int = 48, decide: Decision): RegionBorders {
             val t = Tracer(w, h, draw, decide, cell)
             t.run(seedXs, seedYs)
             return t.result()
@@ -77,7 +77,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
          * (kept 3 px from the edge of the view: one-pixel strips of "no key" there are not drawn) must pass within 2 px of some line of [b] (it crosses at least one wanted border). Returns how many do not (0: nothing found missing). About 2
          * calls of [decide] per segment; it finds a missing or misplaced border, not a few px of error.
          */
-        fun verify(b: RegionBorders, count: Int, seed: Long, draw: (Int, Int) -> Boolean, decide: (Int, Int) -> Int): Int {
+        fun verify(b: RegionBorders, count: Int, seed: Long, draw: (Int, Int) -> Boolean, decide: Decision): Int {
             val rnd = java.util.Random(seed)
             var bad = 0
             val w = b.w; val h = b.h
@@ -86,7 +86,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 val x0 = 3 + rnd.nextInt(maxOf(1, w - 6)); val y0 = 3 + rnd.nextInt(maxOf(1, h - 6))
                 val ang = rnd.nextDouble() * 2 * Math.PI; val len = 60.0 + 50.0 * rnd.nextDouble()
                 val x1 = (x0 + len * Math.cos(ang)).toInt().coerceIn(3, maxOf(3, w - 4)); val y1 = (y0 + len * Math.sin(ang)).toInt().coerceIn(3, maxOf(3, h - 4))
-                val la = decide(x0, y0); val lb = decide(x1, y1)
+                val la = decide.at(x0, y0); val lb = decide.at(x1, y1)
                 if (la == lb || !draw(la, lb)) continue
                 var crossed = false
                 for (l in b.lines) {
@@ -121,7 +121,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
     private class Junction(val x: Double, val y: Double, val labels: IntArray)
     private class Seed(val a: Int, val b: Int, val ex: Double, val ey: Double, val qx: Double, val qy: Double, val tx: Double, val ty: Double, val sx: Double, val sy: Double)
 
-    private class Tracer(val w: Int, val h: Int, val draw: (Int, Int) -> Boolean, val decide: (Int, Int) -> Int, val cell: Int) {
+    private class Tracer(val w: Int, val h: Int, val draw: (Int, Int) -> Boolean, val decide: Decision, val cell: Int) {
         var evals = 0; var cat = 0; val byCat = IntArray(8)
         var complete = true
         val lines = ArrayList<Builder>()
@@ -138,7 +138,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
             var s = (key * -1640531535) ushr (32 - CACHE_BITS)
             while (true) { val k = ck[s]; if (k == key) return cv[s]; if (k == -1) break; s = (s + 1) and (CACHE - 1) }
             evals++; byCat[cat]++
-            val v = decide(ix, iy)
+            val v = decide.at(ix, iy)
             if (cn < CACHE * 6 / 10) { ck[s] = key; cv[s] = v; cn++ }
             return v
         }
@@ -475,3 +475,6 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         }
     }
 }
+
+/** The decision function as [RegionBorders] sees it: the label (any Int but [RegionBorders.OUT]) a touch at pixel (x, y) gets. (An interface, not a Kotlin function type: no boxing per call.) */
+fun interface Decision { fun at(x: Int, y: Int): Int }
