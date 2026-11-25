@@ -51,12 +51,20 @@ object ModelProfiles {
         SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT, SMOLLM2_135M_Q4_K_M_MODEL_WEIGHT, DEFAULT_PRIMING,
         swipeNgramWeight = SMOLLM2_135M_Q8_0.swipeNgramWeight, swipeModelWeight = SMOLLM2_135M_Q8_0.swipeModelWeight)
 
+    /** distilgpt2, Q8_0 (88M parameters, Apache-2.0): corrections within noise of the first model on public text, about 35% less time per call on x86; fitted mixture weights 0.25 / 0.52, the generic swipe weights */
+    val DISTILGPT2_Q8_0 = ModelProfile("distilgpt2-q8_0", "distilgpt2, Q8_0", true, 0.25, 0.52, DEFAULT_PRIMING)
+
+    /** pythia-70m, Q8_0 (Apache-2.0): about 57% less time per call than the first model, corrections about 0.1 point worse; fitted weights 0.24 / 0.53, the generic swipe weights */
+    val PYTHIA_70M_Q8_0 = ModelProfile("pythia-70m-q8_0", "Pythia 70M, Q8_0", true, 0.24, 0.53, DEFAULT_PRIMING)
+
     val files: List<KnownModelFile> = listOf(
         KnownModelFile("7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4", 229_312_224L, "LFM2.5-350M-Q4_K_M.gguf", LFM_350M),
         KnownModelFile("85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50", 219_309_792L, "LFM2.5-350M-Q4_0.gguf", LFM_350M),
         KnownModelFile("be036a757295e550098b85e13f6af2735d0fa73b41e1156a40c7d8e8e32a5766", 379_217_632L, "LFM2.5-350M-Q8_0.gguf", LFM_350M),
         KnownModelFile("813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455", 144_810_560L, "SmolLM2-135M-Q8_0.gguf", SMOLLM2_135M_Q8_0),
         KnownModelFile("e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5", 101_016_128L, "SmolLM2-135M-Q4_K_M.gguf", SMOLLM2_135M_Q4_K_M),
+        KnownModelFile("021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab", 91_293_952L, "distilgpt2-Q8_0.gguf", DISTILGPT2_Q8_0),
+        KnownModelFile("ce6edb37d9f0ad999efac787f733fb28c28a1f35c1309756f9dcbb6dbbeeecfa", 76_721_760L, "pythia-70m-Q8_0.gguf", PYTHIA_70M_Q8_0),
     )
 
     /** The table's entry for the file with this identity, null for a file it does not know. */
