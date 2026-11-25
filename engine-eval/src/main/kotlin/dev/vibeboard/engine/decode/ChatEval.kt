@@ -108,8 +108,8 @@ fun buildExtra(args: List<String>) {
 }
 
 /**
- * `EvalMain touchcurve export=PATH`: how much the touch term prefers the key a tap was aimed at over its neighbour as the tap moves from the centre of the aimed key
- * (shifted by the personal offset) toward the neighbour's centre: log density under the aimed key minus under the neighbour, in nats, for horizontal neighbours.
+ * `EvalMain touchcurve export=PATH`: how much the touch term prefers the key a tap was aimed at over its neighbor as the tap moves from the center of the aimed key
+ * (shifted by the personal offset) toward the neighbor's center: log density under the aimed key minus under the neighbor, in nats, for horizontal neighbors.
  */
 fun touchCurve(args: List<String>) {
     val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }

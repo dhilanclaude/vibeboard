@@ -33,7 +33,7 @@ class ShadowTouchTest {
         val stats = StatsStore(Random(2))
         val rnd = Random(3)
         val id = stats.profileId(g)
-        // every letter tap lands 0.3 key widths above its centre, sd 0.2, 600 of them on the top row letters
+        // every letter tap lands 0.3 key widths above its center, sd 0.2, 600 of them on the top row letters
         repeat(600) {
             val c = "qwertyuiop"[rnd.nextInt(10)].code
             stats.cells.getOrPut(dev.vibeboard.collect.CellKey(id, 202647, Tier.PLAIN, c, Ctx.FIRST, -1)) { dev.vibeboard.collect.TouchCell() }

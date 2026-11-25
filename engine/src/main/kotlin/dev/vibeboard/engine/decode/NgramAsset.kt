@@ -15,11 +15,11 @@ import kotlin.math.max
  *                        wordsBytes u32, nBigrams u32, nTrigramContexts u32, nTrigrams u32
  *     words        ids 1..V-1 by descending corpus frequency: length u8 + UTF-8 bytes (lower case, a-z and apostrophe)
  *     bigram rows  V+1 rows (ids 0..V-1, then the sentence start V): first entry u32, context total u32, distinct followers u16
- *     bigram entries   follower id u16, quantised count u8, sorted by follower within a row
+ *     bigram entries   follower id u16, quantized count u8, sorted by follower within a row
  *     trigram rows (w1 u16, w2 u16, first entry u32, context total u32, distinct followers u16), sorted by (w1, w2)
  *     trigram entries  as the bigram entries
  *
- * Counts are quantised on a logarithmic scale (7.5 % steps: q = 1 + round(ln c / ln 1.075)); context totals and the numbers of distinct followers are
+ * Counts are quantized on a logarithmic scale (7.5 % steps: q = 1 + round(ln c / ln 1.075)); context totals and the numbers of distinct followers are
  * those of the full corpus, so that pruned entries still leave the right back-off weight. Words are matched to a lexicon by string ([AssetLm]).
  * Nothing in here depends on Android; reading is one pass over the bytes, lookups are binary searches in the byte array.
  */

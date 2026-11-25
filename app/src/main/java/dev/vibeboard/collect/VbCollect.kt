@@ -205,7 +205,7 @@ object VbCollect {
 
     /**
      * onStartInput, before the keyboard view starts for the field (and before anything of that start is timed): a field that will be private
-     * (asks for no personalised learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
+     * (asks for no personalized learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
      * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
      */
     @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
@@ -509,7 +509,7 @@ object VbCollect {
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
         try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
-        try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centres and a calibration round in progress
+        try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centers and a calibration round in progress
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -640,7 +640,7 @@ object VbCollect {
         }
     } catch (_: Throwable) { CorrKind.HB }
 
-    /** Finalises words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
+    /** Finalizes words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
     private val idleCheck: Runnable = Runnable {
         try {
             val r = rt ?: return@Runnable

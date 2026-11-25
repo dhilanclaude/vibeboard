@@ -38,7 +38,7 @@ interface PredictEnv {
     fun postMain(r: Runnable)
     /** the model is installed, the switch is on and the model is loaded */
     fun modelReady(): Boolean
-    /** the pipeline for words that follow [lead] (" " or "", see [ContextWords.lead]) shown capitalised or not; null while its index is being built */
+    /** the pipeline for words that follow [lead] (" " or "", see [ContextWords.lead]) shown capitalized or not; null while its index is being built */
     fun predictor(lead: String, capitalize: Boolean): Predictor?
     /** one model request on the model's worker; [gather] runs there. Never blocks the caller. */
     fun submit(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit)
@@ -53,7 +53,7 @@ interface PredictEnv {
     fun startTable(): PersonalTable? = personalTable()
     /** runs the personal ranking off the main thread (one worker, in order); tests run it at once */
     fun runPersonal(job: Runnable) { job.run() }
-    /** the form a lower-case word is shown in (the keyboard's capital rules), capitalised at a sentence start if [capitalize] */
+    /** the form a lower-case word is shown in (the keyboard's capital rules), capitalized at a sentence start if [capitalize] */
     fun display(word: String, capitalize: Boolean): String = if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
     /** the shadow comparison of the previous message draws this request (one in vb_shadow_sample_every; [PrevMessageShadow]); default never */
     fun shadowSampled(): Boolean = false
@@ -82,7 +82,7 @@ class StripRequest(
     val shown: SuggestedWords,
     /** the text before the cursor as the model should read it (see Truecase) */
     val text: String,
-    /** the TEXT asks for a capital where the next word goes (a sentence start with automatic capitalisation on), decided from the text and the setting, never from Shift or Caps Lock (they only set the case of the words shown, see VbTyping.predictionsInCase) */
+    /** the TEXT asks for a capital where the next word goes (a sentence start with automatic capitalization on), decided from the text and the setting, never from Shift or Caps Lock (they only set the case of the words shown, see VbTyping.predictionsInCase) */
     val capitalize: Boolean,
     /** the offensive-word filter, null when the setting is off */
     val blocked: ((String) -> Boolean)?,
@@ -176,9 +176,9 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         }
         val modelText = req.prefix + text
         val lead = ContextWords.lead(modelText)
-        // The model reads Truecased text, in which the word after a sentence end, a line break or at the field start is capitalised: there it scores (and its
-        // index maps) the capitalised forms. What the strip shows follows the keyboard's own capitalisation (req.capitalize, i.e. the user's settings):
-        // with auto-capitalisation off a sentence start is shown in lower case, a word with a learned capital keeps it (see [shownForm]).
+        // The model reads Truecased text, in which the word after a sentence end, a line break or at the field start is capitalized: there it scores (and its
+        // index maps) the capitalized forms. What the strip shows follows the keyboard's own capitalization (req.capitalize, i.e. the user's settings):
+        // with auto-capitalization off a sentence start is shown in lower case, a word with a learned capital keeps it (see [shownForm]).
         val modelCap = req.capitalize || at != null
         val predictor = env.predictor(lead, modelCap) ?: run { personalWithoutModel(req, ctx, at != null); return false }
         val id = seq.incrementAndGet(); latest = id
@@ -190,7 +190,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         return true
     }
 
-    /** the form a word the model scored capitalised is shown in when the keyboard does not capitalise now: the keyboard's own form of the lower-case word */
+    /** the form a word the model scored capitalized is shown in when the keyboard does not capitalize now: the keyboard's own form of the lower-case word */
     private fun shownForm(display: String, flags: Int): String = if (flags and START_LOWER != 0) env.display(display.lowercase(), false) else display
 
     /** The model's request for the predictions of [req] (main thread; [id] = its sequence number): one job on the model's worker, then [deliver] on the main thread. */
@@ -380,7 +380,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         const val STAGE_START_FALLBACK = "predict_start_fallback"
         /** counter names of the boundary kinds ([Boundary] types) */
         private val START_NAMES = arrayOf("sentence", "line", "field")
-        /** [askModel] flag: the model scored capitalised forms that the strip shows in the keyboard's lower-case form */
+        /** [askModel] flag: the model scored capitalized forms that the strip shows in the keyboard's lower-case form */
         private const val START_LOWER = 1
         const val TARGET_MS = 120L
         private const val MAX_HB = 10

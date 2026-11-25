@@ -121,7 +121,7 @@ class KeyTargetsTest {
 
     @Test fun theCoreOfThePrintedCellIsItsOwnZone() {
         val g = KeyGeometry(TestKb.profile, mapOf('e'.code to floatArrayOf(250f, 70f, 100f, 140f), 'r'.code to floatArrayOf(350f, 70f, 100f, 140f)))
-        val core = Tap('e'.code, 260f, 80f, 1L, g)                 // within a quarter cell of the centre
+        val core = Tap('e'.code, 260f, 80f, 1L, g)                 // within a quarter cell of the center
         val edge = Tap('e'.code, 290f, 80f, 2L, g)                 // 40 px of a 100 px cell: outside the core
         assertEquals(false, KeyTargetTally.edge(core)); assertEquals(true, KeyTargetTally.edge(edge))
         edge.stockCode = 'r'.code                                  // the zone is the printed key's, not the assigned one

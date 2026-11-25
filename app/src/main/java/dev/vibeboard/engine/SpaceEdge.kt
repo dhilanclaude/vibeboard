@@ -10,13 +10,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Sums of the vertical landing offset (px from the centre of the key's cell, y down) of the taps of one letter key. */
+/** Sums of the vertical landing offset (px from the center of the key's cell, y down) of the taps of one letter key. */
 class KeyVar(val n: Double, val sy: Double, val syy: Double) {
     val mean get() = if (n > 0) sy / n else 0.0
     val variance get() = if (n > 0) max(0.0, syy / n - mean * mean) else 0.0
 }
 
-/** Sums of the landing offsets (px from the centre of the bar's cell) of the taps that registered as Space under the stock detection. */
+/** Sums of the landing offsets (px from the center of the bar's cell) of the taps that registered as Space under the stock detection. */
 class SpaceSums(val n: Double, val sx: Double, val sxx: Double, val sy: Double, val syy: Double)
 
 /** What the movable top edge of the space bar is computed from. */

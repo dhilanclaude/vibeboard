@@ -55,7 +55,7 @@ class PredictIndexStoreTest {
         assertEquals(setOf("the", "lol", "lmao", "haha"), c.map { it.key }.toSet())
         assertSame(p, awaitPredictor(), "built once")
         assertEquals(1, PredictIndexStore.builds)
-        // another variant (shown capitalised, as at a sentence start) is its own index
+        // another variant (shown capitalized, as at a sentence start) is its own index
         val q = awaitPredictor(lead = "", cap = true)!!
         assertTrue(q !== p)
         assertEquals("Lol", q.gather(emptyList(), emptyList(), listOf(TokenLp(7, -2f))).first { it.key == "lol" }.display)

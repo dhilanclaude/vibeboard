@@ -3,7 +3,7 @@ package dev.vibeboard.typing
 
 /**
  * The text in front of the cursor as the language model should read it: the user types in lower case, the model was trained on
- * normally capitalised text. Sentence starts, I forms, days and months and the words the user has learned to capitalise
+ * normally capitalized text. Sentence starts, I forms, days and months and the words the user has learned to capitalize
  * (see [LearnedCapitals]) get their capitals; everything else, and every word that already has a capital, stays as it is.
  * Only for the model's context: nothing typed or shown changes.
  */
@@ -15,7 +15,7 @@ object Truecase {
     /**
      * [wholeText]: [text] starts where the field starts, so its first word starts a sentence (otherwise the text was cut and its
      * first word may be in the middle of one).
-     * [learned]: the words the user has learned to capitalise are included (vb_learned_capitals).
+     * [learned]: the words the user has learned to capitalize are included (vb_learned_capitals).
      */
     fun apply(text: String, wholeText: Boolean, learned: Boolean = true): String {
         val out = StringBuilder(text.length)

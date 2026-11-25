@@ -206,7 +206,7 @@ class VbSpaceRepairTest : VbInputHarness() {
     }
 
     @Test fun theHiddenSpaceMayBeATapTheKeyTargetsGaveToAnotherLetter() {
-        // the tap lands at the bottom of b (one key right of v's centre) but the keyboard registered v: the decoder works from where it landed
+        // the tap lands at the bottom of b (one key right of v's center) but the keyboard registered v: the decoder works from where it landed
         typeTaps("hello"); tapKey('v', dxP = 1.0f, dyP = 0.46f); typeTaps("world")
         type(" ")
         assertEquals("hello world ", text)

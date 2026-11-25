@@ -9,7 +9,7 @@ import kotlin.math.ln
 import kotlin.math.max
 
 /**
- * Schema 25: what a sampled labelled tap ([TapSample.ext]) records of the single decision function and of the thumb's travel, numbers only (see
+ * Schema 25: what a sampled labeled tap ([TapSample.ext]) records of the single decision function and of the thumb's travel, numbers only (see
  * docs/vibeboard-collect-schema.md, "Schema 25"). With them the export can fit the prior's weight gamma (and the touch width) to the user's own taps by
  * maximum likelihood, and test whether where the thumb came from moves the landing point. Computed when the word's labels are stored (the collector's
  * thread), from the touch's own prior snapshot (memory only, [Tap.priorSnap]); same gate as every row of the sample ([Keep]).

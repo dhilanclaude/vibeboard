@@ -9,7 +9,7 @@ object Literal {
         return sb.toString()
     }
 
-    /** Personal hit regions: the key whose shifted centre is nearest to the touch. */
+    /** Personal hit regions: the key whose shifted center is nearest to the touch. */
     fun hitRegions(model: TouchModel, xs: DoubleArray, ys: DoubleArray): String {
         val cs = model.geometry.keys.filter { it.isLetter || it.isDigit }.map { Pair(it.code, model.shiftedCentre(it.code)) }
         val sb = StringBuilder()

@@ -7,8 +7,8 @@ import java.util.Random
 
 /**
  * Offline evidence for the right-context check of the previous word ([PrevWordRule], docs/engine-decoder.md): the decoder types the public text as
- * usual (its output is the system's output). A share [inject] of the words the typist means is typed as a real-word neighbour instead (one edit,
- * apostrophe or transposition away, chosen by sqrt of its frequency): the taps are drawn for the neighbour's letters, the intended word stays the target.
+ * usual (its output is the system's output). A share [inject] of the words the typist means is typed as a real-word neighbor instead (one edit,
+ * apostrophe or transposition away, chosen by sqrt of its frequency): the taps are drawn for the neighbor's letters, the intended word stays the target.
  * That models a real word typed for another real word, which no corrector can see at Space. Natural real-word errors of the simulated typist (a slip
  * that lands on another word, a missing apostrophe the decoder does not restore) come on top.
  *

@@ -13,7 +13,7 @@ class ShortWordsTest {
     private val chars = CharModel(lex.words)
     private fun decoder(p: DecoderParams) = Decoder(lex, model, UnigramLm(lex, chars), p)
     private fun centre(c: Char) = geo.byCode[c.code]!!.let { doubleArrayOf(it.cx, it.cy) }
-    /** one tap [f] of the way from the centre of [from] to the centre of [to] */
+    /** one tap [f] of the way from the center of [from] to the center of [to] */
     private fun between(from: Char, to: Char, f: Double): Pair<DoubleArray, DoubleArray> {
         val a = centre(from); val b = centre(to)
         return Pair(doubleArrayOf(a[0] + f * (b[0] - a[0])), doubleArrayOf(a[1] + f * (b[1] - a[1])))

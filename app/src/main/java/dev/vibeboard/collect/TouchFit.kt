@@ -6,7 +6,7 @@ package dev.vibeboard.collect
  * context and speed bin, so key offsets and speed-dependent offsets are absorbed), the slope A is shared by all cells
  * passed in. Fitting a subset of cells (one ctx, one speed bin, ...) gives that subset's A and noise.
  *
- * d = (touch - target centre)/P, m = (target centre - previous same-side touch)/P.
+ * d = (touch - target center)/P, m = (target center - previous same-side touch)/P.
  * Matrices are row-major: dx = bx + a[0] mx + a[1] my, dy = by + a[2] mx + a[3] my.
  */
 class TouchRegression(

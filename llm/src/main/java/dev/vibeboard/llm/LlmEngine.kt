@@ -71,7 +71,7 @@ class LlmEngine(
         /** after a failed load, wait this long before trying again; also the longest block after repeated errors */
         val retryAfterFailureMs: Long = 5 * 60_000L,
         /**
-         * [maxConsecutiveFailures] failed model calls in a row (a native error status or exception; a cancelled call is not a failure) block the model
+         * [maxConsecutiveFailures] failed model calls in a row (a native error status or exception; a canceled call is not a failure) block the model
          * for [firstBlockMs], doubling with every further block that follows without a successful call in between, at most [retryAfterFailureMs]
          */
         val maxConsecutiveFailures: Int = 3,
@@ -94,7 +94,7 @@ class LlmEngine(
      * Keeps the next-token distribution of a word boundary: after [predict] has evaluated the text before the next word, it gets that text, the best
      * [boundaryTokens] word-start tokens of the same distribution (at least the prediction's own top k; best first) and their texts. Worker thread; must
      * be quick (it delays the prediction's scoring); what it throws is contained ("llm_boundary_tap_error"). Not called when the context evaluation
-     * failed or was cancelled; no other request calls it.
+     * failed or was canceled; no other request calls it.
      */
     fun interface BoundaryTap {
         fun boundary(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>)
@@ -372,7 +372,7 @@ class LlmEngine(
     /**
      * Evaluates [textBeforeCursor] as the context now, so that a request that comes later for the same text finds it ready and only decodes its
      * candidates (the cascade asks at the end of the word, the context is the text before it). [Purpose.CONTEXT]: it waits only behind a decision
-     * request, a newer prefetch replaces a waiting one, and a running prefetch is not cancelled by a score request (that request needs the same
+     * request, a newer prefetch replaces a waiting one, and a running prefetch is not canceled by a score request (that request needs the same
      * context and would evaluate it anyway). [done] (worker thread) gets the context info, null if it did not run.
      */
     fun prefetch(textBeforeCursor: String, done: (ContextInfo?) -> Unit = {}) = enqueue(object : JobBase() {

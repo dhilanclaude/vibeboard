@@ -29,7 +29,7 @@ class SwipeParams {
     var startMuX = 0.0; var startMuY = 0.0
     /** lift-off point: mean and sd along the last direction of motion (overshoot > 0, undershoot < 0) and sd across it */
     var endShift = 0.28; var sAlong = 0.46; var sPerp = 0.33
-    /** corner cutting: an interior via-point is pulled this fraction of the way toward the chord of its neighbours */
+    /** corner cutting: an interior via-point is pulled this fraction of the way toward the chord of its neighbors */
     var kappa = 0.0
     /** probabilities of the alignment moves per resampled point: stay on the path state, advance 1, 2 or 3 states */
     var trans = doubleArrayOf(0.18, 0.76, 0.03, 0.03)

@@ -89,7 +89,7 @@ class CollectInputLogicTest {
         }
     }
 
-    /** One key press: the tap the touch hook would create (at an offset from the key centre in P), then the event. */
+    /** One key press: the tap the touch hook would create (at an offset from the key center in P), then the event. */
     private fun press(ch: Char, dxP: Float = 0f, dyP: Float = 0f, gapMs: Long = 180) {
         t += gapMs
         VbCollect.onTap(TestKb.tap(ch.code, t, dxP, dyP))
@@ -181,7 +181,7 @@ class CollectInputLogicTest {
     }
 
 
-    // ---- the current typing behaviour: word memory, automatic spaces, held Backspace
+    // ---- the current typing behavior: word memory, automatic spaces, held Backspace
 
     private val text get() = ShadowInputMethodService.text
     private fun taps() = data.stats.hists.entries.filter { it.key.name == "duration_ms" }.sumOf { it.value.sum() }
@@ -372,7 +372,7 @@ class CollectInputLogicTest {
         val t = data.stats.cells.entries.single { it.key.target == 't'.code }
         assertEquals(Tier.AUTO, t.key.tier)
         assertEquals(1.0, t.value.n)
-        assertTrue(t.value.v[TouchCell.SDY] < -1.0, "one row above the t: ${t.value.v[TouchCell.SDY]}") // the 5 key's centre is one row above
+        assertTrue(t.value.v[TouchCell.SDY] < -1.0, "one row above the t: ${t.value.v[TouchCell.SDY]}") // the 5 key's center is one row above
         assertEquals(1, data.stats.confusion.entries.count { it.key.target == 't'.code && it.key.pressed == '5'.code })
         assertTrue(data.stats.sample.any { it.pressed == '5'.code && it.target == 't'.code })
     }

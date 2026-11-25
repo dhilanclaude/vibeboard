@@ -100,7 +100,7 @@ class KeyHit private constructor(
                 if (ox[i] != 0 || oy[i] != 0) moved = true
                 val hb = key.hitBox
                 l[i] = hb.left + ox[i]; t[i] = hb.top + oy[i]; r[i] = hb.right + ox[i]; b[i] = hb.bottom + oy[i]
-                // the centre the offset is relative to: the centre of the full cell, as in the key table of the statistics
+                // the center the offset is relative to: the center of the full cell, as in the key table of the statistics
                 cx[i] = key.x + key.width / 2f + (o?.x ?: 0f); cy[i] = key.y + (key.height + keyboard.mVerticalGap) / 2f + (o?.y ?: 0f)
             }
             // the columns of the space bar's moved top edge: each letter that ends where the bar begins and has a move

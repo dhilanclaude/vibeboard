@@ -21,8 +21,8 @@ object ModelCatalog {
     const val LICENSE_URL = "https://huggingface.co/$REPO/blob/$COMMIT/LICENSE"
     const val LICENSE_SUMMARY =
         "LFM Open License v1.0: free to use, copy, modify and redistribute (keeping the licence text and notices) " +
-            "for personal, research and non-commercial use, and for commercial use by organisations with annual revenue " +
-            "below US$10 million. Commercial use above that threshold is not licensed; the licence ends automatically " +
+            "for personal, research and non-commercial use, and for commercial use by organizations with annual revenue " +
+            "below US$10 million. Commercial use above that threshold is not licensed; the license ends automatically " +
             "if its terms are broken. The model file is not part of this app: you download it yourself."
 
     private fun url(file: String) = "https://huggingface.co/$REPO/resolve/$COMMIT/$file"

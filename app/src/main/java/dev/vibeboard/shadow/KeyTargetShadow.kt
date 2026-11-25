@@ -20,7 +20,7 @@ import kotlin.math.floor
 
 /**
  * The key-target shadow (numbers only, see [KeyTargetTally]): what context-aware key targets (setting vb_key_priors) would have done to the taps of a
- * labelled word, or with the setting on, what the plain targets would have done.
+ * labeled word, or with the setting on, what the plain targets would have done.
  *
  * Setting off: when the word is final the collector hands over its taps and labels ([evaluate], main thread, constant work); the decoder's thread then
  * computes the prior of every tap of the word as the setting would have had it when the tap was made (the taps before it in the word, the previous words
@@ -145,7 +145,7 @@ object KeyTargetShadow : KeyTargetHook {
     }
 
     /**
-     * The modes of "Key targets" compared on real taps (counters only; docs/engine-decoder.md "One decision function"): for every labelled tap whose touch
+     * The modes of "Key targets" compared on real taps (counters only; docs/engine-decoder.md "One decision function"): for every labeled tap whose touch
      * had a prior, the key each mode would have given it with that touch's own snapshot: `keyshadow.vs_off` (the static rule), `vs_old` (the rule before
      * the single decision function: [PriorRule] over the static key), `vs_protected` and `vs_free` (the decision function), each counted by
      * [KeyTargetTally.count] against the key the live mode assigned (zone `punct` where the comma or period key is any of the keys involved); per word

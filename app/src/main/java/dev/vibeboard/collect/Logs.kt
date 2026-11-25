@@ -210,11 +210,11 @@ class DecoderEvent(
 
 /**
  * Schema 19, `prev_check` of the decoder element: the right-context check of the word (shadow; dev.vibeboard.engine.decode.PrevWordRule), numbers only.
- * [status]: 1 checked (the model answered while the event was open); 2 asked, no answer while the event was open (cancelled by other requests, or late);
+ * [status]: 1 checked (the model answered while the event was open); 2 asked, no answer while the event was open (canceled by other requests, or late);
  * 3 not asked: the text before the cursor did not end with this word and the next one; 4 no alternatives; 5 not asked: the model had a request for the word being typed.
  * [alts]: alternatives scored; [leadLeft] / [leadRight]: the best alternative's model log-odds over the committed word with the left context only and with the next
  * word (nats, 0.25 steps); [touchLead]: its touch lead (null unknown); [score]: its lead by the rule (touch + weight x right lead, touch units); [source]: 0 decoder
- * candidate, 1 learned pair, 2 lexicon neighbour; [would]: 1 a revision would be proposed (score above the margin), 0 not, -1 no decision; [finalIs]: what the
+ * candidate, 1 learned pair, 2 lexicon neighbor; [would]: 1 a revision would be proposed (score above the margin), 0 not, -1 no decision; [finalIs]: what the
  * user finally kept: 0 the committed word, 1 the best alternative, 2 another alternative of the set, 3 something else, -1 unknown; [version]: the rule's version.
  */
 class PrevLog(var status: Int, var alts: Int = 0, var leadLeft: Float? = null, var leadRight: Float? = null, var touchLead: Float? = null, var score: Float? = null,

@@ -180,7 +180,7 @@ object VbTouch {
 
     private fun median(v: List<Float>): Float = v.sorted().let { it[it.size / 2] }
 
-    /** Cell centres (full cell including the gaps) of every key of the layout, and the profile they belong to. */
+    /** Cell centers (full cell including the gaps) of every key of the layout, and the profile they belong to. */
     private fun buildGeometry(kb: Keyboard): KeyGeometry? {
         val keys = kb.sortedKeys
         val letters = keys.filter { it.code > 0 && Character.isLetter(it.code) }

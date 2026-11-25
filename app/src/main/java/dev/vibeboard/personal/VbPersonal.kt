@@ -130,7 +130,7 @@ object VbPersonal {
     }
 
     /**
-     * Whether the store may be used for words typed with [sv], as read-only knowledge: switch, HeliBoard's personalised suggestions, the field and the
+     * Whether the store may be used for words typed with [sv], as read-only knowledge: switch, HeliBoard's personalized suggestions, the field and the
      * lock. Also in private fields, where nothing is recorded ([allowed]); never in password, e-mail and address fields or the keyboard's own app.
      */
     @JvmStatic fun usable(sv: SettingsValues?): Boolean {

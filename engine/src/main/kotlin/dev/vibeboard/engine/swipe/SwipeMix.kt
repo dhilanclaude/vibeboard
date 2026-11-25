@@ -13,7 +13,7 @@ import dev.vibeboard.engine.decode.KeyboardGeometry
 object SwipeMix {
     /** the decoder's best this many go to the model */
     const val CANDIDATES = 5
-    /** the weights for a model without fitted swipe weights (the catalogue of known models has its own, llm ModelProfiles) */
+    /** the weights for a model without fitted swipe weights (the catalog of known models has its own, llm ModelProfiles) */
     const val NGRAM_WEIGHT = 0.4
     const val MODEL_WEIGHT = 1.0
 

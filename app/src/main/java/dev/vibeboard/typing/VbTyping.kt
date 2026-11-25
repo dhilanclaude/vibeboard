@@ -23,7 +23,7 @@ object VbTyping {
 
     /**
      * Whether suggestions for [typedWord] have to be lower-cased: the user typed no capital, and Shift, caps lock or
-     * automatic capitalisation are not active for this word (a typed capital always means the normal behaviour).
+     * automatic capitalization are not active for this word (a typed capital always means the normal behavior).
      */
     fun mustKeepLowercase(typedWord: String, capsMode: CapsMode) = when (capsMode) {
         CapsMode.OFF -> typedWord.none { it.isUpperCase() }
@@ -64,7 +64,7 @@ object VbTyping {
     }
 
     /**
-     * Whether the TEXT asks for a capital where the next word goes (a sentence, line or field start with automatic capitalisation on): [autoCapsState] is
+     * Whether the TEXT asks for a capital where the next word goes (a sentence, line or field start with automatic capitalization on): [autoCapsState] is
      * InputLogic.getCurrentAutoCapsState (a TextUtils.CAP_MODE_* value, 0 = no), which reads the text and the setting, never the keyboard's shift state. The
      * predictions (which words, in which order, from which index) depend on this and not on Shift.
      */
@@ -137,7 +137,7 @@ object VbTyping {
                 return SuggestedWordInfo(iForm, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,
                     Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
         }
-        // a word typed in lower case that the user has learned to capitalise (see LearnedCapitals)
+        // a word typed in lower case that the user has learned to capitalize (see LearnedCapitals)
         val learned = if (capsOff) settings.learnedFormFor(typedWord) else null
         if (learned != null)
             return SuggestedWordInfo(learned, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_CORRECTION,

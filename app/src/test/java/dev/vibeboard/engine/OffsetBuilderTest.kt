@@ -36,7 +36,7 @@ class OffsetBuilderTest {
         feed(stats, g, f, 0f, -30f, 400)
         val t = OffsetBuilder.build(stats, g)
         assertTrue(t[f]!!.y < -28f && t[f]!!.y > -30f, "${t[f]!!.y}")
-        val big = StatsStore(); feed(big, g, f, 100f, -90f, 1000)       // 134 px away from the centre: more than half a key
+        val big = StatsStore(); feed(big, g, f, 100f, -90f, 1000)       // 134 px away from the center: more than half a key
         val c = OffsetBuilder.build(big, g)[f]!!
         near(hypot(c.x, c.y), 54.0, 0.01)                               // half of the smaller side (108 px)
         assertTrue(c.x > 0 && c.y < 0)                                  // the direction is kept
@@ -66,7 +66,7 @@ class OffsetBuilderTest {
     @Test fun profilesWithTheSameKeyCentresArePooledKeyByKey() {
         val now = testGeometry("sigNow")
         val periodMoved = testGeometry("sigOld", shiftKey = '.'.code to 30f)             // an older layout: same letters, the period key elsewhere
-        val allMoved = testGeometry("sigFar", shiftKey = f to 5f)                       // f centre 5 px off: another geometry for f
+        val allMoved = testGeometry("sigFar", shiftKey = f to 5f)                       // f center 5 px off: another geometry for f
         val stats = StatsStore()
         feed(stats, now, f, 4f, 0f, 100)
         feed(stats, periodMoved, f, 4f, 0f, 100); feed(stats, periodMoved, '.'.code, 50f, 0f, 100)

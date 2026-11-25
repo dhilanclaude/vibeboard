@@ -72,10 +72,10 @@ class PredictCoreTest {
         val hb = listOf(HbCand("aa", true), HbCand("bb", false), HbCand("cc", false), HbCand("dd", false))
         val c = p.gather(emptyList(), hb, emptyList())
         val lpOf = { k: String, lp: Double -> DoubleArray(c.size) { i -> if (c[i].key == k) lp else -2.0 } }
-        // history word 3 nats worse than the model's favourite (< ln 64 = 4.16): the boost makes it first
+        // history word 3 nats worse than the model's favorite (< ln 64 = 4.16): the boost makes it first
         val within = p.rank(c, DoubleArray(c.size) { i -> if (c[i].key == "aa") -5.0 else -2.0 })
         assertEquals("aa", within.first().display)
-        // 6 nats worse: beyond the cap, the favourite stays first
+        // 6 nats worse: beyond the cap, the favorite stays first
         val beyond = p.rank(c, DoubleArray(c.size) { i -> if (c[i].key == "aa") -8.0 else -2.0 })
         assertTrue(beyond.first().display != "aa")
         assertEquals(0, within.first().source, "logged as history")

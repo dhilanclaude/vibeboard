@@ -239,7 +239,7 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
 
     /**
      * Ranks the shortlist with a language model. A word from the user's lexicon gets at least its user-lexicon unigram probability (the main
-     * language model knows nothing of names and slang). Posteriors are normalised over the shortlist.
+     * language model knows nothing of names and slang). Posteriors are normalized over the shortlist.
      */
     fun rank(sl: Shortlist, logLik: DoubleArray, context: List<String>, lm: LanguageModel, alpha: Double = params.alpha): List<SwipeCandidate> {
         val lms = lm.score(context, sl.words)

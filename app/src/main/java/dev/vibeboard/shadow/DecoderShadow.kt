@@ -99,7 +99,7 @@ object DecoderShadow : DecoderHook {
     val executor: java.util.concurrent.Executor = java.util.concurrent.Executor { r -> if (inlineForTest) r.run() else thread.execute(r) }
 
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
-    /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbours in it (any thread, read only) */
+    /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbors in it (any thread, read only) */
     @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 
 
@@ -408,7 +408,7 @@ object DecoderShadow : DecoderHook {
         val sig = g.profile.signature
         val now = SystemClock.uptimeMillis()
         val last = touchRequested[sig]
-        // a model that is still the printed-centre default (too few taps when it was built) is rebuilt soon, not after the usual interval: a new typist's own model is ready within seconds of the 300th tap
+        // a model that is still the printed-center default (too few taps when it was built) is rebuilt soon, not after the usual interval: a new typist's own model is ready within seconds of the 300th tap
         val wait = if (touchModels[sig]?.touch?.personal == false) EARLY_REBUILD_MS else REBUILD_MS
         if (last != null && now - last < wait) return
         touchRequested[sig] = now
@@ -423,7 +423,7 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun invalidate() { touchRequested.clear() }
 
     /**
-     * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-centre
+     * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-center
      * model (before this, a model fitted from the erased taps kept deciding for up to [REBUILD_MS], which made a run's first minutes depend on what had been typed before the erase).
      */
     @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear(); shadowDefaults.clear() }
@@ -443,7 +443,7 @@ object DecoderShadow : DecoderHook {
         val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
         return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus, ls.compounds)
     }
-    /** the printed-centre touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
+    /** the printed-center touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
     private val shadowDefaults = ConcurrentHashMap<String, ShadowTouchModel>()
 
     /**

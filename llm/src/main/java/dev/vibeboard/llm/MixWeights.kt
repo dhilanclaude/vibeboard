@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 /**
  * The one place that says which weights the word-decision mixture uses (touch log-likelihood at weight 1 + n-gram weight x the n-gram's score + model weight x the
- * model's whole-word log probability): the catalogue's, those of the loaded model ([ModelProfile.ngramWeight], [ModelProfile.modelWeight]), unless the user switched
+ * model's whole-word log probability): the catalog's, those of the loaded model ([ModelProfile.ngramWeight], [ModelProfile.modelWeight]), unless the user switched
  * on "Custom mixture weights" ([LlmPrefs.CUSTOM_MIX]); then the user's two numbers replace them, for whatever model is loaded, and they take precedence over the weights
  * the on-device learner proposes (the learner keeps learning in the background). With the switch off every call returns exactly the profile's value. The swipe weights
  * ([ModelProfile.swipeNgramWeight], [ModelProfile.swipeModelWeight]) are not affected.
@@ -21,7 +21,7 @@ object MixWeights {
     const val MARGIN_MIN = 0.0
     const val MARGIN_MAX = 3.0
 
-    /** the user's numbers; a null one is not set and the loaded model's catalogue value (for the margin: the default in effect) stands for it; [margin]: the replacement margin of the mixture, 0 to 3 */
+    /** the user's numbers; a null one is not set and the loaded model's catalog value (for the margin: the default in effect) stands for it; [margin]: the replacement margin of the mixture, 0 to 3 */
     class Custom(val ngram: Double?, val model: Double?, val margin: Double? = null)
 
     @Volatile private var custom: Custom? = null

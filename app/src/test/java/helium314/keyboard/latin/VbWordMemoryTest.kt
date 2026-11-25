@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 /**
  * Going back to a word that was committed: what HeliBoard does (word memory off) and what Vibeboard does (word memory on).
  * The fake dictionary answers by typed word, so the strip contents tell whether the remembered list or a fresh one is shown;
- * the touch coordinates tell whether the real touches or key centres are in the composer.
+ * the touch coordinates tell whether the real touches or key centers are in the composer.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
@@ -43,7 +43,7 @@ class VbWordMemoryTest : VbInputHarness() {
     private val memoryReader = InputLogic::class.java.getDeclaredField("mVbWordMemory").apply { isAccessible = true }
     private val memory get() = memoryReader.get(inputLogic) as WordMemory
 
-    // HeliBoard behaviour: no word memory and the phantom space after a pick
+    // HeliBoard behavior: no word memory and the phantom space after a pick
     private fun memoryOff() = latinIME.prefs().edit {
         putBoolean(VbTypingSettings.PREF_WORD_MEMORY, false)
         putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, false)
@@ -76,7 +76,7 @@ class VbWordMemoryTest : VbInputHarness() {
         assertEquals("helo", composer.typedWord)
         assertTrue(composer.isResumed)
         assertFalse(composer.isResumedFromMemory)
-        assertNotEquals(typedXs("helo"), composerXs()) // real touches are gone, key centres of the (here: fake) keyboard
+        assertNotEquals(typedXs("helo"), composerXs()) // real touches are gone, key centers of the (here: fake) keyboard
         // suggestions are computed again for the resumed word: the typed word is not shown in the middle any more
         assertEquals(listOf("helo", "hello", "hell", "help"), strip)
         assertEquals(listOf("helo", "helo", "hello", "hell", "help"), whileTyping)

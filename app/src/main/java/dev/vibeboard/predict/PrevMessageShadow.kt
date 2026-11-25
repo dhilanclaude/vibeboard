@@ -11,7 +11,7 @@ import dev.vibeboard.llm.LlmOutcome
  * Does the previous message as the model's context help? A shadow comparison with numbers only (nothing the user sees changes, no text is kept):
  * for a sampled share of the prediction requests made while a previous message is in memory (the same coin as the other shadow scoring, one in
  * `vb_shadow_sample_every`), the model's next-word suggestions are computed twice at its lowest priority ([PredictEnv.submitLow]: only when nothing
- * else waits, never loads the model, any other request cancels it; a cancelled or failed one is counted and dropped): with the previous message in
+ * else waits, never loads the model, any other request cancels it; a canceled or failed one is counted and dropped): with the previous message in
  * front of the text and without it. When the user then commits the next word, [onCommitted] counts whether it was the top suggestion and whether it was
  * among the top three, with and without, split by where the word stands in the message and by whether the previous message ended with sentence
  * punctuation. Counters `prevmsg.*` (docs/vibeboard-collect-schema.md). The words of a sample live in memory until that commit, a new text or a field

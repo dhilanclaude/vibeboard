@@ -6,16 +6,16 @@ import java.io.File
 import java.util.Random
 
 /**
- * Capitalisation experiment (measurement only): what capitalisation should the on-device model's context have?
+ * Capitalization experiment (measurement only): what capitalization should the on-device model's context have?
  * `java -cp ... dev.vibeboard.engine.decode.LmExpMain run texts=FILE type=NAME lex=lexicon.tsv shard=K shards=N out=FILE`
  * (system properties -Dvb.llm.lib, -Dvb.llm.model, -Dvb.llm.threads). Output: one tab-separated line per scored word position and per text; the
  * statistics are made by tools/lmexp_analyze.py.
  *
- * Texts are properly capitalised held-out text with its punctuation. Conditions for the context before a word (everything lower case is how the
+ * Texts are properly capitalized held-out text with its punctuation. Conditions for the context before a word (everything lower case is how the
  * user types, except the I forms that the keyboard writes itself):
  *   a raw lower case; b rule-based (sentence starts, I forms, days and months); c model-chosen (built word by word: the case variant of the
  *   typed word that the model finds most probable given the context so far; sentence starts and I forms by rule); c1, c2 the same but a capital
- *   variant is taken only if it beats lower case by 1 or 2 nats; d the original capitalisation.
+ *   variant is taken only if it beats lower case by 1 or 2 nats; d the original capitalization.
  * The word after the context is scored as a whole word (the app's scoring), the true word against 19 frequency-matched lexicon distractors.
  */
 object LmExpMain {

@@ -189,7 +189,7 @@ object DecisionInspector {
         return if (lw == null) {
             val custom = dev.vibeboard.llm.MixWeights.isCustom()
             MixInfo(dev.vibeboard.llm.MixWeights.ngram(mp), dev.vibeboard.llm.MixWeights.model(mp), CascadeRule.MIX_USER, dev.vibeboard.llm.MixWeights.margin(CascadeRule.MIX_MARGIN), CascadeRule.SHORT_MARGINS,
-                if (custom) "custom weights (set by you)" else if (mp.known) "catalogue: ${mp.title}" else "catalogue: generic weights (this model is not in the table)", dev.vibeboard.llm.MixWeights.marginIsCustom())
+                if (custom) "custom weights (set by you)" else if (mp.known) "catalog: ${mp.title}" else "catalog: generic weights (this model is not in the table)", dev.vibeboard.llm.MixWeights.marginIsCustom())
         } else MixInfo(lw.ngram, lw.model, lw.user, lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(r.literal), r.literalUnknown), lw.shortMargins(), "learned on this phone")
     }
 
