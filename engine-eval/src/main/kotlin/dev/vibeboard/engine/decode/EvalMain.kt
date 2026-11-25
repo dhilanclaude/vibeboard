@@ -36,6 +36,7 @@ fun main(args: Array<String>) {
         "boundary-prep" -> boundaryPrep(args.drop(1))
         "boundary" -> boundaryEval(args.drop(1))
         "boundary-sum" -> boundarySum(args.drop(1))
+        "frag" -> { fragEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "mixstore" -> { mixStoreEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "ppred" -> ppredEval(args.drop(1))
         "ppbench" -> ppredBench(args.drop(1))

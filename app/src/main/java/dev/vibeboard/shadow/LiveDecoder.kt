@@ -100,7 +100,8 @@ object LiveDecoder {
     /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
     /** 16: slips (docs/engine-decoder.md, section "Slips"): the touch model gives a share of each letter's taps (generic 1 %) to its adjacent letters, so one tap's evidence against a neighbor saturates; the mixture's margin is 0.5 (was 0) */
     /** 17: stray spaces at a word's end (section "Stray spaces"): a second Space right after a token's Space may make the first Space tap the token's last letter */
-    const val RULE_VERSION = 17
+    /** 18: learning with doubt (section "Learning with doubt"): a string no dictionary knows that looks like a slip counts half a use towards being known to the store, one the user fixes by hand more often than keeps is not protected, and HeliBoard's history no longer protects a string the store doubts */
+    const val RULE_VERSION = 18
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
@@ -553,7 +554,10 @@ object LiveDecoder {
         val lit = typed.lowercase()
         if (lexicon.indexOf(lit) < 0) {
             knownF = user.frequency(typed)
-            // the personal store knows a word as soon as it was kept once (HeliBoard's history needs a second use)
+            // vibeboard (learning with doubt): HeliBoard's history may know a string the personal store has seen as a slip (kept twice but slip-like, or fixed by hand
+            // more often than kept): then it is not protected as typed
+            if (knownF >= 1 && dev.vibeboard.personal.VbPersonal.modelForUse()?.doubts(lit) == true) knownF = -1
+            // the personal store knows a word from its second kept use (a slip-like use counts half), or when the user restored it
             if (knownF < 1) dev.vibeboard.personal.VbPersonal.modelForUse()?.userF(lit)?.let { if (it >= 1) knownF = it }
             if (knownF >= 1 && uw?.indexOf(lit).let { it == null || it < 0 }) DecoderShadow.markUserStale(lexicon)
             // the dictionary no longer knows a word its snapshot still has (removed, blacklisted): the snapshot is not used for this decision

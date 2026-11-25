@@ -99,6 +99,8 @@ object DecoderShadow : DecoderHook {
     val executor: java.util.concurrent.Executor = java.util.concurrent.Executor { r -> if (inlineForTest) r.run() else thread.execute(r) }
 
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
+    /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
+    @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
     /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbors in it (any thread, read only) */
     @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 

@@ -16,6 +16,7 @@ import dev.vibeboard.engine.personal.Boundary
 import dev.vibeboard.engine.personal.PersonalFilter
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.personal.PersonalRecorder
+import dev.vibeboard.engine.personal.SlipEvidence
 import helium314.keyboard.latin.NgramContext
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValues
@@ -104,7 +105,7 @@ object VbPersonal {
         loaded = true
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
-            for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long, e[5] as Int, e[6] as String?); if (e[4] == true) model.markKnown(e[0] as String) }
+            for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long, e[5] as Int, e[6] as String?, e[7] == true); if (e[4] == true) model.markKnown(e[0] as String) }
             waiting.clear()
             scheduleSave(r)
         }
@@ -237,11 +238,41 @@ object VbPersonal {
         val r = rt ?: return
         val hour = nowHour()
         run {
-            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored, boundary, before)); return@run }
-            val becameKnown = model.observe(w, c1, c2, hour, boundary, before) or (restored && model.markKnown(w))
+            // a string no dictionary knows that looks like a slip (a typo of, or the beginning of, a common word) counts half a use towards being known
+            val sus = !restored && suspectNow(w)
+            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored, boundary, before, sus)); return@run }
+            val becameKnown = model.observe(w, c1, c2, hour, boundary, before, sus) or (restored && model.markKnown(w))
+            if (sus) VbCollect.countOnly("personal.kept_suspect")
             if (becameKnown) wordBecameKnown()
             scheduleSave(r)
         }
+    }
+
+    /** whether the folded word [w] looks like a slip against the decoder's lexicon (false while there is none, or for a word the lexicon knows) */
+    private fun suspectNow(w: String): Boolean = try { dev.vibeboard.shadow.DecoderShadow.mainLexicon()?.let { SlipEvidence.suspect(it, w) } ?: false } catch (_: Throwable) { false }
+
+    /**
+     * The user changed or deleted the committed word [word] by hand (Backspace into it, a selection deleted), or picked another word from the suggestion strip over it
+     * ([onStripPick]): a fix against that string. A word fixed more often than kept stops being known (protected as typed, in the user-word trie) unless the user vouched
+     * for it. A word that is still the recorder's pending word was only just typed: the unlearning drops it, no fix. Main thread, before the unlearning.
+     */
+    @JvmStatic fun onFixed(word: String) {
+        try {
+            if (!enabled() || rt == null) return
+            val f = PersonalFilter.accept(word) ?: return
+            if (recorder.pendingWord == f) return
+            run {
+                if (!loaded) return@run
+                if (model.noteFixed(f)) { VbCollect.countOnly("personal.fix_unknown"); wordBecameKnown() }
+                VbCollect.countOnly("personal.fix")
+                rt?.let { scheduleSave(it) }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** The user picked [picked] from the strip while [typed] was composed: a fix against [typed] when they differ (case and apostrophe style apart). */
+    @JvmStatic fun onStripPick(typed: String, picked: String) {
+        if (PersonalFilter.fold(typed) != PersonalFilter.fold(picked)) onFixed(typed)
     }
 
     /** a word became known (second kept use or a restore): the decoder's trie of user words and the first-token index are rebuilt at the next idle moment */
@@ -325,6 +356,58 @@ object VbPersonal {
             rewrite(r)
             done(before <= 0.0)
         }
+    }
+
+    // ---- the one-time clean-up (data screen): words the store learned that the rule for slips would not have learned
+
+    class Doubtful(val word: String, val uses: Int)
+
+    /** the clean-up can be computed (the store is read and the decoder's lexicon is built) */
+    @JvmStatic fun cleanupReady(): Boolean = loaded && dev.vibeboard.shadow.DecoderShadow.mainLexicon() != null
+
+    /** a stored word no dictionary knows, kept 2 or 3 times, that looks like a slip now (and the user has not vouched for): [uses] 2..3 are the ones the rule would have kept waiting */
+    private fun wouldNotHaveLearned(lex: dev.vibeboard.engine.decode.Lexicon, w: String, i: PersonalModel.WordInfo): Boolean =
+        !i.vouched && i.uses in PersonalModel.KNOWN_USES..3 && SlipEvidence.suspect(lex, w)
+
+    /** The words of the clean-up list, sorted (background thread; empty while the decoder's lexicon or the store is not ready). On the device only: never exported, never logged. */
+    @JvmStatic fun doubtfulWords(): List<Doubtful> {
+        val lex = dev.vibeboard.shadow.DecoderShadow.mainLexicon() ?: return emptyList()
+        if (!loaded) return emptyList()
+        val l = ArrayList<Doubtful>()
+        model.forEachEntry { w, i -> if (wouldNotHaveLearned(lex, w, i)) l.add(Doubtful(w, i.uses)) }
+        l.sortBy { it.word }
+        return l
+    }
+
+    /** the clean-up: forget [words] (each with its pairs and triples) */
+    @JvmStatic fun forgetWords(words: Collection<String>) {
+        val r = rt ?: return
+        run { var any = false; for (w in words) if (model.removeWord(PersonalFilter.fold(w))) any = true; if (any) rewrite(r) }
+    }
+
+    /** the clean-up: the user keeps [words]: vouched for, known whatever the rule says, never listed again */
+    @JvmStatic fun vouchWords(words: Collection<String>) {
+        val r = rt ?: return
+        run { var any = false; for (w in words) if (model.markKnown(PersonalFilter.fold(w))) any = true; if (any) wordBecameKnown(); rewrite(r) }
+    }
+
+    /**
+     * Numbers about the store for the numbers export (never a word): [entries] words, [known], kept [once], kept [twice], [notInLexicon] (outside every dictionary the
+     * decoder reads), of those [known] and [slipLike], the clean-up list's length, [doubted] (kept twice or more but not known), [vouched], [fixed] (changed by hand at
+     * least once), and the known words by stored frequency band (100-109, 110-119, 120-129, 130-140). Null while the store or the lexicon is not ready.
+     */
+    @JvmStatic fun storeStats(): Map<String, Int>? {
+        val lex = dev.vibeboard.shadow.DecoderShadow.mainLexicon() ?: return null
+        if (!loaded) return null
+        val m = java.util.LinkedHashMap<String, Int>()
+        fun inc(k: String) { m[k] = (m[k] ?: 0) + 1 }
+        model.forEachEntry { w, i ->
+            inc("entries"); if (i.known) inc("known"); if (i.uses == 1) inc("once"); if (i.uses == 2) inc("twice"); if (i.vouched) inc("vouched"); if (i.fixes > 0) inc("fixed")
+            if (i.uses >= PersonalModel.KNOWN_USES && !i.known) inc("doubted")
+            if (i.known) inc("band" + ((i.f - 100) / 10).coerceIn(0, 3))
+            if (lex.indexOf(w) < 0) { inc("not_in_lexicon"); if (i.known) inc("not_in_lexicon_known"); if (SlipEvidence.suspect(lex, w)) { inc("slip_like"); if (i.known) inc("slip_like_known") }; if (wouldNotHaveLearned(lex, w, i)) inc("cleanup") }
+        }
+        return m
     }
 
     /** after a forget: the file and (if switched on) the backup copy are rewritten at once */

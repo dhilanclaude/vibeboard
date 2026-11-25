@@ -148,6 +148,8 @@ object VbSearch {
             "posture calibration delete erase", VbScreen.DATA),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
             "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DATA),
+        VbEntry("vb_slips_title", R.string.vb_slips_title, R.string.vb_slips_summary,
+            "slips learned words typos clean up cleanup forget keep check personal store fragments", VbScreen.DATA),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),

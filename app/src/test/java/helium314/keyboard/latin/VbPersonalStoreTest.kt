@@ -250,4 +250,40 @@ class VbPersonalStoreTest : VbInputHarness() {
         setInputType(InputType.TYPE_CLASS_TEXT)
         assertTrue(VbPersonal.modelForUse() != null)
     }
+
+    // ---- learning with doubt (docs/engine-decoder.md): the original hazard, synthetic strings
+
+    private fun fixes(w: String): Int { var f = -1; m.forEachEntry { x, i -> if (x == w) f = i.fixes }; return f }
+
+    @Test fun aFragmentLeftThreeTimesIsNotProtectedAfterwardsAndAMadeUpNameUsedThreeTimesIs() {
+        DecoderShadow.installLexiconForTest(lexicon)
+        repeat(3) { type("ca is zorblat it "); endField() }
+        assertEquals(3.0, m.countOf("ca"), 0.05)
+        assertEquals(3.0, m.countOf("zorblat"), 0.05)
+        assertTrue(m.userF("zorblat") >= 100, "a made-up name outside every dictionary, kept three times, is the user's word")
+        assertTrue(m.userF("ca") < 0, "the beginning of a common word kept three times is not protected yet")
+        assertTrue(m.doubts("ca"))
+        type("ca is it "); endField()
+        assertTrue(m.userF("ca") >= 100, "the fourth time the user means it")
+    }
+
+    @Test fun aWordFixedByHandMoreOftenThanKeptLosesItsProtectionAndAJustTypedWordIsNoFix() {
+        DecoderShadow.installLexiconForTest(lexicon)
+        repeat(2) { type("zorblat it "); endField() }
+        assertTrue(m.userF("zorblat") >= 100)
+        VbPersonal.onFixed("zorblat")
+        assertEquals(1, fixes("zorblat"))
+        assertTrue(m.userF("zorblat") >= 100, "once after two keeps is not more often than kept")
+        VbPersonal.onStripPick("zorblat", "Zorblat")         // the same string with another capital: no fix
+        assertEquals(1, fixes("zorblat"))
+        VbPersonal.onStripPick("zorblat", "zorbit")           // another word picked from the strip over it
+        assertEquals(2, fixes("zorblat"))
+        assertTrue(m.userF("zorblat") < 0, "fixed twice, kept twice")
+        // a word typed a moment ago is the recorder's pending word: deleting it is the unlearning, not a fix
+        type("blargh ")
+        assertEquals("blargh", VbPersonal.pendingForTest())
+        VbPersonal.onFixed("blargh")
+        endField()
+        assertEquals(0, fixes("blargh"))
+    }
 }

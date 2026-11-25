@@ -3077,3 +3077,57 @@ sampled and answered, the low-priority purpose took 25.3 s of 75.3 s of model ti
 
 **Not verified.** The share of presses with the model's table on a phone (the emulator's model is too slow); the effect of the new table request on a phone's model time (one more
 context job per word whose strip prediction did not come, none extra when it did); the symbols-page case with a keyboard that returns to the letters by itself.
+
+## 66. Learning with doubt: strings that look like slips are not yet the user's words (branch p2-fragments, rule version 18, export schema 31)
+
+**The hazard.** The personal store (section 19) counts every word the keyboard learns and KNOWS it from its second kept use; a string it knows that the
+lexicon lacks is protected as typed (the decoder keeps it, margin 3.5 instead of the unknown string's 2.0, no stray-space fragment hypothesis; the mixture
+weighs the user's part by `MIX_USER`; the string enters the trie of user words and is raised to its stored frequency). A typo or the fragment a stray Space
+leaves behind ("whe" for "when") that the user does not fix, left twice, thus became the user's own word and protected itself from then on: the same slip was
+then kept instead of repaired. HeliBoard's own history dictionary does the same on its own account (the second use; `UserDict.frequency` reads it), and "Add
+to dictionary" or a restore makes a word known at once. Nothing reduced a stored word before: protection did not fade (an entry is dropped only when its faded
+count falls below 0.02, 5.6 half-lives of 30,000 kept words), and fixing the word by hand did not matter.
+
+**The rule** (decision rule version 18; store file written as version 3 only when a word carries evidence, else as before):
+1. A kept use of a string that the decoder's lexicon (the dictionaries' words, the user's dictionary included) does not know is *slip-like* when it is a
+   typo of a common word (one letter more, less, another or two swapped gives a word of unigram log probability >= -8, strings of 4+ letters) or the beginning
+   of a common word (a strict prefix of a word of log probability >= -8, 2+ letters): `SlipEvidence`. A slip-like use counts half a use: a string is known
+   after two ordinary uses, or four slip-like ones, or one of each and one more. The first and every later use are judged when they are kept.
+2. A committed word the user changes or deletes by hand later (Backspace into it, a selection deleted) or replaces by picking another word from the strip while
+   it is the typed string is a *fix* against it (`VbPersonal.onFixed`, `onStripPick`; a word still pending, typed a moment ago, is only the old unlearning).
+   A word fixed more than half as often as it was kept (two fixes after two keeps) stops being known, until kept more.
+3. Restoring a corrected word, "Add to my words" and "Keep" in the clean-up vouch for a word: known at once, never doubted again.
+4. HeliBoard's history no longer protects a string the store has seen as a slip (`PersonalModel.doubts`: kept twice or more, but not known).
+Tap evidence (the Space tap near the bar's upper edge, an immediate second Space) is not used: the recorder does not see
+taps, and the stray-space repair (section 57) already acts on those before the fragment is committed.
+
+**Simulation on public text** (`EvalMain frag`, `FragEval.kt`, `scripts/frag_*.sh`): 29 writers of a public IRC channel-year (>= 15,000 words each; odd = development,
+even = held-out), 60,000 words each, typed by a simulated typist: typos (4 % of words, half the typist's habit), stray-Space fragments (0.5 %, repair fails half
+the time), slips left with probability 0.25 (0.9 while the store knows them), fixed later by hand with probability 0.3 (a pick from the strip over a protected
+string 0.4). Genuine strings are the writers' own tokens outside the lexicon used >= 3 times (N: names, usually capitalized in mid-sentence; S: the rest with
+>= 5 uses: slang, technical terms and the writer's habitual slips; the labels cannot tell the last apart, so S is an upper bound of the delay). The real
+`PersonalModel` replays what is committed. Thresholds and the half weight were chosen on the development writers (grid over log probability -8..-14, minimum
+lengths, divisor 2..4, fix share 0.34..1); the table is the held-out writers:
+
+| held-out writers, typist | slips known at end | slips kept per 100k words | names (N) known after 2 uses | other (S) known after 2 uses | mean use at which known (N / S) |
+|---|---|---|---|---|---|
+| default, before | 486 / 3,294 | 121 | 99.2 % | 98.4 % | 2.00 / 2.00 |
+| default, after | 299 (-38 %) | 68 (-44 %) | 97.3 % | 91.8 % | 2.02 / 2.14 |
+| sloppy (8 % typos, 0.4 left), before -> after | 1,432 -> 951 (-34 %) | 586 -> 394 (-33 %) | 98.1 -> 96.2 % | 98.4 -> 92.0 % | 2.00 -> 2.03 / 2.13 |
+| careful (2 % typos, habits 0.8), before -> after | 199 -> 118 (-41 %) | 38.9 -> 20.1 (-48 %) | 99.5 -> 97.5 % | 99.4 -> 92.6 % | 2.00 -> 2.02 / 2.14 |
+
+The delay: of the genuine strings that are slip-like (2 % of names, 7 % of the others) the ones that would have been known at the second use are known at
+the fourth; after four uses 98.8 % / 98.7 % are known, as before. The parts alone (default typist): fixes by hand only: -19 % slips known, -30 % kept, no delay;
+evidence only: -30 % / -29 %; neighbors or fragments alone plus fixes: -31 % / -39 % and -29 % / -35 %. Slips that stay known are the ones no common word is
+near (typos of rare words, strings under four letters) and the habitual ones used four times. Divisor 3 or 4 cut a little more (-43 % / -48 %) but delay the
+slip-like genuine words to six or eight uses. The simulated slips and their rates are assumptions; the numbers say how the rule behaves, not how many slips the
+phone's store holds (the real export had no counter for that: schema 30 adds them).
+
+**The one-time clean-up** (data screen, at its end: "Check learned words that look like slips"): lists, on the phone only, the words kept 2 or 3 times that no
+dictionary knows and that look like a slip now (the ones the rule would not have learned); all are checked to be forgotten; the user unchecks what they meant,
+forgets the checked ones after a confirmation (each with its pairs and triples), or keeps all (vouched, never listed again). Never exported, never logged: the export
+carries its length (`personal_store_cleanup`). The review screen's block list is unchanged.
+
+**Numbers** (export schema 30, header fields `personal_store_*`, counters `personal.*`; docs/vibeboard-collect-schema.md): entries, known, kept once or twice,
+outside the lexicon (and known), slip-like (and known), clean-up length, doubted, vouched, fixed, known words by frequency band; `personal.kept_suspect`,
+`personal.fix`, `personal.fix_unknown`. Analysis: `--store`.
