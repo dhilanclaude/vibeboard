@@ -130,4 +130,32 @@ class SpaceEdgeTest {
         assertEquals(0f, t['c'.code]!!.spaceEdge)
         assertTrue(t['n'.code]!!.spaceEdge > 0f || t['m'.code]!!.spaceEdge > 0f)
     }
+
+    @Test fun withAContextPriorTheEdgeLeavesTheBaseRateOut() {
+        // Space typed far more often than any one letter: without the base rate the edge moves less, in every column, and somewhere strictly less
+        val s = stats(spaceN = 1700, letterN = 150)
+        val t = table(s)
+        var lower = 0
+        for (c in "cvbnm") {
+            val o = t[c.code]!!
+            assertTrue(o.spaceEdgeContext <= o.spaceEdge + 1e-3f, "$c: ${o.spaceEdgeContext} <= ${o.spaceEdge}")
+            if (o.spaceEdgeContext < o.spaceEdge - 0.5f) lower++
+        }
+        assertTrue(lower > 0)
+        // the edge without the base rate is the edge whose weights are only the share of the Space taps in the column: the same as the edge with the
+        // base rate scaled away (priorScale = letter taps / Space taps; every letter here has the same number of taps)
+        val cols = HashMap<Int, SpaceColumn>()
+        OffsetBuilder.build(s, g, OffsetBuilder.Params(space = SpaceParams(tailK = 0.0)), cols)
+        assertTrue(cols.isNotEmpty())
+        for (c in "cvbnm") {
+            val col = cols[c.code] ?: continue
+            val scaled = table(s, OffsetBuilder.Params(space = SpaceParams(tailK = 0.0, priorScale = col.letterTaps / 1700.0)))[c.code]!!.spaceEdge
+            assertEquals(scaled, t[c.code]!!.spaceEdgeContext, 0.05f * p, "$c")
+        }
+    }
+
+    @Test fun theEdgeWithoutTheBaseRateIsOffWhenTheEdgeIsOff() {
+        val t = table(stats(), OffsetBuilder.Params(space = SpaceEdgeMode.OFF.params()))
+        for (c in "cvbnm") { assertEquals(0f, t[c.code]!!.spaceEdge); assertEquals(0f, t[c.code]!!.spaceEdgeContext) }
+    }
 }

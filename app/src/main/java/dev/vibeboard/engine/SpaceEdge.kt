@@ -52,7 +52,17 @@ class SpaceParams(
     val tailK: Double = TAIL_K,
     /** a column in which fewer Space taps than this are expected (from the bar's horizontal landing) gets no move: nothing to win there */
     val minColumnSpaceTaps: Double = MIN_COLUMN_SPACE_TAPS,
+    /**
+     * true: the weights of the two classes are how often each is typed in the column (the boundary of a decision without context). false: the
+     * share of the Space taps that land in the column against the letter's taps, which land in their own column: where the taps land, without how
+     * often Space and the letter are typed (the edge used inside a decision that has a context prior, which carries how often each is typed itself)
+     */
+    val baseRate: Boolean = true,
 ) {
+    /** the same parameters without the base rate ([baseRate] false) */
+    fun withoutBaseRate() = SpaceParams(maxShiftP, minSpaceTaps, minLetterTaps, minKeyTaps, keyPrior, spacePrior, sigmaSpaceFloorP, sigmaLetterFloorP,
+        sigmaPriorP, priorScale, truncation, tailK, minColumnSpaceTaps, baseRate = false)
+
     companion object {
         const val MAX_SHIFT_P = 0.30
         const val MIN_SPACE_TAPS = 150.0
@@ -90,6 +100,11 @@ class SpaceColumn(
  * of a touch only picks the column; where the bar's taps land horizontally plays no part in the boundary. The move is limited to
  * [SpaceParams.maxShiftP] key widths, never goes below the stock edge, and never goes lower in the letter's cell than [SpaceParams.tailK] of
  * the letter's own spreads below where its taps land (so that a Space cannot take the letter's own low taps). With too little data there is no move.
+ *
+ * Two edges come from the same statistics: with the base rate (the weights above; the decision without context: hit regions, and the decision
+ * function with its context term zero) and without it ([SpaceParams.baseRate] false: the weights are only the share of the Space taps that land in
+ * the column). The decision function with a context prior uses the second, because its context term already says how likely a Space is there;
+ * the first inside it would count how often Space is typed twice (docs/engine-decoder.md, "The space bar's edge without the base rate").
  */
 object SpaceEdge {
     /** The columns of [table] (letter code -> column) that have a move, from the statistics in [input] and the offsets [offsets] by key code. */
@@ -148,7 +163,9 @@ object SpaceEdge {
             val share = max(0.0, cdf((r - mx) / sdX) - cdf((l - mx) / sdX)) / barMass
             val nS = space.n * share
             if (nS < params.minColumnSpaceTaps) continue
-            val logPrior = ln(params.priorScale * nS / v.n)
+            // with the base rate: ln(nS / nL) = ln(how often Space is typed against the letter) + ln(share of the Space taps in this column); without it
+            // only the share, which is part of where a Space tap lands (the bar is wide; the letter's taps land in its own column)
+            val logPrior = if (params.baseRate) ln(params.priorScale * nS / v.n) else ln(max(share, 1e-9))
             // equal weighted density: logPrior - ln sigS + ln... solved by bisection between the two landing means
             fun g(y: Double) = logPrior + ln(sigL / sigS) - (y - barMeanY) * (y - barMeanY) / (2 * sigS * sigS) + (y - letterMean) * (y - letterMean) / (2 * sigL * sigL)
             var lo = letterMean; var hi = barMeanY
