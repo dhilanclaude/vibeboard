@@ -46,7 +46,7 @@ class VbStrayJoinTest : VbInputHarness() {
         "the" to 100000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "cat" to 8000L, "hat" to 5000L, "from" to 30000L, "form" to 6000L,
         "that" to 40000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "to" to 90000L, "on" to 40000L, "said" to 20000L, "i" to 80000L,
         "see" to 300000L, "you" to 900000L, "later" to 9000L, "good" to 30000L, "night" to 9000L, "nice" to 9000L, "work" to 20000L, "a" to 100000L,
-        "keyboard" to 3000L, "important" to 6000L, "thing" to 20000L, "every" to 20000L, "day" to 30000L, "everyday" to 2000L, "way" to 40000L, "away" to 20000L, "dinner" to 20000L, "net" to 30000L)
+        "keyboard" to 3000L, "important" to 6000L, "thing" to 20000L, "every" to 20000L, "day" to 30000L, "everyday" to 2000L, "way" to 40000L, "away" to 20000L, "dinner" to 20000L, "net" to 30000L, "when" to 60000L, "then" to 40000L)
 
     @BeforeTest fun setUp() {
         FakeDictionary.valid["the"] = 5000
@@ -189,5 +189,38 @@ class VbStrayJoinTest : VbInputHarness() {
         FakeDictionary.valid["net"] = 5000
         typeTaps("di"); nOnTheBar(); typeTaps("ner"); space()
         assertEquals("dinner ", text, "joined: ${counter(StrayJoin.C_JOINED)}, checked: ${counter(StrayJoin.C_CHECKED)}, not ready: ${counter(StrayJoin.C_NOT_READY)}")
+    }
+
+    /** "whe", the tap for n on the bar, then the user's own Space: the word gets its n and one Space, before the double-space period */
+    @Test fun aLastLetterOnTheBarAndASecondSpace() {
+        typeTaps("whe"); nOnTheBar(); space()
+        assertEquals("when ", text)
+        assertEquals(1L, counter(StrayJoin.C_END_JOINED))
+        typeTaps("it"); space()
+        assertEquals("when it ", text)
+    }
+
+    @Test fun aLastLetterOnTheBarAndASecondSpaceWithTheDecoderActing() {
+        switch(VbTypingSettings.PREF_DECODER_CORRECTS, true)
+        typeTaps("whe"); nOnTheBar(); space()
+        assertEquals("when ", text)
+    }
+
+    /** a sentence end typed with two Spaces on the bar stays what it was (the double-space period, or two Spaces), never "then" */
+    @Test fun twoSpacesAfterARealWordAreLeftToTheDoubleSpacePeriod() {
+        typeTaps("the"); space(); space()
+        assertTrue(!text.startsWith("then"), text)
+        assertEquals(0L, counter(StrayJoin.C_END_JOINED))
+    }
+
+    @Test fun theStripRestoresTheTokenOfAWordMadeAtASecondSpace() {
+        typeTaps("whe"); nOnTheBar(); space()
+        assertEquals("when ", text)
+        backspace()
+        val shown = strip.take(suggestedWords.wordCountToShow)
+        assertTrue("whe" in shown, "strip shows $shown")
+        pick("whe")
+        assertTrue(text.startsWith("whe") && !text.startsWith("when"), text)
+        assertEquals(1L, counter(StrayJoin.C_END_RESTORED))
     }
 }

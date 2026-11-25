@@ -19,7 +19,7 @@ class StrayJoinTest {
         "hello" to 400L, "help" to 380L, "hell" to 100L, "halo" to 20L, "know" to 450L, "thing" to 200L, "this" to 650L, "think" to 300L,
         "cat" to 300L, "car" to 250L, "into" to 900L, "maybe" to 300L, "may" to 400L, "be" to 1300L, "every" to 200L, "day" to 350L,
         "everyday" to 30L, "cannot" to 150L, "can" to 900L, "not" to 1400L, "important" to 120L, "keyboard" to 60L, "key" to 200L, "board" to 90L,
-        "world" to 260L, "good" to 500L, "night" to 220L, "see" to 600L, "soon" to 240L, "away" to 300L, "way" to 500L)
+        "world" to 260L, "good" to 500L, "night" to 220L, "see" to 600L, "soon" to 240L, "away" to 300L, "way" to 500L, "when" to 800L, "then" to 700L)
     private val chars = CharModel(lex.words)
     private val uni = UnigramLm(lex, chars)
     private fun decoder(p: DecoderParams = DecoderParams(pStraySpace = 0.001, joinMargin = 5.0)) = Decoder(lex, model, uni, p)
@@ -100,5 +100,16 @@ class StrayJoinTest {
             n++
         }
         assertEquals(1500, n)
+    }
+
+    @Test fun aLastLetterOnTheBarBeforeASecondSpace() {
+        val d = decoder(DecoderParams(pStraySpace = 0.001, pDoubleSpace = 0.0005, endMargin = 5.0))
+        val (x, y) = taps("whe"); val t = barTap('n', 0.05)
+        val r = assertNotNull(d.decodeLetterEnd(x, y, "whe", "whe", t[0], t[1], emptyList()))
+        assertEquals("when", r.text); assertEquals(JoinResult.LETTER, r.kind); assertTrue(r.join, "lead ${r.lead}")
+        // a word and two Spaces typed on the bar (the double-space period): stays, even where the word and a letter make a word
+        val (x2, y2) = taps("the"); val c = barTap(null, 0.5)
+        val q = assertNotNull(d.decodeLetterEnd(x2, y2, "the", "the", c[0], c[1], emptyList()))
+        assertFalse(q.join, "${q.text} lead ${q.lead}")
     }
 }

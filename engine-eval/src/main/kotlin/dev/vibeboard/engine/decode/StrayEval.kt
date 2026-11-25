@@ -37,12 +37,14 @@ fun strayEval(args: List<String>) {
     val sim = Simulator(geometry, truth, rates, lex).also {
         it.straySub = (a["sub"] ?: "0").toDouble(); it.straySpurious = (a["spur"] ?: "0").toDouble()
         it.strayWhere = a["where"] ?: "edge"; it.strayNatural = a["natural"] == "1"
+        it.strayLast = (a["last"] ?: "0").toDouble(); it.strayLastSpace = (a["lastsp"] ?: "0.5").toDouble()
     }
     val jm = (a["jm"] ?: "4.0").toDouble()
     // the phone's live parameters (LiveDecoder, with the n-gram)
     fun params(ps: Double) = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03),
         shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0,
-        shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0, pStraySpace = ps, joinMargin = jm)
+        shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0, pStraySpace = ps, joinMargin = jm,
+        joinSplit = a["jsplit"] != "0", pDoubleSpace = (a["pds"] ?: "0.05").toDouble(), endMargin = (a["em"] ?: "5.0").toDouble())
     class Sys(val label: String, val ps: Double, val hb: Boolean, val hold: Boolean, val join: Boolean) {
         val dec = Decoder(lex, truth, lm, params(ps))
         val ref0 = if (hb && hold) Decoder(lex, truth, lm, params(0.0)) else null
@@ -54,12 +56,13 @@ fun strayEval(args: List<String>) {
     val sys = ArrayList<Sys>()
     sys += Sys("dec-base", 0.0, false, false, false); sys += Sys("hb-base", 0.0, true, false, false)
     for (p in (a["pstray"] ?: "0.001").split(',').map { it.toDouble() }) {
-        sys += Sys("dec-$p", p, false, true, true); sys += Sys("dec-$p-nh", p, false, false, true)
-        sys += Sys("hb-$p", p, true, false, true); sys += Sys("hb-$p-v", p, true, true, true)
+        if (a["holds"] == "1") { sys += Sys("dec-$p", p, false, true, true); sys += Sys("hb-$p-v", p, true, true, true) }
+        sys += Sys("dec-$p-nh", p, false, false, true); sys += Sys("hb-$p", p, true, false, true)
     }
     val rnd = Random(seed * 7919 + 17)
     var done = 0; var lastSt = 0L
     val laRate = (a["pairs"] ?: "0").toDouble(); val laRnd = Random(seed * 31 + 3)
+    val dspRate = (a["dsp"] ?: "0").toDouble(); val dspRnd = Random(seed * 53 + 11)
     for (sent0 in text.sentences) {
         var sent = sent0; var la = -1
         if (laRate > 0 && sent0.isNotEmpty() && laRnd.nextDouble() < laRate) {
@@ -69,7 +72,9 @@ fun strayEval(args: List<String>) {
         if (sent.isEmpty()) continue
         val toks = sim.typeStray(sent, rnd)
         val strays = toks.count { it.stray != '-' }
-        for (s in sys) runSentence(s.label, s.dec, s.ref0, s.hb, s.hold, s.join, plain, geometry, sent, toks, strays, la, s.m, s.lead) { first, second, joined, lead ->
+        // a sentence end typed with two Spaces (the double-space period): the first Space tap, for the false triggers of the word-end reading
+        val dsp = if (dspRate > 0 && dspRnd.nextDouble() < dspRate) sim.finalSpace(dspRnd) else null
+        for (s in sys) runSentence(s.label, s.dec, s.ref0, s.hb, s.hold, s.join, plain, geometry, sent, toks, strays, la, s.m, s.lead, dsp) { first, second, joined, lead ->
             if (s.fj < 40) { s.fj++; println("FJ\t${s.label}\t$first $second -> $joined\t${String.format("%.1f", lead)}") }
         }
         done += sent.size
@@ -84,8 +89,9 @@ fun strayEval(args: List<String>) {
 }
 
 private fun runSentence(label: String, dec: Decoder, ref0: Decoder?, hb: Boolean, hold: Boolean, join: Boolean, plain: PlainCorrector, geometry: KeyboardGeometry,
-                        sent: List<String>, toks: List<StrayTok>, strays: Int, la: Int, m: Metrics, leads: HashMap<String, Int>,
+                        sent: List<String>, toks: List<StrayTok>, strays: Int, la: Int, m: Metrics, leads: HashMap<String, Int>, dsp: DoubleArray?,
                         fj: (String, String, String, Double) -> Unit) {
+    fun lead(cls: String, v: Double) { leads.merge("$cls|${Math.floor(v.coerceIn(-30.0, 40.0) * 2) / 2}", 1, Int::plus) }
     val fin = ArrayList<String>()          // committed text per token (a joined pair is one entry)
     val joinedAt = HashSet<Int>()          // entries of fin that are joins
     var prevOk = false
@@ -113,8 +119,9 @@ private fun runSentence(label: String, dec: Decoder, ref0: Decoder?, hb: Boolean
             m.add("join_n"); m.add("join_ns", (System.nanoTime() - t0).toDouble())
             val jt = jr?.text
             if (jr != null && jt != null) {
-                val intended = if (p.stray != '-') sent[p.w1] else null
-                val cls = if (intended == null) (if (p.w1 == la && t.w0 == la + 1) "la" else "clean") else if (Eval.norm(jt) == Eval.norm(intended)) "stray_ok" else "stray_bad"
+                val intended = if (p.stray != '-') sent.subList(p.w0, t.w1 + 1).joinToString(" ") else null
+                val pre = if (p.stray == 'e') "endj" else "stray"
+                val cls = if (intended == null) (if (p.w1 == la && t.w0 == la + 1) "la" else "clean") else if (Eval.norm(jt) == Eval.norm(intended)) "${pre}_ok" else "${pre}_bad"
                 val bin = Math.floor(jr.lead.coerceIn(-30.0, 40.0) * 2) / 2
                 leads.merge("$cls|$bin", 1, Int::plus)
                 if ((cls == "clean" || cls == "la") && jr.lead > 0) fj(fin.last(), out, jt, jr.lead)
@@ -125,8 +132,30 @@ private fun runSentence(label: String, dec: Decoder, ref0: Decoder?, hb: Boolean
                 }
             }
         }
+        // the last letter's tap on the bar followed at once by the user's own Space: the word-end reading
+        if (join && t.stray == 'e' && t.dbl && !out.contains(' ')) {
+            val jr = dec.decodeLetterEnd(t.xs, t.ys, null, out, t.sepX, t.sepY, ctx)
+            val jt = jr?.text
+            if (jr != null && jt != null) {
+                val cls = if (Eval.norm(jt) == Eval.norm(sent[t.w1])) "end_ok" else "end_bad"
+                lead(cls, jr.lead)
+                if (jr.join) { m.add("ends"); m.add("ends_$cls"); out = jt }
+            }
+            fin += out; prevOk = false
+            continue
+        }
         fin += out
         prevOk = !out.contains(' ') && t.sepX.isFinite()
+    }
+    // a sentence end typed with two Spaces: would the word-end reading change its last word? (not applied: counted)
+    if (join && dsp != null && toks.isNotEmpty() && fin.isNotEmpty() && !fin.last().contains(' ')) {
+        val t = toks.last()
+        val jr = dec.decodeLetterEnd(t.xs, t.ys, null, fin.last(), dsp[0], dsp[1], fin.dropLast(1).flatMap { it.split(' ') })
+        m.add("dsp_n")
+        if (jr?.text != null) {
+            lead("dsp", jr.lead)
+            if (jr.join) { m.add("dsp_trig"); if (Eval.norm(fin.last()) == Eval.norm(sent.last())) m.add("dsp_false") }
+        }
     }
     // scoring: word errors of the whole sentence (edit distance over words), stray pairs recovered
     val outW = fin.flatMap { it.split(' ') }.filter { it.isNotEmpty() }
@@ -136,7 +165,7 @@ private fun runSentence(label: String, dec: Decoder, ref0: Decoder?, hb: Boolean
     else { m.add("words_stray", sent.size.toDouble()); m.add("errs_stray", e.toDouble()) }
     for ((k, t) in toks.withIndex()) {
         if (t.stray == '-' || k + 1 >= toks.size) continue
-        m.add("stray_${t.stray}")
+        m.add("stray_${t.stray}"); if (t.stray == 'e') m.add(if (t.dbl) "stray_e_dbl" else "stray_e_join")
     }
     m.add("pairs", (toks.size - 1).coerceAtLeast(0).toDouble())
     m.add("pairs_clean", toks.dropLast(1).count { it.stray == '-' }.toDouble())

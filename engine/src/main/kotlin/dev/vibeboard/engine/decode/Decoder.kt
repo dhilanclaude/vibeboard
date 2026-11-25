@@ -137,6 +137,12 @@ class DecoderParams(
     var pStraySpace: Double = 0.0,
     /** nats the best one-word reading of two tokens with the Space between them removed or read as a letter needs over their best reading as two words */
     var joinMargin: Double = 4.0,
+    /** the join's one-word search also carries readings as several words (a Space tap that was the first word's last letter, the Space itself omitted) */
+    var joinSplit: Boolean = true,
+    /** a word's end followed by two Space taps: the prior that both were meant (the double-space period at a sentence end), against the first read as a letter */
+    var pDoubleSpace: Double = 0.05,
+    /** nats the word with its first Space tap read as a letter needs over the word and two Spaces ([Decoder.decodeLetterEnd]) */
+    var endMargin: Double = 5.0,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -166,13 +172,13 @@ class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Doubl
 
 /**
  * [Decoder.decodeJoin]: the best one-word reading of two tokens over the Space between them ([text], null: none; [kind]: the Space tap [REMOVED],
- * read as a [LETTER], or [OTHER] (with other corrections)), its score, the best reading as two words ([pairScore]: [first], [second]), [lead] = the
+ * read as a [LETTER], [OTHER] (with other corrections), or [SPLIT] (several words: the tap a letter and a Space omitted)), its score, the best reading as two words ([pairScore]: [first], [second]), [lead] = the
  * difference and [join] = whether it passes [DecoderParams.joinMargin].
  */
 class JoinResult(val text: String?, val kind: Char, val lead: Double, val score: Double, val pairScore: Double, val first: String, val second: String, val join: Boolean,
                  /** the first token's decision on its own without the fragment term (whether the term held it back: committed as typed, this another word) */
                  val firstAlone: String = "") {
-    companion object { const val REMOVED = 'x'; const val LETTER = 'l'; const val OTHER = 'o' }
+    companion object { const val REMOVED = 'x'; const val LETTER = 'l'; const val OTHER = 'o'; const val SPLIT = 's' }
 }
 
 class DecodeResult(
@@ -463,7 +469,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         if (i == strayRel) {
             // the tap that registered as Space inside a joined pair of tokens, read as not meant at all: its own prior and its density under the bar
             // (not an edit of the word: the word's edits are its letters' slips); read as a letter it is an ordinary tap of that letter (above)
-            sets[i + 1].add(node, e, sc + strayIns, g)
+            if (strayIns > Double.NEGATIVE_INFINITY) sets[i + 1].add(node, e, sc + strayIns, g)
         } else if (i < m && e < e0) {
             val motorIns = lIns + insDensity(i, last)
             val ins = if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
@@ -910,17 +916,70 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         setMoves()
         val texts = ArrayList<String>(); val tl = ArrayList<Double>()
         strayRel = m1; strayIns = ln(p.pStraySpace) / p.alpha + touch.logDensity(32, sx, sy)
-        try { for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK, false)) { val i = texts.indexOf(t); if (i < 0) { texts += t; tl += v } else tl[i] = max(tl[i], v) } }
-        finally { strayRel = -1 }
+        // [DecoderParams.joinSplit]: the search also carries readings as several words (the segmentation), so that a Space tap that was the first word's
+        // last letter, with the Space itself never tapped ("whe" + n on the bar + "you"), is read as "when you": the tap as a letter and an omitted space
+        var multiJ: List<Multi> = emptyList()
+        try {
+            for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK, p.joinSplit)) { val i = texts.indexOf(t); if (i < 0) { texts += t; tl += v } else tl[i] = max(tl[i], v) }
+            multiJ = multi; multi = emptyList()
+        } finally { strayRel = -1 }
         val l1 = r1.literal; val l2 = r2.literal
-        if (texts.isEmpty()) return JoinResult(null, ' ', Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, pairBest, pa, pb, false, r1.output)
+        if (texts.isEmpty() && multiJ.isEmpty()) return JoinResult(null, ' ', Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, pairBest, pa, pb, false, r1.output)
         val lmJ = lmScore(context, texts)
-        var bi = 0; var bs = Double.NEGATIVE_INFINITY
-        for (i in texts.indices) { val s = lmJ[i] + p.alpha * tl[i]; if (s > bs) { bs = s; bi = i } }
-        val jt = texts[bi]; val plain = normAp(jt)
-        val kind = if (plain == l1 + l2) JoinResult.REMOVED else if (plain.length == l1.length + l2.length + 1 && plain.startsWith(l1) && plain.endsWith(l2)) JoinResult.LETTER else JoinResult.OTHER
+        var jt = ""; var bs = Double.NEGATIVE_INFINITY
+        for (i in texts.indices) { val s = lmJ[i] + p.alpha * tl[i]; if (s > bs) { bs = s; jt = texts[i] } }
+        if (multiJ.isNotEmpty()) {
+            var bestOne = Double.NEGATIVE_INFINITY
+            for (i in texts.indices) { val j = lex.indexOf(texts[i]); if (j >= 0) bestOne = max(bestOne, p.alpha * tl[i] + lex.lp[j]) }
+            for (r in multiJ.filter { bestOne == Double.NEGATIVE_INFINITY || p.alpha * it.ll + it.uni >= bestOne - p.segPrune }.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)) {
+                var s = 0.0
+                val ctx = ArrayList<String>(context.size + r.words.size); ctx.addAll(context)
+                for (w in r.words) { s += lmScore(ctx, listOf(w))[0]; ctx += w }
+                s += p.alpha * r.ll
+                if (s > bs) { bs = s; jt = r.words.joinToString(" ") }
+            }
+        }
+        val plain = normAp(jt)
+        val kind = if (jt.contains(' ')) JoinResult.SPLIT else if (plain == l1 + l2) JoinResult.REMOVED
+            else if (plain.length == l1.length + l2.length + 1 && plain.startsWith(l1) && plain.endsWith(l2)) JoinResult.LETTER else JoinResult.OTHER
         val lead = bs - pairBest
         return JoinResult(jt, kind, lead, bs, pairBest, pa, pb, lead > p.joinMargin, r1.output)
+    }
+
+    /**
+     * Stray spaces at a word's end (docs/engine-decoder.md, section "Stray spaces"): the token [xs1]/[ys1] (committed as [committed1]) was ended by a tap
+     * that registered as Space at ([sx], [sy]), and a second Space follows at once. Compared with the same score: the token as committed followed by two
+     * Spaces meant as such (the bar's density at the first, [DecoderParams.pDoubleSpace]) against ONE word over the token's taps and the first Space tap
+     * read as a letter (that letter's touch density), followed by one Space. The second Space tap is in both readings and cancels. [JoinResult.join]:
+     * the lead passes [DecoderParams.endMargin]. Null when off or the taps are too many.
+     */
+    fun decodeLetterEnd(xs1: DoubleArray, ys1: DoubleArray, lit1: String?, committed1: String, sx: Double, sy: Double, context: List<String>,
+                        literalLp1: Double? = null): JoinResult? {
+        val p = params
+        val m1 = xs1.size; val m = m1 + 1
+        if (p.pStraySpace <= 0.0 || m1 == 0 || m > maxTouches || spaceIdx < 0) return null
+        val c1 = committed1.lowercase()
+        val r1 = decode(xs1, ys1, context, literalLp1, lit1, oneWord = true, fragment = false)
+        val one = r1.ranked.filter { it.words == 1 }
+        val a = (one.take(3) + one.filter { it.isLiteral || it.text == c1 }).distinct()
+        val spaceTerm = p.alpha * touch.logDensity(32, sx, sy) + ln(p.pDoubleSpace)
+        var pairBest = Double.NEGATIVE_INFINITY; var pa = c1
+        for (h in a) { val s = h.score + spaceTerm; if (s > pairBest) { pairBest = s; pa = h.text } }
+        val xs = xs1.copyOf(m); val ys = ys1.copyOf(m); xs[m1] = sx; ys[m1] = sy
+        setMoves()
+        val texts = ArrayList<String>(); val tl = ArrayList<Double>()
+        // the Space tap read as a letter only: read as not meant, the word would be the first token itself
+        strayRel = m1; strayIns = Double.NEGATIVE_INFINITY
+        try { for ((t, v) in candidates(xs, ys, 0, m, p.topK, p.touchTopK, p.topK, p.touchTopK, false)) { val i = texts.indexOf(t); if (i < 0) { texts += t; tl += v } else tl[i] = max(tl[i], v) } }
+        finally { strayRel = -1 }
+        if (texts.isEmpty()) return JoinResult(null, ' ', Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, pairBest, pa, "", false, r1.output)
+        val lmJ = lmScore(context, texts)
+        var jt = ""; var bs = Double.NEGATIVE_INFINITY
+        for (i in texts.indices) { val s = lmJ[i] + p.alpha * tl[i]; if (s > bs) { bs = s; jt = texts[i] } }
+        val l1 = r1.literal; val plain = normAp(jt)
+        val kind = if (plain.length == l1.length + 1 && plain.startsWith(l1)) JoinResult.LETTER else JoinResult.OTHER
+        val lead = bs - pairBest
+        return JoinResult(jt, kind, lead, bs, pairBest, pa, "", lead > p.endMargin, r1.output)
     }
 
     /**

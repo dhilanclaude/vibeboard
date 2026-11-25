@@ -31,6 +31,10 @@ object StrayJoin {
     const val C_RESTORED = "strayspace.restored"
     const val C_NOT_READY = "strayspace.not_ready"
     const val C_BLOCKED = "strayspace.blocked"
+    /** a second Space right after a token's Space: checked with a result, the token's Space tap made its last letter, that restored from the strip */
+    const val C_END_CHECKED = "strayspace.end_checked"
+    const val C_END_JOINED = "strayspace.end_joined"
+    const val C_END_RESTORED = "strayspace.end_restored"
     /** pairs the decoder considered (a joinable previous token and a decode at the commit), joined or not */
     const val C_CHECKED = "strayspace.checked"
 
@@ -76,7 +80,8 @@ object StrayJoin {
     @JvmStatic fun stateChanged(typed: CharSequence?, prevWords: Array<String>?) {
         val id = synchronized(lock) { ready = null; expected = null; state.incrementAndGet() }
         try {
-            if (typed == null || !active()) return
+            if (!active()) return
+            if (typed == null || typed.isEmpty()) { endState(id, prevWords); return }
             val t = typed.toString()
             if (!eligibleString(t)) return
             val taps = VbCollect.composingTapsWhy(t).first ?: return
@@ -97,6 +102,62 @@ object StrayJoin {
         } catch (_: Throwable) {}
     }
 
+    /** no composing word: if the last token was ended by a Space tap, its reading with that tap as its last letter, for a second Space ([atSecondSpace]) */
+    private fun endState(id: Long, prevWords: Array<String>?) {
+        val prev = VbCollect.previousForJoin() ?: return
+        if (!eligibleString(prev.word) || prev.taps.size + 1 > MAX_TAPS || isBlocked("${prev.word}  ".lowercase())) return
+        val g = prev.sep.geometry
+        if (prev.taps.any { it.geometry.profile != g.profile }) return
+        if (prevWords == null || prevWords.isEmpty()) return
+        val ctx0 = LiveDecoder.contextFrom(prevWords)
+        if (ctx0.isEmpty() || ctx0.last() != prev.word.lowercase().replace('\u2019', '\'')) return
+        val context = LiveDecoder.contextFrom(prevWords.copyOfRange(0, prevWords.size - 1))
+        expected = ""
+        pending.set(Request(id, "", emptyList(), prev, context, g))
+        runner(Runnable { runPending() })
+    }
+
+    /**
+     * A Space typed right after the Space that ended the previous token, before the double-space period acts: the word with that first Space tap as its
+     * last letter if it wins by [LiveDecoder.END_MARGIN] (cased like the token), else null. [textBefore]: the editor's text before the cursor, which must
+     * end with the token and exactly one Space. The caller replaces the token and its Space with the word and one Space ([lastPrefixLength] characters).
+     */
+    @JvmStatic fun atSecondSpace(textBefore: CharSequence?): String? {
+        try {
+            if (!active() || textBefore == null) return null
+            val r = ready
+            if (r == null || r.stateId != state.get() || r.typed.isNotEmpty()) { if (expected == "") VbCollect.countOnly(C_NOT_READY); return null }
+            val jr = r.result; val text = jr.text ?: return null
+            val tb = textBefore.toString()
+            if (!tb.endsWith(r.prevWord + " ") || tb.endsWith("  ")) return null
+            if (tb.length > r.prevWord.length + 1 && !tb[tb.length - r.prevWord.length - 2].isWhitespace()) return null
+            VbCollect.countOnly(C_END_CHECKED)
+            if (!jr.join) return null
+            if (isBlocked("${r.prevWord}  ".lowercase())) { VbCollect.countOnly(C_BLOCKED); return null }
+            val out = caseLike(r.prevWord, "", text)
+            lastJoin = Pair("${r.prevWord}  ", out); lastPrefix = r.prevWord.length + 1; lastEnd = Pair(r.prevWord, out)
+            VbCollect.countOnly(C_END_JOINED)
+            VbCollect.countArm("corr.strayspace")
+            return out
+        } catch (_: Throwable) { return null }
+    }
+
+    /** the last word made by [atSecondSpace]: (the token as it was, the word) */
+    @Volatile private var lastEnd: Pair<String, String>? = null
+
+    /** The user restored the token [typed] over a word made at a second Space (the strip after Backspace re-opened it): blocked for the session. */
+    @JvmStatic fun onEndRestore(typed: String) {
+        lastEnd = null
+        VbCollect.countOnly(C_END_RESTORED)
+        VbCollect.countArm("restored.strayspace")
+        synchronized(blocked) {
+            val k = "$typed  ".lowercase()
+            if (!dev.vibeboard.collect.Keep.allowed()) { blockedHere.add(k); return }
+            blocked.remove(k); blocked.add(k)
+            while (blocked.size > BLOCK_MAX) blocked.remove(blocked.first())
+        }
+    }
+
     private fun isBlocked(pair: String): Boolean = synchronized(blocked) { pair in blocked || pair in blockedHere }
 
     private fun runPending() {
@@ -114,6 +175,7 @@ object StrayJoin {
 
     private fun computeLive(r: Request): Ready? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
+        if (r.typed.isEmpty()) return LiveDecoder.decodeLetterEnd(st, r.prev, r.context)?.let { Ready(r.stateId, "", r.taps, r.prev.word, it) }
         val res = LiveDecoder.decodeJoin(st, r.prev, r.typed, r.taps, r.context) ?: return null
         return Ready(r.stateId, r.typed.lowercase(), r.taps, r.prev.word, res)
     }

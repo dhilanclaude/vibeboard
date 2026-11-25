@@ -2667,6 +2667,21 @@ p x the best unigram below the fragment to the typed string's probability). In t
 compares against every reading of the first token, so a corrected fragment is joined just as well) and moved ordinary words: total words wrong
 37.44 -> 37.71 (formal) and 44.13 -> 44.38 (casual) per 1000 words with it. It is built but off (`fragment` defaults to false).
 
+**A Space tap that was the word's last letter.** The most common stray tap in the first measurements was the LAST letter of a word (meant for n,
+landing just below the bar's top edge), followed by the user's own Space: "whe" + bar + Space. At that second Space, before the double-space period
+acts, `Decoder.decodeLetterEnd` compares the token followed by two Spaces both meant (the bar's density at the first tap and
+`DecoderParams.pDoubleSpace` 0.0005) with ONE word over the token's taps and the first Space tap read as a letter (that letter's density), followed by
+one Space; the second tap is in both and cancels. A lead above `endMargin` (5) gives "when " (the word and one Space, cased like the token); the strip
+restores the token after Backspace re-opens the word (`WordMemory.rememberCorrection`), and the token is then blocked for the session. Counters
+`strayspace.end_checked`, `strayspace.end_joined`, `strayspace.end_restored`; scorecard `corr.strayspace`. A word whose last letter is a key
+decision (key targets) is a letter tap and never reaches this reading: nothing is counted twice.
+Simulation (public text, 48k words formal + 48k casual; the last letter c v b n m of 15% of such words drawn on the bar, the user's Space after it in
+half of them; every sentence end also typed with two Spaces on the bar): recovered 53% formal / 36% casual of those word ends; the double-space
+period never triggered (0 of 3,424 and 0 of 4,979 sentence ends; 95% bound 0.11% / 0.08%). The prior is the lever: 0.05 recovers 21% / 11%, and
+lower values start to trigger on sentence ends (0.06% at 0.0001). When no second Space follows and the next word is typed at once ("whe" + bar +
+"you"), the reading needs the tap as a letter AND an omitted Space; carried as several words in the join's search (`DecoderParams.joinSplit`) it
+recovered 2-3% at the join's margin, so it is off.
+
 **Timing.** No timing term: the few labelled stray taps available came at ordinary intervals. A thumb roll (the bar touched while another finger is
 down) is a candidate signal for a later version.
 

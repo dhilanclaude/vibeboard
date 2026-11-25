@@ -98,12 +98,15 @@ object LiveDecoder {
      * comes within the wait; a long press and a word swipe exclude each other; a swipe that runs on to the space bar is cut back to its last letter.
      */
     /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
-    const val RULE_VERSION = 15
+    const val RULE_VERSION = 16
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
     const val P_STRAY_SPACE = 0.001
     const val JOIN_MARGIN = 5.0
+    /** a word's end and two Space taps both meant (the double-space period): the prior against the first tap read as the word's last letter (section "Stray spaces") */
+    const val P_DOUBLE_SPACE = 0.0005
+    const val END_MARGIN = 5.0
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
@@ -351,6 +354,22 @@ object LiveDecoder {
         }
     }
 
+    /** Stray spaces at a word's end ([StrayJoin]): the previous token [prev] with the Space tap that ended it read as its last letter, against it and two Spaces. Any thread. */
+    fun decodeLetterEnd(st: LiveState, prev: dev.vibeboard.collect.Collector.PrevWord, context: List<String>): dev.vibeboard.engine.decode.JoinResult? {
+        val xs1 = DoubleArray(prev.taps.size) { prev.taps[it].x.toDouble() }; val ys1 = DoubleArray(prev.taps.size) { prev.taps[it].y.toDouble() }
+        val lit1 = String(CharArray(prev.taps.size) { Character.toLowerCase(prev.taps[it].code.toChar()) })
+        val u1 = userContext(st.lexicon, lit1, shadowNote?.user)
+        val ctx = if (st.asset != null) context else emptyList()
+        return synchronized(joinLock) {
+            val main = synchronized(lock) { decoderFor(st) }
+            var d = joinDecoder
+            if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
+            d.compounds = st.compounds
+            d.userWords = u1.words
+            d.decodeLetterEnd(xs1, ys1, lit1, prev.word.lowercase(), prev.sep.x.toDouble(), prev.sep.y.toDouble(), ctx, if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null)
+        }
+    }
+
     private val joinLock = Any()
     /** the decoder of [decodeJoin] and the live decoder it was made for (rebuilt with it) */
     private var joinDecoder: Decoder? = null
@@ -517,7 +536,7 @@ object LiveDecoder {
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
                 shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
-                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, joinMargin = JOIN_MARGIN))
+                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */
