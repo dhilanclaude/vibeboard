@@ -90,13 +90,33 @@ public final class NgramContextUtils {
                 prevWordsInfo[i] = WordInfo.BEGINNING_OF_SENTENCE_WORD_INFO;
                 break;
             }
+            // vibeboard: mid-sentence punctuation (a comma, a colon, a semicolon, a closing bracket or quote) continues the sentence: the context is the word with the marks
+            // cut off ("station," -> "station"; the stock code gave no context there, so no word was predicted after a comma and the key prior had no previous word).
+            // A sentence terminator inside the marks ("station.)") still ends the sentence.
+            String focusedCore = focusedWord;
+            int coreEnd = length;
+            while (coreEnd > 0 && spacingAndPunctuations.isWordSeparator(focusedWord.charAt(coreEnd - 1))
+                    && !spacingAndPunctuations.isWordConnector(focusedWord.charAt(coreEnd - 1))
+                    && !spacingAndPunctuations.isSentenceTerminator(focusedWord.charAt(coreEnd - 1))) coreEnd--;
+            int coreStart = 0;
+            while (coreStart < coreEnd && spacingAndPunctuations.isWordSeparator(focusedWord.charAt(coreStart))
+                    && !spacingAndPunctuations.isWordConnector(focusedWord.charAt(coreStart))) coreStart++;
+            if (coreEnd < length || coreStart > 0) {
+                if (coreEnd <= coreStart) break; // nothing but marks: the context is unclear
+                focusedCore = focusedWord.substring(coreStart, coreEnd);
+                if (spacingAndPunctuations.isSentenceTerminator(focusedCore.charAt(focusedCore.length() - 1))) {
+                    prevWordsInfo[i] = WordInfo.BEGINNING_OF_SENTENCE_WORD_INFO;
+                    break;
+                }
+            }
             // If ends in a word separator or connector, the context is unclear.
             // TODO: Return meaningful context for this case.
-            if (spacingAndPunctuations.isWordSeparator(lastChar)
-                    || spacingAndPunctuations.isWordConnector(lastChar)) {
+            final char coreLast = focusedCore.charAt(focusedCore.length() - 1);
+            if (spacingAndPunctuations.isWordSeparator(coreLast)
+                    || spacingAndPunctuations.isWordConnector(coreLast)) {
                 break;
             }
-            prevWordsInfo[i] = new WordInfo(focusedWord);
+            prevWordsInfo[i] = new WordInfo(focusedCore);
         }
         return new NgramContext(prevWordsInfo);
     }
