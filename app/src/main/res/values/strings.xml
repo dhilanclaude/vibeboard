@@ -1432,4 +1432,12 @@ New dictionary:
     <string name="vb_battery_none">No numbers yet: they appear after about 20 words typed. They show the processor time the keyboard needed per 100 words, by group: what typing needs, what the language model needs for decisions and for predictions, and what only measures.</string>
     <string name="vb_battery_note">Processor time of the keyboard process, not battery use itself: the screen, radio and other apps are not in it.</string>
     <string name="inspector">Decision inspector</string>
+    <string name="vb_gamma_header">Key targets: context weight</string>
+    <string name="vb_gamma_title">Custom context weight</string>
+    <string name="vb_gamma_summary">Off: the key targets use the default context weight (or the one the keyboard learned, if learned weights are on). On: your number replaces it in the modes Protected and Free. The context weight says how strongly the keys that fit what you are typing count against where your finger landed: 0 ignores the context, a higher number lets it move the borders further. The keyboard keeps learning in the background.</string>
+    <string name="vb_gamma_value">Context weight</string>
+    <string name="vb_gamma_value_summary">Now <xliff:g id="value">%1$s</xliff:g> (without your number the keyboard uses <xliff:g id="default">%2$s</xliff:g>). Allowed: 0 to 2; a number outside that range is not accepted.</string>
+    <string name="vb_gamma_range"><xliff:g id="min">%1$s</xliff:g> to <xliff:g id="max">%2$s</xliff:g>: type a number in this range. A number outside it is not accepted, and OK stays dimmed until the number is inside.</string>
+    <string name="vb_gamma_reset">Reset the context weight</string>
+    <string name="vb_gamma_reset_summary">Switches the custom context weight off and forgets the number; the default (or the learned weight) decides again.</string>
 </resources>

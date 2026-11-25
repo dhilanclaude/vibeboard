@@ -2410,6 +2410,8 @@ docs/engine-swipe.md section 9.
 
 ## 51. Learned decision weights (rule version 13, schema 26, branch p2-learner)
 
+*(Later: the learner's gamma statistics are versioned by the key decision's touch term and reset when it changes; estimates do not carry across versions. See section 69.)*
+
 The word decision's weights (section 25: touch 1, n-gram 0.2, the user's own words 0.5, the model per profile, margin 0, the short-word margins
 of section 44) and the key targets' gamma (section 47) were fitted on public text. A small learner on the phone estimates them from the user's own
 outcomes, numbers only. It always learns (shadow); the switch `vb_learned_weights` (Vibeboard data screen, OFF by default) makes the learned values
@@ -3297,3 +3299,32 @@ With the model the strip after a comma gave the model's words in the same tests 
 same states (section 65: cause `punct`, `space`, `pick`), now with the previous word as context.
 
 **Not verified.** A double space turned into a period could not be produced by the emulator's tap rig (the unit test covers it); the strip after a mark in a language other than English.
+## 69. A custom context weight for the key targets, and the learner's key-decision version (branch p2-gamma, export schema 33)
+
+**Custom context weight.** The key decision picks the key maximizing `log p(x | key) + gamma ln P(key | context)` (section 47, `TapField`); gamma is the context
+weight, 0.5 by default (generic, chosen in the simulation of section 20), or the learner's value while "Learned weights" is on. A new switch at the end of the
+Vibeboard data screen, "Custom context weight" (key `vb_custom_gamma`, off by default), with one number (`vb_custom_gamma_value`, 0 to 2, written as
+typed, a comma counts as the decimal point; the row starts with the value in effect when nothing is stored, and switching the setting on stores that value)
+and a reset row, lets the user set gamma themselves. While it is on, `KeyPriors.fieldParams` returns the user's gamma in the modes Protected and Free (not in
+Off, where no context is used) and it takes precedence over the learner's value; the learner keeps learning in shadow and its own numbers are untouched. Only
+gamma changes: the cap and core of Protected and the floor of the space bar stay as they are. With the switch off `fieldParams` returns the very same
+objects as before, so every decision is unchanged. The setting is read with the other key-target settings at the start of a field (`ContextWeight.load`).
+The key-target overlay's text line shows `| gamma 0.50` (and `(custom)` for the user's own number), and so does the decision inspector, in a line
+under the word's sentence ("key targets (free): gamma 1.00 (custom)"). The default stays 0.5: a different default would need public data to justify it.
+
+Tests: `ContextGammaDecisionTest` (engine: with the defaults 200,000 random points decide exactly as at gamma 0.5; with a given gamma 300,000 points equal
+the brute-force argmax of the definition, and in Free each key's context term is exactly gamma / 0.5 times the one at 0.5), `CustomGammaTest` (app: off
+returns the default parameters themselves, on returns the number in both modes, precedence over the learned value, range, shown value, export).
+
+**Key-decision version.** The learner of gamma estimates the weight of the context against the touch term it saw (section 51): its statistics describe one
+touch function. When that function changes (widths, learned centers, a slip share, edge terms: anything that moves the touch term's numbers) the old statistics
+describe another function and must not be mixed with new taps; estimates do not carry across versions. `KeyDecision.VERSION` (engine, currently 4) is raised by
+one in the commit that changes the touch term. The learner file stores the version after its gamma block; reading a copy (the file, a backup, an import)
+whose version differs, or that records none (copies written before this), drops the gamma statistics (the estimate starts again from the default; the word
+weights are untouched) and counts it in `learner_gamma_resets`. Statistics gathered under the current version are not added to a copy of another one.
+Tests: `GammaVersionTest`.
+
+**Export, schema 33.** Export-only header fields: `key_gamma_in_effect` (gamma the decision uses now, three decimals), `key_gamma_custom` (1 when it is the
+user's own), `key_decision_version` and `learner_gamma_resets`.
+
+**Not verified.** Protected with a custom gamma on a device (the emulator check uses Free); whether a number above 1 is good for anybody in particular.

@@ -244,6 +244,11 @@ object DecisionInspector {
         else -> "no decision was made"
     }
 
+    /** the key targets' context weight (gamma) in effect, one line: "(custom)" when it is the user's own number */
+    @JvmStatic fun keyGammaLine(): String =
+        if (!dev.vibeboard.engine.KeyPriors.enabled) "key targets: off"
+        else "key targets (${dev.vibeboard.engine.KeyPriors.mode.name.lowercase()})" + dev.vibeboard.engine.KeyPriors.gammaNote().replace(" | ", ": ")
+
     /** where the weights of [s] came from, one line */
     @JvmStatic fun weightsLine(s: Snap): String {
         val r = s.r ?: return ""

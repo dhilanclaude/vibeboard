@@ -53,7 +53,8 @@ object CollectCodec {
     /** 30: decoder events gain build (the app versionCode) and model_marker (the first 8 hex digits of the installed model file's SHA-256 as a number, 0 none); sampled taps gain kt_vc (versionCode), kt_why (why no prior was ready, KeyPriors.WHY_*, 0 ready) and kt_cause (what produced a word start, KeyPriors.CAUSE_*, -1 not a word start); counters prior.b<versionCode>.*, prior.ws.cause.*, prior.ws.why.* */
     /** 31: export-only keys personal_store_* (numbers about the personal store: entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list length, doubted, vouched, fixed, frequency bands) and counters personal.* */
     /** 32: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 67); counters cpu.q0.* and cpu.q1.* */
-    const val SCHEMA = 32
+    /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
+    const val SCHEMA = 33
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",

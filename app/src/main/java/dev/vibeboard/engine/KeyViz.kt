@@ -276,7 +276,7 @@ object KeyViz {
         }
         // the text is drawn over the top of the view (the number row or the top padding); one short line: the mode, then the reach figures
         val fw = try { prior?.field(KeyPriors.mode) ?: b.zero } catch (_: Throwable) { null }   // the decision function's shared touch widths (across, up and down)
-        val text = "Key-target overlay: $mode" + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val text = "Key-target overlay: $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
@@ -407,7 +407,7 @@ object KeyViz {
             else -> "No prior in this field: $stat"
         }
         val fw = try { prior?.field(KeyPriors.mode) ?: zero } catch (_: Throwable) { null }
-        val text = "Key-target overlay (lines): $mode" + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
+        val text = "Key-target overlay (lines): $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         var tb: Bitmap? = null
         try {
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }

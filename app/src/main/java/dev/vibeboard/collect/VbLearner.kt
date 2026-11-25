@@ -40,6 +40,8 @@ class LearnerModel : StorePayload {
         return l
     }
 
+    /** how many copies read since the start had gamma statistics of another key-decision version (dropped; docs section "Key-decision version") */
+    @Volatile var gammaResets = 0
     @Synchronized fun wordCount() = words.size
     @Synchronized fun <T> withWords(block: (Map<Int, WordLearner>) -> T): T = block(words)
 
@@ -52,6 +54,7 @@ class LearnerModel : StorePayload {
                 for (v in l.encode()) o.writeDouble(v)
             }
             for (v in gamma.encode()) o.writeDouble(v)
+            o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION)   // the version of the key decision the gamma statistics were gathered under
         }
         return bo.toByteArray()
     }
@@ -61,6 +64,7 @@ class LearnerModel : StorePayload {
         if (bytes.isEmpty()) return true
         val blocks = ArrayList<Pair<Int, WordLearner>>()
         val g = GammaLearner(gamma.g0)
+        var gammaOld = false   // the copy's gamma statistics came from another version of the key decision (or none is recorded): they are dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                 if (i.readInt() != MAGIC || i.readInt() != VERSION) return false
@@ -72,7 +76,10 @@ class LearnerModel : StorePayload {
                     if (!l.decode(DoubleArray(WordLearner.STORED) { i.readDouble() })) return false
                     blocks.add(k to l)
                 }
-                if (!g.decode(DoubleArray(GammaLearner.STORED) { i.readDouble() })) return false
+                val ga = DoubleArray(GammaLearner.STORED) { i.readDouble() }
+                val gv = try { i.readInt() } catch (_: java.io.EOFException) { 0 }
+                if (gv != dev.vibeboard.engine.decode.KeyDecision.VERSION) gammaOld = true
+                else if (!g.decode(ga)) return false
             }
         } catch (_: Exception) { return false }
         for ((k, old) in blocks) {
@@ -80,6 +87,7 @@ class LearnerModel : StorePayload {
             if (cur == null || cur.events == 0L || cur.w0 != old.w0) words[k] = old
             else { add(cur.sums, old.sums); cur.signals += old.signals; cur.strongEvents += old.strongEvents; cur.keptEvents += old.keptEvents; cur.events += old.events }
         }
+        if (gammaOld) gammaResets++
         if (gamma.taps == 0L) gamma.decode(g.encode())
         else { add(gamma.sums, g.sums); gamma.signals += g.signals; gamma.strongTaps += g.strongTaps; gamma.keptTaps += g.keptTaps; gamma.taps += g.taps }
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
@@ -296,6 +304,11 @@ object VbLearner {
     @JvmStatic fun exportMeta(out: MutableMap<String, String>, liveNow: Boolean) {
         // schema 27: the word weights the decision uses now (the user's custom ones, else the learned ones while they act, else the catalog's) and whether they are custom
         exportMix(out, liveNow)
+        // schema 33: the key decision's context weight in effect and whether it is the user's own; the version of its touch term (the learner's gamma statistics belong to one version)
+        out["key_gamma_in_effect"] = String.format(java.util.Locale.ROOT, "%.3f", dev.vibeboard.engine.KeyPriors.gammaInEffect())
+        out["key_gamma_custom"] = if (dev.vibeboard.engine.ContextWeight.custom() != null) "1" else "0"
+        out["key_decision_version"] = dev.vibeboard.engine.decode.KeyDecision.VERSION.toString()
+        out["learner_gamma_resets"] = model.gammaResets.toString()
         synchronized(model) {
             out["learner_mode"] = if (liveNow) "live" else "shadow"
             out["learner_fields"] = "ngram,user,model,k_word,k_unknown,k_short"

@@ -113,7 +113,7 @@ class VbLearnerTest {
         repeat(3) { VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO) }
         VbLearner.onTap(1.0, -0.5, true, true)
         val b = VbLearner.model.encode()
-        assertEquals(12 + 1 * (4 + 16 + 8 * WordLearner.STORED) + 8 * GammaLearner.STORED, b.size)
+        assertEquals(12 + 1 * (4 + 16 + 8 * WordLearner.STORED) + 8 * GammaLearner.STORED + 4, b.size)   // + the key-decision version
         for (s in strings) assertFalse(String(b, Charsets.ISO_8859_1).contains(s))
         val meta = LinkedHashMap<String, String>()
         VbLearner.exportMeta(meta, false)

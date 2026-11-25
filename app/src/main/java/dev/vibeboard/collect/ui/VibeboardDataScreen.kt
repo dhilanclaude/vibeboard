@@ -57,6 +57,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     var confirmErase by remember { mutableStateOf(false) }
     var confirmTracePrivate by remember { mutableStateOf(false) }
+    var gammaTick by remember { mutableStateOf(0) }             // vibeboard: bumped when the custom context weight changes, so that its rows are read again
+    var editingGamma by remember { mutableStateOf(false) }
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     remember { dev.vibeboard.typing.CapsStore.init(ctx) } // vibeboard: the learned capitals are read in the background
     val swipeFit by pollWhileShown(dev.vibeboard.swipe.SwipeTyping.personalSwipes, 2000L) { dev.vibeboard.swipe.SwipeTyping.personalSwipes }
@@ -272,6 +274,27 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 Preference(name = stringResource(R.string.vb_quiet_details_title), description = stringResource(R.string.vb_quiet_details_summary), onClick = {})
                 Preference(name = stringResource(R.string.vb_battery_title),
                     description = if (battery.isEmpty()) stringResource(R.string.vb_battery_none) else battery.joinToString("\n") + "\n" + stringResource(R.string.vb_battery_note), onClick = {})
+                // vibeboard: the key targets' own context weight (gamma; at the end of the screen so that the rows above keep their places)
+                val gTick = gammaTick
+                PreferenceCategory(stringResource(R.string.vb_gamma_header))
+                androidx.compose.runtime.key(gTick) {
+                    SwitchPreference(stringResource(R.string.vb_gamma_title), key = dev.vibeboard.engine.ContextWeight.PREF, default = false,
+                        description = stringResource(R.string.vb_gamma_summary)) { on ->
+                        // switching on with no number stored: the number is the value in effect now
+                        val p = ctx.prefs()
+                        if (on && dev.vibeboard.engine.ContextWeight.stored(p) == null) p.edit { putString(dev.vibeboard.engine.ContextWeight.PREF_VALUE, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.gammaInEffect())) }
+                        dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
+                    }
+                }
+                Preference(name = stringResource(R.string.vb_gamma_value),
+                    description = stringResource(R.string.vb_gamma_value_summary, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.shown(ctx.prefs())),
+                        dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.GAMMA)),
+                    onClick = { editingGamma = true })
+                Preference(name = stringResource(R.string.vb_gamma_reset), description = stringResource(R.string.vb_gamma_reset_summary), onClick = {
+                    val p = ctx.prefs()
+                    p.edit { remove(dev.vibeboard.engine.ContextWeight.PREF); remove(dev.vibeboard.engine.ContextWeight.PREF_VALUE) }
+                    dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
+                })
             }
         }
     }
@@ -292,6 +315,25 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { confirmTracePrivate = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
+    if (editingGamma) {
+        helium314.keyboard.settings.dialogs.TextInputDialog(
+            onDismissRequest = { editingGamma = false },
+            onConfirmed = { text ->
+                val v = dev.vibeboard.llm.MixWeights.parse(text)
+                if (v != null && dev.vibeboard.engine.ContextWeight.inRange(v)) {
+                    val p = ctx.prefs()
+                    p.edit { putString(dev.vibeboard.engine.ContextWeight.PREF_VALUE, dev.vibeboard.engine.ContextWeight.format(v)) }
+                    dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
+                }
+                editingGamma = false
+            },
+            title = { Text(stringResource(R.string.vb_gamma_value)) },
+            description = { Text(stringResource(R.string.vb_gamma_range, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.MIN), dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.MAX))) },
+            initialText = dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.shown(ctx.prefs())),
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+            checkTextValid = { t -> dev.vibeboard.llm.MixWeights.parse(t)?.let { dev.vibeboard.engine.ContextWeight.inRange(it) } == true },
+        )
+    }
     if (showCalibration) PostureCalibrationDialog(onClose = { showCalibration = false })
     if (showSlips) SlipsDialog(onClose = { showSlips = false })
     if (confirmCalibrationDelete)
