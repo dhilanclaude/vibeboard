@@ -48,7 +48,7 @@ class ExportTest {
         for (w in listOf("unlockcode", "mailbox", "unlock", "ilbox")) assertFalse(text.contains(w), w)
         val root = Json.parseToJsonElement(text).jsonObject
         assertEquals(CollectCodec.SCHEMA, root["schema"].toString().toInt())
-        assertEquals(setOf("schema", "kind", "app_version", "keys", "profiles", "touch", "tuning", "timing"), root.keys)
+        assertEquals(setOf("schema", "kind", "app_version", "keys", "profiles", "touch", "tuning", "timing", "battery"), root.keys)
         // the key table maps codes to key names only
         assertTrue(root["keys"]!!.jsonObject.values.all { it.toString().length <= 12 })
     }
