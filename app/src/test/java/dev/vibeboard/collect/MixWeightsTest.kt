@@ -174,6 +174,6 @@ class MixWeightsTest {
         MixWeights.setCustom(MixWeights.Custom(0.5, 0.5))
         val d = LinkedHashMap<String, String>(); VbLearner.exportMeta(d, true)
         assertEquals("0.500,0.500", d["mix_weights_in_effect"]); assertEquals("1", d["mix_weights_custom"])
-        assertEquals(27, CollectCodec.SCHEMA)
+        assertEquals(29, CollectCodec.SCHEMA)
     }
 }

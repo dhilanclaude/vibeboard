@@ -69,7 +69,9 @@ object VbTouch {
         val s = slots[pointerId]
         s.valid = false; s.engineActive = false
         try {
-            if (!VbCollect.seeingTaps()) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
+            // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there. Also while the user records
+            // a posture calibration round in the keyboard's own app (VbPosture; nothing else is looked at there)
+            if (!VbCollect.seeingTaps() && !VbCollect.calibratingHere()) return
             s.x = me.getX(index) - padLeft; s.y = me.getY(index) - padTop
             s.major = me.getTouchMajor(index); s.minor = me.getTouchMinor(index)
             s.orientation = me.getOrientation(index); s.pressure = me.getPressure(index)
@@ -114,7 +116,16 @@ object VbTouch {
         try {
             if (!s.valid) return
             s.valid = false
-            if (!VbCollect.seeingTaps()) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
+            val calibrating = !VbCollect.seeingTaps() && VbCollect.calibratingHere()
+            if (!VbCollect.seeingTaps() && !calibrating) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
+            if (calibrating) {   // a posture calibration round on the data screen: only its own numbers, nothing else
+                if (keyboard is PopupKeysKeyboard || !keyboard.mId.element.isAlphabet || s.downCode != key.code) return
+                val g = geometryFor(keyboard) ?: return
+                val t = Tap(mapKey(key.code), s.x, s.y, s.downMs, g, pointerId, s.major, s.minor, s.orientation, s.pressure)
+                t.upMs = upMs
+                VbPosture.calibrationTap(t)
+                return
+            }
             if (keyboard is PopupKeysKeyboard || !keyboard.mId.element.isAlphabet) {
                 VbCollect.countOnly(Counter.OFF_LAYOUT_TAPS)
                 return
