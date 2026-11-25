@@ -275,6 +275,7 @@ object KeyPriors {
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
+        if (keyboard is PopupKeysKeyboard) return   // a long-press popup is no change of the main keyboard: the geometry shown stays (docs section 63)
         geometryShown(try { if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null })
     }
 

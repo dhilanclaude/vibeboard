@@ -236,6 +236,23 @@ object VbPredict {
     @JvmStatic fun invalidate() { try { controller.invalidate() } catch (_: Throwable) {} }
 
     /**
+     * A word was re-opened by a cursor move (main thread, InputLogic): the key targets' letter table of the model for it, from the text before the word, as for the first
+     * word of a field (docs section 58): a table is otherwise made only inside a next-word prediction, which a re-opened word does not ask for. [wordChars]: the letters of
+     * the word before the cursor (they are not part of the context). Nothing reaches the strip; the outcome is dropped.
+     */
+    @JvmStatic fun keyTableAfterResume(sv: SettingsValues, source: TextSource, wordChars: Int) {
+        try {
+            if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
+            val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
+            if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
+            val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
+            if (text.isNotEmpty()) env.submitKeyTable(text)
+        } catch (_: Throwable) {
+        }
+    }
+
+
+    /**
      * HeliBoard's predictions [shown] are on the strip (main thread, called from InputLogic.performUpdateSuggestionStripSync). [source] reads the text before the cursor from
      * the connection's cache; [capitalize]: the keyboard capitalises now (a sentence start); [stillCurrent] is true while nothing was
      * typed since; [show] puts words on the strip.
@@ -283,6 +300,12 @@ object VbPredict {
             val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS)?.toString() } catch (_: Throwable) { null } ?: return null
             val p = prefs
             return Truecase.apply(raw, raw.length < LlmGlueCore.READ_CHARS, p?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
+        }
+        /** the text before the cursor without the last [dropChars] characters (the letters of a re-opened word), in the form the model reads; null if it cannot be read */
+        fun readBefore(source: TextSource, dropChars: Int): String? {
+            val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS)?.toString() } catch (_: Throwable) { null } ?: return null
+            if (dropChars < 0 || raw.length < dropChars) return null
+            return Truecase.apply(raw.substring(0, raw.length - dropChars), raw.length < LlmGlueCore.READ_CHARS, prefs?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
         }
         /** a whole earlier message in the form the model reads */
         fun form(message: String): String =
