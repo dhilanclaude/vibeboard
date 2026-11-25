@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.State
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.remember
 import androidx.core.content.edit
 import androidx.compose.runtime.setValue
@@ -51,12 +53,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmTracePrivate by remember { mutableStateOf(false) }
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     remember { dev.vibeboard.typing.CapsStore.init(ctx) } // vibeboard: the learned capitals are read in the background
-    val swipeFit by produceState(dev.vibeboard.swipe.SwipeTyping.personalSwipes) {
-        while (true) { value = dev.vibeboard.swipe.SwipeTyping.personalSwipes; delay(2000) }
-    }
-    val capsCount by produceState(dev.vibeboard.typing.LearnedCapitals.learnedCount()) {
-        while (true) { value = dev.vibeboard.typing.LearnedCapitals.learnedCount(); delay(2000) }
-    }
+    val swipeFit by pollWhileShown(dev.vibeboard.swipe.SwipeTyping.personalSwipes, 2000L) { dev.vibeboard.swipe.SwipeTyping.personalSwipes }
+    val capsCount by pollWhileShown(dev.vibeboard.typing.LearnedCapitals.learnedCount(), 2000L) { dev.vibeboard.typing.LearnedCapitals.learnedCount() }
     remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
     var confirmPersonalForget by remember { mutableStateOf(false) }
     var confirmCaps by remember { mutableStateOf(false) }          // vibeboard: every irreversible delete asks first
@@ -66,21 +64,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmLearnerReset by remember { mutableStateOf(false) }
     var showCalibration by remember { mutableStateOf(false) }      // vibeboard: the posture calibration (docs/engine-decoder.md, "Posture")
     var confirmCalibrationDelete by remember { mutableStateOf(false) }
-    val postureLine by produceState(postureSummary()) {
-        while (true) { value = postureSummary(); delay(2000) }
-    }
-    val learner by produceState(dev.vibeboard.collect.VbLearner.summary()) {
-        while (true) { value = dev.vibeboard.collect.VbLearner.summary(); delay(2000) }
-    }
-    val personalCounts by produceState(dev.vibeboard.personal.VbPersonal.counts()) {
-        while (true) { value = dev.vibeboard.personal.VbPersonal.counts(); delay(2000) }
-    }
-    val status by produceState(VbCollect.status()) {
-        while (true) { value = VbCollect.status(); delay(2000) }
-    }
-    val battery by produceState(emptyList<String>()) {
-        while (true) { value = VbCollect.batteryLines(); delay(5000) }
-    }
+    val postureLine by pollWhileShown(postureSummary(), 2000L) { postureSummary() }
+    val learner by pollWhileShown(dev.vibeboard.collect.VbLearner.summary(), 2000L) { dev.vibeboard.collect.VbLearner.summary() }
+    val personalCounts by pollWhileShown(dev.vibeboard.personal.VbPersonal.counts(), 2000L) { dev.vibeboard.personal.VbPersonal.counts() }
+    val status by pollWhileShown(VbCollect.status(), 2000L) { VbCollect.status() }
+    val battery by pollWhileShown(emptyList<String>(), 5000L) { VbCollect.batteryLines() }
     val traceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val ok = try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(dev.vibeboard.typing.EditorTrace.export().toByteArray()) } != null } catch (_: Throwable) { false }
@@ -344,6 +332,20 @@ private fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
         "your words ${f(w.user)} / ${f(d.user)}, margins ${f(w.kWord)} ${f(w.kUnknown)} ${f(w.kShort)} / ${f(d.kWord)} ${f(d.kUnknown)} ${f(d.kShort)}. "
     return words + "Key targets gamma ${f(s.gamma)} / ${f(s.gammaDefault)}. Learned from ${s.strong} words you corrected or picked, ${s.kept} kept, " +
         "${s.gammaTaps} taps; would have changed ${s.changed} decisions. " + (if (s.live) "In use." else "Not in use (shadow).")
+}
+
+/**
+ * A value read every [periodMs] while the screen is shown (STARTED), and not at all while the settings activity is stopped behind another app: a screen left in the
+ * background used to keep seven timers and their reads (the statistics are summed under a lock) running for as long as the process lived, with the keyboard hidden.
+ */
+@Composable
+private fun <T> pollWhileShown(initial: T, periodMs: Long, read: () -> T): State<T> {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    return produceState(initial, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) { value = read(); delay(periodMs) }
+        }
+    }
 }
 
 private fun appVersion(ctx: android.content.Context): String = try {
