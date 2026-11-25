@@ -91,13 +91,14 @@ object Cpu {
     private val flushedCalls = LongArray(N)
     private var flushedPairs = 0L
     private var flushedWords = 0L
-    private var flushedProcMs = -1L
+    private var flushedProcMs = try { android.os.Process.getElapsedCpuTime() } catch (_: Throwable) { -1L }   // from the first use of the account (the keyboard starting), not from the process start
     @Volatile private var pairNs = 0L
 
     @JvmStatic fun begin(): Long {
         if (!enabled) return 0L
-        pairs.incrementAndGet()
-        return clock().let { if (it == 0L) 1L else it }   // 0 means "off" for end()
+        val t = clock()   // 0: no thread clock on this device (or a test): nothing is measured
+        if (t != 0L) pairs.incrementAndGet()
+        return t
     }
 
     @JvmStatic fun end(stage: Stage, t0: Long) {
@@ -146,6 +147,11 @@ object Cpu {
      */
     @Synchronized fun flushInto(store: StatsStore, week: Int, quiet: Boolean) {
         val q = if (quiet) "cpu.q1." else "cpu.q0."
+        // Only the account of itself (a save, the meter) and the process time since the last flush: nothing is added, so that a flush which finds nothing new does not make
+        // the store look changed (a save would follow it); everything comes with the next flush that has activity
+        var any = words.get() != flushedWords
+        for (s in Stage.values()) if (!any && s != Stage.METER && s != Stage.STORE_SAVE && (ns.get(s.ordinal) != flushedNs[s.ordinal] || calls.get(s.ordinal) != flushedCalls[s.ordinal])) any = true
+        if (!any) return
         val per = calibrate()
         val p = pairs.get()
         val meterNs = (p - flushedPairs) * per

@@ -271,6 +271,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 PreferenceCategory(stringResource(R.string.vb_quiet_header))
                 SwitchPreference(stringResource(R.string.vb_quiet_title), key = dev.vibeboard.collect.Quiet.PREF, default = dev.vibeboard.collect.Quiet.DEFAULT,
                     description = stringResource(R.string.vb_quiet_summary)) { _ -> VbCollect.refreshConfig(ctx) }
+                Preference(name = stringResource(R.string.vb_quiet_details_title), description = stringResource(R.string.vb_quiet_details_summary), onClick = {})
                 Preference(name = stringResource(R.string.vb_battery_title),
                     description = if (battery.isEmpty()) stringResource(R.string.vb_battery_none) else battery.joinToString("\n") + "\n" + stringResource(R.string.vb_battery_note), onClick = {})
             }

@@ -370,7 +370,9 @@ object VbCollect {
     // ---- persistence (background thread)
 
     private fun saveNow(r: Rt) {
-        r.executor.execute { save(r, force = false); if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {} }
+        // the keyboard hides or a field ends: every commit has queued its own save a minute after the typing ([scheduleSave]), so a write now is only worth it when the
+        // last one is older than that. Before, every hide and every field end rewrote the whole encrypted file (0.64 writes per word, 540 ms each on the phone).
+        r.executor.execute { save(r, force = false, minIntervalMs = HIDE_SAVE_GAP_MS); if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {} }
     }
 
     /** vibeboard: a posture calibration round is being recorded and the open field is the keyboard's own app (the calibration screen) */
@@ -379,16 +381,18 @@ object VbCollect {
     /** vibeboard: something the user did on a screen (a calibration round) is saved at the next batch, not only after typing */
     @JvmStatic fun saveSoon() = safe { scheduleSave(it) }
 
-    private fun save(r: Rt, force: Boolean) {
+    private const val HIDE_SAVE_GAP_MS = 60_000L
+
+    private fun save(r: Rt, force: Boolean, minIntervalMs: Long = 0) {
         try {
             val t0 = System.nanoTime()
             val c0 = Cpu.begin()
             Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
             val st = r.store()
-            val saved = st.save(force = force, minIntervalMs = 0)
+            val saved = st.save(force = force, minIntervalMs = minIntervalMs)
             Cpu.end(Cpu.Stage.STORE_SAVE, c0)
             if (saved) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
-            else if (st.lastError != null) scheduleSave(r) // failed: try again at the next interval (the key is chosen anew each time)
+            else if (st.lastError != null || (minIntervalMs > 0 && st.dirty())) scheduleSave(r) // failed: try again at the next interval (the key is chosen anew each time); too soon after the last write: the batched save takes it
         } catch (e: Throwable) {
             Timing.record("store_save_failed", 0f, 1)
         }

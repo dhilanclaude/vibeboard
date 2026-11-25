@@ -40,6 +40,7 @@ class CpuTest {
         Cpu.clock = { 0L }   // a device or a test without a thread clock
         val t = Cpu.begin(); Cpu.end(Cpu.Stage.LEARNER, t)
         assertEquals(0, Cpu.nanosOf(Cpu.Stage.LEARNER))
+        assertEquals(0, Cpu.callsOf(Cpu.Stage.LEARNER), "no clock, no call counted")
     }
 
     @Test fun everyStageHasOneGroupAndAUniqueKey() {
@@ -66,6 +67,17 @@ class CpuTest {
         assertEquals(4_000, st.counterTotal("cpu.q0.decode_live.us"), "the first flush is not added again")
         Cpu.flushInto(st, week, quiet = true)
         assertEquals(1_000, st.counterTotal("cpu.q1.decode_live.us"), "nothing new, nothing added")
+    }
+
+    @Test fun aFlushThatFindsNothingNewAddsNothingNotEvenTheProcessTime() {
+        val st = StatsStore()
+        spend(Cpu.Stage.DECODE_LIVE, 4_000_000); Cpu.word()
+        Cpu.flushInto(st, week, false)
+        val before = st.counterSums("cpu.")
+        spend(Cpu.Stage.STORE_SAVE, 9_000)   // a save is the account of a save: it must not make the next one wanted
+        Cpu.flushInto(st, week, false)
+        Cpu.flushInto(st, week, false)
+        assertEquals(before, st.counterSums("cpu."), "a flush without activity leaves the store as it was")
     }
 
     @Test fun theMeterCountsItsOwnCostInMeasuringOnly() {
