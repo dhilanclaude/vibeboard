@@ -65,12 +65,14 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        DecisionInspector.shownTarget = { shown() }
         DecisionInspector.changed = Runnable { if (!refreshPosted) { refreshPosted = true; post { refreshPosted = false; refresh() } } }
         refresh()
     }
 
     override fun onDetachedFromWindow() {
         DecisionInspector.changed = null
+        DecisionInspector.shownTarget = null
         DecisionInspector.setEvaluating(false)
         super.onDetachedFromWindow()
     }
