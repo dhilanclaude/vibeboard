@@ -223,7 +223,7 @@ object SwipeTyping {
 
     // ---- what became of a swiped word (InputLogic reports, main thread): counters, and the sums of a kept swipe
 
-    @JvmStatic fun committed() { pending = last; last = null; count(C_MADE) }
+    @JvmStatic fun committed() { pending = last; last = null; count(C_MADE); dev.vibeboard.collect.VbPosture.onSwipe() }
 
     /** the word stayed (slot 1) or the strip's second or third word replaced it: its swipe is kept, for that word */
     @JvmStatic fun kept(slot: Int) {

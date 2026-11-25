@@ -52,6 +52,8 @@ data class HistKey(val profile: Int, val name: String, val side: Int)
 /** A near-edge cell: taps within [NearEdge.BAND_P] key pitches of the space bar's printed top edge, see [NearEdge]. All fields are small integers (key = key code produced). */
 /** The personal swipe statistics of one profile and ISO week: [dev.vibeboard.engine.swipe.SwipeSums] (25 additive sums), added only in batches of at least 10 kept swipes. */
 data class SwipeSumKey(val profile: Int, val week: Int)
+/** The landing sums of one key's labelled taps attributed to a posture (0 two thumbs, 1 right only, 2 left only) by the detector's posterior. */
+data class PostureKey(val profile: Int, val posture: Int, val target: Int)
 
 data class EdgeKey(val profile: Int, val week: Int, val mode: Int, val side: Int, val xBucket: Int, val distBucket: Int, val key: Int)
 
@@ -161,6 +163,43 @@ class StatsStore(private val random: Random = Random()) {
 
     /** the personal hit offsets in use per profile (profile id -> rows), for the export */
     val hitOffsets = HashMap<Int, List<HitOffsetRow>>()
+
+    /**
+     * Posture (schema 28; docs/engine-decoder.md, "Posture"): per profile, posture and key the soft sums of the labelled taps' landing
+     * ([POSTURE_FIELDS]: weight, sum dx, sum dy, sum dx^2, sum dy^2 in key pitches from the printed centre, weighted by the posterior of
+     * the posture at the tap); the same kind of numbers as [cells], split by posture. Behind Keep like every labelled statistic.
+     */
+    val postureCells = HashMap<PostureKey, DoubleArray>()
+    /** the posture detector's learned sums ([dev.vibeboard.engine.decode.PostureLearned]; numbers only), null before any */
+    var postureModel: DoubleArray? = null
+    /** the user's calibration rounds (posture -> rows of [VbPosture.CALIB_FIELDS]): kept only when the user runs a round on the data screen */
+    val calibration = HashMap<Int, List<IntArray>>()
+    @Volatile private var postureChanges = 0L
+    fun postureVersion() = postureChanges
+
+    @Synchronized fun keepPostureModel(v: DoubleArray) { if (!Keep.allowed()) return; changes++; postureModel = v.clone() }
+    @Synchronized fun postureModelCopy(): DoubleArray? = postureModel?.clone()
+    @Synchronized fun setCalibration(posture: Int, rows: List<IntArray>) { changes++; calibration[posture] = rows.map { it.clone() } }
+    @Synchronized fun clearCalibration() { changes++; calibration.clear() }
+    @Synchronized fun calibrationCount(posture: Int) = calibration[posture]?.size ?: 0
+    /** per key of the profiles of [signature]: (weight, sum dx, sum dy) in key pitches of [posture] */
+    @Synchronized fun postureSums(signature: String, posture: Int): Map<Int, DoubleArray> {
+        val ids = profiles.indices.filter { profiles[it].signature == signature }.toSet()
+        val out = HashMap<Int, DoubleArray>()
+        for ((k, v) in postureCells) if (k.posture == posture && k.profile in ids) {
+            val o = out.getOrPut(k.target) { DoubleArray(3) }; o[0] += v[0]; o[1] += v[1]; o[2] += v[2]
+        }
+        return out
+    }
+    private fun addPosture(pid: Int, target: Int, post: FloatArray, dx: Double, dy: Double) {
+        for (i in post.indices) {
+            val w = post[i].toDouble()
+            if (w < 1e-3) continue
+            val a = postureCells.getOrPut(PostureKey(pid, i, target)) { DoubleArray(POSTURE_FIELDS.size) }
+            a[0] += w; a[1] += w * dx; a[2] += w * dy; a[3] += w * dx * dx; a[4] += w * dy * dy
+        }
+        postureChanges++
+    }
 
     @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; changes++; hitOffsets[profile] = rows }
     /** [setHitOffsets] for the profile of [g], which is registered only when the rows may be kept ([Keep]) */
@@ -306,7 +345,9 @@ class StatsStore(private val random: Random = Random()) {
         } else {
             cell.addBase(dx, dy)
             if (tap.hasSame) cell.addWithM(dx, dy, (cx - tap.sameX) / p, (cy - tap.sameY) / p)
+            tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, l.target, it, dx, dy) }
         }
+        VbPosture.shadow(tap, l.target, this, week)
         if (tap.code != l.target) {
             val k = ConfusionKey(pid, week, tier, l.target, tap.code)
             confusion[k] = (confusion[k] ?: 0L) + 1
@@ -408,6 +449,10 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
             for ((k, a) in o.swipeSums) { val mine = swipeSums.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
             for ((k, a) in o.edge) { val mine = edge.getOrPut(k.copy(profile = map[k.profile])) { LongArray(2) }; mine[0] += a[0]; mine[1] += a[1] }
+            for ((k, a) in o.postureCells) { val mine = postureCells.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
+            o.postureModel?.let { a -> val mine = postureModel; if (mine == null || mine.size != a.size) postureModel = a.clone() else for (i in a.indices) mine[i] += a[i] }
+            for ((p, rows) in o.calibration) if (!calibration.containsKey(p)) calibration[p] = rows.map { r -> r.clone().also { if (it.isNotEmpty()) it[0] = map.getOrElse(it[0]) { i -> i } } }
+            if (o.postureCells.isNotEmpty()) postureChanges++
             for ((k, h) in o.hists) {
                 val mine = hists.getOrPut(k.copy(profile = map[k.profile])) { LongArray(h.size) }
                 for (i in h.indices) mine[i] += h[i]
@@ -465,7 +510,10 @@ class StatsStore(private val random: Random = Random()) {
         for ((k, a) in edge) s.edge[k] = a.clone()
         for ((k, a) in swipeSums) s.swipeSums[k] = a.clone()
         for ((k, h) in hists) s.hists[k] = h.clone()
+        for ((k, a) in postureCells) s.postureCells[k] = a.clone()
+        s.postureModel = postureModel?.clone()
         if (withSample) { // vibeboard: the backup copy leaves the tap samples out (sampleSeen stays 0 with them)
+            for ((p, rows) in calibration) s.calibration[p] = rows   // the calibration rounds are per-tap rows too: left out with the samples
             s.sample.addAll(sample)
             s.sampleSeen = sampleSeen
             s.sampleSpace.addAll(sampleSpace)
@@ -477,15 +525,19 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun clear() {
         changes++
         profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
+        postureCells.clear(); postureModel = null; calibration.clear(); postureChanges++
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty()
+    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
+        postureCells.isEmpty() && postureModel == null && calibration.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */
     @Synchronized internal fun restoreSampleSeen(n: Long) { sampleSeen = n }
     @Synchronized internal fun restoreSampleSpaceSeen(n: Long) { sampleSpaceSeen = n }
 
     companion object {
+        /** the sums of a [postureCells] entry */
+        val POSTURE_FIELDS = listOf("w", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy")
         const val SAMPLE_CAP = 20000
         const val SPACE_SAMPLE_CAP = 4000
         private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
