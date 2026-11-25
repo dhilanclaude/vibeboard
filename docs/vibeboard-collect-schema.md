@@ -449,6 +449,8 @@ of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
 
+**Schema 28: the replacement margin in effect** (branch p2-inspector). One more export-only header field, a number: `mix_margin_in_effect` (three decimals, e.g. `0.500`): the mixture's replacement margin as the word decision takes it for a lexicon word now: the user's own third number of "Custom mixture weights" while that switch is on and the margin is set, else the learned margin while `vb_learned_weights` acts, else the default (`CascadeRule.MIX_MARGIN`). The short-word and apostrophe extras are not part of it.
+
 **Schema 27: the mixture weights in effect** (branch p2-sliptail-cw; docs/engine-decoder.md, section 49). Export-only header fields, numbers only:
 `mix_weights_fields` (`ngram,model`), `mix_weights_in_effect` (the two weights of the word decision as it takes them now, three decimals, e.g. `0.220,0.580`: the
 user's own numbers while the setting `vb_custom_mix` is on, else the learned ones while `vb_learned_weights` is on and something was learned, else the loaded

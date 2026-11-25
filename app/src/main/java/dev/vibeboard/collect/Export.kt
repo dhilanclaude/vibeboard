@@ -48,7 +48,8 @@ object CollectCodec {
     /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
     /** 24: decoder.short_kind (the typed string's short-word class for rule version 8: bit 1 the short-unknown bonus was added to it, bit 2 it is a one-letter chat abbreviation, LiveDecoder.CHAT_LETTER_BONUS); decoder_fields also names segment (written since 22) */
     /** 27: export-only keys mix_weights_fields, mix_weights_in_effect ("ngram,model": the word-mixture weights the decision uses now) and mix_weights_custom (1 when they are the user's own, switch vb_custom_mix) */
-    const val SCHEMA = 27
+    /** 28: export-only key mix_margin_in_effect (the mixture's replacement margin as the word decision takes it now; the user's own number while vb_custom_mix is on and the margin is set) */
+    const val SCHEMA = 28
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",

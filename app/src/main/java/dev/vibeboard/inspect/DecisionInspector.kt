@@ -46,7 +46,7 @@ object DecisionInspector {
     @Volatile @JvmField var work = 0L
 
     /** The weights the mixture used and where they came from. */
-    class MixInfo(val ngram: Double, val model: Double, val user: Double, val margin: Double, val shorts: DoubleArray, val source: String)
+    class MixInfo(val ngram: Double, val model: Double, val user: Double, val margin: Double, val shorts: DoubleArray, val source: String, val marginCustom: Boolean = false)
 
     /** One evaluated string: the decoder's numbers (computed off the main thread) and the model's whole-word score (asked at low priority; arrives later). */
     class EvalRow(val text: String) {
@@ -188,8 +188,8 @@ object DecisionInspector {
         val lw = dev.vibeboard.collect.VbLearner.liveWord(mp)
         return if (lw == null) {
             val custom = dev.vibeboard.llm.MixWeights.isCustom()
-            MixInfo(dev.vibeboard.llm.MixWeights.ngram(mp), dev.vibeboard.llm.MixWeights.model(mp), CascadeRule.MIX_USER, CascadeRule.MIX_MARGIN, CascadeRule.SHORT_MARGINS,
-                if (custom) "custom weights (set by you)" else if (mp.known) "catalogue: ${mp.title}" else "catalogue: generic weights (this model is not in the table)")
+            MixInfo(dev.vibeboard.llm.MixWeights.ngram(mp), dev.vibeboard.llm.MixWeights.model(mp), CascadeRule.MIX_USER, dev.vibeboard.llm.MixWeights.margin(CascadeRule.MIX_MARGIN), CascadeRule.SHORT_MARGINS,
+                if (custom) "custom weights (set by you)" else if (mp.known) "catalogue: ${mp.title}" else "catalogue: generic weights (this model is not in the table)", dev.vibeboard.llm.MixWeights.marginIsCustom())
         } else MixInfo(lw.ngram, lw.model, lw.user, lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(r.literal), r.literalUnknown), lw.shortMargins(), "learned on this phone")
     }
 
@@ -249,7 +249,7 @@ object DecisionInspector {
         val r = s.r ?: return ""
         val b = breakdownOf(s) ?: return ""
         val ru = b.rule
-        return if (ru.mixture) "weights: touch 1, n-gram ${fmt(ru.ngramW)}, model ${fmt(ru.modelW)}, user's words ${fmt(ru.userW)} (${s.mix?.source ?: "current"}); margin ${fmt(ru.base)} + short ${fmt(ru.short)}, apostrophe ${fmt(ru.apostrophe)}"
+        return if (ru.mixture) "weights: touch 1, n-gram ${fmt(ru.ngramW)}, model ${fmt(ru.modelW)}, user's words ${fmt(ru.userW)} (${s.mix?.source ?: "current"}); margin${if (s.mix?.marginCustom == true) " (custom)" else ""} ${fmt(ru.base)} + short ${fmt(ru.short)}, apostrophe ${fmt(ru.apostrophe)}"
         else "weights: the decoder's own rule: touch x${fmt(ru.touchW)} + language model, ${ru.kindOfBase} ${fmt(ru.base)} + short ${fmt(ru.short)}, apostrophe ${fmt(ru.apostrophe)}" +
             (if (s.ngram) "" else "; unigram only (no n-gram loaded)")
     }

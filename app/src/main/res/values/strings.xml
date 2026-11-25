@@ -1161,14 +1161,16 @@ New dictionary:
     <string name="vb_llm_thread_setup_summary">Using: <xliff:g id="name">%1$s</xliff:g>. Tap to change; the benchmark shows what each costs for one token.</string>
     <string name="vb_llm_category_mix">Advanced: mixture weights</string>
     <string name="vb_llm_custom_mix">Custom mixture weights</string>
-    <string name="vb_llm_custom_mix_summary">Off: the weights fitted for the loaded model decide how much the language model and the n-gram count when a word is corrected. On: the two numbers below replace them for any model and win over weights learned on the phone. Swipe typing keeps its own weights.</string>
+    <string name="vb_llm_custom_mix_summary">Off: the weights fitted for the loaded model decide how much the language model and the n-gram count when a word is corrected. On: the numbers below replace them for any model and win over weights learned on the phone. Swipe typing keeps its own weights.</string>
     <string name="vb_llm_mix_ngram">N-gram weight</string>
     <string name="vb_llm_mix_ngram_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalogue value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1; a number outside that range is not accepted.</string>
     <string name="vb_llm_mix_model">Model weight</string>
     <string name="vb_llm_mix_model_summary">Now <xliff:g id="value">%1$s</xliff:g> (the loaded model\'s catalogue value: <xliff:g id="catalogue">%2$s</xliff:g>). Allowed: 0 to 1.5; a number outside that range is not accepted.</string>
+    <string name="vb_llm_mix_margin">Replacement margin</string>
+    <string name="vb_llm_mix_margin_summary">Now <xliff:g id="value">%1$s</xliff:g> (the default: <xliff:g id="catalogue">%2$s</xliff:g>). How many nats another reading must score above the typed string before it replaces it; one- and two-letter words and apostrophe forms need extra on top of it. Allowed: 0 to 3; a number outside that range is not accepted.</string>
     <string name="vb_llm_mix_range"><xliff:g id="min">%1$s</xliff:g> to <xliff:g id="max">%2$s</xliff:g>: type a number in this range. A number outside it is not accepted, and OK stays dimmed until the number is inside.</string>
     <string name="vb_llm_mix_reset">Reset to the catalogue</string>
-    <string name="vb_llm_mix_reset_summary">Switches the custom weights off and forgets the two numbers; the loaded model\'s catalogue weights decide again.</string>
+    <string name="vb_llm_mix_reset_summary">Switches the custom weights off and forgets the numbers; the loaded model\'s catalogue weights decide again.</string>
     <string name="vb_llm_benchmark">Run benchmark</string>
     <string name="vb_llm_benchmark_summary">Load time, speed per token, scoring 20 candidates, and different thread counts</string>
     <string name="vb_llm_benchmark_running">Running…</string>

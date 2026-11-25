@@ -185,6 +185,8 @@ object VbSearch {
             "model language llm advanced mixture weights custom own ngram number tuning", VbScreen.MODEL),
         VbEntry(LlmPrefs.CUSTOM_MIX_MODEL, R.string.vb_llm_mix_model, null,
             "model language llm advanced mixture weights custom own number tuning", VbScreen.MODEL),
+        VbEntry(LlmPrefs.CUSTOM_MIX_MARGIN, R.string.vb_llm_mix_margin, R.string.vb_llm_mix_margin_summary,
+            "model language llm advanced mixture custom own replacement margin threshold lead number tuning", VbScreen.MODEL),
         VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
             "model language llm advanced mixture weights custom catalogue default undo", VbScreen.MODEL),
     )

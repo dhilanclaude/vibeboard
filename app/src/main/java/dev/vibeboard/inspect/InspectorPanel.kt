@@ -291,5 +291,8 @@ object InspectorUi {
 
     @JvmStatic fun hide(p: InspectorPanel) { DecisionInspector.setEvaluating(false); (p.parent as? ViewGroup)?.removeView(p) }
 
+    /** the height of the open panel in [root] (the input view): it is content, so the touchable region and the visible top start above it */
+    @JvmStatic fun heightOf(root: View): Int = (root.findViewWithTag<View>(InspectorPanel.TAG))?.let { if (it.isShown) it.height else 0 } ?: 0
+
     @JvmStatic fun remove(strip: View) { panelOf(strip)?.let { hide(it) } }
 }
