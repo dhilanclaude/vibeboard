@@ -223,4 +223,19 @@ class VbStrayJoinTest : VbInputHarness() {
         assertTrue(text.startsWith("whe") && !text.startsWith("when"), text)
         assertEquals(1L, counter(StrayJoin.C_END_RESTORED))
     }
+
+    @Test fun theDoubleSpacePeriodStillActs() {
+        switch(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true)
+        typeTaps("the"); space(); space()
+        assertTrue(text.startsWith("the."), text)
+        assertEquals(0L, counter(StrayJoin.C_END_JOINED))
+    }
+
+    /** the result of the background decode is not there at the second Space: decoded at the Space itself */
+    @Test fun aFastSecondSpaceIsDecodedAtOnce() {
+        StrayJoin.runner = { }                       // the background never runs
+        typeTaps("whe"); nOnTheBar(); space()
+        assertEquals("when ", text)
+        assertEquals(1L, counter(StrayJoin.C_END_INLINE))
+    }
 }

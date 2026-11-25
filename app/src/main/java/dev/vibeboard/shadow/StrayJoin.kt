@@ -35,6 +35,8 @@ object StrayJoin {
     const val C_END_CHECKED = "strayspace.end_checked"
     const val C_END_JOINED = "strayspace.end_joined"
     const val C_END_RESTORED = "strayspace.end_restored"
+    /** the word-end reading was not ready at the second Space and was decoded there */
+    const val C_END_INLINE = "strayspace.end_inline"
     /** pairs the decoder considered (a joinable previous token and a decode at the commit), joined or not */
     const val C_CHECKED = "strayspace.checked"
 
@@ -113,9 +115,14 @@ object StrayJoin {
         if (ctx0.isEmpty() || ctx0.last() != prev.word.lowercase().replace('\u2019', '\'')) return
         val context = LiveDecoder.contextFrom(prevWords.copyOfRange(0, prevWords.size - 1))
         expected = ""
-        pending.set(Request(id, "", emptyList(), prev, context, g))
+        val req = Request(id, "", emptyList(), prev, context, g)
+        lastEndRequest = req
+        pending.set(req)
         runner(Runnable { runPending() })
     }
+
+    /** the newest word-end request: computed at the second Space itself if its result is not there yet (a fast second Space) */
+    @Volatile private var lastEndRequest: Request? = null
 
     /**
      * A Space typed right after the Space that ended the previous token, before the double-space period acts: the word with that first Space tap as its
@@ -125,8 +132,14 @@ object StrayJoin {
     @JvmStatic fun atSecondSpace(textBefore: CharSequence?): String? {
         try {
             if (!active() || textBefore == null) return null
-            val r = ready
-            if (r == null || r.stateId != state.get() || r.typed.isNotEmpty()) { if (expected == "") VbCollect.countOnly(C_NOT_READY); return null }
+            var r = ready
+            if (r == null || r.stateId != state.get() || r.typed.isNotEmpty()) {
+                // not there yet (the second Space came fast, or the decoder was busy): decoded here, once, on the main thread (a few ms; this Space waits for it)
+                val q = lastEndRequest
+                if (expected != "" || q == null || q.stateId != state.get()) return null
+                VbCollect.countOnly(C_END_INLINE)
+                r = compute(q) ?: return null
+            }
             val jr = r.result; val text = jr.text ?: return null
             val tb = textBefore.toString()
             if (!tb.endsWith(r.prevWord + " ") || tb.endsWith("  ")) return null
