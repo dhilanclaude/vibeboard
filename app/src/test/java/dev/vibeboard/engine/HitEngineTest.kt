@@ -191,7 +191,7 @@ class HitEngineTest {
         view.onTouchEvent(event(MotionEvent.ACTION_DOWN, x, y, t)); t += 60
         view.onTouchEvent(event(MotionEvent.ACTION_UP, x, y, t))
         assertEquals("g", ShadowInputMethodService.text)
-        assertEquals(0L, VbCollect.data()!!.stats.counters.entries.filter { it.key.name.startsWith("engine_") }.sumOf { it.value })
+        assertEquals(0L, VbCollect.data()!!.stats.let { st -> synchronized(st) { st.counters.entries.toList() } }.filter { it.key.name.startsWith("engine_") }.sumOf { it.value })
     }
 
     private fun event(action: Int, x: Float, y: Float, time: Long): MotionEvent {

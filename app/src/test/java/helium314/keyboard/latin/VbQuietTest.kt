@@ -108,7 +108,7 @@ class VbQuietTest : VbInputHarness() {
         val tuningOff = VbCollect.data()!!.tuning.ring.size()
         assertTrue(DecoderShadow.captureCount > 0, "without the switch the shadow decoder works")
         assertTrue(tuningOff > 0, "without the switch the words are recorded")
-        assertTrue(statsOff.counters.keys.any { !Quiet.countsAnyway(it.name) }, "without the switch the counters are kept")
+        assertTrue(synchronized(statsOff) { statsOff.counters.keys.toList() }.any { !Quiet.countsAnyway(it.name) }, "without the switch the counters are kept")
         assertTrue(statsOff.hists.isNotEmpty())
         assertTrue(off.any { "auto=true" in it }, "the sample has words that are corrected")
 
@@ -123,7 +123,7 @@ class VbQuietTest : VbInputHarness() {
         assertTrue(d.timing.stages.isEmpty())
         assertEquals(0, d.stats.sample.size + d.stats.sampleSpace.size, "no sampled tap records")
         assertTrue(d.stats.confusion.isEmpty() && d.stats.race.isEmpty() && d.stats.hists.isEmpty() && d.stats.edge.isEmpty())
-        val other = d.stats.counters.keys.map { it.name }.filter { !Quiet.countsAnyway(it) }
+        val other = synchronized(d.stats) { d.stats.counters.keys.toList() }.map { it.name }.filter { !Quiet.countsAnyway(it) }
         assertTrue(other.isEmpty(), "counters kept with the switch on: $other")
         // what the touch model is built from is still collected
         assertTrue(d.stats.cells.isNotEmpty(), "the touch statistics go on")
