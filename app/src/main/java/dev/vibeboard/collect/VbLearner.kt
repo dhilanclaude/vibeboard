@@ -288,6 +288,8 @@ object VbLearner {
         out["mix_weights_in_effect"] = if (lw != null) dev.vibeboard.llm.MixWeights.pair(lw.ngram, lw.model)
             else dev.vibeboard.llm.MixWeights.pair(dev.vibeboard.llm.MixWeights.ngram(p), dev.vibeboard.llm.MixWeights.model(p))
         out["mix_weights_custom"] = if (custom) "1" else "0"
+        // schema 28: the replacement margin of the mixture as it applies to a lexicon word (the user's while custom, else the learned one while it acts, else the default)
+        out["mix_margin_in_effect"] = dev.vibeboard.llm.MixWeights.format(if (lw != null) lw.kWord else dev.vibeboard.llm.MixWeights.margin(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN))
     }
 
     /** export fields (schema 26), numbers only: per model block (in order of last use) its values, estimate, defaults and counts; gamma's */

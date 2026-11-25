@@ -168,6 +168,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             if (pinnedKeyInToolbar != null && Settings.getValues().mQuickPinToolbarKeys)
                 pinnedKeyInToolbar.background = enabledToolKeyBackground
         }
+        updateInspectorKey() // vibeboard: the decision inspector's key at the right end, with the setting on
         toolbarContainer.doOnNextLayout {
             // set min with of the toolbar so the weight of the toolbar keys actually does something
             // todo: results in requestLayout() improperly called by android.widget.LinearLayout during layout: running second layout pass
@@ -287,6 +288,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     // overrides: necessarily public, but not used from outside
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
+        if (key == dev.vibeboard.inspect.DecisionInspector.PREF) updateInspectorKey() // vibeboard
         setToolbarButtonsActivatedStateOnPrefChange(pinnedKeys, key)
         setToolbarButtonsActivatedStateOnPrefChange(toolbar, key)
         if (key == Settings.PREF_ALWAYS_INCOGNITO_MODE)
@@ -328,6 +330,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     override fun onClick(view: View) {
         val tag = view.tag
+        if (tag == ToolbarKey.INSPECTOR) { // vibeboard: the decision inspector's panel above the strip
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
+            dev.vibeboard.inspect.InspectorUi.toggle(this)
+            return
+        }
         if (tag is ToolbarKey) {
             onClickToolbarKey(view) { listener.onCodeInput(it, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false) }
             return
@@ -521,6 +528,22 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable) null else this)
         pinnedKeys.visibility = suggestionsStrip.visibility
         isExternalSuggestionVisible = false
+    }
+
+    /** vibeboard: with the setting vb_decision_inspector on, the inspector key is the last of the pinned keys (opposite the expand arrow); off: no key, no panel, nothing held */
+    private fun updateInspectorKey() {
+        val want = context.prefs().getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT)
+        dev.vibeboard.inspect.DecisionInspector.apply(want)
+        val existing = pinnedKeys.findViewWithTag<View>(ToolbarKey.INSPECTOR)
+        if (want && existing == null) {
+            val button = createToolbarKey(context, ToolbarKey.INSPECTOR)
+            button.layoutParams = LinearLayout.LayoutParams(toolbarKeyLayoutParams)
+            setupKey(button, Settings.getValues().mColors)
+            pinnedKeys.addView(button)
+        } else if (!want && existing != null) {
+            pinnedKeys.removeView(existing)
+            dev.vibeboard.inspect.InspectorUi.remove(this)
+        }
     }
 
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {

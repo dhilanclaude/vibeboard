@@ -874,6 +874,79 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return if (best == Double.NEGATIVE_INFINITY || params.pStraySpace <= 0.0) Double.NEGATIVE_INFINITY else ln(params.pStraySpace) + best
     }
 
+
+    /**
+     * Decision inspector (docs/engine-decoder.md, section "The decision inspector"): the touch log-likelihood of the taps [xs], [ys] given a reading of one to
+     * [DecoderParams.maxWords] [words], by the decoder's own search (the search of [search] over a lexicon holding just that word: the same omission, insertion, swap
+     * and spelling moves, the same edit limit), the words laid end to end over the taps with a boundary either a tap read as a space (its density under the space key)
+     * or a space never tapped, as the segmentation of [decode] prices them. Returns (log-likelihood, boundary kinds: [Hypothesis.BOUNDARY_TAP] / [Hypothesis.BOUNDARY_OMIT]
+     * per boundary) or null when no alignment exists within the edit limit. Single-threaded like the decoder; costs a few small searches, never run on the typing path.
+     */
+    fun alignTouch(xs: DoubleArray, ys: DoubleArray, words: List<String>): Pair<Double, String>? {
+        setMoves()
+        val m = xs.size
+        val k = words.size
+        if (m == 0 || m > maxTouches || k == 0 || k > params.maxWords) return null
+        if (words.any { w -> w.isEmpty() || w.length > 38 || w.any { c -> Sym.of(c) < 0 } }) return null
+        val lexes = words.map { Lexicon.of(it to 1L) }
+        val bw = doubleArrayOf(Double.NEGATIVE_INFINITY)
+        fun one(wi: Int, a: Int, b: Int): Double? {
+            if (b - a < 1) return null
+            search(lexes[wi], bw, xs, ys, a, b)
+            return if (candN > 0) candLl[0] else null
+        }
+        // start[i][a]: best score of the words before i with word i starting at tap a (and the boundary kinds so far)
+        val NEG = Double.NEGATIVE_INFINITY
+        var cur = DoubleArray(m + 1) { NEG }; var curB = Array(m + 1) { "" }
+        cur[0] = 0.0
+        for (wi in 0 until k) {
+            val end = DoubleArray(m + 1) { NEG }; val endB = Array(m + 1) { "" }
+            for (a in 0 until m) {
+                if (cur[a] == NEG) continue
+                for (b in a + 1..m) {
+                    val v = one(wi, a, b) ?: continue
+                    if (cur[a] + v > end[b]) { end[b] = cur[a] + v; endB[b] = curB[a] }
+                }
+            }
+            if (wi == k - 1) return if (end[m] == NEG) null else Pair(end[m], endB[m])
+            val next = DoubleArray(m + 1) { NEG }; val nextB = Array(m + 1) { "" }
+            for (b in 1 until m) {
+                if (end[b] == NEG) continue
+                // a space never tapped: the next word starts at this tap
+                val o = end[b] + ln(params.pOmitSpace)
+                if (o > next[b]) { next[b] = o; nextB[b] = endB[b] + Hypothesis.BOUNDARY_OMIT }
+                // a tap aimed at the space bar: the next word starts after it
+                if (spaceIdx >= 0 && b + 1 < m) {
+                    val t = end[b] + ln(1 - params.pOmitSpace) + params.hiddenSpacePrior + touch.logDensityIdx(spaceIdx, xs[b] / pitch, ys[b] / pitch)
+                    if (t > next[b + 1]) { next[b + 1] = t; nextB[b + 1] = endB[b] + Hypothesis.BOUNDARY_TAP }
+                }
+            }
+            cur = next; curB = nextB
+        }
+        return null
+    }
+
+    /**
+     * [WordEval] for [text] (lower case; words separated by one space) against the taps of a decision with the same [context] and, for the typed string
+     * [literalText], the caller's knowledge of it ([literalLp]); the user's words are [userWords] at the time of the decision. The language model's score is the one
+     * [decode] gives a candidate (a reading of several words: each word after the real words before it and the words before it in the token).
+     */
+    fun evaluateWord(xs: DoubleArray, ys: DoubleArray, context: List<String>, text: String): WordEval {
+        val ws = text.trim().split(' ').filter { it.isNotEmpty() }
+        val t = text.trim().lowercase().replace(Regex(" +"), " ")
+        if (ws.isEmpty()) return WordEval(t, 0, null, "nothing to evaluate", "", Double.NaN, Double.NaN, false, userWords)
+        val al = alignTouch(xs, ys, ws)
+        val why = if (al != null) null else when {
+            ws.size > params.maxWords -> "more than ${params.maxWords} words"
+            ws.any { w -> w.any { c -> Sym.of(c) < 0 } } -> "contains characters the letter keys do not type"
+            xs.size > maxTouches -> "too many taps (more than $maxTouches)"
+            else -> "the taps cannot be aligned to it: it is more than ${params.maxEdits} edits (omitted, extra or swapped taps) away from what was tapped"
+        }
+        var lmS = 0.0; var lmB = 0.0
+        val ctx = ArrayList<String>(context.size + ws.size); ctx.addAll(context)
+        for (w in ws) { lmS += lmScore(ctx, listOf(w))[0]; lmB += lastBase[0]; ctx += w }
+        return WordEval(ws.joinToString(" "), ws.size, al?.first, why, al?.second ?: "", lmS, lmB, ws.all { lex.indexOf(it) >= 0 }, userWords)
+    }
     /**
      * Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the two tokens before the cursor, [xs1]/[ys1] (committed as [committed1]) and
      * [xs2]/[ys2] (decided as [decided2]), separated by one tap that registered as Space at ([sx], [sy]). The same score as every decision (language model

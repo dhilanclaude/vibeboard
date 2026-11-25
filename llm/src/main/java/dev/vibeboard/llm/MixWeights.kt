@@ -18,9 +18,11 @@ object MixWeights {
     const val NGRAM_MAX = 1.0
     const val MODEL_MIN = 0.0
     const val MODEL_MAX = 1.5
+    const val MARGIN_MIN = 0.0
+    const val MARGIN_MAX = 3.0
 
-    /** the user's numbers; a null one is not set and the loaded model's catalogue value stands for it */
-    class Custom(val ngram: Double?, val model: Double?)
+    /** the user's numbers; a null one is not set and the loaded model's catalogue value (for the margin: the default in effect) stands for it; [margin]: the replacement margin of the mixture, 0 to 3 */
+    class Custom(val ngram: Double?, val model: Double?, val margin: Double? = null)
 
     @Volatile private var custom: Custom? = null
 
@@ -33,6 +35,10 @@ object MixWeights {
     /** model weight of the word decision for the loaded model (or [p]) */
     @JvmStatic @JvmOverloads fun model(p: ModelProfile = ModelProfiles.active): Double = custom?.model ?: p.modelWeight
 
+    /** the replacement margin of the word decision: the user's while the switch is on and the number is set, else [default] (CascadeRule.MIX_MARGIN) */
+    @JvmStatic fun margin(default: Double): Double = custom?.margin ?: default
+    @JvmStatic fun marginIsCustom(): Boolean = custom?.margin != null
+
     @JvmStatic fun setCustom(c: Custom?) { custom = c }
 
     /** what the preferences say; values outside the ranges (set by other means than the screen) are limited to them */
@@ -41,6 +47,7 @@ object MixWeights {
         return Custom(
             prefs.getString(LlmPrefs.CUSTOM_MIX_NGRAM, null)?.let(::parse)?.coerceIn(NGRAM_MIN, NGRAM_MAX),
             prefs.getString(LlmPrefs.CUSTOM_MIX_MODEL, null)?.let(::parse)?.coerceIn(MODEL_MIN, MODEL_MAX),
+            prefs.getString(LlmPrefs.CUSTOM_MIX_MARGIN, null)?.let(::parse)?.coerceIn(MARGIN_MIN, MARGIN_MAX),
         )
     }
 
@@ -51,6 +58,7 @@ object MixWeights {
 
     @JvmStatic fun ngramInRange(v: Double) = v in NGRAM_MIN..NGRAM_MAX
     @JvmStatic fun modelInRange(v: Double) = v in MODEL_MIN..MODEL_MAX
+    @JvmStatic fun marginInRange(v: Double) = v in MARGIN_MIN..MARGIN_MAX
 
     /** the number as the screen and the preferences write it */
     @JvmStatic fun format(v: Double): String = String.format(java.util.Locale.ROOT, "%.3f", v).trimEnd('0').trimEnd('.').ifEmpty { "0" }
