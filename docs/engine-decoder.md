@@ -3328,3 +3328,44 @@ Tests: `GammaVersionTest`.
 user's own), `key_decision_version` and `learner_gamma_resets`.
 
 **Not verified.** Protected with a custom gamma on a device (the emulator check uses Free); whether a number above 1 is good for anybody in particular.
+
+## 70. The space bar's edge without the base rate (branch p2-edge, rule version 20)
+
+Since the single decision function (section 58) the space bar's learned top edge is part of the bar's touch term: in each letter column above
+the bar a constant is added to the bar's term so that, with the context term zero, the border lies where the personal hit regions put it
+(`SpaceEdge`). That border is a two-class decision whose weights are how often Space and the letter are typed in the column:
+ln(nS_column / nL) = ln(how often Space is typed against the letter) + ln(share of the Space taps that land in the column). The first part is a
+base rate; the context term gamma x ln P(k | context) of the function already carries how likely a Space is at that point (at a word's end
+nearly certain, in the middle of a word nearly impossible). Inside a function with a context prior the edge counted the base rate a second
+time, the more so the larger gamma. The second part is not a prior: the bar is wide and its taps do not land evenly along it, so where they
+land belongs to the bar's likelihood.
+
+Change: `SpaceEdge` computes each column twice from the same statistics, with the base rate (as before) and without it (`SpaceParams.baseRate`
+false: the weights are only the share of the Space taps in the column). `KeyOffset.spaceEdgeContext` holds the second; `KeyPriors.buildField`
+takes it when a prior is given and the first when none is (the function without context, the key-target view's "static" map). The hit regions
+(Off) and the export's `space_edge_px` are unchanged. Guards (0.3 pitch, never down, the tail guard, a quarter pitch below the letter's center)
+apply to both.
+
+Which taps the edge is learned from was checked as well: a Space press that the stock rectangles would have given to a letter is kept out of the
+Space statistics (section on the movable edge), so the edge does not feed on its own decisions on the Space side.
+
+Simulation (public text, typist fitted to an export, n-gram prior, test split, 16 x 4,000 words, the keyboard's stray-space joins on; paired
+differences with standard errors over shards). Without the joins, as in section 58, the edge as built cost end to end +0.11 +- 0.01 points of
+words (a letter read as Space breaks a word for good, a lost Space is mostly repaired by the decoder's split); with the joins this is +0.01 +- 0.01.
+Edge without the base rate against the edge as built:
+
+| rule | wrong keys per 1,000 taps | words wrong end to end (points) |
+|---|---|---|
+| Free, gamma 0.5 | -0.075 +- 0.025 | -0.016 +- 0.006 |
+| Free, gamma 1.0 | -0.100 +- 0.036 | -0.025 +- 0.008 |
+| Protected, gamma 0.5 | -0.080 +- 0.028 | -0.012 +- 0.004 |
+| Free 0.5, Space taps landing 0.1 pitch higher | -0.056 +- 0.041 | -0.009 +- 0.011 |
+| Free 1.0, Space taps landing 0.1 pitch higher | -0.086 +- 0.028 | -0.011 +- 0.008 |
+
+Without context the base rate belongs in the edge: leaving it out there costs +0.17 +- 0.04 wrong keys per 1,000 taps, which is why the
+function without a prior keeps it. A base rate weighted by 1 - gamma (Free 0.5) lies between the two (-0.050 +- 0.018). The effect is small
+because the context term decides most taps near the bar's edge on its own.
+
+Tests: `SpaceEdgeTest` (without the base rate the edge moves no more, and equals the edge with the base rate scaled away; off is off),
+`KeyPriorEdgeTest` (a prior takes the edge without the base rate in Free and Protected, no prior the edge with it; a one-edge `KeyOffset` decides
+as before).

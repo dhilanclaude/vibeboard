@@ -187,7 +187,7 @@ object VbPosture {
         }
         val out = PostureCentres.derive(pp, grp, n, sx, sy, lim)
         val moved = HashMap<Int, KeyOffset>()
-        for ((i, o) in codes.withIndex()) moved[o.code] = KeyOffset(o.code, out[2 * i].toFloat(), out[2 * i + 1].toFloat(), o.n, o.spaceEdge)
+        for ((i, o) in codes.withIndex()) moved[o.code] = KeyOffset(o.code, out[2 * i].toFloat(), out[2 * i + 1].toFloat(), o.n, o.spaceEdge, o.spaceEdgeContext)
         return OffsetTable(pooled.signature, pooled.offsets.map { moved[it.code] ?: it }, pooled.profilesUsed)
     }
 

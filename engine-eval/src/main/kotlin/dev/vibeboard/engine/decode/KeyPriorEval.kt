@@ -41,6 +41,9 @@ fun keyPriorEval(args: List<String>) {
     // the live decoder's operating point (app LiveDecoder: alpha 1.6, margin 3.5 with the n-gram, apostrophe margin 2, beam 32, spelling 0.03, short unknown bonus 2.5 up to 3 letters)
     val dec = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
         spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3))
+    // the same decoder with the keyboard's stray-space joins (LiveDecoder: P_STRAY_SPACE 0.001, JOIN_MARGIN 5, P_DOUBLE_SPACE 0.0005, END_MARGIN 5): `join=1`
+    val decJ = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
+        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, pStraySpace = 0.001, joinMargin = 5.0, pDoubleSpace = 0.0005, endMargin = 5.0))
     val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
@@ -58,9 +61,13 @@ fun keyPriorEval(args: List<String>) {
     val letterFreq = DoubleArray(26).also { f -> for (i in 0 until lex.size) for (c in lex.words[i]) if (c in 'a'..'z') f[c - 'a'] += lex.counts[i].toDouble() }
     val lfSum = letterFreq.sum()
     val spaceShare = 1.0 / (1 + avgLetters)
+    // `spaceup=F`: the typist's Space taps land F pitches higher (and the keyboard's model of them knows it): a robustness check of the edge
+    val spaceUp = (a["spaceup"] ?: "0").toDouble() * geometry.pitch
 
     fun printedOf(x: Double, y: Double): Key = geometry.printedKey(x, y)
-    fun staticOf(x: Double, y: Double, base: String): Int {
+    // `edgebr=F` on a system: the weight of the base rates (how often Space and the letter are typed) in the space edge it carries inside the
+    // function (1: the static base's edge, 0: where the two touch densities alone are equal)
+    fun staticOf(x: Double, y: Double, base: String, br: Double = 1.0): Int {
         val pk = printedOf(x, y)
         when (base) {
             "printed" -> return pk.code
@@ -68,8 +75,8 @@ fun keyPriorEval(args: List<String>) {
         }
         if (pk.code == 32) return 32
         if (base == "edge" && pk.code in aboveBar && y > barTop - 0.30 * geometry.pitch) {
-            val ls = ln(spaceShare) + tm.logDensity(32, x, y)
-            val ll = ln((1 - spaceShare) * letterFreq[pk.code - 'a'.code] / lfSum) + tm.logDensity(pk.code, x, y)
+            val ls = br * ln(spaceShare) + tm.logDensity(32, x, y + spaceUp)
+            val ll = br * ln((1 - spaceShare) * letterFreq[pk.code - 'a'.code] / lfSum) + tm.logDensity(pk.code, x, y)
             if (ls > ll) return 32
         }
         if (!(pk.isLetter || pk.isDigit)) return pk.code
@@ -87,7 +94,9 @@ fun keyPriorEval(args: List<String>) {
     class Sys(val label: String, val base: String, val rule: PriorRuleParams?, val mix: ModelMixParams? = null, val k: Int = 1024,
               val field: TapFieldParams? = null, val sigma: Double? = null, val punct: Boolean = true, val cmp: Boolean = false, val adv: Boolean = false,
               /** `axes=1`: a width across and one up and down (TapField.sharedSigmas); `edge=1`: the space bar's edge (the static base's) inside the function; `zero=1`: no context term */
-              val axes: Boolean = false, val edge: Boolean = false, val zero: Boolean = false)
+              val axes: Boolean = false, val edge: Boolean = false, val zero: Boolean = false,
+              /** `edgebr=F` (see [staticOf]); `join=1`: the keyboard's stray-space joins (two tokens over one Space; a word's last letter on the bar + Space) */
+              val edgeBr: Double = 1.0, val join: Boolean = false, val slip: Double = 0.0)
     val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
         "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
@@ -99,7 +108,8 @@ fun keyPriorEval(args: List<String>) {
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
             o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
             o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble()) },
-            o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1")
+            o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
+            (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }
     val fieldOffsets = TapField.offsetsOf(tm)
     val fieldSigma = TapField.sharedSigma(tm)
@@ -108,19 +118,28 @@ fun keyPriorEval(args: List<String>) {
     System.err.println("FIELD sigma=%.3f P (shared width of the typist's model, before clamping)".format(fieldSigma))
     val fieldSigmas = TapField.sharedSigmas(tm)
     // the static base's space edge as a move per letter column (px): where, on the letter's center line, the bar takes over from the letter
-    val edgeShift = HashMap<Int, Double>()
-    for (c in aboveBar) {
-        val k = geometry.byCode[c]!!
-        if (staticOf(k.cx, barTop - 0.5, "edge") != 32) continue
-        var lo = barTop - 0.30 * geometry.pitch; var hi = barTop - 0.5    // lo: letter (or the top of the band), hi: bar
-        if (staticOf(k.cx, lo, "edge") == 32) { edgeShift[c] = 0.30 * geometry.pitch; continue }
-        repeat(40) { val m = (lo + hi) / 2; if (staticOf(k.cx, m, "edge") == 32) hi = m else lo = m }
-        edgeShift[c] = barTop - hi
+    fun edgeShiftOf(br: Double): Map<Int, Double> {
+        val es = HashMap<Int, Double>()
+        for (c in aboveBar) {
+            val k = geometry.byCode[c]!!
+            if (staticOf(k.cx, barTop - 0.5, "edge", br) != 32) continue
+            var lo = barTop - 0.30 * geometry.pitch; var hi = barTop - 0.5    // lo: letter (or the top of the band), hi: bar
+            if (staticOf(k.cx, lo, "edge", br) == 32) { es[c] = 0.30 * geometry.pitch; continue }
+            repeat(40) { val m = (lo + hi) / 2; if (staticOf(k.cx, m, "edge", br) == 32) hi = m else lo = m }
+            es[c] = barTop - hi
+        }
+        return es
     }
+    val edgeShifts = HashMap<Double, Map<Int, Double>>()
+    for (br in (listOf(1.0) + systems.map { it.edgeBr }).distinct()) {
+        val es = edgeShiftOf(br); edgeShifts[br] = es
+        System.err.println("FIELD edge br=%.2f px %s".format(br, es.entries.sortedBy { it.key }.joinToString(" ") { "${it.key.toChar()}=%.1f".format(it.value) }))
+    }
+    val edgeShift = edgeShifts[1.0]!!
     System.err.println("FIELD sigmas x=%.3f y=%.3f P; edge px %s; typist %s".format(fieldSigmas[0], fieldSigmas[1], edgeShift.entries.sortedBy { it.key }.joinToString(" ") { "${it.key.toChar()}=%.1f".format(it.value) }, typist))
     fun fieldFor(sys: Sys, pr: KeyPrior?, fp: TapFieldParams): TapField =
         TapField(geometry, if (sys.punct) candsP else candsN, fieldOffsets, sys.sigma ?: fieldSigmas[0].takeIf { sys.axes } ?: fieldSigma, if (sys.zero) null else pr, fp,
-            sigmaYP = sys.sigma ?: fieldSigmas[1].takeIf { sys.axes } ?: fieldSigma, spaceEdge = if (sys.edge) { c -> edgeShift[c] ?: 0.0 } else null)
+            sigmaYP = sys.sigma ?: fieldSigmas[1].takeIf { sys.axes } ?: fieldSigma, spaceEdge = if (sys.edge) { val es = edgeShifts[sys.edgeBr]!!; { c -> es[c] ?: 0.0 } } else null, slip = sys.slip)
     val letterKeys = geometry.keys.filter { it.isLetter }
     val areaTop = letterKeys.minOf { it.cy - it.h / 2 }; val areaBottom = bar.cy + bar.h / 2
     /** the confidently wrong prior for a tap aimed at [aim] landing at (x, y): the aim's nearest letter neighbor (to the touch) gets almost everything */
@@ -198,7 +217,8 @@ fun keyPriorEval(args: List<String>) {
 
     fun draw(code: Int): DoubleArray {
         var p = tm.sample(code, rnd)
-        for (r in 0 until 3) { val k = printedOf(p[0], p[1]); if (k.isLetter || k.isDigit || k.code == 32) return p; p = tm.sample(code, rnd) }
+        if (code == 32 && spaceUp != 0.0) p = doubleArrayOf(p[0], p[1] - spaceUp)
+        for (r in 0 until 3) { val k = printedOf(p[0], p[1]); if (k.isLetter || k.isDigit || k.code == 32) return p; p = tm.sample(code, rnd); if (code == 32 && spaceUp != 0.0) p = doubleArrayOf(p[0], p[1] - spaceUp) }
         return p
     }
     fun aims(word: String): IntArray {   // the simulator's mistakes (Simulator.aims)
@@ -239,11 +259,42 @@ fun keyPriorEval(args: List<String>) {
             val out = ArrayList<String>(); val lit = ArrayList<String>()
             val tx = ArrayList<Double>(); val ty = ArrayList<Double>(); val ts = StringBuilder(); var start = 0
             val wordOk = BooleanArray(sent.size) { true }
-            fun flush() {
-                if (ts.isEmpty()) return
-                val r = dec.decode(tx.toDoubleArray(), ty.toDoubleArray(), out.takeLast(2), null, ts.toString())
-                out.addAll(r.output.split(' ').filter { it.isNotEmpty() }); lit.add(ts.toString())
+            val toSpaceW = BooleanArray(sent.size); val spLostW = BooleanArray(sent.size)
+            // the last token, ended by the Space tap at (sx, sy): its taps and its words in [out] (for the joins of `join=1`)
+            class Tok(val xs: DoubleArray, val ys: DoubleArray, val at: Int, val count: Int, val sx: Double, val sy: Double)
+            var last: Tok? = null
+            fun flush(sx: Double = Double.NaN, sy: Double = Double.NaN) {
+                if (ts.isEmpty()) {
+                    // a Space right after the Space that ended a one-word token: the word-end reading (its last letter tapped on the bar)
+                    val p = last
+                    if (sys.join && sx.isFinite() && p != null && p.count == 1 && p.at + 1 == out.size) {
+                        val jr = decJ.decodeLetterEnd(p.xs, p.ys, null, out[p.at], p.sx, p.sy, out.subList(0, p.at).toList())
+                        m.add("end_n")
+                        val jt = jr?.text
+                        if (jr != null && jt != null && jr.join) { m.add("ends"); out.removeAt(p.at); out.addAll(jt.split(' ').filter { it.isNotEmpty() }) }
+                    }
+                    last = null
+                    return
+                }
+                val xs = tx.toDoubleArray(); val ys = ty.toDoubleArray()
+                val r = dec.decode(xs, ys, out.takeLast(2), null, ts.toString())
+                lit.add(ts.toString())
                 tx.clear(); ty.clear(); ts.setLength(0)
+                val p = last
+                if (sys.join && p != null && p.count == 1 && p.at + 1 == out.size && !r.output.contains(' ')) {
+                    // two tokens over one Space: their best reading as one word against two (Decoder.decodeJoin, the keyboard's margin)
+                    val jr = decJ.decodeJoin(p.xs, p.ys, null, out[p.at], p.sx, p.sy, xs, ys, null, r.output, out.subList(0, p.at).toList())
+                    m.add("join_n")
+                    val jt = jr?.text
+                    if (jr != null && jt != null && jr.join) {
+                        m.add("joins"); out.removeAt(p.at); out.addAll(jt.split(' ').filter { it.isNotEmpty() })
+                        last = null
+                        return
+                    }
+                }
+                val at = out.size
+                out.addAll(r.output.split(' ').filter { it.isNotEmpty() })
+                last = if (sx.isFinite()) Tok(xs, ys, at, out.size - at, sx, sy) else null
             }
             var lastWi = 0
             for ((i, t) in tr.withIndex()) {
@@ -311,16 +362,17 @@ fun keyPriorEval(args: List<String>) {
                 }
                 if (aim == 32) {
                     m.add("taps_space")
-                    if (k != 32) m.add("space_lost")
+                    if (k != 32) { m.add("space_lost"); spLostW[lastWi] = true; if (lastWi + 1 < sent.size) spLostW[lastWi + 1] = true }
+                    if (y < barTop) m.add("sp_above")
                     if (k != st) { m.add("flips"); if (st == 32) m.add("flip_bad_space") else if (k == 32) m.add("flip_good_space") }
                 } else {
                     m.add("taps$sfx")
                     if (k != aim) { m.add("wrong$sfx"); wordOk[wi] = false }
-                    if (k == 32) m.add("to_space$sfx")
+                    if (k == 32) { m.add("to_space$sfx"); toSpaceW[wi] = true }
                     if (k != st) { m.add("flips"); if (st == aim) m.add("flip_bad$sfx") else if (k == aim) m.add("flip_good$sfx") }
                     if (ts.isEmpty() && k != st) m.add("flips_first")
                 }
-                if (k == 32) flush() else if (k in 'a'.code..'z'.code || k in '0'.code..'9'.code) { tx += x; ty += y; ts.append(k.toChar()) }
+                if (k == 32) flush(x, y) else if (k in 'a'.code..'z'.code || k in '0'.code..'9'.code) { tx += x; ty += y; ts.append(k.toChar()) }
             }
             flush()
             // words: end to end (the decoder's output) and literal (the keys as decided), aligned to the intended words
@@ -331,6 +383,9 @@ fun keyPriorEval(args: List<String>) {
                 if (!okE[w]) m.add("e2e_wrong$sx")
                 if (!okL[w]) m.add("lit_wrong$sx")
                 if (!wordOk[w]) m.add("word_tap_wrong$sx")
+                if (toSpaceW[w]) { m.add("w_tospace"); if (!okE[w]) m.add("e2e_tospace") }
+                if (spLostW[w]) { m.add("w_splost"); if (!okE[w]) m.add("e2e_splost") }
+                if (!toSpaceW[w] && !spLostW[w]) { m.add("w_clean"); if (!okE[w]) m.add("e2e_clean") }
             }
         }
         wordsDone += sent.size
@@ -387,7 +442,14 @@ fun keyPriorMerge(args: List<String>) {
         Triple("oolword_tap_wrong%", "word_tap_wrong_ool", listOf("words_ool")),
         Triple("lit_wrong% lex", "lit_wrong_lex", listOf("words_lex")), Triple("lit_wrong% ool", "lit_wrong_ool", listOf("words_ool")),
         Triple("e2e_wrong% lex", "e2e_wrong_lex", listOf("words_lex")), Triple("e2e_wrong% ool", "e2e_wrong_ool", listOf("words_ool")),
-        Triple("e2e_wrong% all", "e2e_wrong_lex+e2e_wrong_ool", listOf("words_lex", "words_ool")))
+        Triple("e2e_wrong% all", "e2e_wrong_lex+e2e_wrong_ool", listOf("words_lex", "words_ool")),
+        // the space edge: words hit by a letter read as Space / by a lost Space, and how many of them end wrong; the joins; Space taps above the printed edge
+        Triple("w_tospace/1000w", "w_tospace", listOf("words_lex", "words_ool")), Triple("e2e% of tospace w", "e2e_tospace", listOf("w_tospace")),
+        Triple("w_splost/1000w", "w_splost", listOf("words_lex", "words_ool")), Triple("e2e% of splost w", "e2e_splost", listOf("w_splost")),
+        Triple("e2e% clean w", "e2e_clean", listOf("w_clean")),
+        Triple("e2e_tospace/1000w", "e2e_tospace", listOf("words_lex", "words_ool")), Triple("e2e_splost/1000w", "e2e_splost", listOf("words_lex", "words_ool")),
+        Triple("joins/1000w", "joins", listOf("words_lex", "words_ool")), Triple("ends/1000w", "ends", listOf("words_lex", "words_ool")),
+        Triple("spabove/1000sp", "sp_above", listOf("taps_space")))
     fun value(m: Metrics, num: String, den: List<String>, name: String): Double {
         val n = num.split('+').sumOf { m[it] }; val d = den.sumOf { m[it] }
         val sc = if (name.contains("/1000")) 1000.0 else 100.0

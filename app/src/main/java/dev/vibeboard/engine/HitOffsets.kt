@@ -13,7 +13,9 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /** The learned landing offset of one key in px (where the thumb lands relative to the center of the key's cell) and the taps behind it. */
-class KeyOffset(val code: Int, val x: Float, val y: Float, val n: Int, /** for a letter above the space bar: how far the bar's top edge moves up into this letter's column, px (see [SpaceEdge]) */ val spaceEdge: Float = 0f)
+class KeyOffset(val code: Int, val x: Float, val y: Float, val n: Int, /** for a letter above the space bar: how far the bar's top edge moves up into this letter's column, px (see [SpaceEdge]) */ val spaceEdge: Float = 0f,
+    /** the same move without the base rate ([SpaceParams.baseRate] false): the one the decision function uses when a context prior is in play */
+    val spaceEdgeContext: Float = spaceEdge)
 
 /** The offsets of every key of one keyboard geometry ([signature]), and which stored profiles contributed. */
 class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profilesUsed: List<Int>) {
@@ -138,9 +140,16 @@ object OffsetBuilder {
             out.add(KeyOffset(k.code, ox.toFloat(), oy.toFloat(), taps.toInt()))
         }
         if (space != null) {
-            val columns = SpaceEdge.compute(table, cur.pitch, out.associateBy { it.code }, space, params.space)
+            val byCode = out.associateBy { it.code }
+            val columns = SpaceEdge.compute(table, cur.pitch, byCode, space, params.space)
+            // the edge for the decision with a context prior: the same statistics without the base rate (the prior carries it)
+            val context = SpaceEdge.compute(table, cur.pitch, byCode, space, params.space.withoutBaseRate())
             columnsOut?.putAll(columns)
-            for (i in out.indices) { val c = columns[out[i].code] ?: continue; val o = out[i]; out[i] = KeyOffset(o.code, o.x, o.y, o.n, c.shiftPx) }
+            for (i in out.indices) {
+                val c = columns[out[i].code]; val cc = context[out[i].code]
+                if (c == null && cc == null) continue
+                val o = out[i]; out[i] = KeyOffset(o.code, o.x, o.y, o.n, c?.shiftPx ?: 0f, cc?.shiftPx ?: 0f)
+            }
         }
         return OffsetTable(cur.signature, out, used)
     }

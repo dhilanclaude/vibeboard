@@ -235,14 +235,14 @@ object KeyPriors {
     /**
      * The decision function of [m] for a state: the touch term from the user's touch model ([TapField.sharedSigmas]: one width across, one up and
      * down, the same for every key), the learned centers and the space bar's learned edge of the personal hit regions ([offsets], null when they are
-     * off), and the context term from [prior] (null: zero, the same function without context).
+     * off; with a [prior] the edge without the base rate, [KeyOffset.spaceEdgeContext]), and the context term from [prior] (null: zero, the same function without context).
      */
     fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode): TapField {
         val sg = TapField.sharedSigmas(touch)
         return TapField(geometry, TapField.candidates(geometry), { code ->
             if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
         }, sg[0], prior, fieldParams(m), sigmaYP = sg[1],
-            spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.spaceEdge ?: 0f).toDouble() },
+            spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.let { o -> if (prior != null) o.spaceEdgeContext else o.spaceEdge } ?: 0f).toDouble() },
             slip = touch.slip, slipDirections = touch.slipDirections)
     }
 

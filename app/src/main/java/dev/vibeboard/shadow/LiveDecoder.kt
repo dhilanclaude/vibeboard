@@ -102,7 +102,8 @@ object LiveDecoder {
     /** 17: stray spaces at a word's end (section "Stray spaces"): a second Space right after a token's Space may make the first Space tap the token's last letter */
     /** 18: learning with doubt (section "Learning with doubt"): a string no dictionary knows that looks like a slip counts half a use towards being known to the store, one the user fixes by hand more often than keeps is not protected, and HeliBoard's history no longer protects a string the store doubts */
     /** 19: the word before a comma, colon, semicolon, closing bracket or quote is the context of the next word (NgramContextUtils; before, a word after such a mark had no previous word; docs section 68) */
-    const val RULE_VERSION = 19
+    /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
+    const val RULE_VERSION = 20
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
