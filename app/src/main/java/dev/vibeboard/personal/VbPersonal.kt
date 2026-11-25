@@ -183,6 +183,11 @@ object VbPersonal {
      * start the word before is the last word of the previous message when the message memory holds one (VbPredict, memory only).
      */
     @JvmStatic fun onLearn(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean, before: dev.vibeboard.glue.TextSource?) {
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
+        try { learnImpl(sv, word, ngram, restored, before) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.PERSONAL, cpu0) }
+    }
+
+    private fun learnImpl(sv: SettingsValues, word: String, ngram: NgramContext?, restored: Boolean, before: dev.vibeboard.glue.TextSource?) {
         try {
             if (!allowed(sv)) { recorder.reset(); return }
             val prev = (if (ngram == null || ngram.isNthPrevWordBeginningOfSentence(1)) null else ngram.getNthPrevWord(1)?.toString())?.takeIf { !it.contains('@') && !it.contains('#') }   // a handle or hashtag is no context

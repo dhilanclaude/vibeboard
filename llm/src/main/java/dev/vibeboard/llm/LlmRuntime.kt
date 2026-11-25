@@ -83,6 +83,9 @@ object LlmRuntime {
     }
 
     /** [prefs] are the keyboard's preferences (device protected storage), used for the thread count. */
+    /** the battery account (the app sets it): CPU ns of the model threads per job, by [Purpose] */
+    @Volatile var cpuListener: ((Int, Long) -> Unit)? = null
+
     fun get(context: Context, prefs: SharedPreferences? = null): Instance = instance ?: synchronized(this) {
         instance ?: create(context.applicationContext, prefs).also { instance = it }
     }
@@ -102,6 +105,7 @@ object LlmRuntime {
             LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = ThreadSetup.PRESETS[LlmPrefs.threadPreset(p)], appVersion = appVersion(app)),
         )
         engine.modelListener = LlmEngine.ModelListener { g -> modelListener?.onModelChanged(g) }
+        engine.cpuListener = { purpose, nanos -> cpuListener?.invoke(purpose, nanos) }
         seenFingerprint = ModelStore.fingerprint(dir(app))
         applyModel(engine, store.installed())
         return Instance(engine, store)

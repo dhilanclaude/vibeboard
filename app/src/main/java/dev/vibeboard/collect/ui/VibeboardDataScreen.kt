@@ -78,6 +78,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val status by produceState(VbCollect.status()) {
         while (true) { value = VbCollect.status(); delay(2000) }
     }
+    val battery by produceState(emptyList<String>()) {
+        while (true) { value = VbCollect.batteryLines(); delay(5000) }
+    }
     val traceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val ok = try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(dev.vibeboard.typing.EditorTrace.export().toByteArray()) } != null } catch (_: Throwable) { false }
@@ -264,6 +267,12 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 PreferenceCategory(stringResource(R.string.vb_decision_inspector_header))
                 SwitchPreference(stringResource(R.string.vb_decision_inspector_title), key = dev.vibeboard.inspect.DecisionInspector.PREF, default = dev.vibeboard.inspect.DecisionInspector.DEFAULT,
                     description = stringResource(R.string.vb_decision_inspector_summary)) { on -> dev.vibeboard.inspect.DecisionInspector.apply(on) }
+                // vibeboard: "Only what typing needs" and the battery line (at the end of the screen so that the rows above keep their places)
+                PreferenceCategory(stringResource(R.string.vb_quiet_header))
+                SwitchPreference(stringResource(R.string.vb_quiet_title), key = dev.vibeboard.collect.Quiet.PREF, default = dev.vibeboard.collect.Quiet.DEFAULT,
+                    description = stringResource(R.string.vb_quiet_summary)) { _ -> VbCollect.refreshConfig(ctx) }
+                Preference(name = stringResource(R.string.vb_battery_title),
+                    description = if (battery.isEmpty()) stringResource(R.string.vb_battery_none) else battery.joinToString("\n") + "\n" + stringResource(R.string.vb_battery_note), onClick = {})
             }
         }
     }

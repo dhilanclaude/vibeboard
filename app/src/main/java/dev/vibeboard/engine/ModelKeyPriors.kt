@@ -90,7 +90,9 @@ object ModelKeyPriors {
         val a = asked.get() ?: return
         if (a.text != text || a.slot != KeyPriors.slot()) { Timing.record("key_model_stale", 0f, 1); return }
         val t0 = System.nanoTime()
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
         val table = ModelLetterTable.build(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }, TOKENS)
+        dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_MODEL, cpu0)
         held = Held(a.slot, table)
         Timing.record("key_model_build", (System.nanoTime() - t0) / 1e6f, table.tokens)
         // from the start of the word slot (the space or pick that began it) to the table: whether it can be there before the first tap of the word

@@ -50,7 +50,7 @@ object CollectCodec {
     /** 27: export-only keys mix_weights_fields, mix_weights_in_effect ("ngram,model": the word-mixture weights the decision uses now) and mix_weights_custom (1 when they are the user's own, switch vb_custom_mix) */
     /** 28: touch.posture (per profile, posture and key the posterior-weighted landing sums), touch.posture_model (the posture detector's learned sums) and touch.calibration (the user's calibration rounds: per-tap numbers of a fixed public sentence with the posture label; only when the user ran one) */
     /** 29: export-only key mix_margin_in_effect (the mixture's replacement margin as the word decision takes it now; the user's own number while vb_custom_mix is on and the margin is set) */
-    const val SCHEMA = 29
+    const val SCHEMA = 30
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -277,6 +277,19 @@ object CollectCodec {
             raw("}")
             raw(","); name("ring_fields"); strs(listOf("day", "stage", "ms", "n"))
             raw(","); name("ring"); list(timingRing) { raw("["); l(it.day); raw(","); str(it.stage); raw(","); f(it.ms); raw(","); i(it.n); raw("]") }
+            raw("}")
+            // schema 30: the battery account (docs/engine-decoder.md, "Battery"): thread CPU time in microseconds, summed over the weeks, one row for the time the quiet switch was off (quiet 0)
+            // and one for the time it was on (quiet 1); the counters cpu.q0.* and cpu.q1.* hold the same per week. "quiet_now": the switch is on at this export (a window in which it was on has no shadow data)
+            raw(","); name("battery"); raw("{"); name("quiet_now"); i(if (Quiet.on) 1 else 0)
+            raw(","); name("groups"); strs(Cpu.GROUPS)
+            raw(","); name("stages"); strs(Cpu.Stage.values().map { it.key + ":" + Cpu.GROUPS[it.group] })
+            raw(","); name("fields"); strs(listOf("quiet", "words", "proc_us") + Cpu.GROUPS.map { it + "_us" } + Cpu.Stage.values().map { it.key + "_us" })
+            raw(","); name("rows"); list(Cpu.columns(s.counterSums("cpu.")::get)) { c ->
+                raw("["); i(if (c.quiet) 1 else 0); raw(","); l(c.words); raw(","); l(c.procUs)
+                for (g in c.groupUs) { raw(","); l(g) }
+                for (s2 in Cpu.Stage.values()) { raw(","); l(c.stageUs[s2.key] ?: 0L) }
+                raw("]")
+            }
             raw("}")
             raw("}")
             w.flush()

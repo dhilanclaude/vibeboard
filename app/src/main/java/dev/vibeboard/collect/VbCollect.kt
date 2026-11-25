@@ -103,6 +103,8 @@ object VbCollect {
             val r = Rt(context.applicationContext)
             rt = r
             Timing.log = r.data.timing
+            dev.vibeboard.llm.LlmRuntime.cpuListener = { purpose, nanos -> Cpu.add(when (purpose) { dev.vibeboard.llm.Purpose.DECISION, dev.vibeboard.llm.Purpose.CONTEXT -> Cpu.Stage.LLM_DECISION
+                dev.vibeboard.llm.Purpose.PREDICT -> Cpu.Stage.LLM_PREDICT; else -> Cpu.Stage.LLM_SHADOW }, nanos) }
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
@@ -159,14 +161,20 @@ object VbCollect {
     @JvmStatic fun refreshConfig(context: Context) = safe { readConfig(it, context.prefs()) }
 
     private fun readConfig(r: Rt, p: SharedPreferences) {
+        // "Only what typing needs" first: the measuring-only switches below are read through it (the settings themselves keep their values)
+        val wasQuiet = Quiet.on
+        val quiet = p.getBoolean(Quiet.PREF, Quiet.DEFAULT)
+        if (quiet != wasQuiet) flushCpu(r, wasQuiet)   // what was measured so far belongs to the old state
+        Quiet.on = quiet
         r.collector.setSuspended(p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE))
         Keep.setPrivate(r.collector.keepsNothing)
         r.config.touch = p.getBoolean(CollectPrefs.TOUCH, CollectPrefs.DEF_TOUCH)
-        r.config.tuning = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
-        r.config.tapSample = p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
-        Timing.enabled = p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
-        r.overlay = p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
-        r.data.tuning.corrSink = if (p.getBoolean(CorrLog.PREF, CorrLog.DEFAULT)) r.corrLogger else null
+        r.config.tuningPref = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
+        r.config.tuning = r.config.tuningPref && !quiet
+        r.config.tapSample = !quiet && p.getBoolean(CollectPrefs.TAP_SAMPLE, CollectPrefs.DEF_TAP_SAMPLE)
+        Timing.enabled = !quiet && p.getBoolean(CollectPrefs.TIMING, CollectPrefs.DEF_TIMING)
+        r.overlay = !quiet && p.getBoolean(CollectPrefs.DEBUG_OVERLAY, CollectPrefs.DEF_DEBUG_OVERLAY)
+        r.data.tuning.corrSink = if (!quiet && p.getBoolean(CorrLog.PREF, CorrLog.DEFAULT)) r.corrLogger else null
         dev.vibeboard.engine.HitEngine.enabled = p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT)
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
@@ -176,18 +184,33 @@ object VbCollect {
         VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)
         VbPosture.forced = when (p.getString(VbPosture.PREF_TEST, "")) { "two" -> dev.vibeboard.engine.decode.Posture.TWO
             "right" -> dev.vibeboard.engine.decode.Posture.RIGHT; "left" -> dev.vibeboard.engine.decode.Posture.LEFT; else -> null }
-        dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
-        dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
-        dev.vibeboard.engine.KeyViz.setExact(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
-        dev.vibeboard.engine.KeyViz.setShapes(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES))
+        dev.vibeboard.engine.KeyViz.compareModel = !quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
+        dev.vibeboard.engine.KeyViz.setEnabled(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
+        dev.vibeboard.engine.KeyViz.setExact(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
+        dev.vibeboard.engine.KeyViz.setShapes(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
-        dev.vibeboard.shadow.DecoderShadow.applyPref(p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
+        dev.vibeboard.shadow.DecoderShadow.applyPref(!quiet && p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
             (dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn)
+    }
+
+    /** adds what the battery account measured since the last flush to the stored counters (executor thread), under the quiet state it was measured in */
+    private fun flushCpu(r: Rt, quiet: Boolean) {
+        try { r.executor.execute { try { Cpu.flushInto(r.data.stats, IsoWeek.of(today()), quiet) } catch (_: Throwable) {} } } catch (_: Throwable) {}
+    }
+
+    /** the battery line (docs/engine-decoder.md, "Battery"): CPU time per 100 words by group, one line per state of the quiet switch that has words; empty with no data */
+    @JvmStatic fun batteryLines(): List<String> {
+        val r = rt ?: return emptyList()
+        return try {
+            Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
+            val s = r.data.stats
+            Cpu.lines(Cpu.columns(s.counterSums("cpu.")::get))
+        } catch (_: Throwable) { emptyList() }
     }
 
     private fun scheduleLoad(r: Rt) {
@@ -359,8 +382,12 @@ object VbCollect {
     private fun save(r: Rt, force: Boolean) {
         try {
             val t0 = System.nanoTime()
+            val c0 = Cpu.begin()
+            Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
             val st = r.store()
-            if (st.save(force = force, minIntervalMs = 0)) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
+            val saved = st.save(force = force, minIntervalMs = 0)
+            Cpu.end(Cpu.Stage.STORE_SAVE, c0)
+            if (saved) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
             else if (st.lastError != null) scheduleSave(r) // failed: try again at the next interval (the key is chosen anew each time)
         } catch (e: Throwable) {
             Timing.record("store_save_failed", 0f, 1)
@@ -375,8 +402,12 @@ object VbCollect {
             r.saveScheduled = false
             try {
                 val t0 = System.nanoTime()
+                val c0 = Cpu.begin()
+                Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
                 val st = r.store()
-                if (st.save(force = false)) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
+                val saved = st.save(force = false)
+                Cpu.end(Cpu.Stage.STORE_SAVE, c0)
+                if (saved) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
                 else if (st.lastError != null) scheduleSave(r)
             } catch (_: Throwable) { Timing.record("store_save_failed", 0f, 1) }
         }, 60, TimeUnit.SECONDS)
@@ -463,7 +494,9 @@ object VbCollect {
     @JvmStatic fun export(out: java.io.OutputStream, meta: Map<String, String>): Boolean {
         val r = rt ?: return false
         try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
+        try { Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on) } catch (_: Throwable) {}
         val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
+        withDay["quiet"] = if (Quiet.on) "1" else "0"   // schema 30: "Only what typing needs" is on now (the window since it was switched on has no shadow data: see the battery block)
         try { // vibeboard: learned corrections, numbers only (never the pairs)
             // pairs: stored now; automatic / offered / undone: how often the pairs acted on committed words since the data was last erased (the stats
             // counters corrections.*); automatic_pairs: pairs that are automatic now (an undo can take a pair below the threshold again)
@@ -588,6 +621,8 @@ object VbCollect {
                             shown: SuggestedWords?, batchMode: Boolean) = safe { r ->
         lastCommitId = 0L
         val composing = typed.isNotEmpty()
+        if (composing && !batchMode) Cpu.word()   // the denominator of the battery line
+        val cpu0 = Cpu.begin()
         if (batchMode) r.collector.composingCleared() // gesture words have no taps
         // a change of case alone (automatic capital I) is not an autocorrection for the statistics
         val autocorrected = commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD && !typed.equals(chosen, ignoreCase = true)
@@ -621,7 +656,10 @@ object VbCollect {
         // the decoder acting committed a reading as several words: counted by kind and by size, and the commit is a split for the scorecard (whether or not a tuning event exists)
         if (autocorrected && chosen.contains(' ') && !typed.contains(' ') && !dev.vibeboard.shadow.SpaceRepair.isSplit(typed, chosen) && dev.vibeboard.shadow.LiveDecoder.decidedFor(typed))
             dev.vibeboard.shadow.LiveDecoder.boundsFor(typed)?.let { b -> dev.vibeboard.shadow.SpaceRepair.noteDecoderSplit(typed, chosen, b) }
+        Cpu.end(Cpu.Stage.TUNING_LOG, cpu0)
+        val cpu1 = Cpu.begin()
         r.collector.onCommit(chosen, source, autocorrected, slot, outcome, typed, if (autocorrected) corrKindOf(typed, chosen) else CorrKind.NONE)
+        Cpu.end(Cpu.Stage.TOUCH_LEARN, cpu1)
         clearOverlayTaps()
         r.main.removeCallbacks(idleCheck)
         r.main.postDelayed(idleCheck, Collector.IDLE_MS + 500)
@@ -656,12 +694,20 @@ object VbCollect {
      */
     @JvmStatic fun onSuggestions(words: SuggestedWords?, typed: String, ms: Float): Long {
         val r = rt ?: return 0
+        val cpu0 = Cpu.begin()
         try {
             // Only where data is collected: the length of a word typed in a private field must not be recorded.
             if (r.collector.active) Timing.record("suggest", ms, typed.length)
             // the scorecard: a strip of next-word predictions was shown in a collected field
             if (typed.isEmpty() && words != null && words.isPrediction && words.size > 0) r.collector.countArm("pred.shown")
-            if (words == null || !r.config.tuning || !r.collector.active) return 0
+            if (words == null || !r.config.tuningPref || !r.collector.active) return 0
+            if (Quiet.on) {
+                // "Only what typing needs": no record is made, but the word still gets a number (what makes the model's context requests go on exactly as without the
+                // switch: the glue follows words that have one), and it is a number no record has, so every attach to it is refused
+                val id = QUIET_ID_BASE + quietIds.incrementAndGet()
+                latest = LatestEvent(id, typed, emptyList(), ms)
+                return id
+            }
             val n = minOf(words.size, TuningLog.MAX_CANDIDATES)
             val cands = ArrayList<TuningCandidate>(n)
             val list = ArrayList<String>(n)
@@ -682,8 +728,11 @@ object VbCollect {
             latest?.let { if (r.data.tuning.hasPred(it.id)) r.data.tuning.finish(it.id, TuningOutcome(-1, CommitKind.OTHER, false)) else r.data.tuning.discard(it.id) }
             latest = LatestEvent(id, typed, list, ms)
             return id
-        } catch (_: Throwable) { return 0 }
+        } catch (_: Throwable) { return 0 } finally { Cpu.end(Cpu.Stage.TUNING_LOG, cpu0) }
     }
+
+    private const val QUIET_ID_BASE = 1L shl 52
+    private val quietIds = java.util.concurrent.atomic.AtomicLong()
 
     /** the tuning event of the word committed last (0: none, or not collected); read by dev.vibeboard.shadow.PrevCheck right after the commit */
     @Volatile private var lastCommitId = 0L

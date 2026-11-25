@@ -221,6 +221,7 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun count(week: Int, name: String, by: Long = 1) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+        if (Quiet.on && !Quiet.countsAnyway(name)) return // "Only what typing needs": counters cost a lock and a map entry each
         changes++
         val k = CounterKey(week, name)
         counters[k] = (counters[k] ?: 0L) + by
@@ -251,6 +252,13 @@ class StatsStore(private val random: Random = Random()) {
         val a = edge.getOrPut(k) { LongArray(2) }
         a[0]++; if (deleted) a[1]++
     }
+    /** the sums over the weeks of every counter whose name starts with [prefix], in one pass (the battery line reads about sixty) */
+    @Synchronized fun counterSums(prefix: String): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        for ((k, v) in counters) if (k.name.startsWith(prefix)) out[k.name] = (out[k.name] ?: 0L) + v
+        return out
+    }
+
     @Synchronized fun counterTotal(name: String) = counters.entries.filter { it.key.name == name }.sumOf { it.value }
 
     @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
@@ -263,6 +271,7 @@ class StatsStore(private val random: Random = Random()) {
     /** Histograms and counters that need no label; called when a tap arrives. */
     @Synchronized fun addTapObservation(tap: Tap, week: Int) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+        if (Quiet.on) return
         val pid = profileId(tap.geometry)
         val p = tap.pitch.toDouble()
         val s = tap.side.ordinal
@@ -320,7 +329,7 @@ class StatsStore(private val random: Random = Random()) {
         for (l in r.labels) {
             if (addLabel(l, r.tier, week, withSample)) targets[l.tap] = l.target
         }
-        for (pr in r.racePairs) {
+        if (!Quiet.on) for (pr in r.racePairs) {
             val t1 = targets[pr.first] ?: continue
             val t2 = targets[pr.second] ?: continue
             addRace(pr, t1, t2, r.tier, week)
@@ -333,7 +342,8 @@ class StatsStore(private val random: Random = Random()) {
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
-        try { TapTerms.gammaTerms(tap, l.target)?.let { VbLearner.onTap(it[0], it[1], tier == Tier.GOLD || tier == Tier.PICK, it[2] > 0.5) } } catch (_: Throwable) {}
+        val quiet = Quiet.on
+        if (!quiet) { val tl = Cpu.begin(); try { TapTerms.gammaTerms(tap, l.target)?.let { VbLearner.onTap(it[0], it[1], tier == Tier.GOLD || tier == Tier.PICK, it[2] > 0.5) } } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
         changes++
         val pid = profileId(g)
         val p = tap.pitch.toDouble()
@@ -347,10 +357,14 @@ class StatsStore(private val random: Random = Random()) {
             if (tap.hasSame) cell.addWithM(dx, dy, (cx - tap.sameX) / p, (cy - tap.sameY) / p)
             tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, l.target, it, dx, dy) }
         }
-        VbPosture.shadow(tap, l.target, this, week)
-        if (tap.code != l.target) {
-            val k = ConfusionKey(pid, week, tier, l.target, tap.code)
-            confusion[k] = (confusion[k] ?: 0L) + 1
+        if (!quiet) {
+            val ts = Cpu.begin()
+            VbPosture.shadow(tap, l.target, this, week)
+            if (tap.code != l.target) {
+                val k = ConfusionKey(pid, week, tier, l.target, tap.code)
+                confusion[k] = (confusion[k] ?: 0L) + 1
+            }
+            Cpu.end(Cpu.Stage.STATS_EXTRA, ts)
         }
         if (withSample && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) {
             val row = sampleOf(l, tier, pid, dx, dy)

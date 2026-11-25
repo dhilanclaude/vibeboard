@@ -3,6 +3,8 @@ package dev.vibeboard.glue
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.vibeboard.collect.Cpu
+import dev.vibeboard.collect.Quiet
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbOverlay
@@ -124,15 +126,23 @@ class LlmGlueCore(
      * contains it as composing text.
      */
     fun onCommit(typed: String, source: TextSource) {
+        val cpu0 = Cpu.begin()
+        try { commitImpl(typed, source) } finally { Cpu.end(if (Quiet.on) Cpu.Stage.LLM_GLUE_DECISION else Cpu.Stage.LLM_SHADOW, cpu0) }
+    }
+
+    private fun commitImpl(typed: String, source: TextSource) {
         accountWord()
         val s = seen ?: return
         seen = null
         if (s.typed != typed || s.id != currentEventId()) return   // not the live event of this word
         val llm = enabled()
         // the shadow decoder: copy the points of the taps now (main thread), run it on its own thread
-        val captured = if (typed.isNotEmpty() && hook?.wanted() == true) try { hook.capture(typed) } catch (_: Throwable) { null } else null
+        // "Only what typing needs": no shadow decoder; the model still gets its request for the word (it keeps the context warm, which the cascade needs
+        // before it may ask), but for the typed word only: no candidates to score, no decoder strings
+        val quiet = Quiet.on
+        val captured = if (!quiet && typed.isNotEmpty() && hook?.wanted() == true) try { hook.capture(typed) } catch (_: Throwable) { null } else null
         if (!llm && captured == null) return
-        val words = s.words().take(MAX_CANDIDATES)
+        val words = s.words().take(if (quiet) 1 else MAX_CANDIDATES)
         if (captured == null && words.isEmpty()) return
         // the shadow scoring is log-only work: sampled ([shadowWeight]); a word that is not drawn is not scored (the decoder's shadow still runs)
         val weight = if (llm) shadowWeight() else 0
@@ -518,14 +528,16 @@ object LlmGlue {
     }
 
     /** The text before the composing word as the model reads it (main thread), null if not available. */
-    @JvmStatic fun cascadeContext(typed: String, source: TextSource): String? = try { core.readContext(typed, source) } catch (_: Throwable) { null }
+    @JvmStatic fun cascadeContext(typed: String, source: TextSource): String? { val c = Cpu.begin(); try { return core.readContext(typed, source) } catch (_: Throwable) { return null } finally { Cpu.end(Cpu.Stage.LLM_GLUE_DECISION, c) } }
 
     /** Evaluates the text before the word being typed ahead of the cascade's question (never blocks); see [LlmGlueCore.prefetch]. */
     @JvmStatic fun prefetchContext(context: String) { try { core.prefetch(context) } catch (_: Throwable) {} }
 
     /** Queues the cascade's request (never blocks, never runs the model here); see [LlmGlueCore.submitCascade]. */
     @JvmStatic fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
+        val c = Cpu.begin()
         try { core.submitCascade(context, words, done) } catch (_: Throwable) { try { done(null, 0.0) } catch (_: Throwable) {} }
+        Cpu.end(Cpu.Stage.LLM_GLUE_DECISION, c)
     }
 
     private fun engine(): LlmEngine {

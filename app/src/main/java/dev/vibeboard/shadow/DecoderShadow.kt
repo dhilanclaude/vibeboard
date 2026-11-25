@@ -3,6 +3,7 @@ package dev.vibeboard.shadow
 
 import android.content.Context
 import android.os.SystemClock
+import dev.vibeboard.collect.Cpu
 import dev.vibeboard.collect.DecoderCandidate
 import dev.vibeboard.collect.DecoderEvent
 import dev.vibeboard.collect.KeyGeometry
@@ -127,6 +128,9 @@ object DecoderShadow : DecoderHook {
         if (enabled || liveCorrects || swipeOn || repairOn) { lastAttemptMs = SystemClock.uptimeMillis(); scheduleLexicon() }
     }
 
+    /** the lexicon, the n-gram and the user words are needed for the text while the decoder decides, repairs spaces or reads swipes; else only the shadow reads them */
+    private fun lexStage() = if (liveCorrects || swipeOn || repairOn) Cpu.Stage.LEXICON else Cpu.Stage.DECODER_SHADOW
+
     private fun scheduleLexicon(retryNo: Int = 0) {
         val ctx = app ?: return
         if (building) return
@@ -134,11 +138,12 @@ object DecoderShadow : DecoderHook {
         try {
             builder.execute {
                 val t0 = System.nanoTime()
+                val cpu0 = Cpu.begin()
                 try {
                     buildThreadForTest = Thread.currentThread()
                     val hook = buildForTest
                     if (hook != null) hook(ctx) else buildLexicon(ctx)
-                } catch (_: Throwable) { Timing.record("decoder_lexicon_failed", 0f, 1) } finally { building = false }
+                } catch (_: Throwable) { Timing.record("decoder_lexicon_failed", 0f, 1) } finally { building = false; Cpu.end(lexStage(), cpu0) }
                 if (retryNo > 0) Timing.record("decoder_lexicon_retry", (System.nanoTime() - t0) / 1e6f, retryNo)
             }
         } catch (_: Throwable) { building = false }
@@ -376,6 +381,7 @@ object DecoderShadow : DecoderHook {
         if (userBuilding) return
         userBuilding = true; lastWalkStartMs = now()
         val job = Runnable {
+            val cpu0 = Cpu.begin()
             try {
                 val t0 = System.nanoTime()
                 val entries = ArrayList<Pair<String, Int>>()
@@ -388,7 +394,7 @@ object DecoderShadow : DecoderHook {
                 dev.vibeboard.predict.PredictIndexStore.idleRebuild(now())   // vibeboard: an idle moment: a stale first-token index is rebuilt too
                 Timing.record("decoder_user_words", (System.nanoTime() - t0) / 1e6f, words?.size ?: 0)
             } catch (_: Throwable) { Timing.record("decoder_user_words_failed", 0f, 1)
-            } finally { userBuilding = false }
+            } finally { userBuilding = false; Cpu.end(lexStage(), cpu0) }
         }
         try { if (inlineForTest) job.run() else builder.execute(job) } catch (_: Throwable) { userBuilding = false }
     }
@@ -415,7 +421,9 @@ object DecoderShadow : DecoderHook {
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
             val kg = usableGeometry(g) ?: return@background
+            val cpu0 = Cpu.begin()
             touchModels[sig] = Entry(kg, ShadowTouch.build(data.stats.snapshot(), g, kg, now))
+            Cpu.end(Cpu.Stage.TOUCH_MODEL, cpu0)
         }
     }
 
@@ -496,7 +504,7 @@ object DecoderShadow : DecoderHook {
         val ctx = app ?: return
         ls.ngramStatus = NgramStatus.LOADING
         ngramLoadRequests++
-        val job = Runnable { try { loadNgram(ctx, ls, currentLocale()) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.FAILED } }
+        val job = Runnable { val c = Cpu.begin(); try { loadNgram(ctx, ls, currentLocale()) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.FAILED } finally { Cpu.end(lexStage(), c) } }
         try { if (inlineForTest) job.run() else builder.execute(job) } catch (_: Throwable) { ls.ngramStatus = NgramStatus.NOT_REQUESTED }
     }
 
@@ -517,6 +525,11 @@ object DecoderShadow : DecoderHook {
      * Whatever vb_decoder_corrects says; with the n-gram not loaded (yet) it scores with the unigram and says so in ngram_status.
      */
     override fun run(eventId: Long, captured: Any, typed: String): List<String> {
+        val cpu0 = Cpu.begin()
+        try { return runImpl(eventId, captured, typed) } finally { Cpu.end(Cpu.Stage.DECODER_SHADOW, cpu0) }
+    }
+
+    private fun runImpl(eventId: Long, captured: Any, typed: String): List<String> {
         try {
             lastRunThread = Thread.currentThread()
             val c = captured as? CapturedTouches ?: return emptyList()

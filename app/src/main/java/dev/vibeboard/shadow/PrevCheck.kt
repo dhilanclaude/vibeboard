@@ -60,6 +60,7 @@ object PrevCheck {
     }
 
     private fun afterCommitImpl(chosen: String, source: TextSource) {
+        if (dev.vibeboard.collect.Quiet.on) return   // measuring only
         val eventId = VbCollect.lastCommitEventId()
         val p = last
         last = if (eventId != 0L && PrevWordRule.eligible(chosen)) Last(eventId, chosen) else null
