@@ -3182,7 +3182,7 @@ look changed). Numbers only.
 | `decoder_shadow` | measuring only | the shadow decoder's run per word (and the lexicon work when nothing but the shadow reads it) | `DecoderShadow.run`, decoder thread |
 | `key_shadow` | measuring only | the key-target shadow of a word | `KeyTargetShadow` jobs |
 | `tap_collect` | measuring only | per-tap statistics (histograms, near-edge, prior watch) | `Collector.onTap` |
-| `stats_extra` | measuring only | confusion table, race table, shadow of the posture centres in the labelled taps | `StatsStore.addLabel` |
+| `stats_extra` | measuring only | confusion table, race table, shadow of the posture centres in the labeled taps | `StatsStore.addLabel` |
 | `posture_shadow` | measuring only | the posture posterior with the posture setting off | `Collector.postureTap` |
 | `tuning_log` | measuring only | the word records (candidates, outcome) | `VbCollect.onSuggestions`, `onCommit` |
 | `learner` | measuring only | the learner of the decision weights | `StatsStore.addLabel` |
