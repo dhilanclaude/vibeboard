@@ -2787,3 +2787,32 @@ learned offsets and a moved space edge: every exact border pixel within 2 px of 
 pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
 a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
 `KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
+
+## 61. A view restart without an input restart works from what the editor reported (branch p2-viewrestart, phase2a-93)
+
+Symptom: in a single-line field with the no-suggestions flag whose search action hides the keyboard without clearing focus, typing two words,
+pressing the action, tapping into the middle of the text and holding Backspace deleted one character at a time with no suggestions, until a
+letter was typed. The editor trace (private-field switch on) showed the keyboard's belief "cursor 0, cache empty" while the editor had just
+answered 8 characters before the cursor.
+
+Cause, four links:
+1. The view was shown again without a new input (`onStartInputView(restarting=false)` and no `onStartInput`), so the EditorInfo still held the
+   selection from the focus time (an empty field: 0). The start reset the caches from it. The tap's selection update, which arrived while the view
+   was hidden, had been dropped (`onUpdateSelection` only acts on a shown view).
+2. The reload after that reset cut the text it read to the believed position (`vbCapToCursor`, meant for editors that answer with text from before
+   our deletions) and so cached nothing; the stock fix-up for a lying initial position (`tryFixIncorrectCursorPosition`) read the text before the
+   cursor through the cache, found it empty, and let the position 0 stand over 8 characters.
+3. `isBelatedExpectedUpdate` accepted any cursor update lying between the old position and the believed one as an echo of our own typing, whatever
+   the time since our last write, and also updates that did not move the cursor at all. Every later update of the editor (8, then 7, 6, ...) was dropped.
+4. `vbVerifyAgainstEditor` returned early whenever a word was composing, and a word composing over a believed empty field is the contradiction itself
+   (the word had been resumed at the wrong place: region 0..3 instead of 5..11).
+
+Fix:
+- `RichInputConnection.vbNoteHiddenSelection` keeps the newest selection reported while the view is hidden (forgotten at a real `onStartInput` and
+  at `onFinishInputView`); the view start uses it (`vbStartSelection`) instead of the EditorInfo's.
+- `tryFixIncorrectCursorPosition` reads the live editor and rebuilds position and cache from that text ("cursor-corrected" in the trace). A read that
+  contradicts the belief corrects the belief, not the other way round.
+- An update counts as an echo of our own writes only within 1.5 s of a write of ours and only if it moves the cursor (`vbWrote`, `VB_ECHO_WINDOW_MS`).
+- The Backspace check also runs when a word is composing and the keyboard believes there is no text before the cursor, and acts on what it reads.
+Tests: `VbViewRestartTest` (7 tests, all failing before). Existing tests for fast typing against lagging editors (`VbAsyncEditorTest`,
+`VbCursorRetryTest`, `VbFieldReturnTest`) are unchanged and pass.

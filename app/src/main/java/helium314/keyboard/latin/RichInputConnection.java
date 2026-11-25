@@ -161,6 +161,31 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         };
     }
 
+    // vibeboard: writes of ours that an editor may report late. A selection update that moves the cursor towards what we believe is "belated"
+    // (an echo of our own typing) only while we wrote to the editor a moment ago; without a recent write of ours nothing explains it, so it is
+    // the editor's news and is applied (a held Backspace on a wrong belief dropped every update of the editor as an echo of its own deletions).
+    private long mVbLastWriteMs = -1_000_000L;
+    private static final long VB_ECHO_WINDOW_MS = 1500;
+    private void vbWrote() { mVbLastWriteMs = SystemClock.uptimeMillis(); }
+
+    // vibeboard: selection updates that arrive while the input view is hidden (a tap in a field whose keyboard was hidden by its search or send
+    // action) used to be dropped; the view then restarted from the EditorInfo's initial selection, which an input that was never restarted still
+    // holds from the focus time. The newest selection the editor reported is kept until the view is shown again (or the input restarts).
+    private int mVbHiddenSelStart = INVALID_CURSOR_POSITION;
+    private int mVbHiddenSelEnd = INVALID_CURSOR_POSITION;
+    public void vbForgetHiddenSelection() { mVbHiddenSelStart = INVALID_CURSOR_POSITION; mVbHiddenSelEnd = INVALID_CURSOR_POSITION; }
+    public void vbNoteHiddenSelection(final int start, final int end) {
+        if (start < 0 || end < 0) return;
+        mVbHiddenSelStart = start; mVbHiddenSelEnd = end;
+    }
+    /** the selection a view start works from: the newest one the editor reported while hidden, else the EditorInfo's; consumes the note */
+    public int[] vbStartSelection(final int initialStart, final int initialEnd) {
+        final int[] r = (mVbHiddenSelStart != INVALID_CURSOR_POSITION && mVbHiddenSelEnd != INVALID_CURSOR_POSITION)
+                ? new int[] { mVbHiddenSelStart, mVbHiddenSelEnd } : new int[] { initialStart, initialEnd };
+        vbForgetHiddenSelection();
+        return r;
+    }
+
     // vibeboard: the selection a retry of resetCachesUponCursorMoveAndReturnSuccess uses: ours if known, else the last one the editor
     // reported (the retry used to pass -1, so a successful retry still left the cursor unknown when the text before it was long)
     private int mVbReportedSelStart = INVALID_CURSOR_POSITION;
@@ -355,6 +380,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void finishComposingText() {
+        vbWrote(); // vibeboard
         vbRefreshIc(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
@@ -370,6 +396,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void commitCodePoint(final int codePoint) {
+        vbWrote(); // vibeboard
         commitText(StringUtils.newSingleCodePointString(codePoint), 1);
     }
 
@@ -383,6 +410,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * @param newCursorPosition The new cursor position around the text.
      */
     public void replaceTextAtCursor(String textToReplace, CharSequence textToCommit, int newCursorPosition) {
+        vbWrote(); // vibeboard
         if (mComposingText.toString().equals(textToReplace)) {
             commitText(textToReplace, newCursorPosition);
             return;
@@ -419,6 +447,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * @param newCursorPosition The new cursor position around the text.
      */
     public void commitText(final CharSequence text, final int newCursorPosition) {
+        vbWrote(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -681,6 +710,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void deleteTextBeforeCursor(final int beforeLength) {
+        vbWrote(); // vibeboard
         vbRefreshIc(); // vibeboard
         dev.vibeboard.typing.EditorTrace.write("deleteSurroundingText", "before=" + beforeLength + " cursor=" + mExpectedSelStart + " cache=" + vbCachedLength(), mIC);
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
@@ -725,6 +755,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void sendKeyEvent(final KeyEvent keyEvent) {
+        vbWrote(); // vibeboard
         vbRefreshIc(); // vibeboard
         dev.vibeboard.typing.EditorTrace.write("sendKeyEvent", "act=" + keyEvent.getAction() + " key=" + keyEvent.getKeyCode() + " cursor=" + mExpectedSelStart + " cache=" + vbCachedLength(), mIC);
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
@@ -784,6 +815,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void setComposingRegion(final int start, final int end) {
+        vbWrote(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -819,6 +851,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // return whether the text was (probably) set correctly
     // unfortunately this is necessary in some cases
     public boolean setComposingText(final CharSequence text, final int newCursorPosition) {
+        vbWrote(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -861,6 +894,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * invalid arguments were passed.
      */
     public boolean setSelection(final int start, final int end) {
+        vbWrote(); // vibeboard
         vbRefreshIc(); // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -931,6 +965,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void commitCorrection(final CorrectionInfo correctionInfo) {
+        vbWrote(); // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         // This has no effect on the text field and does not change its content. It only makes
@@ -942,6 +977,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void commitCompletion(final CompletionInfo completionInfo) {
+        vbWrote(); // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
         CharSequence text = completionInfo.getText();
@@ -1138,6 +1174,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // with updates. If 1) the selection is a cursor, 2) newSelStart is between oldSelStart
         // and mExpectedSelStart, and 3) newSelEnd is between oldSelEnd and mExpectedSelEnd, then
         // assume a belated update.
+        // vibeboard: ... but only as the echo of something we wrote a moment ago, and only for an update that moves the cursor
+        if (SystemClock.uptimeMillis() - mVbLastWriteMs > VB_ECHO_WINDOW_MS || (newSelStart == oldSelStart && newSelEnd == oldSelEnd)) return false;
         return (newSelStart == newSelEnd)
                 && (newSelStart - oldSelStart) * (mExpectedSelStart - newSelStart) >= 0
                 && (newSelEnd - oldSelEnd) * (mExpectedSelEnd - newSelEnd) >= 0;
@@ -1233,8 +1271,9 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public void tryFixIncorrectCursorPosition() {
         mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
-        final CharSequence textBeforeCursor = getTextBeforeCursor(
-                Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
+        // vibeboard: the text is read from the live editor, not from the cache: the cache is what is under suspicion here, and after a reload at a
+        // wrong position it holds nothing (see vbCapToCursor), which let a position of 0 stand over 8 characters of text
+        final CharSequence textBeforeCursor = isConnected() ? mIC.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0) : null;
         final CharSequence selectedText = isConnected() ? mIC.getSelectedText(0 /* flags */) : null;
         if (null == textBeforeCursor ||
                 (!TextUtils.isEmpty(selectedText) && mExpectedSelEnd == mExpectedSelStart)) {
@@ -1259,7 +1298,12 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                 // NOT_A_CURSOR_POSITION, so if they are equal, either the selection is zero-sized
                 // (simple cursor, no selection) or there is no cursor/we don't know its pos
                 final boolean wasEqual = mExpectedSelStart == mExpectedSelEnd;
+                if (mExpectedSelStart != textLength) // vibeboard: the position was wrong; the text that was read is right, so the cache follows it
+                    EditorTrace_callbackFix(mExpectedSelStart, textLength);
                 mExpectedSelStart = textLength;
+                mVbReadFailed = false;
+                mCommittedTextBeforeComposingText.setLength(0);
+                mCommittedTextBeforeComposingText.append(textBeforeCursor, 0, Math.max(0, textLength - mComposingText.length()));
                 // We can't figure out the value of mLastSelectionEnd :(
                 // But at least if it's smaller than mLastSelectionStart something is wrong,
                 // and if they used to be equal we also don't want to make it look like there is a
@@ -1296,6 +1340,10 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public boolean hasSelection() {
         return mExpectedSelEnd != mExpectedSelStart;
+    }
+
+    private static void EditorTrace_callbackFix(final int believed, final int read) {
+        dev.vibeboard.typing.EditorTrace.callback("cursor-corrected", "believed=" + believed + " read=" + read);
     }
 
     // vibeboard: the editor connection the system hands out now (writes and live reads never use one remembered from earlier)
