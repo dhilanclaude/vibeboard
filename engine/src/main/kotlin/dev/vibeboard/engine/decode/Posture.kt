@@ -34,7 +34,7 @@ class PostureParams(
     /** the most one pair of taps can move the log odds (nats) */
     val cap: Double = 4.0,
     /** weight, cap and minimum learned taps per half of the touch-ellipse angle evidence */
-    val orientW: Double = 0.5, val orientCap: Double = 2.0, val orientMin: Double = 300.0,
+    val orientW: Double = 0.5, val orientCap: Double = 2.0, val orientMin: Double = 100.0,
     /** a swipe gesture: ln of how much likelier one thumb is than two */
     val swipeLr: Double = ln(3.0),
     /** pairs further apart in time than this are no timing evidence */

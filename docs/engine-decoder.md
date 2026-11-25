@@ -2916,7 +2916,7 @@ changes with probability 0.002, before the first tap of a word 0.03, after a pau
   for one thumb as a sensor allowance).
 - *The touch ellipse's angle.* A thumb reaching across keeps its own angle. The detector learns the angle histogram of each half (12 bins)
   from taps it attributes to two thumbs; a tap on the far half then adds half the log ratio of the other half's histogram to its own (capped
-  at 2 nats) to the posture whose single thumb belongs to the other half. Until 300 taps per half are learned there is no such evidence: the
+  at 2 nats) to the posture whose single thumb belongs to the other half. Until 100 taps per half are learned there is no such evidence: the
   detector then tells one thumb from two but not which thumb (right and left keep their base ratio).
 - *A swipe gesture.* One-handed typing is more often swiped: a committed swipe multiplies the odds of one thumb by 3 and starts a new word.
 
@@ -2955,3 +2955,16 @@ two-thumb timing); nothing in the UI sets it.
 
 **Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
+
+**94b: two-thumb centres that one-handed typing does not move.** With the switch on, every posture uses its own centres, the two-thumb
+posture included: the two-thumb centres come from the taps attributed to two thumbs only (posterior-weighted sums, posture 0 of
+`touch.posture`), so a stretch of one-handed tapping (attributed to a one-thumb posture) no longer moves them. While the detector is unsure
+(no one-thumb posture at 0.6 or more) the decision uses the two-thumb centres: two thumbs are the usual posture, and an unsure tap is
+mostly a two-thumb one. The pooled history from before the posture was tracked cannot be re-attributed: it is each posture's starting
+point (20 taps per group, 8 per key, as above), so each key's two-thumb centre becomes the mean of its own two-thumb taps within a few
+dozen of them. With the switch off the decision uses the pooled centres, exactly as before. Shadow counters `posture.shadow_two.taps|decided|
+differs|posture_right|pooled_right`: labelled taps decided with two thumbs, the two-thumb centres against the pooled ones.
+The angle evidence starts once each half has 100 learned taps (was 300): a 12-bin histogram with one pseudo-count per bin already ranks the
+bins that hold a tenth of the taps or more after about 100 taps, and the evidence is halved and capped at 2 nats, so a rough histogram
+cannot decide alone. Calibration rounds typed one-handed show that a thumb reaching across the keyboard keeps roughly the angle it has on its
+own half in two-thumb typing, while the near half of a one-hand grip can differ (the near half gives no angle evidence in the detector).

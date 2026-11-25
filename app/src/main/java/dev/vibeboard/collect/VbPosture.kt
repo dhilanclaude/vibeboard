@@ -107,14 +107,16 @@ object VbPosture {
     }
 
     /**
-     * The shadow of a labelled tap (called from [StatsStore.addLabel], so behind Keep): when its decision would have used a one-thumb posture,
-     * the key the posture's centres give and the key the pooled centres give (both without context), against the final text's key.
+     * The shadow of a labelled tap (called from [StatsStore.addLabel], so behind Keep): the key the centres of the posture its decision would
+     * use give and the key the pooled centres give (both without context), against the final text's key. Counters posture.shadow.* for taps
+     * with a one-thumb deciding posture, posture.shadow_two.* for the others (the two-thumb centres, learned from two-thumb taps only).
      */
     @JvmStatic fun shadow(tap: Tap, target: Int, store: StatsStore, week: Int) {
         try {
             val pd = tap.postureDeciding
-            if (pd <= 0 || !Keys.isAlignable(target) && target != Keys.SPACE) return
-            store.count(week, "posture.shadow.taps")
+            if (tap.posture == null || !Keys.isAlignable(target) && target != Keys.SPACE) return
+            val pre = if (pd == 0) "posture.shadow_two." else "posture.shadow."
+            store.count(week, pre + "taps")
             val sig = tap.geometry.profile.signature
             val pooled = dev.vibeboard.engine.HitEngine.tableFor(sig) ?: return
             val table = tableFor(sig, pooled, Posture.of(pd)) ?: return
@@ -123,11 +125,11 @@ object VbPosture {
             val printed = if (tap.stockCode != Tap.NO_CODE) tap.stockCode else tap.code
             val k0 = f0.decide(tap.x.toDouble(), tap.y.toDouble(), printed)
             val kp = fp.decide(tap.x.toDouble(), tap.y.toDouble(), printed)
-            store.count(week, "posture.shadow.decided")
+            store.count(week, pre + "decided")
             if (k0 != kp) {
-                store.count(week, "posture.shadow.differs")
-                if (kp == target) store.count(week, "posture.shadow.posture_right")
-                if (k0 == target) store.count(week, "posture.shadow.pooled_right")
+                store.count(week, pre + "differs")
+                if (kp == target) store.count(week, pre + "posture_right")
+                if (k0 == target) store.count(week, pre + "pooled_right")
             }
         } catch (_: Throwable) {}
     }
@@ -137,17 +139,22 @@ object VbPosture {
     private class Built(val pooled: OffsetTable, val version: Long, val table: OffsetTable)
     private val tables = HashMap<String, Built>()
 
-    /** the centres the decision uses now for [signature] given the pooled ones: null = the pooled ones (switch off, two thumbs, no data) */
+    /**
+     * The centres the decision uses now for [signature] given the pooled ones: null = the pooled ones (the switch off, or no personal centres).
+     * With the switch on every posture has its own: a one-thumb posture while the detector is sure of it (posterior >= 0.6), else the two-thumb
+     * centres, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them.
+     */
     @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
         if (!live || pooled == null) return null
-        val d = deciding
-        if (d == Posture.TWO) return null
-        return tableFor(signature, pooled, d)
+        return tableFor(signature, pooled, deciding)
     }
 
-    /** the centres of [posture] for [signature]: the pooled ones moved by the posture's own taps (shrunk; [PostureCentres]) */
+    /**
+     * The centres of [posture] for [signature]: the pooled centres moved by the posture's own taps ([PostureCentres]: per group with 20 taps
+     * of the pooled value, per key with 8). The pooled history (from before the posture was tracked, one-handed taps included) cannot be
+     * re-attributed; it is only the starting point, and each key's centre becomes the mean of the posture's own taps as they accumulate.
+     */
     @JvmStatic fun tableFor(signature: String, pooled: OffsetTable, posture: Posture): OffsetTable? {
-        if (posture == Posture.TWO) return pooled
         val store = VbCollect.data()?.stats ?: return null
         val g = geoms[signature] ?: return null
         val version = store.postureVersion()
@@ -155,7 +162,14 @@ object VbPosture {
         synchronized(tables) {
             tables[key]?.let { if (it.pooled === pooled && version - it.version < REBUILD_EVERY) return it.table }
         }
-        val sums = store.postureSums(signature, posture.ordinal)
+        val table = build(store, g, pooled, posture)
+        synchronized(tables) { tables[key] = Built(pooled, version, table) }
+        return table
+    }
+
+    /** [tableFor] without the cache (tests) */
+    @JvmStatic fun build(store: StatsStore, g: KeyGeometry, pooled: OffsetTable, posture: Posture): OffsetTable {
+        val sums = store.postureSums(g.profile.signature, posture.ordinal)
         val half = g.profile.widthPx / 2f
         val cells = g.keyTable().associateBy { it.code }
         val codes = pooled.offsets.filter { Keys.isAlignable(it.code) && cells.containsKey(it.code) }
@@ -174,9 +188,7 @@ object VbPosture {
         val out = PostureCentres.derive(pp, grp, n, sx, sy, lim)
         val moved = HashMap<Int, KeyOffset>()
         for ((i, o) in codes.withIndex()) moved[o.code] = KeyOffset(o.code, out[2 * i].toFloat(), out[2 * i + 1].toFloat(), o.n, o.spaceEdge)
-        val table = OffsetTable(pooled.signature, pooled.offsets.map { moved[it.code] ?: it }, pooled.profilesUsed)
-        synchronized(tables) { tables[key] = Built(pooled, version, table) }
-        return table
+        return OffsetTable(pooled.signature, pooled.offsets.map { moved[it.code] ?: it }, pooled.profilesUsed)
     }
 
     // ---- calibration
@@ -233,7 +245,7 @@ object VbPosture {
     @JvmStatic fun overlayLine(): String {
         val p = post
         val f = forced?.let { " (test: forced)" } ?: ""
-        val use = if (live) (if (deciding == Posture.TWO) "pooled" else NAMES[deciding.ordinal]) else "off"
+        val use = if (live) NAMES[deciding.ordinal] else "pooled"
         return String.format(java.util.Locale.ROOT, "Posture: two %.2f  right %.2f  left %.2f  model %s%s", p[0], p[1], p[2], use, f)
     }
 
