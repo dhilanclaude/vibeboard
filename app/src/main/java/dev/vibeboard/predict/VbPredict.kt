@@ -251,13 +251,24 @@ object VbPredict {
      * word of a field (docs section 58): a table is otherwise made only inside a next-word prediction, which a re-opened word does not ask for. [wordChars]: the letters of
      * the word before the cursor (they are not part of the context). Nothing reaches the strip; the outcome is dropped.
      */
-    @JvmStatic fun keyTableAfterResume(sv: SettingsValues, source: TextSource, wordChars: Int) {
+    @JvmStatic fun keyTableAfterResume(sv: SettingsValues, source: TextSource, wordChars: Int) = keyTableNow(sv, source, wordChars, "pred.key_table_resume")
+
+    /**
+     * A word was committed (a Space, a punctuation mark, a line break, a pick: main thread, InputLogic, right after the key prior of the new word start was asked for): the
+     * model's letter table of the word that follows is asked for at once. It used to come only from the next-word prediction of the suggestion strip, which HeliBoard posts with
+     * a delay of 100 ms and which a letter typed sooner makes moot, so that a word whose first letter followed the Space quickly never had a table.
+     */
+    @JvmStatic fun keyTableAtWordStart(sv: SettingsValues, source: TextSource) = keyTableNow(sv, source, 0, "pred.key_table_start")
+
+    private fun keyTableNow(sv: SettingsValues, source: TextSource, wordChars: Int, counter: String) {
         try {
             if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
             if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
-            if (text.isNotEmpty()) env.submitKeyTable(text)
+            if (text.isEmpty() || dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(text)) return   // nothing to read, or this very text is being read already
+            val e = engine() ?: return
+            if (dev.vibeboard.engine.ModelKeyPriors.requested(e, text)) { VbCollect.countArm(counter); e.predictTable(text) }   // the outcome is dropped: only the boundary tap uses it
         } catch (_: Throwable) {
         }
     }

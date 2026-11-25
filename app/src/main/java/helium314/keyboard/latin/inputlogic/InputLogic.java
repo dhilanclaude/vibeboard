@@ -469,6 +469,10 @@ public final class InputLogic {
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
+        // vibeboard: a word was committed: the model's letter table for the word that follows is asked for now, not by the strip's prediction 100 ms later (which a quick first letter makes moot)
+        if (prior && !mWordComposer.isComposingWord() && (cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE || cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE_CORRECTED
+                || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PUNCT || cause == dev.vibeboard.engine.KeyPriors.CAUSE_ENTER || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PICK))
+            dev.vibeboard.predict.VbPredict.keyTableAtWordStart(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0));
         // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
         if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);

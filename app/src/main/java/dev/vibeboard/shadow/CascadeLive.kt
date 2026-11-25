@@ -262,6 +262,7 @@ object CascadeLive {
         if (System.currentTimeMillis() - activeAt > PREFETCH_ACTIVE_MS || !LlmGlue.cascadeReady()) return
         val c = readContext() ?: return
         if (c == prefetched) return
+        if (dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(c)) return   // the table request of this word slot reads the same text (a prefetch would replace it while it waits)
         prefetched = c
         LlmGlue.prefetchContext(c)
     }
