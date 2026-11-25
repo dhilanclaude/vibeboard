@@ -79,11 +79,7 @@ object VbPredict {
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
-        override fun shadowSampled(): Boolean = try {
-            if (prefs?.getBoolean("vb_prevmsg_shadow", true) == false) return false   // hidden switch (adb on an emulator): the baseline of the A/B for the extra model time
-            val every = (prefs?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
-            every <= 1 || java.util.concurrent.ThreadLocalRandom.current().nextInt(every) == 0
-        } catch (_: Throwable) { false }
+        override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
         override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             val e = engine() ?: return done(LlmOutcome.NoModel)
             e.predictLow(text, 50, gather, done)
@@ -234,6 +230,21 @@ object VbPredict {
 
     /** The text or the field changed under a pending request (a key, a pick, a cursor move). */
     @JvmStatic fun invalidate() { try { controller.invalidate() } catch (_: Throwable) {} }
+
+    /** the hidden switch of the previous-message shadow comparison (adb on an emulator): its default is on */
+    const val PREF_PREVMSG_SHADOW = "vb_prevmsg_shadow"
+
+    /**
+     * Whether this request is drawn for the shadow comparison of the previous message (which asks the model twice more, at the lowest priority): never with the switch
+     * [PREF_PREVMSG_SHADOW] off, whatever the sampling rate; else one in vb_shadow_sample_every, by a coin that knows nothing of the text. A switch that is not a boolean counts as off.
+     * [random] draws below its argument (tests).
+     */
+    @JvmStatic @JvmOverloads fun shadowDraw(p: SharedPreferences?, random: (Int) -> Int = { java.util.concurrent.ThreadLocalRandom.current().nextInt(it) }): Boolean {
+        val on = try { p?.getBoolean(PREF_PREVMSG_SHADOW, true) } catch (_: ClassCastException) { false }
+        if (on == false) return false
+        val every = (p?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
+        return every <= 1 || random(every) == 0
+    }
 
     /**
      * A word was re-opened by a cursor move (main thread, InputLogic): the key targets' letter table of the model for it, from the text before the word, as for the first
