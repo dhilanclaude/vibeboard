@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 27)
+# Vibeboard collected data: export schema (schema 28)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -449,7 +449,21 @@ of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
 
-**Schema 28: the replacement margin in effect** (branch p2-inspector). One more export-only header field, a number: `mix_margin_in_effect` (three decimals, e.g. `0.500`): the mixture's replacement margin as the word decision takes it for a lexicon word now: the user's own third number of "Custom mixture weights" while that switch is on and the margin is set, else the learned margin while `vb_learned_weights` acts, else the default (`CascadeRule.MIX_MARGIN`). The short-word and apostrophe extras are not part of it.
+**Schema 28: posture** (branch p2-posture; docs/engine-decoder.md, "Posture"). Three new members of `touch`, numbers only, behind the same gate
+(nothing from a private field), erased with the collected data:
+- `posture`: `{"fields": ["profile", "posture", "target", "w", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy"], "rows": [...]}`: per profile,
+  posture (0 two thumbs, 1 right thumb only, 2 left thumb only) and key the labelled taps' landing sums (key pitches from the printed centre, as
+  in `cells`), each tap weighted by the posture detector's posterior at that tap. The same taps as `cells`, split by posture; no order, no time.
+- `posture_model`: 38 numbers, the detector's learned sums (`PostureLearned`: same-half movement law, cross-half two-thumb law, rollover rate,
+  touch-angle histograms of each half, summed posterior); empty list before any.
+- `calibration`: `{"fields": [...], "rows": [...]}`, present with rows only when the user ran the posture calibration on the data screen: one
+  row per tap of a round, fields `profile, posture` (the round's label), `seq` (order in the round), `t_ms` (down time since the round's first
+  tap), `gap_ms` (-1 first), `key`, `prev_key`, `dx_100, dy_100` (offset from the key's centre, P x 100), `x_100, y_100` (position, P x 100),
+  `duration_ms, major_100, minor_100` (P x 100), `orientation_100` (rad x 100), `pressure_100`, `rollover`. The text typed is the fixed public
+  sentence of the calibration; the rows keep the order of the round (this is the only part of the export with an order, and only for that
+  sentence). At most 400 rows per posture; a redone round replaces the earlier one; left out of the backup copy like the tap samples.
+Counters (no schema change): `posture.*`, listed in docs/engine-decoder.md, "Posture".
+**Schema 29: the replacement margin in effect** (branch p2-inspector). One more export-only header field, a number: `mix_margin_in_effect` (three decimals, e.g. `0.500`): the mixture's replacement margin as the word decision takes it for a lexicon word now: the user's own third number of "Custom mixture weights" while that switch is on and the margin is set, else the learned margin while `vb_learned_weights` acts, else the default (`CascadeRule.MIX_MARGIN`). The short-word and apostrophe extras are not part of it.
 
 **Schema 27: the mixture weights in effect** (branch p2-sliptail-cw; docs/engine-decoder.md, section 49). Export-only header fields, numbers only:
 `mix_weights_fields` (`ngram,model`), `mix_weights_in_effect` (the two weights of the word decision as it takes them now, three decimals, e.g. `0.220,0.580`: the

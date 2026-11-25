@@ -140,6 +140,12 @@ object VbSearch {
             "learner learned decision weights decoder trust taps", VbScreen.DATA),
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
             "learner learned decision weights decoder defaults delete", VbScreen.DATA),
+        VbEntry(dev.vibeboard.collect.VbPosture.PREF, R.string.vb_posture_touch_title, R.string.vb_posture_touch_summary,
+            "posture one handed thumb hand key centres targets", VbScreen.DATA),
+        VbEntry("vb_posture_calibrate", R.string.vb_posture_calibrate, R.string.vb_posture_calibrate_summary,
+            "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.DATA),
+        VbEntry("vb_posture_calibration_delete", R.string.vb_posture_calibration_delete, R.string.vb_posture_calibration_delete_summary,
+            "posture calibration delete erase", VbScreen.DATA),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
             "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DATA),
         // Correction log

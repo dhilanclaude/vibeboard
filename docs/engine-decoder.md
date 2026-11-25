@@ -2896,3 +2896,130 @@ typist, and the custom mixture weights (section 49) already allow experiments.
 
 **Counters.** `decoder.word_to_word`: the decoder (live) replaced a typed string the keyboard's dictionary knows by another word (not by case or apostrophe
 only); `decoder.word_to_word.restored`: the user restored such a word. Counted through the tuning log, which refuses private fields; the strings are not kept.
+
+## 63. Posture: two thumbs, the right thumb only, the left thumb only (branch p2-posture, schema 28)
+
+**Why.** One touch model for every way of holding the phone averages two different typists: with one thumb the far half of the keyboard is
+reached at a stretch, so the landing points there move and spread. The plan's posture mixture is built here as a detector that runs per tap, the
+per-posture centres it allows, a shadow that measures what they would change, and a calibration the user may run. A switch
+(`vb_posture_touch`, off by default) lets the posture's centres decide.
+
+**The detector** (`engine/.../decode/Posture.kt`, `PostureDetector`): a hidden Markov filter over {two thumbs, right only, left only}, updated
+at every tap on the collector's thread (a few multiplications; about a microsecond). The prior is sticky: before a tap inside a word the posture
+changes with probability 0.002, before the first tap of a word 0.03, after a pause of 3 s or more 0.3, each time toward the base shares (generic
+0.8 / 0.1 / 0.1, then the long-run average of the user's own posterior). Evidence per tap:
+- *Timing across the halves.* One thumb must travel: the time between two taps grows with the distance between them (a movement law of the
+  Fitts kind, ln t ~ N(a1 + b1 log2(1 + D), s1^2), D in key pitches). Two thumbs make a pair on different halves fast whatever the distance
+  (the other thumb was waiting near its key): ln t ~ N(a2, s2^2). A pair on different halves adds the log ratio of the two (capped at 4 nats).
+  Same-half pairs are made by one thumb in every posture: no evidence, but they teach the movement law. Pairs more than 1 s apart are ignored.
+- *Rollover.* Two touches down at once across the halves: impossible for one thumb (generic rates 5 % of two-thumb cross pairs, 0.3 %
+  for one thumb as a sensor allowance).
+- *The touch ellipse's angle.* A thumb reaching across keeps its own angle. The detector learns the angle histogram of each half (12 bins)
+  from taps it attributes to two thumbs; a tap on the far half then adds half the log ratio of the other half's histogram to its own (capped
+  at 2 nats) to the posture whose single thumb belongs to the other half. Until 300 taps per half are learned there is no such evidence: the
+  detector then tells one thumb from two but not which thumb (right and left keep their base ratio).
+- *A swipe gesture.* One-handed typing is more often swiped: a committed swipe multiplies the odds of one thumb by 3 and starts a new word.
+
+Everything it learns are sums (movement law, cross-half law, rollover rate, two angle histograms, summed posterior: `PostureLearned`, 38
+numbers), stored as `touch.posture_model` behind Keep. Generic starting values: a1 = ln 120 ms, b1 = 0.25, s1 = 0.35; a2 = ln 120 ms, s2 =
+0.5. On synthetic sequences (PostureTest: a generic typist with mirrored thumb angles) two-thumb typing is decided as one thumb on at most
+0.5 % of taps, a change to one thumb is found within 25 taps (a few words) and the thumb is right on at least 150 of the next 160 taps.
+
+**The posture's centres** (`PostureCentres`, `VbPosture.tableFor`): the labelled taps' landing sums are kept per profile, posture and key,
+weighted by the posterior at the tap (`touch.posture`, the same kind of numbers as the touch cells). A posture's centre of a key is the pooled
+centre (today's learned centre) plus the posture's mean difference from it, shrunk twice: per group (same row, same half) with 20 taps of zero,
+then per key toward the group's difference with 8 taps; capped like the pooled centres (half the key's smaller side). A posture with few taps is
+today's model; it moves only as far as its own taps show. Widths stay shared: a per-posture width would need labelled data to be trusted.
+
+**The decision** (switch on, key targets Protected or Free with the personal hit regions): the posterior after the previous tap decides which
+centres the next touch uses: a one-thumb posture when its posterior is at least 0.6, else the pooled centres. Two thumbs therefore use exactly
+today's function, whatever the switch; a posterior-weighted mixture of the three Gaussians was compared with this rule in simulation and gave the
+same decisions within noise, so the simpler rule ships. `KeyPriors.Snapshot.field` and `zeroField` take the posture's table from
+`VbPosture.decidingTable` (null: unchanged); with the switch off nothing changes (PostureStoreTest).
+
+**Shadow** (counters, no schema change): `posture.taps.two|right|left` (most probable posture after each tap), `posture.switches` (changes of
+it), `posture.deciding.right|left` (taps whose decision would use a one-thumb posture), `posture.live_taps` (it did: switch on),
+`posture.swipes`; for labelled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centres
+and the pooled ones, both without context, give different keys), `.posture_right` and `.pooled_right` (which of the two was the final
+text's key). The debug overlay's third line shows the posterior and which centres decide.
+
+**Calibration** (data screen, at the end): three short rounds, one per posture, each typing the public sentence "the quick brown fox jumps over
+the lazy dog" twice in the dialog's field. The keyboard's own app is otherwise never looked at; during a round its taps' numbers (relative time,
+gap, key, previous key, offset from the key's centre, position, duration, touch axes, angle, pressure, rollover, with the round's posture and
+order) are held in memory and kept, in the collector's encrypted store, only when the user taps Done (`touch.calibration`; a round can be
+redone and replaces the earlier one; at most 400 taps a round; not with incognito on). Erased with the collected data, left out of the backup
+copy like the tap samples, exported with the numbers. Nothing needs it: it is evidence for evaluating the detector on labelled sequences.
+
+**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior (the emulator cannot make thumb ellipses or
+two-thumb timing); nothing in the UI sets it.
+
+**Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
+the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
+
+## 64. The decision inspector: the arithmetic of a word decision on the phone (setting `vb_decision_inspector`, branch p2-inspector)
+
+**Why.** The decoder decides each word by a score (touch log-likelihood + weighted n-gram + weighted model + weighted own-words term, a margin before it replaces the typed
+string). When a prediction is wrong the numbers were all there and none of them could be seen. The inspector shows them, for the word just decided and for the word being
+typed, with an input for any other word.
+
+**Switch and button.** `vb_decision_inspector` (Vibeboard data screen, a debug row at the end of the screen; in the settings search), off by default. On, the strip gets one
+more pinned key, `ToolbarKey.INSPECTOR`, at the right end (opposite the expand arrow). The key is in no list the user edits (not in the toolbar or pinned defaults, not in the
+customiser); the setting adds and removes it (`SuggestionStripView.updateInspectorKey`). A tap opens or closes the panel; a second tap or the close mark closes it.
+
+**Panel** (`dev.vibeboard.inspect.InspectorPanel`, drawn programmatically). The first child of the keyboard frame, above the strip, so strip and keys keep their places;
+its height counts as content for the insets and the touchable region (`InspectorUi.heightOf` in `KeyboardSwitcher.updateInsets`; without that the panel was not touchable).
+Scrollable both ways, monospace table. From the top: previous / next through the last ten decided words of the field (the word being typed is the newest, updating per key),
+the "evaluate a word" control, the close mark; one plain sentence ("Kept as typed: the best other reading, "x", led by 1.3, needed more than 1.5." / "Replaced: "x" led by
+4.2, needed more than 0.5."); the weights in effect and where they come from (catalogue: which model, "custom weights (set by you)", "learned on this phone"), the margin
+("margin (custom)" when the third number of the custom weights is set), the rule version, whether the decoder or HeliBoard's own corrector acted, whether the model's answer
+was in time, late (with how late) or not asked; the odds of the typed string against the best other reading ("about 40 to 1 for ..."); then the table, one row per reading:
+the typed string, the winner, and the best other readings (up to five; the best multi-word reading is always among them if there is one), each with touch, n-gram raw and
+weighted, model raw and weighted (or "not asked", "late", "no model", "asked, no answer yet", "model could not score", with the model's own time), the own-words term raw
+and weighted ("none" when the reading is not a user word), the margin that applies to replacing the typed string (base, short-word extra, or the apostrophe margin), the total
+and the lead over the typed string. A factor that does not exist for a reading is said, never shown as 0; a total that cannot be compared (a factor missing) is "n/a". Under the
+table: the stray-space join reading of the word with the word before it when the repair computed one. Numbers are nats with one decimal.
+
+**Which rule.** The breakdown is built from the decision's own objects (`DecisionBreakdown.of`): the decoder's hypotheses (touch, background n-gram `lmBase`, user part
+`lmLogProb - lmBase`), the cascade ticket's whole-word model scores, the weights captured when the mixture decided. When the model's scores were used (`CascadeLive` status
+ready or waited) the rule is the mixture (touch + n-gram weight x n-gram + user weight x own words + model weight x model; margin = base + short-word extra, or the apostrophe
+margin), computed with the same arithmetic as `CascadeRule.mixScore`, so the totals are bit-identical to the decision's. Otherwise (no model, not asked, or the answer came
+late) the rule is the decoder's own (alpha x touch + language model; margins of `DecoderParams`) and the totals are the hypotheses' own scores. The model's term of a reading
+outside the five the model scored is "not asked". What the decision finally committed (a learned or blocked correction, an explicit keyboard replacement) is added to the
+sentence when it differs from the rule's output.
+
+**Evaluate a word.** "evaluate a word" switches the keyboard to typing into the panel: letters and the apostrophe go into a one-word buffer, Backspace edits it, Space or Enter
+finishes it; a bar says "KEYBOARD TYPES INTO THE INSPECTOR". Nothing reaches the editor: `LatinIME.onEvent`, `onTextInput`, the four batch (swipe) entries, `pickSuggestionManually`
+and hardware keys return before the input logic; the taps are not given to the collector (`VbCollect.onTap`). Leaving the mode (the control, the close mark, a field change, the
+setting off) restores normal typing. The row for the string is scored against the SAME taps, context and user words as the shown decision, on the inspector's own thread:
+- touch term: `Decoder.alignTouch`, the decoder's own search (omissions, insertions, swaps, spelling moves, the same edit limit) over a lexicon holding just that word; several
+  words are laid end to end over the taps with a boundary that is a tap read as a space (the space key's density) or a space never tapped (`pOmitSpace`). No alignment within the
+  edit limit: the row says so and why. A string that was one of the decoder's readings takes the decision's own numbers.
+- n-gram and own-words terms: the language model's score of the string after the same previous words (`Decoder.evaluateWord`).
+- model term: the cascade's own score if the string was one of the readings it scored, else a whole-word question after the same text the model read for the decision
+  (kept on the ticket while the inspector is on), through `LlmGlue.submitPrev`, the engine's lowest priority; the row fills in when it answers. Without a ticket the model reads
+  the previous words only, and the panel says so.
+- rank among the readings with a total in the same scale (under the mixture only once the model answered); if the string was not a reading, why not
+  (`DecisionBreakdown.whyNot`): not in any dictionary; its taps cannot be aligned; cut at the shortlist (the decoder keeps the best 20 words by touch + unigram and 8 by touch
+  alone: the numbers are given); dropped by the beam search; a reading of several words behind the best one-word reading by more than the segmentation's prune, or beyond the best four.
+Limits: one word per evaluation (Space finishes it, so a reading of several words cannot be typed in; the engine takes them); a word the beam search lost but that is cut at the
+shortlist by the numbers above is reported at the shortlist (the decoder does not keep which stage dropped a word).
+
+**Memory.** The last ten decisions (typed string, taps' arrays, the decoder's result, the model's ticket) are references held by `DecisionInspector` in memory only: never stored,
+exported, logged, counted by name or put in the editor trace. They are dropped at a field start or end and when incognito is switched (`LiveDecoder.fieldChanged`), and when
+the setting goes off (also the text the tickets kept). Private fields behave like any other where the keyboard's machinery runs (nothing outlives the field); where the machinery is
+off (password, e-mail, address, lock screen, this keyboard's own screens) nothing is held and the panel says "not available here".
+
+**Cost.** Setting off: every hook is one read of a volatile boolean; nothing is computed or held (`VbInspectorTest.offIsIdenticalAndDoesNoWork`: the text typed is identical, the work
+counter stays 0). Setting on: a decision keeps references (one small object, no copy, no arithmetic); the breakdown is computed when the panel draws it. Timing check
+(`theHookCostsLessThanTheDecisionItself`, the live decision on the cached decode of the test lexicon, median of five runs of 150): 0.040 ms per call off, 0.042 ms on. Only the evaluate
+row costs a model call, at the lowest priority.
+
+**Custom weights, third number.** The "Custom mixture weights" option has a third number, the replacement margin (the base margin of the mixture, `CascadeRule.MIX_MARGIN` 0.5; the
+short-word and apostrophe extras stay on top), range 0 to 3, pre-filled with the default, same switch and reset, `vb_custom_mix_margin`. Margin 0 reproduces the decisions of before
+build 91 (`MixWeightsTest.theThirdNumberIsTheReplacementMargin`). Export schema 29: `mix_margin_in_effect`. The inspector shows "margin (custom)".
+
+**Tests.** `DecisionBreakdownTest` (engine): 20,000 random mixture decisions reproduce `CascadeRule.decide` bit for bit and the terms add up; 3,000 real decodes reproduce
+`DecodeResult.output` under the decoder's rule; the alignment equals the decoder's touch term for at least 90 % of its candidates and is never worse; impossible strings,
+two-word readings and their boundary kinds, why-not, wording. `VbInspectorTest` (14 tests through the real Suggest and InputLogic): off = identical text and no work; the
+breakdown of corrected and kept words; 200 random decisions reproduced, 16 of them replacements; keys typed into the inspector never reach the editor (also popup text, swipe);
+evaluated rows against the same taps; a field change and the setting off drop everything; private and password fields; the key is in no editable list.

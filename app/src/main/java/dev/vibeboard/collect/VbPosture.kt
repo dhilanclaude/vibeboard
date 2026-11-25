@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.collect
+
+import dev.vibeboard.engine.OffsetTable
+import dev.vibeboard.engine.KeyOffset
+import dev.vibeboard.engine.decode.Posture
+import dev.vibeboard.engine.decode.PostureCentres
+import dev.vibeboard.engine.decode.PostureDetector
+import dev.vibeboard.engine.decode.PostureLearned
+
+/**
+ * How the phone is held (docs/engine-decoder.md, "Posture"): the detector's posterior over two thumbs / right thumb only / left thumb only,
+ * updated at every tap on the collector's thread; the per-posture centres of the touch model (the pooled centres moved by what the taps
+ * attributed to a posture show, [PostureCentres]); the shadow counters; the calibration rounds the user runs from the data screen.
+ * With [live] off (the default) nothing it computes changes a key: the posterior is logged as counters and shown on the overlay.
+ */
+object VbPosture {
+    const val PREF = "vb_posture_touch"
+    const val DEFAULT = false
+    /** test hook (debug builds and the emulator rig only: a stored preference nobody sets from the UI): "two", "right" or "left" forces the
+     *  posterior to that posture (the rig cannot make thumb ellipses or real two-thumb timing); empty: the detector */
+    const val PREF_TEST = "vb_posture_test"
+
+    /** the switch: the posture-conditional centres decide (Protected and Free key targets with the personal hit regions on) */
+    @Volatile @JvmStatic var live = DEFAULT
+    @Volatile @JvmStatic var forced: Posture? = null
+
+    private var detector = PostureDetector()
+    private var learnedFrom: StatsStore? = null
+    private var lastMap = -1
+    private var lastCode = Keys.SPACE
+    private var sinceSave = 0
+    /** the posterior after the last tap (for the overlay and the deciding posture) */
+    @Volatile private var post: DoubleArray = detector.posterior()
+    /** the posture the next touch's decision uses */
+    @Volatile @JvmStatic var deciding: Posture = Posture.TWO; private set
+    /** the geometry of the last tap per layout signature (the posture centres need its rows and halves) */
+    private val geoms = java.util.concurrent.ConcurrentHashMap<String, KeyGeometry>()
+
+    // ---- calibration (only while the user runs it from the data screen)
+    /** the posture being recorded now (-1: none) */
+    @Volatile @JvmStatic var calibrating = -1; private set
+    private val calibRows = ArrayList<IntArray>()
+    private var calibStart = 0L
+    private var calibPrevDown = 0L
+    private var calibPrevCode = 0
+    private var calibPrevUp = Long.MIN_VALUE
+
+    @JvmStatic fun posterior(): DoubleArray = post.clone()
+
+    /** the learned sums the detector starts from ([StatsStore.postureModel]); called when the store is (re)loaded or erased */
+    @Synchronized @JvmStatic fun attach(store: StatsStore?) {
+        if (store === learnedFrom) return
+        learnedFrom = store
+        val v = store?.postureModelCopy()
+        detector = PostureDetector(if (v != null && v.size == PostureLearned.SIZE) PostureLearned(v) else PostureLearned())
+        post = detector.posterior(); deciding = Posture.TWO; lastMap = -1
+    }
+
+    /** everything in memory goes (the erase of the collected data) */
+    @Synchronized @JvmStatic fun forget() {
+        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; lastMap = -1; learnedFrom = null
+        synchronized(tables) { tables.clear() }
+        synchronized(calibRows) { calibRows.clear() }; calibrating = -1
+    }
+
+    /**
+     * A tap arrived (collector thread, after [TapLinker.link]). [store] null in a private field: the posterior moves (in memory) but nothing
+     * is learned, counted or kept.
+     */
+    @Synchronized @JvmStatic fun onTap(tap: Tap, store: StatsStore?, week: Int) {
+        try {
+            if (store != null && store !== learnedFrom) attach(store)
+            geoms[tap.geometry.profile.signature] = tap.geometry
+            tap.postureDeciding = deciding.ordinal
+            val wordStart = !Keys.isAlignable(lastCode) || !tap.hasPrev
+            lastCode = tap.code
+            val gap = if (tap.hasPrev) tap.gapMs else -1L
+            val dist = if (tap.hasPrev) Math.hypot((tap.x - tap.prevX).toDouble(), (tap.y - tap.prevY).toDouble()) / tap.pitch else 0.0
+            val before = if (store == null) detector.learned.v.clone() else null
+            var p = detector.tap(if (tap.side == Side.L) 0 else 1, tap.orientation.toDouble(), tap.major > 0f, wordStart, gap,
+                tap.hasPrev && !tap.prevSameSide, dist, tap.hasPrev && tap.rollover)
+            if (before != null) System.arraycopy(before, 0, detector.learned.v, 0, before.size)   // nothing learned in a private field
+            forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
+            post = p
+            tap.posture = FloatArray(3) { p[it].toFloat() }
+            deciding = forced ?: PostureDetector.deciding(p)
+            if (store == null) return
+            val map = argmax(p)
+            store.count(week, "posture.taps." + NAMES[map])
+            if (lastMap >= 0 && map != lastMap) store.count(week, "posture.switches")
+            lastMap = map
+            if (tap.postureDeciding != 0) store.count(week, "posture.deciding." + NAMES[tap.postureDeciding])
+            if (live && tap.postureDeciding != 0) store.count(week, "posture.live_taps")
+            if (++sinceSave >= 50) { sinceSave = 0; store.keepPostureModel(detector.learned.v) }
+        } catch (_: Throwable) {}
+    }
+
+    /** a swipe gesture was committed: evidence for one thumb (memory only; counted when it may be kept) */
+    @Synchronized @JvmStatic fun onSwipe() {
+        try {
+            var p = detector.swipe()
+            forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
+            post = p; deciding = forced ?: PostureDetector.deciding(p); lastCode = Keys.SPACE
+            if (Keep.allowed()) VbCollect.countOnly("posture.swipes")
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * The shadow of a labelled tap (called from [StatsStore.addLabel], so behind Keep): when its decision would have used a one-thumb posture,
+     * the key the posture's centres give and the key the pooled centres give (both without context), against the final text's key.
+     */
+    @JvmStatic fun shadow(tap: Tap, target: Int, store: StatsStore, week: Int) {
+        try {
+            val pd = tap.postureDeciding
+            if (pd <= 0 || !Keys.isAlignable(target) && target != Keys.SPACE) return
+            store.count(week, "posture.shadow.taps")
+            val sig = tap.geometry.profile.signature
+            val pooled = dev.vibeboard.engine.HitEngine.tableFor(sig) ?: return
+            val table = tableFor(sig, pooled, Posture.of(pd)) ?: return
+            val f0 = dev.vibeboard.engine.KeyPriors.zeroFieldPooled(sig) ?: return
+            val fp = dev.vibeboard.engine.KeyPriors.zeroFieldWith(sig, table) ?: return
+            val printed = if (tap.stockCode != Tap.NO_CODE) tap.stockCode else tap.code
+            val k0 = f0.decide(tap.x.toDouble(), tap.y.toDouble(), printed)
+            val kp = fp.decide(tap.x.toDouble(), tap.y.toDouble(), printed)
+            store.count(week, "posture.shadow.decided")
+            if (k0 != kp) {
+                store.count(week, "posture.shadow.differs")
+                if (kp == target) store.count(week, "posture.shadow.posture_right")
+                if (k0 == target) store.count(week, "posture.shadow.pooled_right")
+            }
+        } catch (_: Throwable) {}
+    }
+
+    // ---- the per-posture centres
+
+    private class Built(val pooled: OffsetTable, val version: Long, val table: OffsetTable)
+    private val tables = HashMap<String, Built>()
+
+    /** the centres the decision uses now for [signature] given the pooled ones: null = the pooled ones (switch off, two thumbs, no data) */
+    @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
+        if (!live || pooled == null) return null
+        val d = deciding
+        if (d == Posture.TWO) return null
+        return tableFor(signature, pooled, d)
+    }
+
+    /** the centres of [posture] for [signature]: the pooled ones moved by the posture's own taps (shrunk; [PostureCentres]) */
+    @JvmStatic fun tableFor(signature: String, pooled: OffsetTable, posture: Posture): OffsetTable? {
+        if (posture == Posture.TWO) return pooled
+        val store = VbCollect.data()?.stats ?: return null
+        val g = geoms[signature] ?: return null
+        val version = store.postureVersion()
+        val key = signature + "/" + posture.ordinal
+        synchronized(tables) {
+            tables[key]?.let { if (it.pooled === pooled && version - it.version < REBUILD_EVERY) return it.table }
+        }
+        val sums = store.postureSums(signature, posture.ordinal)
+        val half = g.profile.widthPx / 2f
+        val cells = g.keyTable().associateBy { it.code }
+        val codes = pooled.offsets.filter { Keys.isAlignable(it.code) && cells.containsKey(it.code) }
+        val k = codes.size
+        val pitch = g.profile.pitch.toDouble()
+        val pp = DoubleArray(2 * k); val grp = IntArray(k); val n = DoubleArray(k); val sx = DoubleArray(k); val sy = DoubleArray(k); val lim = DoubleArray(k)
+        for ((i, o) in codes.withIndex()) {
+            val c = cells[o.code]!!
+            pp[2 * i] = o.x.toDouble(); pp[2 * i + 1] = o.y.toDouble()
+            grp[i] = g.rowOf(o.code) * 2 + (if (c.cx < half) 0 else 1)
+            val s = sums[o.code]
+            if (s != null) { n[i] = s[0]; sx[i] = s[1] * pitch; sy[i] = s[2] * pitch }
+            val side = if (c.width > 0f && c.height > 0f) minOf(c.width, c.height).toDouble() else pitch
+            lim[i] = 0.5 * side
+        }
+        val out = PostureCentres.derive(pp, grp, n, sx, sy, lim)
+        val moved = HashMap<Int, KeyOffset>()
+        for ((i, o) in codes.withIndex()) moved[o.code] = KeyOffset(o.code, out[2 * i].toFloat(), out[2 * i + 1].toFloat(), o.n, o.spaceEdge)
+        val table = OffsetTable(pooled.signature, pooled.offsets.map { moved[it.code] ?: it }, pooled.profilesUsed)
+        synchronized(tables) { tables[key] = Built(pooled, version, table) }
+        return table
+    }
+
+    // ---- calibration
+
+    /** the user started recording [posture] (0 two thumbs, 1 right thumb, 2 left thumb): taps in a non-private field are kept in memory */
+    @JvmStatic fun startCalibration(posture: Int) {
+        synchronized(calibRows) { calibRows.clear(); calibStart = 0L; calibPrevDown = 0L; calibPrevCode = 0; calibPrevUp = Long.MIN_VALUE }
+        calibrating = posture
+    }
+
+    /** the round is finished: its rows go into the store (replacing an earlier round of the same posture); returns the taps kept (-1: the
+     *  incognito switch refused it) */
+    @JvmStatic fun finishCalibration(): Int {
+        val p = calibrating; calibrating = -1
+        if (p < 0) return 0
+        val rows = synchronized(calibRows) { ArrayList(calibRows).also { calibRows.clear() } }
+        if (rows.isEmpty()) return 0
+        if (!Keep.allowed()) return -1
+        val store = VbCollect.data()?.stats ?: return 0
+        store.setCalibration(p, rows)
+        VbCollect.saveSoon()
+        return rows.size
+    }
+
+    @JvmStatic fun cancelCalibration() { calibrating = -1; synchronized(calibRows) { calibRows.clear() } }
+    @JvmStatic fun calibrationTaps(): Int = synchronized(calibRows) { calibRows.size }
+
+    /**
+     * A key press in the calibration screen's own field while a round is recorded ([dev.vibeboard.collect.VbTouch] hands it over: the keyboard's
+     * own app is otherwise never looked at). Its numbers stay in memory until the round is finished.
+     */
+    @JvmStatic fun calibrationTap(tap: Tap) {
+        val p = calibrating
+        if (p < 0) return
+        val store = VbCollect.data()?.stats ?: return
+        val g = tap.geometry
+        if (!g.hasKey(tap.code)) return
+        val pitch = tap.pitch.toDouble()
+        synchronized(calibRows) {
+            if (calibRows.size >= MAX_CALIB_TAPS) return
+            if (calibRows.isEmpty()) calibStart = tap.downMs
+            val gap = if (calibRows.isEmpty()) -1 else (tap.downMs - calibPrevDown).toInt()
+            calibRows.add(intArrayOf(store.profileId(g), p, calibRows.size, (tap.downMs - calibStart).toInt(), gap, tap.code, calibPrevCode,
+                r100((tap.x - g.centreX(tap.code)) / pitch), r100((tap.y - g.centreY(tap.code)) / pitch), r100(tap.x / pitch), r100(tap.y / pitch),
+                tap.durationMs.toInt(), r100(tap.major / pitch), r100(tap.minor / pitch), r100(tap.orientation.toDouble()),
+                r100(tap.pressure.toDouble()), if (calibPrevUp > tap.downMs) 1 else 0))
+            calibPrevDown = tap.downMs; calibPrevCode = tap.code; calibPrevUp = if (tap.upMs == Tap.NO_TIME) Long.MAX_VALUE else tap.upMs
+        }
+    }
+
+    // ---- display
+
+    /** one line for the debug overlay */
+    @JvmStatic fun overlayLine(): String {
+        val p = post
+        val f = forced?.let { " (test: forced)" } ?: ""
+        val use = if (live) (if (deciding == Posture.TWO) "pooled" else NAMES[deciding.ordinal]) else "off"
+        return String.format(java.util.Locale.ROOT, "Posture: two %.2f  right %.2f  left %.2f  model %s%s", p[0], p[1], p[2], use, f)
+    }
+
+    private fun argmax(p: DoubleArray): Int { var b = 0; for (i in 1 until p.size) if (p[i] > p[b]) b = i; return b }
+    private fun r100(v: Double) = Math.round(v * 100.0).toInt()
+    val NAMES = arrayOf("two", "right", "left")
+    /** calibration row fields (export touch.calibration.fields) */
+    val CALIB_FIELDS = listOf("profile", "posture", "seq", "t_ms", "gap_ms", "key", "prev_key", "dx_100", "dy_100", "x_100", "y_100",
+        "duration_ms", "major_100", "minor_100", "orientation_100", "pressure_100", "rollover")
+    const val MAX_CALIB_TAPS = 400
+    private const val REBUILD_EVERY = 25L
+    /** the public sentence typed in each calibration round */
+    const val CALIBRATION_TEXT = "the quick brown fox jumps over the lazy dog"
+}

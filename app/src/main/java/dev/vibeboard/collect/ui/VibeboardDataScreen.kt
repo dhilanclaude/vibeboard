@@ -64,6 +64,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var askPersonalDelete by remember { mutableStateOf(false) }
     remember { dev.vibeboard.collect.VbLearner.init(ctx) } // vibeboard: the learned decision weights are read in the background
     var confirmLearnerReset by remember { mutableStateOf(false) }
+    var showCalibration by remember { mutableStateOf(false) }      // vibeboard: the posture calibration (docs/engine-decoder.md, "Posture")
+    var confirmCalibrationDelete by remember { mutableStateOf(false) }
+    val postureLine by produceState(postureSummary()) {
+        while (true) { value = postureSummary(); delay(2000) }
+    }
     val learner by produceState(dev.vibeboard.collect.VbLearner.summary()) {
         while (true) { value = dev.vibeboard.collect.VbLearner.summary(); delay(2000) }
     }
@@ -246,6 +251,15 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_show_key_shapes_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
                     description = stringResource(R.string.vb_show_key_targets_exact_summary))
+                // vibeboard: how the phone is held (posture); at the end of the screen so that the rows above keep their places
+                PreferenceCategory(stringResource(R.string.vb_posture_header))
+                SwitchPreference(stringResource(R.string.vb_posture_touch_title), key = dev.vibeboard.collect.VbPosture.PREF, default = dev.vibeboard.collect.VbPosture.DEFAULT,
+                    description = stringResource(R.string.vb_posture_touch_summary)) { on -> dev.vibeboard.collect.VbPosture.live = on }
+                Text(postureLine, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                Preference(name = stringResource(R.string.vb_posture_calibrate), description = stringResource(R.string.vb_posture_calibrate_summary),
+                    onClick = { showCalibration = true })
+                Preference(name = stringResource(R.string.vb_posture_calibration_delete), description = stringResource(R.string.vb_posture_calibration_delete_summary),
+                    onClick = { confirmCalibrationDelete = true })
                 // vibeboard: the decision inspector (debug; at the end of the screen so that the rows above keep their places)
                 PreferenceCategory(stringResource(R.string.vb_decision_inspector_header))
                 SwitchPreference(stringResource(R.string.vb_decision_inspector_title), key = dev.vibeboard.inspect.DecisionInspector.PREF, default = dev.vibeboard.inspect.DecisionInspector.DEFAULT,
@@ -269,6 +283,14 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 ctx.prefs().edit { putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, true) }
             }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { confirmTracePrivate = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    if (showCalibration) PostureCalibrationDialog(onClose = { showCalibration = false })
+    if (confirmCalibrationDelete)
+        AlertDialog(
+            onDismissRequest = { confirmCalibrationDelete = false },
+            text = { Text(stringResource(R.string.vb_posture_calibration_delete_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmCalibrationDelete = false; VbCollect.data()?.stats?.clearCalibration(); VbCollect.saveSoon() }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmCalibrationDelete = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
     if (confirmLearnerReset)
         AlertDialog(

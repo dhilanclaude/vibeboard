@@ -191,6 +191,11 @@ class Tap(
     var hasSame = false; var sameCode = 0; var sameX = 0f; var sameY = 0f; var sameDownMs = 0L
     /** the previous tap's pointer was still down when this one went down */
     var rollover = false
+    /** the posture posterior after this tap ([VbPosture]; two thumbs, right only, left only), null if none; memory only (the per-posture sums
+     *  of the labelled tap are weighted by it) */
+    var posture: FloatArray? = null
+    /** the posture the decision of this tap used or would use ([dev.vibeboard.engine.decode.Posture] ordinal); memory only */
+    var postureDeciding = 0
     /**
      * A Space press that the stock detection would have given to a letter key: the movable top edge of the space bar decided it. It
      * is kept out of the Space statistics, which describe what the stock edge let through (the edge's own estimate relies on that).

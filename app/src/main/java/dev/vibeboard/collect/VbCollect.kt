@@ -173,6 +173,9 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
+        VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)
+        VbPosture.forced = when (p.getString(VbPosture.PREF_TEST, "")) { "two" -> dev.vibeboard.engine.decode.Posture.TWO
+            "right" -> dev.vibeboard.engine.decode.Posture.RIGHT; "left" -> dev.vibeboard.engine.decode.Posture.LEFT; else -> null }
         dev.vibeboard.engine.KeyViz.compareModel = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.engine.KeyViz.setExact(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
@@ -347,6 +350,12 @@ object VbCollect {
         r.executor.execute { save(r, force = false); if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {} }
     }
 
+    /** vibeboard: a posture calibration round is being recorded and the open field is the keyboard's own app (the calibration screen) */
+    @JvmStatic fun calibratingHere(): Boolean = VbPosture.calibrating >= 0 && rt?.collector?.fieldClass == FieldClass.OWN_APP
+
+    /** vibeboard: something the user did on a screen (a calibration round) is saved at the next batch, not only after typing */
+    @JvmStatic fun saveSoon() = safe { scheduleSave(it) }
+
     private fun save(r: Rt, force: Boolean) {
         try {
             val t0 = System.nanoTime()
@@ -500,6 +509,7 @@ object VbCollect {
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
         try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
+        try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centres and a calibration round in progress
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
