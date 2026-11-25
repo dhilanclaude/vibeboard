@@ -1313,6 +1313,11 @@ New dictionary:
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. Off by default; while off, the data collection only counts what it would have changed</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
+    <string name="vb_shapes_header">Key shapes</string>
+    <string name="vb_show_key_shapes_title">Show key shapes</string>
+    <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. Only with Key targets on (Protected or Free). Nothing is stored.</string>
+    <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>
+    <string name="vb_show_key_targets_exact_summary">With the key-target view on: draw the slow, pixel-exact picture (the reference) instead of the borders as line work. Debug only.</string>
     <string name="vb_show_key_targets_title">Show key targets (debug)</string>
     <string name="vb_show_key_targets_summary">The key-target overlay: draws over the keys where each key\'s region is right now, as a tap would be decided. Bold lines are the borders in effect, thin dashed lines the borders with the key targets set the other way (Off against the mode chosen); a light fill marks area a key gained beyond its printed cell. Updated after every key. Not in password fields. Nothing is stored.</string>
     <string name="vb_collect_warnings_title">Warn about saving problems</string>
