@@ -48,7 +48,8 @@ object CollectCodec {
     /** 23: tuning events gain ref (shared with the correction log entry of the word, 0 none) and taught (the corrected outcome the user taught on the review screen, see TaughtOutcome); export-only keys learned_corrections_blocked, _protected, _taught; counters review.* */
     /** 24: decoder.short_kind (the typed string's short-word class for rule version 8: bit 1 the short-unknown bonus was added to it, bit 2 it is a one-letter chat abbreviation, LiveDecoder.CHAT_LETTER_BONUS); decoder_fields also names segment (written since 22) */
     /** 27: export-only keys mix_weights_fields, mix_weights_in_effect ("ngram,model": the word-mixture weights the decision uses now) and mix_weights_custom (1 when they are the user's own, switch vb_custom_mix) */
-    const val SCHEMA = 27
+    /** 28: touch.posture (per profile, posture and key the posterior-weighted landing sums), touch.posture_model (the posture detector's learned sums) and touch.calibration (the user's calibration rounds: per-tap numbers of a fixed public sentence with the posture label; only when the user ran one) */
+    const val SCHEMA = 28
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -203,6 +204,15 @@ object CollectCodec {
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass, *t.ext.v)
             }
+            raw("}")
+            // schema 28: posture (docs/engine-decoder.md, "Posture")
+            val pcells = s.postureCells.entries.sortedWith(compareBy({ it.key.profile }, { it.key.posture }, { it.key.target }))
+            raw(","); name("posture"); raw("{"); name("fields"); strs(listOf("profile", "posture", "target") + StatsStore.POSTURE_FIELDS)
+            raw(","); name("rows"); list(pcells) { (k, a) -> raw("["); i(k.profile); raw(","); i(k.posture); raw(","); i(k.target); for (v in a) { raw(","); d(v) }; raw("]") }
+            raw("}")
+            raw(","); name("posture_model"); list((s.postureModel ?: DoubleArray(0)).asList()) { d(it) }
+            raw(","); name("calibration"); raw("{"); name("fields"); strs(VbPosture.CALIB_FIELDS)
+            raw(","); name("rows"); list(s.calibration.entries.sortedBy { it.key }.flatMap { it.value }) { r -> ints(*r) }
             raw("}")
             raw("}") // touch
 
@@ -414,6 +424,29 @@ object CollectCodec {
                             else -> p.skip()
                         }
                     }
+                }
+                "posture" -> p.obj { m ->
+                    if (m == "rows") p.array {
+                        val v = ArrayList<Double>()
+                        p.array { _ -> v += p.double() }
+                        val nf = StatsStore.POSTURE_FIELDS.size
+                        if (v.size == 3 + nf) stats.postureCells[PostureKey(v[0].toInt(), v[1].toInt(), v[2].toInt())] = DoubleArray(nf) { v[3 + it] }
+                    } else p.skip()
+                }
+                "posture_model" -> {
+                    val v = ArrayList<Double>(); p.array { v += p.double() }
+                    if (v.size == dev.vibeboard.engine.decode.PostureLearned.SIZE) stats.postureModel = v.toDoubleArray()
+                }
+                "calibration" -> p.obj { m ->
+                    if (m == "rows") {
+                        val by = HashMap<Int, ArrayList<IntArray>>()
+                        val nf = VbPosture.CALIB_FIELDS.size
+                        p.array {
+                            val r = ArrayList<Int>(); p.array { _ -> r += p.int() }
+                            if (r.size == nf) by.getOrPut(r[1]) { ArrayList() }.add(r.toIntArray())
+                        }
+                        for ((k, rows) in by) stats.calibration[k] = rows
+                    } else p.skip()
                 }
                 else -> p.skip()
             }

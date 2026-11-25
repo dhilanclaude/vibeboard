@@ -194,11 +194,12 @@ class Collector(
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
         if (!seeingTaps) return
-        if (!collectingTaps) { linker.link(tap); inbox = tap; return } // a private field: the tap is followed for the composing word only, nothing is counted
+        if (!collectingTaps) { linker.link(tap); VbPosture.onTap(tap, null, 0); inbox = tap; return } // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
         closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
         lastActivity = now()
         linker.link(tap)
         val w = week()
+        VbPosture.onTap(tap, store, w)   // the posture posterior at this tap (docs/engine-decoder.md, "Posture")
         store.addTapObservation(tap, w)
         nearEdge.onTap(tap, w)
         priorWatch.onTap(tap, w)

@@ -149,8 +149,15 @@ object KeyPriors {
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
         @Volatile private var fieldP: TapField? = null
         @Volatile private var fieldF: TapField? = null
+        @Volatile private var postureField: PostureField? = null
         /** the single decision function of [m] for this state (built once per mode, any thread; immutable) */
         fun field(m: TapMode): TapField {
+            // vibeboard: the posture-conditional centres (switch vb_posture_touch, off by default; docs/engine-decoder.md "Posture"): only for a
+            // one-thumb posture the detector is sure enough of; two thumbs (and the switch off) keep the function below exactly
+            dev.vibeboard.collect.VbPosture.decidingTable(signature, offsets)?.let { pt ->
+                postureField?.let { if (it.table === pt && it.mode == m) return it.field }
+                return buildField(geometry, touch, pt, prior, m).also { postureField = PostureField(pt, m, it) }
+            }
             val f = if (m == TapMode.FREE) fieldF else fieldP
             if (f != null) return f
             val built = buildField(geometry, touch, offsets, prior, m)
@@ -245,6 +252,28 @@ object KeyPriors {
      * the layout in this process (no touch model in memory yet: the hit regions then). Any thread; built once per touch model, offsets and mode.
      */
     @JvmStatic fun zeroField(signature: String): TapField? {
+        if (!enabled || oldRule) return null
+        dev.vibeboard.collect.VbPosture.decidingTable(signature, offsetsFor(signature))?.let { return zeroFieldWith(signature, it) } // vibeboard: posture (off by default)
+        return zeroFieldPooled(signature)
+    }
+
+    /** the field of [Snapshot.field] with a posture's centres */
+    class PostureField(val table: OffsetTable, val mode: TapMode, val field: TapField)
+    @Volatile private var postureZero: Zero? = null
+
+    /** [zeroField] with other learned centres ([table]: a posture's, docs/engine-decoder.md "Posture"); null where [zeroField] would be */
+    @JvmStatic fun zeroFieldWith(signature: String, table: OffsetTable): TapField? {
+        if (!enabled || oldRule) return null
+        val tm = touchOf[signature] ?: return null
+        val m = mode; val p = fieldParams(m)
+        postureZero?.let { if (it.signature == signature && it.touch === tm && it.offsets === table && it.mode == m && it.params === p) return it.field }
+        val f = buildField(tm.geometry, tm, table, null, m)
+        postureZero = Zero(signature, tm, table, m, p, f)
+        return f
+    }
+
+    /** [zeroField] with the pooled centres whatever the posture (the posture shadow compares the two) */
+    @JvmStatic fun zeroFieldPooled(signature: String): TapField? {
         if (!enabled || oldRule) return null
         val tm = touchOf[signature] ?: return null
         val off = offsetsFor(signature); val m = mode; val p = fieldParams(m)

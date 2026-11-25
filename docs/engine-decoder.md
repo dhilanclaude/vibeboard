@@ -2896,3 +2896,62 @@ typist, and the custom mixture weights (section 49) already allow experiments.
 
 **Counters.** `decoder.word_to_word`: the decoder (live) replaced a typed string the keyboard's dictionary knows by another word (not by case or apostrophe
 only); `decoder.word_to_word.restored`: the user restored such a word. Counted through the tuning log, which refuses private fields; the strings are not kept.
+
+## 63. Posture: two thumbs, the right thumb only, the left thumb only (branch p2-posture, schema 28)
+
+**Why.** One touch model for every way of holding the phone averages two different typists: with one thumb the far half of the keyboard is
+reached at a stretch, so the landing points there move and spread. The plan's posture mixture is built here as a detector that runs per tap, the
+per-posture centres it allows, a shadow that measures what they would change, and a calibration the user may run. A switch
+(`vb_posture_touch`, off by default) lets the posture's centres decide.
+
+**The detector** (`engine/.../decode/Posture.kt`, `PostureDetector`): a hidden Markov filter over {two thumbs, right only, left only}, updated
+at every tap on the collector's thread (a few multiplications; about a microsecond). The prior is sticky: before a tap inside a word the posture
+changes with probability 0.002, before the first tap of a word 0.03, after a pause of 3 s or more 0.3, each time toward the base shares (generic
+0.8 / 0.1 / 0.1, then the long-run average of the user's own posterior). Evidence per tap:
+- *Timing across the halves.* One thumb must travel: the time between two taps grows with the distance between them (a movement law of the
+  Fitts kind, ln t ~ N(a1 + b1 log2(1 + D), s1^2), D in key pitches). Two thumbs make a pair on different halves fast whatever the distance
+  (the other thumb was waiting near its key): ln t ~ N(a2, s2^2). A pair on different halves adds the log ratio of the two (capped at 4 nats).
+  Same-half pairs are made by one thumb in every posture: no evidence, but they teach the movement law. Pairs more than 1 s apart are ignored.
+- *Rollover.* Two touches down at once across the halves: impossible for one thumb (generic rates 5 % of two-thumb cross pairs, 0.3 %
+  for one thumb as a sensor allowance).
+- *The touch ellipse's angle.* A thumb reaching across keeps its own angle. The detector learns the angle histogram of each half (12 bins)
+  from taps it attributes to two thumbs; a tap on the far half then adds half the log ratio of the other half's histogram to its own (capped
+  at 2 nats) to the posture whose single thumb belongs to the other half. Until 300 taps per half are learned there is no such evidence: the
+  detector then tells one thumb from two but not which thumb (right and left keep their base ratio).
+- *A swipe gesture.* One-handed typing is more often swiped: a committed swipe multiplies the odds of one thumb by 3 and starts a new word.
+
+Everything it learns are sums (movement law, cross-half law, rollover rate, two angle histograms, summed posterior: `PostureLearned`, 38
+numbers), stored as `touch.posture_model` behind Keep. Generic starting values: a1 = ln 120 ms, b1 = 0.25, s1 = 0.35; a2 = ln 120 ms, s2 =
+0.5. On synthetic sequences (PostureTest: a generic typist with mirrored thumb angles) two-thumb typing is decided as one thumb on at most
+0.5 % of taps, a change to one thumb is found within 25 taps (a few words) and the thumb is right on at least 150 of the next 160 taps.
+
+**The posture's centres** (`PostureCentres`, `VbPosture.tableFor`): the labelled taps' landing sums are kept per profile, posture and key,
+weighted by the posterior at the tap (`touch.posture`, the same kind of numbers as the touch cells). A posture's centre of a key is the pooled
+centre (today's learned centre) plus the posture's mean difference from it, shrunk twice: per group (same row, same half) with 20 taps of zero,
+then per key toward the group's difference with 8 taps; capped like the pooled centres (half the key's smaller side). A posture with few taps is
+today's model; it moves only as far as its own taps show. Widths stay shared: a per-posture width would need labelled data to be trusted.
+
+**The decision** (switch on, key targets Protected or Free with the personal hit regions): the posterior after the previous tap decides which
+centres the next touch uses: a one-thumb posture when its posterior is at least 0.6, else the pooled centres. Two thumbs therefore use exactly
+today's function, whatever the switch; a posterior-weighted mixture of the three Gaussians was compared with this rule in simulation and gave the
+same decisions within noise, so the simpler rule ships. `KeyPriors.Snapshot.field` and `zeroField` take the posture's table from
+`VbPosture.decidingTable` (null: unchanged); with the switch off nothing changes (PostureStoreTest).
+
+**Shadow** (counters, no schema change): `posture.taps.two|right|left` (most probable posture after each tap), `posture.switches` (changes of
+it), `posture.deciding.right|left` (taps whose decision would use a one-thumb posture), `posture.live_taps` (it did: switch on),
+`posture.swipes`; for labelled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centres
+and the pooled ones, both without context, give different keys), `.posture_right` and `.pooled_right` (which of the two was the final
+text's key). The debug overlay's third line shows the posterior and which centres decide.
+
+**Calibration** (data screen, at the end): three short rounds, one per posture, each typing the public sentence "the quick brown fox jumps over
+the lazy dog" twice in the dialog's field. The keyboard's own app is otherwise never looked at; during a round its taps' numbers (relative time,
+gap, key, previous key, offset from the key's centre, position, duration, touch axes, angle, pressure, rollover, with the round's posture and
+order) are held in memory and kept, in the collector's encrypted store, only when the user taps Done (`touch.calibration`; a round can be
+redone and replaces the earlier one; at most 400 taps a round; not with incognito on). Erased with the collected data, left out of the backup
+copy like the tap samples, exported with the numbers. Nothing needs it: it is evidence for evaluating the detector on labelled sequences.
+
+**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior (the emulator cannot make thumb ellipses or
+two-thumb timing); nothing in the UI sets it.
+
+**Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
+the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
