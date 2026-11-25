@@ -134,6 +134,8 @@ class ShadowInputMethodService {
         var composingEnd = -1
         var currentInputType = InputType.TYPE_CLASS_TEXT
         var currentImeOptions = 0 // vibeboard
+        /** false while the keyboard's view is hidden: selection updates then reach LatinIME but are not acted on (vibeboard) */
+        var viewShown = true
         /** the composing and deleting calls the keyboard made, in order (vibeboard) */
         val callLog = mutableListOf<String>()
         /** an editor that answers reads with old text for a while (vibeboard): the text it had, and how many reads still get it */
@@ -185,6 +187,7 @@ class ShadowInputMethodService {
             composingEnd = -1
             currentInputType = InputType.TYPE_CLASS_TEXT
             currentImeOptions = 0
+            viewShown = true
             callLog.clear()
             composingTexts.clear()
             staleText = null
@@ -206,7 +209,7 @@ class ShadowInputMethodService {
     @Implementation
     fun getCurrentInputConnection() = ic
     @Implementation
-    fun isInputViewShown() = true // otherwise selection updates will do nothing
+    fun isInputViewShown() = viewShown // true by default, otherwise selection updates will do nothing
 
     // essentially this is the text field we're editing in
     private val ic = object : InputConnection {

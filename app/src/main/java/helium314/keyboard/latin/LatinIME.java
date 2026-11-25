@@ -718,6 +718,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
         dev.vibeboard.typing.EditorTrace.lifeInput = true; // vibeboard
+        mInputLogic.mConnection.vbForgetHiddenSelection(); // vibeboard: a new input brings a new initial selection
         // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning, no-suggestion or incognito fields)
         final android.content.SharedPreferences vbPrefs = helium314.keyboard.latin.utils.KtxKt.prefs(this);
         final boolean vbTraceOn = vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false);
@@ -754,6 +755,7 @@ public class LatinIME extends InputMethodService implements
     public void onFinishInputView(final boolean finishingInput) {
         dev.vibeboard.typing.EditorTrace.lifeView = false; dev.vibeboard.typing.EditorTrace.callback("onFinishInputView", "finishing=" + finishingInput); // vibeboard
         StatsUtils.onFinishInputView();
+        mInputLogic.mConnection.vbForgetHiddenSelection(); // vibeboard: what the editor reports from now on is the news for the next start
         mHandler.onFinishInputView(finishingInput);
         mStatsUtilsManager.onFinishInputView();
         mGestureConsumer = GestureConsumer.NULL_GESTURE_CONSUMER;
@@ -901,8 +903,11 @@ public class LatinIME extends InputMethodService implements
             resetDictionaryFacilitatorIfNecessary();
 
             // TODO[IL]: Can the following be moved to InputLogic#startInput?
+            // vibeboard: a view start without an input start (the keyboard was hidden by an action, the field kept its focus) works from the newest
+            // selection the editor reported meanwhile, not from the selection the EditorInfo had at the time the field gained focus
+            final int[] vbSel = mInputLogic.mConnection.vbStartSelection(editorInfo.initialSelStart, editorInfo.initialSelEnd);
             if (!mInputLogic.mConnection.resetCachesUponCursorMoveAndReturnSuccess(
-                    editorInfo.initialSelStart, editorInfo.initialSelEnd,
+                    vbSel[0], vbSel[1],
                     false /* shouldFinishComposition */)) {
                 // Sometimes, while rotating, for some reason the framework tells the app we are not
                 // connected to it and that means we can't refresh the cache. In this case, schedule
@@ -1048,6 +1053,7 @@ public class LatinIME extends InputMethodService implements
         // view is not displayed we have no means of showing suggestions anyway, and if it is then
         // we want to show suggestions anyway.
         SettingsValues settingsValues = mSettings.getCurrent();
+        if (!isInputViewShown()) mInputLogic.mConnection.vbNoteHiddenSelection(newSelStart, newSelEnd); // vibeboard: the news is kept for the next view start
         if (isInputViewShown()
                 && mInputLogic.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 composingSpanStart, composingSpanEnd, settingsValues)) {
