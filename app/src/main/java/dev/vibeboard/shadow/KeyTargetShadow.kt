@@ -40,18 +40,19 @@ object KeyTargetShadow : KeyTargetHook {
     override fun capture(typed: String): Any? = if (KeyPriors.enabled) null else LiveDecoder.shadowNoteFor(typed)
 
     override fun evaluate(job: KeyTargetJob) {
+        if (dev.vibeboard.collect.Quiet.on) return   // measuring only
         if (job.taps.any { it.priorState != KeyPriors.NOT_IN_PLAY }) {
             // the prior was in play for this word: the other rule is the static one, which every touch remembered
             val static = KeyTargetTally.staticCodes(job)
             KeyTargetTally.count(job, static, KeyTargetTally.MODE_ON)
             // the third rule, the model-mixed prior: decided after the word on the decoder's thread from the snapshot each touch used
-            if (ModelKeyPriors.shadowWanted()) DecoderShadow.executor.execute { modelShadow(job, static) }
+            if (ModelKeyPriors.shadowWanted()) DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modelShadow(job, static) } }
             // the modes of "Key targets" side by side on these taps (each touch kept its snapshot)
-            if (dev.vibeboard.collect.VbCollect.collecting()) DecoderShadow.executor.execute { modeShadow(job, static) }
+            if (dev.vibeboard.collect.VbCollect.collecting()) DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modeShadow(job, static) } }
             return
         }
         if (KeyPriors.enabled || !DecoderShadow.enabled) return
-        DecoderShadow.executor.execute { compute(job) }
+        DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { compute(job) } }
     }
 
     // ---- decoder thread only

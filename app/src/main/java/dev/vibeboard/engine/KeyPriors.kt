@@ -660,7 +660,9 @@ object KeyPriors {
             val s = compute(r)
             val ms = (clock() - t0) / 1e6f
             slowDown(ms)
-            val cpu = (cpuNs() - c0) / 1e6f
+            val cpuD = cpuNs() - c0
+            dev.vibeboard.collect.Cpu.add(dev.vibeboard.collect.Cpu.Stage.KEY_PRIOR, cpuD)
+            val cpu = cpuD / 1e6f
             if (!r.preview) {
                 if (r.ahead) { Timing.recordHist("key_prior_ahead", ms, r.taps.size); Timing.recordHist("key_prior_ahead_cpu", cpu, r.taps.size) }
                 else { Timing.record("key_prior", ms, r.taps.size); Timing.recordHist("key_prior_cpu", cpu, r.taps.size) }

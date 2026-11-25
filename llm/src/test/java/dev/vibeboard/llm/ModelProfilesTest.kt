@@ -33,7 +33,12 @@ class ModelProfilesTest {
         // the other entries are untouched
         assertEquals(ModelProfiles.SMOLLM2_135M_Q8_0, ModelProfiles.forFile(q8Sha, 144_810_560L))
         assertEquals(ModelProfiles.LFM_350M, ModelProfiles.forFile(ModelCatalog.Q4_K_M.sha256, ModelCatalog.Q4_K_M.sizeBytes))
-        assertEquals(5, ModelProfiles.files.size)
+        assertEquals(7, ModelProfiles.files.size)
+        val dg = ModelProfiles.forFile("021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab", 91_293_952L)
+        assertEquals(ModelProfiles.DISTILGPT2_Q8_0, dg); assertTrue(dg.known); assertEquals(0.25, dg.ngramWeight, 0.0); assertEquals(0.52, dg.modelWeight, 0.0)
+        val py = ModelProfiles.forFile("ce6edb37d9f0ad999efac787f733fb28c28a1f35c1309756f9dcbb6dbbeeecfa", 76_721_760L)
+        assertEquals(ModelProfiles.PYTHIA_70M_Q8_0, py); assertTrue(py.known); assertEquals(0.24, py.ngramWeight, 0.0); assertEquals(0.53, py.modelWeight, 0.0)
+        for (p in listOf(dg, py)) { assertEquals(0.4, p.swipeNgramWeight, 0.0); assertEquals(1.0, p.swipeModelWeight, 0.0) }   // the generic swipe weights
         assertEquals(ModelProfiles.files.size, ModelProfiles.files.map { it.sha256 }.toSet().size, "one entry per file")
         assertNotEquals(q4Sha, q8Sha)
     }

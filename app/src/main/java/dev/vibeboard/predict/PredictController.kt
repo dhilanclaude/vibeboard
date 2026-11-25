@@ -146,6 +146,11 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      * Whenever no model request is made, the personal predictions without the model may replace the strip ([personalWithoutModel]).
      */
     fun onStripShown(req0: StripRequest, modelAllowed: Boolean = true): Boolean {
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
+        try { return stripShown(req0, modelAllowed) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.LLM_GLUE_PREDICT, cpu0) }
+    }
+
+    private fun stripShown(req0: StripRequest, modelAllowed: Boolean): Boolean {
         val s0 = req0.shown
         if (!s0.isPrediction) return false
         // an empty field: the user's own start suggestions stay; the hint to set some (none set) gives way to predictions, as an empty strip
@@ -186,7 +191,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         // per message: how often a previous message was available at all (messages in which the model was asked at least once)
         if (req.messageId != 0L && req.messageId != lastMessageId) { lastMessageId = req.messageId; sink.countPrev("msgs"); if (req.prefix.isNotEmpty()) sink.countPrev("msgs_with_prev") }
         askModel(req, id, predictor, shape, ctx, modelText, if (modelCap && !req.capitalize) START_LOWER else 0)
-        shadow.onRequest(req, predictor, ctx)
+        if (!dev.vibeboard.collect.Quiet.on) shadow.onRequest(req, predictor, ctx)   // the previous-message comparison is measuring only
         return true
     }
 

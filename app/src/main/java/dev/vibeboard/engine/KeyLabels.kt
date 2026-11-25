@@ -92,7 +92,9 @@ object KeyLabels {
         executor.execute {
             if (generation.get() != gen) return@execute
             val t0 = System.nanoTime()
+            val cpu0 = dev.vibeboard.collect.Cpu.begin()
             val res = try { centroids(keyboard, zero ?: snap!!.field(mode), dx, dy) } catch (_: Throwable) { null }
+            dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
             if (res != null && generation.get() == gen) post { if (generation.get() == gen) setTargets(sig, res) }
         }
@@ -169,6 +171,11 @@ object KeyLabels {
 
     /** one animation step: every label a 1/framesLeft part of the way to its target; the keys that moved are redrawn */
     private fun frame() {
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
+        try { frameImpl() } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0) }
+    }
+
+    private fun frameImpl() {
         val view = viewRef?.get() ?: return
         val t0 = System.nanoTime()
         val keyboard = view.keyboard

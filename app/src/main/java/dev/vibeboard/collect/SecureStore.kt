@@ -175,6 +175,9 @@ class SecureStore(
     /** The key a save would use now. */
     private fun wantedKind() = if (cipher.isDeviceSecure()) KeyKind.LOCKED else KeyKind.OPEN
 
+    /** whether there is something to write (changed since the last write) */
+    @Synchronized fun dirty(): Boolean = state == State.READY && payload.changeCount() != savedChanges
+
     /** Saves if something changed (or the file needs another key) and at least [minIntervalMs] passed (or [force]). Returns true if a file was written. */
     @Synchronized fun save(force: Boolean = false, minIntervalMs: Long = 60_000): Boolean {
         if (state != State.READY) {
