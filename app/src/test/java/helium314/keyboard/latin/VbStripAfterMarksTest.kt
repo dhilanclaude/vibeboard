@@ -6,6 +6,7 @@ import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.latin.FakeDictionary.word
+import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -68,5 +69,14 @@ class VbStripAfterMarksTest : VbInputHarness() {
             assertTrue(text.startsWith("station$m"), "text '$text'")
             assertEquals(listOf("paris", "the"), strip, "strip after a pick and '$m'")
         }
+    }
+
+    @Test fun `after a double space turned into a period the strip shows sentence-start predictions`() {
+        latinIME.prefs().edit().putBoolean(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true).commit()
+        setText("")
+        FakeDictionary.nextWord = listOf(word("paris", 300), word("the", 280))
+        type("we met at the station  ")
+        assertTrue(text.startsWith("we met at the station. "), "text '$text'")
+        assertEquals(listOf("paris", "the"), strip)
     }
 }
