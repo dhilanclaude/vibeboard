@@ -145,7 +145,7 @@ class CollectorTest {
         assertEquals(1L, r.counter(Counter.MIDWORD_FIX))
         val cell = r.store.cells.entries.single { it.key.tier == Tier.GOLD }
         assertEquals('o'.code, cell.key.target)
-        // the deleted p tap was at p's centre: one key right of o
+        // the deleted p tap was at p's center: one key right of o
         assertTrue(abs(cell.value.v[TouchCell.SDX] - 1.0) < 0.01, "dx ${cell.value.v[TouchCell.SDX]}")
         assertEquals(4, r.letters(Tier.PLAIN)) // the final word's own taps
     }

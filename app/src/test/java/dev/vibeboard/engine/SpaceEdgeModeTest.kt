@@ -13,7 +13,7 @@ class SpaceEdgeModeTest {
     private val g = testGeometry(barWidth = 6 * TestKb.P)
     private val p = TestKb.P
 
-    /** Space taps land well above the bar's centre, none above its printed edge; letters above land per the usual spreads (a synthetic typist) */
+    /** Space taps land well above the bar's center, none above its printed edge; letters above land per the usual spreads (a synthetic typist) */
     private fun stats(): StatsStore {
         val s = StatsStore()
         feedNormal(s, g, Keys.SPACE, 1.0f * p, -0.3f * p, 1.0f * p, 0.15f * p, 1700, 1, minDy = -TestKb.ROW_H / 2)

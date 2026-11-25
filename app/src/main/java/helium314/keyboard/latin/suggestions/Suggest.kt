@@ -219,7 +219,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say
         dev.vibeboard.shadow.CascadeLive.askEveryWord = vb.modelEveryWord && dev.vibeboard.collect.VbCollect.machinery() // vibeboard: every-word asking of the model (no effect without a ready model)
         dev.vibeboard.collect.VbLearner.live = vb.learnedWeights // vibeboard: the learned decision weights act (switch, off by default); they learn in shadow either way
-        dev.vibeboard.llm.MixWeights.setCustom(vb.customMix) // vibeboard: the custom mixture weights (switch, off by default) replace the catalogue's and the learned ones
+        dev.vibeboard.llm.MixWeights.setCustom(vb.customMix) // vibeboard: the custom mixture weights (switch, off by default) replace the catalog's and the learned ones
         // vibeboard: a compound typed with hyphens is decided side by side by the decoder whichever corrector acts (docs/engine-decoder.md, section "Hyphens")
         val vbSides = if (decoderEligible && !wordComposer.isBatchMode && '-' in typedWordString) dev.vibeboard.engine.decode.Compounds.parts(typedWordString) else null
         val vbCpu0 = dev.vibeboard.collect.Cpu.begin()
@@ -306,7 +306,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         if (keepLowercase && vb.learnedCapitalsActive && !wordComposer.isVbHandle && !resultsArePredictions && !wordComposer.isBatchMode)
             dev.vibeboard.typing.LearnedCapitals.offeredFor(typedWordString)?.let { VbDecoderStrip.putOffer(suggestionsList, it, 2) }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
-        // vibeboard: words the user has learned to capitalise are shown and inserted in that form; everything above ranked and decided on lower-case words
+        // vibeboard: words the user has learned to capitalize are shown and inserted in that form; everything above ranked and decided on lower-case words
         val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null || handleCorrection != null
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)

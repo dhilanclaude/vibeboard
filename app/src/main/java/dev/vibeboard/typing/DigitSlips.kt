@@ -24,7 +24,7 @@ object DigitSlips {
 
     /**
      * The correction for [token] (the composing word), or null. Exactly one digit and a result of at least two letters; the digit is
-     * replaced by the letter below it on the top row or by that letter's neighbours, and exactly one result has to be a word (or the
+     * replaced by the letter below it on the top row or by that letter's neighbors, and exactly one result has to be a word (or the
      * letter below it is clearly the most frequent). [isValid] and [frequency] ask the dictionaries (case-insensitive, user dictionary
      * included).
      */

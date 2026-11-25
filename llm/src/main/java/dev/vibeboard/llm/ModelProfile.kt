@@ -40,7 +40,7 @@ object ModelProfiles {
     val SMOLLM2_135M_Q8_0 = ModelProfile("smollm2-135m-q8_0", "SmolLM2 135M, Q8_0", true, 0.22, 0.58, DEFAULT_PRIMING, swipeNgramWeight = 0.3, swipeModelWeight = 1.05)
 
     /**
-     * The word-mixture weights of the 4-bit SmolLM2 file. For now the 8-bit file's (the same network, quantised further); the file's own fit replaces them here,
+     * The word-mixture weights of the 4-bit SmolLM2 file. For now the 8-bit file's (the same network, quantized further); the file's own fit replaces them here,
      * in these two constants and nowhere else.
      */
     const val SMOLLM2_135M_Q4_K_M_NGRAM_WEIGHT = 0.22

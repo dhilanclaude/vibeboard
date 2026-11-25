@@ -6,6 +6,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -57,6 +63,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val capsCount by pollWhileShown(dev.vibeboard.typing.LearnedCapitals.learnedCount(), 2000L) { dev.vibeboard.typing.LearnedCapitals.learnedCount() }
     remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
     var confirmPersonalForget by remember { mutableStateOf(false) }
+    var showSlips by remember { mutableStateOf(false) }             // vibeboard: the one-time clean-up of learned words that look like slips (docs/engine-decoder.md, "Learning with doubt")
     var confirmCaps by remember { mutableStateOf(false) }          // vibeboard: every irreversible delete asks first
     var confirmRecentHours by remember { mutableStateOf(0) }       // 0: none asked, 1 or 24: the hours to forget
     var askPersonalDelete by remember { mutableStateOf(false) }
@@ -255,6 +262,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 PreferenceCategory(stringResource(R.string.vb_decision_inspector_header))
                 SwitchPreference(stringResource(R.string.vb_decision_inspector_title), key = dev.vibeboard.inspect.DecisionInspector.PREF, default = dev.vibeboard.inspect.DecisionInspector.DEFAULT,
                     description = stringResource(R.string.vb_decision_inspector_summary)) { on -> dev.vibeboard.inspect.DecisionInspector.apply(on) }
+                // vibeboard: the one-time clean-up (at the end of the screen so that the rows above keep their places): the list is shown on the phone only
+                PreferenceCategory(stringResource(R.string.vb_slips_header))
+                Preference(name = stringResource(R.string.vb_slips_title), description = stringResource(R.string.vb_slips_summary), onClick = { showSlips = true })
                 // vibeboard: "Only what typing needs" and the battery line (at the end of the screen so that the rows above keep their places)
                 PreferenceCategory(stringResource(R.string.vb_quiet_header))
                 SwitchPreference(stringResource(R.string.vb_quiet_title), key = dev.vibeboard.collect.Quiet.PREF, default = dev.vibeboard.collect.Quiet.DEFAULT,
@@ -283,6 +293,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmTracePrivate = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
     if (showCalibration) PostureCalibrationDialog(onClose = { showCalibration = false })
+    if (showSlips) SlipsDialog(onClose = { showSlips = false })
     if (confirmCalibrationDelete)
         AlertDialog(
             onDismissRequest = { confirmCalibrationDelete = false },
@@ -352,3 +363,58 @@ private fun appVersion(ctx: android.content.Context): String = try {
     val p = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
     "${ctx.packageName} ${p.versionName}"
 } catch (_: Throwable) { ctx.packageName }
+
+/**
+ * The one-time clean-up (docs/engine-decoder.md, "Learning with doubt"): the learned words that the rule for slips would not have learned, listed on the phone
+ * only (never exported, never logged), all checked to be forgotten; the user unchecks what they meant, forgets the checked ones after a confirmation, or keeps
+ * all (the words are then vouched for and never listed again).
+ */
+@Composable
+private fun SlipsDialog(onClose: () -> Unit) {
+    val loaded by produceState<Pair<Boolean, List<dev.vibeboard.personal.VbPersonal.Doubtful>>?>(null) {
+        value = withContext(Dispatchers.IO) { Pair(dev.vibeboard.personal.VbPersonal.cleanupReady(), dev.vibeboard.personal.VbPersonal.doubtfulWords()) }
+    }
+    var unchecked by remember { mutableStateOf(setOf<String>()) }
+    var confirm by remember { mutableStateOf(false) }
+    val shown = loaded?.second?.take(SLIPS_SHOWN) ?: emptyList()
+    val forget = shown.filter { it.word !in unchecked }.map { it.word }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            text = { Text(stringResource(R.string.vb_slips_confirm, forget.size)) },
+            confirmButton = { TextButton(onClick = { dev.vibeboard.personal.VbPersonal.forgetWords(forget); onClose() }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val l = loaded
+                when {
+                    l == null -> Text(stringResource(R.string.vb_slips_loading))
+                    !l.first -> Text(stringResource(R.string.vb_slips_not_ready))
+                    l.second.isEmpty() -> Text(stringResource(R.string.vb_slips_empty))
+                    else -> {
+                        Text(stringResource(R.string.vb_slips_intro), style = MaterialTheme.typography.bodyMedium)
+                        if (l.second.size > shown.size) Text(stringResource(R.string.vb_slips_more, shown.size, l.second.size), style = MaterialTheme.typography.bodySmall)
+                        for (d in shown) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = d.word !in unchecked, onCheckedChange = { unchecked = if (it) unchecked - d.word else unchecked + d.word })
+                            Text(d.word)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { if (shown.isNotEmpty()) TextButton(enabled = forget.isNotEmpty(), onClick = { confirm = true }) { Text(stringResource(R.string.vb_slips_forget, forget.size)) } },
+        dismissButton = {
+            Row {
+                if (shown.isNotEmpty()) TextButton(onClick = { dev.vibeboard.personal.VbPersonal.vouchWords(loaded?.second?.map { it.word } ?: emptyList()); onClose() }) { Text(stringResource(R.string.vb_slips_keep)) }
+                TextButton(onClick = onClose) { Text(stringResource(android.R.string.cancel)) }
+            }
+        },
+    )
+}
+
+private const val SLIPS_SHOWN = 200

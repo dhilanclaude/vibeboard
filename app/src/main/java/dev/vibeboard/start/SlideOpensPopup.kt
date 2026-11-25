@@ -17,7 +17,7 @@ object SlideOpensPopup {
     /**
      * Distance from the touch-down point, in key widths, that opens the menu. Half a key: ordinary tap jitter and the roll of
      * a finger while typing fast stay well below it (and do nothing), while the finger is still inside the key, so the menu
-     * opens before HeliBoard's own key selection by dragging would switch to the neighbouring key (it needs 8 dp beyond the edge).
+     * opens before HeliBoard's own key selection by dragging would switch to the neighboring key (it needs 8 dp beyond the edge).
      */
     const val THRESHOLD = 0.5f
 

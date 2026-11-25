@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 
 /**
  * The key-target shadow on the real keyboard with the real decoder (synthetic lexicon and taps): with context-aware targets off it computes, for the taps of
- * every labelled word, the key the context-aware rule would have given, and counts; the text typed does not depend on it. With them on it only counts.
+ * every labeled word, the key the context-aware rule would have given, and counts; the text typed does not depend on it. With them on it only counts.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [

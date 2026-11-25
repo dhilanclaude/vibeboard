@@ -58,7 +58,7 @@ class Collector(
         val replacements = ArrayList<Replacement>()
         var orig: Orig? = null
         var typedLetters = 0
-        /** a re-opened word whose text was changed: it must not be labelled as it was committed */
+        /** a re-opened word whose text was changed: it must not be labeled as it was committed */
         var edited = false
     }
 
@@ -142,7 +142,7 @@ class Collector(
     /**
      * Incognito was switched on (or off) in the open field: from this moment on nothing is collected, and what is held in memory for the open
      * word and the pending ones is dropped without becoming statistics (the user declared the field private; the words typed before the switch
-     * are not labelled afterwards). Switched off: the taps followed while it was on are dropped too, so they never become a collected word.
+     * are not labeled afterwards). Switched off: the taps followed while it was on are dropped too, so they never become a collected word.
      * Main thread, like the taps.
      */
     fun setSuspended(on: Boolean) {
@@ -157,7 +157,7 @@ class Collector(
     fun userMovedCursor() { finalizePending() }
 
     /**
-     * Called by a timer: finalises the pending words after 30 s without activity. Returns the milliseconds after which to
+     * Called by a timer: finalizes the pending words after 30 s without activity. Returns the milliseconds after which to
      * call again (there was activity since, words are still waiting), or 0 if there is nothing left to wait for.
      */
     fun onIdleCheck(): Long {
@@ -173,7 +173,7 @@ class Collector(
         lastCommit = null
     }
 
-    /** Finalises all pending words and drops the composing buffer. */
+    /** Finalizes all pending words and drops the composing buffer. */
     fun flush() {
         closeBackspace()
         discardBuf()
@@ -271,7 +271,7 @@ class Collector(
         countArm("bs." + BsKind.name(k))
     }
 
-    /** labelled taps of a final word: letter taps with a label, and of those the ones where the key that registered was not the one aimed at (a wrong letter shown) */
+    /** labeled taps of a final word: letter taps with a label, and of those the ones where the key that registered was not the one aimed at (a wrong letter shown) */
     private fun countLabels(labels: List<TapLabel>) {
         var n = 0L; var wrong = 0L
         for (l in labels) {
@@ -352,12 +352,12 @@ class Collector(
         publish()
     }
 
-    /** The composing word was cleared without a commit (reset, cancelled). */
+    /** The composing word was cleared without a commit (reset, canceled). */
     fun composingCleared() { discardBuf() }
 
     /**
      * HeliBoard re-opened [word] (text that is already in the field) as the composing word: backspacing into it or
-     * touching it. If it is one of the pending words, its original taps are kept for fix-retype labelling.
+     * touching it. If it is one of the pending words, its original taps are kept for fix-retype labeling.
      */
     fun composingRestarted(word: CharSequence) {
         if (!seeingTaps) return
@@ -388,7 +388,7 @@ class Collector(
         if (known && immediate && p.sep != null) b.deleted.add(p.sep to p.entries.size)
         b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind)
         buf = b
-        // a pending word that had been re-opened before keeps its own original labelling chance
+        // a pending word that had been re-opened before keeps its own original labeling chance
         p.orig?.let { finalizeOrig(it) }
     }
 
@@ -407,7 +407,7 @@ class Collector(
         val p = lastCommit
         lastCommit = null
         if (p == null || pending.lastOrNull() !== p || p.orig != null || !p.positionsKnown || p.dirty) {
-            // the word is not available with certain positions: whatever is typed next cannot be labelled
+            // the word is not available with certain positions: whatever is typed next cannot be labeled
             if (p != null && pending.remove(p)) finalize(p)
             buf = Buf().also { it.tainted = true; it.positionsKnown = false }
             return
@@ -445,7 +445,7 @@ class Collector(
 
     /**
      * The composing word is deleted together with its text (word deletion, held backspace): a re-opened word is not what it was
-     * when committed any more, so it must not be labelled as such.
+     * when committed any more, so it must not be labeled as such.
      */
     fun composingDeleted(letters: Int = 0) {
         if (!seeingTaps) return
@@ -592,7 +592,7 @@ class Collector(
             return
         }
         // the taps must spell exactly the text that was composing, or the buffer lost track of it (cursor moved inside the
-        // word, text changed behind our back): then no label can be trusted. Re-opened words without positions are labelled
+        // word, text changed behind our back): then no label can be trusted. Re-opened words without positions are labeled
         // from their original taps and are exempt.
         val spellsTyped = typed == null || (b!!.orig != null && !b.positionsKnown) ||
             b.entries.filterNotNull().filter { Keys.isAlignable(it.code) }.map { it.code }.toIntArray().contentEquals(Aligner.letters(typed))
@@ -652,7 +652,7 @@ class Collector(
         while (pending.isNotEmpty() && pending[0].later >= 2) finalize(pending.removeAt(0))
     }
 
-    // ---- finalising
+    // ---- finalizing
 
     private fun discardBuf(deleted: Boolean = false) {
         val b = buf ?: return
@@ -757,7 +757,7 @@ class Collector(
         else -> Labeller.typed(p.taps, p.word, p.autocorrected)
     }
 
-    /** Gold (c): backspaced letter replaced by a different neighbouring key, confirmed by the final word. */
+    /** Gold (c): backspaced letter replaced by a different neighboring key, confirmed by the final word. */
     private fun addMidWordFixes(p: Pending, week: Int, sample: Boolean, alreadyLabelled: List<Tap>?, labelledByWord: List<Tap>) {
         if (p.replacements.isEmpty() || !p.positionsKnown) return
         val cps = p.word.codePoints().toArray()
@@ -770,7 +770,7 @@ class Collector(
                 if (rep.index == cps.size && labelledByWord.none { it === rep.deleted }) Labeller.replacement(rep.deleted, Keys.SPACE, cps.size, PosClass.INNER)?.let { labels.add(it); states.add(-1) }
                 continue
             }
-            if (alreadyLabelled != null && alreadyLabelled.any { it === rep.deleted }) continue // labelled by the retype alignment of the original taps
+            if (alreadyLabelled != null && alreadyLabelled.any { it === rep.deleted }) continue // labeled by the retype alignment of the original taps
             if (rep.index >= cps.size || Keys.fold(cps[rep.index]) != rep.new.code) continue
             val pos = when { cps.size == 1 || rep.index == 0 -> PosClass.FIRST; rep.index == cps.size - 1 -> PosClass.LAST; else -> PosClass.INNER }
             Labeller.replacement(rep.deleted, rep.new.code, cps.size, pos)?.let { labels.add(it); states.add(intactBefore(p.taps, rep.index, rep.deleted)) }
@@ -793,7 +793,7 @@ class Collector(
         return index
     }
 
-    /** Hands a labelled word to the key-target shadow ([states]: per label, how many of [taps] came before its tap; null: its position in [taps]). Main thread, constant work. */
+    /** Hands a labeled word to the key-target shadow ([states]: per label, how many of [taps] came before its tap; null: its position in [taps]). Main thread, constant work. */
     private fun keyTargetsFor(taps: List<Tap>, clean: Boolean, ctx: Any?, labels: List<TapLabel>, states: IntArray?, tier: Tier?, week: Int) {
         val h = keyTargets ?: return
         if (!clean || tier == null || labels.isEmpty() || taps.isEmpty()) return

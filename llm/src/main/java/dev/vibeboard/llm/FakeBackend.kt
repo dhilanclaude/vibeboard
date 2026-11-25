@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Deterministic stand-in for the native runtime, for JVM tests of [LlmEngine], [ShadowScorer] and anything that
  * consumes their results. Scores depend only on (end of context, word), calls take [stepDelayMs] per step and
- * honour [cancel], and every misuse the real engine must prevent (native calls without a loaded model) is counted.
+ * honor [cancel], and every misuse the real engine must prevent (native calls without a loaded model) is counted.
  */
 class FakeBackend(
     @Volatile var initFeatures: String = "fake",
@@ -59,7 +59,7 @@ class FakeBackend(
     override fun cancel() { cancelCount.incrementAndGet(); cancelled = true }
     override fun clearCancel() { cancelled = false }
 
-    /** sleeps [stepDelayMs] in small slices; false if cancelled meanwhile */
+    /** sleeps [stepDelayMs] in small slices; false if canceled meanwhile */
     private fun step(): Boolean {
         var left = stepDelayMs
         while (left > 0) {

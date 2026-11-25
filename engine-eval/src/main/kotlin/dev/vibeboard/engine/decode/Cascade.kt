@@ -80,10 +80,10 @@ class Cascade(private val d1: Decoder, private val lm2: LanguageModel, private v
 }
 
 /**
- * The model with a differently capitalised context (end-to-end runs). Modes: a raw lower case (I forms by rule), b rule-based (sentence start, I forms,
+ * The model with a differently capitalized context (end-to-end runs). Modes: a raw lower case (I forms by rule), b rule-based (sentence start, I forms,
  * days and months), c model-chosen (variant of each committed word that the model finds most probable given the context so far, with [margin] nats
- * needed for a capital), d the original capitalisation where [cased] knows the sentence (else rule-based). A sentence starts with an empty context.
- * Candidates are scored in lower case, but as I forms and, except in mode a, capitalised at a sentence start; [candBest]: best of lower / Title.
+ * needed for a capital), d the original capitalization where [cased] knows the sentence (else rule-based). A sentence starts with an empty context.
+ * Candidates are scored in lower case, but as I forms and, except in mode a, capitalized at a sentence start; [candBest]: best of lower / Title.
  */
 class CaseLm(private val real: RealLm, private val mode: Char, private val margin: Double? = null, private val cased: Map<String, List<String>>? = null,
              private val candBest: Boolean = false) : LanguageModel {
@@ -129,7 +129,7 @@ class CaseLm(private val real: RealLm, private val mode: Char, private val margi
     }
 }
 
-/** `LmExpMain sim key=value...`: EvalMain's `run` with the model's capitalised variants as language models real (plain), realb, realc, realc1, realc2, reald and the "+" ones. */
+/** `LmExpMain sim key=value...`: EvalMain's `run` with the model's capitalized variants as language models real (plain), realb, realc, realc1, realc2, reald and the "+" ones. */
 fun lmExpSim(args: List<String>) {
     val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
     val real = RealLm(System.getProperty("vb.llm.lib")!!, System.getProperty("vb.llm.model")!!, (System.getProperty("vb.llm.threads") ?: "4").toInt())

@@ -124,7 +124,7 @@ object LearnedCapitals {
         if (locked) return null // Caps Lock says nothing about a mixed form
         val titleShape = letters[0].isUpperCase() && letters.drop(1).none { it.isUpperCase() }
         if (!titleShape) return Obs.Capital(typed) // a capital inside the word: iPhone, McDonald, eBay
-        // Title form: evidence only where no sentence starts, and not where the keyboard capitalised
+        // Title form: evidence only where no sentence starts, and not where the keyboard capitalized
         if (mode == CapsMode.AUTO || sentenceStart()) return Obs.Neutral
         return Obs.Capital(typed)
     }
@@ -150,7 +150,7 @@ object LearnedCapitals {
 
     /**
      * A word has been committed. Called by InputLogic where the history dictionary would learn the word (not in password,
-     * incognito or no-learning fields, not with personalised dictionaries off, not for gestures), with the word as it was
+     * incognito or no-learning fields, not with personalized dictionaries off, not for gestures), with the word as it was
      * committed ([chosen]), as it was typed ([typed], empty if it was not typed) and the shift state at its start.
      * [textBeforeCursor] is asked only when needed.
      */

@@ -27,7 +27,7 @@ class StrayJoinTest {
 
     private fun centre(c: Char): DoubleArray = geo.byCode[c.code]!!.let { doubleArrayOf(it.cx, it.cy) }
     private fun taps(s: String): Pair<DoubleArray, DoubleArray> = Pair(DoubleArray(s.length) { centre(s[it])[0] }, DoubleArray(s.length) { centre(s[it])[1] })
-    /** a tap on the bar, [down] key heights below its top edge, in the column of [col] (null: the bar's centre) */
+    /** a tap on the bar, [down] key heights below its top edge, in the column of [col] (null: the bar's center) */
     private fun barTap(col: Char?, down: Double): DoubleArray = doubleArrayOf(col?.let { centre(it)[0] } ?: bar.cx, bar.cy - bar.h / 2 + down * bar.h)
 
     private fun join(a: String, b: String, tap: DoubleArray, d: Decoder = decoder(), ctx: List<String> = emptyList()): JoinResult? {

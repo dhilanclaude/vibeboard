@@ -49,7 +49,7 @@ class CollectTouchTest {
         return MotionEvent.obtain(time - 60, time, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
     }
 
-    /** Presses [code] with the finger landing [dxPx], [dyPx] from the visible key centre; returns the touch point. */
+    /** Presses [code] with the finger landing [dxPx], [dyPx] from the visible key center; returns the touch point. */
     private fun press(code: Int, dxPx: Float = 0f, dyPx: Float = 0f, major: Float = 0f) {
         val key = ks.keyboard!!.getKey(code)!!
         val x = key.x + key.width / 2f + dxPx
@@ -109,11 +109,11 @@ class CollectTouchTest {
         val dx = cells.values.sumOf { it.v[TouchCell.SDX] } / 15
         val dy = cells.values.sumOf { it.v[TouchCell.SDY] } / 15
         assertTrue(abs(dx - 0.25 * pitchPx / p.pitch) < 0.01, "mean dx $dx")
-        // the visible key is the upper part of its cell (the vertical gap is below it): a touch on its centre is half a gap above the cell centre
+        // the visible key is the upper part of its cell (the vertical gap is below it): a touch on its center is half a gap above the cell center
         val expectedDy = -kb.mVerticalGap / 2.0 / p.pitch
         assertTrue(abs(dy - expectedDy) < 0.02, "mean dy $dy, expected $expectedDy")
         val f = kb.getKey('f'.code)!!.hitBox
-        assertTrue(abs((f.top + f.bottom) / 2f - (kb.getKey('f'.code)!!.y + (kb.getKey('f'.code)!!.height + kb.mVerticalGap) / 2f)) <= 1f) // cell centre = hit box centre in an inner row
+        assertTrue(abs((f.top + f.bottom) / 2f - (kb.getKey('f'.code)!!.y + (kb.getKey('f'.code)!!.height + kb.mVerticalGap) / 2f)) <= 1f) // cell center = hit box center in an inner row
         // touch size is stored in units of P
         val major = s.hists.entries.filter { it.key.name == "major_p" }.sumOf { it.value[HistSpecs.MAJOR.bin(0.5 * pitchPx / p.pitch)] }
         assertEquals(15L, major)   // the 15 letters; the 3 space presses reported no size (zero bin)

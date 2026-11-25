@@ -28,7 +28,7 @@ object PrevWordRule {
     const val VERSION = 1
     /** at most this many alternatives are scored */
     const val MAX_ALTS = 5
-    /** of which at most this many come from the decoder's candidates (the rest: learned pair, lexicon neighbours) */
+    /** of which at most this many come from the decoder's candidates (the rest: learned pair, lexicon neighbors) */
     const val MAX_DECODER_ALTS = 3
     /** words with fewer letters are not checked */
     const val MIN_LETTERS = 2
@@ -62,7 +62,7 @@ object PrevWordRule {
     private fun wordOk(w: String) = w.length >= 2 || w == "a"
 
     /**
-     * Real words one edit from [word] (lower case): one letter deleted, inserted or replaced, two neighbouring letters swapped, an apostrophe added or
+     * Real words one edit from [word] (lower case): one letter deleted, inserted or replaced, two neighboring letters swapped, an apostrophe added or
      * removed; most frequent first (the lexicon's unigram), at most [max]. Words of one letter other than "a" are left out.
      */
     fun neighbours(word: String, lexicon: Lexicon, max: Int): List<String> {
@@ -103,7 +103,7 @@ object PrevWordRule {
     /**
      * The alternatives of the committed word [committed] (at most [max], none equal to it): first the learned-correction words [learned] (the other side of
      * a pair the user taught), then the decoder's candidates [decoder] (in its order; single words that are lexicon words, at most [MAX_DECODER_ALTS]), then
-     * real-word neighbours from [lexicon] (most frequent first). [committedTouch]: the decoder's touch log-likelihood of the committed word (null: not among
+     * real-word neighbors from [lexicon] (most frequent first). [committedTouch]: the decoder's touch log-likelihood of the committed word (null: not among
      * its candidates). Without a lexicon only the learned words and the decoder's candidates are used, and the decoder's must then be learned words too.
      * The cost gate [gate] drops every alternative but a learned one whose touch prior (touch lead, -[unseenTouch] when unknown) is below -[gate]
      * (Double.POSITIVE_INFINITY: no gate).
@@ -140,7 +140,7 @@ object PrevWordRule {
             if (!known) continue
             if (add(a, FROM_DECODER)) fromDecoder++
         }
-        // with the gate on, a neighbour the decoder did not list passes only as an apostrophe-only form: look at all of them, not just the most frequent
+        // with the gate on, a neighbor the decoder did not list passes only as an apostrophe-only form: look at all of them, not just the most frequent
         if (lexicon != null && out.size < max) for (n in neighbours(c, lexicon, if (gate < unseenTouch) 200 else max * 3)) { if (out.size >= max) break; add(n, FROM_NEIGHBOUR) }
         return out
     }

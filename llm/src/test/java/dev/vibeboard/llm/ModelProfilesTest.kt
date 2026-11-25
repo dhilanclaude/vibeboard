@@ -8,7 +8,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The catalogue of known model files, and the resolver of the mixture weights without preferences. */
+/** The catalog of known model files, and the resolver of the mixture weights without preferences. */
 class ModelProfilesTest {
     private val q4Sha = "e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5"
     private val q8Sha = "813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455"

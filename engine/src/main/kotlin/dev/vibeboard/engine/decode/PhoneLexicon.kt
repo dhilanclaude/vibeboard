@@ -8,9 +8,9 @@ package dev.vibeboard.engine.decode
  *
  * Two rules look at the written form of an entry, which the lower-casing used to throw away:
  *  - **Acronym-only entries.** The dictionary lists many strings only in capitals ("IFK", "IDL", "NASA": 2,100 of its 158,000 lower-case keys, 1,950 of them
- *    of at most four letters). A token typed in lower case is not that spelling of the acronym, and the dictionary's frequency for it is that of the capitalised
+ *    of at most four letters). A token typed in lower case is not that spelling of the acronym, and the dictionary's frequency for it is that of the capitalized
  *    form. Such an entry keeps only a share of its frequency: [ACRONYM_PENALTY] steps of the dictionary's logarithmic scale, at [UserWords.SLOPE] per step about
- *    3 nats (a factor 20). Capitalised-only entries (names) are not changed.
+ *    3 nats (a factor 20). Capitalized-only entries (names) are not changed.
  *  - **Chat abbreviations** ([CHAT_WORDS]): words that people type in lower case in messages and that the dictionary lacks, or lists only as an acronym
  *    ("idk", "tbh", "lol", "btw"). They are lexicon words with the listed frequency, if the dictionary's is lower.
  */
@@ -78,7 +78,7 @@ object PhoneLexicon {
             if (acronymRule && isAcronymForm(w)) { if (ff > (acro[a] ?: -1)) acro[a] = ff } else if (ff > (best[a] ?: -1)) best[a] = ff
         }
         for ((a, ff) in acro) if (a !in best) best[a] = maxOf(0, ff - ACRONYM_PENALTY)
-            else if (best[a]!! < ff) best[a] = ff       // a lower-case or capitalised form exists as well: the plain maximum, as before
+            else if (best[a]!! < ff) best[a] = ff       // a lower-case or capitalized form exists as well: the plain maximum, as before
         for ((w, f) in personal) { val a = accept(w) ?: continue; val ff = maxOf(f.coerceIn(0, 255), PERSONAL_MIN_F); if (ff > (best[a] ?: -1)) best[a] = ff }
         if (chat) for ((w, f) in CHAT_WORDS) if (f > (best[w] ?: -1)) best[w] = f
         for ((w, f) in extra) { val a = accept(w) ?: continue; if (a !in best) best[a] = f.coerceIn(0, 255) }   // words the dictionary lacks: only added, never raised

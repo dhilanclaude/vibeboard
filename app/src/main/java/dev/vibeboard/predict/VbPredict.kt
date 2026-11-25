@@ -276,7 +276,7 @@ object VbPredict {
 
     /**
      * HeliBoard's predictions [shown] are on the strip (main thread, called from InputLogic.performUpdateSuggestionStripSync). [source] reads the text before the cursor from
-     * the connection's cache; [capitalize]: the keyboard capitalises now (a sentence start); [stillCurrent] is true while nothing was
+     * the connection's cache; [capitalize]: the keyboard capitalizes now (a sentence start); [stillCurrent] is true while nothing was
      * typed since; [show] puts words on the strip.
      */
     @JvmStatic @JvmOverloads fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,

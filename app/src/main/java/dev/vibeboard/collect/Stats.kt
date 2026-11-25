@@ -4,8 +4,8 @@ package dev.vibeboard.collect
 import java.util.Random
 
 /**
- * All sums of one cell (profile, week, tier, target key, ctx, speed bin). Offsets d are (touch - target centre)/P;
- * m is (target centre - previous same-side touch)/P and exists for the subset of taps with a same-side tap
+ * All sums of one cell (profile, week, tier, target key, ctx, speed bin). Offsets d are (touch - target center)/P;
+ * m is (target center - previous same-side touch)/P and exists for the subset of taps with a same-side tap
  * within 1500 ms. Taps with |d| > 2.5 only increment [FAR]. Plain doubles so cells add up element-wise.
  */
 class TouchCell {
@@ -52,7 +52,7 @@ data class HistKey(val profile: Int, val name: String, val side: Int)
 /** A near-edge cell: taps within [NearEdge.BAND_P] key pitches of the space bar's printed top edge, see [NearEdge]. All fields are small integers (key = key code produced). */
 /** The personal swipe statistics of one profile and ISO week: [dev.vibeboard.engine.swipe.SwipeSums] (25 additive sums), added only in batches of at least 10 kept swipes. */
 data class SwipeSumKey(val profile: Int, val week: Int)
-/** The landing sums of one key's labelled taps attributed to a posture (0 two thumbs, 1 right only, 2 left only) by the detector's posterior. */
+/** The landing sums of one key's labeled taps attributed to a posture (0 two thumbs, 1 right only, 2 left only) by the detector's posterior. */
 data class PostureKey(val profile: Int, val posture: Int, val target: Int)
 
 data class EdgeKey(val profile: Int, val week: Int, val mode: Int, val side: Int, val xBucket: Int, val distBucket: Int, val key: Int)
@@ -81,7 +81,7 @@ object HistSpecs {
 
 /** Names of the per-week counters. */
 object Counter {
-    // words by alignment class (labelled words only)
+    // words by alignment class (labeled words only)
     fun wordClass(c: AlignClass) = "words." + c.name.lowercase()
     const val WORDS_UNTRACKED = "words.untracked" // letters not all from taps, or text changed behind our back
     const val WORDS_EDITED = "words.edited_unlabelled" // text of a pending word deleted without re-opening it
@@ -89,9 +89,9 @@ object Counter {
     const val MIDWORD_FIX = "mid_word_fixes"
     /** a touch whose personal hit-region detection threw: the stock key was used for that touch (a number, to see that it happens) */
     const val HIT_FAILED = "hit.failed"
-    /** taps labelled as aimed at the space bar although they landed on a letter key (the space was missed) */
+    /** taps labeled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
-    /** taps on the space bar labelled as aimed at the letter the final word has there */
+    /** taps on the space bar labeled as aimed at the letter the final word has there */
     const val SPACE_FOR_LETTER = "words.space_for_letter"
     const val AC_FIRED = "autocorrect.fired"
     const val AC_UNDONE = "autocorrect.undone"
@@ -120,7 +120,7 @@ object Counter {
     const val ENGINE_SPACE_GAINED = "engine_space_gained"
 }
 
-/** One labelled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */
+/** One labeled tap in the reservoir sample. No timestamp, no sequence number. Offsets in P*100, times in ms. */
 data class TapSample(
     val profile: Int, val tier: Int, val target: Int, val pressed: Int, val dx100: Int, val dy100: Int, val ctx: Int,
     val intervalPrevMs: Int, val intervalSameMs: Int, val durationMs: Int,
@@ -150,7 +150,7 @@ class StatsStore(private val random: Random = Random()) {
     var sampleSeen = 0L; private set
     /**
      * Space-bar taps, in a reservoir of their own so that the Space taps (one in six) do not crowd the letter rows out of [sample]: taps that
-     * registered as Space (tier plain) and taps labelled as aimed at Space (the missed spaces). Same rows as [sample], offsets from the centre
+     * registered as Space (tier plain) and taps labeled as aimed at Space (the missed spaces). Same rows as [sample], offsets from the center
      * of the bar; same guarantees (uniform, random order, no timestamp, no sequence number).
      */
     val sampleSpace = ArrayList<TapSample>()
@@ -165,9 +165,9 @@ class StatsStore(private val random: Random = Random()) {
     val hitOffsets = HashMap<Int, List<HitOffsetRow>>()
 
     /**
-     * Posture (schema 28; docs/engine-decoder.md, "Posture"): per profile, posture and key the soft sums of the labelled taps' landing
-     * ([POSTURE_FIELDS]: weight, sum dx, sum dy, sum dx^2, sum dy^2 in key pitches from the printed centre, weighted by the posterior of
-     * the posture at the tap); the same kind of numbers as [cells], split by posture. Behind Keep like every labelled statistic.
+     * Posture (schema 28; docs/engine-decoder.md, "Posture"): per profile, posture and key the soft sums of the labeled taps' landing
+     * ([POSTURE_FIELDS]: weight, sum dx, sum dy, sum dx^2, sum dy^2 in key pitches from the printed center, weighted by the posterior of
+     * the posture at the tap); the same kind of numbers as [cells], split by posture. Behind Keep like every labeled statistic.
      */
     val postureCells = HashMap<PostureKey, DoubleArray>()
     /** the posture detector's learned sums ([dev.vibeboard.engine.decode.PostureLearned]; numbers only), null before any */
@@ -305,7 +305,7 @@ class StatsStore(private val random: Random = Random()) {
         addSpaceSample(sampleOf(TapLabel(tap, Keys.SPACE, PosClass.FIRST, 1, false), Tier.PLAIN, profileId(g), dx, dy))
     }
 
-    /** Labelled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
+    /** Labeled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
     @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         for (l in labels) {
@@ -315,7 +315,7 @@ class StatsStore(private val random: Random = Random()) {
         }
     }
 
-    /** Statistics of one labelled word. [r].cls null counts the word as untracked. */
+    /** Statistics of one labeled word. [r].cls null counts the word as untracked. */
     @Synchronized fun addWord(r: LabelResult, week: Int, withSample: Boolean) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         val cls = r.cls
@@ -336,7 +336,7 @@ class StatsStore(private val random: Random = Random()) {
         }
     }
 
-    /** Adds one labelled tap (cell, confusion, sample). Returns false if the target key has no centre in the tap's geometry. */
+    /** Adds one labeled tap (cell, confusion, sample). Returns false if the target key has no center in the tap's geometry. */
     private fun addLabel(l: TapLabel, tier: Tier, week: Int, withSample: Boolean): Boolean {
         val tap = l.tap
         val g = tap.geometry
@@ -416,7 +416,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /**
-     * One pair of consecutive taps of a labelled word. Everything is expressed in the order the user MEANT the two keys
+     * One pair of consecutive taps of a labeled word. Everything is expressed in the order the user MEANT the two keys
      * (first = the key meant first): for a swapped pair that is the tap that arrived second. This keeps the covariates
      * (gap, travel) comparable between swapped and not swapped pairs, which is what a model of P(swapped | covariates) needs.
      * [target1] and [target2] are the keys of [RacePair.first] and [RacePair.second] (arrival order).
@@ -441,7 +441,7 @@ class StatsStore(private val random: Random = Random()) {
     }
 
 
-    /** distance from the tap's previous same-side touch to its target's centre in px, or -1 if unknown */
+    /** distance from the tap's previous same-side touch to its target's center in px, or -1 if unknown */
     private fun travel(t: Tap, target: Int): Double {
         if (!t.hasSame || !t.geometry.hasKey(target)) return -1.0
         return Math.hypot((t.geometry.centreX(target) - t.sameX).toDouble(), (t.geometry.centreY(target) - t.sameY).toDouble())

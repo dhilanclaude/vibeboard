@@ -82,8 +82,38 @@ class PostureStoreTest {
         VbPosture.forced = dev.vibeboard.engine.decode.Posture.RIGHT
         assertNull(VbPosture.decidingTable("sig", pooled), "switch off: never a posture table")
         VbPosture.live = true; VbPosture.forced = null
-        assertNull(VbPosture.decidingTable("sig", pooled), "two thumbs (the start): the pooled centres")
         assertNull(VbPosture.decidingTable("sig", null), "no personal centres: nothing")
+    }
+
+    /** labeled taps of [codes] attributed by [post], landing [dx] key pitches right of the key's center */
+    private fun attributed(stats: StatsStore, gen: SyntheticTyper, codes: String, reps: Int, post: FloatArray, dx: Float) {
+        repeat(reps) { for (ch in codes) {
+            val t0 = gen.tap(ch.code, 150)
+            val t = Tap(t0.code, t0.x + dx * TestKb.P, t0.y, t0.downMs, TestKb.geometry, 0, 20f, 15f, 0.1f, 0.4f)
+            t.upMs = t0.upMs; t.posture = post
+            stats.addLabelled(listOf(TapLabel(t, ch.code, PosClass.INNER, 5, false)), Tier.PLAIN, week, false)
+        } }
+    }
+
+    @Test fun oneThumbTapsDoNotMoveTheTwoThumbCentres() {
+        val stats = StatsStore(Random(6)); val gen = SyntheticTyper(8)
+        val codes = "qwerasdfzxcujiopklmnbh"
+        val g = TestKb.geometry
+        val pooled = OffsetTable(g.profile.signature, codes.map { KeyOffset(it.code, 0f, 0f, 100) }, emptyList())
+        val two = floatArrayOf(1f, 0f, 0f); val right = floatArrayOf(0f, 1f, 0f)
+        attributed(stats, gen, codes, 20, two, 0f)
+        val before = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.TWO)
+        // a long stretch of right-thumb taps that land far to the right
+        attributed(stats, gen, codes, 40, right, 0.3f)
+        val after = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.TWO)
+        for (o in before.offsets) {
+            assertEquals(o.x, after[o.code]!!.x, 1e-4f, "two-thumb centre x of ${o.code}")
+            assertEquals(o.y, after[o.code]!!.y, 1e-4f)
+        }
+        // the right thumb's centers did move, by most of the 0.3 pitch
+        val r = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.RIGHT)
+        val moved = codes.map { r[it.code]!!.x - before[it.code]!!.x }.average()
+        assertTrue(moved > 0.2 * TestKb.P, "right-thumb centres moved $moved px")
     }
 
     @Test fun collectorCountsThePosturePerTap() {

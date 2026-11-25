@@ -46,6 +46,8 @@ object CollectPrefs {
  * crash the keyboard. All calls except [onSuggestions], [timing] and the persistence tasks happen on the main thread.
  */
 object VbCollect {
+    /** the numbers of [dev.vibeboard.personal.VbPersonal.storeStats] that the export carries, as personal_store_<key> (schema 30) */
+    private val STORE_STAT_KEYS = listOf("entries", "known", "once", "twice", "not_in_lexicon", "not_in_lexicon_known", "slip_like", "slip_like_known", "cleanup", "doubted", "vouched", "fixed", "band0", "band1", "band2", "band3")
     private class Rt(val app: Context) {
         val config = CollectConfig()
         val data = CollectData(StatsStore(), TimingLog { today() }, TuningLog { today() })
@@ -228,7 +230,7 @@ object VbCollect {
 
     /**
      * onStartInput, before the keyboard view starts for the field (and before anything of that start is timed): a field that will be private
-     * (asks for no personalised learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
+     * (asks for no personalized learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
      * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
      */
     @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
@@ -518,6 +520,8 @@ object VbCollect {
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()
             withDay["learned_corrections_taught"] = lc.taughtCount().toString()
+            // schema 30: numbers about the personal store (never a word): entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list, doubted, vouched, fixed, bands
+            try { dev.vibeboard.personal.VbPersonal.storeStats()?.let { st -> for (k in STORE_STAT_KEYS) withDay["personal_store_$k"] = (st[k] ?: 0).toString() } } catch (_: Throwable) {}
         } catch (_: Throwable) {}
         CollectCodec.writeGzip(r.data, withDay, out)
         return true
@@ -546,7 +550,7 @@ object VbCollect {
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
         try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
-        try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centres and a calibration round in progress
+        try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centers and a calibration round in progress
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
@@ -682,7 +686,7 @@ object VbCollect {
         }
     } catch (_: Throwable) { CorrKind.HB }
 
-    /** Finalises words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
+    /** Finalizes words after 30 s without activity; asks to be run again while words are waiting and the user is still active. */
     private val idleCheck: Runnable = Runnable {
         try {
             val r = rt ?: return@Runnable

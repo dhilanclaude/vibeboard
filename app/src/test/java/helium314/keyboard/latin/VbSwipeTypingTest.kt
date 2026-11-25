@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 /**
  * Swipe typing (vb_swipe_typing) through the real LatinIME, InputLogic and Suggest: a gesture is handed over the way PointerTracker hands it
- * (onStartBatchInput, then onEndBatchInput with the aggregated points), with synthetic traces along the key centres of the reference layout.
+ * (onStartBatchInput, then onEndBatchInput with the aggregated points), with synthetic traces along the key centers of the reference layout.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
@@ -63,7 +63,7 @@ class VbSwipeTypingTest : VbInputHarness() {
         FakeKeyboard.element = KeyboardElement.ALPHABET
     }
 
-    /** the ideal path through the key centres of [word] with a little noise: a point every 12 px or so, 8 ms apart */
+    /** the ideal path through the key centers of [word] with a little noise: a point every 12 px or so, 8 ms apart */
     private fun trace(word: String, noisePx: Double = 4.0): InputPointers {
         val ks = SwipeKeys.pathKeys(word)!!
         val p = InputPointers(256)

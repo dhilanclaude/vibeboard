@@ -21,7 +21,7 @@ class SpaceSampleTest {
         val r = s.sampleSpace.single()
         assertEquals(Keys.SPACE, r.target); assertEquals(Keys.SPACE, r.pressed); assertEquals(Tier.PLAIN.ordinal, r.tier)
         assertEquals(150, r.dx100); assertEquals(-40, r.dy100)
-        // a tap 2.4 P from the centre is in the sample, one beyond 2.5 P is not (as for the cells)
+        // a tap 2.4 P from the center is in the sample, one beyond 2.5 P is not (as for the cells)
         s.addSpecialTap(spaceTap(1, 2.4f, 0f), week, true); s.addSpecialTap(spaceTap(2, 2.6f, 0f), week, true)
         assertEquals(2, s.sampleSpace.size)
         assertEquals(240, s.sampleSpace.maxOf { it.dx100 })
@@ -37,7 +37,7 @@ class SpaceSampleTest {
         assertEquals(10, s.sample.size); assertEquals(1, s.sampleSpace.size)
         val r = s.sampleSpace.single()
         assertEquals(Keys.SPACE, r.target); assertEquals('b'.code, r.pressed); assertEquals(Tier.AUTO.ordinal, r.tier)
-        // the b key is one row above the bar and 1 P right of the bar's centre... of b's own x: b is at 6 P, the bar's centre at 5 P
+        // the b key is one row above the bar and 1 P right of the bar's center... of b's own x: b is at 6 P, the bar's center at 5 P
         assertEquals(100, r.dx100); assertEquals(Math.round(-100.0 * TestKb.ROW_H / TestKb.P).toInt(), r.dy100)
     }
 

@@ -27,7 +27,7 @@ class GestureGuardTest {
         assertFalse(g.moved(530, 300, kw, true))           // 30 px: not yet
         assertTrue(g.moved(560, 300, kw, true))            // 60 px > half a key: the swipe has started (the caller cancels the timer)
         assertFalse(g.mayLongPress())
-        g.longPressFired()                                 // a timer that fires anyway (it cannot: it was cancelled) changes nothing
+        g.longPressFired()                                 // a timer that fires anyway (it cannot: it was canceled) changes nothing
         assertTrue(g.mayStartSwipe())
         assertFalse(g.forceStart('g'.code))                // still on the first key: HeliBoard's own start decides
         assertTrue(g.forceStart('h'.code))                 // on another letter: the swipe starts however slow the finger is
@@ -56,7 +56,7 @@ class GestureGuardTest {
         assertFalse(g.moved(800, 650, kw, true)); assertTrue(g.mayLongPress())
         g.down(1000, 500, -7)                              // Backspace (a negative key code): its delete swipe stays
         assertFalse(g.moved(700, 500, kw, true)); assertTrue(g.mayLongPress())
-        g.down(500, 300, 'g'.code)                         // gestures not handled (swipe typing off): HeliBoard's behaviour
+        g.down(500, 300, 'g'.code)                         // gestures not handled (swipe typing off): HeliBoard's behavior
         assertFalse(g.moved(800, 300, kw, false)); assertTrue(g.mayLongPress())
         g.down(500, 300, 0)                                // no key
         assertFalse(g.moved(800, 300, kw, true))

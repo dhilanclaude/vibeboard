@@ -19,11 +19,11 @@ object LlmPrefs {
     /** index into [ThreadSetup.PRESETS]: pool, worker priority and cpu confinement of the compute threads */
     const val THREAD_PRESET = "vb_llm_thread_preset"
     const val DEFAULT_THREADS = 4
-    /** advanced, off by default: the two word-mixture weights below replace the catalogue's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
+    /** advanced, off by default: the two word-mixture weights below replace the catalog's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
     const val CUSTOM_MIX = "vb_custom_mix"
-    /** the custom n-gram weight (a decimal number as text, 0 to 1); absent: the loaded model's catalogue value */
+    /** the custom n-gram weight (a decimal number as text, 0 to 1); absent: the loaded model's catalog value */
     const val CUSTOM_MIX_NGRAM = "vb_custom_mix_ngram"
-    /** the custom model weight (a decimal number as text, 0 to 1.5); absent: the loaded model's catalogue value */
+    /** the custom model weight (a decimal number as text, 0 to 1.5); absent: the loaded model's catalog value */
     const val CUSTOM_MIX_MODEL = "vb_custom_mix_model"
     /** the custom replacement margin (a decimal number as text, 0 to 3): how far another reading must lead the typed string; absent: the default in effect (CascadeRule.MIX_MARGIN) */
     const val CUSTOM_MIX_MARGIN = "vb_custom_mix_margin"

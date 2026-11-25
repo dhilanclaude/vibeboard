@@ -8,12 +8,12 @@ import kotlin.math.max
 /**
  * Per-character probabilities of the typing mistakes the channel allows besides a touch landing on the wrong key (which the touch model covers).
  * The defaults are generic round values for a typist with no data of their own: a few mistakes per thousand letters, a doubled letter
- * much more likely to be dropped than another letter, a spurious touch as likely to be a repeat or a neighbour as anything else.
+ * much more likely to be dropped than another letter, a spurious touch as likely to be a repeat or a neighbor as anything else.
  */
 class MoveModel(
     /** a spurious touch before any intended letter */
     val pInsert: Double = 0.003,
-    /** shares of spurious touches: a second tap of the previous key, a tap on a neighbour of it, anywhere else */
+    /** shares of spurious touches: a second tap of the previous key, a tap on a neighbor of it, anywhere else */
     val insRepeat: Double = 0.2, val insAdjacent: Double = 0.2, val insOther: Double = 0.6,
     /** an intended letter with no touch: when it repeats the previous letter, otherwise */
     val pOmitDouble: Double = 0.02, val pOmitOther: Double = 0.001,
@@ -24,7 +24,7 @@ class MoveModel(
 
     companion object {
         /**
-         * Sets the rates from the export's word-class counters: spurious touches, missed letters and transpositions per labelled
+         * Sets the rates from the export's word-class counters: spurious touches, missed letters and transpositions per labeled
          * word, converted to per-letter rates with the average word length [avgLetters] and the average number of doubled-letter
          * positions per word [avgDoubles] of ordinary text. Counts of missed letters are small, too few to measure the doubled-letter
          * effect, so a doubled letter is assumed [doubleFactor] times as likely to be missed as another letter.

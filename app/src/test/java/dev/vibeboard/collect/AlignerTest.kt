@@ -41,7 +41,7 @@ class AlignerTest {
         assertTrue(Aligner.align(near, Aligner.letters("hello")).accepted)
         // pressed 'e' correctly in the word but aimed far away is irrelevant; a far touch for a wrong key is rejected
         val far = TestKb.taps("hello").toMutableList()
-        far[1] = TestKb.tap('e'.code, 1200, dxP = 2.0f, pressed = 'r'.code) // 2 P right of e's centre
+        far[1] = TestKb.tap('e'.code, 1200, dxP = 2.0f, pressed = 'r'.code) // 2 P right of e's center
         assertFalse(Aligner.align(far, Aligner.letters("hello")).accepted)
     }
 
@@ -72,7 +72,7 @@ class AlignerTest {
         val cross = align("teh", "the") // e is left, h is right
         assertEquals(1, cross.cost); assertEquals(AlignClass.TRANSPOSITION_CROSS, cross.cls)
         assertEquals(OpKind.TRANSPOSE, cross.ops[1].kind)
-        assertEquals(listOf(0, 2, 1), cross.targetIndexPerTap(3).toList()) // each tap labelled with the key it hit
+        assertEquals(listOf(0, 2, 1), cross.targetIndexPerTap(3).toList()) // each tap labeled with the key it hit
         assertEquals(AlignClass.TRANSPOSITION_SAME, align("aw", "wa").cls) // a and w are both left
     }
 

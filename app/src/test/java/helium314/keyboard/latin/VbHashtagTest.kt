@@ -71,10 +71,10 @@ class VbHashtagTest : VbInputHarness() {
         VbCollect.onTap(TestKb.tap(registered.code, t, dxP, dyP))
         key(registered.code)
     }
-    /** "@" and the handle's letters at their key centres, then Space */
+    /** "@" and the handle's letters at their key centers, then Space */
     private fun handle(name: String) { type("#"); name.forEach { tapKey(it) }; type(" ") }
     /** "#johnsmith" whose last tap was meant for h but landed just across the border on j (the keyboard registered j) */
-    private fun slippedJohnSmith() { type("#"); "johnsmit".forEach { tapKey(it) }; tapKey('j', dxP = -0.45f) }   // offsets are from the registered key's centre
+    private fun slippedJohnSmith() { type("#"); "johnsmit".forEach { tapKey(it) }; tapKey('j', dxP = -0.45f) }   // offsets are from the registered key's center
     private fun known(): Set<String> = HashSet<String>().also { s -> m.forEachHandle('#') { h, _ -> s += h } }
     private fun switch(pref: String, on: Boolean) { latinIME.prefs().edit { putBoolean(pref, on) }; setText("") }
 
@@ -106,7 +106,7 @@ class VbHashtagTest : VbInputHarness() {
         handle("johnsmith"); handle("johnsmith")
         handle("janesmith")
         assertTrue(text.endsWith("#janesmith "), text)
-        handle("johnsmitj")                                              // the j tapped at its centre: meant
+        handle("johnsmitj")                                              // the j tapped at its center: meant
         assertTrue(text.endsWith("#johnsmitj "), text)
     }
 

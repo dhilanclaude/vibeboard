@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 /**
  * One touch model everywhere ([TapField] with a width across and one up and down, and the space bar's learned edge inside the bar's touch term):
  * the fast decision equals the definition; with equal widths and no edge it is exactly the earlier function (one isotropic width); the guards
- * (bounded anisotropy, the edge's limits, every key keeps its own centre, the bar never vanishes, connected regions under random and adversarial
+ * (bounded anisotropy, the edge's limits, every key keeps its own center, the bar never vanishes, connected regions under random and adversarial
  * priors). Synthetic geometry (the standard layout), synthetic priors, offsets and edges.
  */
 class OneFieldTest {
@@ -111,7 +111,7 @@ class OneFieldTest {
         assertEquals(0.30, a.sigmaY, 1e-12)                       // at most 1.5 times the horizontal width (and within 0.15..0.35)
         val b = TapField(geo, cands, { null }, 0.40, null, p, sigmaYP = 0.05)
         assertEquals(0.35, b.sigma, 1e-12); assertEquals(0.35 / 1.5, b.sigmaY, 1e-12)
-        // an absurd edge is held at 0.3 pitch: with no prior the border in the column (at the letter's printed centre line) is 0.3 pitch above the bar
+        // an absurd edge is held at 0.3 pitch: with no prior the border in the column (at the letter's printed center line) is 0.3 pitch above the bar
         for (k in above) {
             val tf = TapField(geo, cands, { null }, 0.25, null, p, sigmaYP = 0.25, spaceEdge = { c -> if (c == k.code) 1e6 else 0.0 })
             val yb = maxOf(barTop - 0.30 * geo.pitch, k.cy + 0.25 * geo.pitch)
@@ -132,7 +132,7 @@ class OneFieldTest {
             val tf = TapField(geo, cands, off, 0.15 + 0.2 * rnd.nextDouble(), null, TapFieldParams.of(if (f % 2 == 0) TapMode.PROTECTED else TapMode.FREE)!!,
                 sigmaYP = 0.15 + 0.2 * rnd.nextDouble(), spaceEdge = { c -> if (c == k.code) shift * geo.pitch else 0.0 })
             val o = off(k.code)!!
-            val yb = maxOf(barTop - shift * geo.pitch, k.cy + o[1] + 0.25 * geo.pitch)     // the guard: a quarter pitch below the letter's learned centre
+            val yb = maxOf(barTop - shift * geo.pitch, k.cy + o[1] + 0.25 * geo.pitch)     // the guard: a quarter pitch below the letter's learned center
             if (yb >= barTop - 1.0) { guarded++; continue }   // no room left in this layout's short keys: no move (TapField skips it)
             tested++
             // the term only ever adds to the bar: where the function's own border is already above the learned edge (a letter that lands high) it stays
@@ -145,7 +145,7 @@ class OneFieldTest {
     }
 
     /**
-     * With no prior every candidate key decides its own learned centre (no key swallows a neighbour's centre), for offsets up to 0.3 pitch and every
+     * With no prior every candidate key decides its own learned center (no key swallows a neighbor's center), for offsets up to 0.3 pitch and every
      * edge up to its limit; with offsets up to half a cell (the offsets' own clamp, never seen in practice) it is counted, not asserted.
      */
     @Test fun everyKeyKeepsItsOwnCentre() {

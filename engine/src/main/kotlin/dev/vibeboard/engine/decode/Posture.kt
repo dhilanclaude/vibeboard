@@ -34,7 +34,7 @@ class PostureParams(
     /** the most one pair of taps can move the log odds (nats) */
     val cap: Double = 4.0,
     /** weight, cap and minimum learned taps per half of the touch-ellipse angle evidence */
-    val orientW: Double = 0.5, val orientCap: Double = 2.0, val orientMin: Double = 300.0,
+    val orientW: Double = 0.5, val orientCap: Double = 2.0, val orientMin: Double = 100.0,
     /** a swipe gesture: ln of how much likelier one thumb is than two */
     val swipeLr: Double = ln(3.0),
     /** pairs further apart in time than this are no timing evidence */
@@ -184,8 +184,8 @@ class PostureDetector(val learned: PostureLearned = PostureLearned(), private va
 }
 
 /**
- * Per-posture landing centres from soft per-posture sums, shrunk toward the pooled centres: the posture's mean difference from the pooled
- * centre, per group (same row, same half) with [groupPrior] taps of zero, then per key toward its group's difference with [keyPrior] taps.
+ * Per-posture landing centers from soft per-posture sums, shrunk toward the pooled centers: the posture's mean difference from the pooled
+ * center, per group (same row, same half) with [groupPrior] taps of zero, then per key toward its group's difference with [keyPrior] taps.
  * A posture with few taps is today's model; it can only move as far as its own taps show.
  */
 object PostureCentres {
@@ -194,7 +194,7 @@ object PostureCentres {
 
     /**
      * [codes] the keys; [pooled] their pooled offsets (px, x then y per key, 2*n), [group] their group, [n], [sx], [sy] the posture's soft
-     * sums per key (taps, and the sums of the landing minus the printed centre, px). Returns the posture's offsets (px, 2*n), each moved at most
+     * sums per key (taps, and the sums of the landing minus the printed center, px). Returns the posture's offsets (px, 2*n), each moved at most
      * [limit] (px) per key in total like the pooled ones.
      */
     fun derive(pooled: DoubleArray, group: IntArray, n: DoubleArray, sx: DoubleArray, sy: DoubleArray, limit: DoubleArray): DoubleArray {

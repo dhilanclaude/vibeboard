@@ -44,7 +44,7 @@ interface Colors {
     val themeStyle: String
     /** used in parser to decide background of ZWNJ key */
     val hasKeyBorders: Boolean
-    /** vibeboard: the action key looks like the other functional keys (no accent coloured background, normal key text colour) */
+    /** vibeboard: the action key looks like the other functional keys (no accent colored background, normal key text color) */
     val plainActionKey: Boolean get() = false
     val accentShiftedIcon: Boolean get() =
         Settings.getCurrentContext().prefs().getBoolean(Settings.PREF_ACCENT_SHIFTED_ICON, Defaults.PREF_ACCENT_SHIFTED_ICON)

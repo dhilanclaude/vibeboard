@@ -43,7 +43,7 @@ object VbOverlay {
             // which overlay this is (the key-target overlay labels itself on the first line)
             val name = "Debug overlay: hit cells, taps"
             canvas.drawText(name, keyboard.mOccupiedWidth - textPaint.measureText(name) - 8f, 62f, textPaint)
-            // the posture detector's posterior and which centres decide (docs/engine-decoder.md, "Posture")
+            // the posture detector's posterior and which centers decide (docs/engine-decoder.md, "Posture")
             canvas.drawText(VbPosture.overlayLine(), 8f, 94f, textPaint)
             canvas.restore()
         } catch (_: Throwable) {}

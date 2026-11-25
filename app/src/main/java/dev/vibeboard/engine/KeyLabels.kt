@@ -211,7 +211,7 @@ object KeyLabels {
     }
 
     /**
-     * Clamps a label offset ([dx], [dy]) for a key of size [w] x [h] whose label box is [lw] x [lh] around the key's centre: the box stays inside the
+     * Clamps a label offset ([dx], [dy]) for a key of size [w] x [h] whose label box is [lw] x [lh] around the key's center: the box stays inside the
      * key with a margin of 4 % of its smaller side and clear of the hint box ([hw] x [hh] at the top right) and the popup hint box ([pw] x [ph] at the
      * bottom right); first clamped into the key, then shortened along its direction until it is clear of both hints. Writes [out]; false if the
      * result is no move at all.

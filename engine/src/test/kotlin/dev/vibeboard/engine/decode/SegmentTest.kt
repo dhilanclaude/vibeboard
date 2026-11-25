@@ -24,7 +24,7 @@ class SegmentTest {
     private fun decoder(p: DecoderParams = DecoderParams()) = Decoder(lex, model, uni, p)
 
     private fun centre(c: Char): DoubleArray = geo.byCode[c.code]!!.let { doubleArrayOf(it.cx, it.cy) }
-    /** letters at their key centres; '_' a space tap that landed just above the bar on v, b or n (by its column); ' ' an omitted space (no tap) */
+    /** letters at their key centers; '_' a space tap that landed just above the bar on v, b or n (by its column); ' ' an omitted space (no tap) */
     private fun type(s: String): Pair<DoubleArray, DoubleArray> {
         val pts = ArrayList<DoubleArray>()
         for (c in s) when (c) {
@@ -100,7 +100,7 @@ class SegmentTest {
         assertTrue(seen.contains(listOf("an", "old")) && seen.contains(listOf("an", "old", "ice")), "contexts: $seen")
     }
 
-    /** One-word behaviour is unchanged: the one-word hypotheses, their scores and the key prior are those of the decoder without multi-word readings, on random noisy taps. */
+    /** One-word behavior is unchanged: the one-word hypotheses, their scores and the key prior are those of the decoder without multi-word readings, on random noisy taps. */
     @Test fun oneWordHypothesesAreUnchangedOnARandomSample() {
         val rnd = Random(7)
         val words = lex.words.filter { it.all { c -> c in 'a'..'z' } }

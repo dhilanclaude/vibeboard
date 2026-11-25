@@ -4,7 +4,7 @@ package dev.vibeboard.llm
 import java.io.File
 
 /**
- * How the compute threads of the model are organised. On a phone (eight or nine Arm cores of mixed speed) a decode call that carries one token cost about 30 ms
+ * How the compute threads of the model are organized. On a phone (eight or nine Arm cores of mixed speed) a decode call that carries one token cost about 30 ms
  * against 6 ms on a server core: threads that were made for every call, at the lowest priority, on any of nine cores.
  *  - [pool]: one persistent thread pool for the life of the model instead of threads created and joined in every decode
  *  - [priority]: of the worker thread, whose threads the pool inherits: [PRIORITY_LOW] (what the worker used to run at),

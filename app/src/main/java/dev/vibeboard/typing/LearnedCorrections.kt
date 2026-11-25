@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * given to the decoder as a candidate whose prior is the log-odds of its corrected share, so the decoder's n-gram can take it in context.
  *
  * Nothing is learned or used in password, incognito, no-learning, e-mail or address fields, in the app's own fields, with HeliBoard's
- * personalised learning off, or while the phone is locked. The pairs (the only text stored) live in their own encrypted file next to the
+ * personalized learning off, or while the phone is locked. The pairs (the only text stored) live in their own encrypted file next to the
  * personal store; the numbers-only export gets counts only; the backup copy carries them only with "back up learned data" on.
  */
 object LearnedCorrections {
@@ -59,7 +59,7 @@ object LearnedCorrections {
     }
 
     /**
-     * Whether the pairs may correct words typed with [sv], as read-only knowledge: the switch, HeliBoard's personalised suggestions, the field and the
+     * Whether the pairs may correct words typed with [sv], as read-only knowledge: the switch, HeliBoard's personalized suggestions, the field and the
      * lock. Also in private fields (incognito, no-learning, no suggestions asked for), where nothing is learned ([allowed]); never in password, e-mail
      * and address fields or the keyboard's own app.
      */

@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 /**
  * Generates typing with a known touch model: offset d (in P) = b[key] + A m + sigma(speed) * N(0,1), where m is the
- * vector from the previous same-side touch to the target centre. Keys near the vertical midline are not used so a
+ * vector from the previous same-side touch to the target center. Keys near the vertical midline are not used so a
  * tap's side is known from its key. Positions are drawn so the tap stays inside its key (redraw otherwise).
  */
 class SyntheticTyper(seed: Long) {

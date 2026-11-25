@@ -198,7 +198,7 @@ private fun ContextLine(i: CorrReview.Item) {
     }, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** one labelled chip per corrector: what it would have put in the text, ✓ / ✗ against the final word */
+/** one labeled chip per corrector: what it would have put in the text, ✓ / ✗ against the final word */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CorrectorChips(i: CorrReview.Item) {

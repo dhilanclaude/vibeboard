@@ -34,7 +34,7 @@ class LearnedCapitalsModelTest {
         assertTrue(c("john") === Obs.Lower)
         assertEquals("John", (c("John", CapsMode.MANUAL) as Obs.Capital).form)
         assertTrue(c("John", CapsMode.MANUAL, start = true) === Obs.Neutral)  // sentence start: neutral even though the user shifted
-        assertTrue(c("John", CapsMode.AUTO) === Obs.Neutral)                  // the keyboard capitalised
+        assertTrue(c("John", CapsMode.AUTO) === Obs.Neutral)                  // the keyboard capitalized
         assertNull(c("John", CapsMode.MANUAL_LOCKED))                         // caps lock: only all caps counts
         assertEquals("GPU", (c("GPU", CapsMode.MANUAL_LOCKED) as Obs.Capital).form)
         assertTrue(c("GPU", CapsMode.AUTO_LOCKED) === Obs.Neutral)             // a field that forces capitals: neutral, whatever is typed

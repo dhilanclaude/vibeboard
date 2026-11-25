@@ -48,7 +48,7 @@ internal fun openInBrowser(ctx: Context, url: String) {
     }
 }
 
-/** the numbers the custom-weights rows show: what was stored (limited to the ranges), else the loaded model's catalogue value */
+/** the numbers the custom-weights rows show: what was stored (limited to the ranges), else the loaded model's catalog value */
 internal fun shownMixNgram(prefs: android.content.SharedPreferences, catalogue: ModelProfile): Double =
     prefs.getString(LlmPrefs.CUSTOM_MIX_NGRAM, null)?.let(MixWeights::parse)?.coerceIn(MixWeights.NGRAM_MIN, MixWeights.NGRAM_MAX) ?: catalogue.ngramWeight
 internal fun shownMixModel(prefs: android.content.SharedPreferences, catalogue: ModelProfile): Double =

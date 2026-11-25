@@ -51,8 +51,9 @@ object CollectCodec {
     /** 28: touch.posture (per profile, posture and key the posterior-weighted landing sums), touch.posture_model (the posture detector's learned sums) and touch.calibration (the user's calibration rounds: per-tap numbers of a fixed public sentence with the posture label; only when the user ran one) */
     /** 29: export-only key mix_margin_in_effect (the mixture's replacement margin as the word decision takes it now; the user's own number while vb_custom_mix is on and the margin is set) */
     /** 30: decoder events gain build (the app versionCode) and model_marker (the first 8 hex digits of the installed model file's SHA-256 as a number, 0 none); sampled taps gain kt_vc (versionCode), kt_why (why no prior was ready, KeyPriors.WHY_*, 0 ready) and kt_cause (what produced a word start, KeyPriors.CAUSE_*, -1 not a word start); counters prior.b<versionCode>.*, prior.ws.cause.*, prior.ws.why.* */
-    /** 31: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 66); counters cpu.q0.* and cpu.q1.* */
-    const val SCHEMA = 31
+    /** 31: export-only keys personal_store_* (numbers about the personal store: entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list length, doubted, vouched, fixed, frequency bands) and counters personal.* */
+    /** 32: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 67); counters cpu.q0.* and cpu.q1.* */
+    const val SCHEMA = 32
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",

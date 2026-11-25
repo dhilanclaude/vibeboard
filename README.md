@@ -23,7 +23,7 @@ to them.
   model nothing changes. See "The language model" below.
 - **A swipe (gesture) decoder library** (`engine/.../swipe`). Design, tests and offline measurements only; it is **not wired
   into the app**. HeliBoard's own gesture typing still needs its closed-source library, as upstream.
-- **Typing details**: learned capitals (words you keep capitalising come out that way), word-wise held Backspace, SwiftKey-like
+- **Typing details**: learned capitals (words you keep capitalizing come out that way), word-wise held Backspace, SwiftKey-like
   layout and theme details, keyboard haptics ported from Lokey, a new launcher icon, and other small settings. Most of them
   have a switch in the settings.
 - **Collection of typing statistics on the device** (see [PRIVACY.md](PRIVACY.md)). It is on by default, stays on the device,
@@ -75,9 +75,9 @@ The model file is **not bundled**, and the app has no network permission, so it 
    storage and checks it against the pinned size and SHA-256 hash.
 3. The model is excluded from backup and device transfer. Remove it with "Delete model" on the same screen.
 
-The model has its own licence, the **LFM Open License v1.0 (Liquid AI, Inc.)**: free for personal, research and non-commercial use and for
-commercial use by organisations with annual revenue below US$10 million; commercial use above that is not licensed. Read it before using
-the model: https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF (the app links the licence text on the same screen). The licence of this
+The model has its own license, the **LFM Open License v1.0 (Liquid AI, Inc.)**: free for personal, research and non-commercial use and for
+commercial use by organizations with annual revenue below US$10 million; commercial use above that is not licensed. Read it before using
+the model: https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF (the app links the license text on the same screen). The license of this
 repository does not extend to the model.
 
 Another GGUF model can be imported over the first one at any time; the keyboard switches to it without a restart (what was derived from the old model is dropped
@@ -85,11 +85,11 @@ and rebuilt). The file must be a readable GGUF with a vocabulary, and the phone 
 hash and have their correction settings fitted: the LFM2.5 350M files above and `SmolLM2-135M-Q8_0.gguf` (SmolLM2 135M, Apache-2.0, about 145 MB; the repository
 `ggml-org/SmolLM2-135M-GGUF`). Any other model works with generic settings, which the screen says. Details: docs/engine-decoder.md, section "Another language model".
 
-## Licence
+## License
 
 Vibeboard as a whole is licensed under the **GNU General Public License v3.0 only** (`LICENSE`), like HeliBoard. New source files carry
 `SPDX-License-Identifier: GPL-3.0-only`. Parts that come from the AOSP keyboard are Apache-2.0 (`LICENSE-Apache-2.0`); some HeliBoard
-resources are CC BY-SA 4.0 (`LICENSE-CC-BY-SA-4.0`). Third-party code and data that was added for Vibeboard, with their licences and
+resources are CC BY-SA 4.0 (`LICENSE-CC-BY-SA-4.0`). Third-party code and data that was added for Vibeboard, with their licenses and
 attributions, are listed in [NOTICE](NOTICE), `llm/NOTICE` and `app/src/main/assets/ngram-en.NOTICE.txt`.
 
 ## Credits
@@ -109,6 +109,10 @@ attributions, are listed in [NOTICE](NOTICE), `llm/NOTICE` and `app/src/main/ass
 - [NOTICE](NOTICE): third-party notices.
 - [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md): the exact format of the stored and exported data.
 - [docs/engine-decoder.md](docs/engine-decoder.md): design, simulator, measurements and limits of the word decoder and the language-model cascade.
-- [docs/engine-swipe.md](docs/engine-swipe.md): design, data and licences of the swipe decoder library.
+- [docs/engine-swipe.md](docs/engine-swipe.md): design, data and licenses of the swipe decoder library.
 - [README-HeliBoard.md](README-HeliBoard.md), [CONTRIBUTING.md](CONTRIBUTING.md), [AI_USAGE.md](AI_USAGE.md): HeliBoard's documents, kept for
   reference; they describe HeliBoard, not this project (see the note at the top of each).
+
+## Conventions
+
+The project uses American spelling in everything it writes: the text shown in the keyboard and its settings, the documents and the comments (color, center, behavior, license, recognize, gray, neighbor, favorite, catalog, labeled, canceled, modeled, judgment, learned, while, analyze, defense, period for the sentence-ending mark). The unit test AmericanSpellingTest fails on British forms in user-visible strings. Stored keys, counter names and export field names keep the spelling they were first given, so that old data stays readable. The word list is app/src/test/resources/american_spelling_words.txt.

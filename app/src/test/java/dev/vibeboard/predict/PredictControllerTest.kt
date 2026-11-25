@@ -39,7 +39,7 @@ class PredictControllerTest {
         class Job(val text: String, val gather: (List<TokenScore>) -> List<String>, val done: (LlmOutcome<PredictResult>) -> Unit, val callerThread: Thread)
         val jobs = ArrayList<Job>()
         lateinit var predictor: Predictor
-        /** the predictor for capitalised forms, when a test sets one; the leads and capitalisations asked for */
+        /** the predictor for capitalized forms, when a test sets one; the leads and capitalisations asked for */
         var capPredictor: Predictor? = null
         val asked = ArrayList<Pair<String, Boolean>>()
         var table: PersonalTable? = null
@@ -177,7 +177,7 @@ class PredictControllerTest {
             env.jobs.clear(); env.asked.clear()
             assertTrue(startAt(words(), t), "asked after <$t>")
             assertEquals(t, env.jobs.single().text, "the model reads the punctuation and the line break")
-            // the model's text capitalises the word after a boundary: the capitalised index is asked for (lead "" after a line break)
+            // the model's text capitalizes the word after a boundary: the capitalized index is asked for (lead "" after a line break)
             assertEquals((if (t.endsWith("\n")) "" else " ") to true, env.asked.single())
         }
         assertTrue(PredictController.STAGE_START in sink.timings)
@@ -188,11 +188,11 @@ class PredictControllerTest {
     @Test fun atASentenceStartTheStripFollowsTheKeyboardsCapitalisation() {
         val lex = Lexicon.of("lol" to 500L, "haha" to 300L, "ok" to 200L)
         env.capPredictor = Predictor(PredictIndex(lex, IntArray(lex.size) { 3 }), flat, null, PredictConfig()) { it.replaceFirstChar { c -> c.uppercaseChar() } }
-        // auto-capitalisation off (the keyboard does not capitalise now): the model scored "Haha", the strip shows "haha"
+        // auto-capitalization off (the keyboard does not capitalize now): the model scored "Haha", the strip shows "haha"
         startAt(words(), "That was funny. ", capitalize = false)
         answer(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0), 40)
         assertEquals(listOf("lol", "haha", "ok"), slots(shownSet))
-        // the keyboard capitalises (auto-capitalisation on): shown capitalised, as before
+        // the keyboard capitalizes (auto-capitalization on): shown capitalized, as before
         shownSet = null
         startAt(words(), "That was funny. ", capitalize = true)
         answer(mapOf("haha" to -1.0, "lol" to -2.0, "ok" to -3.0), 40)
@@ -368,7 +368,7 @@ class PredictControllerTest {
     @Test fun historyWordsAreBoostedWithinTheBoundOnly() {
         val shown = SuggestedWords(arrayListOf(info("ok", hist), info("yes")), null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
         start(shown)
-        // the history word "ok" is 3 nats behind the model's favourite: the boost (up to 64x = 4.2 nats) puts it first, so it takes the middle
+        // the history word "ok" is 3 nats behind the model's favorite: the boost (up to 64x = 4.2 nats) puts it first, so it takes the middle
         answer(mapOf("haha" to -1.0, "ok" to -4.0, "lol" to -2.0, "yes" to -6.0), 50)
         assertEquals("ok", slots(shownSet)[1])
         assertEquals(0, sink.preds.last().second.slots[1]!!.source)
@@ -420,7 +420,7 @@ class PredictControllerTest {
     }
 
     @Test fun shiftAndCapsLockChangeOnlyTheCaseOfTheModelsWordsInTheMiddleOfASentence() {
-        // the capitalised index (the model's sentence-start words) would answer with other words than the lower-case one
+        // the capitalized index (the model's sentence-start words) would answer with other words than the lower-case one
         val low = Lexicon.of("looks" to 500L, "should" to 400L, "seems" to 300L)
         env.predictor = Predictor(PredictIndex(low, IntArray(low.size) { 3 }), flat, null, PredictConfig())
         val cap = Lexicon.of("does" to 500L, "should" to 400L, "doesn't" to 300L)
@@ -441,7 +441,7 @@ class PredictControllerTest {
         env.predictor = Predictor(PredictIndex(low, IntArray(low.size) { 3 }), flat, null, PredictConfig())
         val cap = Lexicon.of("does" to 500L, "should" to 400L, "doesn't" to 300L)
         env.capPredictor = Predictor(PredictIndex(cap, IntArray(cap.size) { 3 }), flat, null, PredictConfig()) { it.replaceFirstChar { c -> c.uppercaseChar() } }
-        // auto-capitalisation on (the text asks: state 1) or off (0): the start is the text's, the capitalised index is asked either way
+        // auto-capitalization on (the text asks: state 1) or off (0): the start is the text's, the capitalized index is asked either way
         val on = stripUnder(helium314.keyboard.latin.CapsMode.AUTO, "Yes it is. ", 1)
         assertEquals(" " to true, env.asked.single())
         val offCase = stripUnder(helium314.keyboard.latin.CapsMode.OFF, "Yes it is. ", 0)

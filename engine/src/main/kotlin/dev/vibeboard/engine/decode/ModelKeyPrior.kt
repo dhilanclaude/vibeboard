@@ -105,7 +105,7 @@ class ModelLetterTable private constructor(
 }
 
 /**
- * How the model's letter prior is mixed into the n-gram's ([ModelKeyPrior.mix]): log P = [ngram] ln P_ngram + [model] ln P_model, normalised over the
+ * How the model's letter prior is mixed into the n-gram's ([ModelKeyPrior.mix]): log P = [ngram] ln P_ngram + [model] ln P_model, normalized over the
  * keys; P_model is floored with [floor] of the n-gram's prior (a key no listed token begins with keeps some probability). Generic values chosen on public
  * text (docs/engine-decoder.md, "Model-mixed key targets").
  */
@@ -142,7 +142,7 @@ object ModelKeyPrior {
 
     /**
      * The mixed key prior for the typed [prefix]: [ngram] itself when [table] is null or has nothing consistent with the prefix (so that the decision is
-     * the n-gram rule's exactly), else log P = a ln P_ngram + b ln ((1 - floor) P_model + floor P_ngram), normalised. Same unknown share and touches as
+     * the n-gram rule's exactly), else log P = a ln P_ngram + b ln ((1 - floor) P_model + floor P_ngram), normalized. Same unknown share and touches as
      * [ngram]: the rule that uses it ([PriorRule]) is unchanged, with its cap, core and reach.
      */
     fun mix(ngram: KeyPrior, table: ModelLetterTable?, prefix: CharSequence, p: ModelMixParams, ext: DoubleArray = DoubleArray(ModelLetterTable.ALNUM)): KeyPrior {

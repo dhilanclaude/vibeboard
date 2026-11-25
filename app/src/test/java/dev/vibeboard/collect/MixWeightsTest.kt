@@ -25,7 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** "Custom mixture weights" (dev.vibeboard.llm.MixWeights): off is exactly the catalogue, on replaces it (and the learned weights), ranges, export. */
+/** "Custom mixture weights" (dev.vibeboard.llm.MixWeights): off is exactly the catalog, on replaces it (and the learned weights), ranges, export. */
 @RunWith(RobolectricTestRunner::class)
 class MixWeightsTest {
     private val ctx: android.content.Context = ApplicationProvider.getApplicationContext()
@@ -91,7 +91,7 @@ class MixWeightsTest {
             }
         }
         assertTrue(differ > 0, "the custom weights must be able to change a decision")
-        // a number that is not set stands for the catalogue's of the loaded model
+        // a number that is not set stands for the catalog's of the loaded model
         ModelProfiles.active = ModelProfiles.LFM_350M
         MixWeights.setCustom(MixWeights.Custom(null, 0.9))
         assertEquals(ModelProfiles.LFM_350M.ngramWeight, MixWeights.ngram(), 0.0); assertEquals(0.9, MixWeights.model(), 0.0)
@@ -127,11 +127,11 @@ class MixWeightsTest {
         p.edit { putString(LlmPrefs.CUSTOM_MIX_NGRAM, "0.3"); putString(LlmPrefs.CUSTOM_MIX_MODEL, "9") }
         MixWeights.load(p)
         assertEquals(0.3, MixWeights.ngram(), 0.0); assertEquals(1.5, MixWeights.model(), 0.0)
-        // garbage reads as not set: the catalogue's value
+        // garbage reads as not set: the catalog's value
         p.edit { putString(LlmPrefs.CUSTOM_MIX_NGRAM, "x") }
         MixWeights.load(p)
         assertEquals(ModelProfiles.active.ngramWeight, MixWeights.ngram(), 0.0)
-        // what the screen shows: the stored numbers (limited), else the catalogue
+        // what the screen shows: the stored numbers (limited), else the catalog
         assertEquals(ModelProfiles.active.ngramWeight, shownMixNgram(p, ModelProfiles.active), 0.0)
         assertEquals(1.5, shownMixModel(p, ModelProfiles.active), 0.0)
         assertEquals("0.22", MixWeights.format(0.22)); assertEquals("1", MixWeights.format(1.0)); assertEquals("0", MixWeights.format(0.0)); assertEquals("1.5", MixWeights.format(1.5))
@@ -146,7 +146,7 @@ class MixWeightsTest {
         assertEquals(before, p.all.keys.toSet())
         assertTrue(p.all.keys.none { it.startsWith("vb_custom_mix") })
         assertNull(MixWeights.read(p))
-        // only the switch on, no numbers: custom with the catalogue's values
+        // only the switch on, no numbers: custom with the catalog's values
         p.edit { putBoolean(LlmPrefs.CUSTOM_MIX, true) }
         MixWeights.load(p)
         assertTrue(MixWeights.isCustom()); assertEquals(ModelProfiles.active.modelWeight, MixWeights.model(), 0.0)
@@ -163,7 +163,7 @@ class MixWeightsTest {
         MixWeights.setCustom(MixWeights.Custom(0.31, 0.9))
         val b = LinkedHashMap<String, String>(); VbLearner.exportMeta(b, false)
         assertEquals("0.310,0.900", b["mix_weights_in_effect"]); assertEquals("1", b["mix_weights_custom"])
-        // the learner's defaults keep recording the catalogue's
+        // the learner's defaults keep recording the catalog's
         assertTrue(b["learner_word0_defaults"]!!.startsWith("0.220,"), b["learner_word0_defaults"])
         // learned weights acting (switch on, moved) are what is in effect while the custom ones are off
         MixWeights.setCustom(null)
@@ -174,7 +174,7 @@ class MixWeightsTest {
         MixWeights.setCustom(MixWeights.Custom(0.5, 0.5))
         val d = LinkedHashMap<String, String>(); VbLearner.exportMeta(d, true)
         assertEquals("0.500,0.500", d["mix_weights_in_effect"]); assertEquals("1", d["mix_weights_custom"])
-        assertEquals(31, CollectCodec.SCHEMA)
+        assertEquals(32, CollectCodec.SCHEMA)
     }
 
     @Test fun theThirdNumberIsTheReplacementMargin() {
