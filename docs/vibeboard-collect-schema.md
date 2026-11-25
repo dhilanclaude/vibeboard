@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 28)
+# Vibeboard collected data: export schema (schema 30)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -449,6 +449,21 @@ of rule version 8, a number: bit 1 (value 1) the decoder added the short-unknown
 at most three letters), bit 2 (value 2) it is a one-letter chat abbreviation (u, r, y, k, n, c, b) and got the chat-letter bonus; 0 neither (or an older export).
 No text: the analysis replays the short-word rule from it exactly where HeliBoard's candidate rows only approximate "not a lexicon word".
 
+**Schema 30: which build and which model wrote a record** (branch p2-coverage; docs/engine-decoder.md, section 65). Numbers only, nothing is text and nothing is recorded
+in private fields (the same gate as every other row). A counter row is keyed by calendar week, so an export that mixes builds could not say which build a figure came from; now it can:
+- every decoder event (the row `tuning.events[].decoder`, fields `decoder_fields`) ends with `build` (the app's versionCode when the event was written, 0 older) and `model_marker` (the first 8 hex digits of the
+  installed language model file's SHA-256 read as a number, so a value up to 4294967295; 0 when no model is installed and for older events). The marker says "the same file as before / another file", it is not an
+  identity and cannot be reversed to anything but a hash prefix of a public model file;
+- every sampled tap (`touch.sample.rows`, `touch.sample_space.rows`) ends with three more fields: `kt_vc` (the versionCode), `kt_why` (why no prior was ready for it: 0 ready, else a `KeyPriors.WHY_*` code, 1 running,
+  2 queued, 3 superseded, 4 lock, 5 rebuild, 6 field start, 7 moved, 8 no taps, 9 failed, 10 rollover, 11 geometry, 12 behind ahead) and `kt_cause` (for the first tap of a word: what produced the state it was typed
+  in, 0 other, 1 space, 2 space that corrected the word, 3 punctuation, 4 Enter, 5 Backspace, 6 a picked suggestion, 7 field or keyboard start, 8 cursor move or re-opened word; -1 not a word start). Rows of schemas 25-27
+  have the 17 earlier fields only; a reader pads the three with -1;
+- counters `prior.b<versionCode>.touches`, `.ready`, `.wordstart`, `.wordstart_ready`, `.model_first`, `.model_first_ready`, `.resumed`, `.resumed_model`: the `prior.*` counters of the same names, per build, so "ready at word starts" can be read
+  per build (their sum over builds is the unsplit counter from this schema on); counters `prior.ws.cause.<name>` and `prior.ws.cause.<name>_ready` (first taps of a word by `kt_cause` name: other, space,
+  space_corrected, punct, enter, backspace, pick, field, moved, and how many of them had a ready prior) and `prior.ws.why.<name>` (first taps of a word without a ready prior by the `prior.why.*` names).
+  Also per build `keymodel.b<versionCode>.words`, `.words_all`, `.taps`, `.taps_model`, `.first_model` (the `keymodel.*` counters of the same names: words typed with the model's letter table on every tap, taps that had it);
+  and `prior.resumed` / `prior.resumed_model` (the first press in a word re-opened by a cursor move, and of those with the model's letter table there; not counted with the word starts).
+
 **Schema 28: posture** (branch p2-posture; docs/engine-decoder.md, "Posture"). Three new members of `touch`, numbers only, behind the same gate
 (nothing from a private field), erased with the collected data:
 - `posture`: `{"fields": ["profile", "posture", "target", "w", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy"], "rows": [...]}`: per profile,
@@ -505,6 +520,7 @@ beyond the key codes the rows already hold, no order. About 45 more bytes per ro
   time between the two touches going down (0 below 120 ms, 1 to 200, 2 to 300, 3 to 500, 4 beyond); -1 none. `mv_prev_dir`, `mv_prev_dist`,
   `mv_prev_dt`: the same for the previous touch of any kind. `mv_alt`: 1 the previous touch was on the other half, 0 the same half, -1 none.
   `mv_rollover`: 1 this touch went down before the previous finger lifted.
+- `kt_vc`, `kt_why`, `kt_cause` (schema 30): the build (versionCode) the press was sampled under; why no prior was ready for it (0 ready, else the `prior.why.*` code: 1 running, 2 queued, 3 superseded, 4 lock, 5 rebuild, 6 field start, 7 moved, 8 no taps, 9 failed, 10 rollover, 11 geometry, 12 behind ahead); for the first press of a word what produced its state (0 other, 1 space, 2 space that corrected the word, 3 punctuation, 4 Enter, 5 Backspace, 6 a picked suggestion, 7 field or keyboard start, 8 cursor move or re-opened word; -1 not a word start). Rows of schemas 25-27 end at `mv_rollover`.
 (The same-half travel is also computable exactly from `prev_same_key`, `prev_same_dx_100`, `prev_same_dy_100` and the key table, as before; the
 coarse fields add the travel from the previous touch of any kind, alternation and rollover.)
 Counters (no schema change): `keyshadow.vs_off|vs_old|vs_protected|vs_free.TIER.ZONE.WHAT` and `.words` (the key each mode of "Key targets" would

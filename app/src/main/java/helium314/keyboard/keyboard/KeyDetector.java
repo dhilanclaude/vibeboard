@@ -60,7 +60,6 @@ public class KeyDetector {
         mCorrectionY = (int)correctionY;
         mKeyboard = keyboard;
         mVbHit = dev.vibeboard.engine.HitGuard.keyHitFor(keyboard); // vibeboard (an exception there means the stock detection)
-        dev.vibeboard.engine.HitGuard.keyboardSet(keyboard); // vibeboard: the key prior needs the shown geometry at a word start
     }
 
     // vibeboard: called when a touch begins with no other finger down; a table that was rebuilt meanwhile is taken over here and

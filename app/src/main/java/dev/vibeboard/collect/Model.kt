@@ -214,6 +214,10 @@ class Tap(
     var priorAhead = false
     /** at the first tap of a word, the model letter table of the word: 0 not wanted (no model, switch off), 1 missing, 2 there; memory only (prior.model_first*) */
     var priorModel = 0
+    /** at the first tap of a word, what produced the state ([dev.vibeboard.engine.KeyPriors] CAUSE_*); memory only, counted (prior.ws.cause.*) */
+    var priorCause = 0
+    /** the press was the first in a word re-opened by a cursor move (the prior in play); [priorModel] then says whether the model's letter table was there; memory only (prior.resumed*) */
+    var priorResumed = false
 
     /** the printed key under the touch (the stock detection's key, [VbTouch.mapKey] code; [NO_CODE] if not known) and, when the key prior changed the key
      *  (priorState READY_CHANGED), the key the static rule gave ([NO_CODE] otherwise): memory only, for the key-target shadow ([KeyTargetTally]) */

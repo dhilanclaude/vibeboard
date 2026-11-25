@@ -202,6 +202,10 @@ class DecoderEvent(
     var segment: SegLog? = null,
     /** schema 24: the typed string's short-word class (rule version 8): bit 1 the decoder added the short-unknown bonus to it, bit 2 it is a one-letter chat abbreviation (u, r, y, k, n, c, b) */
     var shortKind: Int = 0,
+    /** schema 28: the app versionCode that wrote the event (0: not recorded) */
+    var build: Int = 0,
+    /** schema 28: the first 8 hex digits of the installed language model file's SHA-256 as a number, 0 none (a marker, not an identity); 0 also for older events */
+    var modelMarker: Long = 0L,
     /** memory only, never stored: the typed string is not a word of the lexicon (DecodeResult.literalUnknown), for the learner's class margins */
     var literalUnknown: Boolean = false,
     /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
