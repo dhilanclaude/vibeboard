@@ -3271,3 +3271,29 @@ commit, the lexicon check at 3 minutes only on a change, the model's 10-minute u
 **What is not verified.** Real battery drain on a phone (screen, radio, thermal state, big and little cores) is not measurable here: the emulator is an x86 virtual processor on a
 server core, so only the ratios between stages carry over to a phone, not the absolute numbers; the stage that dominates on a phone (the model) runs on the emulator at another
 speed. The account's own cost is estimated, not measured separately. A phone export with the new build is the first real figure.
+## 68. Suggestions after punctuation (branch p2-coverage, phase2a-95b; rule version 19)
+
+Reported: no predictions after commas or periods. Measured on the emulator (the strip after `we met at the station` plus the mark; n-gram only, and with the model imported), builds
+phase2a-77b (when sentence starts were built), phase2a-84 (before the shift fix), phase2a-85b (with it), phase2a-94 and phase2a-99: the same on every build, so no change broke it;
+after a comma it never worked, and after a sentence end it worked only when a Space was tapped after the mark.
+
+| typed | strip before | strip now |
+|---|---|---|
+| mark, then a tapped Space: `.` `?` `!` | sentence starts | sentence starts |
+| mark, then a tapped Space: `,` `:` `;` closing quote or bracket | empty | predictions (the word before the mark is the context) |
+| mark alone (the automatic space follows at once, nobody taps another): all of them | empty | predictions |
+| a picked suggestion, then a mark that takes its space: `,` `.` | empty | predictions |
+| a double space turned into a period | predictions (that path already updated the strip) | unchanged |
+
+Two causes. (1) The strip was only updated by a Space tap: a mark sets the neutral strip, and the automatic space after it (section "Autospace") was inserted without asking for an
+update, as was the swapped space of a pick. `InputLogic.handleSeparatorEvent` now requests the update when the automatic space was added, and for the swap. (2) HeliBoard's
+`NgramContextUtils.getNgramContextFromNthPreviousWord` returns no context when the word before the cursor ends in a word separator that is not a sentence terminator ("station,": a TODO
+in the stock code), so the keyboard's own n-gram had nothing to predict from, the personal table only re-ranks the keyboard's words, and the key prior had no previous word either.
+The marks (comma, colon, semicolon, closing brackets and quotes, also before the word) are now cut off and the word is the context; a sentence terminator inside the marks still ends the
+sentence. This changes what the decoder reads as the previous word after such a mark, so RULE_VERSION is 19.
+
+With the model the strip after a comma gave the model's words in the same tests (the model gets the text with the comma). Tests: `NgramContextAfterMarksTest` (the context after each mark), `VbStripAfterMarksTest`
+(the strip after each mark, without and with a tapped Space, after a pick, after a double-space period). The key prior and the model's letter table of the word after the mark are asked for in the
+same states (section 65: cause `punct`, `space`, `pick`), now with the previous word as context.
+
+**Not verified.** A double space turned into a period could not be produced by the emulator's tap rig (the unit test covers it); the strip after a mark in a language other than English.

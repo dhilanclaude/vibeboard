@@ -1659,6 +1659,7 @@ public final class InputLogic {
         } else if (swapWeakSpace && trySwapSwapperAndSpace(event, inputTransaction)) {
             mSpaceState = SpaceState.SWAP_PUNCTUATION;
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            inputTransaction.setRequiresUpdateSuggestions(); // vibeboard: the word picked, then a mark that took the space: predictions for what follows the mark
         } else if (Constants.CODE_SPACE == codePoint) {
             if (!(mSuggestedWords instanceof PunctuationSuggestions)) {
                 mSpaceState = SpaceState.WEAK;
@@ -1723,8 +1724,13 @@ public final class InputLogic {
 
         vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
         vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
-        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED && codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
-            mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
+        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED) {
+            if (codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
+                mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
+            // vibeboard: the mark and its space are in: the strip shows the predictions for the word that follows (after a sentence end its starts, after a comma and the like
+            // the continuation of the sentence); the neutral strip set for the mark would otherwise stay until a Space is typed, which nobody types after the automatic space
+            inputTransaction.setRequiresUpdateSuggestions();
+        }
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 
