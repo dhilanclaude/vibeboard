@@ -55,6 +55,20 @@ class BuildMarkExportTest {
         assertEquals(0, TapTerms.of(mid, 'e'.code).v[f.indexOf("kt_why")])
     }
 
+    @Test fun theFirstPressInAReopenedWordIsCountedApartWithTheModelTable() {
+        val counts = HashMap<String, Int>()
+        val w = PriorWatch { _, name -> counts.merge(name, 1, Int::plus) }
+        BuildMark.versionCodeForTest = 121
+        fun tap(st: Int, model: Int) = TestKb.tap('a'.code, 0).also {
+            it.priorState = st; it.priorModel = model; it.priorResumed = true; it.priorCause = KeyPriors.CAUSE_MOVED
+            if (st == KeyPriors.NOT_READY) it.priorWhy = KeyPriors.WHY_MOVED
+        }
+        w.onTap(tap(KeyPriors.READY_SAME, 2), 1); w.onTap(tap(KeyPriors.READY_SAME, 1), 1); w.onTap(tap(KeyPriors.NOT_READY, 1), 1)
+        assertEquals(3, counts["prior.resumed"]); assertEquals(1, counts["prior.resumed_model"]); assertEquals(3, counts["prior.b121.resumed"]); assertEquals(1, counts["prior.b121.resumed_model"])
+        assertEquals(null, counts["prior.model_first"], "not counted with the word starts"); assertEquals(null, counts["prior.wordstart"])
+        assertEquals(3, counts["prior.touches"]); assertEquals(2, counts["prior.ready"]); assertEquals(1, counts["prior.why.moved"])
+    }
+
     @Test fun theCountersAreSplitByBuildAndByCause() {
         val counts = HashMap<String, Int>()
         val w = PriorWatch { _, name -> counts.merge(name, 1, Int::plus) }

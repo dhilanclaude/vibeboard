@@ -25,7 +25,11 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         }
         val st = tap.priorState
         val b = BUILD + BuildMark.versionCode + "."
-        if (tap.priorModel != 0) {
+        if (tap.priorResumed) {
+            // the first press in a word re-opened by a cursor move: whether the model's letter table was there (not counted with the word starts)
+            count(week, RESUMED); count(week, b + "resumed")
+            if (tap.priorModel == 2) { count(week, RESUMED_MODEL); count(week, b + "resumed_model") }
+        } else if (tap.priorModel != 0) {
             count(week, MODEL_FIRST); count(week, b + "model_first")
             if (tap.priorModel == 2) { count(week, MODEL_FIRST_READY); count(week, b + "model_first_ready") }
         }
@@ -80,6 +84,9 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         /** schema 28: first presses of a word by what produced the state ([KeyPriors.causeName]): prior.ws.cause.NAME and NAME_ready; those without a ready prior by [KeyPriors.whyName]: prior.ws.why.NAME */
         const val WS_CAUSE = "prior.ws.cause."
         const val WS_WHY = "prior.ws.why."
+        /** first presses in a word re-opened by a cursor move, and of those with the model's letter table there */
+        const val RESUMED = "prior.resumed"
+        const val RESUMED_MODEL = "prior.resumed_model"
         /** ready presses (both kinds) whose prior was computed ahead of its state */
         const val AHEAD = "prior.ahead"
         /** first presses of a word with the model-mixed prior wanted (a model loaded), and of those with the model's letter table of the word there */

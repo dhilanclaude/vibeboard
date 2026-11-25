@@ -304,7 +304,7 @@ object KeyPriors {
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
-        if (keyboard is PopupKeysKeyboard) return   // a long-press popup is no change of the main keyboard: the geometry shown stays (docs section 63)
+        if (keyboard is PopupKeysKeyboard) return   // a long-press popup is no change of the main keyboard: the geometry shown stays (docs section 64)
         geometryShown(try { if (keyboard == null || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null })
     }
 
@@ -894,6 +894,7 @@ object KeyPriors {
         tap.priorWhy = info and 31; tap.priorSecond = info and 32 != 0; tap.priorWordStart = info and 64 != 0; tap.priorAhead = info and 128 != 0
         tap.priorModel = (info shr 8) and 3
         tap.priorCause = (info shr 10) and 15
+        tap.priorResumed = info and (1 shl 14) != 0
     }
 
     /**
@@ -906,8 +907,10 @@ object KeyPriors {
         var info = 0
         if (second) info = info or 32
         val wordStart = !second && typedNow?.isEmpty() ?: (noRequest?.let { it.id == state.get() && it.why == WHY_FIELD } == true)
-        if (wordStart) {
-            info = info or 64
+        // the first tap in a word re-opened by a cursor move (the state came from [stateAfterReset] and has letters): counted apart, with the model's table
+        val resumed = !second && !wordStart && causeNow == CAUSE_MOVED && typedNow?.isNotEmpty() == true
+        if (wordStart || resumed) {
+            if (wordStart) info = info or 64 else info = info or (1 shl 14)
             val model = try { if (ModelKeyPriors.shadowWanted()) (if (ModelKeyPriors.tableFor(slot()) != null) 2 else 1) else 0 } catch (_: Throwable) { 0 }
             info = info or (model shl 8) or ((causeNow and 15) shl 10)
         }
