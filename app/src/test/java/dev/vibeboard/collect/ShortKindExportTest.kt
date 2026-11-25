@@ -24,7 +24,7 @@ class ShortKindExportTest {
         assertEquals(listOf(3, 0), back.tuning.ring.toList().map { it.decoder!!.shortKind })
         assertEquals(CollectCodec.toText(d), CollectCodec.toText(back))
         val f = CollectCodec.DECODER_FIELDS
-        assertEquals(listOf("prev_check", "segment", "short_kind"), f.takeLast(3))
-        assertTrue(text.contains("\"schema\":29"))
+        assertEquals(listOf("prev_check", "segment", "short_kind", "build", "model_marker"), f.takeLast(5))
+        assertTrue(text.contains("\"schema\":${CollectCodec.SCHEMA}"))
     }
 }

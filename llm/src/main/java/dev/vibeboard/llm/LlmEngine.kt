@@ -336,6 +336,14 @@ class LlmEngine(
     fun predictLow(textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
         predictAs(Purpose.LOW, textBeforeCursor, topK, gather, callback)
 
+    /**
+     * The model's reading of [textBeforeCursor] for the key targets' letter table (ModelKeyPriors, via [boundaryTap]), asked the moment a word slot begins: a job of
+     * [Purpose.CONTEXT]. The next-word prediction of the suggestion strip comes only after the strip's delay and not at all when a letter is typed first; this request does
+     * not wait for it, is not aborted by it (a prediction of the same text then finds the context ready), and needs no candidates.
+     */
+    fun predictTable(textBeforeCursor: String, callback: (LlmOutcome<PredictResult>) -> Unit = {}) =
+        predictAs(Purpose.CONTEXT, textBeforeCursor, 1, { emptyList() }, callback)
+
     private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
         enqueue(object : JobBase() {
             override val purpose: Int get() = forPurpose
