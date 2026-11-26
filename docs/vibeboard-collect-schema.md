@@ -1,4 +1,4 @@
-# Vibeboard collected data: export schema (schema 32)
+# Vibeboard collected data: export schema (schema 36)
 
 The export ("Export logs") and the encrypted store on the device use the same JSON document, written by
 `dev.vibeboard.collect.CollectCodec`. The export is gzip-compressed. It contains **numbers and key names only**: no typed
@@ -686,3 +686,5 @@ undoable from the entry, and the learned-corrections list (Text correction scree
 - **Who respects them** (`LearnedCorrections.blocks`): HeliBoard's own autocorrection and the forced corrections (automatic I, text replacements) in
   Suggest, the decoder (`LiveDecoder.decide`: the typed string stays), the missing-space repair (`SpaceRepair.inSuggest` / `atCommit`: no split) and the
   learned pairs themselves (a blocked pair is neither used nor learned again).
+
+**Schema 36: lead histograms and the one writer's rounds** (branch p2-repairs; docs/engine-decoder.md section 74). No new fields, only new counter names (numbers only): `strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET` (VARIANT `mid` or `end`, BLOCKER `joined`, `margin`, `noreading`, `other`, FIRST `t` or `c`, BUCKET `none`, `m20`, `m10`, `m5`, `m2`, `m0`, `p2`, `p5`, `p10`, `p10up`: the one-word reading's lead in nats), `spacefix.lead.BLOCKER.BUCKET` (BLOCKER `margin`, `known`, `stock`, `other`) and `save.round.typing|hide|trim|low_memory|destroy|shutdown` (rounds of writes of the stores). Rule version 21 (word-end stray-space margin 4).

@@ -166,12 +166,16 @@ object VbPersonal {
         } catch (_: Throwable) {}
     }
 
-    /** The field ends or the keyboard hides: the pending word is kept and the store is saved soon. */
+    /**
+     * The field ends or the keyboard hides: the pending word is kept and the store is marked as changed; the one writer ([dev.vibeboard.collect.SaveHub]) writes it
+     * with the next round. (Before, every field end wrote the file at once when 15 s had passed: a chat app that restarts its field at every message wrote it
+     * once per message, 24 writes for 24 two-word messages on the emulator.)
+     */
     @JvmStatic fun endField() {
         try {
             recorder.endOfField()
             val r = rt ?: return
-            run { save(r, force = false, minIntervalMs = 15_000) }
+            scheduleSave(r)
         } catch (_: Throwable) {}
     }
 
@@ -287,10 +291,11 @@ object VbPersonal {
     }
 
     private fun scheduleSave(r: Rt) {
-        if (inlineForTest || r.saveScheduled) return   // tests save explicitly
-        r.saveScheduled = true
-        val job = Runnable { r.saveScheduled = false; try { save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {} }
-        executor.schedule(job, SAVE_DELAY_S, TimeUnit.SECONDS)
+        if (inlineForTest) return   // tests save explicitly
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) with the other stores, on this store's own thread
+        dev.vibeboard.collect.SaveHub.dirty("personal") {
+            try { executor.execute { try { save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {} } } catch (_: Throwable) {}
+        }
     }
 
     /** store thread: compaction, then the encrypted snapshot (only while unlocked: SecureStore checks), then the backup copy if it is switched on */

@@ -232,7 +232,9 @@ object SpaceRepair {
                     if ((VbCollect.composingTapsWhy(typed).first?.size ?: 0) >= MIN_TAPS) VbCollect.countOnly(C_NOT_READY)
                     return null
                 }
-                decision(typed, n?.stock ?: autoCorrection, autoI, true)?.takeUnless { blockedByUser(typed, it, count = false) } ?: return null
+                val d = decision(typed, n?.stock ?: autoCorrection, autoI, true)?.takeUnless { blockedByUser(typed, it, count = false) }
+                if (d == null) { noteLead(typed, n?.stock ?: autoCorrection); return null }
+                d
             }
             lastSplit = Pair(typed, out)
             VbCollect.countOnly(C_SPLIT)
@@ -245,6 +247,28 @@ object SpaceRepair {
             VbCollect.spaceSplitCommitted(h?.words ?: out.count { it == ' ' } + 1, h?.bounds ?: "")
             return out
         } catch (_: Throwable) { return null }
+    }
+
+    /**
+     * Schema 36 (numbers only): at a commit of a word with a two-word reading among the decoder's readings that was NOT split, where that reading's score stood
+     * against the reading that was kept: "spacefix.lead.BLOCKER.BUCKET" with BLOCKER margin (the kept reading is the decoder's own best: the two-word reading
+     * lost on score), known (a word of the user's dictionaries), stock (the keyboard's own autocorrection already is that reading) or other (restored before,
+     * blocked on the review screen), and BUCKET as [StrayJoin.leadBucket] (the two-word reading's score minus the kept reading's: negative = it lost by that much).
+     */
+    private fun noteLead(typed: String, stock: String?) {
+        try {
+            val r = current(typed) ?: return
+            val m = r.result.bestMulti ?: return
+            val kept = r.result.ranked.firstOrNull { it.text == r.result.output.lowercase() } ?: r.result.ranked.firstOrNull() ?: return
+            val why = when {
+                r.userKnown -> "known"
+                stock != null && stock.lowercase().replace('’', '\'') == m.text -> "stock"
+                isBlocked(typed) -> "other"
+                kept === m -> "other"
+                else -> "margin"
+            }
+            VbCollect.countOnly("spacefix.lead.$why.${StrayJoin.leadBucket(m.score - kept.score)}")
+        } catch (_: Throwable) {}
     }
 
     /** whether committing [typed] as [committed] was a split, by this repair or by the acting decoder (the commit's correction kind: the scorecard's "spacefix") */

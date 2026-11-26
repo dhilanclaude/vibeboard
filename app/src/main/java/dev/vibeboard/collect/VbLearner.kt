@@ -314,14 +314,15 @@ object VbLearner {
 
     private fun scheduleSave() {
         val r = rt ?: return
-        if (inlineForTest || r.saveScheduled) return
-        r.saveScheduled = true
-        try {
-            executor.schedule({
-                r.saveScheduled = false
-                try { val st = r.store(); if (st.save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.LEARNER, st) } catch (_: Throwable) {}
-            }, SAVE_DELAY_S, TimeUnit.SECONDS)
-        } catch (_: Throwable) { r.saveScheduled = false }
+        if (inlineForTest) return
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) with the other stores, on this store's own thread
+        dev.vibeboard.collect.SaveHub.dirty("learner") {
+            try {
+                executor.execute {
+                    try { val st = r.store(); if (st.save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.LEARNER, st) } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+        }
     }
 
     // ---- settings screen and export (numbers only)
