@@ -20,6 +20,8 @@ data class ModelProfile(
      *  [swipeModelWeight] x the model's whole-word log probability, fitted on public swipes with sentence context (docs/engine-swipe.md) */
     val swipeNgramWeight: Double = 0.4,
     val swipeModelWeight: Double = 1.0,
+    /** a model that is listed by file identity only so that its settings apply; the Language model screen labels it "experimental" (never bundled, never recommended) */
+    val experimental: Boolean = false,
 )
 
 /** A file the table knows by its identity (SHA-256 and size of the whole file) and the name it is usually called. */
@@ -57,6 +59,12 @@ object ModelProfiles {
     /** pythia-70m, Q8_0 (Apache-2.0): about 57% less time per call than the first model, corrections about 0.1 point worse; fitted weights 0.24 / 0.53, the generic swipe weights */
     val PYTHIA_70M_Q8_0 = ModelProfile("pythia-70m-q8_0", "Pythia 70M, Q8_0", true, 0.24, 0.53, DEFAULT_PRIMING)
 
+    /** an experimental small model (18.9M parameters, 16,384-token vocabulary), trained for the keyboard; Q8_0; settings refitted on public text (0.25 / 0.53), the generic swipe weights */
+    val EXPERIMENTAL_20M = ModelProfile("experimental-20m-q8_0", "Experimental 20M, Q8_0", true, 0.25, 0.53, DEFAULT_PRIMING, experimental = true)
+
+    /** the same for the larger experimental model (37.9M parameters); refitted settings 0.27 / 0.53, the generic swipe weights */
+    val EXPERIMENTAL_38M = ModelProfile("experimental-38m-q8_0", "Experimental 38M, Q8_0", true, 0.27, 0.53, DEFAULT_PRIMING, experimental = true)
+
     val files: List<KnownModelFile> = listOf(
         KnownModelFile("7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4", 229_312_224L, "LFM2.5-350M-Q4_K_M.gguf", LFM_350M),
         KnownModelFile("85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50", 219_309_792L, "LFM2.5-350M-Q4_0.gguf", LFM_350M),
@@ -65,6 +73,8 @@ object ModelProfiles {
         KnownModelFile("e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5", 101_016_128L, "SmolLM2-135M-Q4_K_M.gguf", SMOLLM2_135M_Q4_K_M),
         KnownModelFile("021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab", 91_293_952L, "distilgpt2-Q8_0.gguf", DISTILGPT2_Q8_0),
         KnownModelFile("ce6edb37d9f0ad999efac787f733fb28c28a1f35c1309756f9dcbb6dbbeeecfa", 76_721_760L, "pythia-70m-Q8_0.gguf", PYTHIA_70M_Q8_0),
+        KnownModelFile("54f86b88c9a3d18f835f4fdde43a923a2816d8a5cffd5edcfa1fa459e0c65c65", 20_651_424L, "tt20m-500M-Q8_0-EXPERIMENTAL.gguf", EXPERIMENTAL_20M),
+        KnownModelFile("9f71c06817c84afd99543324c20dd7cc717583f5898417c644cd8c29261c63f1", 40_862_656L, "tt38m-500M-Q8_0-EXPERIMENTAL.gguf", EXPERIMENTAL_38M),
     )
 
     /** The table's entry for the file with this identity, null for a file it does not know. */

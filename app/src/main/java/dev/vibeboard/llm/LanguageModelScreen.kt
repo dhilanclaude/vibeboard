@@ -98,7 +98,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     (if (!inst.verified) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") +
                     // which settings the rule uses for this model: its own (known) or the generic ones
                     "\n" + stringResource(
-                        if (inst.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
+                        if (inst.profile.known && inst.profile.experimental) R.string.vb_llm_profile_known_experimental else if (inst.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
                         "%.2f".format(inst.profile.ngramWeight), "%.2f".format(inst.profile.modelWeight),
                     ) + "\n" + state,
             )

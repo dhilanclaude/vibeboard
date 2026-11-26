@@ -1132,6 +1132,7 @@ New dictionary:
     <string name="vb_llm_model_header">Model family <xliff:g id="arch">%1$s</xliff:g>, <xliff:g id="vocab">%2$d</xliff:g> tokens in its vocabulary.</string>
     <string name="vb_llm_profile_known">Known model: the correction settings were fitted for it (n-gram weight <xliff:g id="ngram">%1$s</xliff:g>, model weight <xliff:g id="model">%2$s</xliff:g>).</string>
     <string name="vb_llm_profile_generic">Not in the app\'s table of models: generic correction settings (n-gram weight <xliff:g id="ngram">%1$s</xliff:g>, model weight <xliff:g id="model">%2$s</xliff:g>).</string>
+    <string name="vb_llm_profile_known_experimental">Known model (experimental): the correction settings were fitted for it (n-gram weight <xliff:g id="ngram">%1$s</xliff:g>, model weight <xliff:g id="model">%2$s</xliff:g>). Not recommended; it was trained partly on text that may not be shared.</string>
     <string name="vb_llm_state_loaded">In memory</string>
     <string name="vb_llm_state_idle">Not loaded; loads when needed and is released after 10 minutes without use</string>
     <string name="vb_llm_state_unavailable">Unavailable: <xliff:g id="reason">%1$s</xliff:g></string>
