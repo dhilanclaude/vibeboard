@@ -90,7 +90,8 @@ object TestHook {
             if (t.size < 3) continue
             val code = if (t[0].length == 1) t[0][0].lowercaseChar().code else t[0].toIntOrNull() ?: continue
             val dx = t[1].toFloatOrNull() ?: continue; val dy = t[2].toFloatOrNull() ?: continue
-            out.add(KeyOffset(code, dx, dy, 100, 0f))
+            val edge = t.getOrNull(3)?.toFloatOrNull() ?: 0f   // optional fourth number: how far the space bar's top edge moves up into this letter's column, px
+            out.add(KeyOffset(code, dx, dy, 100, edge, edge))
         }
         return out
     }

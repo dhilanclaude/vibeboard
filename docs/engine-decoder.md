@@ -3462,7 +3462,7 @@ machinery is off (password, e-mail and address fields, the lock screen, `VbColle
 
 **The test hook** (hidden setting `vb_test_hook`, boolean, off; no screen, not in the settings search; the acceptance rig writes it into the preferences like the other test switches). It exists so that a release build can show what the
 key decision does:
-- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
+- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`, or `n 0 10 40` with the space edge move in px: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
   hit regions on every alphabet keyboard. The file is read again when it changes (checked every 500 ms). Nothing is stored, exported or learned from it.
 - Per touch, one line under the log tag `VbTestHook` with the inputs of the first key decision that are not text: `tap key=CODE prior=yes|no why=NAME wordstart=0|1 resumed=0|1 offsets=yes|no synthetic=yes|no gamma=0.50 kdv=N`
   (the key code decided; whether a prior was in play and, if not, why not (`running`, `queued`, `moved`, `field`, `no_taps`, `not_in_play`, ...); whether the touch was the first of a word start or of a word re-opened by a cursor move; whether personal
