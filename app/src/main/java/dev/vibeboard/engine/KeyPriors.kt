@@ -440,6 +440,24 @@ object KeyPriors {
 
     /** the composing word of the current state ("" a word start, null unknown); main thread */
     private var typedNow: String? = null
+    /** why the taps of the composing word were not available for the state now ([dev.vibeboard.collect.TapsWhy], -1: they were, or no word); the test hook */
+    @Volatile private var noTapsWhy = -1
+
+    /**
+     * What the test hook adds to a touch's line: the state's cause, the composing word's length and kind (start, letters, apos: it holds an apostrophe or another mark, unknown),
+     * why its taps were missing, whether the snapshot of the touch held the model's table, and the table's own state ([ModelKeyPriors.hookState]). No text.
+     */
+    @JvmStatic fun hookExtra(snap: Snapshot?): String {
+        val t = typedNow
+        val kind = when {
+            t == null -> "unknown"
+            t.isEmpty() -> "start"
+            t.any { !it.isLetterOrDigit() } -> "apos"
+            else -> "letters"
+        }
+        val ageMs = if (slotStartNs == 0L) -1L else (clock() - slotStartNs) / 1_000_000L
+        return " cause=${causeName(causeNow)} tlen=${t?.length ?: -1} tk=$kind nt=$noTapsWhy snapmodel=${if (snap?.model != null) "yes" else "no"}" + ModelKeyPriors.hookState(slot(), ageMs)
+    }
 
     /**
      * Main thread, after every input event: the composing word is now [typed] ("" at a word start; null: unknown, no prior) and [prevWords] the previous
@@ -477,6 +495,7 @@ object KeyPriors {
 
     private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int, approx: Boolean = false, cause: Int = -1) {
         announced = Announced(typed?.toString(), prevWords)
+        noTapsWhy = -1
         val ctxKey = prevWords?.joinToString("\u0001")
         val id: Long; val slot: Long
         synchronized(publishLock) {
@@ -508,7 +527,10 @@ object KeyPriors {
                 t = last
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
-            else { taps = tapsOf(t) ?: (if (approx) centreTaps(t) else null) ?: return; if (taps.isEmpty()) return; geometry = taps[0].geometry }
+            else {
+                taps = tapsOf(t) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
+                if (taps.isEmpty()) return; geometry = taps[0].geometry
+            }
             if (taps.any { it.geometry.profile != geometry.profile }) return
             val req = Request(id, t, taps, context, geometry, preview, slot, noModel = sides != null)
             lastRequest = req
@@ -987,29 +1009,29 @@ class PriorTouch {
     val active get() = snap != null
 
     /** for the test hook ([TestHook]): the reason the touch found no prior ([TestHook.whyName]), and whether its first decision was logged */
-    private var hookWhy = TestHook.NOT_IN_PLAY; private var hookInfo = 0; private var logged = false
+    private var hookWhy = TestHook.NOT_IN_PLAY; private var hookInfo = 0; private var logged = false; private var hookExtra = ""
 
     fun begin(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         KeyPriors.firstFinger()
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usable(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = false)
-        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31; hookExtra = KeyPriors.hookExtra(snap) }
     }
 
     fun beginSecond(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usableSecond(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = true)
-        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31; hookExtra = KeyPriors.hookExtra(snap) }
     }
 
     private fun hook(keyboard: Keyboard, out: Key, prior: Boolean) {
         if (logged) return
         logged = true
-        TestHook.tap(keyboard, out, prior, hookWhy, hookInfo)
+        TestHook.tap(keyboard, out, prior, hookWhy, hookInfo, hookExtra)
     }
 
     fun otherFinger() { snap = null }
