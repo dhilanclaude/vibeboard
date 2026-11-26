@@ -260,6 +260,23 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 default = true,
                 description = stringResource(R.string.vb_llm_threads_wait_summary),
             ) { runtime.engine.setThreadSetup(runtime.engine.threadSetup().withWait(LlmPrefs.wait(prefs))) }
+            // last on the screen: how long an idle model stays in memory (a small model stays by default: it costs memory, no processor time while idle)
+            PreferenceCategory(stringResource(R.string.vb_llm_category_memory))
+            val modelBytes = installed?.sizeBytes ?: 0L
+            var idleChoice by remember { mutableStateOf(LlmPrefs.idleChoice(prefs, modelBytes)) }
+            Preference(
+                name = stringResource(R.string.vb_llm_idle),
+                description = stringResource(
+                    R.string.vb_llm_idle_summary,
+                    stringResource(when (idleChoice) { "1h" -> R.string.vb_llm_idle_1h; "never" -> R.string.vb_llm_idle_never; else -> R.string.vb_llm_idle_10m }),
+                ),
+                onClick = {
+                    val next = LlmPrefs.nextIdleChoice(idleChoice)
+                    idleChoice = next
+                    prefs.edit { putString(LlmPrefs.IDLE_UNLOAD, next) }
+                    runtime.engine.setIdleUnload(LlmPrefs.idleUnloadMs(prefs, modelBytes))
+                },
+            )
         }
     }
 

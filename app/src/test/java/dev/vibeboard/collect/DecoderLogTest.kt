@@ -153,7 +153,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":37") || text.contains("\"schema\": 37"))
+        assertTrue(text.contains("\"schema\":38") || text.contains("\"schema\": 38"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -234,5 +234,18 @@ class DecoderLogTest {
         val s = CollectCodec.fromText(text, { 20779L }).tuning.ring.toList().single().decoder!!.segment!!
         assertEquals(listOf(2, 0, 1, 0, 1, 1), listOf(s.words, s.tapBounds, s.omitBounds, s.rank, s.committed, s.finalIs))
         assertEquals(2.5f, s.leadOne); assertEquals(4f, s.leadTyped)
+    }
+
+    @Test fun theReasonTheModelWasNotInPlayIsExportedPerWordAndReadBack() {
+        val tuning = TuningLog { 20779L }
+        val id = tuning.begin(0, 3, listOf(TuningCandidate(100, 0, 0, 3, 0, true, -3.1f, -7.3f, 2)), "ngl", listOf("ngl"))
+        tuning.attachDecoder(id, DecoderEvent(0.5f, 1, true, 3, false, listOf(DecoderCandidate(0f, -14f, 3, 1, true, -16f)),
+            cascade = CascadeLog(status = 4, unsure = 1, setMask = 1, asked = -1, modelWhy = 4)), listOf("ngl"))
+        tuning.setCommitted(id, "ngl"); tuning.finish(id, TuningOutcome(0, 0, false), finalWord = "ngl")
+        val text = CollectCodec.toText(CollectData(StatsStore(), TimingLog { 20779L }, tuning))
+        val back = CollectCodec.fromText(text, { 20779L })
+        assertEquals(4, back.tuning.ring.toList().single().decoder!!.cascade!!.modelWhy, "the 14th number of the cascade element")
+        assertEquals(text, CollectCodec.toText(back))
+        assertEquals(38, CollectCodec.SCHEMA)
     }
 }

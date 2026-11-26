@@ -48,7 +48,7 @@ class NoticeState(val displayMs: Long = DISPLAY_MS) {
 }
 
 /** Gives [StripNotice] the text to show when the warning policy says one is due (set by the input method). */
-fun interface NoticeSink { fun show(text: String): Boolean }
+fun interface NoticeSink { fun show(text: String, destination: String): Boolean }
 
 /**
  * A notice in the keyboard's own suggestion strip, where HeliBoard also shows its clipboard suggestion: no toast (Android hides
@@ -70,7 +70,7 @@ object StripNotice {
     @JvmStatic fun canShow() = state.canShow()
 
     /** Shows [text] in [strip]; false if not possible (the user already typed). */
-    @JvmStatic fun show(ime: LatinIME, strip: SuggestionStripView, text: String): Boolean {
+    @JvmStatic fun show(ime: LatinIME, strip: SuggestionStripView, text: String, destination: String = SettingsDestination.VibeboardData): Boolean {
         if (!state.canShow()) return false
         try {
             val tv = TextView(ime, null, R.attr.suggestionWordStyle)
@@ -85,7 +85,7 @@ object StripNotice {
             tv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             tv.setOnClickListener {
                 cleared()
-                ime.vbLaunchSettings(SettingsDestination.VibeboardData)
+                ime.vbLaunchSettings(destination)
             }
             strip.setExternalSuggestionView(tv, false)
             view = tv; this.strip = strip; this.ime = ime
@@ -113,4 +113,10 @@ object StripNotice {
         } catch (_: Throwable) {}
         cleared()
     }
+}
+
+/** When the "model installed but not in use" notice may be shown: only while it applies, and not again within [everyMs] of the last time. Pure logic. */
+object ModelNoticePolicy {
+    fun due(nowMs: Long, lastShownMs: Long, notInUse: Boolean, everyMs: Long): Boolean =
+        notInUse && (lastShownMs <= 0L || nowMs < lastShownMs || nowMs - lastShownMs >= everyMs)
 }

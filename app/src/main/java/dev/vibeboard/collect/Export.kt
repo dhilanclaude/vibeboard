@@ -56,7 +56,7 @@ object CollectCodec {
     /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
     /** 34: battery.model (what the model cost per build and thread setting: calls, wall and CPU time, CPU time outside calls, words; docs/engine-decoder.md section 71) and counters cpu.m.BUILD.tN.wW.*; the thread settings in effect */
     /** 37: export-only keys learner_word{i}_review (per learned weight: estimate, range over the two label models, standard error, applied; then words not learned and the rule and key decision versions of the block), learner_word_review_fields and learner_word_resets; the margins in learner_word{i}_applied/_estimate are always the defaults (docs/engine-decoder.md section 75) */
-    const val SCHEMA = 37
+    const val SCHEMA = 38
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -249,7 +249,7 @@ object CollectCodec {
                         raw(","); b(c.isLiteral); raw(","); b(c.equalsTyped); raw(","); b(c.equalsCommitted); raw(","); i(c.hbIndex); raw(","); f(c.ngramLp); raw(","); f(c.userLp); raw(","); b(c.userWord); raw("]")
                     }
                     raw(","); b(dec.live); raw(","); i(dec.liveReason); raw(","); b(dec.lateChange); raw(","); f(dec.lateGain); raw(","); i(dec.lmKind); raw(","); i(dec.ngramStatus); raw(","); b(dec.knownViaUser); raw(","); i(dec.wouldKind); raw(","); i(dec.wouldIndex); raw(","); i(dec.stockAutocorrect); raw(","); i(dec.stockIndex); raw(","); i(dec.liveIndex); raw(",")
-                    dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw(","); i(cl.asked); raw(","); i(cl.inTime); raw(","); f(cl.answerMs); raw(","); f(cl.commitMs); raw(","); i(cl.wouldInTime); raw(","); i(cl.wouldInTimeIndex); raw("]") } }
+                    dec.cascade.let { cl -> if (cl == null) raw("null") else { raw("["); i(cl.status); raw(","); i(cl.change); raw(","); f(cl.waitMs); raw(","); i(cl.unsure); raw(","); i(cl.setMask); raw(","); i(cl.would); raw(","); i(cl.wouldIndex); raw(","); i(cl.asked); raw(","); i(cl.inTime); raw(","); f(cl.answerMs); raw(","); f(cl.commitMs); raw(","); i(cl.wouldInTime); raw(","); i(cl.wouldInTimeIndex); raw(","); i(cl.modelWhy); raw("]") } }
                     raw(","); i(dec.personalStore); raw(","); i(dec.ruleVersion)
                     raw(","); dec.prev.let { pl -> if (pl == null) raw("null") else { raw("["); i(pl.status); raw(","); i(pl.alts); raw(","); f(pl.leadLeft); raw(","); f(pl.leadRight); raw(","); f(pl.touchLead); raw(","); f(pl.score); raw(","); i(pl.source); raw(","); i(pl.would); raw(","); i(pl.finalIs); raw(","); i(pl.version); raw("]") } }
                     raw(","); dec.segment.let { sl -> if (sl == null) raw("null") else { raw("["); i(sl.words); raw(","); i(sl.tapBounds); raw(","); i(sl.omitBounds); raw(","); f(sl.leadOne); raw(","); f(sl.leadTyped); raw(","); i(sl.rank); raw(","); i(sl.committed); raw(","); i(sl.finalIs); raw("]") } }
@@ -594,6 +594,7 @@ object CollectCodec {
                                                 10 -> cl.commitMs = if (p.isNull()) null else p.float()
                                                 11 -> cl.wouldInTime = p.int()
                                                 12 -> cl.wouldInTimeIndex = p.int()
+                                                13 -> cl.modelWhy = p.int()
                                                 else -> p.skip()
                                             }
                                         }

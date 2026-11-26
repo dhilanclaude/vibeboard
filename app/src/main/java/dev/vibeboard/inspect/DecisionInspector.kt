@@ -62,7 +62,11 @@ object DecisionInspector {
     /** What one decision left behind (references only). [r] null: the decoder made no reading of this word ([why] says why). */
     class Snap(val typed: String, val r: DecodeResult?, val xs: DoubleArray, val ys: DoubleArray, val context: List<String>, val st: LiveState?,
                val userWords: Lexicon?, val params: DecoderParams?, val ticket: CascadeLive.Ticket?, val mixtureUsed: Boolean, val mix: MixInfo?,
-               val modelReady: Boolean, corrector0: Int, val why: Int, val ruleVersion: Int, val ngram: Boolean) {
+               val modelWhy: Int, corrector0: Int, val why: Int, val ruleVersion: Int, val ngram: Boolean) {
+        /** the model could be asked when this word was decided */
+        val modelReady: Boolean get() = modelWhy == dev.vibeboard.glue.ModelWhy.READY
+        /** why the model is not in play for this word now: the live word asks the engine again (the model may have loaded since the letter before), a committed one keeps its moment */
+        fun whyNow(): Int = if (committed || modelWhy == dev.vibeboard.glue.ModelWhy.UNKNOWN) modelWhy else LlmGlue.modelWhy()
         @Volatile var finalOut: String? = null
         @Volatile var committed = false
         @Volatile var corrector = corrector0
@@ -120,7 +124,7 @@ object DecisionInspector {
         if (!on || !holds()) return
         work++
         val used = cas.status == CascadeLive.USED_READY || cas.status == CascadeLive.USED_WAITED
-        val s = Snap(typed, r, xs, ys, context, st, uw, params, cas.ticket, used, if (used) captureMix(r) else null, LlmGlue.cascadeReady(),
+        val s = Snap(typed, r, xs, ys, context, st, uw, params, cas.ticket, used, if (used) captureMix(r) else null, LlmGlue.modelWhy(),
             if (stockExplicit) HELIBOARD else DECODER, LiveWhy.DECIDED, LiveDecoder.RULE_VERSION, st.asset != null)
         s.finalOut = output
         val prev = live
@@ -139,7 +143,7 @@ object DecisionInspector {
     @JvmStatic fun noteNone(typed: String, why: Int) {
         if (!on || !holds()) return
         work++
-        live = Snap(typed, null, DoubleArray(0), DoubleArray(0), emptyList(), null, null, null, null, false, null, false, HELIBOARD, why, LiveDecoder.RULE_VERSION, false).also { it.finalOut = typed }
+        live = Snap(typed, null, DoubleArray(0), DoubleArray(0), emptyList(), null, null, null, null, false, null, dev.vibeboard.glue.ModelWhy.UNKNOWN, HELIBOARD, why, LiveDecoder.RULE_VERSION, false).also { it.finalOut = typed }
         fire()
     }
 
@@ -151,7 +155,7 @@ object DecisionInspector {
                               ticket: CascadeLive.Ticket?, stockOut: String?) {
         if (!on || !holds()) return
         work++
-        val s = Snap(typed, r, xs, ys, context, st, uw, params, ticket, false, null, LlmGlue.cascadeReady(), HELIBOARD, LiveWhy.OFF, LiveDecoder.RULE_VERSION, st.asset != null)
+        val s = Snap(typed, r, xs, ys, context, st, uw, params, ticket, false, null, LlmGlue.modelWhy(), HELIBOARD, LiveWhy.OFF, LiveDecoder.RULE_VERSION, st.asset != null)
         synchronized(lock) { val l = history.lastOrNull(); if (l != null && l.r == null && l.typed == typed) { s.finalOut = l.finalOut; history.removeAt(history.size - 1) } else s.finalOut = stockOut ?: typed }
         s.committed = true
         push(s)
@@ -200,7 +204,7 @@ object DecisionInspector {
         val r = s.r ?: return null
         val t = s.ticket
         val lm = t?.lm
-        val key: Any = lm ?: (if (t != null && !t.finished) "pending" else "none")
+        val key: Any = lm ?: (if (t != null && !t.finished) "pending" else "none" + s.whyNow())   // the reason the model was not in play can change while the word is typed
         if (s.cachedFor === key && s.cached != null) return s.cached
         val b: DecisionBreakdown.Breakdown
         val set = if (lm != null) CascadeRule.candidateSet(r) else null
@@ -211,7 +215,7 @@ object DecisionInspector {
             val state = when {
                 lm != null -> ModelState.LATE
                 t != null && !t.finished -> ModelState.PENDING
-                !s.modelReady -> ModelState.NO_MODEL
+                !s.modelReady && s.whyNow() != dev.vibeboard.glue.ModelWhy.READY -> stateOfWhy(s.whyNow())
                 else -> ModelState.NOT_ASKED
             }
             b = DecisionBreakdown.of(r, DecisionBreakdown.decoderRule(s.params!!, r), if (lm != null && set != null && set.size == lm.size) set else null,
@@ -219,6 +223,16 @@ object DecisionInspector {
         }
         s.cachedFor = key; s.cached = b
         return b
+    }
+
+    /** the model column's state for a reason from [dev.vibeboard.glue.ModelWhy] */
+    @JvmStatic fun stateOfWhy(why: Int): ModelState = when (why) {
+        dev.vibeboard.glue.ModelWhy.OFF -> ModelState.OFF
+        dev.vibeboard.glue.ModelWhy.NOT_LOADED -> ModelState.NOT_LOADED
+        dev.vibeboard.glue.ModelWhy.LOADING -> ModelState.LOADING
+        dev.vibeboard.glue.ModelWhy.COLD -> ModelState.COLD
+        dev.vibeboard.glue.ModelWhy.UNUSABLE -> ModelState.UNUSABLE
+        else -> ModelState.NO_MODEL
     }
 
     /** the sentence above the table */
@@ -342,7 +356,7 @@ object DecisionInspector {
             if (i >= 0) { row.model = lm[i]; row.modelState = if (lm[i].isFinite()) ModelState.USED else ModelState.UNSCORED; row.modelMs = s.ticket.modelMs; row.done = true; fire(); return }
         }
         val ctx = s.ticket?.context ?: (s.context.joinToString(" ") + " ")
-        if (!LlmGlue.cascadeReady() && !LlmGlue.modelLoaded()) { row.modelState = ModelState.NO_MODEL; row.done = true; fire(); return }
+        if (!LlmGlue.cascadeReady() && !LlmGlue.modelLoaded()) { row.modelState = stateOfWhy(LlmGlue.modelWhy()); row.done = true; fire(); return }
         LlmGlue.submitPrev(ctx, listOf(ev.text)) { scores, ms ->
             val v = scores?.getOrNull(0)
             row.modelMs = ms

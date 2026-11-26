@@ -18,7 +18,9 @@ import kotlin.math.exp
  */
 object DecisionBreakdown {
     /** what the model's term of a reading is */
-    enum class ModelState { USED, NOT_ASKED, LATE, NO_MODEL, UNSCORED, PENDING }
+    enum class ModelState { USED, NOT_ASKED, LATE, NO_MODEL, UNSCORED, PENDING,
+        /** the model was not in play, and why (see dev.vibeboard.glue.ModelWhy): off or not installed, not loaded, loading, loaded but its context not ready, given up on */
+        OFF, NOT_LOADED, LOADING, COLD, UNUSABLE }
 
     /**
      * The weights and margins in effect. [base]: the margin a one-word, non-apostrophe replacement needs; [split]: the decoder's rule only, a multi-word reading's

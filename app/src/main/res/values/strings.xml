@@ -1136,6 +1136,7 @@ New dictionary:
     <string name="vb_llm_state_loaded">In memory</string>
     <string name="vb_llm_state_idle">Not loaded; loads when needed and is released after 10 minutes without use</string>
     <string name="vb_llm_state_unavailable">Unavailable: <xliff:g id="reason">%1$s</xliff:g></string>
+    <string name="vb_warn_model_unused">Vibeboard: the language model is installed but not in use right now. Tap to see why and try again.</string>
     <string name="vb_llm_interrupted">The last load of the model did not finish</string>
     <string name="vb_llm_interrupted_summary">The keyboard stopped while it was loading the model, so the model is not used. Tap to try again; if it keeps happening, delete the model and import it again.</string>
     <string name="vb_llm_import">Import model file</string>
@@ -1158,6 +1159,12 @@ New dictionary:
     <string name="vb_llm_threads_summary">Using <xliff:g id="choice">%1$s</xliff:g>. Tap to change: automatic, 1, 2, 3 or 4. More threads answer sooner; fewer leave more of the phone\'s fast cores free. The numbers export records the effect for each build.</string>
     <string name="vb_llm_threads_auto">automatic (<xliff:g id="count">%1$d</xliff:g>)</string>
     <string name="vb_llm_category_threads">Advanced: model threads</string>
+    <string name="vb_llm_category_memory">Memory</string>
+    <string name="vb_llm_idle">Unload the model when idle</string>
+    <string name="vb_llm_idle_summary">Unloaded <xliff:g id="choice">%1$s</xliff:g>. Tap to change: after 10 minutes, after 1 hour or never. A loaded model keeps its memory (a small one is about its file size) but uses no processor time while you do not type, and the first word of a field is decided with it at once. After it is unloaded the keyboard loads it again, which takes about half a second.</string>
+    <string name="vb_llm_idle_10m">after 10 minutes</string>
+    <string name="vb_llm_idle_1h">after 1 hour</string>
+    <string name="vb_llm_idle_never">never</string>
     <string name="vb_llm_threads_wait">Threads wait instead of spinning</string>
     <string name="vb_llm_threads_wait_summary">On: the model\'s threads sleep between pieces of work. Off: they spin for a few milliseconds first, which can answer a little sooner but uses more battery. The numbers export records the effect for each build.</string>
     <string name="vb_llm_strategy">Scoring method</string>

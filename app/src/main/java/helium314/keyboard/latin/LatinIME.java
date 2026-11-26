@@ -524,7 +524,7 @@ public class LatinIME extends InputMethodService implements
         dev.vibeboard.personal.VbPersonal.init(this); // vibeboard
         dev.vibeboard.typing.CorrStore.init(this); // vibeboard: learned corrections
         dev.vibeboard.collect.VbLearner.init(this); // vibeboard: the learner of the decision weights (numbers only)
-        VbCollect.setNoticeSink(text -> vbShowStripNotice(text)); // vibeboard
+        VbCollect.setNoticeSink((text, destination) -> vbShowStripNotice(text, destination)); // vibeboard
         dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
         dev.vibeboard.predict.VbPredict.init(this); // vibeboard
         mClipboardHistoryManager.onCreate();
@@ -1645,8 +1645,8 @@ public class LatinIME extends InputMethodService implements
     }
 
     // vibeboard: a one-line notice in the suggestion strip (see StripNotice); true if it is showing
-    private boolean vbShowStripNotice(final String text) {
-        return hasSuggestionStripView() && isInputViewShown() && StripNotice.show(this, mSuggestionStripView, text);
+    private boolean vbShowStripNotice(final String text, final String destination) {
+        return hasSuggestionStripView() && isInputViewShown() && StripNotice.show(this, mSuggestionStripView, text, destination);
     }
 
     public void launchSettings() {

@@ -293,4 +293,36 @@ class VbInspectorTest : VbInputHarness() {
     @Test fun theNumbersAreFormattedForReading() {
         assertEquals("about 40 to 1", DecisionBreakdown.odds(Math.log(40.0)))
     }
+
+    @Test fun theModelColumnSaysWhyTheModelWasNotInPlayAndTheLiveWordFollowsTheModel() {
+        var loaded = false; var loading = false
+        val sink = object : dev.vibeboard.glue.GlueSink {
+            override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) = false
+            override fun attachStage(eventId: Long, stage: String, ms: Float) = false
+            override fun timing(stage: String, ms: Float, n: Int) {}
+            override fun overlay(line: String) {}
+        }
+        val core = dev.vibeboard.glue.LlmGlueCore({ true }, { 0L }, { error("no scorer in this test") }, sink, modelReady = { loaded }, modelLoading = { loading })
+        dev.vibeboard.glue.LlmGlue.setCoreForTest(core)
+        try {
+            setting(true)
+            slippedCat()
+            val s = DecisionInspector.snaps().last()
+            assertTrue(s.modelWhy == dev.vibeboard.glue.ModelWhy.NOT_LOADED || s.modelWhy == dev.vibeboard.glue.ModelWhy.LOADING, "installed, not loaded (or woken at the field start and on its way): not just no model: ${s.modelWhy}")
+            fun states() = assertNotNull(DecisionInspector.breakdownOf(s)).rows.map { it.modelState }.toSet()
+            assertEquals(setOf(DecisionInspector.stateOfWhy(s.modelWhy)), states())
+            loading = true
+            assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.LOADING), states(), "the live word follows the model")
+            loaded = true; loading = false
+            assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.COLD), states())
+            core.markWarm()
+            assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.NOT_ASKED), states(), "ready now: it will be asked at the next key")
+            loaded = false; core.markCold()
+            type(" ")
+            val h = DecisionInspector.snaps().last()
+            assertTrue(h.committed)
+            assertTrue(h.whyNow() == h.modelWhy && h.modelWhy != dev.vibeboard.glue.ModelWhy.READY, "a decided word keeps the state of its moment")
+            assertEquals(setOf(DecisionInspector.stateOfWhy(h.modelWhy)), assertNotNull(DecisionInspector.breakdownOf(h)).rows.map { it.modelState }.toSet())
+        } finally { dev.vibeboard.glue.LlmGlue.setCoreForTest(null) }
+    }
 }
