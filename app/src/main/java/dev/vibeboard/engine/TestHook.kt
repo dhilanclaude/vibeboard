@@ -43,7 +43,18 @@ object TestHook {
         set(p.getBoolean(PREF, DEFAULT))
     }
 
-    @JvmStatic fun set(v: Boolean) { on = v; if (!v) synchronized(this) { rows = null; table = null; stamp = -1L } }
+    @JvmStatic fun set(v: Boolean) {
+        on = v
+        dev.vibeboard.collect.SecureStore.onSaveCall = if (v) ::logSave else null
+        if (!v) synchronized(this) { rows = null; table = null; stamp = -1L }
+    }
+
+    /** one line per call of a store's save (hook on): which file, whether forced, the minimum interval, whether a file was written, and who called (class.method:line); no text */
+    private fun logSave(name: String, force: Boolean, minMs: Long, wrote: Boolean) {
+        val c = Throwable().stackTrace.firstOrNull { it.className.startsWith("dev.vibeboard") && !it.className.contains("SecureStore") && !it.className.contains("TestHook") }
+        val who = if (c == null) "?" else c.className.substringAfterLast('.') + "." + c.methodName + ":" + c.lineNumber
+        android.util.Log.d(TAG, "save store=$name force=${if (force) 1 else 0} min=$minMs wrote=${if (wrote) 1 else 0} caller=$who thread=${Thread.currentThread().name}")
+    }
 
     private var rows: List<KeyOffset>? = null
     private var table: OffsetTable? = null

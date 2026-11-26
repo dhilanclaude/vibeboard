@@ -180,6 +180,12 @@ class SecureStore(
 
     /** Saves if something changed (or the file needs another key) and at least [minIntervalMs] passed (or [force]). Returns true if a file was written. */
     @Synchronized fun save(force: Boolean = false, minIntervalMs: Long = 60_000): Boolean {
+        val wrote = saveInner(force, minIntervalMs)
+        onSaveCall?.let { try { it(file.name, force, minIntervalMs, wrote) } catch (_: Throwable) {} }
+        return wrote
+    }
+
+    private fun saveInner(force: Boolean, minIntervalMs: Long): Boolean {
         if (state != State.READY) {
             // maybe the device has been unlocked since; try to read again, then fall through to saving
             if (state == State.UNREADABLE && !force && lastLoadTryMs != Long.MIN_VALUE && now() - lastLoadTryMs < RETRY_UNREADABLE_MS) return false
@@ -247,6 +253,8 @@ class SecureStore(
 
     companion object {
         const val RETRY_UNREADABLE_MS = 600_000L
+        /** the test hook's observer of every save call: (file name, force, minimum interval, a file was written); null: off */
+        @Volatile @JvmField var onSaveCall: ((String, Boolean, Long, Boolean) -> Unit)? = null
         val HEADER_V1 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 1)
         val HEADER_V2 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 2)
         fun header(kind: KeyKind): ByteArray = HEADER_V2 + kind.ordinal.toByte()
