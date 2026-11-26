@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import dev.vibeboard.engine.decode.Decision
 import dev.vibeboard.engine.decode.RegionBorders
+import dev.vibeboard.engine.decode.LineArt
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
 import android.os.Handler
@@ -65,8 +66,16 @@ object KeyViz {
     @Volatile @JvmField var shapes = DEFAULT_SHAPES
     /** debug: draw the debug overlay from the pixel-exact map (the reference, slow) instead of the borders as line work */
     const val PREF_EXACT = "vb_show_key_targets_exact"
+    /** hidden: trace the lines the former way (no fit), to compare */
+    const val PREF_LEGACY = "vb_shape_legacy"
+    @JvmStatic fun setLegacy(on: Boolean) { if (on == RegionBorders.legacyThinning) return; RegionBorders.legacyThinning = on; picture = null; pending.set(null); last = null; if (active()) changed() }
     const val DEFAULT_EXACT = false
     @Volatile @JvmField var exactOnly = DEFAULT_EXACT
+    /** hidden (no screen entry; set with adb or the test hook): the key shapes glide from the old lines to the new ones in [MOTION_MS] ms when the regions change instead of jumping */
+    const val PREF_MOTION = "vb_shape_motion"
+    const val DEFAULT_MOTION = true
+    @Volatile @JvmField var motion = DEFAULT_MOTION
+    private const val MOTION_MS = 90L
 
     /** whether any picture is wanted: the debug overlay or the key shapes */
     private fun active() = enabled || shapes
@@ -190,9 +199,13 @@ object KeyViz {
                   /** when the input event that asked for this picture happened (uptime ms), and whether its latency was logged yet */
                   val eventAt: Long = 0L) {
         @Volatile var logged = false
+        /** the borders this picture was drawn from (shapes), the previous picture's borders to blend from, and when the blend began (main thread; [motion]) */
+        @JvmField var lines: RegionBorders? = null
+        @JvmField var from: RegionBorders? = null
+        @JvmField var animStart = 0L
         /** the field this picture was asked for ([fieldGen] at the request): a picture of another field is never drawn nor published */
         @JvmField var gen = -1L
-        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen }
+        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines }
     }
 
     /**
@@ -414,11 +427,17 @@ object KeyViz {
 
     private fun pathOf(b: RegionBorders): Path {
         val p = Path()
-        for (l in b.lines) {
-            p.moveTo(l.xs[0] + 0.5f, l.ys[0] + 0.5f)
-            for (i in 1 until l.size) p.lineTo(l.xs[i] + 0.5f, l.ys[i] + 0.5f)
-        }
+        for (l in b.lines) addCurve(p, l.xs, l.ys, l.size)
         return p
+    }
+
+    /** a smooth curve through the vertices (straight where they are collinear, crisp at corners: [LineArt.curve]) added to [p]; trace coordinates are pixel centers, the canvas's pixel corners: +0.5 */
+    private fun addCurve(p: Path, xs: FloatArray, ys: FloatArray, n: Int) {
+        val c = LineArt.curve(xs, ys, n, 0.5f, 0.5f)
+        if (c.isEmpty()) return
+        p.moveTo(c[0], c[1])
+        var k = 2
+        while (k + 5 < c.size) { p.cubicTo(c[k], c[k + 1], c[k + 2], c[k + 3], c[k + 4], c[k + 5]); k += 6 }
     }
 
     /** pictures made by the fast path, and those whose self-check failed (then the pixel-exact picture is drawn instead) */
@@ -427,6 +446,23 @@ object KeyViz {
     /** the last trace: ms and calls of the decision function (debug, tests) */
     @Volatile var lastTraceMs = 0f
     @Volatile var lastTraceCalls = 0
+    /** the last trace's shape: lines, vertices, and for the letter-to-letter lines that are straight to within 2 px: how many and their largest and mean deviation from the chord (debug log) */
+    @Volatile var lastStat = ""
+
+    private fun straightStat(b: RegionBorders, ki: KeyIndex): String {
+        var n = 0; var worst = 0.0; var sum = 0.0; var v = 0
+        for (l in b.lines) {
+            v += l.size
+            val ka = ki.keys.getOrNull(l.a - 1)?.code ?: continue; val kb = ki.keys.getOrNull(l.b - 1)?.code ?: continue
+            if (l.size < 2 || !Character.isLetter(ka) || !Character.isLetter(kb)) continue
+            val dx = (l.xs[l.size - 1] - l.xs[0]).toDouble(); val dy = (l.ys[l.size - 1] - l.ys[0]).toDouble(); val len = Math.hypot(dx, dy); if (len < 1e-6) continue
+            var d = 0.0
+            for (i in 1 until l.size - 1) d = maxOf(d, Math.abs(-dy * (l.xs[i] - l.xs[0]) + dx * (l.ys[i] - l.ys[0])) / len)
+            if (d >= 2.0) continue
+            n++; sum += d; if (d > worst) worst = d
+        }
+        return "shape ${b.lines.size} lines ${v} vertices, $n straight letter lines: chord deviation max %.2f mean %.3f px".format(worst, if (n > 0) sum / n else 0.0)
+    }
 
     /**
      * The picture for one state from the borders as line work (render thread), or null if the trace hit a limit or failed its self-check (the caller then
@@ -440,10 +476,10 @@ object KeyViz {
         val ki = keyIndex(keyboard)
         val effPrior = if (priorInEffect) prior else null
         val eff = borders(keyboard, cx, cy, hit, effPrior, w, h)
-        lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals
+        lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals; lastStat = straightStat(eff, ki)
         if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior) > 0 || eff.lines.isEmpty()) { fastFailed.incrementAndGet(); return null }
         val empty = Labels(0, 0, ki.keys, IntArray(0))
-        if (shapesOnly) { fastPictures.incrementAndGet(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt) }
+        if (shapesOnly) { fastPictures.incrementAndGet(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
         // the other rule: static vs context-aware, or (selected, a model prior there) the model-mixed vs the n-gram rule, through the same decision function
         val modelAlt = if (compareModel && priorInEffect) prior?.modelOther() else null
         val altPrior = modelAlt ?: if (priorInEffect) null else prior
@@ -621,8 +657,11 @@ object KeyViz {
             pic.gen = r.gen
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
-            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
-            main.post { if (active() && mayShow(r.gen, VbCollect.machinery())) { picture = pic; r.view.get()?.invalidate() } }
+            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
+            main.post { if (active() && mayShow(r.gen, VbCollect.machinery())) {
+                val old = picture; val ol = old?.lines; val nl = pic.lines
+                if (motion && pic.shapesOnly && old != null && ol != null && nl != null && old.w == pic.w && old.h == pic.h) { pic.from = ol; pic.animStart = SystemClock.uptimeMillis() }
+                picture = pic; r.view.get()?.invalidate() } }
         } catch (_: Throwable) {}
     }
 
@@ -639,7 +678,11 @@ object KeyViz {
     private const val DRAW_LOG = 200
 
     /** main thread: one picture drawn (a cached bitmap, or paths) */
-    private fun drawPicture(canvas: Canvas, p: Picture) {
+    private var density = 0f
+    private fun drawPicture(canvas: Canvas, p: Picture, view: View) {
+        // the lines are a fixed fraction of a dp, so that they look the same on every display
+        val dm = view.resources.displayMetrics.density
+        if (dm != density) { density = dm; shapePaint.strokeWidth = maxOf(1f, 0.6f * dm); dashPaint.strokeWidth = maxOf(1f, 0.6f * dm); boldPaint.strokeWidth = maxOf(2f, 1.2f * dm) }
         val t0 = System.nanoTime()
         val bmp = p.bitmap
         // the last line of defense, for the debug overlay and the key shapes alike: nothing where the machinery is off (password, e-mail, address, the lock screen),
@@ -650,7 +693,14 @@ object KeyViz {
         else if (p.shapesOnly) {
             val cols = Settings.getValues().mColors
             if (cols !== shapeColors) { shapeColors = cols; shapePaint.color = (cols.get(ColorType.KEY_TEXT) and 0x00FFFFFF) or (SHAPE_ALPHA shl 24) }
-            p.eff?.let { canvas.drawPath(it, shapePaint) }
+            val f = p.from; val ln = p.lines
+            val t = if (f != null && ln != null) (SystemClock.uptimeMillis() - p.animStart) / MOTION_MS.toFloat() else 1f
+            if (f != null && ln != null && motion && t < 1f) {
+                val e = t * t * (3f - 2f * t)
+                val path = Path()
+                for (b in LineArt.blend(f, ln, e)) addCurve(path, b.first, b.second, b.first.size)
+                canvas.drawPath(path, shapePaint); view.postInvalidateOnAnimation()
+            } else { p.from = null; p.eff?.let { canvas.drawPath(it, shapePaint) } }
         } else {
             val cols = Settings.getValues().mColors
             if (cols !== overlayColors) {
@@ -678,7 +728,7 @@ object KeyViz {
             // the last picture stays until a new one is ready, also on another keyboard object with the same keys (Shift); never on other keys
             if (p == null || p.w != view.width || p.h != view.height) return
             if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return
-            drawPicture(canvas, p)
+            drawPicture(canvas, p, view)
         } catch (_: Throwable) {}
     }
 

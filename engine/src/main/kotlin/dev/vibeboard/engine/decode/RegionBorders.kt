@@ -54,6 +54,11 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         private const val CACHE_BITS = 15
         private const val CACHE = 1 shl CACHE_BITS
         private const val MIN_STEP = 1.0
+        /** how far (px) the traced points of one straight segment may lie from its fitted line: the quantization of the pixel grid is +-0.5 px */
+        private const val FIT_TOL = 1.1
+        private const val FIT_RMS = 0.5
+        /** debug: thin the traced points the former way (Douglas-Peucker, no fit, no solved junctions), to compare */
+        @Volatile @JvmField var legacyThinning = false
         private fun sq(v: Double) = v * v
         internal fun segDist2(px: Double, py: Double, ax: Double, ay: Double, bx: Double, by: Double): Double {
             val dx = bx - ax; val dy = by - ay; val l2 = dx * dx + dy * dy
@@ -114,6 +119,8 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
 
     private class Builder(val a: Int, val b: Int) {
         var xs = DoubleArray(16); var ys = DoubleArray(16); var n = 0; var tanFrom = 0
+        /** the fitted straight line (x, y, unit direction) of the first and the last piece after [Tracer.fit], or null when too little supports it */
+        var end0: DoubleArray? = null; var end1: DoubleArray? = null
         fun add(x: Double, y: Double) { if (n == xs.size) { xs = xs.copyOf(n * 2); ys = ys.copyOf(n * 2) }; xs[n] = x; ys[n] = y; n++ }
         fun reverse() { for (i in 0 until n / 2) { val j = n - 1 - i; var t = xs[i]; xs[i] = xs[j]; xs[j] = t; t = ys[i]; ys[i] = ys[j]; ys[j] = t } }
     }
@@ -419,6 +426,78 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         }
 
         /**
+         * The simplest curve the points of a line support. The function is only asked at whole pixels, so every traced point is off the true border by up to
+         * about half a pixel, at random: joining the points (even thinned at 0.35 px) draws that noise as small kinks. Here the points are cut into the
+         * fewest runs that each lie within [FIT_TOL] px of one straight line (total least squares through the points, weighted by the length they stand
+         * for); a run becomes one straight segment on that fitted line, adjacent runs meet at the intersection of their lines (a corner) or, when nearly
+         * parallel (a gentle bend), at the mean of their two projections. A border that is straight in the function therefore comes out as one exact
+         * segment, a bent one as a few segments with small turns, which the drawing joins by a smooth curve. The ends found by a ring at a junction
+         * (+-2 px) are not used for the fit; [solveJunctions] places them.
+         */
+        fun fit(l: Builder) {
+            val n = l.n
+            if (n < 2) return
+            var raw = 0.0; for (i in 0 until n - 1) raw += hypot(l.xs[i + 1] - l.xs[i], l.ys[i + 1] - l.ys[i])
+            if (raw < 12.0) return         // a stub (a tongue of a region at a junction): nothing to smooth, and a fit would flatten it
+            val w = DoubleArray(n)
+            for (i in 0 until n - 1) { val len = hypot(l.xs[i + 1] - l.xs[i], l.ys[i + 1] - l.ys[i]); w[i] += len / 2 + 0.5; w[i + 1] += len / 2 + 0.5 }
+            var s = 0; var e = n - 1
+            if (n >= 4) {
+                for (j in junctions) {
+                    if (s == 0 && hypot(j.x - l.xs[0], j.y - l.ys[0]) < 6.0) s = 1
+                    if (e == n - 1 && hypot(j.x - l.xs[n - 1], j.y - l.ys[n - 1]) < 6.0) e = n - 2
+                }
+            }
+            val pi = ArrayList<IntArray>(); val pl = ArrayList<DoubleArray>()
+            fun cut(i: Int, j: Int) {
+                var sw = 0.0; var cx = 0.0; var cy = 0.0
+                for (k in i..j) { sw += w[k]; cx += w[k] * l.xs[k]; cy += w[k] * l.ys[k] }
+                cx /= sw; cy /= sw
+                var sxx = 0.0; var sxy = 0.0; var syy = 0.0
+                for (k in i..j) { val dx = l.xs[k] - cx; val dy = l.ys[k] - cy; sxx += w[k] * dx * dx; sxy += w[k] * dx * dy; syy += w[k] * dy * dy }
+                val th = 0.5 * Math.atan2(2 * sxy, sxx - syy); val ux = Math.cos(th); val uy = Math.sin(th)
+                var worst = -1; var wr = 0.0; var maxR = 0.0; var ss = 0.0
+                for (k in i..j) {
+                    val r = abs(-uy * (l.xs[k] - cx) + ux * (l.ys[k] - cy))
+                    if (r > maxR) maxR = r; ss += w[k] * r * r
+                    if (k > i && k < j && r >= wr) { wr = r; worst = k }
+                }
+                if (j - i >= 2 && (maxR > minOf(FIT_TOL, 0.4 + 0.03 * hypot(l.xs[j] - l.xs[i], l.ys[j] - l.ys[i])) || Math.sqrt(ss / sw) > FIT_RMS) && worst > 0) { cut(i, worst); cut(worst, j); return }
+                pi.add(intArrayOf(i, j)); pl.add(doubleArrayOf(cx, cy, ux, uy))
+            }
+            cut(s, e)
+            fun proj(L: DoubleArray, x: Double, y: Double): DoubleArray { val t = (x - L[0]) * L[2] + (y - L[1]) * L[3]; return doubleArrayOf(L[0] + t * L[2], L[1] + t * L[3]) }
+            val ox = ArrayList<Double>(); val oy = ArrayList<Double>()
+            // the start: the end vertex is put on the first line, unless it is far off it (a real bend right at the junction: then it stays, and the first line's last vertex is added)
+            var keep0 = false; var keep1 = false
+            val p0 = proj(pl[0], l.xs[0], l.ys[0])
+            if (s == 1 && hypot(p0[0] - l.xs[0], p0[1] - l.ys[0]) > 2.5) { keep0 = true; ox.add(l.xs[0]); oy.add(l.ys[0]); val q = proj(pl[0], l.xs[1], l.ys[1]); ox.add(q[0]); oy.add(q[1]) }
+            else { ox.add(p0[0]); oy.add(p0[1]) }
+            for (p in 1 until pi.size) {
+                val k = pi[p][0]; val a = pl[p - 1]; val b = pl[p]
+                val cr = a[2] * b[3] - a[3] * b[2]
+                var x = 0.0; var y = 0.0
+                var done = false
+                if (abs(cr) > 0.12) {
+                    val t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / cr
+                    x = a[0] + t * a[2]; y = a[1] + t * a[3]
+                    done = hypot(x - l.xs[k], y - l.ys[k]) <= 1.6
+                }
+                if (!done && abs(cr) > 0.25) { x = l.xs[k]; y = l.ys[k]; done = true }
+                if (!done) { val q1 = proj(a, l.xs[k], l.ys[k]); val q2 = proj(b, l.xs[k], l.ys[k]); x = (q1[0] + q2[0]) / 2; y = (q1[1] + q2[1]) / 2 }
+                ox.add(x); oy.add(y)
+            }
+            val last = pl[pl.size - 1]
+            val pe = proj(last, l.xs[n - 1], l.ys[n - 1])
+            if (e == n - 2 && hypot(pe[0] - l.xs[n - 1], pe[1] - l.ys[n - 1]) > 2.5) { keep1 = true; val q = proj(last, l.xs[n - 2], l.ys[n - 2]); ox.add(q[0]); oy.add(q[1]); ox.add(l.xs[n - 1]); oy.add(l.ys[n - 1]) }
+            else { ox.add(pe[0]); oy.add(pe[1]) }
+            fun supported(p: Int): Boolean { val r = pi[p]; return r[1] - r[0] >= 2 && hypot(l.xs[r[1]] - l.xs[r[0]], l.ys[r[1]] - l.ys[r[0]]) >= 16.0 }
+            l.end0 = if (!keep0 && supported(0)) pl[0] else null
+            l.end1 = if (!keep1 && supported(pi.size - 1)) pl[pl.size - 1] else null
+            l.xs = DoubleArray(ox.size) { ox[it] }; l.ys = DoubleArray(oy.size) { oy[it] }; l.n = ox.size
+        }
+
+        /**
          * Where three regions meet, the lines that end there (their ends within 6 px of the junction the ring found) are put on one point: the intersection (least
          * squares) of the lines through their last stretches, if it lies within 7 px of the ring's center and the lines are not nearly parallel.
          */
@@ -434,11 +513,16 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 var a11 = 0.0; var a12 = 0.0; var a22 = 0.0; var b1 = 0.0; var b2 = 0.0; var used = 0
                 for (e in ends) {
                     val l = lines[e[0]]; val ie = if (e[1] == 0) 0 else l.n - 1; val step = if (e[1] == 0) 1 else -1
-                    var k = ie + step
-                    while (k + step in 0 until l.n && hypot(l.xs[k] - l.xs[ie], l.ys[k] - l.ys[ie]) < 10.0) k += step
-                    val dx = l.xs[ie] - l.xs[k]; val dy = l.ys[ie] - l.ys[k]; val len = hypot(dx, dy)
-                    if (len < 3.0) continue
-                    val nx = -dy / len; val ny = dx / len; val c = nx * l.xs[k] + ny * l.ys[k]
+                    val fl = if (e[1] == 0) l.end0 else l.end1
+                    val nx: Double; val ny: Double; val c: Double
+                    if (fl != null) { nx = -fl[3]; ny = fl[2]; c = nx * fl[0] + ny * fl[1] }
+                    else {
+                        var k = ie + step
+                        while (k + step in 0 until l.n && hypot(l.xs[k] - l.xs[ie], l.ys[k] - l.ys[ie]) < 10.0) k += step
+                        val dx = l.xs[ie] - l.xs[k]; val dy = l.ys[ie] - l.ys[k]; val len = hypot(dx, dy)
+                        if (len < 3.0) continue
+                        nx = -dy / len; ny = dx / len; c = nx * l.xs[k] + ny * l.ys[k]
+                    }
                     a11 += nx * nx; a12 += nx * ny; a22 += ny * ny; b1 += nx * c; b2 += ny * c; used++
                 }
                 if (used < 3) continue
@@ -446,28 +530,39 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 if (4 * det / (tr * tr) < 0.15) continue
                 val px = (a22 * b1 - a12 * b2) / det; val py = (a11 * b2 - a12 * b1) / det
                 if (hypot(px - j.x, py - j.y) > 7.0) continue
+                var off = 0.0
+                for (e in ends) { val fl = (if (e[1] == 0) lines[e[0]].end0 else lines[e[0]].end1) ?: continue; off = maxOf(off, abs(-fl[3] * (px - fl[0]) + fl[2] * (py - fl[1]))) }
+                if (off > 1.5) continue
+                var moved = 0.0
+                for (e in ends) { val l = lines[e[0]]; val ie = if (e[1] == 0) 0 else l.n - 1; moved = maxOf(moved, hypot(px - l.xs[ie], py - l.ys[ie])) }
+                if (moved > 2.0) continue
                 for (e in ends) { val l = lines[e[0]]; val ie = if (e[1] == 0) 0 else l.n - 1; l.xs[ie] = px; l.ys[ie] = py }
             }
         }
 
         fun result(): RegionBorders {
             for (l in lines) refine(l)
+            val legacy = legacyThinning
+            if (!legacy) for (l in lines) fit(l)
             solveJunctions()
             val out = ArrayList<Line>()
             for (l in lines) {
                 if (l.n < 2) continue
-                // Douglas-Peucker: keep the vertices that matter at 0.35 px (straight runs lose their inner vertices)
-                val keep = BooleanArray(l.n); keep[0] = true; keep[l.n - 1] = true
-                val stack = ArrayList<IntArray>(); stack.add(intArrayOf(0, l.n - 1))
-                while (stack.isNotEmpty()) {
-                    val seg = stack.removeAt(stack.size - 1)
-                    var worst = -1; var wd = 0.1225
-                    for (i in seg[0] + 1 until seg[1]) { val dd = segDist2(l.xs[i], l.ys[i], l.xs[seg[0]], l.ys[seg[0]], l.xs[seg[1]], l.ys[seg[1]]); if (dd > wd) { wd = dd; worst = i } }
-                    if (worst >= 0) { keep[worst] = true; stack.add(intArrayOf(seg[0], worst)); stack.add(intArrayOf(worst, seg[1])) }
+                var m = l.n; var kx = l.xs; var ky = l.ys
+                if (legacy) {
+                    // the former thinning (Douglas-Peucker at 0.35 px on the traced points), kept for comparison
+                    val keep = BooleanArray(l.n); keep[0] = true; keep[l.n - 1] = true
+                    val stack = ArrayList<IntArray>(); stack.add(intArrayOf(0, l.n - 1))
+                    while (stack.isNotEmpty()) {
+                        val seg = stack.removeAt(stack.size - 1)
+                        var worst = -1; var wd = 0.1225
+                        for (i in seg[0] + 1 until seg[1]) { val dd = segDist2(l.xs[i], l.ys[i], l.xs[seg[0]], l.ys[seg[0]], l.xs[seg[1]], l.ys[seg[1]]); if (dd > wd) { wd = dd; worst = i } }
+                        if (worst >= 0) { keep[worst] = true; stack.add(intArrayOf(seg[0], worst)); stack.add(intArrayOf(worst, seg[1])) }
+                    }
+                    m = 0; for (i in 0 until l.n) if (keep[i]) m++
+                    kx = DoubleArray(m); ky = DoubleArray(m); var q = 0
+                    for (i in 0 until l.n) if (keep[i]) { kx[q] = l.xs[i]; ky[q] = l.ys[i]; q++ }
                 }
-                var m = 0; for (i in 0 until l.n) if (keep[i]) m++
-                val kx = DoubleArray(m); val ky = DoubleArray(m); var q = 0
-                for (i in 0 until l.n) if (keep[i]) { kx[q] = l.xs[i]; ky[q] = l.ys[i]; q++ }
                 var tl = 0.0; for (i in 1 until m) tl += hypot(kx[i] - kx[i - 1], ky[i] - ky[i - 1])
                 if (tl >= 2.0) out.add(Line(l.a, l.b, FloatArray(m) { kx[it].toFloat() }, FloatArray(m) { ky[it].toFloat() }))
             }
