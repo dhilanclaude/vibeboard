@@ -48,8 +48,8 @@ object PostureBadge {
             if (text.isEmpty()) return
             val cy = detector.getTouchY(0); val cx = detector.getTouchX(0)
             var bar: helium314.keyboard.keyboard.Key? = null
-            for (k in kb.sortedKeys) if (!k.isSpacer && k.code == 32 && (bar == null || k.width > bar.width)) bar = k
-            if (bar == null) return
+            for (k in kb.sortedKeys) if (!k.isSpacer && dev.vibeboard.collect.VbTouch.mapKey(k.code) == 32 && (bar == null || k.width > bar.width)) bar = k
+            if (bar == null) { android.util.Log.d("VbBadge", "no space bar"); return }
             // the left end of the space bar (the bar's own label, if any, is centered; the badge is shrunk to at most half the bar)
             var ts = 11f * dm; fg.textSize = ts
             val maxW = bar.width * 0.5f - 8f * dm
