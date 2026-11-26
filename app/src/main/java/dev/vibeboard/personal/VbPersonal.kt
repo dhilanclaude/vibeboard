@@ -287,10 +287,11 @@ object VbPersonal {
     }
 
     private fun scheduleSave(r: Rt) {
-        if (inlineForTest || r.saveScheduled) return   // tests save explicitly
-        r.saveScheduled = true
-        val job = Runnable { r.saveScheduled = false; try { save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {} }
-        executor.schedule(job, SAVE_DELAY_S, TimeUnit.SECONDS)
+        if (inlineForTest) return   // tests save explicitly
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) with the other stores, on this store's own thread
+        dev.vibeboard.collect.SaveHub.dirty("personal") {
+            try { executor.execute { try { save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {} } } catch (_: Throwable) {}
+        }
     }
 
     /** store thread: compaction, then the encrypted snapshot (only while unlocked: SecureStore checks), then the backup copy if it is switched on */

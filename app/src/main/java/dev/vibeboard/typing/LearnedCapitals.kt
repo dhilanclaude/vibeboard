@@ -374,14 +374,16 @@ object CapsStore {
     /** The words changed: saved a little later (once for a burst of changes). */
     @JvmStatic fun changed() {
         val r = rt ?: return
-        if (r.saveScheduled) return
-        r.saveScheduled = true
-        executor.schedule({
-            r.saveScheduled = false
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) on this store's own thread, soon (what the user taught is small and changes rarely)
+        dev.vibeboard.collect.SaveHub.dirty("caps") {
             try {
-                if (r.store().save(force = true)) try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} // vibeboard: backup copy
+                executor.execute {
+                    try {
+                        if (r.store().save(force = true)) try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} // vibeboard: backup copy
+                    } catch (_: Throwable) {}
+                }
             } catch (_: Throwable) {}
-        }, SAVE_DELAY_S, TimeUnit.SECONDS)
+        }
     }
 
     /** Deletes the file (the words in memory are cleared by the caller). */
