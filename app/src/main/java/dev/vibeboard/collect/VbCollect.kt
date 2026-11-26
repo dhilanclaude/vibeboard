@@ -274,6 +274,7 @@ object VbCollect {
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) // the hidden test hook (off by default)
+        SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
@@ -308,7 +309,7 @@ object VbCollect {
         forgetWordState()
         dev.vibeboard.swipe.SwipeTyping.idleMoment()   // the personal swipe parameters are refitted, off the main thread, if new sums came in
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()   // no typing to disturb: a stale user-word trie is read now (where the machinery runs)
-        saveNow(r)
+        // no write here: a chat app ends its field at every message; the one writer ([SaveHub]) writes after a quiet time or when the keyboard hides
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
@@ -317,7 +318,7 @@ object VbCollect {
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()
-        saveNow(r)
+        hideNow(r)
     }
 
     private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
@@ -384,10 +385,24 @@ object VbCollect {
 
     // ---- persistence (background thread)
 
-    private fun saveNow(r: Rt) {
-        // the keyboard hides or a field ends: every commit has queued its own save a minute after the typing ([scheduleSave]), so a write now is only worth it when the
-        // last one is older than that. Before, every hide and every field end rewrote the whole encrypted file (0.64 writes per word, 540 ms each on the phone).
-        r.executor.execute { save(r, force = false, minIntervalMs = HIDE_SAVE_GAP_MS); if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {} }
+    /**
+     * The keyboard was hidden (a field ending writes nothing: a chat app restarts its field at every message): what changed is written by the one writer
+     * ([SaveHub]) two minutes later unless the keyboard is shown again by then. The statistics are marked as changed here too: counts that no commit
+     * announced (taps, a posture round) go with the round.
+     */
+    private fun hideNow(r: Rt) {
+        SaveHub.dirty("collector") { postWrite(r) }
+        SaveHub.hidden()
+    }
+
+    /** the one writer's job for the statistics (and the correction log's counts): the collector's own thread writes, never the main thread */
+    private fun postWrite(r: Rt) {
+        try {
+            r.executor.execute {
+                save(r, force = true, minIntervalMs = 0)
+                if (r.data.tuning.corrSink != null) try { r.corrStore.flushCounts() } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
     }
 
     /** vibeboard: a posture calibration round is being recorded and the open field is the keyboard's own app (the calibration screen) */
@@ -395,8 +410,6 @@ object VbCollect {
 
     /** vibeboard: something the user did on a screen (a calibration round) is saved at the next batch, not only after typing */
     @JvmStatic fun saveSoon() = safe { scheduleSave(it) }
-
-    private const val HIDE_SAVE_GAP_MS = 60_000L
 
     private fun save(r: Rt, force: Boolean, minIntervalMs: Long = 0) {
         try {
@@ -413,24 +426,8 @@ object VbCollect {
         }
     }
 
-    /** Batches saves: at most one a minute while typing (and one when the keyboard hides). */
-    private fun scheduleSave(r: Rt) {
-        if (r.saveScheduled) return
-        r.saveScheduled = true
-        r.executor.schedule({
-            r.saveScheduled = false
-            try {
-                val t0 = System.nanoTime()
-                val c0 = Cpu.begin()
-                Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
-                val st = r.store()
-                val saved = st.save(force = false)
-                Cpu.end(Cpu.Stage.STORE_SAVE, c0)
-                if (saved) { Timing.record("store_save", (System.nanoTime() - t0) / 1e6f, 1); backupCopy(r, st) }
-                else if (st.lastError != null) scheduleSave(r)
-            } catch (_: Throwable) { Timing.record("store_save_failed", 0f, 1) }
-        }, 60, TimeUnit.SECONDS)
-    }
+    /** The statistics changed (a commit, a calibration round, a failed write to retry): written with the next round of the one writer ([SaveHub]). Cheap, any thread. */
+    private fun scheduleSave(r: Rt) { SaveHub.dirty("collector") { postWrite(r) } }
 
     /** vibeboard: with the backup switch on, the learned statistics are copied to the backup directory (at most once an hour); on the executor thread */
     private fun backupCopy(r: Rt, st: SecureStore) {

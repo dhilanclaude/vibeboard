@@ -496,6 +496,10 @@ public class LatinIME extends InputMethodService implements
         Log.i(TAG, "Hardware accelerated drawing: " + mIsHardwareAcceleratedDrawingEnabled);
     }
 
+    private final android.content.BroadcastReceiver mVbShutdownReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(final android.content.Context context, final android.content.Intent intent) { dev.vibeboard.collect.SaveHub.flushAll("shutdown"); }
+    };
+
     @Override
     public void onCreate() {
         mSettings.startListener();
@@ -507,6 +511,12 @@ public class LatinIME extends InputMethodService implements
         mDisplayContext = KtxKt.getDisplayContext(this);
         KeyboardSwitcher.init(this);
         super.onCreate();
+        // vibeboard: the phone is shutting down: the stores are written now (dev.vibeboard.collect.SaveHub)
+        try {
+            final android.content.IntentFilter vbShutdown = new android.content.IntentFilter(android.content.Intent.ACTION_SHUTDOWN);
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(mVbShutdownReceiver, vbShutdown, android.content.Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(mVbShutdownReceiver, vbShutdown);
+        } catch (RuntimeException ignored) { }
 
         loadSettings();
         VbCollect.init(this); // vibeboard
@@ -634,6 +644,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        dev.vibeboard.collect.SaveHub.flushAll("destroy"); // vibeboard
+        try { unregisterReceiver(mVbShutdownReceiver); } catch (RuntimeException ignored) { }
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -1736,12 +1748,15 @@ public class LatinIME extends InputMethodService implements
     public void onLowMemory() {
         super.onLowMemory();
         dev.vibeboard.glue.LlmGlue.onLowMemory();
+        dev.vibeboard.collect.SaveHub.flushAll("low_memory"); // vibeboard: the process may be stopped: the stores are written now (dev.vibeboard.collect.SaveHub)
     }
 
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         dev.vibeboard.glue.LlmGlue.onTrimMemory(level); // vibeboard
+        // vibeboard: the system trims a process that is no longer in use (background and below) or is running short: the stores are written now
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) dev.vibeboard.collect.SaveHub.flushAll("trim");
         // deallocateMemory already always called on hiding (with a short delay)
         if (level > TRIM_MEMORY_BACKGROUND) {
             KeyboardLayoutSet.Companion.onSystemLocaleChanged(); // clears caches, nothing else

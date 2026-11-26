@@ -103,7 +103,8 @@ object LiveDecoder {
     /** 18: learning with doubt (section "Learning with doubt"): a string no dictionary knows that looks like a slip counts half a use towards being known to the store, one the user fixes by hand more often than keeps is not protected, and HeliBoard's history no longer protects a string the store doubts */
     /** 19: the word before a comma, colon, semicolon, closing bracket or quote is the context of the next word (NgramContextUtils; before, a word after such a mark had no previous word; docs section 68) */
     /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
-    const val RULE_VERSION = 20
+    /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
+    const val RULE_VERSION = 21
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
@@ -111,7 +112,7 @@ object LiveDecoder {
     const val JOIN_MARGIN = 5.0
     /** a word's end and two Space taps both meant (the double-space period): the prior against the first tap read as the word's last letter (section "Stray spaces") */
     const val P_DOUBLE_SPACE = 0.0005
-    const val END_MARGIN = 5.0
+    const val END_MARGIN = 4.0
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03

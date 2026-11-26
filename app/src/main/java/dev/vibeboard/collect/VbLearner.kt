@@ -339,14 +339,15 @@ object VbLearner {
 
     private fun scheduleSave() {
         val r = rt ?: return
-        if (inlineForTest || r.saveScheduled) return
-        r.saveScheduled = true
-        try {
-            executor.schedule({
-                r.saveScheduled = false
-                try { val st = r.store(); if (st.save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.LEARNER, st) } catch (_: Throwable) {}
-            }, SAVE_DELAY_S, TimeUnit.SECONDS)
-        } catch (_: Throwable) { r.saveScheduled = false }
+        if (inlineForTest) return
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) with the other stores, on this store's own thread
+        dev.vibeboard.collect.SaveHub.dirty("learner") {
+            try {
+                executor.execute {
+                    try { val st = r.store(); if (st.save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.LEARNER, st) } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+        }
     }
 
     // ---- settings screen and export (numbers only)
@@ -416,7 +417,7 @@ object VbLearner {
                     out["${p}_applied"] = ws(l.weights()); out["${p}_estimate"] = ws(l.estimate()); out["${p}_defaults"] = ws(l.w0)
                     out["${p}_counts"] = listOf(l.events, l.strongEvents, l.keptEvents, l.fallbacks, l.changed, l.changedLearned, l.changedDefault, l.changedNeither).joinToString(",")
                     out["${p}_evidence"] = f(l.sums.nEff) + "," + f(l.signals)
-                    // schema 36: per learned weight (n-gram, the user's words, model): estimate, low and high over the two label models, standard error, applied; then words not learned, rule and key decision version
+                    // schema 37: per learned weight (n-gram, the user's words, model): estimate, low and high over the two label models, standard error, applied; then words not learned, rule and key decision version
                     out["${p}_review"] = l.evidence().joinToString(";") { listOf(it.estimate, it.low, it.high, it.se, it.applied).joinToString(",") { v -> f(v) } } + ";" +
                         l.skipped + "," + l.ruleVersion + "," + l.keyVersion
                     i++
