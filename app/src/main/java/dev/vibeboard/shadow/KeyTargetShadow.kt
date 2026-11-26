@@ -231,7 +231,7 @@ object KeyTargetShadow : KeyTargetHook {
 
     private fun decoderFor(st: LiveState): Decoder {
         var d = decoder
-        if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
+        if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset || d.params.channel !== LiveDecoder.channelNow()) {
             val t0 = System.nanoTime()
             d = LiveDecoder.newDecoder(st.lexicon, st.chars, st.touch, st.asset)
             mass = SubtreeMass.of(d.lm, st.lexicon, st.chars)

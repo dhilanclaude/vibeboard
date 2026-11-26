@@ -63,6 +63,8 @@ object DecisionInspector {
     class Snap(val typed: String, val r: DecodeResult?, val xs: DoubleArray, val ys: DoubleArray, val context: List<String>, val st: LiveState?,
                val userWords: Lexicon?, val params: DecoderParams?, val ticket: CascadeLive.Ticket?, val mixtureUsed: Boolean, val mix: MixInfo?,
                val modelWhy: Int, corrector0: Int, val why: Int, val ruleVersion: Int, val ngram: Boolean) {
+        /** the edits of the one-word readings over the taps (spelling channel or thumb), by reading; empty when none were computed */
+        var edits: Map<String, List<dev.vibeboard.engine.decode.SpellEdit>> = emptyMap()
         /** the model could be asked when this word was decided */
         val modelReady: Boolean get() = modelWhy == dev.vibeboard.glue.ModelWhy.READY
         /** why the model is not in play for this word now: the live word asks the engine again (the model may have loaded since the letter before), a committed one keeps its moment */
@@ -120,13 +122,14 @@ object DecisionInspector {
      * [cas]: the cascade's say; [output]: what the decision output (the typed string when it kept it).
      */
     @JvmStatic fun noteLive(typed: String, r: DecodeResult, xs: DoubleArray, ys: DoubleArray, context: List<String>, st: LiveState, uw: Lexicon?, params: DecoderParams,
-                            cas: CascadeLive.Eval, output: String, stockExplicit: Boolean) {
+                            cas: CascadeLive.Eval, output: String, stockExplicit: Boolean, edits: Map<String, List<dev.vibeboard.engine.decode.SpellEdit>> = emptyMap()) {
         if (!on || !holds()) return
         work++
         val used = cas.status == CascadeLive.USED_READY || cas.status == CascadeLive.USED_WAITED
         val s = Snap(typed, r, xs, ys, context, st, uw, params, cas.ticket, used, if (used) captureMix(r) else null, LlmGlue.modelWhy(),
             if (stockExplicit) HELIBOARD else DECODER, LiveWhy.DECIDED, LiveDecoder.RULE_VERSION, st.asset != null)
         s.finalOut = output
+        s.edits = edits
         val prev = live
         if (prev != null && !(typed.startsWith(prev.typed) || prev.typed.startsWith(typed))) { prev.committed = true; push(prev) }   // a new word began without a commit we saw (a suggestion was picked)
         live = s
@@ -335,7 +338,7 @@ object DecisionInspector {
         val st = s.st ?: return
         val r = s.r ?: return
         var d = evalDecoder
-        if (d == null || evalDecoderFor !== st.lexicon || evalDecoderTouch !== st.touch) {
+        if (d == null || evalDecoderFor !== st.lexicon || evalDecoderTouch !== st.touch || d.params.channel !== LiveDecoder.channelNow()) {
             d = LiveDecoder.newDecoder(st.lexicon, st.chars, st.touch, st.asset)
             synchronized(lock) { evalDecoder = d; evalDecoderFor = st.lexicon; evalDecoderTouch = st.touch }
         }

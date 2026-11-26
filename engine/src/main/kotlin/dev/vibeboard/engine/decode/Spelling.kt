@@ -45,3 +45,83 @@ class SpellingModel(
         fun default(rate: Double = 0.03, ieEi: Double = DEFAULT_IE_EI) = fromShares(rate, DEFAULT_SHARES, ieEi)
     }
 }
+
+/**
+ * Spelling mistakes as edits of the channel (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel"): per-opportunity probabilities of
+ * the four single-letter edits, by letter and context, estimated from real misspellings ([SpellingCounts]) with shrinkage toward the letter class:
+ *  - [sub] intended x typed as y (row x, column y; 26 x 26, the diagonal 0): vowels for vowels, c for s, and so on, whatever the keys' distance;
+ *  - [del] / [delDbl] intended letter omitted, not next to the same letter / one of a doubled pair ("tomorow", "ocasion");
+ *  - [ins] / [insDbl] an extra letter typed, per place, not doubling / doubling the letter before it ("tommorow");
+ *  - [swap] / [swapIe] two adjacent letters in swapped order, any pair / i and e;
+ *  - [first] factors on each kind at the first letter of a word (substitution, omission, insertion, swap): people rarely misspell the first letter;
+ *  - [lastDel] factor on an omission of the last letter (after the last tap): rare too ("th" is seldom "the" misspelled).
+ * Every value is a probability per opportunity given that the word is misspelled, times [rate]: [rate] is about the probability that a word of the
+ * length of the list's words (8 to 9 letters) is misspelled; a 4-letter word is misspelled about half as often.
+ * The touch term composes with it: an omitted letter has no tap; an extra or substituted letter's tap is evidence for the key that was tapped
+ * (the sum over keys of the edit's probability times the tap's density under the key).
+ */
+class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArray, val delDbl: DoubleArray, val ins: DoubleArray, val insDbl: DoubleArray,
+                      val swap: Double, val swapIe: Double, val first: DoubleArray, val lastDel: Double = 1.0) {
+    companion object {
+        const val SUB = 0; const val DEL = 1; const val INS = 2; const val SWAP = 3
+        /** pseudo-events of the shrinkage toward the letter class (per cell of [sub]; per letter of the other tables) */
+        const val PRIOR_SUB = 1.0; const val PRIOR_LETTER = 2.0
+        private fun vowel(c: Int) = c == 0 || c == 4 || c == 8 || c == 14 || c == 20
+
+        /** the channel at [rate] from the counts of [SpellingCounts] (public data) */
+        fun fromCounts(rate: Double): SpellingChannel {
+            val C = SpellingCounts
+            val opp = C.OPP.map { it.toDouble() }; val oppD = C.OPP_DBL.map { it.toDouble() }
+            fun shrink(c: Double, o: Double, classRate: Double, prior: Double) = if (classRate <= 0) 0.0 else (c + prior) / (o + prior / classRate)
+            // substitutions: class rate per opportunity of the intended letter and per possible typed letter of the class
+            val cnt = DoubleArray(26 * 26)
+            for (e in C.SUB.split(' ')) { val x = e[0] - 'a'; val y = e[1] - 'a'; cnt[x * 26 + y] = e.substringAfter(':').toDouble() }
+            val clsC = DoubleArray(4); val clsO = DoubleArray(4)
+            fun cls(x: Int, y: Int) = (if (vowel(x)) 2 else 0) + (if (vowel(y)) 1 else 0)
+            for (x in 0 until 26) for (y in 0 until 26) if (x != y) { val k = cls(x, y); clsC[k] += cnt[x * 26 + y]; clsO[k] += opp[x] }
+            val sub = DoubleArray(26 * 26)
+            for (x in 0 until 26) for (y in 0 until 26) if (x != y) {
+                val k = cls(x, y); sub[x * 26 + y] = rate * shrink(cnt[x * 26 + y], opp[x], clsC[k] / clsO[k], PRIOR_SUB)
+            }
+            // omissions and insertions: class rate (vowels, consonants; doubled letters together)
+            fun table(c: IntArray, o: (Int) -> Double): DoubleArray {
+                var cv = 0.0; var ov = 0.0; var cc = 0.0; var oc = 0.0
+                for (x in 0 until 26) if (vowel(x)) { cv += c[x]; ov += o(x) } else { cc += c[x]; oc += o(x) }
+                return DoubleArray(26) { x -> rate * shrink(c[x].toDouble(), o(x), if (vowel(x)) cv / ov else cc / oc, PRIOR_LETTER) }
+            }
+            fun tableAll(c: IntArray, o: (Int) -> Double): DoubleArray {
+                val r = c.sum() / (0 until 26).sumOf { o(it) }
+                return DoubleArray(26) { x -> rate * shrink(c[x].toDouble(), o(x), r, PRIOR_LETTER) }
+            }
+            val del = table(C.DEL) { opp[it] - oppD[it] }
+            val delDbl = tableAll(C.DEL_DBL) { oppD[it] }
+            val ins = table(C.INS) { C.GAPS.toDouble() }
+            val insDbl = tableAll(C.INS_DBL) { opp[it] }
+            val swap = rate * C.SWAP / (C.ADJ_PAIRS - C.ADJ_PAIRS_IE).toDouble()
+            val swapIe = rate * (C.SWAP_IE + 1.0) / (C.ADJ_PAIRS_IE + 1.0)
+            val letters = opp.sum()
+            val allOpp = doubleArrayOf(letters, letters, C.GAPS.toDouble(), C.ADJ_PAIRS.toDouble())
+            val first = DoubleArray(4) { k -> minOf(1.0, ((C.AT_FIRST[k] + 1.0) / C.FIRSTS) / ((C.AT_ALL[k] + 1.0) / allOpp[k])) }
+            val lastDel = minOf(1.0, ((C.AT_LAST_DEL + 1.0) / C.FIRSTS) / ((C.AT_ALL[DEL] + 1.0) / letters))
+            return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel)
+        }
+
+        /** the shipped rate (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel") */
+        const val DEFAULT_RATE = 0.2
+        val DEFAULT: SpellingChannel by lazy { fromCounts(DEFAULT_RATE) }
+    }
+}
+
+/**
+ * One edit of a reading ([Decoder.editsOf]): [kind] [SUB], [OMIT], [EXTRA] or [SWAP] at letter [pos] of the word; [x] the intended letter and [y] the typed one
+ * (symbols, -1 none; a swap typed [y] then [x]); [spelling]: the spelling channel explains it better than the thumbs; [cost] its log price.
+ */
+class SpellEdit(val kind: Char, val pos: Int, val x: Int, val y: Int, val spelling: Boolean, val cost: Double) {
+    fun describe(): String = when (kind) {
+        SUB -> "${Sym.char(y)} for ${Sym.char(x)}"
+        OMIT -> "${Sym.char(x)} left out"
+        EXTRA -> "extra ${Sym.char(y)}"
+        else -> "${Sym.char(y)}${Sym.char(x)} for ${Sym.char(x)}${Sym.char(y)}"
+    } + if (spelling) " (spelling)" else " (thumb)"
+    companion object { const val SUB = 's'; const val OMIT = 'o'; const val EXTRA = 'x'; const val SWAP = 'w' }
+}

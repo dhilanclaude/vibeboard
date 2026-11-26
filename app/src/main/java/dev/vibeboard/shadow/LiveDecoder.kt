@@ -14,6 +14,8 @@ import dev.vibeboard.engine.decode.Decoder
 import dev.vibeboard.engine.decode.DecoderParams
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.SpellingModel
+import dev.vibeboard.engine.decode.SpellingChannel
+import dev.vibeboard.engine.decode.SpellEdit
 import dev.vibeboard.engine.decode.UnigramLm
 import dev.vibeboard.engine.decode.UserWords
 import dev.vibeboard.engine.decode.KeyPrior
@@ -104,7 +106,7 @@ object LiveDecoder {
     /** 19: the word before a comma, colon, semicolon, closing bracket or quote is the context of the next word (NgramContextUtils; before, a word after such a mark had no previous word; docs section 68) */
     /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
     /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
-    const val RULE_VERSION = 21
+    const val RULE_VERSION = 22
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
@@ -116,6 +118,13 @@ object LiveDecoder {
     const val BEAM = 32
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
+    /** the spelling channel (dev.vibeboard.engine.decode.SpellingChannel, docs/engine-decoder.md section "Spelling mistakes as edits of the channel"), setting
+     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data; off, the flat model of [SPELLING_RATE] as before */
+    const val PREF_SPELLING_CHANNEL = "vb_spelling_channel"
+    const val DEFAULT_SPELLING_CHANNEL = true
+    @Volatile @JvmStatic var spellingChannel = DEFAULT_SPELLING_CHANNEL
+    /** the channel every decoder of the keyboard uses now (null: the flat model) */
+    fun channelNow(): SpellingChannel? = if (spellingChannel) SpellingChannel.DEFAULT else null
     /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
     const val SHORT_UNKNOWN_BONUS = 2.5
     const val SHORT_UNKNOWN_MAX_LEN = 3
@@ -144,7 +153,9 @@ object LiveDecoder {
                        /** the cascade's say for this decision (CascadeLive.Eval.status; -2: the cascade was not in play), its ticket and the model's change */
                        val cascadeStatus: Int = -2, val cascadeTicket: CascadeLive.Ticket? = null, val cascadeChange: Int = -1,
                        /** the boundary kinds of the output when it is a reading as several words (Hypothesis.bounds); memory only */
-                       val bounds: String? = null)
+                       val bounds: String? = null,
+                       /** the kinds of the spelling-channel edits the output's reading used (SpellEdit.kind letters; null none); memory only, for the counters */
+                       val spell: String? = null)
     @Volatile private var last: Last? = null
     @Volatile var decisions = 0L; private set
     /** the thread of the latest decision (tests check that it is not the one that types) */
@@ -188,6 +199,8 @@ object LiveDecoder {
     fun outputFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.out
     /** the boundary kinds of the live decision for [typed] when it output several words (null otherwise) */
     fun boundsFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.bounds
+    /** the spelling-channel edit kinds of the live output for [typed] (null: none, or not the live decision) */
+    fun spellFor(typed: String): String? = last?.takeIf { it.typed == typed && it.why == LiveWhy.DECIDED }?.spell
 
     /**
      * What the shadow decoder needs from the suggestion computation of the composing word, beyond the taps: the previous words (HeliBoard's NgramContext,
@@ -277,10 +290,17 @@ object LiveDecoder {
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
             // a correction the user blocked on the review screen (or a protected typed string): the typed string stays
             val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
+            // the edits of the output's reading (and, with the inspector on, of the one-word readings it shows): a small alignment each, under the lock
+            val inspect = dev.vibeboard.inspect.DecisionInspector.on
+            val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 }.map { it.text }.take(6) else emptyList()).let { l ->
+                if (output != r.literal && !output.contains(' ') && output !in l) l + output else l }
+            val edits: Map<String, List<SpellEdit>> = if (editTexts.isEmpty()) emptyMap() else synchronized(lock) { val dd = decoderFor(st); editTexts.mapNotNull { t -> dd.editsOf(xs, ys, t)?.let { t to it } }.toMap() }
+            val spell = if (output == r.literal) null else edits[output]?.filter { it.spelling }?.takeIf { it.isNotEmpty() }?.joinToString("") { it.kind.toString() }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
-                if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null)
+                if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null,
+                spell)
             // the decision inspector (setting off: this line is one volatile read): the decision's own objects, no copy, no arithmetic
-            if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false) }
+            if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false, edits) }
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
             if (output == r.literal) return LiveDecision(true, null, others)
             return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) })
@@ -420,7 +440,7 @@ object LiveDecoder {
     /** the live decoder for [st] (call with [lock] held): rebuilt when the lexicon, touch model or asset changed */
     private fun decoderFor(st: LiveState): Decoder {
         var d = decoder
-        if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset) {
+        if (d == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset || d.params.channel !== channelNow()) {
             d = newDecoder(st.lexicon, st.chars, st.touch, st.asset)
             decoder = d; decoderLex = st.lexicon; decoderTouch = st.touch; decoderAsset = st.asset
             decoderMass = SubtreeMass.of(d.lm, st.lexicon, st.chars); cached = null
@@ -559,7 +579,7 @@ object LiveDecoder {
     fun setEpochForTest(personal: Any) { priorEpoch = PriorEpoch(null, null, personal) }
 
     /** whether [decoderFor] would rebuild for [st] (call with [lock] held) */
-    private fun decoderStale(st: LiveState): Boolean = decoder == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset
+    private fun decoderStale(st: LiveState): Boolean = decoder == null || decoderLex !== st.lexicon || decoderTouch !== st.touch || decoderAsset !== st.asset || decoder?.params?.channel !== channelNow()
 
     /** the decode of [a] is the decode of [b]: the same tap positions (the decoder reads nothing else of a tap) */
     private fun sameTaps(a: List<dev.vibeboard.collect.Tap>, b: List<dev.vibeboard.collect.Tap>): Boolean {
@@ -576,7 +596,7 @@ object LiveDecoder {
         val uni = UnigramLm(lexicon, chars)
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
-            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE),
+            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE), channel = channelNow(),
                 shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
                 shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN))
     }

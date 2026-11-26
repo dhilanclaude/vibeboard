@@ -250,8 +250,9 @@ class VbDecoderCorrectsTest : VbInputHarness() {
             "definately" to "definitely", "becuase" to "because", "wierd" to "weird", "freind" to "friend", "adress" to "address")
         val wrong = wanted.filter { (typed, right) -> typedWithTaps("$typed ") != "$right " }
         assertTrue(wrong.isEmpty(), "not corrected: $wrong")
-        // known gap: two doubled-letter mistakes in one word (a doubled m typed, a doubled r missing) cost more than the language model gains
-        assertEquals("tommorow ", typedWithTaps("tommorow "))
+        // two doubled-letter mistakes in one word (a doubled m typed, a doubled r missing): repaired by the spelling channel (docs/engine-decoder.md,
+        // "Spelling mistakes as edits of the channel"); the flat model before it kept the typed string
+        assertEquals("tomorrow ", typedWithTaps("tommorow "))
     }
 
     @Test fun theEmulatorLinesThatKeepTheirWordsKeepThem() {

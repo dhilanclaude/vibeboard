@@ -173,7 +173,8 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
                 r.isLiteral -> "typed  ${r.text}"
                 isBest -> "→ ${r.text}"
                 else -> r.text
-            } + (if (r.words > 1) when { r.bounds.isEmpty() -> ""; else -> "  (" + r.bounds.map { if (it == 't') "tap = space" else "space omitted" }.joinToString(", ") + ")" } else "")
+            } + (if (r.words > 1) when { r.bounds.isEmpty() -> ""; else -> "  (" + r.bounds.map { if (it == 't') "tap = space" else "space omitted" }.joinToString(", ") + ")" } else "") +
+                (if (r.isLiteral) "" else s.edits[r.text]?.takeIf { it.isNotEmpty() }?.let { "  (" + it.joinToString(", ") { e -> e.describe() } + ")" } ?: "")
             val cells = ArrayList<TextView>()
             cells += cell(label, bold = r.isLiteral || isBest, align = Gravity.START, minDp = 110)
             cells += cell(nats(if (ru.mixture) r.touch else r.touchW))
