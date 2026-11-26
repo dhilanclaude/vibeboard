@@ -10,6 +10,15 @@ import kotlin.test.assertTrue
 
 /** The idle-unload setting: the defaults by model size, the cycle of the row, and the engine keeping a model loaded for "never". */
 class IdleUnloadSettingTest {
+    private fun <T> LlmEngine.await(call: ((LlmOutcome<T>) -> Unit) -> Unit): LlmOutcome<T> {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val ref = java.util.concurrent.atomic.AtomicReference<LlmOutcome<T>>()
+        call { ref.set(it); latch.countDown() }
+        assertTrue(latch.await(5, java.util.concurrent.TimeUnit.SECONDS), "no outcome")
+        return ref.get()
+    }
+    private fun LlmEngine.scoreAndWait(text: String, words: List<String>) =
+        await<ScoreResult> { cb -> score(ScoreRequest(text, words, 1), cb) }
     private val engines = ArrayList<LlmEngine>()
     private val files = ArrayList<File>()
     @AfterTest fun tearDown() { engines.forEach { it.shutdown() }; files.forEach { it.delete() } }
