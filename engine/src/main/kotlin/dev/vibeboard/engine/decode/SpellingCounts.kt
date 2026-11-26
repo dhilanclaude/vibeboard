@@ -28,4 +28,6 @@ internal object SpellingCounts {
     /** operations at the first letter of the word / all positions: substitution, omission, insertion, swap */
     val AT_FIRST = intArrayOf(20, 3, 4, 17)
     val AT_ALL = intArrayOf(633, 880, 462, 290)
+    /** omissions of the last letter (after the last tap) */
+    const val AT_LAST_DEL = 18
 }

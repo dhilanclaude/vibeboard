@@ -53,14 +53,15 @@ class SpellingModel(
  *  - [del] / [delDbl] intended letter omitted, not next to the same letter / one of a doubled pair ("tomorow", "ocasion");
  *  - [ins] / [insDbl] an extra letter typed, per place, not doubling / doubling the letter before it ("tommorow");
  *  - [swap] / [swapIe] two adjacent letters in swapped order, any pair / i and e;
- *  - [first] factors on each kind at the first letter of a word (substitution, omission, insertion, swap): people rarely misspell the first letter.
+ *  - [first] factors on each kind at the first letter of a word (substitution, omission, insertion, swap): people rarely misspell the first letter;
+ *  - [lastDel] factor on an omission of the last letter (after the last tap): rare too ("th" is seldom "the" misspelled).
  * Every value is a probability per opportunity given that the word is misspelled, times [rate]: [rate] is about the probability that a word of the
  * length of the list's words (8 to 9 letters) is misspelled; a 4-letter word is misspelled about half as often.
  * The touch term composes with it: an omitted letter has no tap; an extra or substituted letter's tap is evidence for the key that was tapped
  * (the sum over keys of the edit's probability times the tap's density under the key).
  */
 class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArray, val delDbl: DoubleArray, val ins: DoubleArray, val insDbl: DoubleArray,
-                      val swap: Double, val swapIe: Double, val first: DoubleArray) {
+                      val swap: Double, val swapIe: Double, val first: DoubleArray, val lastDel: Double = 1.0) {
     companion object {
         const val SUB = 0; const val DEL = 1; const val INS = 2; const val SWAP = 3
         /** pseudo-events of the shrinkage toward the letter class (per cell of [sub]; per letter of the other tables) */
@@ -101,7 +102,8 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
             val letters = opp.sum()
             val allOpp = doubleArrayOf(letters, letters, C.GAPS.toDouble(), C.ADJ_PAIRS.toDouble())
             val first = DoubleArray(4) { k -> minOf(1.0, ((C.AT_FIRST[k] + 1.0) / C.FIRSTS) / ((C.AT_ALL[k] + 1.0) / allOpp[k])) }
-            return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first)
+            val lastDel = minOf(1.0, ((C.AT_LAST_DEL + 1.0) / C.FIRSTS) / ((C.AT_ALL[DEL] + 1.0) / letters))
+            return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel)
         }
 
         /** the shipped rate (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel") */
