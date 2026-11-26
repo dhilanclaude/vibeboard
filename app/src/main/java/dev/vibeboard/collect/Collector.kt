@@ -487,7 +487,7 @@ class Collector(
 
     /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
     /** [hyphenAt]: for each hyphen of the composing word, the number of letter taps before it (section "Hyphens"); empty: none */
-    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS, /** a word with characters that were not taps on the letter layer (apostrophe from the symbols page, popup letter): one entry per composing character, null where there is no tap (docs section 75); null otherwise */ val entries: List<Tap?>? = null)
+    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS, /** a word with characters that were not taps on the letter layer (apostrophe from the symbols page, popup letter): one entry per composing character, null where there is no tap (docs section 76); null otherwise */ val entries: List<Tap?>? = null)
     private fun entriesCopy(b: Buf): List<Tap?>? = if (b.positionsKnown && b.orig == null) java.util.Collections.unmodifiableList(ArrayList(b.entries)) else null
     @Volatile private var published = Published(null, TapsWhy.NO_TAPS)
 

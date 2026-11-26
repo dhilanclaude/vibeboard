@@ -25,7 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The model's letter table of one word slot: the requests of the slot share their answers, and the test hook can tell the table's state (docs section 75). Synthetic tokens only. */
+/** The model's letter table of one word slot: the requests of the slot share their answers, and the test hook can tell the table's state (docs section 76). Synthetic tokens only. */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])
 class ModelKeyPriorsShareTest {

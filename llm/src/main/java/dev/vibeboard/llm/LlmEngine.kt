@@ -135,7 +135,7 @@ class LlmEngine(
         var epoch: Int
         /** [Purpose]: decides the order and who may abort whom */
         val purpose: Int get() = Purpose.SHADOW
-        /** a key-target table request ([predictTable]): kept apart from the prefetches of its purpose (a prefetch never replaces it), first in its queue, and it may abort a running prediction (docs section 75) */
+        /** a key-target table request ([predictTable]): kept apart from the prefetches of its purpose (a prefetch never replaces it), first in its queue, and it may abort a running prediction (docs section 76) */
         val table: Boolean get() = false
         fun run(): Boolean          // false: the model must be considered broken
         fun drop(outcome: String)   // never ran: "superseded" or "stopped"

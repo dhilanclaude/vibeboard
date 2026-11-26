@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 /**
  * Words whose characters did not all come from taps on the letter layer (an apostrophe typed on the symbols page, a letter chosen in a long-press popup) and marks that end a word
- * (docs section 75): the key prior knows the word, as given characters, and the state after a mark is computed ahead. Synthetic taps and a fake prior; only the bookkeeping is tested.
+ * (docs section 76): the key prior knows the word, as given characters, and the state after a mark is computed ahead. Synthetic taps and a fake prior; only the bookkeeping is tested.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])

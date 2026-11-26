@@ -3688,3 +3688,43 @@ under); `learner_word_review_fields`; `learner_word_resets`. The fields `learner
 
 **Not verified**: the effect of the learned weights on a real writer's wrong words (no real writer has reached the evidence minimum); the user's-words term on anything but
 simulated store terms; the monitor against a real change of habits; touch terms are not versioned by the gamma in effect (it moves slowly inside 0.25 to 0.8).
+
+## 76. Key priors for words with given characters, and the model table's requests (branch p2-ctxgaps)
+
+Two gaps of the context prior (sections 58, 65, 68) were measured with the test hook (section 72) on an emulator with a model imported, typing realistic synthetic text at
+120 to 150 ms per tap with apostrophes, long-press letters, marks, picks, corrections, line breaks and cursor moves. The hook's per-tap line now also says why a tap had no
+prior or no model table.
+
+**Test hook line** (tag `VbTestHook`, one per touch, no text): the fields of section 72 and ` slot=` (the word slot), ` ctx=` (number of previous words), ` cause=` (what produced
+the state: space, space_corrected, punct, enter, backspace, pick, field, moved, other), ` tlen=` and ` tk=` (the composing word's length and kind: start, letters, apos = it holds an
+apostrophe or another mark, unknown), ` nt=` (why the taps of the word were missing: 1 none, 2 re-opened, 3 a character that was not a tap, 4 mismatch; -1 they were there),
+` snapmodel=` (the snapshot of the touch held the model's table), ` ahead=`, and the table's own state: ` tbl=have|pending|stale|dropped|never|off` (there; asked and not answered;
+an answer was thrown away; the model job ended without one; nothing was asked in this word slot; no model), ` tblage=` (ms from the slot's first request to its answer, or to now
+while pending), ` asks=`, ` kind=` (who asked first: start, resume, strip), ` slotage=` (ms since the slot began).
+
+**Words with an apostrophe or a long-press letter.** An apostrophe typed on the symbols page or from the period key's popup, or a letter or digit chosen in a long-press popup,
+is a character without a tap on its own key on the letter layer. The collector refused the whole word's taps (`TapsWhy.NON_TAP`) and the key prior asked for nothing for the rest of
+the word. Now `Collector.composingEntries` hands the entries of such a word (one per character, null where there was no tap) to `KeyPriors.givenTaps`, which treats those characters as
+given: an apostrophe or other mark has no key and no tap (the decoder's search treats an apostrophe as free), a popup letter is placed at the center of its key (an accented letter at its
+base letter's), real taps are kept. A character that cannot be placed (no base letter, no key of the layout shown) leaves the word without a prior as before. Every other reader of the
+taps still sees NON_TAP; hyphenated words and re-opened words keep their paths. Approximation: the prior of the letters after an apostrophe is that of the word without it (a contraction's
+tail competes with the words of the same letters).
+
+**The model's table at every word start.** The table (`ModelKeyPriors`) is the model's distribution after the text before the next word. Its request now (1) is made for every
+word start (any cause: Backspace, text input, a cursor move to a boundary; it was only for a space, a mark, Enter and a pick), skipped when the same text (up to trailing spaces: a
+mark and the space after it) was asked in the slot; (2) shares its answer: the requests of one word slot (the table's own, the strip's prediction 100 ms later with its own text, a
+resume) are all remembered and an answer to any of them serves the slot, where only the latest was remembered and the first answer was thrown away as stale; (3) has its own place in the
+engine's CONTEXT queue (`LlmEngine.predictTable`, `Job.table`): a prefetch never replaces it (it dropped the table while it waited), it runs before the prefetches, and it aborts a running
+prediction or puts back a running log-only job instead of waiting behind it. The state after a mark that ends a word (`,` `;` `:`, and `.` `!` `?` with an empty context) is computed ahead at the
+mark's touch-down like the one after a Space.
+
+**Tests**: KeyPriorsCtxGapsTest (app: given taps for an apostrophe, a popup letter, what cannot be placed; the rest of a word after an apostrophe gets its prior; marks ahead),
+ModelKeyPriorsShareTest (app: answers shared in a slot, asking up to trailing spaces, the hook's table states), EngineTableTest (llm: a prefetch does not replace a table request and
+comes after it; a table request aborts a running prediction and puts back a shadow job; a prefetch still does not abort a prediction); VbKeyPriorMoveTest reads the asked state from
+`KeyPriors.lastAsk` (a word typed without taps of its own keys now has priors while it is typed, so the state after the move may be a kept one).
+
+**Emulator** (synthetic text, 135 ms per tap, 258 words, same seed; the emulator's model needs 200 ms and more per request, about 40 times the phone's, so the table is rarely there at this
+speed and only the causes that do not depend on speed can be compared): taps with a prior 87.3 % -> 92.7 %, word starts with a prior 90.5 % -> 95.5 %; taps without a prior because of a
+non-tap character 98 -> 32 (the rest: letters typed into a re-opened word); table requests lost (taps whose slot's table was dropped, never asked or thrown away) 478 -> 226 of 1,472.
+With 900 ms per tap (the model keeps up; 70 words): taps with a prior 94.1 % -> 100 %, word starts with a prior 100 % -> 100 %, taps with the model's table 87.9 % -> 91.4 %, word starts 97.4 %
+-> 98.2 %. Left: words that begin with a long-press character have no table in the slot of their first letter.

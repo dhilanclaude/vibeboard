@@ -42,14 +42,14 @@ object ModelKeyPriors {
     /**
      * The requests of the current word slot that may still be answered: the table's own request (at the commit), the strip's next-word prediction (100 ms later, its text can
      * differ: a mark's automatic space, the previous message) and a resume. An answer to ANY of them serves the slot (the distribution after the same words is the same); a single
-     * remembered request made the first of two answers stale (docs section 75). Guarded by itself; holds the requests of one slot only.
+     * remembered request made the first of two answers stale (docs section 76). Guarded by itself; holds the requests of one slot only.
      */
     private val askList = ArrayList<Ask>(4)
     private fun addAsk(a: Ask) = synchronized(askList) { askList.removeAll { !SHARE_ASKS || it.slot != a.slot || it.text == a.text }; askList.add(a); while (askList.size > MAX_ASKS) askList.removeAt(0) }
     private fun askFor(text: String): Ask? = synchronized(askList) { askList.lastOrNull { it.text == text } }
     private fun clearAsks() = synchronized(askList) { askList.clear() }
     private const val MAX_ASKS = 4
-    /** false: only the latest request is remembered (the behavior before docs section 75; the baseline build of the measurements) */
+    /** false: only the latest request is remembered (the behavior before docs section 76; the baseline build of the measurements) */
     const val SHARE_ASKS = true
     @Volatile private var held: Held? = null
 

@@ -439,7 +439,7 @@ public final class InputLogic {
                 typed = c >= 0 && c < w.codePointCount(0, w.length()) ? w.substring(0, w.offsetByCodePoints(0, c)) : w;
             }
             dev.vibeboard.engine.KeyPriors.stateAfterReset(typed, prev, why);
-            // the cursor moved to a word start or a boundary (not into a word): its model table too (docs section 75; only a re-opened word had one)
+            // the cursor moved to a word start or a boundary (not into a word): its model table too (docs section 76; only a re-opened word had one)
             if (why == dev.vibeboard.engine.KeyPriors.WHY_MOVED && !mWordComposer.isComposingWord())
                 dev.vibeboard.predict.VbPredict.keyTableAtWordStart(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0));
         } catch (final Throwable ignored) { }

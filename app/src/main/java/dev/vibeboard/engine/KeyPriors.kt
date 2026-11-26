@@ -699,7 +699,7 @@ object KeyPriors {
             val g = shownGeometry ?: base.geometry
             return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom((base.context + base.typed).toTypedArray()), g, slot = -1, ahead = true, downMs = downMs)
         }
-        // a mark that ends the word: the state after it is a word start as well (docs section 75; before, nothing was computed ahead for marks and the first tap after one found its prior still running)
+        // a mark that ends the word: the state after it is a word start as well (docs section 76; before, nothing was computed ahead for marks and the first tap after one found its prior still running)
         if (code == ','.code || code == ';'.code || code == ':'.code) {
             if (base.typed.isEmpty()) return null
             return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom((base.context + base.typed).toTypedArray()), shownGeometry ?: base.geometry, slot = -1, ahead = true, downMs = downMs)

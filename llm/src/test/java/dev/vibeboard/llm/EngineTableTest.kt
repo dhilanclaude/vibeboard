@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The key-target table request ([LlmEngine.predictTable]) among the other jobs (docs section 75): a prefetch never replaces it, it runs before the prefetches, and it does not wait behind a running prediction or shadow job. */
+/** The key-target table request ([LlmEngine.predictTable]) among the other jobs (docs section 76): a prefetch never replaces it, it runs before the prefetches, and it does not wait behind a running prediction or shadow job. */
 class EngineTableTest {
     private lateinit var model: File
     private val engines = ArrayList<LlmEngine>()
