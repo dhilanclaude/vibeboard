@@ -188,6 +188,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)
+        dev.vibeboard.engine.PostureBadge.enabled = !quiet && p.getBoolean(dev.vibeboard.engine.PostureBadge.PREF, dev.vibeboard.engine.PostureBadge.DEFAULT)
         VbPosture.forced = when (p.getString(VbPosture.PREF_TEST, "")) { "two" -> dev.vibeboard.engine.decode.Posture.TWO
             "right" -> dev.vibeboard.engine.decode.Posture.RIGHT; "left" -> dev.vibeboard.engine.decode.Posture.LEFT; else -> null }
         dev.vibeboard.engine.KeyViz.compareModel = !quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
