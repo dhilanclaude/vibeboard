@@ -100,7 +100,7 @@ class MixWeightsTest {
     @Test fun customWeightsWinOverLearnedWeightsAndTheLearnerKeepsLearning() {
         VbLearner.init(ctx); VbLearner.markLoadedForTest()
         val mp = ModelProfiles.active
-        val l = VbLearner.model.word(mp.id.hashCode(), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
+        val l = VbLearner.model.word(VbLearner.keyOf(mp), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
         l.applied = doubleArrayOf(1.0, 0.5, 0.8, mp.modelWeight + 0.3, 1.5, -0.4, 1.2)
         VbLearner.live = true
         assertNotNull(VbLearner.liveWord(mp), "the learned weights act with the custom switch off")
@@ -108,7 +108,7 @@ class MixWeightsTest {
         assertNull(VbLearner.liveWord(mp), "the custom weights take precedence over the learned ones")
         for ((i, c) in cases(2000, 13).withIndex()) assertEquals(decideWith(c, 0.7, 0.2), logged(c), "case $i")
         // the learner is not switched off: its block is still there and still takes observations
-        val before = VbLearner.model.word(mp.id.hashCode(), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = false)!!.events
+        val before = VbLearner.model.word(VbLearner.keyOf(mp), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = false)!!.events
         assertTrue(before >= 0)
         MixWeights.setCustom(null)
         assertNotNull(VbLearner.liveWord(mp))
@@ -156,7 +156,7 @@ class MixWeightsTest {
         ModelProfiles.active = ModelProfiles.SMOLLM2_135M_Q4_K_M
         VbLearner.init(ctx); VbLearner.markLoadedForTest()
         val mp = ModelProfiles.active
-        val l = VbLearner.model.word(mp.id.hashCode(), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
+        val l = VbLearner.model.word(VbLearner.keyOf(mp), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
         val a = LinkedHashMap<String, String>(); VbLearner.exportMeta(a, false)
         assertEquals("ngram,model", a["mix_weights_fields"])
         assertEquals("0.220,0.580", a["mix_weights_in_effect"]); assertEquals("0", a["mix_weights_custom"])
@@ -174,7 +174,7 @@ class MixWeightsTest {
         MixWeights.setCustom(MixWeights.Custom(0.5, 0.5))
         val d = LinkedHashMap<String, String>(); VbLearner.exportMeta(d, true)
         assertEquals("0.500,0.500", d["mix_weights_in_effect"]); assertEquals("1", d["mix_weights_custom"])
-        assertEquals(36, CollectCodec.SCHEMA)
+        assertEquals(37, CollectCodec.SCHEMA)
     }
 
     @Test fun theThirdNumberIsTheReplacementMargin() {
