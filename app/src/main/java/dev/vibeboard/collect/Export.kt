@@ -54,7 +54,9 @@ object CollectCodec {
     /** 31: export-only keys personal_store_* (numbers about the personal store: entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list length, doubted, vouched, fixed, frequency bands) and counters personal.* */
     /** 32: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 67); counters cpu.q0.* and cpu.q1.* */
     /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
-    const val SCHEMA = 33
+    /** 34: battery.model (what the model cost per build and thread setting: calls, wall and CPU time, CPU time outside calls, words; docs/engine-decoder.md section 71) and counters cpu.m.BUILD.tN.wW.*; the thread settings in effect */
+    const val SCHEMA = 34
+
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
         "n_m", "m_sum_dx", "m_sum_dy", "m_sum_dxdx", "m_sum_dydy", "m_sum_dxdy",
@@ -289,12 +291,21 @@ object CollectCodec {
             raw(","); name("groups"); strs(Cpu.GROUPS)
             raw(","); name("stages"); strs(Cpu.Stage.values().map { it.key + ":" + Cpu.GROUPS[it.group] })
             raw(","); name("fields"); strs(listOf("quiet", "words", "proc_us") + Cpu.GROUPS.map { it + "_us" } + Cpu.Stage.values().map { it.key + "_us" })
-            raw(","); name("rows"); list(Cpu.columns(s.counterSums("cpu.")::get)) { c ->
+            val cpuSums = s.counterSums("cpu.")
+            raw(","); name("rows"); list(Cpu.columns(cpuSums::get)) { c ->
                 raw("["); i(if (c.quiet) 1 else 0); raw(","); l(c.words); raw(","); l(c.procUs)
                 for (g in c.groupUs) { raw(","); l(g) }
                 for (s2 in Cpu.Stage.values()) { raw(","); l(c.stageUs[s2.key] ?: 0L) }
                 raw("]")
             }
+            raw(","); name("model"); raw("{"); name("fields"); strs(listOf("build", "threads", "wait", "calls", "wall_us", "cpu_us", "idle_us", "words"))
+            raw(","); name("rows"); list(Cpu.modelRows(cpuSums)) { m ->
+                raw("["); l(m.build); raw(","); i(m.threads); raw(","); i(if (m.wait) 1 else 0); raw(","); l(m.calls); raw(","); l(m.wallUs); raw(","); l(m.cpuUs); raw(","); l(m.idleUs); raw(","); l(m.words); raw("]")
+            }
+            raw(","); name("in_effect"); raw("{"); name("build"); i(BuildMark.versionCode)
+            val eff = Cpu.modelInEffect()
+            raw(","); name("threads"); i(eff?.first ?: 0); raw(","); name("wait"); i(eff?.second ?: -1); raw(","); name("cpus"); i(Runtime.getRuntime().availableProcessors()); raw("}")
+            raw("}")
             raw("}")
             raw("}")
             w.flush()

@@ -81,7 +81,7 @@ class BenchmarkResult(
 
 internal fun threadLabel(s: ThreadSetup) =
     (if (s.pool) "pool" else "nopool") + " " + ThreadSetup.priorityName(s.priority) + (if (s.affinity) " fast" else "") +
-        (if (s.singleThreads > 0) " ${s.singleThreads}t" else "") + (if (s.poll != 50) " poll${s.poll}" else "")
+        (if (s.singleThreads > 0) " ${s.singleThreads}t" else "") + (if (s.poll != ThreadSetup.POLL_WAIT) " poll${s.poll}" else "")
 
 /** Timings for the settings screen: load time, ms per context token, a 20-candidate scoring, thread sweep. */
 object Benchmark {
@@ -215,7 +215,7 @@ object Benchmark {
             ThreadSetup(pool = true, priority = fg, affinity = true),
             ThreadSetup(pool = true, priority = normal, singleThreads = 2),   // a pool of 2 / 1 threads
             ThreadSetup(pool = true, priority = normal, singleThreads = 1),
-            ThreadSetup(pool = true, priority = normal, poll = 0),
+            ThreadSetup(pool = true, priority = normal, poll = ThreadSetup.POLL_SPIN),
             ThreadSetup(pool = true, priority = normal, poll = 100),
         ).filter { !it.affinity || CpuTopology.fastCoresMask() != 0L }
         val rows = ArrayList<ProbeRow>()

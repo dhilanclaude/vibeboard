@@ -47,7 +47,7 @@ struct ThreadConfig {
     bool pool = true;          // one persistent ggml thread pool for the life of the model; false: ggml makes and joins threads in every decode
     int batch_threads = 0;     // threads for decodes of several tokens (0: Config::n_threads)
     int single_threads = 0;    // threads for decodes of one token (0: same); only without a pool, a pool always uses all of its threads
-    int poll = 50;             // 0..100: how long the pool's threads spin for the next graph before they sleep
+    int poll = 0;              // 0..100: how long the pool threads spin for the next graph before they sleep (0: at once; ThreadSetup.POLL_WAIT, the Kotlin default, matches it; ggml itself defaults to 50)
     uint64_t cpu_mask = 0;     // bit i = cpu i: the worker thread and the threads it creates are confined to these cpus; 0 = no restriction
 };
 
@@ -174,6 +174,8 @@ public:
     // thread and inherit its priority and cpu mask, so set those first. `note` receives what the system refused.
     Status configure_threads(const ThreadConfig &c, std::string *note);
     const ThreadConfig &thread_config() const { return cfg_.thread; }
+    // Measurement only: sleep the pool's threads at once instead of after their spin (the next decode wakes them). False when this build cannot reach ggml's pause.
+    bool park_pool();
     // Benchmark: `reps` decodes of one token each, back to back in a spare sequence; the milliseconds of each.
     Status probe_decode(int reps, std::vector<double> &ms);
     int window_chars() const { return cfg_.window_chars; }

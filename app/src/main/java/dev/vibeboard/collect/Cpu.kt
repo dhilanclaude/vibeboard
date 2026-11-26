@@ -166,6 +166,7 @@ object Cpu {
         val pm = procMs()
         if (flushedProcMs >= 0 && pm > flushedProcMs) store.count(week, q + "proc_us", (pm - flushedProcMs) * 1000)
         flushedProcMs = pm
+        flushModel(store, week, dw)
     }
 
     /** the group sums of the unflushed part plus nothing else: for tests and the overlay */
@@ -174,6 +175,95 @@ object Cpu {
     fun resetForTest() {
         for (i in 0 until N) { ns.set(i, 0); calls.set(i, 0); flushedNs[i] = 0; flushedCalls[i] = 0 }
         pairs.set(0); words.set(0); flushedPairs = 0; flushedWords = 0; flushedProcMs = -1L; pairNs = 0
+        for (i in 0 until M_SLOTS) { mCalls.set(i, 0); mWallNs.set(i, 0); mCpuNs.set(i, 0); mFlushedCalls[i] = 0; mFlushedWall[i] = 0; mFlushedCpu[i] = 0 }
+        mFlushedTotal = -1L; mFlushedWords = 0; mLastSlot = -1
+    }
+
+
+    // ---- the model's thread settings and what they cost (schema 34, battery.model; docs/engine-decoder.md section 71)
+    // Per model call: wall time, CPU time of the model's threads inside the call; per flush: CPU time of the model's threads outside any call (spinning
+    // or waking: the part that "threads wait instead of spinning" is meant to remove), and the words typed. Everything is kept per build and per setting in
+    // effect (threads, waiting or spinning), so that one export compares the settings the user tried. Counters cpu.m.BUILD.tN.wW.{calls,wall_us,cpu_us,idle_us,words}.
+
+    private const val M_SLOTS = 17 * 2
+    private val mCalls = AtomicLongArray(M_SLOTS)
+    private val mWallNs = AtomicLongArray(M_SLOTS)
+    private val mCpuNs = AtomicLongArray(M_SLOTS)
+    private val mFlushedCalls = LongArray(M_SLOTS)
+    private val mFlushedWall = LongArray(M_SLOTS)
+    private val mFlushedCpu = LongArray(M_SLOTS)
+    private var mFlushedTotal = -1L
+    private var mFlushedWords = 0L
+    @Volatile private var mLastSlot = -1
+
+    private fun slot(threads: Int, poll: Int) = threads.coerceIn(0, 16) * 2 + (if (poll == 0) 1 else 0)
+
+    /** One model call: [wallNs] from the start to the end of the job, [cpuNs] of the model's threads in it, under the settings in effect. */
+    @JvmStatic fun modelCall(wallNs: Long, cpuNs: Long, threads: Int, poll: Int) {
+        if (!enabled || wallNs < 0) return
+        val s = slot(threads, poll)
+        mLastSlot = s
+        mCalls.incrementAndGet(s); mWallNs.addAndGet(s, wallNs); mCpuNs.addAndGet(s, cpuNs.coerceAtLeast(0L))
+    }
+
+    private fun mKey(s: Int) = "cpu.m." + BuildMark.versionCode + ".t" + s / 2 + ".w" + s % 2 + "."
+
+    /** called by [flushInto] with the words counted since the last flush */
+    private fun flushModel(store: StatsStore, week: Int, newWords: Long) {
+        var jobCpu = 0L
+        for (s in 0 until M_SLOTS) {
+            val c = mCalls.get(s); val w = mWallNs.get(s); val u = mCpuNs.get(s)
+            val dc = c - mFlushedCalls[s]; val dw = w - mFlushedWall[s]; val du = u - mFlushedCpu[s]
+            mFlushedCalls[s] = c; mFlushedWall[s] = w; mFlushedCpu[s] = u
+            jobCpu += du
+            if (dc > 0) { val k = mKey(s); store.count(week, k + "calls", dc); store.count(week, k + "wall_us", dw / 1000); store.count(week, k + "cpu_us", du / 1000) }
+        }
+        val last = mLastSlot
+        if (last < 0) { mFlushedWords += newWords; return }   // no model call yet: nothing to attribute the words to
+        val total = if (mFlushedTotal >= 0 || jobCpu > 0 || newWords > 0) dev.vibeboard.llm.ThreadCpu.modelNanos() else 0L
+        if (total > 0) {
+            if (mFlushedTotal >= 0 && total >= mFlushedTotal) {
+                val idle = (total - mFlushedTotal - jobCpu).coerceAtLeast(0L)   // the threads were not in a job: spinning, waking, or the load and priming
+                if (idle > 0) store.count(week, mKey(last) + "idle_us", idle / 1000)
+            }
+            mFlushedTotal = total
+        }
+        if (newWords > 0) store.count(week, mKey(last) + "words", newWords)
+    }
+
+    /** One row of battery.model: what the model cost under one setting in one build. */
+    class ModelRow(val build: Long, val threads: Int, val wait: Boolean, val calls: Long, val wallUs: Long, val cpuUs: Long, val idleUs: Long, val words: Long) {
+        fun cpuPerCallMs(): Double? = if (calls <= 0) null else cpuUs / 1000.0 / calls
+        fun wallPerCallMs(): Double? = if (calls <= 0) null else wallUs / 1000.0 / calls
+        /** model CPU time in calls plus outside them, per 100 words, in ms */
+        fun cpuPer100WordsMs(): Double? = if (words <= 0) null else (cpuUs + idleUs) / 1000.0 * 100.0 / words
+        fun wallPer100WordsMs(): Double? = if (words <= 0) null else wallUs / 1000.0 * 100.0 / words
+    }
+
+    /** Reads the counters cpu.m.* (summed over the weeks) into rows, ordered by build, threads, waiting. */
+    fun modelRows(counterSums: Map<String, Long>): List<ModelRow> {
+        val parts = HashMap<String, LongArray>()   // "build.t.w" -> calls, wall, cpu, idle, words
+        for ((name, v) in counterSums) {
+            if (!name.startsWith("cpu.m.")) continue
+            val f = name.removePrefix("cpu.m.").split('.')
+            if (f.size != 4) continue
+            val i = when (f[3]) { "calls" -> 0; "wall_us" -> 1; "cpu_us" -> 2; "idle_us" -> 3; "words" -> 4; else -> continue }
+            parts.getOrPut(f[0] + "." + f[1] + "." + f[2]) { LongArray(5) }[i] += v
+        }
+        return parts.map { (k, a) ->
+            val f = k.split('.')
+            ModelRow(f[0].toLongOrNull() ?: 0L, f[1].removePrefix("t").toIntOrNull() ?: 0, f[2] == "w1", a[0], a[1], a[2], a[3], a[4])
+        }.sortedWith(compareBy({ it.build }, { it.threads }, { it.wait }))
+    }
+
+    /** the thread settings of the latest model call: (threads, 1 when waiting else 0); null before the first call */
+    @JvmStatic fun modelInEffect(): Pair<Int, Int>? = mLastSlot.let { if (it < 0) null else (it / 2) to (it % 2) }
+
+    /** the data screen's lines for the model rows that have enough calls (newest build first) */
+    fun modelLines(rows: List<ModelRow>, minCalls: Long = 30): List<String> = rows.filter { it.calls >= minCalls }.sortedByDescending { it.build }.take(4).map { r ->
+        "Model, build " + r.build + ", " + r.threads + " threads " + (if (r.wait) "waiting" else "spinning") + ": " + r.calls + " calls, CPU per call " +
+            String.format(java.util.Locale.ROOT, "%.1f", r.cpuPerCallMs()!!) + " ms, wall per call " + String.format(java.util.Locale.ROOT, "%.1f", r.wallPerCallMs()!!) + " ms" +
+            (r.cpuPer100WordsMs()?.let { ", CPU per 100 words " + fmt(it) } ?: "")
     }
 
     /** One column of the battery line: microseconds per group over [words] words, for the quiet state [quiet]. */
