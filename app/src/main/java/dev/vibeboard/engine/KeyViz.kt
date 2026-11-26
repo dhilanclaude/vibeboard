@@ -71,9 +71,9 @@ object KeyViz {
     @JvmStatic fun setLegacy(on: Boolean) { if (on == RegionBorders.legacyThinning) return; RegionBorders.legacyThinning = on; picture = null; pending.set(null); last = null; if (active()) changed() }
     const val DEFAULT_EXACT = false
     @Volatile @JvmField var exactOnly = DEFAULT_EXACT
-    /** hidden (no screen entry; set with adb or the test hook): the key shapes glide from the old lines to the new ones in [MOTION_MS] ms when the regions change instead of jumping */
+    /** "Glide between key shapes" (user setting at the end of the data screen, off by default, only with the key shapes on): the key shapes glide from the old lines to the new ones in [MOTION_MS] ms when the regions change instead of jumping */
     const val PREF_MOTION = "vb_shape_motion"
-    const val DEFAULT_MOTION = true
+    const val DEFAULT_MOTION = false
     @Volatile @JvmField var motion = DEFAULT_MOTION
     private const val MOTION_MS = 90L
 

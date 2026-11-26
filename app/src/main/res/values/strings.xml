@@ -1343,6 +1343,8 @@ New dictionary:
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_shapes_header">Key shapes</string>
     <string name="vb_show_key_shapes_title">Show key shapes</string>
+    <string name="vb_shape_glide_title">Glide between key shapes</string>
+    <string name="vb_shape_glide_summary">With Show key shapes on: when the areas change after a key press, the lines glide to their new places in about a tenth of a second instead of jumping. Display only; it never delays a key or a label.</string>
     <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. Only with Key targets on (Protected or Free). Nothing is stored.</string>
     <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>
     <string name="vb_show_key_targets_exact_summary">With the key-target view on: draw the slow, pixel-exact picture (the reference) instead of the borders as line work. Debug only.</string>
