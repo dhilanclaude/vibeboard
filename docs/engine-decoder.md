@@ -3369,3 +3369,78 @@ because the context term decides most taps near the bar's edge on its own.
 Tests: `SpaceEdgeTest` (without the base rate the edge moves no more, and equals the edge with the base rate scaled away; off is off),
 `KeyPriorEdgeTest` (a prior takes the edge without the base rate in Free and Protected, no prior the edge with it; a one-edge `KeyOffset` decides
 as before).
+
+## 71. The model's threads: waiting instead of spinning, the thread count, and the model's cost in the export (branch p2-spin, export schema 34)
+
+Why: the battery account (section 67) found on the user's phone that the model's threads burn 2.2 to 3.1 times their wall time in CPU time, and that the
+model is the largest item. ggml's compute pool spins: between two graphs its threads busy-wait (`poll`, 0 to 100, default 50 = 6.5 million `yield`/`pause`
+rounds before a thread goes to sleep on a condition variable), and inside a graph every operation ends in a barrier where the threads busy-wait for the slowest
+one (no setting changes that). The keyboard asks the model in short calls (tens of milliseconds, several per word) with idle gaps between words.
+
+How the threads were created and used (pinned llama.cpp a59247d7, `Llm::configure_threads`): one persistent `ggml_threadpool` per loaded context
+(`ThreadConfig.pool`, on since 0.2.7; before that threads were created and joined in every decode), as many threads as `Settings.threads` (the thread count
+row, automatic = the number of fast cores, 2 to 4: 4 on the test phone), created by the worker thread `vb-llm` and inheriting its priority (normal) and, if asked, its
+cpu mask (the "Compute threads" presets); a smaller thread count than the pool has is not possible (a pool is as large as its decodes use, a smaller count hung ggml in
+the JVM tests), so a count change builds a new pool. `poll` was left at ggml's default 50. No parking between words (the pool's pause call is not reachable through the
+backend registry of the shared-library build). A scoring call is: JNI crossing, `set_context` (window, cache lookup, 0 or 1 or a few tokens decoded), `score_words`
+(trie, memo lookup, flat or batched groups, one decode per group) and the top-token selection of a prediction. Measured on c4a (below) a decode costs 5.1 ms + 1.5 ms per
+row; a prediction call (24 rows) 55 ms of which about 7 ms are not decodes (token selection, strings, trie); the cascade question 26 ms and the shadow scoring 41 ms.
+
+Measurement (host test binary `vb_llm_test MODEL --threads 4 spin`, source llm/src/test/cpp/vb_llm_test.cpp; c4a-standard-8, eight Neoverse V2 cores, the same core family as
+a recent phone's big cores but no little cores, no governor; LFM2.5-350M Q4_K_M). The keyboard's call pattern: per word three calls (prediction, cascade question, shadow
+scoring) 4 ms apart, then 700 ms idle (a word every 0.85 s, about 70 words per minute: faster than typing, so the idle spin is if anything undercounted); 30 measured words per row.
+Process CPU time (all threads, calls and gaps) against wall time of the calls:
+
+| setting                     | wall per call p50 / p90 ms | CPU per call ms | CPU / wall | CPU per 100 words s (calls + gaps) |
+|-----------------------------|----------------------------|-----------------|------------|-------------------------------------|
+| 4 threads, poll 50 (default until 0.2.102) | 41.6 / 55.8 | 157.7 | 3.93 | 50.8 |
+| 4 threads, poll 10          | 41.7 / 55.8                | 148.6           | 3.72       | 46.1                                |
+| **4 threads, poll 0 (ships)** | 41.8 / 56.3              | 145.5           | 3.61       | **43.7 (-14 %)**                    |
+| 4 threads, poll 50, pool parked at the end of each word | 41.8 / 55.6 | 156.7 | 3.92  | 48.9                                |
+| 4 threads, no pool (threads made per call, before 0.2.7) | 42.4 / 56.0 | 146.1 | 3.60 | 43.8                    |
+| 3 threads, poll 0           | 52.6 / 69.3                | 140.5           | 2.79       | 42.1                                |
+| 2 threads, poll 0           | 76.8 / 100.5               | 138.9           | 1.93       | 41.7                                |
+| 1 thread, poll 0            | 138.3 / 189.6              | 134.3           | 1.00       | 40.3                                |
+| 2 threads, poll 50, parked  | 75.9 / 100.0               | 142.7           | 1.98       | 43.4                                |
+
+Reading: (1) the pool with the default poll costs 16 % more CPU than no pool and 14 % more than a pool that sleeps at once; polling 0 is free: p90 56.3 against 55.8 ms (+0.5 ms), the wake-up of
+four sleeping threads is below what this measurement resolves; poll 10 takes about half of the saving. (2) Parking the pool at the end of each word (ggml's pause) gains
+only 2 of the 7 s and is not reachable in the shipped build; poll 0 does it without a call. (3) On these cores threads scale almost perfectly (1 thread 138 ms, 4 threads 42 ms), so the CPU
+per call hardly moves with the thread count (134 to 146 ms: the barrier spin is 8 % at 4 threads) and the answer time is inversely proportional to it: fewer threads would save
+at most 8 % CPU at three times the latency. Not a trade worth making by default. (4) The barrier is the danger: 4 threads on 3 cpus (`taskset`) did not finish 16 words in 170 s (about 6 s
+on four cpus), 3 threads on 3 cpus ran as usual: when the system gives the pool fewer cores than it has threads (other apps), spinning barriers make every call collapse; poll does not touch
+that. The automatic count stays at the number of fast cores and the user can lower it.
+
+The same window in the emulator (n2-standard-8 host, 4 virtual cpus, x86-64 baseline CPU backend; absolute values 25 times a phone's: 1 s per call; this guest does not speed up with threads, so only the
+CPU column carries over; 73 words per row, tapscript-a at human pace, build phase2a-103-t1, new battery.model counters of the keyboard itself):
+
+| setting (emulator)  | wall per call ms | model CPU per call ms | model CPU outside calls, per 100 words s | process CPU per 100 words s |
+|---------------------|------------------|-----------------------|------------------------------------------|-----------------------------|
+| 4 threads spinning (before) | 1004      | 2344                  | 8.3                                      | 324.4                       |
+| 4 threads waiting (after)   | 1012      | 2317                  | 2.7 (-67 %)                              | 307.0 (-5 %)                |
+| 3 threads waiting   | 755               | 1514                  | 2.4                                      | 278.9                       |
+| 2 threads waiting   | 1011              | 1480                  | 3.2                                      | 222.9                       |
+| 2 threads spinning  | 1012              | 1493                  | 3.3                                      | 223.5                       |
+| 1 thread waiting    | 1152              | 918                   | 3.6                                      | 148.3                       |
+
+Here the idle spin is a smaller share because a call lasts a second, but it disappears, and the table shows what the host cannot: where extra threads do not shorten the answer, each one costs its full CPU time
+(1 thread: -54 % process CPU against 4 for +15 % wall). Whether the test phone is closer to the c4a (scales) or to the emulator (does not) is the open question the new rows and the export answer.
+
+Decision: ship `poll` 0 as the default ("Threads wait instead of spinning", on; the native default `ThreadConfig.poll` is 0 as well so that nothing has to be reconfigured at load). Assumed about a real phone: a futex
+wake-up of four threads costs well below a millisecond (it is 0.5 ms or less here), one wake per decode (one graph); the cores the threads wake on may have dropped their clock while idle (the phone's governor; a
+spinning pool kept them up), which the host cannot show: if a phone's answers got slower, the switch is one tap away and the export says by how much. The thread count stays automatic.
+
+Settings (both advanced, at the end of the Language model screen, both in the settings search): "Model threads" (`vb_llm_threads`, 0 automatic, 1 to 4; this is the old row, moved to the end, cycling automatic, 1, 2, 3, 4; a larger number
+stored by an older build stays in effect until the row is tapped) and "Threads wait instead of spinning" (`vb_llm_threads_wait`, default on = `ThreadSetup.POLL_WAIT`, off = `POLL_SPIN` 50). Both take effect at once on a loaded model
+(`LlmEngine.setThreads`, `setThreadSetup(... .withWait(...))`). The "Compute threads" presets keep their meaning (pool, priority, cores); the wait switch is applied on top of whichever is chosen. The benchmark's
+rows are unchanged except that the plain preset is now waiting and a spinning row ("poll50") exists.
+
+What the export records (schema 34, `battery.model`, counters `cpu.m.BUILD.tN.wW.{calls,wall_us,cpu_us,idle_us,words}` summed over the weeks, counted whatever the quiet switch says): per build and per setting in effect (threads N, wait W=1 or spinning W=0)
+the number of model calls, their wall time, the CPU time of the model's threads inside the calls (the threads named `vb-llm`, as the stage account of section 67 reads them), the CPU time of those threads outside any call (measured between flushes: what
+spinning and waking cost; includes load and priming; approximate when the pool is rebuilt), and the words typed under that setting. `in_effect` gives build, threads, wait (-1: no call yet) and the cpu count. The data screen shows the latest
+rows as lines ("Model, build N, 4 threads waiting: ... CPU per call ... ms, wall per call ... ms, CPU per 100 words ..."). The analysis script prints them in its battery section. The user's next export therefore shows, for the build with waiting and for any
+build with other settings the user tried, CPU and wall time per call and per 100 words side by side.
+
+Tests: `ThreadWaitTest` (llm: waiting is the default; presets keep their identity whatever the poll; the thread row cycles automatic, 1 to 4; spinning is applied at load and on change; the thread count reaches a loaded model; every call reports wall time, CPU time, threads and poll),
+`CpuModelTest` (app: counters per build and setting, idle and words attribution, rows read back, lines, the export block and its fields, older readers skip it), host harness `vb_llm_test ... equiv` (60 contexts x 6 candidates under 11 settings of pool, thread count 1 to 4, poll 0/10/50 and parking:
+log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, the test phone's big and little cores).
