@@ -458,7 +458,7 @@ object KeyPriors {
             else -> "letters"
         }
         val ageMs = if (slotStartNs == 0L) -1L else (clock() - slotStartNs) / 1_000_000L
-        return " cause=${causeName(causeNow)} tlen=${t?.length ?: -1} tk=$kind nt=$noTapsWhy snapmodel=${if (snap?.model != null) "yes" else "no"} ahead=${if (snap?.ahead == true) 1 else 0}" + ModelKeyPriors.hookState(slot(), ageMs)
+        return " slot=${slot()} ctx=${lastCtxKey?.split("\u0001")?.size ?: -1} cause=${causeName(causeNow)} tlen=${t?.length ?: -1} tk=$kind nt=$noTapsWhy snapmodel=${if (snap?.model != null) "yes" else "no"} ahead=${if (snap?.ahead == true) 1 else 0}" + ModelKeyPriors.hookState(slot(), ageMs)
     }
 
     /**
