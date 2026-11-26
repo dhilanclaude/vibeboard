@@ -23,9 +23,10 @@ object PostureBadge {
     const val DEFAULT = false
     @Volatile @JvmField var enabled = DEFAULT
     @Volatile private var viewRef: WeakReference<View>? = null
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0xF0, 0xFF, 0xD5, 0x4F) }
-    private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER }
-    private val rect = RectF()
+    // (made on first draw: nothing here may touch the Android classes, the posture code calls changed() in JVM unit tests too)
+    private val bg by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0xF0, 0xFF, 0xD5, 0x4F) } }
+    private val fg by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER } }
+    private val rect by lazy { RectF() }
     private var logged = false
     private var nlog = 0
     private var last = ""
