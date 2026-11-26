@@ -311,6 +311,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
         if (keepLowercase && vb.learnedCapitals && !wordComposer.isVbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
+        // vibeboard: completions (vb_completions): the words the user is heading for go into indexes 2 and 3 only; the center, the decision and what Space commits are as without them
+        if (vb.completions && typedWordString.length >= 2 && !resultsArePredictions && !isNumber && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord
+            && !wordComposer.isBatchMode && !wordComposer.isVbHandle && !Settings.getValues().mIncognitoModeEnabled && dev.vibeboard.collect.VbCollect.machinery()) {
+            try {
+                val completed = LiveDecoder.complete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
+                    FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED)
+                dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbWillAutoCorrect)
+            } catch (_: Throwable) {}
+        }
         // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)
         if (!wordComposer.isVbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,

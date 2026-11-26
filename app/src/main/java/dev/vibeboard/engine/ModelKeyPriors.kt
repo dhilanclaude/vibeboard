@@ -94,7 +94,7 @@ object ModelKeyPriors {
     @Volatile var modelLoaded: () -> Boolean = { dev.vibeboard.glue.LlmGlue.modelLoaded() }
 
     /** whether the boundary decode should keep its distribution: key priors are computed (the setting or the key-target view) in a collected field */
-    @JvmStatic fun wanted(): Boolean = KeyPriors.computeWanted()
+    @JvmStatic fun wanted(): Boolean = KeyPriors.computeWanted() || (dev.vibeboard.typing.VbComplete.on && VbCollect.machinery())
 
     /** whether the key-target shadow compares the model-mixed rule: key targets in play, data collected, a model loaded */
     @JvmStatic fun shadowWanted(): Boolean = KeyPriors.wanted() && VbCollect.collecting() && (try { modelLoaded() } catch (_: Throwable) { false })
@@ -125,6 +125,8 @@ object ModelKeyPriors {
     /** Main thread: a next-word prediction is about to ask [engine] about [text] (the text before the next word). */
     @JvmStatic @JvmOverloads fun requested(engine: LlmEngine, text: String, kind: String = "strip"): Boolean {
         if (!wanted()) { engine.boundaryTap = null; clearAsks(); return false }
+        // completions without key priors: nothing else starts a word slot, so each new text of a prediction does (the table of the slot before is never read for this word)
+        if (!KeyPriors.computeWanted() && !alreadyAsked(text)) KeyPriors.slotForCompletions()
         val slot = KeyPriors.slot()
         addAsk(Ask(text, slot))
         ledgerFor(slot).also { if (it.firstAskNs == 0L) { it.firstAskNs = System.nanoTime(); it.kind = kind }; it.asks++ }

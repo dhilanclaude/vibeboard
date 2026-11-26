@@ -326,6 +326,7 @@ public final class InputLogic {
             Event event = Event.createPunctuationSuggestionPickedEvent(suggestionInfo);
             return onCodeInput(settingsValues, event, keyboardCapsMode, handler);
         }
+        if (mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()) dev.vibeboard.typing.VbComplete.onPick(mWordComposer.getTypedWord(), suggestion); // vibeboard: counts a picked completion
         if (mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !suggestionInfo.isEmoji()) dev.vibeboard.personal.VbPersonal.onStripPick(mWordComposer.getTypedWord(), suggestion); // vibeboard: picking another word over the typed string counts against it in the personal store
         if (GestureDataGatheringKt.useBackgroundGathering) {
             if (mWordComposer.isBatchMode())
@@ -3250,6 +3251,7 @@ public final class InputLogic {
 
     // vibeboard: learned corrections follow every typed word that is committed (dev.vibeboard.typing.LearnedCorrections decides where it may learn)
     private void vbLearnCorrections(final SettingsValues settingsValues, final String chosenWord, final int commitType) {
+        if (commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && mWordComposer.isComposingWord() && dev.vibeboard.typing.VbComplete.isPlaced(mWordComposer.getTypedWord(), chosenWord)) return; // a completion is no correction
         if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
         try {
             final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;

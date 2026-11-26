@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typing
+
+import dev.vibeboard.collect.VbCollect
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+
+/**
+ * Completions while typing (setting vb_completions): the words the user is heading for are offered in the left and right slots of the strip.
+ * The center slot (index 1: what Space will insert) and everything the commit reads are never changed; only indexes 2 and 3 of the suggestion
+ * list are used ([place]). The words come from [dev.vibeboard.shadow.LiveDecoder.complete]. Counters are numbers only (`complete.shown`, `complete.taken`,
+ * `complete.saved_letters`, `complete.taken_long`), and nothing is computed or counted where the machinery is off (private fields).
+ */
+object VbComplete {
+    /** layout: two completions (left and right) when no correction is pending, else false: the left slot keeps the keyboard's own suggestion and one completion goes right */
+    const val TWO_SLOTS = true
+
+    /** the switch, copied from the preferences when they are read (VbCollect.readConfig) */
+    @Volatile @JvmField var on = false
+
+    /** how many completions are asked for */
+    const val ASKED = 2
+    private const val LONG = 8
+
+    private val placed = LinkedHashSet<String>()      // lower case: the completions of the strip computed last (guarded by itself)
+    private val shownFor = HashSet<String>()          // lower case: completions already counted as shown for the composing word (suggestion thread)
+    private var lastTyped = ""
+
+    private fun make(word: String, i: Int) = SuggestedWordInfo(word, "", SuggestedWordInfo.MAX_SCORE - 1 - i, SuggestedWordInfo.KIND_COMPLETION,
+        Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+
+    /**
+     * Puts [words] (best first) into the slots of [list] and returns the ones placed. Only indexes 2 and 3 are written; indexes 0 and 1 never change.
+     * No correction pending: [twoSlots] gives words[0] to index 2 and words[1] to index 3, else index 2 stays and words[0] goes to index 3. A correction pending
+     * (index 2 is the typed string): it stays and words[0] goes to index 3. Entries equal (ignoring case) to a placed word are removed elsewhere (index 2 on); a word
+     * equal to the typed string (index 0) or the center word (index 1) is never placed. A slot beyond the end of the list is left alone (the list grows by at most
+     * one entry at its end, never with a gap): no completion rather than an invalid list.
+     */
+    fun place(list: MutableList<SuggestedWordInfo>, words: List<String>, twoSlots: Boolean, correctionPending: Boolean): List<String> {
+        if (list.size < 2) return emptyList()
+        val typed = list[0].word; val center = list[1].word
+        val two = twoSlots && !correctionPending
+        val ws = ArrayList<String>(2)
+        for (w in words) {
+            if (w.isEmpty() || w.equals(typed, ignoreCase = true) || w.equals(center, ignoreCase = true) || ws.any { it.equals(w, ignoreCase = true) }) continue
+            ws.add(w)
+            if (ws.size == (if (two) 2 else 1)) break
+        }
+        if (ws.isEmpty()) return emptyList()
+        for (i in list.lastIndex downTo 2) if (ws.any { it.equals(list[i].word, ignoreCase = true) }) list.removeAt(i)
+        val slots = if (two) intArrayOf(2, 3) else intArrayOf(3)
+        val done = ArrayList<String>(2)
+        for ((n, idx) in slots.withIndex()) {
+            if (n >= ws.size) break
+            val info = make(ws[n], n)
+            if (idx < list.size) list[idx] = info else if (idx == list.size) list.add(info) else break
+            done.add(ws[n])
+        }
+        return done
+    }
+
+    /** [place] with the layout flag, remembering what was placed and counting `complete.shown` (once per composing word and distinct completion) */
+    fun offer(list: MutableList<SuggestedWordInfo>, typed: String, words: List<String>, correctionPending: Boolean) {
+        val done = place(list, words, TWO_SLOTS, correctionPending)
+        synchronized(placed) { placed.clear(); done.forEach { placed.add(it.lowercase()) } }
+        val t = typed.lowercase()
+        if (!(t.startsWith(lastTyped) || lastTyped.startsWith(t))) shownFor.clear()
+        lastTyped = t
+        for (w in done) if (shownFor.add(w.lowercase())) VbCollect.countOnly("complete.shown")
+    }
+
+    /** a word of the strip was picked while [typed] was composing: counts it when it is a completion that was placed */
+    @JvmStatic fun onPick(typed: String, picked: String) {
+        if (!isPlaced(typed, picked)) return
+        VbCollect.countOnly("complete.taken")
+        VbCollect.countOnly("complete.saved_letters", (picked.length - typed.length).toLong())
+        if (picked.length >= LONG) VbCollect.countOnly("complete.taken_long")
+    }
+
+    /** whether [picked] is a completion of [typed] that the latest strip offered (it need not begin with what was typed: a slip in the first letters is allowed) (such a pick is no correction: nothing is learned from it as one) */
+    @JvmStatic fun isPlaced(typed: String, picked: String): Boolean =
+        typed.length >= 2 && picked.length > typed.length && synchronized(placed) { picked.lowercase() in placed }
+
+    fun resetForTest() { synchronized(placed) { placed.clear() }; shownFor.clear(); lastTyped = ""; on = false }
+}

@@ -145,6 +145,7 @@ class VbSearchTest {
             "incognito" to listOf(Settings.PREF_ALWAYS_INCOGNITO_MODE),
             "backspace" to listOf(VbTypingSettings.PREF_BACKSPACE_ON_PRESS, VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS),
             "personal" to listOf(PersonalPrefs.PREF, VbTypingSettings.PREF_PERSONAL_PREDICTIONS, HitEngine.PREF),
+            "completions" to listOf(VbTypingSettings.PREF_COMPLETIONS),
             "trace" to listOf(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, "vb_debug_editor_trace_file"),
             "export" to listOf("vb_data_export", "vb_corrlog_export", "vb_backup_file_make"),
             "start suggestions" to listOf(VbScreen.START.entryKey, Settings.PREF_VB_START_ENABLED),
