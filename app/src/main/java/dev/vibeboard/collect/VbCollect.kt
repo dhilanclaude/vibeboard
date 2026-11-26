@@ -798,6 +798,8 @@ object VbCollect {
     @JvmStatic fun composingTaps(typed: String): List<Tap>? = try { rt?.collector?.composingTaps(typed) } catch (_: Throwable) { null }
     /** the letter taps of a composing word typed with hyphens (Collector.composingTapsParts; section "Hyphens"); null if none or they do not fit */
     @JvmStatic fun composingTapsParts(typed: String): List<Tap>? = try { rt?.collector?.composingTapsParts(typed) } catch (_: Throwable) { null }
+    /** the entries of a composing word with characters that were not taps on the letter layer (Collector.composingEntries; the key prior treats them as given characters) */
+    @JvmStatic fun composingEntries(typed: String): List<Tap?>? = try { rt?.collector?.composingEntries(typed) } catch (_: Throwable) { null }
 
     /** Same, from any thread, with the reason when there are none ([TapsWhy]). */
     /** the token before the composing word for the join over a stray Space (see [Collector.previousForJoin]); main thread */

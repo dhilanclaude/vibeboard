@@ -154,8 +154,8 @@ object ModelKeyPriors {
         KeyPriors.modelArrived(a.slot)
     }
 
-    /** a table for [text] was already asked for in the word slot now (a request for it is under way or its answer is held): asking again would only repeat it (main thread) */
-    fun alreadyAsked(text: String): Boolean = askFor(text)?.let { it.slot == KeyPriors.slot() } == true
+    /** a table for [text] was already asked for in the word slot now, up to trailing spaces (a mark and the space after it read the same words): a request for it is under way or its answer is held; asking again would only repeat it (main thread) */
+    fun alreadyAsked(text: String): Boolean { val s = KeyPriors.slot(); val t = text.trimEnd(); return synchronized(askList) { askList.any { it.slot == s && it.text.trimEnd() == t } } }
 
     /** The table of word slot [slot], null if none arrived for it (any thread). */
     fun tableFor(slot: Long): ModelLetterTable? = held?.takeIf { it.slot == slot }?.table

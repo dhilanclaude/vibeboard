@@ -231,6 +231,8 @@ object KeyPriors {
     @Volatile var tapsOf: (String) -> List<Tap>? = { VbCollect.composingTaps(it) }
     /** the letter taps of a word typed with hyphens (tests replace it) */
     @Volatile var tapsPartsOf: (String) -> List<Tap>? = { VbCollect.composingTapsParts(it) }
+    /** the entries of a word with characters that were not taps on the letter layer ([givenTaps]) */
+    @Volatile var entriesOf: (String) -> List<Tap?>? = { VbCollect.composingEntries(it) }
     /** the clock (System.nanoTime; tests) */
     @Volatile var clock: () -> Long = { System.nanoTime() }
 
@@ -456,7 +458,7 @@ object KeyPriors {
             else -> "letters"
         }
         val ageMs = if (slotStartNs == 0L) -1L else (clock() - slotStartNs) / 1_000_000L
-        return " cause=${causeName(causeNow)} tlen=${t?.length ?: -1} tk=$kind nt=$noTapsWhy snapmodel=${if (snap?.model != null) "yes" else "no"}" + ModelKeyPriors.hookState(slot(), ageMs)
+        return " cause=${causeName(causeNow)} tlen=${t?.length ?: -1} tk=$kind nt=$noTapsWhy snapmodel=${if (snap?.model != null) "yes" else "no"} ahead=${if (snap?.ahead == true) 1 else 0}" + ModelKeyPriors.hookState(slot(), ageMs)
     }
 
     /**
@@ -479,6 +481,45 @@ object KeyPriors {
      * the key centers of the layout shown: the next key's prior depends on the letters before it and on the previous words, so it can be asked for at once
      * for the new position. null if a character is not a letter or digit key of that layout.
      */
+    /**
+     * The taps of a composing word whose characters did not all come from taps on the letter layer (an apostrophe typed on the symbols page or from the period key's popup, a letter
+     * or digit chosen in a long-press popup): the prior of the next key used to be refused for the rest of the word (no taps, [dev.vibeboard.collect.TapsWhy.NON_TAP]). Such a
+     * character is a given character: an apostrophe has no key on the letter layer and no tap (the decoder's search treats it as free), a popup letter is taken as tapped at the center
+     * of its key. Null if a character cannot be placed (a letter without a key of the layout shown) or the entries do not match the text.
+     */
+    fun givenTaps(typed: String, entries: List<Tap?>, shown: KeyGeometry?): List<Tap>? {
+        val cps = typed.codePoints().toArray()
+        if (cps.isEmpty() || cps.size != entries.size || cps.size > 40) return null
+        val g = entries.firstOrNull { it != null }?.geometry ?: shown ?: return null
+        val out = ArrayList<Tap>(cps.size)
+        for (i in cps.indices) {
+            val cp = cps[i]
+            if (!Character.isLetterOrDigit(cp)) continue   // an apostrophe or another mark: no key, no tap
+            val folded = Character.toLowerCase(cp)
+            val e = entries[i]
+            if (e != null && dev.vibeboard.collect.Keys.isAlignable(e.code) && e.code == folded) { out.add(e); continue }
+            val base = baseCode(folded) ?: return null
+            if (!g.hasKey(base)) return null
+            out.add(Tap(base, g.centreX(base), g.centreY(base), 0L, g))
+        }
+        return if (out.isEmpty()) null else out
+    }
+
+    /** the letter or digit key a character belongs to: itself, or its base letter for an accented one (null: none) */
+    private fun baseCode(cp: Int): Int? {
+        if (cp in 'a'.code..'z'.code || cp in '0'.code..'9'.code) return cp
+        val d = java.text.Normalizer.normalize(String(Character.toChars(cp)), java.text.Normalizer.Form.NFD)
+        val c = d.firstOrNull() ?: return null
+        return if (c in 'a'..'z' || c in '0'..'9') c.code else null
+    }
+
+    /** [givenTaps] for the composing word [t] when the collector says its taps were refused because of such characters */
+    private fun givenFor(t: String): List<Tap>? {
+        if ('-' in t) return null
+        val e = entriesOf(t) ?: return null
+        return givenTaps(t, e, shownGeometry)
+    }
+
     private fun centreTaps(word: String): List<Tap>? {
         val g = shownGeometry ?: return null
         if (word.isEmpty() || word.length > 40) return null
@@ -528,7 +569,7 @@ object KeyPriors {
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else {
-                taps = tapsOf(t) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
+                taps = tapsOf(t) ?: givenFor(t) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
                 if (taps.isEmpty()) return; geometry = taps[0].geometry
             }
             if (taps.any { it.geometry.profile != geometry.profile }) return
@@ -657,6 +698,15 @@ object KeyPriors {
             if (base.typed.isEmpty()) return null
             val g = shownGeometry ?: base.geometry
             return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom((base.context + base.typed).toTypedArray()), g, slot = -1, ahead = true, downMs = downMs)
+        }
+        // a mark that ends the word: the state after it is a word start as well (docs section 75; before, nothing was computed ahead for marks and the first tap after one found its prior still running)
+        if (code == ','.code || code == ';'.code || code == ':'.code) {
+            if (base.typed.isEmpty()) return null
+            return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom((base.context + base.typed).toTypedArray()), shownGeometry ?: base.geometry, slot = -1, ahead = true, downMs = downMs)
+        }
+        if (code == '.'.code || code == '!'.code || code == '?'.code) {   // a sentence ends: the next word starts a sentence
+            if (base.typed.isEmpty()) return null
+            return Request(AHEAD_ID, "", emptyList(), LiveDecoder.contextFrom(emptyArray()), shownGeometry ?: base.geometry, slot = -1, ahead = true, downMs = downMs)
         }
         if (code !in 'a'.code..'z'.code && code !in 'A'.code..'Z'.code) return null
         if (base.taps.isNotEmpty() && base.taps[0].geometry.profile != base.geometry.profile) return null
@@ -981,7 +1031,7 @@ object KeyPriors {
         oldRule = false; mode = TapMode.PROTECTED
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
         downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; lastRequest = null; keyIndex = null; compute = ::computeLive
-        runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }
+        runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }; entriesOf = { VbCollect.composingEntries(it) }
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
