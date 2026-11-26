@@ -3554,3 +3554,77 @@ protected ... | effect=.. source=.. learn=.. mode=..`. Used by the emulator chec
 evidence suffices; shrinkage; one step per refresh; the live range; the monitor's fallback after the typist changes; stored numbers; the margin equals
 TapField's score difference with its floors and cap), GammaLearnTest (app: precedence; switch off = main's decisions on 20,000 random taps; the Keep
 gate; reset; versions and format 1; export and the data screen's text).
+
+## 74. Learner review: what the word-decision learner learns from, and what it does not (branch p2-learnreview, export schema 36)
+
+The learner of the word decision (section 51) estimates, in shadow, how much the n-gram, the user's own words and the model weigh against the touch term. The
+switch "Use learned decision weights" (off by default) lets what it learned act. This section records the review of that learner and what changed. Nothing here
+changes a decision with the switch off (tested: 20,000 random sets) and the learner still starts in shadow.
+
+**Flaws found in the learner as built (builds 84 to 106b)**
+1. *The label weights were an unstated assumption.* A word with the user's own signal weighed 1 and a kept word 0.25, which is right only if one error in four is
+   noticed. The right ratio is about 1/q for any share q of noticed errors, and q is not known. What
+   the learner recovered then depended on q without saying so (simulated sloppy typist, shadow: -3.7 wrong words per 1,000 at q = 0.1, -7.5 at q = 0.6).
+2. *Live, the learner trained on its own decisions.* With the switch on, kept words where the learned weights acted counted 0 and noticed errors counted 1, so the
+   only events with a learned decision in the sums were its own errors: the estimate was pulled back to the defaults, and the fallback monitor (judged on signal events
+   only, the same selection) fired 2 to 6 times per 40,000 words per simulated writer whose weights differ. The live gain fell up to half below the shadow gain (q = 0.6: -3.8 against -7.5).
+3. *The margins were learned as the point where right and wrong replacement are equally likely.* The margins (k_word 0.5, k_unknown 0.5, the short-word shift 0) are a
+   deliberate protection of typed words. A conditional logit fitted on 120,000 public words puts the offsets at 0.20, 0.60 and -1.47. As built the learner moved the
+   short-word shift to the band edge (-1.0): the weights it had applied after 40,000 public words (n-gram 0.21, model 0.57, margins 0.50, 0.49, -1.00) make 2.6 wrong
+   replacements per 1,000 words against 1.4 for the defaults (wrong words 10.4 against 13.0; the margins alone account for 0.2 of the increase).
+4. *Statistics were not versioned.* They were kept per model profile only. The touch, n-gram and user terms change meaning with the decision rule (margin 0 to 0.5 at
+   rule version 16, the slip share, the key decision's touch term) and the profile "generic" stands for every unknown model file; sums of two versions or two files were
+   added together.
+5. *The bands were wide.* n-gram 0.05 to 0.6 and model -0.2 to +0.35: on public text the worst corner costs 16 wrong words per 1,000 (the defaults make 10.9).
+6. *The monitor compared rules on different samples* (the rule that did not act is judged on the user's corrections of the other one) and used the weights applied at the
+   time of the label, not of the decision.
+7. *A word taught on the review screen counted twice*: once as a kept word with the label of what acted, once as the lesson.
+8. *The minimum of 100 signals counted picks that equal what acted*, which flag no error.
+9. *The earlier simulation had its margins at 0 (the product's are 0.5)*, so its "writer at the defaults" was not the product's rule.
+Not fixed, cannot be: errors where no candidate was right are never seen, and a word kept after an error nobody noticed counts as right for whoever acted.
+
+**What it does now (shadow unless the switch is on)**
+- *Estimand*: the three weights (n-gram, the user's words, model) as ratios to the touch weight, which is all a decision depends on. The margins stay at their
+  defaults; the logit still carries them, around the public offsets (`WordLearner.K_PUBLIC`), so that the three weights are estimated next to a typed-string bonus.
+- *Which events speak*: only words that the default weights decided (what committed equals what the defaults decide). The learned weights never train on their own
+  decisions; selection on the covariates only, which a conditional model tolerates.
+- *Label tiers*: a kept word weighs 1. A noticed error (restored, picked, corrected later, taught) says what the user meant but only errors get noticed; since q is not
+  known there are two estimators, one where a noticed error weighs 1 (q = 0.9) and one where it weighs 4 (q = 0.25). A weight moves to whichever of the two estimates lies
+  nearer the default, and not at all where they lie on both sides of it. Whatever q is, the applied value is no further from the default than the truth (it is the
+  conservative end: with few noticed errors it moves less than it could).
+- *Evidence and limits*: prior worth 1,600 public words, half-life 10,000 words, at least 150 words and 100 noticed errors before anything moves, steps of 0.01 per 100
+  words, bands n-gram [default - 0.10, default + 0.20], user's words [0.3, 0.8], model [default - 0.10, default + 0.25] (public text: one weight at its band edge costs at
+  most 1.6 wrong words per 1,000, the two lower edges together 4.3; the user's-words band cannot be measured on public text and is narrow).
+- *Monitor*: on events where the learned and the default decision differ, noticed errors per event for the rule that acted, learned against default; the learned weights
+  fall back to the defaults (and are forgotten) when their rate is more than two standard errors above the default's (at least 30 events each).
+- *Versions and identity*: a block of statistics belongs to one model file (its identity: first 8 hex digits of the SHA-256 with the profile; `ModelProfiles.activeIdentity`),
+  one decision rule version (`LiveDecoder.RULE_VERSION`) and one key decision version (`KeyDecision.VERSION`). A change of any of them gives an empty block
+  (`learner_word_resets`); copies of an older version are not merged. Store format 3; copies of formats 1 and 2 are read past (their word statistics are not used).
+- *A lesson taught later* takes back what the word added when it was finished (`Receipt`, exact for the sums) before it is learned again.
+- *Data screen* (Vibeboard data, "Learned decision weights"): per weight the learned value with its range over the two label models and its standard error, the default,
+  and whether it is in use; then the words learned, the words not learned (something else decided), the noticed errors and whether the evidence minimum is reached.
+
+**Evidence (public text, the model in the loop: 40,000 words per writer, 4 seeds; `scripts/learnreview/`)**: late window (10,000 to 40,000 words), learned minus default wrong
+words per 1,000, mean over seeds, for q = 0.1 / 0.3 / 0.6 / 0.9 (negative is better; "oracle" is the true weights' own decisions).
+
+| writer | mode | as built | reviewed | oracle |
+|---|---|---|---|---|
+| sloppy typist | shadow | -3.7 / -5.7 / -7.5 / -6.8 | -1.4 / -3.8 / -5.6 / -6.9 | -7.7 |
+| sloppy typist | live | -4.4 / -4.7 / -3.8 / -4.0 (5.5 fallbacks) | -1.7 / -4.3 / -5.8 / -6.9 (0) | -7.4 |
+| model worse than assumed | shadow | -0.8 / -1.9 / -1.6 / -1.7 | -0.1 / -0.9 / -1.7 / -1.2 | -2.0 |
+| model worse than assumed | live | -1.0 / -0.9 / -0.7 / -0.5 (4.8) | -0.1 / -0.9 / -1.5 / -1.5 (0) | -2.0 |
+| at the defaults | shadow | 0.0 / -0.1 / 0.0 / +0.1 | 0.0 / -0.1 / 0.0 / +0.1 | 0 |
+| at the defaults | live | 0.0 / 0.0 / +0.1 / -0.1 | 0.0 / 0.0 / 0.0 / +0.1 | 0 |
+| bolder margins (true k = 0) | live | -0.3 / 0.0 / -0.1 / -0.2 | 0.0 / 0.0 / 0.0 / -0.1 | -0.1 to -0.3 |
+
+The reviewed learner never does worse than the defaults by more than 0.3 per 1,000 (worst seed), keeps the live gain at the shadow gain and never falls back for a writer whose
+weights it can reach. It gives up what the margins could have gained (heavy slang writer: -0.3 to -0.6 against -0.6 to -0.9) and gains little where few errors are noticed (q = 0.1): the price of
+not knowing q. A writer whose weights lie beyond the bands (true n-gram 0.8) gains 16 instead of 21 to 25 per 1,000 for q = 0.9.
+
+**Export (schema 36)**: per word block `learner_word{i}_review` = `ngram;user;model;extra` where each of the first three is `estimate,low,high,se,applied` (the estimate, its range
+over the two label models, its standard error, the applied value) and `extra` is `skipped,rule_version,key_decision_version` (words not learned, versions the block was gathered
+under); `learner_word_review_fields`; `learner_word_resets`. The fields `learner_word{i}_applied|estimate|defaults|counts|evidence` keep their names: the margins in `estimate` and
+`applied` are now the defaults, `signal_events` counts noticed errors, `evidence` is the effective number of words learned and the decayed noticed errors.
+
+**Not verified**: the effect of the learned weights on a real writer's wrong words (no real writer has reached the evidence minimum); the user's-words term on anything but
+simulated store terms; the monitor against a real change of habits; touch terms are not versioned by the gamma in effect (it moves slowly inside 0.25 to 0.8).
