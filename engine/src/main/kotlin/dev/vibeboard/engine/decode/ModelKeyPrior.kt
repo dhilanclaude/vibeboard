@@ -49,6 +49,24 @@ class ModelLetterTable private constructor(
         return Pair(eq[node], shorter)
     }
 
+    /**
+     * The probability of the tokens whose text is exactly each prefix of [word] ([out] (size >= word length + 1, overwritten): element i is the one of the
+     * first i characters, 0 for i = 0 and wherever no token has that text); the walk stops at the first character no token can follow (a character other than
+     * a-z and 0-9, or no child), and everything after it is 0. Cost: the length of [word] plus the siblings met on the way.
+     */
+    fun eqAlong(word: CharSequence, out: DoubleArray) {
+        java.util.Arrays.fill(out, 0, word.length + 1, 0.0)
+        var node = 0
+        for (i in 0 until word.length) {
+            val c = indexOfChar(word[i])
+            var ch = if (c < 0) -1 else firstChild[node]
+            while (ch >= 0 && char[ch].toInt() != c) ch = nextSibling[ch]
+            if (ch < 0) return
+            node = ch
+            out[i + 1] = eq[node]
+        }
+    }
+
     companion object {
         /** a-z and 0-9: the first 36 entries of [KeyPrior.CODES] */
         const val ALNUM = 36

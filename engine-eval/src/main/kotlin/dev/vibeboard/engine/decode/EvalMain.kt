@@ -230,6 +230,17 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val td = TailDump(decs, CountingLm(lm(o["lm2"] ?: "real"), label), (o["k"] ?: "4").toInt(), lex, pw)
                 EvalSystem(label) { t, ctx -> td.run(t, ctx) }
             }
+            "cdump" -> {   // completions (CompleteDump.kt): what the side slots of the strip hold after each tap, today's strip against the completion layouts; no model scoring, the table only
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                if (o["table"] != "0") lm(o["lm2"] ?: "real")   // loads the native model (the table is read from it directly)
+                val cp = CompletionParams(results = (o["results"] ?: "4").toInt(), pool = (o["pool"] ?: "40").toInt(), lmWeight = (o["lmw"] ?: "1.0").toDouble(),
+                    modelWeight = (o["mw"] ?: "0.75").toDouble(), dropNats = (o["drop"] ?: "14").toDouble())
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("cdump: out=PREFIX")}-$seed.tsv"), true)
+                val cd = CompleteDump(d1, lex, chars, geometry, o["table"] != "0", cp, pw)
+                EvalSystem(label) { t, ctx -> cd.run(t, ctx) }
+            }
             "sdump" -> {   // short words (ShortDump.kt): the feature dump with typed and intended lengths, the intended string's class and the short-unknown bonus
                 val p = decParams(o)
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())

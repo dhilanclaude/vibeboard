@@ -213,6 +213,8 @@ object KeyPriors {
     private var lastCtxKey: String? = null
     private var lastTyped = ""
     @JvmStatic fun slot(): Long = slotCounter.get()
+    /** key priors are not computed but completions want the model's table: a new word slot starts (VbComplete; ModelKeyPriors.requested) */
+    fun slotForCompletions() { slotCounter.incrementAndGet(); slotStartNs = clock() }
     /** when the current word slot began (System.nanoTime): the model's letter table is timed from there */
     @Volatile var slotStartNs = 0L; private set
     private val publishLock = Any()

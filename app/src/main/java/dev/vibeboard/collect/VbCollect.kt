@@ -201,11 +201,12 @@ object VbCollect {
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
+        dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
         dev.vibeboard.shadow.DecoderShadow.applyPref(!quiet && p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
-            (dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn)
+            ((dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn) || dev.vibeboard.typing.VbComplete.on)
     }
 
     /** adds what the battery account measured since the last flush to the stored counters (executor thread), under the quiet state it was measured in */
@@ -622,7 +623,7 @@ object VbCollect {
 
     @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive) return@safe; dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
 
-    @JvmStatic fun countOnly(name: String) = safe { it.collector.countOnly(name) }
+    @JvmStatic @JvmOverloads fun countOnly(name: String, by: Long = 1) = safe { it.collector.countOnly(name, by) }
     /** a count of an action on a settings screen (no field open), numbers only, with collection switched on */
     @JvmStatic fun countOutsideField(name: String) = safe { it.collector.countOutsideField(name) }
     /** A scorecard counter of the open field's arm (`sc.<arm>.<metric>`; same gating as the taps). */

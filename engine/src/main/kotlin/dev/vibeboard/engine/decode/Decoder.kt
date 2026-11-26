@@ -724,6 +724,89 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return Array(m) { i -> priorEndOf(next[i], totals[i], kp, i) }
     }
 
+    /**
+     * The words the taps [xs], [ys] of a word in progress may be heading for, best first (docs/engine-decoder.md, section "Completions"): the intended word given the
+     * taps so far is P(word | [context]) times the probability of the taps given the first letters of the word, summed over the prefix hypotheses the same beam search
+     * as [keyPrior] leaves (so a slip, an omitted or an extra tap in the prefix costs what it costs there and does not hide the word). Only words with at least
+     * [CompletionParams.minExtra] more letters than there are taps. P(word | context) is the language model's [mass] (the n-gram with the personal weight) times
+     * [CompletionParams.lmWeight] in log, and, when the model's next-word table is there ([table]), reweighted by the model's view of the word: the n-gram's probability
+     * times (1 - a) + a R, where R sums, over the prefixes of the word that are model tokens, the token's probability over the n-gram's mass of the words below
+     * that prefix (a = [CompletionParams.modelWeight]); no model call is made. The user's own words ([userWords]) take part with their stored frequencies.
+     * Candidates are taken best first from the subtrees below the prefix hypotheses (touch score plus the n-gram's mass), [CompletionParams.pool] of them, and
+     * scored exactly. Cost: one beam search over the taps (the key prior's), plus about [CompletionParams.pool] pops of the trie.
+     */
+    fun completions(xs: DoubleArray, ys: DoubleArray, context: List<String>, mass: SubtreeMass, table: ModelLetterTable? = null, p: CompletionParams = CompletionParams()): List<Completion> {
+        val m = xs.size
+        if (m == 0 || m > maxTouches) return emptyList()
+        setMoves()
+        segOn = false
+        mass.prepare(context)
+        val found = HashMap<String, Completion>()
+        search(lex, bestByWord, xs, ys, 0, m)
+        completeFrom(lex, mass, m, table, p, false, found)
+        val uw = userWords
+        if (uw != null && uw.size > 0) {
+            if (bestByUser.size < uw.size) bestByUser = DoubleArray(uw.size) { Double.NEGATIVE_INFINITY }
+            search(uw, bestByUser, xs, ys, 0, m)
+            completeFrom(uw, userMassFor(uw), m, table, p, true, found)
+        }
+        return found.values.sortedByDescending { it.score }.take(p.results)
+    }
+
+    private class CItem(val bound: Double, val node: Int, val touch: Double)
+    private val eqScratch = DoubleArray(64)
+
+    /** [completions] over one lexicon: the last layer of the search that has just run over [lx] */
+    private fun completeFrom(lx: Lexicon, mass: SubtreeMass, m: Int, table: ModelLetterTable?, p: CompletionParams, user: Boolean, into: HashMap<String, Completion>) {
+        val s = sets[m]
+        val states = HashMap<Int, Double>()   // prefix node -> touch log-likelihood (states that differ in their edits only are summed)
+        for (k in 0 until s.n) if (s.g[k] == 0) states.merge(s.node[k], s.score[k]) { a, b -> lse(a, b) }
+        if (states.isEmpty()) return
+        var best = Double.NEGATIVE_INFINITY
+        for ((node, sc) in states) { val mm = mass.mass(node); if (mm > 0) best = max(best, sc + ln(mm)) }
+        if (best == Double.NEGATIVE_INFINITY) return
+        val queue = java.util.PriorityQueue<CItem>(32) { a, b -> b.bound.compareTo(a.bound) }
+        val seen = HashSet<Int>()
+        for ((node, sc) in states) { val mm = mass.mass(node); if (mm > 0 && sc + ln(mm) >= best - p.dropNats) { queue.add(CItem(sc + ln(mm), node, sc)); seen.add(node) } }
+        val pool = ArrayList<Int>()
+        var pops = 0
+        while (queue.isNotEmpty() && pool.size < p.pool && pops < p.maxPops) {
+            val it = queue.poll(); pops++
+            val node = it.node
+            if (lx.wordOf[node] >= 0 && mass.word(node) > 0) pool.add(node)
+            for (c in lx.childStart[node] until lx.childStart[node + 1]) {
+                val child = lx.childNode[c]
+                if (!seen.add(child)) continue
+                val mm = mass.mass(child)
+                if (mm > 0) queue.add(CItem(it.touch + ln(mm), child, it.touch))
+            }
+        }
+        for (v in pool) {
+            val word = lx.wordAt(v)
+            if (word.count { it != '\'' } < m + p.minExtra) continue
+            var touch = Double.NEGATIVE_INFINITY
+            var a = v
+            while (a >= 0) { states[a]?.let { touch = lse(touch, it) }; a = lx.parent[a] }
+            if (touch == Double.NEGATIVE_INFINITY) continue
+            var lm = ln(mass.word(v))
+            if (table != null && p.modelWeight > 0 && word.length < eqScratch.size) {
+                table.eqAlong(word, eqScratch)
+                var r = 0.0
+                var node = 0
+                for (i in word.indices) {
+                    val sym = Sym.of(word[i]); node = if (sym < 0) -1 else lx.child(node, sym)
+                    if (node < 0) break
+                    val e = eqScratch[i + 1]
+                    if (e > 0) { val mm = mass.mass(node); if (mm > 0) r += e / mm }
+                }
+                lm += ln(max(1e-6, 1 - p.modelWeight + p.modelWeight * r))
+            }
+            val score = touch + p.lmWeight * lm
+            val old = into[word]
+            if (old == null || score > old.score) into[word] = Completion(word, score, touch, lm, user)
+        }
+    }
+
     /** Asks [decode] for the key prior of the next tap as well, read from the search it runs anyway (see [keyPrior]); [result] is set by the decode. */
     class PriorRequest(val mass: SubtreeMass, val kp: KeyPriorParams = KeyPriorParams()) { var result: KeyPrior? = null }
 

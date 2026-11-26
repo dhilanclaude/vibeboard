@@ -3761,7 +3761,83 @@ Changes:
   and Free use where no prior is in play) between keys whose cell is the same on both layouts; a touch on a key the ordinary layout does not have (a slash, a ".com" key)
   keeps the printed key. Off keeps the hit regions; password fields are untouched. It needs an ordinary field to have been used since the keyboard process started.
 
-## 78. Spelling mistakes as edits of the channel (branch p2-spelling, rule version 22)
+## 78. Completions: the word you are heading for, in the strip while you type (setting `vb_completions`, default off, branch p2-complete)
+
+Two questions share the suggestion strip. *Correction*: given the taps of a finished word, what was meant. *Completion*: given the taps so far, which word is the
+user heading for. A correction is judged against the typed string and may change what Space commits; a completion only has to be offered. This section keeps them
+apart: the middle slot stays what Space will commit, and one side slot offers the likeliest word the taps are heading for.
+
+**What the strip showed before.** While a word is composed, the suggestion list has the typed string at index 0 (never shown), then index 1 = the middle slot (what
+Space inserts), index 2 = left, index 3 = right. The middle slot is the pending correction if there is one, else the typed string ("Word to enter in the middle",
+default on); with a correction pending the typed string moves to the left, so it stays one tap away. Left and right depend on who acts:
+- *The keyboard's own corrector acts* (decoder switch off): its dictionary engine's best suggestions for the typed string in its own order: completions of what was
+  typed (ranked by frequency and its pair context) and near corrections. The model plays no part while the word is typed.
+- *The word decoder acts* (switch on): its two best other readings of the same taps (words of about the same length, corrections) go to the left and right slots
+  ahead of the keyboard's own suggestions (`VbDecoderStrip.putAlternatives`), so with two alternatives the keyboard's completions never appear: the strip offers no
+  completion at all. The on-device model, when it has answered, can change the decision (the middle slot) through the cascade, never the alternatives and never a
+  completion; its next-word answer reaches the strip only at a word start.
+- Handles after "@" and compounds with hyphens have their own completions (sections 42 and 46) and are left as they are.
+
+**The ranking** (`Decoder.completions`, engine). For every word `w` with more letters than there are taps (or at least as many: see the layout):
+`score(w) = ln P(taps so far | first letters of w) + ln P(w | previous words)`.
+- The touch term is the beam search the key priors already run (section 20): its last layer holds the prefix hypotheses (trie node, probability of the taps given
+  that prefix, including an omitted, an extra or a swapped tap and the adjacent-key slip tail of section 62), so a slip in the prefix costs what it costs there and
+  does not hide the word; a word under several hypotheses sums them. A literal-prefix list has nothing for "ont" heading for "international"; this finds it.
+- `P(w | previous words)` is the language model's mass of the decoder (n-gram with the personal weight on top, so the user's own words are in it); the user's words
+  that the dictionaries know (the small trie of section 12) are searched as a second lexicon with their stored frequencies.
+- When the on-device model has answered at the word start, its view of the word reweights the n-gram: `P_ngram(w) (1 - a + a R)` with `R` the sum, over the prefixes
+  of `w` that are tokens in the model's word-start table (the table of section 38, the first 1,024 tokens), of the token's probability over the n-gram's mass of the
+  words below that prefix; `a` = 0.75. No model call is made: the table is read from the distribution of the call the next-word prediction already makes at the word
+  start (with completions on, the request keeps it as key priors do; with next-word predictions off that request is the only model call a word start makes, as for key priors).
+- Candidates are taken best first from the subtrees below the prefix hypotheses (touch score plus the n-gram's subtree mass, a priority queue, 40 words, at most 800
+  trie nodes) and scored exactly.
+Cost per key: one beam search over the m taps of the word (the key prior's), plus about 40 pops of the trie and the table walk for 40 words; no model call. Measured on
+a server core (JVM, warm, 259,000 calls inside the simulation below, other jobs running): 1.4 ms mean (2.4 ms in a second run under more load); the phone has not been
+measured (the live decision's own cost there is a few times the server's). It runs on the suggestion thread, never on the thread that types.
+
+**Evidence** (`EvalMain cdump`, `CompleteDump.kt`; simulated typists on public text, model in the loop). Three typists (no slips, 0.3 % and 1.5 % of taps slipping to a
+neighbor), two public texts (chat-like dialogue and casual comments), 3 seeds, 50,432 words found in the lexicon, 7,499 of them long (8 letters or more); the n-gram
+and a 350M-parameter model read the true previous words. Today's strips are stand-ins (the keyboard's own: the two likeliest words that begin with the printed keys
+under the taps, in n-gram order; the decoder's: its two best other readings). The simulated typist taps a strip word the first time the intended word is in a side slot
+(a tap on it replaces the rest of the word and inserts the usual space): keystrokes saved = letters not typed. Absolute numbers are higher than a person's (the
+typist scans the strip after every letter, the stand-in shares the n-gram that built the text's statistics); the comparison between rows is the evidence.
+
+| strip after n letters | saved per word (all / long) | intended word shown after 2 / 3 / 4 letters (all) | (long) |
+|---|---|---|---|
+| today, keyboard's corrector | 2.20 / 3.75 | 47 / 52 / 53 % | 20 / 30 / 39 % |
+| today, word decoder | 0.83 / 1.07 | 21 / 22 / 18 % | 0 / 0 / 0 % |
+| one completion slot, keyboard's corrector | 2.53 / 4.85 | 51 / 60 / 64 % | 21 / 33 / 48 % |
+| one completion slot, word decoder | 2.17 / 4.40 | 38 / 44 / 49 % | 14 / 25 / 40 % |
+| two completion slots | 2.40 / 4.88 | 46 / 59 / 66 % | 16 / 28 / 45 % |
+
+(one slot = the right one, the left unchanged; "saved" as a share of keystrokes: 35.8 % today with the keyboard's corrector against 41.2 % with one slot.) The ranking
+alone, one slot against the literal-prefix list (1.79 saved per word, 2.88 long): touch term and n-gram 1.92 / 3.73, plus the model's table 2.13 / 4.28. Typists
+(no slips / 0.3 % / 1.5 %): today 2.24 / 2.21 / 2.15, one slot 2.58 / 2.56 / 2.51 (the keyboard's corrector); weights (language-model weight 1 or 1.6, model share 0.5,
+0.75 or 0.9) moved the saved keystrokes by at most 0.04 on the dev texts: generic values kept.
+Two slots lose to one slot because the left slot keeps what the keyboard already offered there (a different word) and two completions are mostly the same family of
+words. **Corrections**: with the decoder acting, a completion that took the second alternative's place for good (completions only) cost the correction its place: of the
+words the decoder got wrong (about 2 to 3 % of words) the intended word was in a side slot for 76.6 % today, 58.4 % with completions only, 73.5 % with the ranking
+below. So the slot is shared by one ranking: the same score also ranks words with exactly as many letters as taps (the near words a correction would offer); the right
+slot takes the best word of that list that is not the typed string, the middle word or the left word, a completion only when it beats the near words. That still
+costs 3 points of that 2 to 3 % (about 1 word in 1,300), which is why the switch is off by default: what Space commits, the middle slot and the typed string's place
+are exactly as before, but the second alternative can be displaced.
+
+**Behavior.** Setting "Show completions while typing" (`vb_completions`, default off; Text correction screen, last row, and the settings search). On: after each key the
+right slot holds the best completion (a word with more letters than typed, or a near word of the same length when that ranks higher); picking it commits it with the
+usual automatic space and is no correction (nothing is learned from it as one). With a correction pending the typed string stays at the left and the completion goes
+right; nothing is added where the list has no right slot yet (the first free place is taken). Words typed with digits, hyphens or apostrophes, a resumed word, a
+handle, a word with the cursor inside, batch input, incognito and private fields get none; at least two letters. The middle slot, `hasAutoCorrection`, the decision and
+what Space commits are computed before and are not touched (`VbCompleteSuggestTest` compares them with the switch on and off). Turning it on builds the lexicon and the
+n-gram as the repair of missing spaces does and keeps the model's word-start table for each word slot.
+Counters (numbers only; counted in collected fields, never in private ones): `complete.shown` (a completion shown, once per word and distinct completion),
+`complete.taken` (a shown completion picked), `complete.saved_letters` (their letters minus the letters typed), `complete.taken_long` (picks of words of 8 letters or
+more), `complete.failed`; timing `complete` (n = taps).
+Tests: engine `CompletionTest` (9), app `VbCompletePlaceTest`, `VbCompleteSuggestTest`.
+
+**Not verified.** The keyboard's own strip is a stand-in (its real dictionary engine corrects spelling and uses the keyboard's user history); real people do not look at
+the strip after every letter; the phone's cost per key; the model's table is missing for the first word of a field and while the model has not answered (the n-gram alone
+then); the effect on typing speed and attention; a user's own taps (no private data was used: the simulated typists' touch statistics come from a fitted model).
+## 79. Spelling mistakes as edits of the channel (branch p2-spelling, rule version 22)
 
 **Question.** The decoder explains a typed string by finger slips (touch likelihood per tap, a slip tail to adjacent keys), missing or stray spaces,
 apostrophes and hyphens, and, since section 10, by spelling mistakes priced by one flat rate per operation (a wrong vowel, another wrong letter, a
@@ -3774,7 +3850,7 @@ distributed by the author and the Oxford Text Archive for research use: used her
 public chat text of the simulator (section 1) for typos typed on keyboards. Pairs kept: right word in the 150,000-word lexicon, misspelling not, letters
 only, 3+ letters.
 
-### 78.1 The measured gap
+### 79.1 The measured gap
 
 Edit operations of the pairs (restricted Damerau-Levenshtein, one alignment per pair). "Slips" = every edit is a keyboard-neighbor substitution or an
 extra letter next to a neighbor key (what the touch model and the motor moves already explain); "either" = only omissions, doubled-letter insertions and
@@ -3799,11 +3875,11 @@ Two-edit pairs spread over many combinations (part A: vowel and consonant missin
 
 What is corrected today: the decoder alone (n-gram, alpha 1.6, live margins) with the flat spelling model corrects 74.1 % of part B on clean taps
 (77.8 % with motor noise), 39.8 % of aspell, 28.3 % of Holbrook, 23.1 % of Birkbeck; plain edit distance 2 (most frequent word within two edits,
-no protection of intended words) 87.1 / 58.2 / 42.8 / 37.7 %. On the emulator (section 78.5) the keyboard's own corrector repairs 68 % of 120 held-out
+no protection of intended words) 87.1 / 58.2 / 42.8 / 37.7 %. On the emulator (section 79.5) the keyboard's own corrector repairs 68 % of 120 held-out
 misspellings, the decoder 64 % without the model and 75 % with it. "tommorow" and "definately" are borderline for today's decoder: in a sentence it
 replaces them by 0.1-0.2 nats over the unknown-string margin; after other misspellings (no n-gram help) it keeps them.
 
-### 78.2 The channel
+### 79.2 The channel
 
 `SpellingChannel` (engine, `Spelling.kt`), counts in `SpellingCounts.kt` (part A of the Wikipedia list, generated by the evaluation tooling):
 four single-letter edits, each a probability per opportunity given that the word is misspelled, times one rate:
@@ -3833,7 +3909,7 @@ mean per token (p95 4.40), channel at 0.2 2.02 ms (4.64): +7 %; at 0.3 +15 %.
 margin of the decoder, the mixture's margin). A typed string the user's dictionaries know (names, their own words) keeps its stored probability and so
 stays (unit test); the must-stay strings of the simulation are below.
 
-### 78.3 Evidence on public text
+### 79.3 Evidence on public text
 
 Simulation (`LmExpMain sim` with `tdump chans=`, public test texts of the simulator, own and casual, typist with 0.3 % slips; real misspellings of part B
 typed for 15 % of the words that have one: 706 tokens; plus two casual shards with must-stay strings): one decoder per channel variant on the same
@@ -3861,7 +3937,7 @@ The gain is small on the simulated texts because the flat model already repairs 
 (aspell, Holbrook, Birkbeck: +5 to +10 points), where the letter and context priors matter. Wrong changes do not rise at 0.2 (134 -> 130, 94 -> 88, 88 -> 85); other errors and joined words
 lose 0.1-1.0 points (1 to 6 tokens), words wrong move by -0.01 to +0.03 points. Shipped: rate 0.2, setting on.
 
-### 78.4 The setting, counters, inspector
+### 79.4 The setting, counters, inspector
 
 - Setting "Correct spelling mistakes" (`vb_spelling_channel`, Text correction, last row; default on): every decoder of the keyboard (live decision, shadow,
   key priors, joins, inspector) is rebuilt with the channel when it changes; off = the flat model of section 10 exactly.
@@ -3874,7 +3950,7 @@ lose 0.1-1.0 points (1 to 6 tokens), words wrong move by -0.01 to +0.03 points. 
 - Tests: engine `SpellingChannelTest` (the fit, repairs on clean taps, edits reported, an extra tap is evidence for its key, off = flat model exactly,
   intended words and known strings stay, edit limit), app `VbSpellingTest` (counters, setting).
 
-### 78.5 Emulator
+### 79.5 Emulator
 
 120 held-out misspellings of part B (4 per line, key centers, the replay rig), the build before (keyboard's own corrector / decoder / decoder + model):
 82 / 77 / 90 corrected (68 / 64 / 75 %); tommorow kept / kept / corrected, definately corrected / kept / corrected. This build,
@@ -3887,7 +3963,7 @@ above: +0.7 to +0.9 points). The first run of the setting on directly after the 
 word (the decoder did not act in that run; cause not found; the rerun from a fresh install acted). Decision inspector: typing "definately" with the inspector on,
 the panel's chosen row reads "→ definitely  (a for i (spelling))". 0 crashes.
 
-### 78.6 Not verified
+### 79.6 Not verified
 
 Real typing of a person who misspells (the user types accurately: the counters will say how often the channel acts and is undone); the priors come
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
