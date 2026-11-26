@@ -28,6 +28,7 @@ object PostureBadge {
     private val rect = RectF()
     private var logged = false
     private var nlog = 0
+    private var last = ""
 
     /** a tap or swipe moved the posterior (collector thread): redraw the badge */
     @JvmStatic fun changed() {
@@ -41,7 +42,7 @@ object PostureBadge {
         if (!enabled) return
         try {
             if (viewRef?.get() !== view) viewRef = WeakReference(view)
-            if (!KeyViz.fieldOpen || !VbCollect.machinery()) { if (!logged) { logged = true; android.util.Log.d("VbBadge", "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}") }; return }
+            if (!KeyViz.fieldOpen || !VbCollect.machinery()) { val s = "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}"; if (s != last) { last = s; android.util.Log.d("VbBadge", s) }; return }
             if (!logged) { logged = true; android.util.Log.d("VbBadge", "drawing") }
             val kb = detector.keyboard ?: run { android.util.Log.d("VbBadge", "no keyboard"); return }
             val dm = view.resources.displayMetrics.density
@@ -60,7 +61,7 @@ object PostureBadge {
             val x0 = (bar.x - cx) + 4f * dm
             val y0 = (bar.y - cy) + (bar.height - h) / 2f
             rect.set(x0, y0, x0 + w, y0 + h)
-            if (nlog++ < 3) android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy")
+            if (last != "ok") { last = "ok"; android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy") }
             canvas.drawRoundRect(rect, h / 2, h / 2, bg)
             canvas.drawText(text, x0 + w / 2f, y0 + h / 2 + ts * 0.35f, fg)
         } catch (t: Throwable) { android.util.Log.d("VbBadge", "draw failed: $t") }
