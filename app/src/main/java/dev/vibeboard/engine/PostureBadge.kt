@@ -23,8 +23,8 @@ object PostureBadge {
     const val DEFAULT = false
     @Volatile @JvmField var enabled = DEFAULT
     @Volatile private var viewRef: WeakReference<View>? = null
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0xD0, 0x20, 0x20, 0x20) }
-    private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0xF0, 0xFF, 0xD5, 0x4F) }
+    private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private var logged = false
     private var nlog = 0
@@ -61,7 +61,7 @@ object PostureBadge {
             val x0 = (bar.x - cx) + 4f * dm
             val y0 = (bar.y - cy) + (bar.height - h) / 2f
             rect.set(x0, y0, x0 + w, y0 + h)
-            if (last != "ok") { last = "ok"; android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy") }
+            if (last != "ok") { last = "ok"; android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} clip ${canvas.clipBounds} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy") }
             canvas.drawRoundRect(rect, h / 2, h / 2, bg)
             canvas.drawText(text, x0 + w / 2f, y0 + h / 2 + ts * 0.35f, fg)
         } catch (t: Throwable) { android.util.Log.d("VbBadge", "draw failed: $t") }
