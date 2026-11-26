@@ -75,7 +75,13 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmCalibrationDelete by remember { mutableStateOf(false) }
     val postureLine by pollWhileShown(postureSummary(), 2000L) { postureSummary() }
     val learner by pollWhileShown(dev.vibeboard.collect.VbLearner.summary(), 2000L) { dev.vibeboard.collect.VbLearner.summary() }
-    val learnedGamma by pollWhileShown(learnedGammaText(), 2000L) { learnedGammaText() }
+    // the mode and the switch as stored (this screen may run before the keyboard has read them in this process)
+    fun gammaText(): String {
+        val p = ctx.prefs()
+        dev.vibeboard.collect.VbLearner.learnGamma = p.getBoolean(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA)
+        return learnedGammaText(dev.vibeboard.engine.KeyPriors.modeFrom(p))
+    }
+    val learnedGamma by pollWhileShown(gammaText(), 2000L) { gammaText() }
     val personalCounts by pollWhileShown(dev.vibeboard.personal.VbPersonal.counts(), 2000L) { dev.vibeboard.personal.VbPersonal.counts() }
     val status by pollWhileShown(VbCollect.status(), 2000L) { VbCollect.status() }
     val battery by pollWhileShown(emptyList<String>(), 5000L) { VbCollect.batteryLines() }
@@ -397,7 +403,7 @@ private fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
 }
 
 /** the learned context weight per mode with its evidence, next to the default and the value in effect (numbers only; docs "Learning the context weight") */
-internal fun learnedGammaText(): String {
+internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibeboard.engine.KeyPriors.mode): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val sb = StringBuilder()
     for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
@@ -417,9 +423,10 @@ internal fun learnedGammaText(): String {
         })
         if (s.fallbacks > 0) sb.append("; fell back to the default ").append(s.fallbacks).append(if (s.fallbacks == 1L) " time" else " times")
     }
-    val km = dev.vibeboard.engine.KeyPriors.mode
-    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.GAMMA)).append(". In effect now (").append(km.name.lowercase().replaceFirstChar { it.uppercase() })
-        .append("): ").append(f(dev.vibeboard.engine.KeyPriors.gammaInEffect())).append(" (").append(dev.vibeboard.engine.KeyPriors.gammaSource()).append(")")
+    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.GAMMA)).append(". ")
+    if (km == dev.vibeboard.engine.decode.TapMode.OFF) sb.append("Key targets are off.")
+    else sb.append("In effect now (").append(km.name.lowercase().replaceFirstChar { it.uppercase() }).append("): ")
+        .append(f(dev.vibeboard.engine.KeyPriors.fieldParams(km).gamma)).append(" (").append(dev.vibeboard.engine.KeyPriors.gammaSource(km)).append(")")
     return sb.toString()
 }
 
