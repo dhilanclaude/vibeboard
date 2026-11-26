@@ -85,6 +85,7 @@ class VbKeyPriorMoveTest : VbInputHarness() {
         latinIME.onUpdateSelection(3, 3, 2, 2, 0, 3)       // the cursor moved one letter back inside the composing word
         handleMessages()
         assertTrue(ready(), "the prior of the new position is in effect after the move")
-        assertEquals("he", asked.last().first)
+        // (the word typed in this harness has no taps of its own keys, so its states were given taps and computed while it was typed: the state after the move may be a kept prior, computed before; what is asked for is what counts)
+        assertEquals("he", KeyPriors.lastAsk?.first)
     }
 }

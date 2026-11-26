@@ -487,7 +487,8 @@ class Collector(
 
     /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
     /** [hyphenAt]: for each hyphen of the composing word, the number of letter taps before it (section "Hyphens"); empty: none */
-    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS)
+    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS, /** a word with characters that were not taps on the letter layer (apostrophe from the symbols page, popup letter): one entry per composing character, null where there is no tap (docs section 76); null otherwise */ val entries: List<Tap?>? = null)
+    private fun entriesCopy(b: Buf): List<Tap?>? = if (b.positionsKnown && b.orig == null) java.util.Collections.unmodifiableList(ArrayList(b.entries)) else null
     @Volatile private var published = Published(null, TapsWhy.NO_TAPS)
 
     private fun publish() {
@@ -497,7 +498,7 @@ class Collector(
             // a re-opened word into which letters were typed, with every tap known ("hel" re-opened over a stray Space, then "lo"), is one token of
             // taps again: the decoder decides it as one word (docs/engine-decoder.md, section "Stray spaces"); unchanged, it stays the keyboard's
             b.orig != null && !(b.edited && b.positionsKnown && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null }) -> Published(null, TapsWhy.RESUMED)
-            b.tainted || !b.positionsKnown -> Published(null, TapsWhy.NON_TAP)
+            b.tainted || !b.positionsKnown -> Published(null, TapsWhy.NON_TAP, entries = entriesCopy(b))
             else -> {
                 val taps = ArrayList<Tap>(b.entries.size)
                 var ok = true
@@ -508,7 +509,7 @@ class Collector(
                     if (!Keys.isAlignable(t.code)) { ok = false; break }
                     taps.add(t)
                 }
-                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK, hy?.toIntArray() ?: NO_HYPHENS) else Published(null, TapsWhy.NON_TAP)
+                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK, hy?.toIntArray() ?: NO_HYPHENS) else Published(null, TapsWhy.NON_TAP, entries = entriesCopy(b))
             }
         }
     }
@@ -542,6 +543,16 @@ class Collector(
     }
 
     fun composingTaps(typed: CharSequence): List<Tap>? = composingTapsWhy(typed).first
+
+    /**
+     * The composing word [typed] whose taps are not all taps on the letter layer (an apostrophe from the symbols page or the period key's popup, a letter chosen in a long-press popup): one
+     * entry per character, null where the character was not a tap of its own key. Null for any other word (no taps, a re-opened word, entries that do not match the text). The key prior
+     * treats such characters as given ([dev.vibeboard.engine.KeyPriors.givenTaps]); every other reader of the taps still sees [TapsWhy.NON_TAP].
+     */
+    fun composingEntries(typed: CharSequence): List<Tap?>? {
+        val e = published.entries ?: return null
+        return if (e.size == Character.codePointCount(typed, 0, typed.length)) e else null
+    }
 
     // ---- commits
 

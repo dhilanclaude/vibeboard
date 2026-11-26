@@ -135,6 +135,8 @@ class LlmEngine(
         var epoch: Int
         /** [Purpose]: decides the order and who may abort whom */
         val purpose: Int get() = Purpose.SHADOW
+        /** a key-target table request ([predictTable]): kept apart from the prefetches of its purpose (a prefetch never replaces it), first in its queue, and it may abort a running prediction (docs section 76) */
+        val table: Boolean get() = false
         fun run(): Boolean          // false: the model must be considered broken
         fun drop(outcome: String)   // never ran: "superseded" or "stopped"
     }
@@ -342,11 +344,12 @@ class LlmEngine(
      * not wait for it, is not aborted by it (a prediction of the same text then finds the context ready), and needs no candidates.
      */
     fun predictTable(textBeforeCursor: String, callback: (LlmOutcome<PredictResult>) -> Unit = {}) =
-        predictAs(Purpose.CONTEXT, textBeforeCursor, 1, { emptyList() }, callback)
+        predictAs(Purpose.CONTEXT, textBeforeCursor, 1, { emptyList() }, callback, isTable = true)
 
-    private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit) =
+    private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit, isTable: Boolean = false) =
         enqueue(object : JobBase() {
             override val purpose: Int get() = forPurpose
+            override val table: Boolean get() = isTable
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)
@@ -467,11 +470,11 @@ class LlmEngine(
             else {
                 val q = waiting[p]
                 if (p == Purpose.LOW) { q.addLast(job); while (q.size > LOW_MAX) replaced.add(q.removeFirst()) }
-                else { q.pollFirst()?.let { replaced.add(it) }; q.addLast(job) }
+                else { q.firstOrNull { it.table == job.table }?.let { q.remove(it); replaced.add(it) }; if (job.table) q.addFirst(job) else q.addLast(job) }
                 val r = runningPurpose
                 if (running && r >= 0) {
                     if (r == p && (p == Purpose.PREDICT || p == Purpose.SHADOW)) backend.cancelSafely()
-                    else if (p < r && r >= Purpose.PREDICT && (p != Purpose.CONTEXT || r == Purpose.LOW)) {
+                    else if (p < r && r >= Purpose.PREDICT && (p != Purpose.CONTEXT || r == Purpose.LOW || job.table)) {
                         if (r == Purpose.SHADOW) preempting = true   // put back; a prediction or a LOW job ends as superseded
                         backend.cancelSafely()
                     }
