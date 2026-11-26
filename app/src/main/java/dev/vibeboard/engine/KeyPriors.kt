@@ -569,7 +569,7 @@ object KeyPriors {
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else {
-                taps = tapsOf(t) ?: givenFor(t) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
+                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
                 if (taps.isEmpty()) return; geometry = taps[0].geometry
             }
             if (taps.any { it.geometry.profile != geometry.profile }) return
