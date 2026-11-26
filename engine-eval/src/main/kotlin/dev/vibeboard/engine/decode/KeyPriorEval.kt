@@ -49,6 +49,10 @@ fun keyPriorEval(args: List<String>) {
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
     val rnd = Random(seed * 7919 + 17)
     val rnd2 = Random(seed * 31 + 5)   // the comparison's uniform points (the taps of every system stay those of the earlier runs)
+    // `dump=PATH`: per tap of every field system, the eligible candidates' touch terms and floored log priors ("t" lines), and per token the intended word,
+    // the literal and the decoder's output ("w" lines): the input of the simulated labels of the gamma learner (docs/engine-decoder.md, "Learning gamma")
+    val dumpOut = a["dump"]?.let { java.io.PrintWriter(java.io.BufferedWriter(java.io.FileWriter(it), 1 shl 16)) }
+    fun f3(v: Double) = String.format(java.util.Locale.ROOT, "%.3f", v)
 
     val cands = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
     val alnum = geometry.keys.filter { it.isLetter || it.isDigit }
@@ -172,6 +176,7 @@ fun keyPriorEval(args: List<String>) {
         m.add("cmp_$why$sfx")
     }
     val metrics = systems.map { Metrics() }
+    val tokSeqs = LongArray(systems.size)
     val times = ArrayList<Long>()
     val mixTimes = ArrayList<Long>()
     val ks = systems.filter { it.mix != null }.map { it.k }.distinct()
@@ -259,6 +264,7 @@ fun keyPriorEval(args: List<String>) {
             val out = ArrayList<String>(); val lit = ArrayList<String>()
             val tx = ArrayList<Double>(); val ty = ArrayList<Double>(); val ts = StringBuilder(); var start = 0
             val wordOk = BooleanArray(sent.size) { true }
+            var tokWi = -1
             val toSpaceW = BooleanArray(sent.size); val spLostW = BooleanArray(sent.size)
             // the last token, ended by the Space tap at (sx, sy): its taps and its words in [out] (for the joins of `join=1`)
             class Tok(val xs: DoubleArray, val ys: DoubleArray, val at: Int, val count: Int, val sx: Double, val sy: Double)
@@ -279,6 +285,7 @@ fun keyPriorEval(args: List<String>) {
                 val xs = tx.toDoubleArray(); val ys = ty.toDoubleArray()
                 val r = dec.decode(xs, ys, out.takeLast(2), null, ts.toString())
                 lit.add(ts.toString())
+                if (dumpOut != null) { dumpOut.println("w $s ${tokSeqs[s]} ${sent.getOrNull(tokWi) ?: "-"} ${lit.last()} ${r.output.replace(' ', '_')}"); tokSeqs[s]++ }
                 tx.clear(); ty.clear(); ts.setLength(0)
                 val p = last
                 if (sys.join && p != null && p.count == 1 && p.at + 1 == out.size && !r.output.contains(' ')) {
@@ -300,7 +307,7 @@ fun keyPriorEval(args: List<String>) {
             for ((i, t) in tr.withIndex()) {
                 val aim = t[0].toInt(); val x = t[1]; val y = t[2]; val wi = t[3].toInt(); val pos = t[4].toInt()
                 if (wi >= 0) lastWi = wi
-                if (ts.isEmpty()) start = i
+                if (ts.isEmpty()) { start = i; tokWi = wi }
                 val st = staticOf(x, y, sys.base)
                 var k = st
                 if (sys.rule != null) {
@@ -336,6 +343,27 @@ fun keyPriorEval(args: List<String>) {
                         val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)
                         val field = if (adv) fieldFor(sys, pr, fp) else fieldCache.getOrPut(if (sys.zero) zeroKey else prior) { fieldFor(sys, pr, fp) }
                         k = field.decide(x, y, printedOf(x, y).code)
+                        if (dumpOut != null && !adv) {
+                            val pc = printedOf(x, y)
+                            val sb = StringBuilder(128)
+                            sb.append("t ").append(s).append(' ').append(tokSeqs[s]).append(' ').append(aim).append(' ').append(k).append(' ').append(pc.code).append(' ')
+                            val cs = if (sys.punct) candsP else candsN
+                            var mlp = Double.NEGATIVE_INFINITY
+                            for (c in cs) if (field.isCandidate(c)) mlp = maxOf(mlp, ln(maxOf(pr.prob(c), 1e-4)))
+                            sb.append(if (PriorRule.inCore(x, y, pc, geometry.pitch, 0.5)) 1 else 0).append(' ').append(f3(mlp)).append(' ')
+                            var bl = Double.NEGATIVE_INFINITY
+                            for (c in cs) if (field.isCandidate(c) && (c == pc.code || PriorRule.near(geometry, c, x, y, fp.reach))) bl = maxOf(bl, field.logTouch(c, x, y))
+                            var first = true
+                            for (c in cs) {
+                                if (!field.isCandidate(c) || !(c == pc.code || PriorRule.near(geometry, c, x, y, fp.reach))) continue
+                                val lt = field.logTouch(c, x, y)
+                                if (lt < bl - 12.0) continue
+                                if (!first) sb.append(',')
+                                first = false
+                                sb.append(c).append(':').append(f3(lt)).append(':').append(f3(ln(maxOf(pr.prob(c), 1e-4))))
+                            }
+                            dumpOut.println(sb)
+                        }
                         if (sys.cmp) {
                             compare(m, sys, x, y, pr, field, "")
                             // one uniform point of the letter rows and the space bar's row under the same prior: the area view of the differences
@@ -391,6 +419,7 @@ fun keyPriorEval(args: List<String>) {
         wordsDone += sent.size
         if (System.nanoTime() - lastStatus > 5e9) { lastStatus = System.nanoTime(); status("keyprior words $wordsDone/${text.sentences.sumOf { it.size }} seed $seed") }
     }
+    dumpOut?.close()
     times.sort()
     if (times.isNotEmpty()) println("TIME\tcalls=${times.size}\tmean_us=%.1f\tp50_us=%.1f\tp95_us=%.1f\tp99_us=%.1f".format(times.average() / 1e3, times[times.size / 2] / 1e3, times[times.size * 95 / 100] / 1e3, times[times.size * 99 / 100] / 1e3))
     mixTimes.sort()

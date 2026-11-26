@@ -136,32 +136,4 @@ class DecisionLearnerTest {
             assertEquals(out, if (k < 0) literal else others[k].text, "case $t")
         }
     }
-
-    @Test fun gammaFollowsTheUsersCalibration() {
-        val x = java.util.Random(11)
-        fun run(sigTrue: Double): GammaLearner {
-            val g = GammaLearner()
-            val sm = 0.3
-            repeat(60_000) {
-                val lr = 2.5 * x.nextGaussian()
-                val intended = if (x.nextDouble() < 1 / (1 + exp(-lr))) 0 else 1
-                val pos = (if (intended == 0) 0.0 else 1.0) + sigTrue * x.nextGaussian()
-                val lt0 = -pos * pos / (2 * sm * sm); val lt1 = -(pos - 1) * (pos - 1) / (2 * sm * sm)
-                if (abs(lt0 - lt1) < 8.0) {
-                    val d = if (intended == 0) lt0 - lt1 else lt1 - lt0
-                    val p = if (intended == 0) lr else -lr
-                    g.observe(d, p, x.nextDouble() < 0.2, true)
-                }
-            }
-            return g
-        }
-        val sloppy = run(0.39)
-        assertTrue(sloppy.applied > 0.55, "sloppy ${sloppy.applied}")
-        assertTrue(sloppy.applied <= GammaLearner.HI)
-        val g = GammaLearner()
-        assertEquals(0.5, g.applied, 0.0)
-        val b = sloppy.encode(); assertEquals(GammaLearner.STORED, b.size)
-        assertTrue(g.decode(b)); assertEquals(sloppy.applied, g.applied, 0.0)
-        g.clear(); assertEquals(0.5, g.applied, 0.0)
-    }
 }

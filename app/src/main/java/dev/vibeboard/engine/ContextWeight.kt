@@ -7,7 +7,7 @@ import dev.vibeboard.llm.MixWeights
 /**
  * "Custom context weight" (key targets; off by default): the user's own number for the context weight of the key decision (gamma in
  * `log p(x | key) + gamma ln P(key | context)`, [dev.vibeboard.engine.decode.TapField]). While the switch [PREF] is on it replaces the default (and the
- * learner's value, if learned weights are on; the learner keeps learning in shadow) in the modes Protected and Free: [KeyPriors.fieldParams]. With the
+ * learned value, if "Learn the context weight from my typing" is on; the learner keeps learning) in the modes Protected and Free: [KeyPriors.fieldParams]. With the
  * switch off [custom] is null and every decision is exactly the one without this setting. Range 0 to 2.
  *
  * Read from the preferences by [load] (the keyboard at the start of a field, the settings screen when something changes) and held in memory.

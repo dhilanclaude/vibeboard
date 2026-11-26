@@ -97,7 +97,7 @@ object TestHook {
             if (!on || !VbCollect.machinery() || Keep.isPrivate()) return
             val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature
             val synthetic = sig != null && tableFor(sig) != null
-            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()))
+            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource())   // the source of the context weight (docs section 73)
         } catch (_: Throwable) {}
     }
 }

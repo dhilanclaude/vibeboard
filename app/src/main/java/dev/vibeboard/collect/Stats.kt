@@ -343,7 +343,8 @@ class StatsStore(private val random: Random = Random()) {
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
         val quiet = Quiet.on
-        if (!quiet) { val tl = Cpu.begin(); try { TapTerms.gammaTerms(tap, l.target)?.let { VbLearner.onTap(it[0], it[1], tier == Tier.GOLD || tier == Tier.PICK, it[2] > 0.5) } } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
+        // every tier weighs the same (docs/engine-decoder.md, "Learning the context weight": the tiers split taps by what happened to the word)
+        if (!quiet) { val tl = Cpu.begin(); try { TapTerms.gammaTap(tap, l.target)?.let { VbLearner.onTap(it, when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 }) } } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
         changes++
         val pid = profileId(g)
         val p = tap.pitch.toDouble()

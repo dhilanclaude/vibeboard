@@ -119,6 +119,10 @@ class TapField(
     private val x0 = DoubleArray(n); private val x1 = DoubleArray(n); private val yc = DoubleArray(n)
     /** the prior term of each candidate (cap applied, core not: that depends on the touch) */
     private val term = DoubleArray(n)
+    /** the floored log prior of each candidate the context term is made of (NaN without a prior) and the largest of them (the learner of gamma reads them) */
+    private val lnP = DoubleArray(n) { Double.NaN }
+    var maxLnPrior: Double = Double.NaN
+        private set
     private val inv: Double
     private val invY: Double
     /** the space bar's candidate index (-1: none) and the knots of its edge term: x ([colL]; [colR] the same array) and the added term */
@@ -182,6 +186,7 @@ class TapField(
                 lp[i] = ln(p); maxLp = max(maxLp, lp[i])
             }
             for (i in 0 until n) term[i] = max(params.gamma * (lp[i] - maxLp), -params.capNats)
+            System.arraycopy(lp, 0, lnP, 0, n); maxLnPrior = maxLp
         }
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
         val t = topologyOf(geometry, codes, keys, index, params.reach)
@@ -192,6 +197,12 @@ class TapField(
 
     /** the center (x of the segment start, y; for a wide key the segment is [x0, x1]) the function uses for [code], px: (left, right, y); null for a non-candidate (debugging, tests) */
     fun centreOf(code: Int): DoubleArray? = index[code]?.let { doubleArrayOf((x0[it] + x1[it]) / 2, yc[it], x0[it], x1[it]) }
+
+    /** the floored log prior of [code] inside the context term (NaN without a prior or for a key that is not a candidate) */
+    fun lnPrior(code: Int): Double = index[code]?.let { lnP[it] } ?: Double.NaN
+
+    /** whether a touch at ([x], [y]) lies in the core of the key [printed] (false without a core in the params or for a non-candidate) */
+    fun inCore(x: Double, y: Double, printed: Int): Boolean = params.core > 0 && index[printed]?.let { PriorRule.inCore(x, y, keys[it], pitch, params.core) } == true
 
     /** the prior term of [code] (no core limit), 0 for a key that is not a candidate */
     fun term(code: Int): Double = index[code]?.let { term[it] } ?: 0.0

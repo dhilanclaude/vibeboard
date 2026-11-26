@@ -89,15 +89,21 @@ object KeyPriors {
     fun fieldParams(m: TapMode): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> TapFieldParams.of(m, c)?.let { return it } }
-        // the switch vb_learned_weights (off by default): gamma learned on the phone once it has moved (dev.vibeboard.collect.VbLearner); the other limits stay
-        val g = dev.vibeboard.collect.VbLearner.liveGamma()
-        if (g != null) TapFieldParams.of(m, g)?.let { return it }
+        // "Learn the context weight from my typing" (vb_learn_gamma, off by default): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
+        // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay
+        dev.vibeboard.collect.VbLearner.learnedGamma(m)?.let { g -> TapFieldParams.of(m, g)?.let { return it } }
         return if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
     }
     /** the context weight (gamma) the decision uses now in the mode in effect: the user's own, else the learned one while it acts, else the default */
     @JvmStatic fun gammaInEffect(): Double = fieldParams(mode).gamma
-    /** the overlay's and the inspector's words for it: " | gamma 0.50" and, for the user's own number, " | gamma 1.00 (custom)" */
-    @JvmStatic fun gammaNote(): String = " | gamma " + String.format(java.util.Locale.ROOT, "%.2f", gammaInEffect()) + (if (ContextWeight.custom() != null) " (custom)" else "")
+    /** where the context weight in effect comes from: "custom" (the user's number), "learned" (the learner's value, its switch on), "default" */
+    @JvmStatic fun gammaSource(m: TapMode = mode): String = when {
+        ContextWeight.custom() != null && m != TapMode.OFF -> "custom"
+        dev.vibeboard.collect.VbLearner.learnedGamma(m) != null -> "learned"
+        else -> "default"
+    }
+    /** the overlay's and the inspector's words for it: " | gamma 0.50 (default)", " | gamma 0.87 (learned)", " | gamma 1.00 (custom)" */
+    @JvmStatic fun gammaNote(): String = " | gamma " + String.format(java.util.Locale.ROOT, "%.2f", gammaInEffect()) + " (" + gammaSource() + ")"
     /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0
