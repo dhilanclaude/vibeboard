@@ -89,15 +89,21 @@ object KeyPriors {
     fun fieldParams(m: TapMode): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> TapFieldParams.of(m, c)?.let { return it } }
-        // the switch vb_learned_weights (off by default): gamma learned on the phone once it has moved (dev.vibeboard.collect.VbLearner); the other limits stay
-        val g = dev.vibeboard.collect.VbLearner.liveGamma()
-        if (g != null) TapFieldParams.of(m, g)?.let { return it }
+        // "Learn the context weight from my typing" (vb_learn_gamma, off by default): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
+        // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay
+        dev.vibeboard.collect.VbLearner.learnedGamma(m)?.let { g -> TapFieldParams.of(m, g)?.let { return it } }
         return if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
     }
     /** the context weight (gamma) the decision uses now in the mode in effect: the user's own, else the learned one while it acts, else the default */
     @JvmStatic fun gammaInEffect(): Double = fieldParams(mode).gamma
-    /** the overlay's and the inspector's words for it: " | gamma 0.50" and, for the user's own number, " | gamma 1.00 (custom)" */
-    @JvmStatic fun gammaNote(): String = " | gamma " + String.format(java.util.Locale.ROOT, "%.2f", gammaInEffect()) + (if (ContextWeight.custom() != null) " (custom)" else "")
+    /** where the context weight in effect comes from: "custom" (the user's number), "learned" (the learner's value, its switch on), "default" */
+    @JvmStatic fun gammaSource(m: TapMode = mode): String = when {
+        ContextWeight.custom() != null && m != TapMode.OFF -> "custom"
+        dev.vibeboard.collect.VbLearner.learnedGamma(m) != null -> "learned"
+        else -> "default"
+    }
+    /** the overlay's and the inspector's words for it: " | gamma 0.50 (default)", " | gamma 0.87 (learned)", " | gamma 1.00 (custom)" */
+    @JvmStatic fun gammaNote(): String = " | gamma " + String.format(java.util.Locale.ROOT, "%.2f", gammaInEffect()) + " (" + gammaSource() + ")"
     /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0
@@ -410,6 +416,7 @@ object KeyPriors {
             causeNow = if (why == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED; pendingCause = CAUSE_OTHER
             if (why == WHY_FIELD) lastAsk = null
         }
+        if (why == WHY_FIELD) KeyViz.fieldChanged()   // a field starts, ends or the keyboard is hidden: no picture made so far belongs to what follows
         KeyViz.changed()
     }
 
@@ -898,6 +905,8 @@ object KeyPriors {
     @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
     /** why (bits 0-4), second finger (5), word start (6), ahead (7), model table at a word start (8-9: 0 not wanted, 1 missing, 2 there) */
     @JvmStatic fun takeDownInfo(): Int { val s = downInfo; downInfo = 0; return s }
+    /** [takeDownInfo] without taking it (the test hook) */
+    @JvmStatic fun peekDownInfo(): Int = downInfo
     @JvmStatic fun unpackInfo(info: Int, tap: Tap) {
         tap.priorWhy = info and 31; tap.priorSecond = info and 32 != 0; tap.priorWordStart = info and 64 != 0; tap.priorAhead = info and 128 != 0
         tap.priorModel = (info shr 8) and 3
@@ -977,19 +986,30 @@ class PriorTouch {
 
     val active get() = snap != null
 
+    /** for the test hook ([TestHook]): the reason the touch found no prior ([TestHook.whyName]), and whether its first decision was logged */
+    private var hookWhy = TestHook.NOT_IN_PLAY; private var hookInfo = 0; private var logged = false
+
     fun begin(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
         KeyPriors.firstFinger()
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usable(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = false)
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
     }
 
     fun beginSecond(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usableSecond(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = true)
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
+    }
+
+    private fun hook(keyboard: Keyboard, out: Key, prior: Boolean) {
+        if (logged) return
+        logged = true
+        TestHook.tap(keyboard, out, prior, hookWhy, hookInfo)
     }
 
     fun otherFinger() { snap = null }
@@ -1003,12 +1023,15 @@ class PriorTouch {
         val s = snap
         if (s == null) {
             // no prior in play for this touch: with Protected or Free the same decision function with the context term zero (Off: null, the hit regions)
-            val z = KeyPriors.zeroFor(keyboard) ?: return static
+            val z = KeyPriors.zeroFor(keyboard)
+            if (z == null) { if (TestHook.on) hook(keyboard, static, false); return static }
             val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
             if (first) { first = false; kept = out; keptX = x; keptY = y }
+            if (TestHook.on) hook(keyboard, out, false)
             return out
         }
         val out = KeyPriors.decide(s, keyboard, x, y, static, stock)
+        if (TestHook.on) hook(keyboard, out, true)
         if (first) {
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)

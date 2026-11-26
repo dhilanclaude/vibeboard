@@ -55,7 +55,7 @@ object CollectCodec {
     /** 32: top-level battery block and header field quiet (the CPU time account and the quiet switch: docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 67); counters cpu.q0.* and cpu.q1.* */
     /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
     /** 34: battery.model (what the model cost per build and thread setting: calls, wall and CPU time, CPU time outside calls, words; docs/engine-decoder.md section 71) and counters cpu.m.BUILD.tN.wW.*; the thread settings in effect */
-    const val SCHEMA = 34
+    const val SCHEMA = 35
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",

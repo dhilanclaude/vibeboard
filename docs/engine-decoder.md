@@ -3446,3 +3446,108 @@ build with other settings the user tried, CPU and wall time per call and per 100
 Tests: `ThreadWaitTest` (llm: waiting is the default; presets keep their identity whatever the poll; the thread row cycles automatic, 1 to 4; spinning is applied at load and on change; the thread count reaches a loaded model; every call reports wall time, CPU time, threads and poll),
 `CpuModelTest` (app: counters per build and setting, idle and words attribution, rows read back, lines, the export block and its fields, older readers skip it), host harness `vb_llm_test ... equiv` (60 contexts x 6 candidates under 11 settings of pool, thread count 1 to 4, poll 0/10/50 and parking:
 log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, the test phone's big and little cores).
+## 72. Key shapes belong to their field, the overlay's text, and the test hook (branch p2-pwshape)
+
+**A picture belongs to the field it was made for.** The key shapes (setting "Show key shapes") and the debug overlay are drawn from a picture computed on a render thread and published on the main thread
+a little later. Between the end of one field and the class of the next being known (`onFinishInput`, `onStartInput`, then `onStartInputView`, where `VbCollect.startField` sets the field class) the keyboard
+still redraws as the old field's, and a render that was running when the field switched published its picture afterwards. In 2 of about 7 acceptance runs a shape appeared in a password field about 1.9 s after it opened.
+Now `KeyViz.fieldGen` counts the fields (it changes at `fieldStarting`, when the class is set, at `fieldEnded` and when the keyboard is hidden); a request carries it, the render thread drops a result whose value is not the
+current one, the main thread does not publish it, and `draw` does not draw a picture of another field. The last line, at draw time and for the shapes and the overlay alike: nothing is drawn where the keyboard's
+machinery is off (password, e-mail and address fields, the lock screen, `VbCollect.machinery()`); before, the overlay drew the static regions there. Unit test: `KeyVizFieldTest`.
+
+**The overlay's text** is one line while it fits (text size 22 down to 12 px); if it does not fit at 12 px it wraps to two lines at the " | " (or ";" "," space) nearest the middle, so that nothing is cut off at the right edge.
+
+**The test hook** (hidden setting `vb_test_hook`, boolean, off; no screen, not in the settings search; the acceptance rig writes it into the preferences like the other test switches). It exists so that a release build can show what the
+key decision does:
+- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
+  hit regions on every alphabet keyboard. The file is read again when it changes (checked every 500 ms). Nothing is stored, exported or learned from it.
+- Per touch, one line under the log tag `VbTestHook` with the inputs of the first key decision that are not text: `tap key=CODE prior=yes|no why=NAME wordstart=0|1 resumed=0|1 offsets=yes|no synthetic=yes|no gamma=0.50 kdv=N`
+  (the key code decided; whether a prior was in play and, if not, why not (`running`, `queued`, `moved`, `field`, `no_taps`, `not_in_play`, ...); whether the touch was the first of a word start or of a word re-opened by a cursor move; whether personal
+  offsets were present and whether they are the synthetic ones; the context weight in effect; `KeyDecision.VERSION`).
+- Private fields and fields without the machinery log nothing. With the hook off the cost is one volatile read where it is used (`HitEngine.tableOf`, `PriorTouch`).
+Acceptance steps 31 (a tap after a cursor move has a prior, `resumed=1`) and 32 (the same tap is decided `c` without the file and `f` with it) of accept12 assert on these lines.
+
+## 73. Learning the context weight (branch p2-learngamma, export schema 35)
+
+The key decision is `log p(x | key) + gamma ln P(key | context)` (section "One decision function"); gamma is 0.5 by default, and "Custom context weight"
+(section 69) lets the user type a number. This section is the learner that finds the number for a typist from their own labeled taps, and its own
+switch **"Learn the context weight from my typing"** (`vb_learn_gamma`, off by default; last rows of the Vibeboard data screen, after the custom
+context weight; in the settings search). The earlier learner of gamma (section 51; `GammaLearner`, made live by "Use learned decision weights") is
+replaced: that switch now acts on the word decision's weights only.
+
+**The estimand.** The decision for a tap is the sign of the margin of a key over its rival, z(g) = (touch term of A - of B) + (context term of A - of
+B) at g. Scaling both terms by the same factor changes nothing: only the ratio of their weights matters. The touch term is a log-likelihood in nats
+fitted to the typist's own taps (centers, widths, slip share), so its weight is held at 1 and gamma is that ratio. What gamma should minimize is the
+number of wrong keys under the touch term in force (one key-decision version). The estimator reads the decision's score as posterior log odds,
+P(label beats its rival) = sig(z(g)), and maximizes that log-likelihood (log-loss, a proper scoring rule) over g. Three readings of "the" gamma of the
+same taps differ and should not be mixed up:
+- g0 x c / a (section 51): the ratio c / a of a two-coefficient logit `a dTouch + c dPrior`, multiplied by the default 0.5 "for caution". The halving
+  is a convention, not a decision gamma: the decision boundary of that logit is at c / a.
+- c / a with a free: a free scale on the touch term lets taps far in the tails (where a Gaussian touch term is least right) pull a below 1 and push
+  the ratio up; in simulated typists it overshot the fewest-wrong-keys gamma clearly for a typist whose scatter is wider than the touch model.
+- the fewest-wrong-keys gamma itself (a count on a grid): the estimand, but a step function, too noisy for a few thousand taps. With the touch
+  weight held at 1 the log-loss optimum stayed close to it in every simulated typist and has a likelihood interval.
+
+**Which taps, which weight.** Every labeled tap whose label has a plausible rival (the touch-nearest other key the decision could give the tap,
+within 8 nats; TapTerms) counts, with weight 1 whatever the tier of its word's label: kept as typed (the label is the key that registered, so it can
+only argue against moving away from the gamma that decided it), autocorrected (the label comes from the correction, so it can only argue for the
+context), picked or corrected by the user. The tiers split the taps by what happened to the word, so a weight per tier is a selection on the
+outcome: the earlier learner's 10 x for explicit labels pushed its estimate to the top of any range, and either tier alone gives an estimate biased
+in its own direction. Together, with equal weights, they are the taps as typed. The old filter "only where the default would have chosen the same" is
+dropped for the same reason.
+
+**What the labels can do to it.** (1) An error the user never notices keeps the wrong key as its label; this pulls the estimate toward the gamma that
+decided the taps (in shadow: the default). When the learned value decides (switch on), that pull is toward the learned value, so the learned value is
+a fixed point only where the labels agree with it: the bias shrinks the step, it does not create a drift. (2) A wrong autocorrection the user keeps
+labels in favor of the context: a pull upward. (3) Words whose letters cannot be aligned to a label (a lost or an extra space, a missed letter) give
+no labels; their taps are missing, and they are the taps where the space bar and the letters next to it are confused. In simulated typists
+(public text, known truth) (1) pulled the estimate down as predicted, (2) hardly moved it, and (3) was the largest: the fewest-wrong-keys gamma of the
+labeled taps lies above that of all taps, a little for a typical typist and more for very sloppy ones. The upper bound and the monitor are there for that.
+
+**Per mode, per version.** Free and Protected have their own estimator (`LearnerModel.gammaFree`, `gammaProtected`): in Protected the cap (3 nats) and
+the core change what gamma does, and the margin z(g) is computed with them (`GammaTap.margin`: a key's context term is max(g (ln P - max ln P), -cap);
+inside the core no key but the printed one gains more than the printed key). Statistics are stored with `KeyDecision.VERSION` and dropped when it
+changes (section 69).
+
+**The estimator** (`GammaEstimator`, engine learn). On a grid of gamma 0 to 3 by 0.05, the forgotten sums of log(1 + exp(-z(g))) and of the wrong
+count, and the sums of the weights and of their squares (forgetting: half-life 30,000 labeled contested taps, a few days of typing). Every 500 taps:
+the log-likelihood is scaled to the effective sample ((sum w)^2 / sum w^2) and a normal prior around the default (sd 0.5) is added; the estimate is
+the maximum (a parabola through the grid minimum), its 95 % interval is where the likelihood alone is within 1.92 of its maximum.
+- Evidence before it may act: at least 3,000 effective taps and an interval at most 0.6 wide. A typist's day gives several thousand labeled
+  contested taps, so the evidence is reached within a day of ordinary typing.
+- How fast it moves: the applied value moves toward the estimate by at most 0.05 per 500 taps (0.5 to 1.0 takes 5,000 taps); while the estimate is
+  not ready it moves back toward the default.
+- Live range 0.2 to 2.0. The upper bound comes from the worst case, a confidently wrong context: the touch term's slip share s bounds how sure the
+  touch can be (a tap in the middle of a key has a margin of about ln((1 - s) / (s w)) over a neighbor that takes the share w of its slips: about
+  5 nats at s = 0.03, w = 1/4), so at gamma g a context
+  more than exp(5 / g) to 1 against the key moves even a tap in its middle: about 150:1 at g = 1, 12:1 at 2, 7:1 at 2.5, 5:1 at 3. Contexts of 10:1
+  against the key typed are common enough (about one letter in a hundred on public text) that beyond 2 the clean taps would start to pay; the
+  simulated typists that need more than 2 have an error rate far above any real one. The lower bound keeps some context in every learned value.
+- The monitor: on the taps the learned value decided (switch on, value in effect), the taps where it and the default disagree are counted by the
+  labels (helped: the learned value had the label; harmed: the default had it), forgotten with a half-life of 3,000 taps. When harmed - helped >
+  2 sqrt(harmed + helped) with at least 20 such taps, the default comes back for 5,000 taps and the count of fallbacks rises. By (1) above the labels
+  favor whatever decided, so the monitor is conservative: it fires on corrected flips, not on unnoticed ones.
+
+**Precedence** (`KeyPriors.fieldParams`): the custom number while its switch is on, else the learned value of the mode while "Learn the context
+weight from my typing" is on and the estimate is ready, else the default. The learner keeps learning in every case (in shadow while it does not
+decide). With the switch off every decision is exactly main's (a test compares 20,000 random taps in both modes). The overlay's text line and the
+decision inspector show the gamma in effect and its source: `gamma 0.50 (default)`, `gamma 0.87 (learned)`, `gamma 1.00 (custom)`.
+`KeyPriors.gammaSource()`. The data screen's row "Learned context weight" shows per mode the estimate, its interval and the taps behind it, whether it
+is in use, ready or still short of evidence, and the fallbacks, next to the default and the value in effect, whether or not the switch is on.
+
+**What is stored** (learner.bin, format 2; numbers only, behind Keep like every learned number, in the learned-data backup when that is on, erased
+by "Reset learned weights" and with all collected data): after the word weights, the key-decision version, the count of modes (2), the numbers
+per mode (133) and per mode 61 log-loss sums, 61 wrong counts, the two weight sums, the counts of taps (all, autocorrected, explicit), the applied
+value, the monitor's two counts, the cooldown, the fallbacks and the taps since the last refresh. A copy of format 1 keeps its word weights and drops
+its gamma statistics (counted in `learner_gamma_resets`). The export (schema 35, docs/vibeboard-collect-schema.md) records the source of the value in
+effect, the switch, and per mode the estimate, its evidence and the applied value.
+
+**Test hook** (hidden setting `vb_test_gamma_feed`, a string, absent by default; no screen, not in the settings search): `free 9000 1.2 7` feeds once
+9,000 synthetic labeled taps of a two-key typist whose best gamma is 1.2 into the Free learner (as if typed), and while the setting is present every
+field start logs one line under the tag `VbTestHook`: `gamma free est=.. lo=.. hi=.. neff=.. ready=.. applied=.. inuse=.. taps=.. fallbacks=.. |
+protected ... | effect=.. source=.. learn=.. mode=..`. Used by the emulator check of the plumbing. The per-tap line of the test hook `vb_test_hook` (section 72) ends with `gsrc=default|learned|custom`.
+
+**Tests**: GammaEstimatorTest (engine: known synthetic truths 0.2 to 1.6 recovered within 0.15 and inside the interval; the default until the
+evidence suffices; shrinkage; one step per refresh; the live range; the monitor's fallback after the typist changes; stored numbers; the margin equals
+TapField's score difference with its floors and cap), GammaLearnTest (app: precedence; switch off = main's decisions on 20,000 random taps; the Keep
+gate; reset; versions and format 1; export and the data screen's text).

@@ -6,7 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.vibeboard.engine.decode.CascadeRule
 import dev.vibeboard.engine.decode.Hypothesis
 import dev.vibeboard.engine.decode.TapMode
-import dev.vibeboard.engine.learn.GammaLearner
+import dev.vibeboard.engine.learn.GammaEstimator
+import dev.vibeboard.engine.learn.GammaTap
 import dev.vibeboard.engine.learn.WordLearner
 import dev.vibeboard.engine.learn.WordWeights
 import helium314.keyboard.latin.utils.prefs
@@ -62,9 +63,9 @@ class VbLearnerTest {
         assertEquals(0, VbLearner.model.wordCount())
         VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO)
         assertEquals(1L, block()!!.strongEvents)
-        // gamma: the same gate is the caller's (Stats.addWord); here only the numbers arrive
-        VbLearner.onTap(1.0, -0.5, true, true)
-        assertEquals(1L, VbLearner.model.gamma.strongTaps)
+        // gamma: numbers only arrive here, behind the same gate
+        VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 2)
+        assertEquals(1L, VbLearner.model.gammaFree.explicitTaps)
     }
 
     @Test fun aWordWithoutTheModelsScoresOrAKnownFinalWordTeachesNothing() {
@@ -85,10 +86,10 @@ class VbLearnerTest {
 
     @Test fun resetForgetsEverything() {
         repeat(5) { VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO) }
-        VbLearner.onTap(1.0, -0.5, true, true)
+        VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 0)
         VbLearner.reset()
         assertEquals(0, VbLearner.model.wordCount())
-        assertEquals(0L, VbLearner.model.gamma.taps)
+        assertEquals(0L, VbLearner.model.gammaFree.taps)
         assertFalse(File(VbCollect.credentialFilesDir(ctx), "vibeboard/learner.bin").exists())
     }
 
@@ -111,14 +112,16 @@ class VbLearnerTest {
 
     @Test fun whatIsStoredIsNumbersOnly() {
         repeat(3) { VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO) }
-        VbLearner.onTap(1.0, -0.5, true, true)
+        VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 0)
         val b = VbLearner.model.encode()
-        assertEquals(12 + 1 * (4 + 16 + 8 * WordLearner.STORED) + 8 * GammaLearner.STORED + 4, b.size)   // + the key-decision version
+        // + the key-decision version, the count of modes, the numbers per mode, and two modes of numbers
+        assertEquals(12 + 1 * (4 + 16 + 8 * WordLearner.STORED) + 12 + 16 * GammaEstimator.STORED, b.size)
         for (s in strings) assertFalse(String(b, Charsets.ISO_8859_1).contains(s))
         val meta = LinkedHashMap<String, String>()
         VbLearner.exportMeta(meta, false)
         assertEquals("shadow", meta["learner_mode"])
-        for ((k, v) in meta) if (!k.endsWith("_fields") && k != "learner_mode") assertTrue(Regex("[-0-9.,]+").matches(v), "$k = $v")
+        assertTrue(meta["key_gamma_source"] in setOf("default", "learned", "custom"))
+        for ((k, v) in meta) if (!k.endsWith("_fields") && k != "learner_mode" && k != "key_gamma_source") assertTrue(Regex("[-0-9.,]+").matches(v), "$k = $v")
         assertTrue(meta.keys.any { it.startsWith("learner_word0_") })
     }
 
@@ -127,9 +130,9 @@ class VbLearnerTest {
         // a learner that has moved far from the defaults
         val l = VbLearner.model.word(mp.id.hashCode(), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
         l.applied = doubleArrayOf(1.0, 0.5, 0.8, mp.modelWeight + 0.3, 1.5, -0.4, 1.2)
-        VbLearner.model.gamma.applied = 0.75
+        VbLearner.model.gammaFree.applied = 0.75
         VbLearner.live = false
-        assertNull(VbLearner.liveWord(mp)); assertNull(VbLearner.liveGamma())
+        assertNull(VbLearner.liveWord(mp)); assertNull(VbLearner.learnedGamma(TapMode.FREE))
         assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE) === dev.vibeboard.engine.KeyPriors.FIELD_FREE)
         assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.PROTECTED) === dev.vibeboard.engine.KeyPriors.FIELD_PROTECTED)
         val r = Random(5); val x = java.util.Random(5)
@@ -155,8 +158,8 @@ class VbLearnerTest {
             if (on != off) differOn++
         }
         VbLearner.live = true
-        assertNotNull(VbLearner.liveWord(mp)); assertEquals(0.75, VbLearner.liveGamma()!!, 0.0)
-        assertEquals(0.75, dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)
+        assertNotNull(VbLearner.liveWord(mp)); assertNull(VbLearner.learnedGamma(TapMode.FREE))
+        assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE) === dev.vibeboard.engine.KeyPriors.FIELD_FREE)   // the learned word weights switch no longer moves gamma
         assertTrue(differOn > 0)
     }
 }

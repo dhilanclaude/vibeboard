@@ -55,15 +55,15 @@ class CustomGammaTest {
     }
 
     @Test fun customWinsOverTheLearnedValueWhichKeepsLearning() {
-        VbLearner.model.gamma.applied = 0.75; VbLearner.live = true; VbLearner.markLoadedForTest()
-        assertEquals(0.75, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)
+        // (the learned value's own precedence and switch: GammaLearnTest)
+        VbLearner.learnGamma = true; VbLearner.markLoadedForTest()
         setOn("1.3")
         assertEquals(1.3, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)
         assertEquals(1.3, KeyPriors.fieldParams(TapMode.PROTECTED).gamma, 0.0)
-        assertEquals(0.75, VbLearner.liveGamma()!!, 0.0)   // the learner's own value is untouched
-        VbLearner.model.gamma.observe(0.5, 1.0, true, true); assertEquals(1L, VbLearner.model.gamma.taps)   // and it keeps learning
+        VbLearner.observeTap(dev.vibeboard.engine.learn.GammaTap(0.5, 0.0, -1.0), 2, 1.3, TapMode.FREE); assertEquals(1L, VbLearner.model.gammaFree.taps)   // it keeps learning
         ctx.prefs().edit { putBoolean(ContextWeight.PREF, false) }; ContextWeight.load(ctx.prefs())
-        assertEquals(0.75, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)
+        assertEquals(0.5, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)   // one tap is no evidence: the default
+        VbLearner.learnGamma = false
     }
 
     @Test fun rangeValueInEffectAndExport() {
@@ -81,6 +81,6 @@ class CustomGammaTest {
         assertEquals(dev.vibeboard.engine.decode.KeyDecision.VERSION.toString(), m["key_decision_version"])
         assertTrue(KeyPriors.gammaNote().endsWith("1.25 (custom)"))
         ctx.prefs().edit { putBoolean(ContextWeight.PREF, false) }; ContextWeight.load(ctx.prefs())
-        assertEquals(" | gamma 0.50", KeyPriors.gammaNote())
+        assertEquals(" | gamma 0.50 (default)", KeyPriors.gammaNote())
     }
 }

@@ -1314,7 +1314,7 @@ New dictionary:
     <string name="vb_personal_delete">Delete</string>
     <string name="vb_learner_header">Learned decision weights</string>
     <string name="vb_learned_weights">Use learned decision weights</string>
-    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps against the language models, and how much the key targets trust the next-key guess. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults).</string>
+    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps against the language models. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults). The key targets\' context weight has its own switch (Key targets: context weight).</string>
     <string name="vb_learner_reset">Reset learned weights</string>
     <string name="vb_learner_reset_summary">Delete the learned numbers and go back to the defaults</string>
     <string name="vb_learner_reset_confirm">Delete the learned decision weights? The keyboard goes back to its default weights and starts learning again.</string>
@@ -1439,10 +1439,14 @@ New dictionary:
     <string name="inspector">Decision inspector</string>
     <string name="vb_gamma_header">Key targets: context weight</string>
     <string name="vb_gamma_title">Custom context weight</string>
-    <string name="vb_gamma_summary">Off: the key targets use the default context weight (or the one the keyboard learned, if learned weights are on). On: your number replaces it in the modes Protected and Free. The context weight says how strongly the keys that fit what you are typing count against where your finger landed: 0 ignores the context, a higher number lets it move the borders further. The keyboard keeps learning in the background.</string>
+    <string name="vb_gamma_summary">Off: the key targets use the default context weight (or the learned one, if \"Learn the context weight from my typing\" is on). On: your number replaces it in the modes Protected and Free. The context weight says how strongly the keys that fit what you are typing count against where your finger landed: 0 ignores the context, a higher number lets it move the borders further. The keyboard keeps learning in the background.</string>
     <string name="vb_gamma_value">Context weight</string>
     <string name="vb_gamma_value_summary">Now <xliff:g id="value">%1$s</xliff:g> (without your number the keyboard uses <xliff:g id="default">%2$s</xliff:g>). Allowed: 0 to 2; a number outside that range is not accepted.</string>
     <string name="vb_gamma_range"><xliff:g id="min">%1$s</xliff:g> to <xliff:g id="max">%2$s</xliff:g>: type a number in this range. A number outside it is not accepted, and OK stays dimmed until the number is inside.</string>
     <string name="vb_gamma_reset">Reset the context weight</string>
     <string name="vb_gamma_reset_summary">Switches the custom context weight off and forgets the number; the default (or the learned weight) decides again.</string>
+    <string name="vb_learn_gamma_title">Learn the context weight from my typing</string>
+    <string name="vb_learn_gamma_summary">Off: the default context weight decides (or your custom number). On: in each mode (Free, Protected) the key targets use the context weight the keyboard learned from your taps in words you keep, it corrects or you correct, once it has enough of them; your custom number still wins. It goes back to the default by itself when the learned value does worse on your recent taps. Numbers only; erased by Reset learned weights.</string>
+    <string name="vb_learned_gamma_title">Learned context weight</string>
+    <string name="vb_learned_gamma_summary">What the keyboard has learned per mode, with its evidence, next to the default and the value in effect</string>
 </resources>
