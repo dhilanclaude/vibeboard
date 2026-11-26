@@ -283,6 +283,25 @@ object VbLearner {
         scheduleSave()
     }
 
+    /** the test hook ([GammaFeedHook]): [n] synthetic labeled taps of a two-key typist whose best gamma is [gammaTrue], decided at the gamma in effect */
+    @JvmStatic fun feedSynthetic(m: TapMode, n: Int, gammaTrue: Double, seed: Long) = run {
+        val r = java.util.Random(seed)
+        repeat(n) {
+            val u = 3.0 * r.nextGaussian(); val v = 2.0 * r.nextGaussian()
+            val a = r.nextDouble() < 1 / (1 + Math.exp(-(u + gammaTrue * v)))
+            observeTap(if (a) GammaTap(u, v, 0.0) else GammaTap(-u, 0.0, v), r.nextInt(3), dev.vibeboard.engine.KeyPriors.fieldParams(m).gamma, m)
+        }
+    }
+
+    /** the test hook's line: per mode the learned value and its evidence, and the context weight in effect with its source (the learner's thread, after a feed) */
+    @JvmStatic fun logGammaState(tag: String) = run {
+        fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
+        val parts = listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED).mapNotNull { (name, m) ->
+            gammaSummary(m)?.let { s -> "$name est=${f(s.estimate)} lo=${f(s.lo)} hi=${f(s.hi)} neff=${s.nEff.toLong()} ready=${if (s.ready) 1 else 0} applied=${f(s.applied)} inuse=${if (s.inUse) 1 else 0} taps=${s.taps} fallbacks=${s.fallbacks}" }
+        }
+        android.util.Log.d(tag, "gamma " + parts.joinToString(" | ") + " | effect=${f(dev.vibeboard.engine.KeyPriors.gammaInEffect())} source=${dev.vibeboard.engine.KeyPriors.gammaSource()} learn=${if (learnGamma) 1 else 0} mode=${dev.vibeboard.engine.KeyPriors.mode.name.lowercase()}")
+    }
+
     /** what the data screen shows of the learned context weight of [m] (numbers only) */
     class GammaSummary(val estimate: Double, val lo: Double, val hi: Double, val nEff: Double, val ready: Boolean, val applied: Double, val taps: Long,
                        val autoTaps: Long, val explicitTaps: Long, val fallbacks: Long, val coolingDown: Boolean, val inUse: Boolean, val default: Double)

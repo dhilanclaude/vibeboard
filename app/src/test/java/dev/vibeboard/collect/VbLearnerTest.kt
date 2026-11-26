@@ -159,7 +159,7 @@ class VbLearnerTest {
         }
         VbLearner.live = true
         assertNotNull(VbLearner.liveWord(mp)); assertNull(VbLearner.learnedGamma(TapMode.FREE))
-        assertEquals(0.75, dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)
+        assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE) === dev.vibeboard.engine.KeyPriors.FIELD_FREE)   // the learned word weights switch no longer moves gamma
         assertTrue(differOn > 0)
     }
 }

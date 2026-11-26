@@ -37,19 +37,19 @@ class VbQuietLearnerTest {
     @Test fun noUpdateWithTheSwitchOnAndLearnedValuesStay() {
         VbLearner.onWord(FieldClass.NORMAL.id, event(), strings, restored, CorrHow.AUTO)
         assertEquals(1, VbLearner.model.wordCount(), "learns without the switch")
-        val before = VbLearner.summary()
+        val before = VbLearner.summary(); val gBefore = VbLearner.model.gammaFree.taps
         Quiet.on = true
         repeat(50) { VbLearner.onWord(FieldClass.NORMAL.id, event(), strings, restored, CorrHow.AUTO) }
-        repeat(50) { VbLearner.onTap(1.0, -0.5, true, true) }
+        repeat(50) { VbLearner.onTap(TapTerms.GammaObs(dev.vibeboard.engine.learn.GammaTap(1.0, -0.5, 0.0), 0.5, dev.vibeboard.engine.decode.TapMode.FREE), 2) }
         VbLearner.onTaught(event(), IntArray(TaughtOutcome.SIZE))
-        val after = VbLearner.summary()
+        val after = VbLearner.summary(); val gAfter = VbLearner.model.gammaFree.taps
         assertEquals(1, VbLearner.model.wordCount())
-        assertEquals(before.gammaTaps, after.gammaTaps)
+        assertEquals(gBefore, gAfter)
         assertEquals(before.kept, after.kept)
         assertEquals(before.changed, after.changed)
         assertEquals(before.live, after.live, "the setting that puts the learned values to use is untouched")
         Quiet.on = false
-        VbLearner.onTap(1.0, -0.5, true, true)
-        assertTrue(VbLearner.summary().gammaTaps > after.gammaTaps, "learns again with the switch off")
+        VbLearner.onTap(TapTerms.GammaObs(dev.vibeboard.engine.learn.GammaTap(1.0, -0.5, 0.0), 0.5, dev.vibeboard.engine.decode.TapMode.FREE), 2)
+        assertTrue(VbLearner.model.gammaFree.taps > gAfter, "learns again with the switch off")
     }
 }
