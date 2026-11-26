@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
  * exact map, and every region of at least [MIN_AREA] px of it must have a border in the fast result.
  */
 class RegionBordersTest {
-    companion object { const val TOL = 2.0; const val HARD = 6.5; const val MIN_AREA = 25 }
+    companion object { const val TOL = 2.0; const val HARD = 6.5; const val MIN_AREA = 25; const val STRAIGHT_TRUTH = 1.6; const val STRAIGHT_CHORD = 1.3 }
 
     private fun scaled(g: KeyboardGeometry, sx: Double, sy: Double, keep: (Key) -> Boolean = { true }, dy: Double = 0.0) =
         KeyboardGeometry(g.widthPx * sx, g.pitch * sx, g.keys.filter(keep).map { Key(it.code, it.cx * sx, it.cy * sy + dy, it.w * sx, it.h * sy) })
@@ -162,6 +162,60 @@ class RegionBordersTest {
         println("REGIONBORDERS tolerance: exact border pixels beyond ${TOL} px of a line: $farSum of $exactSum (%.4f %%), maps with any point beyond ${TOL} px: $beyond2 of $maps".format(100.0 * farSum / exactSum))
         println("REGIONBORDERS: $maps maps, worst exact->fast %.2f px, worst fast->exact %.2f px, regions missed $missedTotal, incomplete $incomplete, calls of the decision per map: mean ${evalsSum / maps}, max $evalsMax".format(worstCover, worstSpur))
         assertTrue(bad.isEmpty(), "${bad.size} of $maps maps beyond ${HARD}px:\n" + bad.take(12).joinToString("\n"))
+    }
+
+    /** the largest distance of a vertex of [l] from the straight chord between its first and last vertex */
+    private fun chordDev(l: RegionBorders.Line): Double {
+        val n = l.size; if (n < 3) return 0.0
+        val dx = (l.xs[n - 1] - l.xs[0]).toDouble(); val dy = (l.ys[n - 1] - l.ys[0]).toDouble(); val len = hypot(dx, dy); if (len < 1e-6) return 0.0
+        var d = 0.0
+        for (i in 1 until n - 1) d = maxOf(d, abs(-dy * (l.xs[i] - l.xs[0]) + dx * (l.ys[i] - l.ys[0])) / len)
+        return d
+    }
+
+    /**
+     * Straightness. (1) A function whose borders are exactly straight (the nearest of weighted sites, tilted and offset): every line must lie within
+     * [STRAIGHT_TRUTH] px of the true bisector and within [STRAIGHT_CHORD] px of its own chord (no kinks). (2) The real decision function on the phone
+     * layout: lines between two letter keys that are straight to within 2 px (the ones the function draws straight) must be straight to within
+     * [STRAIGHT_CHORD] px; the numbers are printed for the notes.
+     */
+    @Test fun straightBordersAreStraight() {
+        val rnd = Random(77)
+        var worstTruth = 0.0; var worstChord = 0.0; var nLines = 0; var sumChord = 0.0; var vertices = 0
+        for (rep in 0 until 12) {
+            val w = 1080; val h = 400
+            val cx = DoubleArray(12); val cy = DoubleArray(12); val wt = DoubleArray(12)
+            for (i in 0 until 12) { cx[i] = (i % 4) * 270 + 135 + (rnd.nextDouble() - 0.5) * 80; cy[i] = (i / 4) * 130 + 70 + (rnd.nextDouble() - 0.5) * 40; wt[i] = (rnd.nextDouble() - 0.5) * 6000 }
+            fun f(x: Int, y: Int): Int { var best = 0; var bv = Double.MAX_VALUE; for (i in 0 until 12) { val v = (x - cx[i]) * (x - cx[i]) + (y - cy[i]) * (y - cy[i]) - wt[i]; if (v < bv) { bv = v; best = i } }; return best }
+            val b = RegionBorders.trace(w, h, IntArray(12) { cx[it].toInt().coerceIn(0, w - 1) }, IntArray(12) { cy[it].toInt().coerceIn(0, h - 1) }) { x, y -> f(x, y) }
+            for (l in b.lines) {
+                if (l.size < 2 || hypot((l.xs[l.size - 1] - l.xs[0]).toDouble(), (l.ys[l.size - 1] - l.ys[0]).toDouble()) < 12.0) continue    // stubs at junctions are left as traced
+                val i = l.a; val j = l.b
+                val nx = cx[j] - cx[i]; val ny = cy[j] - cy[i]; val nl = hypot(nx, ny)
+                var dt = 0.0
+                for (k in 0 until l.size) { val x = l.xs[k].toDouble(); val y = l.ys[k].toDouble(); val g = ((x - cx[i]) * (x - cx[i]) + (y - cy[i]) * (y - cy[i]) - wt[i]) - ((x - cx[j]) * (x - cx[j]) + (y - cy[j]) * (y - cy[j]) - wt[j]); dt = maxOf(dt, abs(g) / (2 * nl)) }
+                // trace coordinates: pixel i is at x = i; a transition between pixels sits at i + 0.5, the true bisector is within half a pixel of it
+                val cd = chordDev(l)
+                worstTruth = maxOf(worstTruth, dt); worstChord = maxOf(worstChord, cd); sumChord += cd; nLines++; vertices += l.size
+            }
+        }
+        println("REGIONBORDERS straightness (exact straight borders, $nLines lines, $vertices vertices): worst distance to the true line %.2f px, worst distance from the chord %.2f px, mean chord deviation %.3f px".format(worstTruth, worstChord, sumChord / nLines))
+        var rl = 0; var rworst = 0.0; var rsum = 0.0; var rv = 0; var junctionGap = 0.0
+        val rr = Random(5)
+        for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (kind in listOf(0, 1, 2)) {
+            val m = build(std, rr, mode, kind, true)
+            val b = fast(m)
+            for (l in b.lines) {
+                if (l.a !in 97..122 || l.b !in 97..122 || l.size < 2 || hypot((l.xs[l.size - 1] - l.xs[0]).toDouble(), (l.ys[l.size - 1] - l.ys[0]).toDouble()) < 12.0) continue
+                val cd = chordDev(l)
+                if (cd >= 2.0) continue
+                rl++; rv += l.size; rworst = maxOf(rworst, cd); rsum += cd
+            }
+        }
+        println("REGIONBORDERS straightness (real function, letter-letter lines straight within 2 px, $rl lines, $rv vertices): worst chord deviation %.2f px, mean %.3f px".format(rworst, rsum / maxOf(1, rl)))
+        assertTrue(worstTruth <= STRAIGHT_TRUTH, "a line is %.2f px from the true bisector".format(worstTruth))
+        assertTrue(worstChord <= STRAIGHT_CHORD, "a line deviates %.2f px from its chord".format(worstChord))
+        assertTrue(rworst <= STRAIGHT_CHORD, "a straight letter-letter line deviates %.2f px from its chord".format(rworst))
     }
 
     @Test fun costOfTheTrace() {

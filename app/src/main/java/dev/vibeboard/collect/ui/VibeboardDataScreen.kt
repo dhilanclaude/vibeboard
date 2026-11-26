@@ -310,6 +310,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     }
                 }
                 Preference(name = stringResource(R.string.vb_learned_gamma_title), description = learnedGamma, onClick = { gammaTick++ })
+                // vibeboard: the glide between key shapes (at the end of the screen so that the rows above keep their places)
+                SwitchPreference(stringResource(R.string.vb_shape_glide_title), key = dev.vibeboard.engine.KeyViz.PREF_MOTION, default = dev.vibeboard.engine.KeyViz.DEFAULT_MOTION,
+                    description = stringResource(R.string.vb_shape_glide_summary))
             }
         }
     }
