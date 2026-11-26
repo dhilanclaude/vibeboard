@@ -3605,8 +3605,8 @@ of the statistics (timer), one of the personal store (field end), and the hide-t
 Now `SaveHub` (`dev.vibeboard.collect`) decides for all of them. A store that changed is written once it has waited 5 minutes (`SavePolicy.TYPING_GAP_MS`), or 2 minutes after the keyboard was hidden and not shown again
 (`HIDE_WAIT_MS`), whichever is first; the learned capitals and corrections (what the user taught, small and rare) wait 30 seconds; stores due within half a minute of each other go in one round. A field ending or a
 message being sent writes nothing. A final write of everything that changed runs when the process may be stopped: `onTrimMemory` at background level or below or at running-critical, `onLowMemory`, `onDestroy`
-of the keyboard service, and the system's shutdown broadcast. The hub only keeps time (one daemon thread); the write itself is posted to each store's own thread, never the main thread, and the files are written
-atomically as before (temporary file, fsync, rename). Counters `save.round.typing|hide|trim|low_memory|destroy|shutdown` count the rounds.
+of the keyboard service, and the system's shutdown broadcast, and an export. The hub only keeps time (one daemon thread); the write itself is posted to each store's own thread, never the main thread, and the files are written
+atomically as before (temporary file, fsync, rename). Counters `save.round.typing|hide|trim|low_memory|destroy|shutdown|export` count the rounds.
 
 What can be lost: when the system kills the process without a signal (the low-memory killer after the trim notice was missed, a crash, `kill`, the package being replaced) the changes of the last 5 minutes of
 typing, or of the last 2 minutes before the hide, are gone: statistics and learned weights, personal word counts; the stores' files stay whole. The keyboard cannot detect a kill in advance. On the emulator

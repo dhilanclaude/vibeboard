@@ -510,6 +510,7 @@ object VbCollect {
     @JvmStatic fun export(out: java.io.OutputStream, meta: Map<String, String>): Boolean {
         val r = rt ?: return false
         try { r.store().load() } catch (_: Throwable) {} // data on disk that has not been read yet belongs in the export
+        SaveHub.flushAll("export") // an explicit action: every store that changed is written now (the one writer, [SaveHub])
         try { Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on) } catch (_: Throwable) {}
         val withDay = LinkedHashMap(meta); withDay["exported_day"] = today().toString()
         withDay["quiet"] = if (Quiet.on) "1" else "0"   // schema 30: "Only what typing needs" is on now (the window since it was switched on has no shadow data: see the battery block)
