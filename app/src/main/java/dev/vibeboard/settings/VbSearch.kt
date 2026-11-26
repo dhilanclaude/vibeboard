@@ -162,6 +162,10 @@ object VbSearch {
             "key targets context weight gamma custom own number tuning", VbScreen.DATA),
         VbEntry("vb_gamma_reset", R.string.vb_gamma_reset, R.string.vb_gamma_reset_summary,
             "key targets context weight gamma custom reset default", VbScreen.DATA),
+        VbEntry(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, R.string.vb_learn_gamma_title, R.string.vb_learn_gamma_summary,
+            "key targets context weight gamma learn learned learning automatic my typing estimate protected free", VbScreen.DATA),
+        VbEntry("vb_learned_gamma", R.string.vb_learned_gamma_title, R.string.vb_learned_gamma_summary,
+            "key targets context weight gamma learned value estimate interval evidence taps default in effect", VbScreen.DATA),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),

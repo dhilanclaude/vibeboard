@@ -75,6 +75,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var confirmCalibrationDelete by remember { mutableStateOf(false) }
     val postureLine by pollWhileShown(postureSummary(), 2000L) { postureSummary() }
     val learner by pollWhileShown(dev.vibeboard.collect.VbLearner.summary(), 2000L) { dev.vibeboard.collect.VbLearner.summary() }
+    val learnedGamma by pollWhileShown(learnedGammaText(), 2000L) { learnedGammaText() }
     val personalCounts by pollWhileShown(dev.vibeboard.personal.VbPersonal.counts(), 2000L) { dev.vibeboard.personal.VbPersonal.counts() }
     val status by pollWhileShown(VbCollect.status(), 2000L) { VbCollect.status() }
     val battery by pollWhileShown(emptyList<String>(), 5000L) { VbCollect.batteryLines() }
@@ -295,6 +296,14 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     p.edit { remove(dev.vibeboard.engine.ContextWeight.PREF); remove(dev.vibeboard.engine.ContextWeight.PREF_VALUE) }
                     dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
                 })
+                // vibeboard: the learned context weight (its own switch, off by default; docs/engine-decoder.md "Learning the context weight"), and what was learned per mode
+                androidx.compose.runtime.key(gTick) {
+                    SwitchPreference(stringResource(R.string.vb_learn_gamma_title), key = dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA,
+                        default = dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA, description = stringResource(R.string.vb_learn_gamma_summary)) { on ->
+                        dev.vibeboard.collect.VbLearner.learnGamma = on; gammaTick++
+                    }
+                }
+                Preference(name = stringResource(R.string.vb_learned_gamma_title), description = learnedGamma, onClick = { gammaTick++ })
             }
         }
     }
@@ -383,8 +392,35 @@ private fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
     val w = s.model ?: d
     val words = if (w == null || d == null) "" else "Words (learned / default): model ${f(w.model)} / ${f(d.model)}, n-gram ${f(w.ngram)} / ${f(d.ngram)}, " +
         "your words ${f(w.user)} / ${f(d.user)}, margins ${f(w.kWord)} ${f(w.kUnknown)} ${f(w.kShort)} / ${f(d.kWord)} ${f(d.kUnknown)} ${f(d.kShort)}. "
-    return words + "Key targets gamma ${f(s.gamma)} / ${f(s.gammaDefault)}. Learned from ${s.strong} words you corrected or picked, ${s.kept} kept, " +
-        "${s.gammaTaps} taps; would have changed ${s.changed} decisions. " + (if (s.live) "In use." else "Not in use (shadow).")
+    return words + "Learned from ${s.strong} words you corrected or picked, ${s.kept} kept; would have changed ${s.changed} decisions. " +
+        (if (s.live) "In use." else "Not in use (shadow).") + " The key targets' context weight has its own switch (Key targets: context weight)."
+}
+
+/** the learned context weight per mode with its evidence, next to the default and the value in effect (numbers only; docs "Learning the context weight") */
+internal fun learnedGammaText(): String {
+    fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
+    val sb = StringBuilder()
+    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
+        val s = dev.vibeboard.collect.VbLearner.gammaSummary(m) ?: continue
+        if (sb.isNotEmpty()) sb.append('\n')
+        sb.append(name).append(": ")
+        if (s.taps == 0L) { sb.append("nothing learned yet"); continue }
+        sb.append(f(s.estimate)).append(" (95% interval ").append(f(s.lo)).append(" to ").append(f(s.hi)).append(") from ").append(s.taps).append(" taps; ")
+        sb.append(when {
+            s.inUse -> "in use: ${f(s.applied)} (it moves toward the estimate a little at a time)"
+            s.coolingDown -> "the default is back for now: the learned value did worse on recent taps"
+            !s.ready -> "not enough evidence yet (at least ${dev.vibeboard.engine.learn.GammaEstimator.MIN_EVIDENCE.toInt()} taps and an interval at most " +
+                "${f(dev.vibeboard.engine.learn.GammaEstimator.MAX_WIDTH)} wide)"
+            dev.vibeboard.engine.ContextWeight.custom() != null -> "ready, not in use (your custom number decides)"
+            !dev.vibeboard.collect.VbLearner.learnGamma -> "ready, not in use (the switch is off)"
+            else -> "ready"
+        })
+        if (s.fallbacks > 0) sb.append("; fell back to the default ").append(s.fallbacks).append(if (s.fallbacks == 1L) " time" else " times")
+    }
+    val km = dev.vibeboard.engine.KeyPriors.mode
+    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.GAMMA)).append(". In effect now (").append(km.name.lowercase().replaceFirstChar { it.uppercase() })
+        .append("): ").append(f(dev.vibeboard.engine.KeyPriors.gammaInEffect())).append(" (").append(dev.vibeboard.engine.KeyPriors.gammaSource()).append(")")
+    return sb.toString()
 }
 
 /**
