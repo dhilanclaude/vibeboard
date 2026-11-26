@@ -135,6 +135,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
         VbTypingSettings.PREF_SWIPE_PERSONAL,
         VbTypingSettings.PREF_REPAIR_STRAY_SPACES, // last: rows added above move the others' switches down
+        VbTypingSettings.PREF_COMPLETIONS, // vibeboard: the last row
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -498,6 +499,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_learn_on_restore, R.string.vb_learn_on_restore_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_LEARN_ON_RESTORE)
+    },
+    Setting(context, VbTypingSettings.PREF_COMPLETIONS, // vibeboard
+        R.string.vb_completions, R.string.vb_completions_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_COMPLETIONS)
     },
 )
 

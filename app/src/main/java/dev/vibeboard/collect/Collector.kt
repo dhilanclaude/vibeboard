@@ -298,9 +298,9 @@ class Collector(
     /** tests: kept swipes waiting for their batch */
     fun swipeBatchSize(): Int = swipeBatch.values.sumOf { it[dev.vibeboard.engine.swipe.SwipeSums.N].toInt() }
 
-    fun countOnly(name: String) {
-        if (!collectingTaps) return
-        store.count(week(), name)
+    fun countOnly(name: String, by: Long = 1) {
+        if (!collectingTaps || by <= 0) return
+        store.count(week(), name, by)
     }
 
     /** A count made outside any field (the review screen of the correction log): with collection switched on, whatever field was open last. */

@@ -291,6 +291,40 @@ object LiveDecoder {
     }
 
     /**
+     * The words a word in progress is heading for (setting vb_completions, [dev.vibeboard.typing.VbComplete]): at most [k] words with more letters than [typed] has, cased like it,
+     * best first; empty when there is nothing to offer (not a plain a-z word typed by taps, no lexicon, an exception). Same taps, state, decoder and lock as [decide], but it needs
+     * neither [DecoderShadow.liveCorrects] nor touches the decision's state ([last], [cached]). Suggestion thread; never throws.
+     */
+    fun complete(typed: String, context: List<String>, user: UserDict?, k: Int, minExtra: Int = 1): List<String> {
+        val lower = typed.lowercase()
+        if (k <= 0 || lower.length < COMPLETE_MIN || lower.length > COMPLETE_MAX || !lower.all { it in 'a'..'z' }) return emptyList()
+        try {
+            val taps = VbCollect.composingTapsWhy(typed).first ?: return emptyList()
+            if (taps.size != lower.length) return emptyList()
+            val g = taps[0].geometry
+            if (taps.any { it.geometry.profile != g.profile }) return emptyList()
+            val st = DecoderShadow.liveState(g) ?: return emptyList()
+            val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+            val uc = userContext(st.lexicon, typed, user)
+            val t0 = System.nanoTime()
+            val found = synchronized(lock) {
+                val d = decoderFor(st)
+                val mass = decoderMass ?: return@synchronized emptyList()
+                d.userWords = uc.words
+                d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, dev.vibeboard.engine.ModelKeyPriors.tableFor(dev.vibeboard.engine.KeyPriors.slot()),
+                    dev.vibeboard.engine.decode.CompletionParams(results = k, minExtra = minExtra))
+            }
+            Timing.record("complete", (System.nanoTime() - t0) / 1e6f, taps.size)
+            return found.map { CaseUtil.apply(typed, it.word) }
+        } catch (_: Throwable) {
+            VbCollect.countOnly("complete.failed")
+            return emptyList()
+        }
+    }
+    private const val COMPLETE_MIN = 2
+    private const val COMPLETE_MAX = 24
+
+    /**
      * Every-word asking in shadow (decoder switch off, vb_model_every_word on, a model ready): decodes the composing word exactly as [decide] would and lets the
      * cascade ask the model about its top hypotheses and the typed string ([CascadeLive.shadowEvaluate]), so that the export can tell whether the answer would have
      * been in time. Nothing of the live decision's state is touched and nothing is returned: what the user sees does not change. Suggestion thread.

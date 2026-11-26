@@ -45,6 +45,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the word that Space will insert is the middle suggestion */
     val bestInMiddle = prefs.getBoolean(PREF_BEST_IN_MIDDLE, DEFAULT_BEST_IN_MIDDLE)
 
+    /** completions: while a word is typed the strip offers the word the user is heading for (VbComplete) */
+    val completions = prefs.getBoolean(PREF_COMPLETIONS, DEFAULT_COMPLETIONS)
+
     /** tapping a suggestion inserts a real space (backspace deletes it) instead of the phantom space */
     val spaceAfterPick = prefs.getBoolean(PREF_SPACE_AFTER_PICK, DEFAULT_SPACE_AFTER_PICK)
 
@@ -178,6 +181,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_KEEP_LOWERCASE = "vb_keep_lowercase"
         const val PREF_BEST_IN_MIDDLE = "vb_best_in_middle"
         const val PREF_PERSONAL_PREDICTIONS = "vb_personal_predictions"
+        const val PREF_COMPLETIONS = "vb_completions"
         /** the previous message(s) of a chat field as the model's context at the start of the next one, in memory only (dev.vibeboard.predict.MessageMemory) */
         const val PREF_PREV_MESSAGE_CONTEXT = "vb_prev_message_context"
         const val DEFAULT_PREV_MESSAGE_CONTEXT = true
@@ -252,6 +256,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_KEEP_LOWERCASE = true
         const val DEFAULT_BEST_IN_MIDDLE = true
         const val DEFAULT_PERSONAL_PREDICTIONS = true
+        const val DEFAULT_COMPLETIONS = false
         const val DEFAULT_LEARNED_CAPITALS = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true
