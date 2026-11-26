@@ -235,7 +235,7 @@ object VbCollect {
      * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
      */
     @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
-        dev.vibeboard.engine.KeyViz.fieldChanged() // the field that follows may be of another kind: no picture made so far is shown for it
+        dev.vibeboard.engine.KeyViz.fieldClosed() // the field that follows may be of another kind: nothing is shown until its class is known
         if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true)
     }
 
@@ -270,7 +270,7 @@ object VbCollect {
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
-        dev.vibeboard.engine.KeyViz.fieldChanged() // the class is known now: pictures asked for before it was are dropped
+        dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
         maybeWarn(r, cls)
@@ -294,6 +294,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.endField()
         latest = null
@@ -304,6 +305,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
+        dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.keyboardHidden()
         latest = null

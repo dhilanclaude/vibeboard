@@ -85,12 +85,24 @@ class KeyVizFieldTest {
         val ei = EditorInfo().also { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         VbCollect.fieldStarting(latinIME, ei)               // onStartInput: before the class of the new field is known
         assertTrue(KeyViz.fieldGen != asked, "stamp changes at the start of the start")
+        assertFalse(KeyViz.mayShow(KeyViz.fieldGen, true), "between fields nothing is shown, whatever class the last field had")
         val mid = KeyViz.fieldGen
         VbCollect.startField(latinIME, ei, Settings.getValues())
         assertTrue(KeyViz.fieldGen != mid, "and again when the class is set")
         assertFalse(VbCollect.machinery(), "a password field has no machinery")
         assertFalse(KeyViz.mayShow(asked, VbCollect.machinery()), "the picture asked for in the previous field is dropped")
         assertFalse(KeyViz.mayShow(KeyViz.fieldGen, VbCollect.machinery()), "and nothing is drawn in the password field whatever it was made for")
+    }
+
+    @Test fun noPictureIsShownBetweenTheEndOfAFieldAndTheNextOnesClass() {
+        val g = KeyViz.fieldGen
+        assertTrue(KeyViz.mayShow(g, true))
+        VbCollect.fieldEnded()
+        assertFalse(KeyViz.mayShow(KeyViz.fieldGen, true), "field ended")
+        VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
+        assertTrue(KeyViz.mayShow(KeyViz.fieldGen, true), "the next field is open")
+        VbCollect.keyboardHidden()
+        assertFalse(KeyViz.mayShow(KeyViz.fieldGen, true), "keyboard hidden")
     }
 
     @Test fun repeatedSwitchesNeverLetAnOldPictureThrough() {

@@ -209,8 +209,17 @@ object KeyViz {
         picture = null; pending.set(null); last = null; heldFor = -1L
     }
 
-    /** whether a picture made for field [gen] may be published or drawn now: it is of the current field and the field has the machinery */
-    @JvmStatic fun mayShow(gen: Long, machinery: Boolean) = machinery && gen == fieldGen
+    /** whether a field is open: from its class being known ([fieldOpened]) to its end, the hiding of the keyboard or the start of the next one ([fieldClosed]); between fields nothing is drawn, whatever class the last field had */
+    @Volatile @JvmField var fieldOpen = false
+
+    /** a field started to start (onStartInput), ended or the keyboard was hidden: nothing is shown until the next field's class is known (main thread) */
+    @JvmStatic fun fieldClosed() { fieldOpen = false; fieldChanged() }
+
+    /** the class of the new field is known (end of [dev.vibeboard.collect.VbCollect.startField], main thread) */
+    @JvmStatic fun fieldOpened() { fieldChanged(); fieldOpen = true }
+
+    /** whether a picture made for field [gen] may be published or drawn now: a field is open, it is the one the picture was made for and it has the machinery */
+    @JvmStatic fun mayShow(gen: Long, machinery: Boolean) = machinery && fieldOpen && gen == fieldGen
 
     /** the overlay's text laid out: [lines] at text size [size] px, the widest being [width] px */
     class TextLayout(val lines: List<String>, val size: Float, val width: Float)
@@ -554,7 +563,7 @@ object KeyViz {
             val d = detector ?: return
             val kb = d.keyboard ?: return
             askedFor = kb
-            if (!KeyPriors.applicable(kb) || !VbCollect.machinery() || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
+            if (!KeyPriors.applicable(kb) || !fieldOpen || !VbCollect.machinery() || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
