@@ -94,6 +94,8 @@ object VbSearch {
             "key targets shapes borders regions lines draw show visualize", VbScreen.DATA),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
+        VbEntry(KeyPriors.URL_PREF, R.string.vb_offsets_in_url_title, R.string.vb_offsets_in_url_summary,
+            "key targets address url web browser field centers offsets learned", VbScreen.DATA),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
             "$COLLECT thumbs taps keys", VbScreen.DATA),
         VbEntry(CollectPrefs.TUNING, R.string.vb_collect_tuning_title, R.string.vb_collect_tuning_summary,

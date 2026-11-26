@@ -281,6 +281,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
+        dev.vibeboard.engine.KeyPriors.urlField = cls == FieldClass.URI && context.prefs().getBoolean(dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.URL_DEFAULT) // an address field: the learned key centers are read, nothing is kept
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
@@ -305,6 +306,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.endField()

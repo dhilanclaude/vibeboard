@@ -1159,6 +1159,8 @@ New dictionary:
     <string name="vb_llm_threads_summary">Using <xliff:g id="choice">%1$s</xliff:g>. Tap to change: automatic, 1, 2, 3 or 4. More threads answer sooner; fewer leave more of the phone\'s fast cores free. The numbers export records the effect for each build.</string>
     <string name="vb_llm_threads_auto">automatic (<xliff:g id="count">%1$d</xliff:g>)</string>
     <string name="vb_llm_category_threads">Advanced: model threads</string>
+    <string name="vb_offsets_in_url_title">Use my key centers in address fields</string>
+    <string name="vb_offsets_in_url_summary">In fields for a web address the keys follow where you tap (the centers and widths learned in other fields). No suggestions, no language model, and nothing typed there is learned, counted or stored.</string>
     <string name="vb_llm_category_memory">Memory</string>
     <string name="vb_llm_idle">Unload the model when idle</string>
     <string name="vb_llm_idle_summary">Unloaded <xliff:g id="choice">%1$s</xliff:g>. Tap to change: after 10 minutes, after 1 hour or never. A loaded model keeps its memory (a small one is about its file size) but uses no processor time while you do not type, and the first word of a field is decided with it at once. After it is unloaded the keyboard loads it again, which takes about half a second.</string>

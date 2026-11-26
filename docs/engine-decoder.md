@@ -3754,3 +3754,9 @@ Changes:
 - "Unload the model when idle" (end of the Language model screen, in the search): after 10 minutes / after 1 hour / never. Default: never for a model file under
   150 MB, 10 minutes above. With "never" the engine keeps the model mapped while the process lives (the worker sleeps; no CPU) and loads it at the first wake after a
   process start.
+- Address fields ("Use my key centers in address fields", `vb_offsets_in_url_fields`, default on, at the end of the key-target rows on the Vibeboard data screen, in the
+  search): in a field whose input type is a web address the machinery stays off (nothing is learned, counted, sampled or stored; the Keep gate stays closed) but the tap
+  decision reads the learned centers: `KeyPriors.aliasFor` finds the ordinary layout of this process whose 26 letters sit where the address layout's do (its signature
+  differs by the bottom row, so it has no data of its own) and `decideAlias` applies that layout's no-context function (context term zero, the same function Protected
+  and Free use where no prior is in play) between keys whose cell is the same on both layouts; a touch on a key the ordinary layout does not have (a slash, a ".com" key)
+  keeps the printed key. Off keeps the hit regions; password fields are untouched. It needs an ordinary field to have been used since the keyboard process started.
