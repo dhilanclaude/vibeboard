@@ -94,6 +94,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         Thread {
             val ok = try {
+                dev.vibeboard.collect.SaveHub.flushAll("export") // the user asked for the data: every store that changed is written now (not counted; the one writer, SaveHub)
                 val out = ctx.contentResolver.openOutputStream(uri)
                 out != null && VbCollect.export(out, mapOf("app_version" to appVersion(ctx), "device" to "${Build.MANUFACTURER} ${Build.MODEL}", "android_sdk" to Build.VERSION.SDK_INT.toString()))
             } catch (_: Throwable) { false }

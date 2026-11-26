@@ -65,7 +65,7 @@ class SavePolicy(val typingGapMs: Long = TYPING_GAP_MS, val hideWaitMs: Long = H
     }
 }
 
-/** A timer that runs one job after a delay and can be canceled (the real one is a single daemon thread; tests use a manual one). */
+/** A timer that runs one job after a delay and can be cancelled (the real one is a single daemon thread; tests use a manual one). */
 interface SaveTimer {
     fun after(delayMs: Long, job: Runnable): Cancellable
     interface Cancellable { fun cancel() }
@@ -100,7 +100,7 @@ class SaveCoordinator(private val policy: SavePolicy, private val clock: () -> L
             names.mapNotNull { posters[it] }
         }
         if (jobs.isEmpty()) return
-        count("save.round.$reason")
+        if (reason != "export") count("save.round.$reason")   // an export is not counted: it must not change what it exports
         for (j in jobs) try { j() } catch (_: Throwable) {}
     }
 
