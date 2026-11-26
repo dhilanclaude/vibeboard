@@ -1344,6 +1344,8 @@ New dictionary:
     <string name="vb_shapes_header">Key shapes</string>
     <string name="vb_show_key_shapes_title">Show key shapes</string>
     <string name="vb_shape_glide_title">Glide between key shapes</string>
+    <string name="vb_show_posture_title">Show detected posture</string>
+    <string name="vb_show_posture_summary">A small badge under the keys shows whether the keyboard thinks you type with two thumbs, the right thumb or the left thumb, and how sure it is (percent), after every tap. A star means the key centers of that posture are deciding taps. Debug aid; nothing is stored.</string>
     <string name="vb_shape_glide_summary">With Show key shapes on: when the areas change after a key press, the lines glide to their new places in about a tenth of a second instead of jumping. Display only; it never delays a key or a label.</string>
     <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. Only with Key targets on (Protected or Free). Nothing is stored.</string>
     <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>

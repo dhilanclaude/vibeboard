@@ -144,6 +144,8 @@ object VbSearch {
             "posture one handed thumb hand key centers centres targets two thumbs", VbScreen.DATA),
         VbEntry("vb_posture_calibrate", R.string.vb_posture_calibrate, R.string.vb_posture_calibrate_summary,
             "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.DATA),
+        VbEntry(dev.vibeboard.engine.PostureBadge.PREF, R.string.vb_show_posture_title, R.string.vb_show_posture_summary,
+            "posture detected two thumbs left right handed one hand badge debug show", VbScreen.DATA),
         VbEntry("vb_posture_calibration_delete", R.string.vb_posture_calibration_delete, R.string.vb_posture_calibration_delete_summary,
             "posture calibration delete erase", VbScreen.DATA),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,

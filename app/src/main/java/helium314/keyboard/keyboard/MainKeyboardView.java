@@ -597,6 +597,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final long vbCpu0 = dev.vibeboard.collect.Cpu.begin();
         VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
         dev.vibeboard.engine.KeyViz.draw(canvas, this, mKeyDetector); // vibeboard: key targets (debug; one volatile read when off)
+        dev.vibeboard.engine.PostureBadge.draw(canvas, this, mKeyDetector); // vibeboard: "Show detected posture" (debug; one volatile read when off)
         dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.OVERLAY, vbCpu0);
         if (dev.vibeboard.engine.KeyLabels.enabled) dev.vibeboard.engine.KeyLabels.attach(this); // vibeboard: moving key labels
     }

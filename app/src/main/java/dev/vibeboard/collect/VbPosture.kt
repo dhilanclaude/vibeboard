@@ -85,6 +85,7 @@ object VbPosture {
             post = p
             tap.posture = FloatArray(3) { p[it].toFloat() }
             deciding = forced ?: PostureDetector.deciding(p)
+            dev.vibeboard.engine.PostureBadge.changed()
             if (store == null) return
             val map = argmax(p)
             store.count(week, "posture.taps." + NAMES[map])
@@ -102,6 +103,7 @@ object VbPosture {
             var p = detector.swipe()
             forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
             post = p; deciding = forced ?: PostureDetector.deciding(p); lastCode = Keys.SPACE
+            dev.vibeboard.engine.PostureBadge.changed()
             if (Keep.allowed()) VbCollect.countOnly("posture.swipes")
         } catch (_: Throwable) {}
     }
