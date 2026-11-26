@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
  * waits (it draws the last finished picture of the same keyboard, or nothing). Nothing is stored or exported. In private fields (incognito,
  * no-learning, no suggestions asked for, the incognito switch) the priors run as anywhere else and the line starts "Private field: nothing kept".
  * In fields where the machinery is off
- * (password, e-mail, address, the lock screen) no prior exists, so only the static regions are drawn.
+ * (password, e-mail, address, the lock screen) nothing is drawn at all (the check is the last line of [drawPicture]; a picture also carries the field it was made for, [fieldGen]).
  */
 object KeyViz {
     const val PREF = "vb_show_key_targets"
