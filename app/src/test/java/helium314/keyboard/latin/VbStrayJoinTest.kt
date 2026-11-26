@@ -238,4 +238,26 @@ class VbStrayJoinTest : VbInputHarness() {
         assertEquals("when ", text)
         assertEquals(1L, counter(StrayJoin.C_END_INLINE))
     }
+
+    private fun leadTotal(prefix: String) = VbCollect.data()!!.stats.counters.entries.filter { it.key.name.startsWith(prefix) }.sumOf { it.value }
+
+    /** schema 36: every decoded pair leaves one lead bucket, by what decided it; a join is "joined", a real pair "margin" */
+    @Test fun everyDecodedPairLeavesOneLeadCounter() {
+        split("hel", "lo")
+        assertEquals(1L, leadTotal("strayspace.lead.mid.joined."))
+        split("see", "you")
+        assertEquals(2L, leadTotal("strayspace.lead.mid.margin.") + leadTotal("strayspace.lead.mid.noreading."))   // (hello, see) and (see, you)
+        assertEquals(counter(StrayJoin.C_CHECKED) + leadTotal("strayspace.lead.mid.noreading."), leadTotal("strayspace.lead.mid."))
+    }
+
+    @Test fun aWordEndJoinLeavesAnEndLeadCounter() {
+        typeTaps("whe"); nOnTheBar(); space()
+        assertEquals("when ", text)
+        assertEquals(1L, leadTotal("strayspace.lead.end.joined."))
+    }
+
+    @Test fun leadBucketsAreOrdered() {
+        assertEquals(listOf("none", "m20", "m10", "m5", "m2", "m0", "p2", "p5", "p10", "p10up"),
+            listOf(Double.NEGATIVE_INFINITY, -30.0, -12.0, -6.0, -3.0, -0.5, 1.0, 4.0, 7.0, 20.0).map { StrayJoin.leadBucket(it) })
+    }
 }

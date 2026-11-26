@@ -323,14 +323,14 @@ object CorrStore {
     /** the pairs changed: saved a little later (once for a burst of changes) */
     @JvmStatic fun changed() {
         val r = rt ?: return
-        if (r.saveScheduled) return
-        r.saveScheduled = true
-        try {
-            executor.schedule({
-                r.saveScheduled = false
-                try { if (r.store().save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.CORRECTIONS, r.store()) } catch (_: Throwable) {}
-            }, SAVE_DELAY_S, TimeUnit.SECONDS)
-        } catch (_: Throwable) { r.saveScheduled = false }
+        // written by the one writer ([dev.vibeboard.collect.SaveHub]) on this store's own thread, soon (what the user taught is small and changes rarely)
+        dev.vibeboard.collect.SaveHub.dirty("corrections") {
+            try {
+                executor.execute {
+                    try { if (r.store().save(force = true)) LearnedBackup.of(r.app).afterSave(BackupTransport.Part.CORRECTIONS, r.store()) } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+        }
     }
 
     /** after a forget: the file and (if switched on) the backup copy are rewritten at once */

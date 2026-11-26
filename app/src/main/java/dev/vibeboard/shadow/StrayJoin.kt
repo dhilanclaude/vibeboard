@@ -44,13 +44,40 @@ object StrayJoin {
     const val C_END_LEAD = "strayspace.end_lead."
     /** pairs the decoder considered (a joinable previous token and a decode at the commit), joined or not */
     const val C_CHECKED = "strayspace.checked"
+    /**
+     * Schema 36: where the one-word reading's lead (nats over the two-word reading) stood for every pair or word end that was decoded, by what decided it:
+     * "strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET". VARIANT: mid (a Space tap inside a word, two tokens) or end (a second Space after a token's Space);
+     * BLOCKER: joined, margin (a reading, its lead at or under the margin), noreading (no one-word reading found), other (a reading that passed but the
+     * commit refused it: a Space inside the chosen word, the text in front is not the token and a Space, blocked by a restore); FIRST: t (the first token
+     * was committed as typed) or c (it was corrected, so its committed word is not its taps' letters); BUCKET: see [leadBucket]. Numbers only.
+     */
+    const val C_LEAD = "strayspace.lead."
+
+    /** the lead in nats as a bucket name: none (no reading), m20 (below -20), m10, m5, m2, m0 (-2 to 0), p2 (0 to 2), p5, p10 (5 to 10), p10up */
+    fun leadBucket(lead: Double): String = when {
+        lead.isNaN() || lead == Double.NEGATIVE_INFINITY -> "none"
+        lead < -20 -> "m20"; lead < -10 -> "m10"; lead < -5 -> "m5"; lead < -2 -> "m2"; lead < 0 -> "m0"
+        lead < 2 -> "p2"; lead < 5 -> "p5"; lead < 10 -> "p10"; else -> "p10up"
+    }
+
+    /** one pair or word end decoded and decided: [variant] mid|end, [blocker] joined|margin|noreading|other, [corrected] the first token was committed as another word */
+    private fun noteLead(variant: String, blocker: String, lead: Double, corrected: Boolean) {
+        VbCollect.countOnly("$C_LEAD$variant.$blocker.${if (corrected) "c" else "t"}.${leadBucket(lead)}")
+    }
+
+    /** the first token was committed as another word than the letters of its taps */
+    private fun firstCorrected(prev: Collector.PrevWord): Boolean {
+        val letters = String(CharArray(prev.taps.size) { Character.toLowerCase(prev.taps[it].code.toChar()) })
+        return prev.word.lowercase().replace('’', '\'') != letters
+    }
 
     @Volatile @JvmField var enabled = DEFAULT
     /** in play now: the setting and a field where the machinery runs (also private fields, where nothing is kept) */
     @JvmStatic fun active(): Boolean = enabled && VbCollect.machinery()
 
     class Request(val stateId: Long, val typed: String, val taps: List<Tap>, val prev: Collector.PrevWord, val context: List<String>, val geometry: KeyGeometry)
-    class Ready(val stateId: Long, val typed: String, val taps: List<Tap>, val prevWord: String, val result: JoinResult, val prevSep: Tap? = null)
+    class Ready(val stateId: Long, val typed: String, val taps: List<Tap>, val prevWord: String, val result: JoinResult, val prevSep: Tap? = null,
+                /** the first token was committed as another word than its taps spell (computed with the request, numbers only) */ val corrected: Boolean = false)
 
     private val state = AtomicLong()
     private val lock = Any()
@@ -155,14 +182,17 @@ object StrayJoin {
                 VbCollect.countOnly(C_END_SEP_CHANGED)
                 if (q != null && now.sep.downMs >= now.taps.last().downMs) r = compute(Request(q.stateId, "", emptyList(), now, q.context, now.sep.geometry)) ?: return null
             }
-            val jr = r.result; val text = jr.text ?: return null
+            val jr = r.result
+            val text = jr.text
+            if (text == null) { noteLead("end", "noreading", Double.NEGATIVE_INFINITY, r.corrected); return null }
             VbCollect.countOnly(C_END_LEAD + when { jr.lead < 0 -> "neg"; jr.lead < 5 -> "0_5"; jr.lead < 10 -> "5_10"; else -> "10up" })
             val tb = textBefore.toString()
-            if (!tb.endsWith(r.prevWord + " ") || tb.endsWith("  ")) return null
-            if (tb.length > r.prevWord.length + 1 && !tb[tb.length - r.prevWord.length - 2].isWhitespace()) return null
+            if (!tb.endsWith(r.prevWord + " ") || tb.endsWith("  ")
+                || (tb.length > r.prevWord.length + 1 && !tb[tb.length - r.prevWord.length - 2].isWhitespace())) { noteLead("end", "other", jr.lead, r.corrected); return null }
             VbCollect.countOnly(C_END_CHECKED)
-            if (!jr.join) return null
-            if (isBlocked("${r.prevWord}  ".lowercase())) { VbCollect.countOnly(C_BLOCKED); return null }
+            if (!jr.join) { noteLead("end", "margin", jr.lead, r.corrected); return null }
+            if (isBlocked("${r.prevWord}  ".lowercase())) { VbCollect.countOnly(C_BLOCKED); noteLead("end", "other", jr.lead, r.corrected); return null }
+            noteLead("end", "joined", jr.lead, r.corrected)
             val out = caseLike(r.prevWord, "", text)
             lastJoin = Pair("${r.prevWord}  ", out); lastPrefix = r.prevWord.length + 1; lastEnd = Pair(r.prevWord, out)
             VbCollect.countOnly(C_END_JOINED)
@@ -204,9 +234,9 @@ object StrayJoin {
 
     private fun computeLive(r: Request): Ready? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
-        if (r.typed.isEmpty()) return LiveDecoder.decodeLetterEnd(st, r.prev, r.context)?.let { Ready(r.stateId, "", r.taps, r.prev.word, it, r.prev.sep) }
+        if (r.typed.isEmpty()) return LiveDecoder.decodeLetterEnd(st, r.prev, r.context)?.let { Ready(r.stateId, "", r.taps, r.prev.word, it, r.prev.sep, firstCorrected(r.prev)) }
         val res = LiveDecoder.decodeJoin(st, r.prev, r.typed, r.taps, r.context) ?: return null
-        return Ready(r.stateId, r.typed.lowercase(), r.taps, r.prev.word, res)
+        return Ready(r.stateId, r.typed.lowercase(), r.taps, r.prev.word, res, null, firstCorrected(r.prev))
     }
 
     private fun current(typed: String): Ready? {
@@ -226,13 +256,15 @@ object StrayJoin {
             val r = current(typed)
             if (r == null) { if (expected == typed) VbCollect.countOnly(C_NOT_READY); return null }
             val jr = r.result
-            val text = jr.text ?: return null
+            val text = jr.text
+            if (text == null) { noteLead("mid", "noreading", Double.NEGATIVE_INFINITY, r.corrected); return null }
             VbCollect.countOnly(C_CHECKED)
-            if (!jr.join) return null
-            if (chosen != null && chosen.contains(' ')) return null
-            if (textBefore == null || !textBefore.toString().endsWith(r.prevWord + " ")) return null
+            if (!jr.join) { noteLead("mid", "margin", jr.lead, r.corrected); return null }
+            if (chosen != null && chosen.contains(' ')) { noteLead("mid", "other", jr.lead, r.corrected); return null }
+            if (textBefore == null || !textBefore.toString().endsWith(r.prevWord + " ")) { noteLead("mid", "other", jr.lead, r.corrected); return null }
             val pair = "${r.prevWord} $typed"
-            if (isBlocked(pair.lowercase())) { VbCollect.countOnly(C_BLOCKED); return null }
+            if (isBlocked(pair.lowercase())) { VbCollect.countOnly(C_BLOCKED); noteLead("mid", "other", jr.lead, r.corrected); return null }
+            noteLead("mid", "joined", jr.lead, r.corrected)
             val out = caseLike(r.prevWord, typed, text)
             lastJoin = Pair(pair, out); lastPrefix = r.prevWord.length + 1
             VbCollect.countOnly(C_JOINED)

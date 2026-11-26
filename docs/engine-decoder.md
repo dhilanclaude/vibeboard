@@ -2808,7 +2808,7 @@ learned offsets and a moved space edge: every exact border pixel within 2 px of 
 pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
 a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
 
-Smooth lines (branch p2-smoothshapes). The first version joined the traced points, which sit on whole pixels (the decision is only asked at integer touch positions), so each point is off the true border by up to about half a pixel at random, and thinning at 0.35 px kept that noise as small kinks; ring-found junction ends (about 2 px off) made the corners untidy. Now `RegionBorders.fit` cuts every traced line into the fewest runs that each lie within 1.1 px (and 0.5 px RMS) of one straight line (total least squares), and draws a run as one exact segment on that line; neighbouring runs meet at the intersection of their lines when it is within 1.6 px of the traced corner, else at the traced vertex (sharp) or the mean projection (gentle); short stubs (under 12 px) are left as traced; junction ends are solved as the least-squares common point of the fitted end lines (moves of at most 2 px). The drawing (`LineArt.curve`) is a cubic through the vertices with the mean tangent, so collinear vertices stay straight, gentle bends are smooth and corners (turns over 35 degrees) stay crisp; strokes are 0.6 dp wide, anti-aliased, round joins and caps, on the canvas at display resolution. The same lines serve the debug overlay. Calls of the decision function are unchanged. "Glide between key shapes" (off by default, with Show key shapes) blends the previous lines into the new ones (`LineArt.blend`, 24 samples per line, about 90 ms, replaced at once by a newer state); it never touches the key decision or the labels. Debug: the hidden setting vb_shape_legacy traces with the former thinning on the same build.
+Smooth lines (branch p2-smoothshapes). The first version joined the traced points, which sit on whole pixels (the decision is only asked at integer touch positions), so each point is off the true border by up to about half a pixel at random, and thinning at 0.35 px kept that noise as small kinks; ring-found junction ends (about 2 px off) made the corners untidy. Now `RegionBorders.fit` cuts every traced line into the fewest runs that each lie within 1.1 px (and 0.5 px RMS) of one straight line (total least squares), and draws a run as one exact segment on that line; neighboring runs meet at the intersection of their lines when it is within 1.6 px of the traced corner, else at the traced vertex (sharp) or the mean projection (gentle); short stubs (under 12 px) are left as traced; junction ends are solved as the least-squares common point of the fitted end lines (moves of at most 2 px). The drawing (`LineArt.curve`) is a cubic through the vertices with the mean tangent, so collinear vertices stay straight, gentle bends are smooth and corners (turns over 35 degrees) stay crisp; strokes are 0.6 dp wide, anti-aliased, round joins and caps, on the canvas at display resolution. The same lines serve the debug overlay. Calls of the decision function are unchanged. "Glide between key shapes" (off by default, with Show key shapes) blends the previous lines into the new ones (`LineArt.blend`, 24 samples per line, about 90 ms, replaced at once by a newer state); it never touches the key decision or the labels. Debug: the hidden setting vb_shape_legacy traces with the former thinning on the same build.
 
 `KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
 
@@ -3175,7 +3175,7 @@ look changed). Numbers only.
 | `key_prior` | needed | the key targets computed ahead of the touch (and the decode of the word with the live decision) | `KeyPriors` job thread (its own thread CPU reading) |
 | `key_labels` | needed | positions of the moving key labels | `KeyLabels` executor and frame callback |
 | `decode_live` | needed | the decoder's decision for the word | `Suggest` (reuses the key-prior thread's decode where it has one) |
-| `touch_learn` | needed | labelling the word's taps, the cells of the touch statistics, the commit's bookkeeping | `Collector.onTap` rest, `VbCollect.onCommit` |
+| `touch_learn` | needed | labeling the word's taps, the cells of the touch statistics, the commit's bookkeeping | `Collector.onTap` rest, `VbCollect.onCommit` |
 | `touch_model` | needed | the decoder's touch model rebuilt from the statistics | `DecoderShadow.requestTouchModel`, collect thread |
 | `lexicon` | needed | lexicon, n-gram and user words (when the decoder decides, repairs spaces or reads swipes; else it counts as `decoder_shadow`) | `DecoderShadow` builder thread |
 | `personal` | needed | the personal store learns the committed word | `VbPersonal.onLearn` |
@@ -3189,7 +3189,7 @@ look changed). Numbers only.
 | `decoder_shadow` | measuring only | the shadow decoder's run per word (and the lexicon work when nothing but the shadow reads it) | `DecoderShadow.run`, decoder thread |
 | `key_shadow` | measuring only | the key-target shadow of a word | `KeyTargetShadow` jobs |
 | `tap_collect` | measuring only | per-tap statistics (histograms, near-edge, prior watch) | `Collector.onTap` |
-| `stats_extra` | measuring only | confusion table, race table, shadow of the posture centres in the labeled taps | `StatsStore.addLabel` |
+| `stats_extra` | measuring only | confusion table, race table, shadow of the posture centers in the labeled taps | `StatsStore.addLabel` |
 | `posture_shadow` | measuring only | the posture posterior with the posture setting off | `Collector.postureTap` |
 | `tuning_log` | measuring only | the word records (candidates, outcome) | `VbCollect.onSuggestions`, `onCommit` |
 | `learner` | measuring only | the learner of the decision weights | `StatsStore.addLabel` |
@@ -3247,7 +3247,7 @@ model-mixed key table 40; and **`store_save` 34,608**: 3,329 saves of 542 ms eac
 **Models for the battery** (the coordinator's survey, `runs/vibeboard/tinymodel`). distilgpt2 Q8_0 (91,293,952 bytes) and pythia-70m Q8_0 (76,721,760 bytes) were imported over the installed model through
 the Language model screen with no restart of the keyboard process, mapped and loaded within a second, scored words (cascade requests answered, `llm_cascade_score` 298 and 316 in 160-word windows), gave next-word
 predictions (137 and 141 contexts, 130 strips shown), corrected the synthetic lines ("wierd" to "weird", "wrold" to "world", "becuase" to "because", "hte" to "the", "dont" to "don't"), survived the swap back to the first model, 0
-crashes. Nothing in the glue needed a change. Both are in the catalogue (`ModelProfiles.DISTILGPT2_Q8_0` weights 0.25 / 0.52, `PYTHIA_70M_Q8_0` 0.24 / 0.53, generic swipe weights; known by SHA-256 and size, so the Language model screen
+crashes. Nothing in the glue needed a change. Both are in the catalog (`ModelProfiles.DISTILGPT2_Q8_0` weights 0.25 / 0.52, `PYTHIA_70M_Q8_0` 0.24 / 0.53, generic swipe weights; known by SHA-256 and size, so the Language model screen
 shows them as known and does not ask "Unknown model file"). CPU time per 100 words, emulator, quiet off, predictions on:
 
 | model | decisions | predictions | shadow scoring | whole process | model wall time per 100 words |
@@ -3462,7 +3462,7 @@ machinery is off (password, e-mail and address fields, the lock screen, `VbColle
 
 **The test hook** (hidden setting `vb_test_hook`, boolean, off; no screen, not in the settings search; the acceptance rig writes it into the preferences like the other test switches). It exists so that a release build can show what the
 key decision does:
-- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
+- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`, or `n 0 10 40` with the space edge move in px: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
   hit regions on every alphabet keyboard. The file is read again when it changes (checked every 500 ms). Nothing is stored, exported or learned from it.
 - Per touch, one line under the log tag `VbTestHook` with the inputs of the first key decision that are not text: `tap key=CODE prior=yes|no why=NAME wordstart=0|1 resumed=0|1 offsets=yes|no synthetic=yes|no gamma=0.50 kdv=N`
   (the key code decided; whether a prior was in play and, if not, why not (`running`, `queued`, `moved`, `field`, `no_taps`, `not_in_play`, ...); whether the touch was the first of a word start or of a word re-opened by a cursor move; whether personal
@@ -3554,3 +3554,64 @@ protected ... | effect=.. source=.. learn=.. mode=..`. Used by the emulator chec
 evidence suffices; shrinkage; one step per refresh; the live range; the monitor's fallback after the typist changes; stored numbers; the margin equals
 TapField's score difference with its floors and cap), GammaLearnTest (app: precedence; switch off = main's decisions on 20,000 random taps; the Keep
 gate; reset; versions and format 1; export and the data screen's text).
+
+## 74. Repairs: why the stray-space join rarely fires, its lead histograms, and one writer for the stores (branch p2-repairs, rule version 21, export schema 36)
+
+### 74.1 The stray-space repairs: every condition, and what the lead histograms show
+
+A join (section 57) has to pass, in this order: (1) the setting `vb_repair_stray_spaces` is on and the field is one where the machinery runs; (2) the previous token was committed by a Space tap, nothing
+has been committed since, every letter has a known tap (a-z), it was not re-opened or edited (`Collector.previousForJoin`) and its text in the editor still ends with it and one Space; (3) the
+composing word is letters and apostrophes only, not mostly capitals, not resumed, cursor at its end, at most 24 taps in both tokens, one keyboard profile; (4) the pair is not blocked for the session by an
+earlier restore; (5) the n-gram context of the first token is known; (6) the decode for exactly these taps was ready at the commit (else `strayspace.not_ready`); (7) a one-word reading was found at all (the
+search runs over all taps with the Space tap read as a letter or as not meant); (8) its lead over the best two-word reading (the first token's best three readings and its committed string, the second after it,
+plus the bar's density at the tap and ln(1 - p)) is above `joinMargin` (5 nats); (9) the corrector's choice for the second token is not itself several words, and the editor's text in front of the word ends with
+the first token as committed and one Space. The one-word reading may be any dictionary word, a word of the user's dictionaries or an unknown string at the usual unknown-word price. When the first token was
+autocorrected at the stray Space, its committed word (not the typed letters) is what the editor holds and what the two-word reading uses, so a corrected fragment does not stop a join. The Space tap as a
+letter costs that letter's touch density at the tap; the prior p = 0.001 (not scaled by alpha) is paid only when the tap is read as not meant. There is no timing term. A join is blocked again for the session
+after the user restores the pair.
+
+The word-end variant (rule 17) runs only when the user taps a second Space right after the token's Space (`StrayJoin.atSecondSpace`, before the double-space period acts): the token plus its Space tap read as a
+word whose last letter is that tap, against the token and two Spaces both meant (the bar's density at the tap, `pDoubleSpace` 0.0005), lead above `endMargin` (rule 21: 4 nats, was 5). A person who sees the stray Space
+and deletes it at once never reaches either variant: nothing is left to join. Only strays the writer did not notice, or did not fix before the next word ended, are opportunities.
+
+**Why a key decision does not catch them.** A tap meant for n that lands about one pitch below the center of n is inside the space bar, among the ordinary Space taps: the touch model
+cannot tell it from a Space by position, and the key decision (key targets Free, context weight 0.5, learned centers and learned edge, even with the edge moved up 12 to 20 px) decided n for none of 123
+such taps on the emulator. Only the repairs after the fact can help.
+
+**What the emulator showed** (public-style synthetic sentences, a typist whose taps reach up installed through the test hook, a real model imported, 40 to 42 stray events per scenario): with the learned
+centers of such a typist the n key's center sits 1.18 pitches above the stray tap, so the touch density of n is lower than without a table: word-end strays followed by the user's Space were joined 12 to 14 times
+of 42 (30 of 42 with no table), mid-word strays 1 to 6 of 41 (11 of 41). Of the word-end strays that were not joined, 14 to 16 of about 22 had a lead between 2 and 5 nats, just under the margin of 5; every joined
+one had a lead of 5 or more. 776 ordinary words with proper taps gave no false join.
+
+**What the simulation says** (public text, 280k words per text, user-like geometry: the last letter n tapped about one pitch below the key's center, the second Space always typed, every sentence end typed with two Spaces):
+at the live word-end settings (p = 0.0005, margin 5) 40% (formal) and 33% (casual) are recovered, against 53% / 44% with the simulation's own stray taps (they land a little over 0.9 pitch below the center, sd 0.29). Margin 4 gives
+51% / 42% in the user-like geometry (59.8 / 51.5 with the simulation's taps), with the double-space period wrongly turned in 0.04% / 0.02% of sentence ends typed with two Spaces (6 of 15,127 and 5 of 22,008), about 0.03 per
+1,000 words even if every sentence end were typed that way. Margin 3 breaks the limit (0.055 / 0.075%), as do p = 0.0001 and 0.0002. For the mid-word join no change of prior or margin passed the limit of 0.2 false
+joins per 1,000 words on both texts (live: 0.19 / 0.21; p = 0.003 gives 0.23 / 0.31): unchanged. **Rule version 21**: the word-end margin is 4.
+
+**What the next export shows.** Counters `strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET` for every pair (mid) or word end (end) that was decoded: BLOCKER `joined`, `margin` (a reading whose lead was at or under the
+margin), `noreading` (no one-word reading), `other` (a reading that passed but the commit refused it); FIRST `t` (the first token was committed as typed) or `c` (corrected); BUCKET `none`, `m20` (below -20), `m10`
+(-20 to -10), `m5`, `m2`, `m0` (-2 to 0), `p2` (0 to 2), `p5` (2 to 5), `p10` (5 to 10), `p10up`. And `spacefix.lead.BLOCKER.BUCKET` for a commit that had a two-word reading which the missing-space
+split did not take (BLOCKER `margin`: the kept reading scored higher; `known`: a word of the user's dictionaries; `stock`: the keyboard's own correction already was that reading; `other`), the bucket being the two-word
+reading's score minus the kept reading's. Analysis: `scripts/vibeboard_decoder_shadow_analysis.py --stray` (section 20).
+
+### 74.2 One writer for the stores
+
+Every store of learned or counted data (statistics, learner weights, personal language store, learned capitals, learned corrections) is an encrypted file rewritten whole (an fsync and about 0.1 to 0.5 s of CPU each
+time on a phone). Each had a timer of its own (20 to 120 s after the first change); the statistics were also written at every keyboard hide and field end, and the personal store at every field end after 15 s. A chat app
+that restarts its field at every message therefore caused one write round per message. Counted in the code and on the emulator (24 messages of two words, one every 75 s, field restart at each): per message one write
+of the statistics (timer), one of the personal store (field end), and the hide-time and field-end calls of the statistics that were skipped as too soon (27 calls, 1 write).
+
+Now `SaveHub` (`dev.vibeboard.collect`) decides for all of them. A store that changed is written once it has waited 5 minutes (`SavePolicy.TYPING_GAP_MS`), or 2 minutes after the keyboard was hidden and not shown again
+(`HIDE_WAIT_MS`), whichever is first; the learned capitals and corrections (what the user taught, small and rare) wait 30 seconds; stores due within half a minute of each other go in one round. A field ending or a
+message being sent writes nothing. A final write of everything that changed runs when the process may be stopped: `onTrimMemory` at background level or below or at running-critical, `onLowMemory`, `onDestroy`
+of the keyboard service, and the system's shutdown broadcast. The hub only keeps time (one daemon thread); the write itself is posted to each store's own thread, never the main thread, and the files are written
+atomically as before (temporary file, fsync, rename). Counters `save.round.typing|hide|trim|low_memory|destroy|shutdown` count the rounds.
+
+What can be lost: when the system kills the process without a signal (the low-memory killer after the trim notice was missed, a crash, `kill`, the package being replaced) the changes of the last 5 minutes of
+typing, or of the last 2 minutes before the hide, are gone: statistics and learned weights, personal word counts; the stores' files stay whole. The keyboard cannot detect a kill in advance. On the emulator
+(build with the hub): 10 words typed with the keyboard shown and the process restarted after 5.5 minutes were saved; restarted at once they were lost; hidden for 2.5 minutes before the restart they were saved; a trim
+notice (sent after the keyboard was hidden) wrote them at once.
+
+Test hook (hidden `vb_test_hook`): one log line per save call under the tag `VbTestHook` with the store file, whether forced, the interval, whether a file was written and the calling class, method and line; and
+the offsets file takes an optional fourth number per line: how far the space bar's top edge moves up into that letter's column, in px. Unit tests: `SaveHubTest`, `VbStrayJoinTest` (lead counters).
