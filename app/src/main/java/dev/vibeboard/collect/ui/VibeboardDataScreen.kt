@@ -397,15 +397,32 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
         )
 }
 
-/** the learned decision weights next to their defaults, numbers only (learned / default) */
-private fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
+/**
+ * The learned decision weights next to their defaults, numbers only: per weight the estimate (its range over the two label models and its standard error), the
+ * default and whether it is in use, then the evidence behind them (docs/engine-decoder.md, "Learner review").
+ */
+internal fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val d = s.defaults
-    val w = s.model ?: d
-    val words = if (w == null || d == null) "" else "Words (learned / default): model ${f(w.model)} / ${f(d.model)}, n-gram ${f(w.ngram)} / ${f(d.ngram)}, " +
-        "your words ${f(w.user)} / ${f(d.user)}, margins ${f(w.kWord)} ${f(w.kUnknown)} ${f(w.kShort)} / ${f(d.kWord)} ${f(d.kUnknown)} ${f(d.kShort)}. "
-    return words + "Learned from ${s.strong} words you corrected or picked, ${s.kept} kept; would have changed ${s.changed} decisions. " +
-        (if (s.live) "In use." else "Not in use (shadow).") + " The key targets' context weight has its own switch (Key targets: context weight)."
+    val sb = StringBuilder()
+    if (s.evidence.isEmpty()) sb.append("Nothing learned yet for this model.")
+    else for (e in s.evidence) {
+        val label = when (e.name) { "ngram" -> "N-gram"; "user" -> "Your words"; else -> "Model" }
+        val used = s.live && !s.custom && Math.abs(e.applied - e.default) > 0.0005
+        if (sb.isNotEmpty()) sb.append('\n')
+        sb.append(label).append(": learned ").append(f(e.estimate)).append(" (range ").append(f(e.low)).append(" to ").append(f(e.high)).append(", ±").append(f(e.se))
+            .append("), default ").append(f(e.default)).append(", ").append(if (used) "in use: ${f(e.applied)}" else "not in use")
+    }
+    if (d != null) sb.append("\nMargins: not learned, kept at ").append(f(d.kWord)).append(' ').append(f(d.kUnknown)).append(' ').append(f(d.kShort)).append(" (a margin is a protection of typed words, not something the data can tell).")
+    sb.append("\nEvidence: ").append(s.learnedEvents.toLong()).append(" words learned (decided by the default weights), ").append(s.skipped).append(" not learned, ")
+        .append(s.signals.toLong()).append(" errors you noticed (restored, picked, corrected later); a weight moves only after at least ")
+        .append(dev.vibeboard.engine.learn.WordLearner.MIN_EVENTS.toInt()).append(" words and ").append(dev.vibeboard.engine.learn.WordLearner.MIN_SIGNALS.toInt()).append(" noticed errors")
+        .append(if (s.ready) " (reached)" else " (not reached)").append(", and only while both label models agree on its side of the default. Would have changed ")
+        .append(s.changed).append(" decisions. ")
+    if (s.fallbacks > 0) sb.append("Fell back to the defaults ").append(s.fallbacks).append(if (s.fallbacks == 1L) " time. " else " times. ")
+    if (s.custom) sb.append("Your own mixture weights decide, the learned ones are not used. ")
+    sb.append(if (s.live) "The switch is on." else "The switch is off: learned in shadow only.").append(" The key targets' context weight has its own switch (Key targets: context weight).")
+    return sb.toString()
 }
 
 /** the learned context weight per mode with its evidence, next to the default and the value in effect (numbers only; docs "Learning the context weight") */

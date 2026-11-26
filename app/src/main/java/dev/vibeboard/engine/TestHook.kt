@@ -104,12 +104,12 @@ object TestHook {
         "tap key=$code prior=${if (prior) "yes" else "no"} why=${if (prior) "none" else whyName(why)} wordstart=${if (info and 64 != 0) 1 else 0} resumed=${if (info and (1 shl 14) != 0) 1 else 0}" +
             " offsets=${if (offsets) "yes" else "no"} synthetic=${if (synthetic) "yes" else "no"} gamma=${String.format(Locale.ROOT, "%.2f", gamma)} kdv=${dev.vibeboard.engine.decode.KeyDecision.VERSION}"
 
-    @JvmStatic fun tap(keyboard: Keyboard, out: Key, prior: Boolean, why: Int, info: Int) {
+    @JvmStatic fun tap(keyboard: Keyboard, out: Key, prior: Boolean, why: Int, info: Int, extra: String = "") {
         try {
             if (!on || !VbCollect.machinery() || Keep.isPrivate()) return
             val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature
             val synthetic = sig != null && tableFor(sig) != null
-            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource())   // the source of the context weight (docs section 73)
+            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource() + extra)   // the source of the context weight (docs section 73)
         } catch (_: Throwable) {}
     }
 }

@@ -439,6 +439,9 @@ public final class InputLogic {
                 typed = c >= 0 && c < w.codePointCount(0, w.length()) ? w.substring(0, w.offsetByCodePoints(0, c)) : w;
             }
             dev.vibeboard.engine.KeyPriors.stateAfterReset(typed, prev, why);
+            // the cursor moved to a word start or a boundary (not into a word): its model table too (docs section 76; only a re-opened word had one)
+            if (why == dev.vibeboard.engine.KeyPriors.WHY_MOVED && !mWordComposer.isComposingWord())
+                dev.vibeboard.predict.VbPredict.keyTableAtWordStart(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0));
         } catch (final Throwable ignored) { }
     }
 
@@ -471,8 +474,8 @@ public final class InputLogic {
         } catch (final Throwable ignored) { }
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
         // vibeboard: a word was committed: the model's letter table for the word that follows is asked for now, not by the strip's prediction 100 ms later (which a quick first letter makes moot)
-        if (prior && !mWordComposer.isComposingWord() && (cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE || cause == dev.vibeboard.engine.KeyPriors.CAUSE_SPACE_CORRECTED
-                || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PUNCT || cause == dev.vibeboard.engine.KeyPriors.CAUSE_ENTER || cause == dev.vibeboard.engine.KeyPriors.CAUSE_PICK))
+        // (every cause: a Backspace that empties the word, a text input, a correction have a word start too; asking twice for the same text is skipped by ModelKeyPriors.alreadyAsked)
+        if (prior && !mWordComposer.isComposingWord())
             dev.vibeboard.predict.VbPredict.keyTableAtWordStart(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0));
         // vibeboard: the missing-space repair decodes the composing word off the main thread for the commit (dev.vibeboard.shadow.SpaceRepair)
         if (repair) dev.vibeboard.shadow.SpaceRepair.stateChanged(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()

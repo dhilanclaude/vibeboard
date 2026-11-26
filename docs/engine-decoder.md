@@ -3615,3 +3615,116 @@ notice (sent after the keyboard was hidden) wrote them at once.
 
 Test hook (hidden `vb_test_hook`): one log line per save call under the tag `VbTestHook` with the store file, whether forced, the interval, whether a file was written and the calling class, method and line; and
 the offsets file takes an optional fourth number per line: how far the space bar's top edge moves up into that letter's column, in px. Unit tests: `SaveHubTest`, `VbStrayJoinTest` (lead counters).
+## 75. Learner review: what the word-decision learner learns from, and what it does not (branch p2-learnreview, export schema 37)
+
+The learner of the word decision (section 51) estimates, in shadow, how much the n-gram, the user's own words and the model weigh against the touch term. The
+switch "Use learned decision weights" (off by default) lets what it learned act. This section records the review of that learner and what changed. Nothing here
+changes a decision with the switch off (tested: 20,000 random sets) and the learner still starts in shadow.
+
+**Flaws found in the learner as built (builds 84 to 106b)**
+1. *The label weights were an unstated assumption.* A word with the user's own signal weighed 1 and a kept word 0.25, which is right only if one error in four is
+   noticed. The right ratio is about 1/q for any share q of noticed errors, and q is not known. What
+   the learner recovered then depended on q without saying so (simulated sloppy typist, shadow: -3.7 wrong words per 1,000 at q = 0.1, -7.5 at q = 0.6).
+2. *Live, the learner trained on its own decisions.* With the switch on, kept words where the learned weights acted counted 0 and noticed errors counted 1, so the
+   only events with a learned decision in the sums were its own errors: the estimate was pulled back to the defaults, and the fallback monitor (judged on signal events
+   only, the same selection) fired 2 to 6 times per 40,000 words per simulated writer whose weights differ. The live gain fell up to half below the shadow gain (q = 0.6: -3.8 against -7.5).
+3. *The margins were learned as the point where right and wrong replacement are equally likely.* The margins (k_word 0.5, k_unknown 0.5, the short-word shift 0) are a
+   deliberate protection of typed words. A conditional logit fitted on 120,000 public words puts the offsets at 0.20, 0.60 and -1.47. As built the learner moved the
+   short-word shift to the band edge (-1.0): the weights it had applied after 40,000 public words (n-gram 0.21, model 0.57, margins 0.50, 0.49, -1.00) make 2.6 wrong
+   replacements per 1,000 words against 1.4 for the defaults (wrong words 10.4 against 13.0; the margins alone account for 0.2 of the increase).
+4. *Statistics were not versioned.* They were kept per model profile only. The touch, n-gram and user terms change meaning with the decision rule (margin 0 to 0.5 at
+   rule version 16, the slip share, the key decision's touch term) and the profile "generic" stands for every unknown model file; sums of two versions or two files were
+   added together.
+5. *The bands were wide.* n-gram 0.05 to 0.6 and model -0.2 to +0.35: on public text the worst corner costs 16 wrong words per 1,000 (the defaults make 10.9).
+6. *The monitor compared rules on different samples* (the rule that did not act is judged on the user's corrections of the other one) and used the weights applied at the
+   time of the label, not of the decision.
+7. *A word taught on the review screen counted twice*: once as a kept word with the label of what acted, once as the lesson.
+8. *The minimum of 100 signals counted picks that equal what acted*, which flag no error.
+9. *The earlier simulation had its margins at 0 (the product's are 0.5)*, so its "writer at the defaults" was not the product's rule.
+Not fixed, cannot be: errors where no candidate was right are never seen, and a word kept after an error nobody noticed counts as right for whoever acted.
+
+**What it does now (shadow unless the switch is on)**
+- *Estimand*: the three weights (n-gram, the user's words, model) as ratios to the touch weight, which is all a decision depends on. The margins stay at their
+  defaults; the logit still carries them, around the public offsets (`WordLearner.K_PUBLIC`), so that the three weights are estimated next to a typed-string bonus.
+- *Which events speak*: only words that the default weights decided (what committed equals what the defaults decide). The learned weights never train on their own
+  decisions; selection on the covariates only, which a conditional model tolerates.
+- *Label tiers*: a kept word weighs 1. A noticed error (restored, picked, corrected later, taught) says what the user meant but only errors get noticed; since q is not
+  known there are two estimators, one where a noticed error weighs 1 (q = 0.9) and one where it weighs 4 (q = 0.25). A weight moves to whichever of the two estimates lies
+  nearer the default, and not at all where they lie on both sides of it. Whatever q is, the applied value is no further from the default than the truth (it is the
+  conservative end: with few noticed errors it moves less than it could).
+- *Evidence and limits*: prior worth 1,600 public words, half-life 10,000 words, at least 150 words and 100 noticed errors before anything moves, steps of 0.01 per 100
+  words, bands n-gram [default - 0.10, default + 0.20], user's words [0.3, 0.8], model [default - 0.10, default + 0.25] (public text: one weight at its band edge costs at
+  most 1.6 wrong words per 1,000, the two lower edges together 4.3; the user's-words band cannot be measured on public text and is narrow).
+- *Monitor*: on events where the learned and the default decision differ, noticed errors per event for the rule that acted, learned against default; the learned weights
+  fall back to the defaults (and are forgotten) when their rate is more than two standard errors above the default's (at least 30 events each).
+- *Versions and identity*: a block of statistics belongs to one model file (its identity: first 8 hex digits of the SHA-256 with the profile; `ModelProfiles.activeIdentity`),
+  one decision rule version (`LiveDecoder.RULE_VERSION`) and one key decision version (`KeyDecision.VERSION`). A change of any of them gives an empty block
+  (`learner_word_resets`); copies of an older version are not merged. Store format 3; copies of formats 1 and 2 are read past (their word statistics are not used).
+- *A lesson taught later* takes back what the word added when it was finished (`Receipt`, exact for the sums) before it is learned again.
+- *Data screen* (Vibeboard data, "Learned decision weights"): per weight the learned value with its range over the two label models and its standard error, the default,
+  and whether it is in use; then the words learned, the words not learned (something else decided), the noticed errors and whether the evidence minimum is reached.
+
+**Evidence (public text, the model in the loop: 40,000 words per writer, 4 seeds; `scripts/learnreview/`)**: late window (10,000 to 40,000 words), learned minus default wrong
+words per 1,000, mean over seeds, for q = 0.1 / 0.3 / 0.6 / 0.9 (negative is better; "oracle" is the true weights' own decisions).
+
+| writer | mode | as built | reviewed | oracle |
+|---|---|---|---|---|
+| sloppy typist | shadow | -3.7 / -5.7 / -7.5 / -6.8 | -1.4 / -3.8 / -5.6 / -6.9 | -7.7 |
+| sloppy typist | live | -4.4 / -4.7 / -3.8 / -4.0 (5.5 fallbacks) | -1.7 / -4.3 / -5.8 / -6.9 (0) | -7.4 |
+| model worse than assumed | shadow | -0.8 / -1.9 / -1.6 / -1.7 | -0.1 / -0.9 / -1.7 / -1.2 | -2.0 |
+| model worse than assumed | live | -1.0 / -0.9 / -0.7 / -0.5 (4.8) | -0.1 / -0.9 / -1.5 / -1.5 (0) | -2.0 |
+| at the defaults | shadow | 0.0 / -0.1 / 0.0 / +0.1 | 0.0 / -0.1 / 0.0 / +0.1 | 0 |
+| at the defaults | live | 0.0 / 0.0 / +0.1 / -0.1 | 0.0 / 0.0 / 0.0 / +0.1 | 0 |
+| bolder margins (true k = 0) | live | -0.3 / 0.0 / -0.1 / -0.2 | 0.0 / 0.0 / 0.0 / -0.1 | -0.1 to -0.3 |
+
+The reviewed learner never does worse than the defaults by more than 0.3 per 1,000 (worst seed), keeps the live gain at the shadow gain and never falls back for a writer whose
+weights it can reach. It gives up what the margins could have gained (heavy slang writer: -0.3 to -0.6 against -0.6 to -0.9) and gains little where few errors are noticed (q = 0.1): the price of
+not knowing q. A writer whose weights lie beyond the bands (true n-gram 0.8) gains 16 instead of 21 to 25 per 1,000 for q = 0.9.
+
+**Export (schema 37)**: per word block `learner_word{i}_review` = `ngram;user;model;extra` where each of the first three is `estimate,low,high,se,applied` (the estimate, its range
+over the two label models, its standard error, the applied value) and `extra` is `skipped,rule_version,key_decision_version` (words not learned, versions the block was gathered
+under); `learner_word_review_fields`; `learner_word_resets`. The fields `learner_word{i}_applied|estimate|defaults|counts|evidence` keep their names: the margins in `estimate` and
+`applied` are now the defaults, `signal_events` counts noticed errors, `evidence` is the effective number of words learned and the decayed noticed errors.
+
+**Not verified**: the effect of the learned weights on a real writer's wrong words (no real writer has reached the evidence minimum); the user's-words term on anything but
+simulated store terms; the monitor against a real change of habits; touch terms are not versioned by the gamma in effect (it moves slowly inside 0.25 to 0.8).
+
+## 76. Key priors for words with given characters, and the model table's requests (branch p2-ctxgaps)
+
+Two gaps of the context prior (sections 58, 65, 68) were measured with the test hook (section 72) on an emulator with a model imported, typing realistic synthetic text at
+120 to 150 ms per tap with apostrophes, long-press letters, marks, picks, corrections, line breaks and cursor moves. The hook's per-tap line now also says why a tap had no
+prior or no model table.
+
+**Test hook line** (tag `VbTestHook`, one per touch, no text): the fields of section 72 and ` slot=` (the word slot), ` ctx=` (number of previous words), ` cause=` (what produced
+the state: space, space_corrected, punct, enter, backspace, pick, field, moved, other), ` tlen=` and ` tk=` (the composing word's length and kind: start, letters, apos = it holds an
+apostrophe or another mark, unknown), ` nt=` (why the taps of the word were missing: 1 none, 2 re-opened, 3 a character that was not a tap, 4 mismatch; -1 they were there),
+` snapmodel=` (the snapshot of the touch held the model's table), ` ahead=`, and the table's own state: ` tbl=have|pending|stale|dropped|never|off` (there; asked and not answered;
+an answer was thrown away; the model job ended without one; nothing was asked in this word slot; no model), ` tblage=` (ms from the slot's first request to its answer, or to now
+while pending), ` asks=`, ` kind=` (who asked first: start, resume, strip), ` slotage=` (ms since the slot began).
+
+**Words with an apostrophe or a long-press letter.** An apostrophe typed on the symbols page or from the period key's popup, or a letter or digit chosen in a long-press popup,
+is a character without a tap on its own key on the letter layer. The collector refused the whole word's taps (`TapsWhy.NON_TAP`) and the key prior asked for nothing for the rest of
+the word. Now `Collector.composingEntries` hands the entries of such a word (one per character, null where there was no tap) to `KeyPriors.givenTaps`, which treats those characters as
+given: an apostrophe or other mark has no key and no tap (the decoder's search treats an apostrophe as free), a popup letter is placed at the center of its key (an accented letter at its
+base letter's), real taps are kept. A character that cannot be placed (no base letter, no key of the layout shown) leaves the word without a prior as before. Every other reader of the
+taps still sees NON_TAP; hyphenated words and re-opened words keep their paths. Approximation: the prior of the letters after an apostrophe is that of the word without it (a contraction's
+tail competes with the words of the same letters).
+
+**The model's table at every word start.** The table (`ModelKeyPriors`) is the model's distribution after the text before the next word. Its request now (1) is made for every
+word start (any cause: Backspace, text input, a cursor move to a boundary; it was only for a space, a mark, Enter and a pick), skipped when the same text (up to trailing spaces: a
+mark and the space after it) was asked in the slot; (2) shares its answer: the requests of one word slot (the table's own, the strip's prediction 100 ms later with its own text, a
+resume) are all remembered and an answer to any of them serves the slot, where only the latest was remembered and the first answer was thrown away as stale; (3) has its own place in the
+engine's CONTEXT queue (`LlmEngine.predictTable`, `Job.table`): a prefetch never replaces it (it dropped the table while it waited), it runs before the prefetches, and it aborts a running
+prediction or puts back a running log-only job instead of waiting behind it. The state after a mark that ends a word (`,` `;` `:`, and `.` `!` `?` with an empty context) is computed ahead at the
+mark's touch-down like the one after a Space.
+
+**Tests**: KeyPriorsCtxGapsTest (app: given taps for an apostrophe, a popup letter, what cannot be placed; the rest of a word after an apostrophe gets its prior; marks ahead),
+ModelKeyPriorsShareTest (app: answers shared in a slot, asking up to trailing spaces, the hook's table states), EngineTableTest (llm: a prefetch does not replace a table request and
+comes after it; a table request aborts a running prediction and puts back a shadow job; a prefetch still does not abort a prediction); VbKeyPriorMoveTest reads the asked state from
+`KeyPriors.lastAsk` (a word typed without taps of its own keys now has priors while it is typed, so the state after the move may be a kept one).
+
+**Emulator** (synthetic text, 135 ms per tap, 258 words, same seed; the emulator's model needs 200 ms and more per request, about 40 times the phone's, so the table is rarely there at this
+speed and only the causes that do not depend on speed can be compared): taps with a prior 87.3 % -> 92.7 %, word starts with a prior 90.5 % -> 95.5 %; taps without a prior because of a
+non-tap character 98 -> 32 (the rest: letters typed into a re-opened word); table requests lost (taps whose slot's table was dropped, never asked or thrown away) 478 -> 226 of 1,472.
+With 900 ms per tap (the model keeps up; 70 words): taps with a prior 94.1 % -> 100 %, word starts with a prior 100 % -> 100 %, taps with the model's table 87.9 % -> 91.4 %, word starts 97.4 %
+-> 98.2 %. Left: words that begin with a long-press character have no table in the slot of their first letter.

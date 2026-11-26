@@ -268,7 +268,8 @@ object VbPredict {
             val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
             if (text.isEmpty() || dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(text)) return   // nothing to read, or this very text is being read already
             val e = engine() ?: return
-            if (dev.vibeboard.engine.ModelKeyPriors.requested(e, text)) { VbCollect.countArm(counter); e.predictTable(text) }   // the outcome is dropped: only the boundary tap uses it
+            val slot = dev.vibeboard.engine.KeyPriors.slot()
+            if (dev.vibeboard.engine.ModelKeyPriors.requested(e, text, counter.substringAfterLast("_"))) { VbCollect.countArm(counter); e.predictTable(text) { o -> dev.vibeboard.engine.ModelKeyPriors.answered(slot, o is dev.vibeboard.llm.LlmOutcome.Done) } }   // the outcome is dropped: only the boundary tap uses it
         } catch (_: Throwable) {
         }
     }
