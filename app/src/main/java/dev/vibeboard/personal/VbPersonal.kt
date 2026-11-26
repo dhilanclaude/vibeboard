@@ -166,12 +166,16 @@ object VbPersonal {
         } catch (_: Throwable) {}
     }
 
-    /** The field ends or the keyboard hides: the pending word is kept and the store is saved soon. */
+    /**
+     * The field ends or the keyboard hides: the pending word is kept and the store is marked as changed; the one writer ([dev.vibeboard.collect.SaveHub]) writes it
+     * with the next round. (Before, every field end wrote the file at once when 15 s had passed: a chat app that restarts its field at every message wrote it
+     * once per message, 24 writes for 24 two-word messages on the emulator.)
+     */
     @JvmStatic fun endField() {
         try {
             recorder.endOfField()
             val r = rt ?: return
-            run { save(r, force = false, minIntervalMs = 15_000) }
+            scheduleSave(r)
         } catch (_: Throwable) {}
     }
 
