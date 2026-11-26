@@ -402,6 +402,8 @@ class LlmEngine(
      */
     /** the battery account: (purpose, CPU ns of the model threads) after each job; the threads are those named vb-llm ([ThreadCpu]). Worker thread. */
     @Volatile var cpuListener: ((Int, Long) -> Unit)? = null
+    /** the battery account of the thread settings, per model call: (purpose, wall ns, CPU ns of the model threads, threads in effect, poll level in effect); set with [cpuListener] */
+    @Volatile var callListener: ((Int, Long, Long, Int, Int) -> Unit)? = null
     @Volatile var busyMs = 0.0
         private set
     @Volatile var busyTokens = 0L
@@ -574,10 +576,16 @@ class LlmEngine(
         jobFailure = ""
         accountPurpose = job.purpose
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
-        val ms = (System.nanoTime() - t0) / 1e6
+        val wallNs = System.nanoTime() - t0
+        val ms = wallNs / 1e6
         busyMs += ms
         busyMsBy[job.purpose] += ms
-        if (cpuL != null) { val d = ThreadCpu.modelNanos() - cpu0; if (d > 0) try { cpuL(job.purpose, d) } catch (_: Throwable) {} }
+        if (cpuL != null) {
+            val d = ThreadCpu.modelNanos() - cpu0
+            if (d > 0) try { cpuL(job.purpose, d) } catch (_: Throwable) {}
+            val callL = callListener
+            if (callL != null) try { callL(job.purpose, wallNs, d.coerceAtLeast(0L), settings.threads, settings.thread.poll) } catch (_: Throwable) {}
+        }
         lastUse = nowMs()
         // aborted for a job of a higher priority: back to the head of its queue (unless a newer job of its kind replaced it meanwhile), answered when it has run
         var putBack = false
@@ -652,7 +660,7 @@ class LlmEngine(
         if (err.isNotEmpty()) return fail(err.take(200))
         emit("llm_load", (System.nanoTime() - t0) / 1e6f)
         guarded { backend.setStrategy(settings.strategy) }
-        if (settings.thread.affinity || settings.thread.singleThreads > 0 || settings.thread.poll != 50 || !settings.thread.pool)
+        if (settings.thread.affinity || settings.thread.singleThreads > 0 || settings.thread.poll != ThreadSetup.POLL_WAIT || !settings.thread.pool)
             guarded { backend.configureThreads(settings.thread, settings.threads) }
         loaded = true; ThreadCpu.forget()
         lastUse = nowMs()

@@ -107,6 +107,7 @@ object VbCollect {
             Timing.log = r.data.timing
             dev.vibeboard.llm.LlmRuntime.cpuListener = { purpose, nanos -> Cpu.add(when (purpose) { dev.vibeboard.llm.Purpose.DECISION, dev.vibeboard.llm.Purpose.CONTEXT -> Cpu.Stage.LLM_DECISION
                 dev.vibeboard.llm.Purpose.PREDICT -> Cpu.Stage.LLM_PREDICT; else -> Cpu.Stage.LLM_SHADOW }, nanos) }
+            dev.vibeboard.llm.LlmRuntime.callListener = { _, wall, cpu, threads, poll -> Cpu.modelCall(wall, cpu, threads, poll) }
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
@@ -213,7 +214,8 @@ object VbCollect {
         return try {
             Cpu.flushInto(r.data.stats, IsoWeek.of(today()), Quiet.on)
             val s = r.data.stats
-            Cpu.lines(Cpu.columns(s.counterSums("cpu.")::get))
+            val sums = s.counterSums("cpu.")
+            Cpu.lines(Cpu.columns(sums::get)) + Cpu.modelLines(Cpu.modelRows(sums))
         } catch (_: Throwable) { emptyList() }
     }
 
