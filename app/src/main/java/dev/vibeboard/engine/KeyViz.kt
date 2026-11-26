@@ -483,7 +483,7 @@ object KeyViz {
         return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(eff), alt?.let { pathOf(it) }, tb, false, eventAt)
     }
 
-    /** the theme's colors for the overlay (the fast path): its text in the key text color on the key color, the bold lines in the action key's color, the dashed ones in the key text color (not the pixel reference) */
+    /** the theme's colors for the overlay (the fast path): its text in the key text color on the key color, the bold lines in the key text color, the dashed ones in the action key's color (not the pixel reference) */
     private fun themeText(): Int = try { Settings.getValues().mColors.get(ColorType.KEY_TEXT) or (0xFF shl 24) } catch (_: Throwable) { Color.WHITE }
     private fun themeBack(): Int = try { (Settings.getValues().mColors.get(ColorType.KEY_BACKGROUND) and 0x00FFFFFF) or (0xE0 shl 24) } catch (_: Throwable) { Color.argb(170, 0, 0, 0) }
     private var overlayColors: Any? = null
@@ -655,8 +655,8 @@ object KeyViz {
             val cols = Settings.getValues().mColors
             if (cols !== overlayColors) {
                 overlayColors = cols
-                boldPaint.color = cols.get(ColorType.ACTION_KEY_BACKGROUND) or (0xFF shl 24)
-                dashPaint.color = (cols.get(ColorType.KEY_TEXT) and 0x00FFFFFF) or (0xB0 shl 24)
+                boldPaint.color = cols.get(ColorType.KEY_TEXT) or (0xFF shl 24)
+                dashPaint.color = cols.get(ColorType.ACTION_KEY_BACKGROUND) or (0xFF shl 24)
             }
             p.alt?.let { canvas.drawPath(it, dashPaint) }
             p.eff?.let { canvas.drawPath(it, boldPaint) }
