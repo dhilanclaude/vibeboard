@@ -27,15 +27,16 @@ class ModelDecisionHostTest {
 
     @Test fun scoresOfTheSyntheticCorrections() {
         assumeTrue("needs -Pvb.llm.model", m1 != null)
+        val mf = m1!!
         val dir = Files.createTempDirectory("vbdec").toFile()
         val store = ModelStore(File(dir, "llm"))
-        val r = store.stage({ FileInputStream(m1!!) }, m1.name, m1.length())
+        val r = store.stage({ FileInputStream(mf) }, m1.name, m1.length())
         val staged = when (r) { is ImportResult.Verified -> r.staged; is ImportResult.Unknown -> r.staged; else -> error("import: ${r::class.simpleName}") }
         val a = store.install(staged)!!
         val e = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 2))
         try {
             e.setModel(a.file.path, a.verified, a.identity, a.profile.priming)
-            println("DECISIONS model ${m1.name} known=${a.profile.known} weights ${a.profile.ngramWeight}/${a.profile.modelWeight}")
+            println("DECISIONS model ${mf.name} known=${a.profile.known} weights ${a.profile.ngramWeight}/${a.profile.modelWeight}")
             var corrected = 0
             for ((ctx, typed, want) in cases) {
                 val latch = CountDownLatch(1); val out = AtomicReference<LlmOutcome<ScoreResult>>()

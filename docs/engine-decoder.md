@@ -2398,6 +2398,8 @@ The user imports a GGUF file and the keyboard runs it with llama.cpp. Until now 
 
 **Import checks.** The first block decides "not a GGUF" at once (no copy of the rest); after the copy the header is read: version 2 or 3, architecture, vocabulary, tensor table, and where the tensor types are known the end of the last tensor must lie inside the file ("cut short"). Free space: the whole file plus 64 MB must fit next to the old model (which stays until the new one is complete); a full disk during the copy gives the same message.
 
+**Two experimental small models.** The catalog (`ModelProfiles`) also lists two small models, trained for the keyboard from scratch with a 16,384-token vocabulary (18.9 and 37.9 million parameters, Q8_0, 21 and 41 MB), by file identity only, labeled "experimental" on the Language model screen. They are not bundled, not offered for download and not recommended: part of their training text does not allow shipping a model, so they exist to be imported by hand for trials. Their correction settings come from a refit on public text (n-gram weight 0.25 / 0.27, model weight 0.53), the swipe weights are the generic ones. The glue needed no change for the shorter vocabulary: the next-word index, the letter table of the key targets and the whole-word scoring work from whatever tokens the loaded file has.
+
 ## 50. Swipes and the model (rule version 12, branch p2-swipemodel)
 
 The on-device model now re-ranks swipe typing's best five words: shape log-likelihood + w_ngram x the decoder's language model + w_model x the model's
