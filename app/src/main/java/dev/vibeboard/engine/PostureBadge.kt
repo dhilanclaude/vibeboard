@@ -39,7 +39,7 @@ object PostureBadge {
 
     /** from the keyboard view's onDraw */
     @JvmStatic fun draw(canvas: Canvas, view: View, detector: KeyDetector) {
-        if (!enabled) return
+        if (!enabled) { if (last != "off") { last = "off"; android.util.Log.d("VbBadge", "off") }; return }
         try {
             if (viewRef?.get() !== view) viewRef = WeakReference(view)
             if (!KeyViz.fieldOpen || !VbCollect.machinery()) { val s = "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}"; if (s != last) { last = s; android.util.Log.d("VbBadge", s) }; return }
