@@ -37,7 +37,9 @@ class CapturedTouches(val xs: DoubleArray, val ys: DoubleArray, val geometry: Ke
                       /** the model request for this word (CascadeLive.noteCommit: live or every-word shadow), and whether every-word asking was on at the commit (schema 17) */
                       val answer: dev.vibeboard.collect.ModelAnswer? = null, val askingOn: Boolean = false,
                       /** schema 38: why the model was or was not in play at the word's last decision ([dev.vibeboard.glue.ModelWhy]) */
-                      val modelWhy: Int = -1)
+                      val modelWhy: Int = -1,
+                      /** the spelling-channel edit kinds of the live output (LiveDecoder.spellFor at the commit) */
+                      val spell: String? = null)
 
 /**
  * Shadow mode of the word decoder: for every committed token whose taps are known it runs the decoder (unigram model of the keyboard's
@@ -494,7 +496,7 @@ object DecoderShadow : DecoderHook {
             lex?.let { wantNgram(it) }
             val c = CapturedTouches(DoubleArray(taps.size) { taps[it].x.toDouble() }, DoubleArray(taps.size) { taps[it].y.toDouble() }, g, LiveDecoder.decidedFor(typed), LiveDecoder.reasonFor(typed),
                 note = LiveDecoder.shadowNoteFor(typed), liveOut = LiveDecoder.outputFor(typed), cascade = LiveDecoder.cascadeLogFor(typed),
-                answer = CascadeLive.noteCommit(typed), askingOn = CascadeLive.askEveryWord && dev.vibeboard.glue.LlmGlue.cascadeReady(), modelWhy = CascadeLive.whyOf(typed).let { w -> if (w < 0) dev.vibeboard.glue.LlmGlue.modelWhy() else w })
+                answer = CascadeLive.noteCommit(typed), askingOn = CascadeLive.askEveryWord && dev.vibeboard.glue.LlmGlue.cascadeReady(), modelWhy = CascadeLive.whyOf(typed).let { w -> if (w < 0) dev.vibeboard.glue.LlmGlue.modelWhy() else w }, spell = LiveDecoder.spellFor(typed))
             val dt = System.nanoTime() - t0
             Timing.record("decoder_capture", dt / 1e6f, taps.size)
             captureNanos += dt; captureCount++
@@ -545,7 +547,7 @@ object DecoderShadow : DecoderHook {
             val asset = ls.asset
             val status = ls.ngramStatus
             var d = decoder
-            if (d == null || decoderLex !== ls.lexicon || decoderTouch !== touch || decoderAsset !== asset) {
+            if (d == null || decoderLex !== ls.lexicon || decoderTouch !== touch || decoderAsset !== asset || d.params.channel !== LiveDecoder.channelNow()) {
                 d = LiveDecoder.newDecoder(ls.lexicon, ls.chars, touch, asset)
                 decoder = d; decoderLex = ls.lexicon; decoderTouch = touch; decoderAsset = asset
                 shadowUni = UnigramLm(ls.lexicon, ls.chars)
@@ -598,6 +600,7 @@ object DecoderShadow : DecoderHook {
                 wouldKind = wouldKind, wouldIndex = wouldIdx, stockAutocorrect = stockAuto, stockIndex = stockIdx, liveIndex = liveIdx, cascade = cascadeLog)
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
+            event.spellEdit = c.spell
         event.build = dev.vibeboard.collect.BuildMark.versionCode; event.modelMarker = dev.vibeboard.collect.BuildMark.modelMarker
             event.literalUnknown = r.literalUnknown // memory only: the learner's class margins
             // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus

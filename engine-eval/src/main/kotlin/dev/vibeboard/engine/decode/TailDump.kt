@@ -32,6 +32,7 @@ class TailDump(private val decoders: List<Decoder>, private val lm2: LanguageMod
         }
         val intended = tok.text
         val cls = when {
+            tok.misspelled != null && tok.intended.size == 1 -> 4
             tok.intended.size != 1 -> 0
             intended in ShortWords.KEEP -> 1
             intended.length == 1 && intended != "a" && intended != "i" -> 2

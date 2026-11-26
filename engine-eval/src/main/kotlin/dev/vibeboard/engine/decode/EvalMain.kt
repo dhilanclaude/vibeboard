@@ -24,6 +24,8 @@ fun main(args: Array<String>) {
         "spelldiag" -> spellDiag(args.drop(1))
         "spellfit" -> spellFit(args.drop(1))
         "spelleval" -> spellEval(args.drop(1))
+        "spellshow" -> spellShow(args.drop(1))
+        "spellspeed" -> spellSpeed(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         "phonelex" -> phoneLex(args.drop(1))
         "buildextra" -> buildExtra(args.drop(1))
@@ -122,7 +124,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
         .let { ShortWords.inject(it, (a["shortinject"] ?: "0").toDouble(), seed, lex) }   // must-stay short strings (ShortDump.kt)
     val sim = Simulator(geometry, typist, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble()
-        it.rwInject = (a["rwinject"] ?: "0").toDouble() }
+        it.rwInject = (a["rwinject"] ?: "0").toDouble()
+        it.spInject = (a["spinject"] ?: "0").toDouble()
+        a["sppairs"]?.let { f -> it.spPairs = java.io.File(f).readLines().mapNotNull { l -> val p = l.split("\t"); if (p.size == 2) p[0] to p[1] else null }.groupBy({ it.first }, { it.second }) } }
     SegBook.reset(a["segbase"])
     val oolTypes: Set<String> = HashSet<String>().also { s -> for ((si, sent) in text.sentences.withIndex()) for ((k, w) in sent.withIndex()) if (text.ool[si][k]) s.add(w) }
     val rnd = Random(seed * 7919 + 17)
@@ -137,6 +141,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
+            channel = o["chan"]?.toDouble()?.takeIf { it > 0 }?.let { SpellingChannel.fromCounts(it) },
             // segmentation (SegEval.kt): words=1..4, pomit=P(space never tapped), legacy=1 the earlier two-word extension, splitmargin=class margin of a multi-word reading
             maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.001").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),
@@ -219,7 +224,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
                 val shares = (o["slips"] ?: "0").split(':').map { it.toDouble() }
                 val dirs = o["sdirs"]?.split(':')?.map { it.toDouble() }?.toDoubleArray() ?: TouchModel.SLIP_DIRECTIONS
-                val decs = shares.map { s -> Decoder(lex, if (s > 0) tm.withSlip(s, dirs) else tm, lm(o["lm"] ?: "ngram"), p) }
+                val decs = o["chans"]?.let { cs -> val s0 = shares[0]; cs.split(':').map { c -> Decoder(lex, if (s0 > 0) tm.withSlip(s0, dirs) else tm, lm(o["lm"] ?: "ngram"), decParams(o + ("chan" to c))) } }
+                    ?: shares.map { s -> Decoder(lex, if (s > 0) tm.withSlip(s, dirs) else tm, lm(o["lm"] ?: "ngram"), p) }
                 val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("tdump: out=PREFIX")}-$seed.tsv"), true)
                 val td = TailDump(decs, CountingLm(lm(o["lm2"] ?: "real"), label), (o["k"] ?: "4").toInt(), lex, pw)
                 EvalSystem(label) { t, ctx -> td.run(t, ctx) }

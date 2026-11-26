@@ -84,10 +84,13 @@ fun spellEval(args: List<String>) {
     val systems = ArrayList<Sys>()
     systems += Sys("plain edit distance 1") { x, y, _ -> plain1.correct(Literal.printed(geometry, x, y))[0] }
     systems += Sys("plain edit distance 2") { x, y, _ -> plain2.correct(Literal.printed(geometry, x, y))[0] }
-    val rates = (a["rates"] ?: "0,0.01,0.03,0.1").split(',').map { it.toDouble() }
+    // rates: the flat spelling model at that rate; "cR": the spelling channel (SpellingChannel) at rate R
+    val rateSpecs = (a["rates"] ?: "0,0.01,0.03,0.1").split(',')
     val lmNames = (a["lm"] ?: "uni").split(',')
     val train = a["train"] ?: "$dataDir/train.txt"
-    for (lmName in lmNames) for (rate in rates) {
+    for (lmName in lmNames) for (spec in rateSpecs) {
+        val chan = spec.startsWith("c")
+        val rate = spec.removePrefix("c").toDouble()
         val lm: LanguageModel = when {
             lmName == "uni" -> UnigramLm(lex, chars)
             lmName == "sim" -> NgramLm(lex, chars).also { it.train(train) }
@@ -95,9 +98,12 @@ fun spellEval(args: List<String>) {
             else -> error("lm=$lmName")
         }
         val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
-            spelling = if (rate > 0) SpellingModel.default(rate, (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null))
-        systems += Sys("decoder %s, spelling rate %.2f".format(lmName.substringAfterLast('/'), rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
+            spelling = if (rate > 0 && !chan) SpellingModel.default(rate, (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null,
+            channel = if (rate > 0 && chan) SpellingChannel.fromCounts(rate) else null))
+        systems += Sys("decoder %s, %s %.3f".format(lmName.substringAfterLast('/'), if (chan) "channel" else "flat", rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
     }
+    // the class of each misspelling: its one edit, "two edits", or "more" (SpellingOps; keyboard neighbors are counted as substitutions like any other)
+    val classOf = all.associate { (t, r) -> (t to r) to (SpellingOps.classify(r, t)?.let { if (it.size == 1) it[0] else "two edits" } ?: "more") }
     // the context of each misspelling: the words before the right word in a sentence of the held-out text that contains it (none: a sentence start)
     val byWord = HashMap<String, MutableList<List<String>>>()
     val anyCtx = ArrayList<List<String>>()
@@ -109,14 +115,20 @@ fun spellEval(args: List<String>) {
         println(if (clean) "-- clean taps (on the key centres)" else "-- with the user's motor noise")
         for (s in systems) {
             var fixed = 0; var kept = 0
+            val byCls = java.util.TreeMap<String, IntArray>()
             val t0 = System.nanoTime()
-            for ((i, p) in pairs.withIndex()) { val out = s.run(taps[i].first, taps[i].second, contexts[i]); if (out == p.second) fixed++ else if (out == p.first) kept++ }
+            for ((i, p) in pairs.withIndex()) {
+                val out = s.run(taps[i].first, taps[i].second, contexts[i]); if (out == p.second) fixed++ else if (out == p.first) kept++
+                val c = byCls.getOrPut(classOf[p] ?: "more") { IntArray(2) }; c[0]++; if (out == p.second) c[1]++
+            }
             val ms = (System.nanoTime() - t0) / 1e6 / pairs.size
             println("%-36s corrected to the right word %5.1f%%   kept as typed %5.1f%%   other %5.1f%%   %.3f ms".format(
                 s.label, 100.0 * fixed / pairs.size, 100.0 * kept / pairs.size, 100.0 * (pairs.size - fixed - kept) / pairs.size, ms))
+            println("      by class (corrected/n): " + byCls.entries.joinToString("  ") { "%s %d/%d".format(it.key, it.value[1], it.value[0]) })
         }
     }
 }
+
 
 /**
  * `EvalMain spelldiag data=DIR pairs=FILE asset=PATH [part=A]`: for the held-out misspellings (clean taps, in sentence context) that the unigram decoder
@@ -175,4 +187,62 @@ fun spellDiag(args: List<String>) {
         println("touch + spelling term, right word minus literal (same in both): %+.2f nats x alpha 1.6 = %+.2f".format(m(4), 1.6 * m(4)))
         println("score of the right word minus the literal (alpha 1.6, margin 3 to beat): unigram %+.2f   n-gram %+.2f".format(m(7), m(8)))
     }
+}
+
+/** `EvalMain spellshow data=DIR words=TYPO,TYPO... [ctx=w1_w2] [rates=0.03,c0.06]`: the decoder's readings of each string typed on the key centers (diagnosis). */
+fun spellShow(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dataDir = a["data"] ?: error("data=DIR")
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val geometry = ref.geometry()
+    val truth = if (a["touch"] == "generic") TouchModel.simple(geometry, 0.30, tailWeight = 0.04, tailScale = 3.0) else TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
+    val chars = charModel(a, lex, dataDir)
+    val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
+    val moves = if (a["touch"] == "generic") MoveModel() else MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val lm: LanguageModel = a["lm"]?.takeIf { it.startsWith("asset:") }?.let { AssetLm(NgramAsset.read(File(it.substring(6)).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
+    val ctx = a["ctx"]?.split('_') ?: emptyList()
+    for (spec in (a["rates"] ?: "0.03,c0.06").split(',')) {
+        val chan = spec.startsWith("c"); val rate = spec.removePrefix("c").toDouble()
+        val d = Decoder(lex, truth, lm, DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0,
+            spelling = if (!chan) SpellingModel.default(rate) else null, channel = if (chan) SpellingChannel.fromCounts(rate) else null))
+        for (w in (a["words"] ?: "tommorow,definately").split(',')) {
+            val (x, y) = sim.typeLetters(w, java.util.Random(1), true)
+            val r = d.decode(x, y, ctx)
+            println("$spec $w -> ${r.output}: " + r.ranked.take(4).joinToString("  ") { h -> "%s t%.2f lm%.2f s%.2f".format(h.text + (if (h.isLiteral) "*" else ""), h.touchLogLik, h.lmLogProb, h.score) })
+            val rt = r.ranked.firstOrNull { !it.isLiteral }?.text
+            if (rt != null) println("    edits of $rt: " + (d.editsOf(x, y, rt)?.joinToString(", ") { it.describe() + " %.2f".format(it.cost) } ?: "none"))
+        }
+    }
+}
+
+/**
+ * `EvalMain spellspeed data=DIR [words=3000] [rate=0.3] [lm=asset:PATH]`: time per word of the decoder with the flat spelling model (0.03) and with the spelling
+ * channel at [rate], on public text typed with the user's motor noise; both decode every token in turn (interleaved, after a warm-up), so load on the machine
+ * falls on both alike. Prints mean, median and 95th percentile in ms.
+ */
+fun spellSpeed(args: List<String>) {
+    val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val dataDir = a["data"] ?: error("data=DIR")
+    val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
+    val ref = ex.referenceProfile(); val geometry = ref.geometry()
+    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
+    val chars = charModel(a, lex, dataDir)
+    val lm: LanguageModel = a["lm"]?.takeIf { it.startsWith("asset:") }?.let { AssetLm(NgramAsset.read(File(it.substring(6)).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
+    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
+    fun p(ch: SpellingChannel?) = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3,
+        unknownMargin = 2.0, spelling = SpellingModel.default(0.03), channel = ch)
+    val decs = listOf("flat 0.03" to Decoder(lex, truth, lm, p(null)), "channel ${a["rate"] ?: "0.3"}" to Decoder(lex, truth, lm, p(SpellingChannel.fromCounts((a["rate"] ?: "0.3").toDouble()))))
+    val rnd = java.util.Random(7)
+    val n = (a["words"] ?: "3000").toInt()
+    val toks = ArrayList<SimToken>()
+    File("$dataDir/test.txt").useLines { ls -> for (l in ls) { if (toks.size >= n) break; val ws = l.split(' ').filter { it.isNotEmpty() && lex.indexOf(it) >= 0 }; if (ws.size >= 3) toks += sim.type(ws, BooleanArray(ws.size), rnd) } }
+    val ms = Array(decs.size) { DoubleArray(toks.size) }
+    for (round in 0..1) for ((i, t) in toks.withIndex()) for ((k, d) in decs.withIndex()) {
+        val t0 = System.nanoTime(); d.second.decode(t.xs, t.ys, emptyList()); val v = (System.nanoTime() - t0) / 1e6
+        if (round == 1) ms[k][i] = v
+    }
+    for ((k, d) in decs.withIndex()) { val s = ms[k].sorted(); println("%-14s tokens %d  mean %.3f ms  median %.3f  p95 %.3f  max %.2f".format(d.first, s.size, s.average(), s[s.size / 2], s[(s.size * 95) / 100], s.last())) }
 }

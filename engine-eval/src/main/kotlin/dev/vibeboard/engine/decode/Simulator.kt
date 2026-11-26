@@ -14,6 +14,8 @@ class SimToken(
     val slips: Int = 0,
     /** how many of the hiddenSpaces are spaces that were never tapped (Simulator.omitSpace): the words are glued with no tap between them */
     val omits: Int = 0,
+    /** a real misspelling typed for one of the words ([Simulator.spInject]), null: none */
+    val misspelled: String? = null,
 ) {
     val text get() = intended.joinToString(" ")
 }
@@ -57,6 +59,10 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     var omitSpace: Double = 0.0
     private val slipKeys = intArrayOf('c'.code, 'v'.code, 'b'.code, 'n'.code, 'm'.code)
     /** Probability per word typed without other mistakes that one of its taps lands on an adjacent letter making another lexicon word (a forced real-word slip, drawn from that letter's touch model); 0: never (and no random numbers used). */
+    /** Probability that a word with real misspellings in [spPairs] is typed as one of them (spelling channel evaluation); 0: never (no random numbers used). */
+    var spInject: Double = 0.0
+    var spPairs: Map<String, List<String>> = emptyMap()
+    var spInjected: Int = 0
     var rwInject: Double = 0.0
     /** forced real-word slips made so far */
     var rwInjected: Int = 0
@@ -205,8 +211,11 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random, trace: MutableList<DoubleArray>? = null): List<SimToken> {
         val out = ArrayList<SimToken>()
         var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0; var slips = 0; var omits = 0
+        var curSp: String? = null
         for ((wi, w) in words.withIndex()) {
-            val letters = aims(w, rnd)
+            val spl = if (spInject > 0.0) spPairs[w]?.let { l -> if (rnd.nextDouble() < spInject) l[rnd.nextInt(l.size)] else null } else null
+            if (spl != null) { curSp = spl; spInjected++ }
+            val letters = aims(spl ?: w, rnd)
             // a forced real-word slip (rwInject): one tap of a word typed without other mistakes lands on an adjacent letter that makes another lexicon word
             var forced = -1; var forcedTo = 0
             if (rwInject > 0.0 && rnd.nextDouble() < rwInject && w.all { it in 'a'..'z' } && letters.size == w.length && letters.indices.all { letters[it] == w[it].code }) {
@@ -228,11 +237,11 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
             trace?.add(doubleArrayOf(if (slipKey != 0) slipKey.toDouble() else 32.0, sp[0], sp[1]))
             val k = geometry.printedKey(sp[0], sp[1])
             if (k.code == 32 || !(k.isLetter || k.isDigit)) {
-                out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits)
-                curX = ArrayList(); curY = ArrayList(); curW = ArrayList(); hidden = 0; ool = 0; slips = 0; omits = 0
+                out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits, curSp)
+                curX = ArrayList(); curY = ArrayList(); curW = ArrayList(); hidden = 0; ool = 0; slips = 0; omits = 0; curSp = null
             } else { curX += sp[0]; curY += sp[1]; hidden++; if (slipKey != 0) slips++ }
         }
-        if (curW.isNotEmpty()) out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits)
+        if (curW.isNotEmpty()) out += SimToken(curW.toList(), curX.toDoubleArray(), curY.toDoubleArray(), hidden, ool, slips, omits, curSp)
         return out.filter { it.xs.isNotEmpty() }
     }
 }

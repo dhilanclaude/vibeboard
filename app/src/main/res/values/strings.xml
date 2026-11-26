@@ -1228,6 +1228,8 @@ New dictionary:
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
     <string name="vb_repair_stray_spaces">Repair stray spaces</string>
     <string name="vb_repair_stray_spaces_summary">When a thumb brushes the space bar in the middle of a word (hel lo), the two pieces are joined into one word like an autocorrection once the next word ends, if the word is clearly more likely than the two pieces. Backspace over the space after it, then tap the pieces in the suggestions, to bring them back.</string>
+    <string name="vb_spelling_channel">Correct spelling mistakes</string>
+    <string name="vb_spelling_channel_summary">The word decoder also considers spelling mistakes that are not slips of the thumb: a doubled or missing letter, two letters swapped, a wrong vowel (tommorow, definately). Each is priced by how often people make it, and a word you meant stays as typed unless the evidence is strong.</string>
     <string name="vb_repair_missing_spaces">Repair missing spaces</string>
     <string name="vb_repair_missing_spaces_summary">When a tap meant for the space bar lands on a letter (hellobworld), the two words are inserted like an autocorrection; Backspace right after brings back what you typed. Only while the keyboard\'s own corrector decides</string>
     <string name="vb_decoder_cascade">Language model as a second opinion (experimental)</string>

@@ -196,6 +196,8 @@ class DecoderEvent(
     var personalStore: Int = -1,
     /** schema 16: the version of the decision rule the would-be decision ([wouldKind], [wouldIndex]) was taken with (LiveDecoder.RULE_VERSION); 0: not recorded (older logs, the rule of version 1) */
     var ruleVersion: Int = 0,
+    /** the spelling-channel edit kinds (SpellEdit.kind letters) of the live output's reading; memory only, for the counters (section "Spelling mistakes as edits of the channel") */
+    @Transient var spellEdit: String? = null,
     /** schema 19: the right-context check of this word once the next word was committed (dev.vibeboard.shadow.PrevCheck); null: not attempted */
     var prev: PrevLog? = null,
     /** schema 22: the best reading of the token as two to four words (the segmentation); null: none was generated */
@@ -494,6 +496,7 @@ class TuningLog(private val day: () -> Long) {
         val d = o.decoder
         // section "Slips": a word the keyboard knows replaced by another word while the decoder decided (counted, the strings are not kept)
         try { countWordToWord(o.typed, o.committed, o.typedValid, d, outcome) } catch (_: Throwable) {}
+        try { for (c in spellingCounters(o.typed, o.committed, d, outcome)) VbCollect.countOnly(c) } catch (_: Throwable) {}
         if (d != null) completeDecoder(o, d, finalWord)
         if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
@@ -677,4 +680,21 @@ fun wordToWordCounters(typed: String?, committed: String?, typedValid: Boolean?,
     if (d == null || !d.live || typedValid != true || typed == null || committed == null) return emptyList()
     if (committed.contains(' ') || committed.replace("'", "").equals(typed.replace("'", ""), ignoreCase = true)) return emptyList()
     return if (outcome.undone) listOf(WORD_TO_WORD, WORD_TO_WORD_RESTORED) else listOf(WORD_TO_WORD)
+}
+
+/** Section "Spelling mistakes as edits of the channel": the decoder (live) committed a reading that used a spelling edit (counters; the strings are not kept). */
+const val SPELLING_REPAIRED = "decoder.spelling.repaired"
+/** ... by the kind of its first spelling edit: decoder.spelling.repaired.s (a letter for another), .o (a letter left out), .x (an extra letter), .w (two letters swapped) */
+const val SPELLING_REPAIRED_BY = "decoder.spelling.repaired."
+/** ... and the user restored the typed string (undo through Backspace or the strip). */
+const val SPELLING_RESTORED = "decoder.spelling.restored"
+
+/** The counters a finished word bumps when the live decision's output used a spelling edit ([DecoderEvent.spellEdit]) and that output was committed. */
+fun spellingCounters(typed: String?, committed: String?, d: DecoderEvent?, outcome: TuningOutcome): List<String> {
+    val k = d?.spellEdit ?: return emptyList()
+    if (!d.live || typed == null || committed == null || k.isEmpty()) return emptyList()
+    if (committed.replace("'", "").equals(typed.replace("'", ""), ignoreCase = true)) return emptyList()
+    val out = arrayListOf(SPELLING_REPAIRED, SPELLING_REPAIRED_BY + k[0])
+    if (outcome.undone) out += SPELLING_RESTORED
+    return out
 }
