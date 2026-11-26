@@ -470,18 +470,23 @@ object KeyViz {
         val text = "Key-target overlay (lines): $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         var tb: Bitmap? = null
         try {
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = themeText() }
             val lay = layoutText(text, (w - 12).toFloat()) { s, size -> tp.textSize = size; tp.measureText(s) }
             tp.textSize = lay.size
             val bw = minOf(w, lay.width.toInt() + 12); val bh = (lay.size * lay.lines.size + 7f).toInt()
             tb = Bitmap.createBitmap(maxOf(1, bw), maxOf(1, bh), Bitmap.Config.ARGB_8888)
             val c = Canvas(tb)
-            c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { color = Color.argb(170, 0, 0, 0) })
+            c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { color = themeBack() })
             for ((i, line) in lay.lines.withIndex()) c.drawText(line, 6f, lay.size * (i + 1) + 1f, tp)
         } catch (_: Throwable) {}
         fastPictures.incrementAndGet()
         return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(eff), alt?.let { pathOf(it) }, tb, false, eventAt)
     }
+
+    /** the theme's colors for the overlay (the fast path): its text in the key text color on the key color, the bold lines in the action key's color, the dashed ones in the key text color (not the pixel reference) */
+    private fun themeText(): Int = try { Settings.getValues().mColors.get(ColorType.KEY_TEXT) or (0xFF shl 24) } catch (_: Throwable) { Color.WHITE }
+    private fun themeBack(): Int = try { (Settings.getValues().mColors.get(ColorType.KEY_BACKGROUND) and 0x00FFFFFF) or (0xE0 shl 24) } catch (_: Throwable) { Color.argb(170, 0, 0, 0) }
+    private var overlayColors: Any? = null
 
     private val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = BOLD; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = THIN; pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f) }
@@ -647,6 +652,12 @@ object KeyViz {
             if (cols !== shapeColors) { shapeColors = cols; shapePaint.color = (cols.get(ColorType.KEY_TEXT) and 0x00FFFFFF) or (SHAPE_ALPHA shl 24) }
             p.eff?.let { canvas.drawPath(it, shapePaint) }
         } else {
+            val cols = Settings.getValues().mColors
+            if (cols !== overlayColors) {
+                overlayColors = cols
+                boldPaint.color = cols.get(ColorType.ACTION_KEY_BACKGROUND) or (0xFF shl 24)
+                dashPaint.color = (cols.get(ColorType.KEY_TEXT) and 0x00FFFFFF) or (0xB0 shl 24)
+            }
             p.alt?.let { canvas.drawPath(it, dashPaint) }
             p.eff?.let { canvas.drawPath(it, boldPaint) }
             p.textBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
