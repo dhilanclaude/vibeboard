@@ -124,4 +124,23 @@ class SaveHubTest {
         r.dirty("collector"); r.advance(r.minutes(4.0)); assertEquals(1, r.writes("collector"))
         r.advance(r.minutes(1.1)); assertEquals(2, r.writes("collector"))
     }
+
+    /** accept step 18 on builds 107 to 109: words typed a few seconds before an export (and a restart) were not on disk; the export now flushes, without a count */
+    @Test fun anExportWritesWhatChangedAtOnceAndLeavesNoCount() {
+        val r = Rig()
+        r.dirty("personal"); r.dirty("collector"); r.advance(10_000)
+        assertEquals(0, r.written.size)                     // the delay: nothing on disk yet
+        r.hub.flushAll("export")
+        assertEquals(setOf("personal", "collector"), r.written.map { it.second }.toSet())
+        assertEquals(emptyList<String>(), r.counts)         // an export must not change what it exports
+    }
+
+    @Test fun theProductionHubFlushesWhatWasMarkedChanged() {
+        var written = 0
+        SaveHub.dirty("test_store") { written++ }
+        SaveHub.flushAll("export")
+        assertEquals(1, written)
+        SaveHub.flushAll("export")
+        assertEquals(1, written)
+    }
 }
