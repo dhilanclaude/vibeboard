@@ -29,6 +29,8 @@ import kotlin.test.assertTrue
 class VbSearchTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val container = SettingsContainer(context)
+    init { VbSearch.showStateRowsForTest = true }   // the state rows are found here as if their state applied
+    @kotlin.test.AfterTest fun resetStateRows() { VbSearch.showStateRowsForTest = false }
 
     private val main: File = listOf("src/main/java", "app/src/main/java").map(::File).first { it.isDirectory }
     private fun source(path: String) = File(main, path).readText()

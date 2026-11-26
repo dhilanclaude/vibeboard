@@ -302,6 +302,66 @@ object KeyPriors {
         if (keyboard == null || !enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { zeroField(it.profile.signature) }
     } catch (_: Throwable) { null }
 
+    // ---- web-address fields (p2-warmstart): the learned centers without the machinery
+
+    /** "Use my key centers in address fields" (default on): the tap decision in a web-address field uses the no-context function of the ordinary letters layout */
+    const val URL_PREF = "vb_offsets_in_url_fields"
+    const val URL_DEFAULT = true
+    /** the open field is a web address and the setting is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
+    @Volatile @JvmField var urlField = false
+
+    /** the decision function without context of the ordinary letters layout whose letters sit where this (address field) layout's do, and the codes whose cell is the same on both */
+    class AliasField(val urlSignature: String, val field: TapField, val same: Set<Int>)
+    @Volatile private var aliasMemo: AliasField? = null
+
+    /** the 26 letters at the same place and size (within 1.5 px) and the same keyboard width */
+    @JvmStatic fun sameLetterCells(a: KeyboardGeometry, b: KeyboardGeometry): Boolean {
+        if (Math.abs(a.widthPx - b.widthPx) > 2.0) return false
+        for (c in 'a'..'z') {
+            val x = a.byCode[c.code] ?: return false; val y = b.byCode[c.code] ?: return false
+            if (Math.abs(x.cx - y.cx) > 1.5 || Math.abs(x.cy - y.cy) > 1.5 || Math.abs(x.w - y.w) > 1.5 || Math.abs(x.h - y.h) > 1.5) return false
+        }
+        return true
+    }
+
+    private fun sameCell(a: dev.vibeboard.engine.decode.Key, b: dev.vibeboard.engine.decode.Key) =
+        Math.abs(a.cx - b.cx) <= 1.5 && Math.abs(a.cy - b.cy) <= 1.5 && Math.abs(a.w - b.w) <= 1.5 && Math.abs(a.h - b.h) <= 1.5
+
+    /**
+     * For a touch in a web-address field ([urlField]) on a layout that has no data of its own (its signature differs from the ordinary layout's by the bottom row,
+     * so no touch model or learned centers exist for it): the no-context function of the ordinary layout with the same letters, if one was used in this process.
+     * Null: not in play (the hit regions or the printed keys decide as before). Only reads; nothing is learned, counted or stored.
+     */
+    @JvmStatic fun aliasFor(keyboard: Keyboard?): AliasField? = try {
+        if (!urlField || keyboard == null || !enabled || oldRule || !applicable(keyboard)) null
+        else VbTouch.geometryFor(keyboard)?.let { g ->
+            val sig = g.profile.signature
+            if (touchOf.containsKey(sig)) null
+            else {
+                val kg = dev.vibeboard.shadow.ShadowTouch.keyboardGeometry(g)
+                val memo = aliasMemo
+                val src = touchOf.entries.firstOrNull { it.key != sig && sameLetterCells(it.value.geometry, kg) }
+                val f = src?.let { zeroField(it.key) }
+                if (src == null || f == null) null
+                else if (memo != null && memo.urlSignature == sig && memo.field === f) memo
+                else AliasField(sig, f, src.value.geometry.keys.filter { k -> kg.byCode[k.code]?.let { sameCell(it, k) } == true }.map { it.code }.toSet()).also { aliasMemo = it }
+            }
+        }
+    } catch (_: Throwable) { null }
+
+    /**
+     * The key the address-field function gives a touch at ([x], [y]) printed on [stock] (decided by the hit regions as [static]): only between keys whose cell is the
+     * same on both layouts (the letters and, when it sits in the same place, the space bar); a touch on a key the ordinary layout does not have (a slash, a ".com"
+     * key) stays with the key printed there.
+     */
+    @JvmStatic fun decideAlias(a: AliasField, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key {
+        val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
+        if (pc !in a.same) return static
+        val code = a.field.decide(x.toDouble(), y.toDouble(), pc, null)
+        if (code !in a.same) return static
+        return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }
+    }
+
     /** the key the no-context function [f] gives a touch at ([x], [y]) printed on [stock] ([decide] without a snapshot) */
     @JvmStatic fun decideZero(f: TapField, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key {
         if (why != null) { why[0] = -1; why[1] = -1 }
@@ -1096,7 +1156,14 @@ class PriorTouch {
         if (s == null) {
             // no prior in play for this touch: with Protected or Free the same decision function with the context term zero (Off: null, the hit regions)
             val z = KeyPriors.zeroFor(keyboard)
-            if (z == null) { if (TestHook.on) hook(keyboard, static, false); return static }
+            if (z == null) {
+                // an address field on a layout with no data of its own: the learned centers of the ordinary layout with the same letters, no context (nothing is recorded)
+                val al = KeyPriors.aliasFor(keyboard)
+                val o = if (al == null) static else KeyPriors.decideAlias(al, keyboard, x, y, static, stock)
+                if (al != null && first) { first = false; kept = o; keptX = x; keptY = y }
+                if (TestHook.on) hook(keyboard, o, false)
+                return o
+            }
             val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
             if (first) { first = false; kept = out; keptX = x; keptY = y }
             if (TestHook.on) hook(keyboard, out, false)

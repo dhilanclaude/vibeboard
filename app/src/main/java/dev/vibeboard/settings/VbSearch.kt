@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.settings
 
+import helium314.keyboard.latin.utils.prefs
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
@@ -60,9 +61,14 @@ class VbEntry(
     val keywords: String,
     val screen: VbScreen,
     val opens: VbScreen? = null,
+    /** the row is on its screen only in some states: it is a search result only then (null: always) */
+    val appliesWhen: ((android.content.Context) -> Boolean)? = null,
 )
 
 object VbSearch {
+    /** tests: state rows (entries with appliesWhen) count as applying */
+    @Volatile @JvmField var showStateRowsForTest = false
+
     private const val COLLECT = "collect data statistics logging privacy"
     private const val DEBUG = "debug developer"
 
@@ -88,6 +94,8 @@ object VbSearch {
             "key targets shapes borders regions lines draw show visualize", VbScreen.DATA),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
+        VbEntry(KeyPriors.URL_PREF, R.string.vb_offsets_in_url_title, R.string.vb_offsets_in_url_summary,
+            "key targets address url web browser field centers offsets learned", VbScreen.DATA),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
             "$COLLECT thumbs taps keys", VbScreen.DATA),
         VbEntry(CollectPrefs.TUNING, R.string.vb_collect_tuning_title, R.string.vb_collect_tuning_summary,
@@ -190,7 +198,8 @@ object VbSearch {
         VbEntry("vb_llm_delete", R.string.vb_llm_delete, null,
             "model language llm gguf remove erase", VbScreen.MODEL),
         VbEntry("vb_llm_interrupted", R.string.vb_llm_interrupted, R.string.vb_llm_interrupted_summary,
-            "model language llm retry load crashed", VbScreen.MODEL),
+            "model language llm retry load crashed", VbScreen.MODEL,
+            appliesWhen = { c -> try { dev.vibeboard.llm.LlmRuntime.get(c.applicationContext, c.applicationContext.prefs()).engine.lastLoadDidNotFinish() } catch (_: Throwable) { false } }),
         VbEntry("vb_llm_download", R.string.vb_llm_category_download, R.string.vb_llm_download_explainer,
             "model language llm gguf get internet browser licence license", VbScreen.MODEL),
         VbEntry(LlmPrefs.SHADOW, R.string.vb_llm_shadow, R.string.vb_llm_shadow_summary,
@@ -203,6 +212,8 @@ object VbSearch {
             "model language llm advanced cpu cores threads speed performance battery power", VbScreen.MODEL),
         VbEntry(LlmPrefs.WAIT, R.string.vb_llm_threads_wait, R.string.vb_llm_threads_wait_summary,
             "model language llm advanced threads wait sleep spin spinning polling busy cpu battery power drain", VbScreen.MODEL),
+        VbEntry(LlmPrefs.IDLE_UNLOAD, R.string.vb_llm_idle, R.string.vb_llm_idle_summary,
+            "model language llm unload idle memory ram load loaded keep never minutes hour", VbScreen.MODEL),
         VbEntry(LlmPrefs.STRATEGY, R.string.vb_llm_strategy, null,
             "model language llm scoring batched sequential speed performance", VbScreen.MODEL),
         VbEntry(LlmPrefs.THREAD_PRESET, R.string.vb_llm_thread_setup, null,
@@ -223,7 +234,7 @@ object VbSearch {
 
     /** the entries as search results: a result shows where the setting is and opens that screen */
     fun createSettings(context: Context): List<Setting> = entries.map { entry ->
-        Setting(context, entry.key, entry.title, entry.summary, entry.keywords) { setting ->
+        Setting(context, entry.key, entry.title, entry.summary, entry.keywords, visibleWhen = entry.appliesWhen?.let { f -> { showStateRowsForTest || f(context) } }) { setting ->
             val target = entry.opens ?: entry.screen
             val where = if (entry.key == entry.screen.entryKey) null else stringResource(entry.screen.title)
             Preference(

@@ -3728,3 +3728,35 @@ speed and only the causes that do not depend on speed can be compared): taps wit
 non-tap character 98 -> 32 (the rest: letters typed into a re-opened word); table requests lost (taps whose slot's table was dropped, never asked or thrown away) 478 -> 226 of 1,472.
 With 900 ms per tap (the model keeps up; 70 words): taps with a prior 94.1 % -> 100 %, word starts with a prior 100 % -> 100 %, taps with the model's table 87.9 % -> 91.4 %, word starts 97.4 %
 -> 98.2 %. Left: words that begin with a long-press character have no table in the slot of their first letter.
+
+## 77. Warm start: the model is woken with the field, and the reason it was not used is recorded (branch p2-warmstart)
+
+Finding: the live decision of the FIRST word of a field almost never had the model's answer in time, while later words usually did, and the inspector said "no model ready". Cause:  needed the model loaded AND the field's context warm (a request of
+this field answered within `WARM_MS` = 60 s without a full re-evaluation), the warm mark was cleared at every field start, and only an answered request set it; the
+context prefetch also required `cascadeReady()`, so a cold field could never warm itself before the prediction after its first space.
+
+Changes:
+- `LlmGlueCore.wake()` (field start and keyboard shown, `VbCollect.fieldStarted`, off the main thread, only when every-word asking is on and not in password,
+  lock-screen or unknown fields): the engine's prefetch job loads an unloaded model and evaluates the empty context; its completion sets the warm mark
+  (`markWarm`), recorded as the timing stages `llm_wake` (n 1: a load was needed) and `llm_wake_ready` (ms from the wake to the warm mark).
+- `prefetch` needs only "model installed and on" (the engine decides about a model it gave up on). `CascadeLive.maybePrefetch` (first letter of a word) wakes an
+  unloaded model and re-prefetches when the context is no longer warm, instead of dropping the model after a pause; the same text is skipped only while warm.
+  The 60 s warm rule stays: it protects the request from a stale context (its answer would need a full re-evaluation and be late); what changed is that a stale
+  context is refreshed ahead of the word. An engine unload (`llm_unload_*`) clears the mark at once.
+- `ModelWhy` (0 ready, 1 off or not installed, 2 not loaded, 3 loading, 4 loaded but the context not ready, 5 given up on): `LlmGlueCore.cascadeWhy()`;
+  `cascadeReady()` is `cascadeWhy() == READY`. The inspector shows the reason in the model column and the meta line ("model not loaded (unloaded while idle)" ...);
+  the word being typed asks again at every redraw, a decided word keeps the reason of its moment.
+- Export schema 38: a 14th number in the decoder row's `cascade` element, `model_why` (the ModelWhy at the word's last decision; -1 not recorded).
+  New counters: `llm_load_unfinished` (a start found a leftover load marker), `llm_load_auto_retry`, `llm_load_refused`.
+- Load guard: two unfinished loads in a row no longer refuse at once: the next load makes ONE automatic retry (the marker gets a third line `auto`); a retry that
+  does not return either sets the guard as before (shown on the Language model screen; the row is a settings-search result only then, `VbEntry.appliesWhen`). While the
+  model is installed but not in use, the suggestion strip shows one notice at a field start (at most every 6 hours; tapping it opens the Language model screen).
+- "Unload the model when idle" (end of the Language model screen, in the search): after 10 minutes / after 1 hour / never. Default: never for a model file under
+  150 MB, 10 minutes above. With "never" the engine keeps the model mapped while the process lives (the worker sleeps; no CPU) and loads it at the first wake after a
+  process start.
+- Address fields ("Use my key centers in address fields", `vb_offsets_in_url_fields`, default on, at the end of the key-target rows on the Vibeboard data screen, in the
+  search): in a field whose input type is a web address the machinery stays off (nothing is learned, counted, sampled or stored; the Keep gate stays closed) but the tap
+  decision reads the learned centers: `KeyPriors.aliasFor` finds the ordinary layout of this process whose 26 letters sit where the address layout's do (its signature
+  differs by the bottom row, so it has no data of its own) and `decideAlias` applies that layout's no-context function (context term zero, the same function Protected
+  and Free use where no prior is in play) between keys whose cell is the same on both layouts; a touch on a key the ordinary layout does not have (a slash, a ".com" key)
+  keeps the printed key. Off keeps the hit regions; password fields are untouched. It needs an ordinary field to have been used since the keyboard process started.

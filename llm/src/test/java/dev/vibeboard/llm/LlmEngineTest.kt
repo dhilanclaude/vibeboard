@@ -75,8 +75,8 @@ class LlmEngineTest {
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
         assertEquals("2\n\n", spy.seen, "this load is the second one that was started in a row: the count was written before it")
         assertTrue(!marker().exists() && !e.lastLoadDidNotFinish(), "a finished load resets the count")
-        // then: two unfinished loads in a row
-        marker().writeText("2\n\n")
+        // then: two unfinished loads in a row and the one automatic retry did not return either (the marker says "auto")
+        marker().writeText("3\n\nauto\n")
         val b2 = FakeBackend()
         e = LlmEngine(b2, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
         e.setModel(model.path)
@@ -89,6 +89,31 @@ class LlmEngineTest {
         assertTrue(!e.lastLoadDidNotFinish() && !marker().exists())
         assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
         assertEquals(1, b2.loadCount.get()); assertTrue(!marker().exists())
+    }
+
+    @Test fun twoUnfinishedLoadsGetOneAutomaticRetryAtTheNextStartBeforeTheGuardGivesUp() {
+        marker().writeText("2\n\n")                                  // the process died inside two loads in a row; no retry made yet
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val b = FakeBackend(); val spy = MarkerSpy(b, marker())
+        val e = LlmEngine(spy, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
+        e.eventListener = LlmEngine.EngineListener { kind, _ -> events += kind }
+        e.setModel(model.path)
+        assertTrue(!e.lastLoadDidNotFinish(), "before the retry the screen says nothing")
+        assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a")))
+        assertEquals(1, b.loadCount.get(), "the retry loaded the model")
+        assertEquals("3\n\nauto\n", spy.seen, "the count goes on and the marker says that the retry was made")
+        assertTrue(!marker().exists() && !e.lastLoadDidNotFinish(), "it returned: the guard is gone")
+        assertTrue("llm_load_unfinished" in events && "llm_load_auto_retry" in events && "llm_load_refused" !in events, "$events")
+        // the retry itself died: the next start refuses and counts it
+        marker().writeText("3\n\nauto\n")
+        val ev2 = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val b2 = FakeBackend()
+        val e2 = LlmEngine(b2, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it }
+        e2.eventListener = LlmEngine.EngineListener { kind, _ -> ev2 += kind }
+        e2.setModel(model.path)
+        assertIs<LlmOutcome.Failed>(e2.scoreAndWait("hello", listOf("a")))
+        assertEquals(0, b2.loadCount.get()); assertTrue(e2.lastLoadDidNotFinish())
+        assertTrue("llm_load_refused" in ev2 && "llm_load_auto_retry" !in ev2, "$ev2")
     }
 
     @Test fun aMarkerOfAnotherAppVersionDoesNotCount() {
@@ -115,7 +140,7 @@ class LlmEngineTest {
     }
 
     @Test fun aNewlyImportedModelIsAFreshStart() {
-        marker().writeText("2\n\n")
+        marker().writeText("3\n\nauto\n")
         val b = FakeBackend()
         val e = engine(b)
         e.setModel(model.path)

@@ -21,6 +21,9 @@ object LlmPrefs {
     /** advanced, on by default: the model's compute threads sleep between pieces of work instead of spinning (ThreadSetup.POLL_WAIT / POLL_SPIN) */
     const val WAIT = "vb_llm_threads_wait"
     const val DEFAULT_THREADS = 4
+    /** when the idle model is unloaded: absent = automatic (never for a model file under [SMALL_MODEL_BYTES], else after 10 minutes), "10m", "1h" or "never" */
+    const val IDLE_UNLOAD = "vb_llm_idle_unload"
+    const val SMALL_MODEL_BYTES = 150L * 1024 * 1024
     /** advanced, off by default: the two word-mixture weights below replace the catalog's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
     const val CUSTOM_MIX = "vb_custom_mix"
     /** the custom n-gram weight (a decimal number as text, 0 to 1); absent: the loaded model's catalog value */
@@ -29,6 +32,19 @@ object LlmPrefs {
     const val CUSTOM_MIX_MODEL = "vb_custom_mix_model"
     /** the custom replacement margin (a decimal number as text, 0 to 3): how far another reading must lead the typed string; absent: the default in effect (CascadeRule.MIX_MARGIN) */
     const val CUSTOM_MIX_MARGIN = "vb_custom_mix_margin"
+
+    /** the choice the idle-unload row shows for a model file of [modelBytes] bytes: "10m", "1h" or "never" (the automatic choice resolved) */
+    fun idleChoice(prefs: SharedPreferences, modelBytes: Long): String = idleChoiceOf(prefs.getString(IDLE_UNLOAD, ""), modelBytes)
+    /** the same from the stored text: the automatic choice (nothing stored) is "never" for a model file under [SMALL_MODEL_BYTES], else "10m" */
+    fun idleChoiceOf(stored: String?, modelBytes: Long): String = when (stored) {
+        "10m", "1h", "never" -> stored
+        else -> if (modelBytes in 1 until SMALL_MODEL_BYTES) "never" else "10m"
+    }
+    fun idleMs(choice: String): Long = when (choice) { "never" -> 0L; "1h" -> 3_600_000L; else -> 600_000L }
+    /** milliseconds without use before the model is unloaded; 0 = never */
+    fun idleUnloadMs(prefs: SharedPreferences, modelBytes: Long): Long = idleMs(idleChoice(prefs, modelBytes))
+    /** the next choice when the row is tapped: after 10 minutes, after 1 hour, never, after 10 minutes */
+    fun nextIdleChoice(choice: String) = when (choice) { "10m" -> "1h"; "1h" -> "never"; else -> "10m" }
 
     fun shadowEnabled(prefs: SharedPreferences, modelInstalled: Boolean) = prefs.getBoolean(SHADOW, modelInstalled)
     fun rerankEnabled(prefs: SharedPreferences) = prefs.getBoolean(RERANK, false)
@@ -110,6 +126,7 @@ object LlmRuntime {
     private fun create(app: Context, prefs: SharedPreferences?): Instance {
         val store = ModelStore(dir(app))
         val p = prefs ?: app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
+        idlePrefs = p
         val engine = LlmEngine(
             NativeBackend(),
             app.applicationInfo.nativeLibraryDir ?: "",
@@ -134,8 +151,10 @@ object LlmRuntime {
         ModelProfiles.active = m?.profile ?: ModelProfiles.LFM_350M
         ModelProfiles.activeIdentity = modelMarker
         engine.setModel(m?.file?.path, m?.verified == true, m?.identity, m?.profile?.priming)
+        idlePrefs?.let { engine.setIdleUnload(LlmPrefs.idleUnloadMs(it, m?.file?.length() ?: 0L)) }   // the idle unload setting (a small model stays loaded by default)
     }
 
+    @Volatile private var idlePrefs: SharedPreferences? = null
     @Volatile private var seenFingerprint: String? = null
 
     /**

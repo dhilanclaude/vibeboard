@@ -67,7 +67,7 @@ class LlmEngine(
         @Volatile var strategy: Int = LlmStrategy.DEFAULT,
         /** pool, priority, cpu confinement of the compute threads */
         @Volatile var thread: ThreadSetup = ThreadSetup(),
-        val idleUnloadMs: Long = 10 * 60_000L,
+        var idleUnloadMs: Long = 10 * 60_000L,
         /** after a failed load, wait this long before trying again; also the longest block after repeated errors */
         val retryAfterFailureMs: Long = 5 * 60_000L,
         /**
@@ -121,7 +121,18 @@ class LlmEngine(
         private set
     @Volatile private var loadingNow = false
     @Volatile private var modelPinned = false
-    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && !modelPinned && modelPath?.let { unfinishedLoads(File(it + LOAD_MARKER)) >= REFUSE_AFTER } == true)
+    /** true while a native load runs (the inspector and the screens say "loading") */
+    val loading: Boolean get() = loadingNow
+    /**
+     * The guard is set: this process refused to load, or the marker shows two unfinished loads AND the one automatic retry ([autoRetried]) did not return
+     * either. A marker with two unfinished loads and no retry yet is not reported: the next load by this process tries once more by itself.
+     */
+    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && !modelPinned && modelPath?.let { val m = File(it + LOAD_MARKER); unfinishedLoads(m) >= REFUSE_AFTER && autoRetried(m) } == true)
+
+    /** the marker says that the one automatic retry was made (third line "auto"; same app version) */
+    private fun autoRetried(marker: File): Boolean = try { val l = marker.readLines(); l.size >= 3 && l[1] == settings.appVersion && l[2] == "auto" } catch (_: Throwable) { false }
+    /** this process makes the automatic retry (set by the first load attempt that finds the guard); the marker it writes carries "auto" */
+    private var autoRetrying = false
 
     /** consecutive loads that started and never finished, from the marker file; 0 if there is none, or it was written by another app version */
     private fun unfinishedLoads(marker: File): Int = try {
@@ -209,7 +220,7 @@ class LlmEngine(
 
     private fun setModelOnWorker(path: String?, pinned: Boolean, identity: String?, priming: String?) = control {
         modelPinned = pinned   // a hash-verified known model never gets a marker and is never refused
-        markerChecked = false; loadInterrupted = false   // a model that was just imported is a new chance, whatever happened to the last one
+        markerChecked = false; loadInterrupted = false; autoRetrying = false   // a model that was just imported is a new chance, whatever happened to the last one
         modelPriming = priming
         if (path != modelPath || identity != modelIdentity) {
             unloadModel("model_change")
@@ -233,7 +244,7 @@ class LlmEngine(
 
     private fun retryOnWorker() {
         modelPath?.let { try { File(it + LOAD_MARKER).delete() } catch (_: Throwable) {} }
-        markerChecked = true; blockedUntil = 0L; failures = 0; blocks = 0
+        markerChecked = true; autoRetrying = false; blockedUntil = 0L; failures = 0; blocks = 0
         state = if (modelPath == null) State.NoModel else State.Unloaded
     }
 
@@ -259,6 +270,11 @@ class LlmEngine(
     }
 
     fun threads(): Int = settings.threads
+
+    /** The idle unload (the setting on the Language model screen): milliseconds without use before the model is unloaded; 0 = never. Takes effect at once. */
+    fun setIdleUnload(ms: Long) = control { settings.idleUnloadMs = ms.coerceAtLeast(0L) }
+
+    fun idleUnloadMs(): Long = settings.idleUnloadMs
 
     fun setStrategy(strategy: Int) = control {
         settings.strategy = strategy
@@ -533,9 +549,13 @@ class LlmEngine(
                     val next = nextWaiting()
                     if (next != null) { job = next; running = true; runningPurpose = next.purpose; break }
                     if (loaded) {
-                        val remaining = lastUse + settings.idleUnloadMs - nowMs()
-                        if (remaining <= 0) { idleUnload = true; running = true; break }
-                        wake.awaitNanos(remaining.coerceAtMost(60_000L) * 1_000_000L)
+                        val idle = settings.idleUnloadMs
+                        if (idle <= 0L) wake.await()   // never unload by idle (the setting): the loaded model stays; the worker sleeps until a request comes
+                        else {
+                            val remaining = lastUse + idle - nowMs()
+                            if (remaining <= 0) { idleUnload = true; running = true; break }
+                            wake.awaitNanos(remaining.coerceAtMost(60_000L) * 1_000_000L)
+                        }
                     } else wake.await()
                 }
                 if (running) { preempting = false; yielded = false; guarded { backend.clearCancel() } }   // under the lock: a cancel() for this job cannot be lost
@@ -632,7 +652,14 @@ class LlmEngine(
         if (!markerChecked) {
             markerChecked = true
             if (modelPinned) { try { marker.delete() } catch (_: Throwable) {} }   // a stale marker of a pinned model says nothing
-            else if (unfinishedLoads(marker) >= REFUSE_AFTER) loadInterrupted = true
+            else {
+                val n = unfinishedLoads(marker)
+                if (n >= 1) emit("llm_load_unfinished", n.toFloat())   // a leftover marker: the process died inside a load (counted per start that finds it)
+                if (n >= REFUSE_AFTER) {
+                    if (autoRetried(marker)) { loadInterrupted = true; emit("llm_load_refused", n.toFloat()) }   // the retry did not return either: give up until the user retries
+                    else { autoRetrying = true; emit("llm_load_auto_retry", n.toFloat()) }                      // one automatic retry at this start
+                }
+            }
         }
         if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
@@ -649,7 +676,7 @@ class LlmEngine(
         loadingNow = true
         guarded { backend.clearCancel() }   // a cancel that came before the load started belongs to the request that is being replaced
         // an unknown model only: the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more)
-        if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n") } catch (_: Throwable) {}
+        if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n" + (if (autoRetrying || autoRetried(marker)) "auto\n" else "")) } catch (_: Throwable) {}
         // the priming text of the model's profile goes in inside the same window (nothing may cancel it); the default text is the native one, nothing to do
         val err = try {
             (guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error").ifEmpty {

@@ -259,6 +259,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_show_key_shapes_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
                     description = stringResource(R.string.vb_show_key_targets_exact_summary))
+                SwitchPreference(stringResource(R.string.vb_offsets_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_PREF, default = dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
+                    description = stringResource(R.string.vb_offsets_in_url_summary))
                 // vibeboard: how the phone is held (posture); at the end of the screen so that the rows above keep their places
                 PreferenceCategory(stringResource(R.string.vb_posture_header))
                 SwitchPreference(stringResource(R.string.vb_posture_touch_title), key = dev.vibeboard.collect.VbPosture.PREF, default = dev.vibeboard.collect.VbPosture.DEFAULT,

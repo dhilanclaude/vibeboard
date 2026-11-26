@@ -36,14 +36,15 @@ class SettingsContainer(context: Context) {
     //  show as disabled (i.e. no interaction possible) -> users confused
     //  show, but change will not do anything because another setting needs to be enabled first -> probably best
     fun filter(searchTerm: String): List<Setting> {
+        val shown = list.filter { it.visibleWhen?.invoke() != false }   // vibeboard: state rows only while they apply
         val term = searchTerm.lowercase()
         val results = LinkedHashSet<Setting>()
-        list.forEach { setting -> if (setting.title.lowercase().startsWith(term)) results.add(setting) }
-        list.forEach { setting -> if (setting.title.lowercase().split(' ').any { it.startsWith(term) }) results.add(setting) }
+        shown.forEach { setting -> if (setting.title.lowercase().startsWith(term)) results.add(setting) }
+        shown.forEach { setting -> if (setting.title.lowercase().split(' ').any { it.startsWith(term) }) results.add(setting) }
         // vibeboard: several words ("key targets") match when each starts a word of the title, then of title, description or keywords
         val words = splitWords(term)
-        list.forEach { setting -> if (words.all { w -> setting.titleWords.any { it.startsWith(w) } }) results.add(setting) }
-        list.forEach { setting -> if (words.all { w -> setting.allWords.any { it.startsWith(w) } }) results.add(setting) }
+        shown.forEach { setting -> if (words.all { w -> setting.titleWords.any { it.startsWith(w) } }) results.add(setting) }
+        shown.forEach { setting -> if (words.all { w -> setting.allWords.any { it.startsWith(w) } }) results.add(setting) }
         return results.toList()
     }
 }
@@ -59,6 +60,8 @@ class Setting(
     @StringRes descriptionId: Int? = null,
     /** vibeboard: extra words that find this setting in the search (synonyms, the screen it is on) */
     val keywords: String = "",
+    /** vibeboard: false hides the setting from the search results (a state row that is on its screen only in some states); null: always */
+    val visibleWhen: (() -> Boolean)? = null,
     private val content: @Composable (Setting) -> Unit
 ) {
     val title = context.getString(titleId)

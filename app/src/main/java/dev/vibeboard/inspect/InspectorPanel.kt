@@ -147,7 +147,7 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
                     b.rule.mixture -> "; model's answer was in time" + (if (t != null && t.modelMs > 0) " (${Math.round(t.modelMs)} ms)" else "")
                     t != null && t.lm != null -> "; model's answer was late" + lateText(t)
                     t != null && !t.finished -> "; model asked, no answer yet"
-                    !s.modelReady -> "; no model ready"
+                    !s.modelReady && s.whyNow() != dev.vibeboard.glue.ModelWhy.READY -> "; " + dev.vibeboard.glue.ModelWhy.text(s.whyNow())
                     else -> "; model not asked about this word"
                 }
             }
@@ -193,6 +193,17 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         return hs
     }
 
+    private val NOT_IN_PLAY = setOf(ModelState.OFF, ModelState.NOT_LOADED, ModelState.LOADING, ModelState.COLD, ModelState.UNUSABLE)
+    /** the model column when the model was not in play: the reason, short */
+    private fun noModelWord(s: ModelState): String = when (s) {
+        ModelState.OFF -> "model off"
+        ModelState.NOT_LOADED -> "model not loaded"
+        ModelState.LOADING -> "model loading"
+        ModelState.COLD -> "model: context not ready"
+        ModelState.UNUSABLE -> "model not usable"
+        else -> "no model"
+    }
+
     private fun modelCells(r: DecisionBreakdown.Row): List<TextView> {
         val ms = if (r.modelMs.isNaN() || r.modelMs <= 0) "" else "\n${Math.round(r.modelMs)} ms"
         return when (r.modelState) {
@@ -202,6 +213,7 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
             ModelState.NO_MODEL -> listOf(cell("no model"), cell("-"))
             ModelState.UNSCORED -> listOf(cell("model could not score"), cell("-"))
             ModelState.PENDING -> listOf(cell("asked, no answer yet"), cell("-"))
+            ModelState.OFF, ModelState.NOT_LOADED, ModelState.LOADING, ModelState.COLD, ModelState.UNUSABLE -> listOf(cell(noModelWord(r.modelState)), cell("-"))
         }
     }
 
@@ -220,6 +232,7 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
                 ModelState.USED -> { cells += cell(nats(m) + (if (e.modelMs > 0) "\n${Math.round(e.modelMs)} ms" else "")); cells += cell(if (b.rule.mixture) nats(b.rule.modelW * m) else "not used") }
                 ModelState.PENDING -> { cells += cell("asking..."); cells += cell("-") }
                 ModelState.NO_MODEL -> { cells += cell("no model"); cells += cell("-") }
+                ModelState.OFF, ModelState.NOT_LOADED, ModelState.LOADING, ModelState.COLD, ModelState.UNUSABLE -> { cells += cell(noModelWord(e.modelState)); cells += cell("-") }
                 else -> { cells += cell("model could not score"); cells += cell("-") }
             }
             val u = if (k != null) k.lmLogProb - k.lmBase else ev.lmLogProb - ev.lmBase
@@ -244,8 +257,8 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         if (!ev.inLexicon && e.known == null) sb.append("Not in the dictionary: its language-model score is the unknown-word share. ")
         DecisionInspector.rankText(b, e)?.let { sb.append("$it. ") } ?: run { if (e.modelState == ModelState.PENDING && b.rule.mixture) sb.append("Rank after the model answers. ") }
         e.why?.let { sb.append("Not among the readings: $it. ") }
-        if (e.modelState == ModelState.NO_MODEL) sb.append("No model to ask. ")
-        if (s.ticket?.context == null && e.modelState != ModelState.NO_MODEL) sb.append("The model read the previous words only (the text before the word was not read for this decision). ")
+        if (e.modelState == ModelState.NO_MODEL || e.modelState in NOT_IN_PLAY) sb.append("No model to ask. ")
+        if (s.ticket?.context == null && e.modelState != ModelState.NO_MODEL && e.modelState !in NOT_IN_PLAY) sb.append("The model read the previous words only (the text before the word was not read for this decision). ")
         return note(sb.toString().trim(), small = true)
     }
 

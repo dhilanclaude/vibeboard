@@ -127,6 +127,7 @@ object CascadeLive {
     fun evaluate(typed: String, r: DecodeResult, ngram: Boolean, s: Settings): Eval {
         thresholdNow = s.threshold
         activeAt = System.currentTimeMillis()
+        whyTyped = typed; whyAtDecision = LlmGlue.modelWhy()   // the reason, at the key that made this string, for the word's export record
         val letters = typed.count { it.isLetter() }
         // every word (vb_model_every_word): the model is asked about every word of MIN_LETTERS letters or more, and its answer, when it is there in time, decides by the
         // mixture (CascadeRule.decide) exactly as for an unsure word; otherwise only where the decoder is unsure
@@ -253,18 +254,23 @@ object CascadeLive {
     @Volatile private var activeAt = 0L
     /** the last text a prefetch was asked for (one per word start) */
     @Volatile private var prefetched: String? = null
+    /** the reason ([dev.vibeboard.glue.ModelWhy]) the model was or was not in play at the latest decision, and for which string */
+    @Volatile private var whyTyped = ""
+    @Volatile private var whyAtDecision = dev.vibeboard.glue.ModelWhy.UNKNOWN
+    /** the reason for [typed]'s latest decision (the commit's own, when no decision was made for it) */
+    fun whyOf(typed: String): Int = if (whyTyped == typed) whyAtDecision else dev.vibeboard.glue.ModelWhy.UNKNOWN
 
     /**
-     * Main thread, after the suggestions of the composing word [typed] were shown. At the first letter of a word, while the cascade is in use and the
-     * model ready, asks the model to evaluate the text before the word now ([readContext], as [submitPending] reads it), so that a question at the end of
+     * Main thread, after the suggestions of the composing word [typed] were shown. At the first letter of a word, while the cascade is in use (or every-word asking is on) and the
+     * model installed (an unloaded model is woken: this is also what warms a cold field), asks the model to evaluate the text before the word now ([readContext], as [submitPending] reads it), so that a question at the end of
      * the word only has to decode its candidates. The prefetch is the model's lowest-priority job and is dropped by nothing it could delay; with
      * next-word predictions on, the prediction after the space has usually evaluated the same text already and the prefetch costs no decode.
      */
     fun maybePrefetch(typed: String, readContext: () -> String?) {
         if (typed.length != 1 || prefetchOff) return
-        if (System.currentTimeMillis() - activeAt > PREFETCH_ACTIVE_MS || !LlmGlue.cascadeReady()) return
+        if (!(askEveryWord || System.currentTimeMillis() - activeAt <= PREFETCH_ACTIVE_MS) || !LlmGlue.canWake()) return   // an unloaded or cold model is woken here, not skipped (it used to need cascadeReady, which a cold field never had)
         val c = readContext() ?: return
-        if (c == prefetched) return
+        if (c == prefetched && LlmGlue.cascadeReady()) return   // the same text again only if the model is not warm for it (after a pause or an unload)
         if (dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(c)) return   // the table request of this word slot reads the same text (a prefetch would replace it while it waits)
         prefetched = c
         LlmGlue.prefetchContext(c)
@@ -353,7 +359,7 @@ object CascadeLive {
     fun forgetContexts() { synchronized(lock) { for (t in tickets.values) t.context = null } }
 
     /** a field change: the tickets go; the device's answer times stay (they describe the device, not the field) */
-    fun reset() { synchronized(lock) { tickets.clear() }; pending = null; current = null; prefetched = null }
+    fun reset() { synchronized(lock) { tickets.clear() }; pending = null; current = null; prefetched = null; whyTyped = "" }
 
     /** tests: also forget the answer times and use the real clock */
     fun resetForTest() { reset(); answerTimes.reset(); clockNs = System::nanoTime }

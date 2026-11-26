@@ -74,6 +74,10 @@ class LlmGlueCore(
     private val contextTransform: (String, Boolean) -> String = { text, _ -> text },
     /** the model is loaded and answers (the engine's state); the cascade is only asked while it is */
     private val modelReady: () -> Boolean = { true },
+    /** a native load runs now (engine.loading) */
+    private val modelLoading: () -> Boolean = { false },
+    /** the engine gave up on the model: a failed load, a blocked retry or the load guard (State.Unavailable) */
+    private val modelUnusable: () -> Boolean = { false },
     /** evaluates a context ahead of a question about it (the engine's lowest-priority job; see [prefetch]); null: none */
     private val prefetcher: ((String) -> Unit)? = null,
     /** energy proxy: the engine's model milliseconds and tokens so far (null: no engine yet); read per committed word */
@@ -227,15 +231,40 @@ class LlmGlueCore(
 
     /**
      * Asks the model to evaluate [context] (the text before the word being typed, as [readContext] gives it) ahead of a question about that word.
-     * Only while the model is on and loaded; never blocks; the engine runs it after every other request.
+     * Also wakes an unloaded model (the engine loads it for the job); never blocks; the engine runs it after every other request. The engine decides about a model it gave up on.
+     * on the model. A finished prefetch marks the context warm ([markWarm]): the evaluated text is what the question will need.
      */
     fun prefetch(context: String) {
-        if (!enabled() || !modelReady()) return
+        if (!enabled()) return
         try { prefetcher?.invoke(context); sink.timing("llm_prefetch", 0f, 1) } catch (_: Throwable) {}
     }
 
+    /**
+     * A field started or the keyboard was shown: wakes the model if it is unloaded and primes its context (empty text; the first letter of the first word
+     * prefetches the real text), so that the first word of the field is decided with the model. Never blocks, never runs the model on the calling thread.
+     */
+    fun wake() {
+        if (!enabled()) return
+        if (!modelReady() || warmAt == 0L) wakeAt = nowMs()
+        prefetch("")
+        sink.timing("llm_wake", 0f, if (modelReady()) 0 else 1)   // n = 1: the model had to be loaded
+    }
+
+    /** A prefetch (or the wake) finished: the engine's context is the one a question will find. Worker thread. */
+    fun markWarm() {
+        val t = nowMs()
+        warmAt = t
+        val w = wakeAt
+        if (w != 0L) { wakeAt = 0L; sink.timing("llm_wake_ready", (t - w).toFloat(), 1) }
+    }
+
+    /** The model was unloaded: what its context held is gone. */
+    fun markCold() { warmAt = 0L }
+
+    @Volatile private var wakeAt = 0L
+
     /** A field started or ended: what was remembered of the last word (its candidates) must not outlive the field. */
-    fun clearSeen() { seen = null; warmAt = 0L }
+    fun clearSeen() { seen = null; warmAt = 0L; wakeAt = 0L }
 
     /** Forgets what is remembered and queued and lets go of the scorer (its engine was shut down, the next request makes a new one). */
     fun reset() {
@@ -251,7 +280,19 @@ class LlmGlueCore(
     /** tests: the context counts as warm now */
     fun warmForTest() { warmAt = nowMs() }
 
-    fun cascadeReady(): Boolean = enabled() && modelReady() && warmAt != 0L && nowMs() - warmAt < WARM_MS
+    /** why the cascade can or cannot ask the model now: one of [ModelWhy]'s constants (READY: it can) */
+    fun cascadeWhy(): Int = when {
+        !enabled() -> ModelWhy.OFF
+        modelUnusable() -> ModelWhy.UNUSABLE
+        !modelReady() -> if (modelLoading() || (wakeAt != 0L && nowMs() - wakeAt < WAKE_LOADING_MS)) ModelWhy.LOADING else ModelWhy.NOT_LOADED
+        warmAt == 0L || nowMs() - warmAt >= WARM_MS -> ModelWhy.COLD
+        else -> ModelWhy.READY
+    }
+
+    /** whether a wake or prefetch would be accepted (the model is installed and on; a model the engine gave up on is retried by the engine itself, which knows its blocks) */
+    fun canWake(): Boolean = enabled()
+
+    fun cascadeReady(): Boolean = cascadeWhy() == ModelWhy.READY
 
     /** swipes (dev.vibeboard.swipe.SwipeModel): the model is on and loaded; no warm context needed, the swipe's own prefetch evaluates it while the finger moves */
     fun swipeReady(): Boolean = enabled() && modelReady()
@@ -442,6 +483,8 @@ class LlmGlueCore(
         const val DEFAULT_SHADOW_SAMPLE_EVERY = 4
         /** a context that was answered longer ago than this is no longer called warm */
         const val WARM_MS = 60_000L
+        /** after a wake request the model counts as "loading" this long (the load starts when the engine reaches the job) */
+        const val WAKE_LOADING_MS = 5_000L
 
         /** "LM  the -1.2  then -3.0  I -4.1": the first four candidates; tokens that cannot be scored show as "?" */
         fun scoreLine(r: LlmResult): String = r.candidates.take(4).joinToString("  ", "LM  ") {
@@ -469,7 +512,7 @@ object LlmGlue {
     }
 
     /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
-    private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1) }
+    private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1); if (kind.startsWith("llm_unload")) try { core.markCold() } catch (_: Throwable) {} }
 
     /**
      * The model was replaced or removed (an import over the old one, a deletion; also by another process, see [fieldChanged]): everything that was derived
@@ -488,7 +531,9 @@ object LlmGlue {
             hook = dev.vibeboard.shadow.DecoderShadow, offload = dev.vibeboard.shadow.DecoderShadow.executor,
             contextTransform = { text, whole -> dev.vibeboard.typing.Truecase.apply(text, whole, prefs?.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false) }, // vibeboard: the model reads normally capitalized text
             modelReady = { engine().state == LlmEngine.State.Ready },
-            prefetcher = { c -> engine().prefetch(c) },
+            modelLoading = { engine().loading },
+            modelUnusable = { engine().state == LlmEngine.State.Unavailable },
+            prefetcher = { c -> engine().prefetch(c) { info -> if (info != null) core.markWarm() } },
             busy = { engine().let { it.busyMs to it.busyTokens } },
             busyBy = { engine().let { it.busyMsByPurpose() to it.busyTokensByPurpose() } },
             sampleEvery = { (try { prefs?.getString(LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() } catch (_: Throwable) { null }) ?: LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY },
@@ -511,6 +556,14 @@ object LlmGlue {
 
     /** Whether the cascade may ask the model for the word being typed (see [LlmGlueCore.cascadeReady]). Any thread. */
     @JvmStatic fun cascadeReady(): Boolean = try { core.cascadeReady() } catch (_: Throwable) { false }
+    /** why the cascade can or cannot ask the model now ([ModelWhy]); any thread */
+    @JvmStatic fun modelWhy(): Int = try { core.cascadeWhy() } catch (_: Throwable) { ModelWhy.UNKNOWN }
+    /** the model is installed and on: a wake or a prefetch would be accepted */
+    @JvmStatic fun canWake(): Boolean = try { core.canWake() } catch (_: Throwable) { false }
+    /** A field started or the keyboard was shown (from VbCollect): wakes an unloaded model and primes its context, off the main thread; see [LlmGlueCore.wake]. */
+    @JvmStatic fun wake() { try { core.wake() } catch (_: Throwable) {} }
+    /** the model is installed and on but the engine does not use it (a failed load, a block, the load guard): the strip says so */
+    @JvmStatic fun installedButUnused(): Boolean = try { app?.let { LlmRuntime.modelInstalled(it) && LlmPrefs.shadowEnabled(prefs ?: return false, true) && engine().let { e -> e.lastLoadDidNotFinish() || e.state == LlmEngine.State.Unavailable } } == true } catch (_: Throwable) { false }
     /** swipes: the model may be asked (on and loaded) */
     @JvmStatic fun swipeReady(): Boolean = try { core.swipeReady() } catch (_: Throwable) { false }
     /** swipes: the text before the cursor as the model reads it (nothing is composing at a swipe's start), null: unreadable. Main thread. */
@@ -589,5 +642,35 @@ object LlmGlue {
             core.reset()
             LlmRuntime.shutdown()
         } catch (_: Throwable) {}
+    }
+}
+
+/**
+ * Why the cascade could or could not ask the model for a word (also exported per decided word, the 14th number of the decoder row's cascade element,
+ * schema 38). 0 = the model could be asked. Never reordered: the numbers are in exports.
+ */
+object ModelWhy {
+    const val READY = 0
+    /** no model installed, or the model switch is off */
+    const val OFF = 1
+    /** installed but not loaded (unloaded after idle, trimmed, or not woken yet) */
+    const val NOT_LOADED = 2
+    /** the model is loading */
+    const val LOADING = 3
+    /** loaded, but its context of this field is not warm yet (nothing evaluated since the field started or since a pause) */
+    const val COLD = 4
+    /** the engine gave up on the model (a failed load, a block after failures, the load guard) */
+    const val UNUSABLE = 5
+    /** not recorded (older builds, words the cascade was not in play for) */
+    const val UNKNOWN = -1
+
+    @JvmStatic fun text(why: Int): String = when (why) {
+        READY -> "ready"
+        OFF -> "model off or not installed"
+        NOT_LOADED -> "model not loaded (unloaded while idle)"
+        LOADING -> "model loading"
+        COLD -> "model loaded, its context not ready yet"
+        UNUSABLE -> "model not usable (a load failed or did not finish)"
+        else -> "no model"
     }
 }

@@ -690,3 +690,9 @@ undoable from the entry, and the learned-corrections list (Text correction scree
   learned pairs themselves (a blocked pair is neither used nor learned again).
 
 **Schema 36: lead histograms and the one writer's rounds** (branch p2-repairs; docs/engine-decoder.md section 74). No new fields, only new counter names (numbers only): `strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET` (VARIANT `mid` or `end`, BLOCKER `joined`, `margin`, `noreading`, `other`, FIRST `t` or `c`, BUCKET `none`, `m20`, `m10`, `m5`, `m2`, `m0`, `p2`, `p5`, `p10`, `p10up`: the one-word reading's lead in nats), `spacefix.lead.BLOCKER.BUCKET` (BLOCKER `margin`, `known`, `stock`, `other`) and `save.round.typing|hide|trim|low_memory|destroy|shutdown` (rounds of writes of the stores). Rule version 21 (word-end stray-space margin 4).
+
+**Schema 38: why the model was not used for a word** (branch p2-warmstart; docs/engine-decoder.md section 77). The decoder row's `cascade` element has a 14th number
+`model_why`: 0 the model could be asked (loaded and its context warm), 1 off or not installed, 2 not loaded, 3 loading, 4 loaded but its context of the field not ready,
+5 the engine gave up on it (failed load, block, load guard), -1 not recorded; it is the state at the word's last live decision (at the commit for a word the decoder did
+not decide). New timing stages: `llm_wake` (n 1: the wake had to load the model), `llm_wake_ready` (ms from the wake to the warm mark), `llm_load_unfinished`,
+`llm_load_auto_retry`, `llm_load_refused` (counts of load-guard events; ms = the count in the marker).

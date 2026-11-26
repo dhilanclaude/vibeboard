@@ -281,11 +281,15 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
+        dev.vibeboard.engine.KeyPriors.urlField = cls == FieldClass.URI && context.prefs().getBoolean(dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.URL_DEFAULT) // an address field: the learned key centers are read, nothing is kept
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
         latest = null
         forgetWordState()
+        // the model is woken now (it may have been unloaded while idle) and its context primed, so that the first word of the field is decided with it; off the main thread,
+        // nothing is read from the field and nothing is kept (not in password, lock-screen or unknown fields)
+        if (!excludedFromWarnings(cls) && dev.vibeboard.shadow.CascadeLive.askEveryWord) try { r.executor.execute { dev.vibeboard.glue.LlmGlue.wake() } } catch (_: Throwable) {}
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.fieldStarted() // the user-word trie for the decoder (read-only), also in private fields
     }
 
@@ -302,6 +306,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.endField()
@@ -361,7 +366,29 @@ object VbCollect {
     private fun warnIfDue(r: Rt) {
         val sink = noticeSink ?: return
         if (!StripNotice.canShow() || excludedFromWarnings(r.collector.fieldClass)) return
-        val st = r.storeIfCreated() ?: return
+        if (saveWarnIfDue(r, sink)) return
+        modelNoticeIfDue(r, sink)
+    }
+
+    /**
+     * The model is installed and on but not in use (a load failed or did not finish, the engine gave up): one short notice in the strip, at most every
+     * [MODEL_NOTICE_EVERY_MS], tapping it opens the Language model screen (where the state row retries the load). Not while the user types, not in private fields.
+     */
+    private fun modelNoticeIfDue(r: Rt, sink: NoticeSink) {
+        val p = r.app.prefs(); val now = System.currentTimeMillis()
+        if (!p.getBoolean(CollectPrefs.WARNINGS, CollectPrefs.DEF_WARNINGS)) return
+        if (!ModelNoticePolicy.due(now, p.getLong(PREF_MODEL_NOTICE_LAST, 0L), dev.vibeboard.glue.LlmGlue.installedButUnused(), MODEL_NOTICE_EVERY_MS)) return
+        if (sink.show(r.app.getString(R.string.vb_warn_model_unused), helium314.keyboard.settings.SettingsDestination.LanguageModel))
+            p.edit().putLong(PREF_MODEL_NOTICE_LAST, now).apply()
+    }
+
+    private const val PREF_MODEL_NOTICE_LAST = "vb_model_notice_last"
+    private const val MODEL_NOTICE_EVERY_MS = 6L * 3600_000L
+
+    /** the save warning, if one is due; true if the sink showed it */
+    private fun saveWarnIfDue(r: Rt, sink: NoticeSink): Boolean {
+        val st = r.storeIfCreated() ?: return false
+        var shown = false
         val p = r.app.prefs()
         val state = SaveWarningPolicy.State(
             p.getString(CollectPrefs.WARN_STATE, null)?.let { n -> SaveHealth.values().firstOrNull { it.name == n } } ?: SaveHealth.UNKNOWN,
@@ -369,13 +396,16 @@ object VbCollect {
         val before = state.health to state.lastWarnedMs
         SaveWarningPolicy.evaluateAndCommit(state, SaveWarningPolicy.healthOf(st), System.currentTimeMillis(),
             p.getBoolean(CollectPrefs.WARNINGS, CollectPrefs.DEF_WARNINGS)) { kind ->
-            sink.show(when (kind) {
+            val ok = sink.show(when (kind) {
                 SaveWarningKind.NOT_SAVED -> r.app.getString(R.string.vb_warn_not_saved, SaveWarningPolicy.reasonOf(st))
                 SaveWarningKind.UNPROTECTED -> r.app.getString(R.string.vb_warn_no_lock)
-            })
+            }, helium314.keyboard.settings.SettingsDestination.VibeboardData)
+            if (ok) shown = true
+            ok
         }
         if (before != (state.health to state.lastWarnedMs))
             p.edit().putString(CollectPrefs.WARN_STATE, state.health.name).putLong(CollectPrefs.WARN_LAST, state.lastWarnedMs).apply()
+        return shown
     }
 
     /** Where the notice is shown: set by the input method. */

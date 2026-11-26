@@ -250,6 +250,8 @@ class CascadeLog(
     /** schema 17: the mixture's decision (CascadeRule.decide) from in-time scores only: 0 no in-time answer, the decoder's own decision stands; 1 agrees with the decoder;
      *  2 another candidate; 3 the literal where the decoder replaced it; -1 not computed. [wouldInTimeIndex]: the candidate that would stand (the decoder's when 0) */
     var wouldInTime: Int = -1, var wouldInTimeIndex: Int = -1,
+    /** schema 38: why the model was or was not in play when the word was decided (dev.vibeboard.glue.ModelWhy: 0 it could be asked, 1 off, 2 not loaded, 3 loading, 4 loaded but its context not ready, 5 given up on; -1 not recorded) */
+    var modelWhy: Int = -1,
 ) {
     /** memory only, never stored: the model's answer for the word (read when the event is completed) */
     @Transient var answer: ModelAnswer? = null
