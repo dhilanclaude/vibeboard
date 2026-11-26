@@ -51,8 +51,10 @@ class VbLearnerTest {
     private val kept = TuningOutcome(-1, CommitKind.SPACE, false)
     private val restored = TuningOutcome(-1, CommitKind.SPACE, true, undone = true)
 
-    private fun block() = VbLearner.model.word(dev.vibeboard.llm.ModelProfiles.active.id.hashCode(),
+    private fun block() = VbLearner.model.word(VbLearner.keyOf(dev.vibeboard.llm.ModelProfiles.active),
         WordWeights.defaults(dev.vibeboard.llm.ModelProfiles.active.ngramWeight, dev.vibeboard.llm.ModelProfiles.active.modelWeight), create = false)
+    /** the default rule corrected "helo" to "hello" (what acted) and the user restored the typed word: a noticed error */
+    private fun restoredEvent() = event(0, committed = 1)
 
     @Test fun learnsOnlyWhereSomethingMayBeKept() {
         Keep.setPrivate(true)
@@ -61,7 +63,7 @@ class VbLearnerTest {
         Keep.setPrivate(false)
         for (fc in FieldClass.values()) if (fc != FieldClass.NORMAL) VbLearner.onWord(fc.id, event(1), strings, restored, CorrHow.AUTO)
         assertEquals(0, VbLearner.model.wordCount())
-        VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO)
+        VbLearner.onWord(FieldClass.NORMAL.id, restoredEvent(), strings, restored, CorrHow.AUTO)
         assertEquals(1L, block()!!.strongEvents)
         // gamma: numbers only arrive here, behind the same gate
         VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 2)
@@ -75,17 +77,22 @@ class VbLearnerTest {
         assertNull(block()?.takeIf { it.events > 0 })
     }
 
-    @Test fun keptWordsCountWeaklyAndOnlyWhenTheDefaultsWouldHaveDoneTheSame() {
+    @Test fun keptWordsCountInFullAndOnlyWhenTheDefaultsDecidedThem() {
         VbLearner.onWord(FieldClass.NORMAL.id, event(0, committed = 0), strings, kept, CorrHow.AUTO)
         val b = block()!!
         // the defaults would replace "helo" by "hello" here; what acted kept "helo": the kept word is not used
         assertEquals(0.0, b.sums.nEff, 0.0)
         VbLearner.onWord(FieldClass.NORMAL.id, event(1, committed = 1), strings, kept, CorrHow.AUTO)
-        assertEquals(WordLearner.KEPT_WEIGHT, b.sums.nEff, 1e-9)
+        assertEquals(1.0, b.sums.nEff, 1e-3)
+        assertEquals(1.0, b.sumsHigh.nEff, 1e-3)
+        assertEquals(1L, b.skipped)
+        // a noticed error counts once for each label model: 1 and 4
+        VbLearner.onWord(FieldClass.NORMAL.id, restoredEvent(), strings, restored, CorrHow.AUTO)
+        assertEquals(2.0, b.sums.nEff, 1e-3); assertEquals(5.0, b.sumsHigh.nEff, 1e-3)
     }
 
     @Test fun resetForgetsEverything() {
-        repeat(5) { VbLearner.onWord(FieldClass.NORMAL.id, event(1), strings, restored, CorrHow.AUTO) }
+        repeat(5) { VbLearner.onWord(FieldClass.NORMAL.id, restoredEvent(), strings, restored, CorrHow.AUTO) }
         VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 0)
         VbLearner.reset()
         assertEquals(0, VbLearner.model.wordCount())
@@ -115,20 +122,20 @@ class VbLearnerTest {
         VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 0)
         val b = VbLearner.model.encode()
         // + the key-decision version, the count of modes, the numbers per mode, and two modes of numbers
-        assertEquals(12 + 1 * (4 + 16 + 8 * WordLearner.STORED) + 12 + 16 * GammaEstimator.STORED, b.size)
+        assertEquals(12 + 1 * (12 + 16 + 8 * WordLearner.STORED) + 12 + 16 * GammaEstimator.STORED, b.size)
         for (s in strings) assertFalse(String(b, Charsets.ISO_8859_1).contains(s))
         val meta = LinkedHashMap<String, String>()
         VbLearner.exportMeta(meta, false)
         assertEquals("shadow", meta["learner_mode"])
         assertTrue(meta["key_gamma_source"] in setOf("default", "learned", "custom"))
-        for ((k, v) in meta) if (!k.endsWith("_fields") && k != "learner_mode" && k != "key_gamma_source") assertTrue(Regex("[-0-9.,]+").matches(v), "$k = $v")
+        for ((k, v) in meta) if (!k.endsWith("_fields") && k != "learner_mode" && k != "key_gamma_source") assertTrue(Regex("[-0-9.,;]+").matches(v), "$k = $v")
         assertTrue(meta.keys.any { it.startsWith("learner_word0_") })
     }
 
     @Test fun withTheSwitchOffDecisionsAreExactlyTheDefaults() {
         val mp = dev.vibeboard.llm.ModelProfiles.active
         // a learner that has moved far from the defaults
-        val l = VbLearner.model.word(mp.id.hashCode(), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
+        val l = VbLearner.model.word(VbLearner.keyOf(mp), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
         l.applied = doubleArrayOf(1.0, 0.5, 0.8, mp.modelWeight + 0.3, 1.5, -0.4, 1.2)
         VbLearner.model.gammaFree.applied = 0.75
         VbLearner.live = false
@@ -161,5 +168,64 @@ class VbLearnerTest {
         assertNotNull(VbLearner.liveWord(mp)); assertNull(VbLearner.learnedGamma(TapMode.FREE))
         assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE) === dev.vibeboard.engine.KeyPriors.FIELD_FREE)   // the learned word weights switch no longer moves gamma
         assertTrue(differOn > 0)
+    }
+
+    @Test fun statisticsBelongToOneModelFileAndOneVersionOfTheRule() {
+        val mp = dev.vibeboard.llm.ModelProfiles.active
+        val w0 = WordWeights.defaults(mp.ngramWeight, mp.modelWeight)
+        val key = VbLearner.keyOf(mp)
+        val l = VbLearner.model.word(key, w0, create = true)!!
+        repeat(3) { VbLearner.onWord(FieldClass.NORMAL.id, restoredEvent(), strings, restored, CorrHow.AUTO) }
+        assertEquals(3L, l.strongEvents)
+        // the same model and version: the same learner
+        assertTrue(VbLearner.model.word(key, w0, create = false) === l)
+        // another version of the decision rule: none without create, an empty one with it (counted)
+        val resets = VbLearner.model.wordResets
+        assertNull(VbLearner.model.word(key, w0, create = false, rule = VbLearner.ruleVersion() + 1))
+        val fresh = VbLearner.model.word(key, w0, create = true, rule = VbLearner.ruleVersion() + 1)!!
+        assertEquals(0L, fresh.events); assertEquals(resets + 1, VbLearner.model.wordResets)
+        assertNull(VbLearner.model.word(key, w0, create = false, keyV = VbLearner.keyVersion() + 1))
+        // another file of the generic profile is another model
+        val before = dev.vibeboard.llm.ModelProfiles.activeIdentity
+        try {
+            dev.vibeboard.llm.ModelProfiles.activeIdentity = before + 12345
+            assertTrue(VbLearner.keyOf(mp) != key)
+        } finally { dev.vibeboard.llm.ModelProfiles.activeIdentity = before }
+    }
+
+    @Test fun aCopyOfAnotherVersionOrOfTheFirstFormatIsNotUsed() {
+        val mp = dev.vibeboard.llm.ModelProfiles.active
+        val w0 = WordWeights.defaults(mp.ngramWeight, mp.modelWeight)
+        val m = LearnerModel()
+        val l = m.word(VbLearner.keyOf(mp), w0, create = true)!!
+        l.observe(listOf(dev.vibeboard.engine.learn.Alt(-1.0, 0.0, 0.0, 2.0, false)), 4, false, -1, true, -1)
+        val same = m.encode()
+        val a = LearnerModel(); assertTrue(a.mergeOlder(same)); assertEquals(1, a.wordCount()); assertEquals(0, a.wordResets)
+        // a copy gathered under another rule version
+        val old = LearnerModel(); old.word(VbLearner.keyOf(mp), w0, create = true, rule = VbLearner.ruleVersion() - 1)!!.observe(
+            listOf(dev.vibeboard.engine.learn.Alt(-1.0, 0.0, 0.0, 2.0, false)), 4, false, -1, true, -1)
+        val b = LearnerModel(); assertTrue(b.mergeOlder(old.encode())); assertEquals(0, b.wordCount()); assertEquals(1, b.wordResets)
+        // a copy of format 2 (the first learner): its word block is read past, its gamma part still read
+        val bo = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bo).use { o ->
+            o.writeInt(LearnerModel.MAGIC); o.writeInt(2); o.writeInt(1)
+            o.writeInt(7); o.writeDouble(0.2); o.writeDouble(0.45); repeat(LearnerModel.OLD_STORED) { o.writeDouble(0.0) }
+            o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION); o.writeInt(2); o.writeInt(GammaEstimator.STORED)
+            val g = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA).encode()
+            for (v in g) o.writeDouble(v); for (v in g) o.writeDouble(v)
+        }
+        val c = LearnerModel(); assertTrue(c.mergeOlder(bo.toByteArray())); assertEquals(0, c.wordCount()); assertEquals(1, c.wordResets); assertEquals(0, c.gammaResets)
+    }
+
+    @Test fun aWordTaughtLaterTakesBackWhatItAddedWhenItWasFinished() {
+        // the default rule corrected "helo" to "hello", the user kept it (a kept word), then taught on the review screen that "help" was meant
+        val e = event(1, committed = 1)
+        VbLearner.onWord(FieldClass.NORMAL.id, e, strings, kept, CorrHow.AUTO)
+        val b = block()!!
+        assertEquals(1.0, b.sums.nEff, 1e-3); assertEquals(1L, b.keptEvents)
+        VbLearner.onTaught(e, intArrayOf(0, 0, 0, 2, 0, 0).copyOf(TaughtOutcome.SIZE))
+        assertEquals(1.0, b.sums.nEff, 1e-3)     // the kept label was taken back, the taught one added (a noticed error: 1 for the lower label model)
+        assertEquals(4.0, b.sumsHigh.nEff, 1e-3)
+        assertEquals(0L, b.keptEvents); assertEquals(1L, b.strongEvents)
     }
 }

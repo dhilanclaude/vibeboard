@@ -89,4 +89,6 @@ object ModelProfiles {
      * found changed). Before any model is known it is the first model's, the rule's values from before there was a table.
      */
     @Volatile @JvmStatic var active: ModelProfile = LFM_350M
+    /** which file the profile above is for (the first 8 hex digits of its SHA-256 as a number, 0 for none; set with [active]): two files that share a profile (the generic one) are still two models */
+    @Volatile @JvmStatic var activeIdentity: Long = 0L
 }

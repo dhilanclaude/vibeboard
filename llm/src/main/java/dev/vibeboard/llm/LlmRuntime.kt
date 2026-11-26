@@ -132,6 +132,7 @@ object LlmRuntime {
     private fun applyModel(engine: LlmEngine, m: InstalledModel?) {
         modelMarker = markerOf(m?.sha256)
         ModelProfiles.active = m?.profile ?: ModelProfiles.LFM_350M
+        ModelProfiles.activeIdentity = modelMarker
         engine.setModel(m?.file?.path, m?.verified == true, m?.identity, m?.profile?.priming)
     }
 
@@ -179,7 +180,9 @@ object LlmRuntime {
         seenFingerprint = ModelStore.fingerprint(d)
         val i = instance
         if (i == null) {   // no engine yet: it will see the new model when it is created; the rule's weights are the new model's from now on
-            ModelProfiles.active = ModelStore.installedIn(d)?.profile ?: ModelProfiles.LFM_350M
+            val inst = ModelStore.installedIn(d)
+            ModelProfiles.active = inst?.profile ?: ModelProfiles.LFM_350M
+            ModelProfiles.activeIdentity = markerOf(inst?.sha256)
             return
         }
         applyModel(i.engine, i.store.installed())

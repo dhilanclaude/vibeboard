@@ -39,16 +39,26 @@ class LearnerModel : StorePayload {
     @Synchronized override fun clear() { words.clear(); gammaFree.clear(); gammaProtected.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
 
-    /** the learner of the model profile [key] with defaults [w0] (made if [create]) */
-    @Synchronized fun word(key: Int, w0: WordWeights, create: Boolean): WordLearner? {
-        words[key]?.let { if (it.w0 == w0) return it }
+    /**
+     * The learner of the model [key] (its file's identity, see [VbLearner.keyOf]) with defaults [w0], gathered under the decision rule version [rule] and the key
+     * decision version [keyV] (made if [create]). Statistics of another version, or of the same model with other defaults, are not used: with [create] they are
+     * replaced by an empty learner (counted in [wordResets]), without it there is none.
+     */
+    @Synchronized fun word(key: Int, w0: WordWeights, create: Boolean, rule: Int = VbLearner.ruleVersion(), keyV: Int = VbLearner.keyVersion()): WordLearner? {
+        words[key]?.let {
+            if (it.w0 == w0 && it.ruleVersion == rule && it.keyVersion == keyV) return it
+            if (!create) return null
+            words.remove(key); wordResets++
+        }
         if (!create) return null
-        val l = WordLearner(w0)
+        val l = WordLearner(w0).also { it.ruleVersion = rule; it.keyVersion = keyV }
         words[key] = l
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
         return l
     }
 
+    /** how many word-weight blocks (this one's, or of a copy read since the start) were dropped because they were gathered under another version of the decision rule */
+    @Volatile var wordResets = 0
     /** how many copies read since the start had gamma statistics of another key-decision version (dropped; docs section "Key-decision version") */
     @Volatile var gammaResets = 0
     @Synchronized fun wordCount() = words.size
@@ -59,7 +69,7 @@ class LearnerModel : StorePayload {
         DataOutputStream(bo).use { o ->
             o.writeInt(MAGIC); o.writeInt(VERSION); o.writeInt(words.size)
             for ((k, l) in words) {
-                o.writeInt(k); o.writeDouble(l.w0.ngram); o.writeDouble(l.w0.model)
+                o.writeInt(k); o.writeInt(l.ruleVersion); o.writeInt(l.keyVersion); o.writeDouble(l.w0.ngram); o.writeDouble(l.w0.model)
                 for (v in l.encode()) o.writeDouble(v)
             }
             o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION)   // the version of the key decision the gamma statistics were gathered under
@@ -80,12 +90,17 @@ class LearnerModel : StorePayload {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                 if (i.readInt() != MAGIC) return false
                 val format = i.readInt()
-                if (format != VERSION && format != 1) return false
+                if (format != VERSION && format != 2 && format != 1) return false
                 val n = i.readInt()
                 if (n < 0 || n > 64) return false
-                repeat(n) {
-                    val k = i.readInt(); val ng = i.readDouble(); val m = i.readDouble()
-                    val l = WordLearner(WordWeights.defaults(ng, m))
+                if (format != VERSION) {
+                    // formats 1 and 2: word blocks of the first learner (kept words at a quarter, signals at four times that, no version): read past, not used
+                    // (docs/engine-decoder.md, "Learner review")
+                    repeat(n) { i.readInt(); i.readDouble(); i.readDouble(); repeat(OLD_STORED) { i.readDouble() } }
+                    wordResets += n
+                } else repeat(n) {
+                    val k = i.readInt(); val rv = i.readInt(); val kv = i.readInt(); val ng = i.readDouble(); val m = i.readDouble()
+                    val l = WordLearner(WordWeights.defaults(ng, m)).also { it.ruleVersion = rv; it.keyVersion = kv }
                     if (!l.decode(DoubleArray(WordLearner.STORED) { i.readDouble() })) return false
                     blocks.add(k to l)
                 }
@@ -101,9 +116,10 @@ class LearnerModel : StorePayload {
             }
         } catch (_: Exception) { return false }
         for ((k, old) in blocks) {
+            if (old.ruleVersion != VbLearner.ruleVersion() || old.keyVersion != VbLearner.keyVersion()) { wordResets++; continue }   // gathered under another version: not used
             val cur = words[k]
-            if (cur == null || cur.events == 0L || cur.w0 != old.w0) words[k] = old
-            else { add(cur.sums, old.sums); cur.signals += old.signals; cur.strongEvents += old.strongEvents; cur.keptEvents += old.keptEvents; cur.events += old.events }
+            if (cur == null || cur.events == 0L || cur.w0 != old.w0 || cur.ruleVersion != old.ruleVersion || cur.keyVersion != old.keyVersion) words[k] = old
+            else cur.addOlder(old)
         }
         if (gammaOld) gammaResets++
         else for ((cur, old) in listOf(gammaFree to gf, gammaProtected to gp)) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
@@ -113,24 +129,25 @@ class LearnerModel : StorePayload {
         return true
     }
 
-    private fun add(a: dev.vibeboard.engine.learn.LogitSums, b: dev.vibeboard.engine.learn.LogitSums) {
-        for (j in a.h.indices) a.h[j] += b.h[j]
-        for (j in a.b.indices) a.b[j] += b.b[j]
-        a.nEff += b.nEff
-    }
-
     override fun encodeForTransport(): ByteArray = encode()
 
     companion object {
         const val MAX_MODELS = 3
         const val MAGIC = 0x56424c57   // "VBLW"
-        /** 2: the context weight per mode ([GammaEstimator]); a copy of format 1 keeps its word weights and drops its gamma statistics */
-        const val VERSION = 2
+        /** 3: word blocks carry the decision rule and key decision versions and the two label models' sums ([WordLearner.STORED] numbers); copies of formats 1 and 2 are read past (their word statistics are not used; format 1 also drops its gamma statistics) */
+        const val VERSION = 3
+        /** the numbers of a word block of formats 1 and 2 */
+        const val OLD_STORED = 82
     }
 }
 
 /** The numbers of a judged word the learner needs, kept in memory with the word's log event so that a later lesson of the review screen can be learned too. */
-class LearnRow(val key: Int, val w0: WordWeights, val alts: List<Alt>, val letters: Int, val unknown: Boolean, val idx: IntArray, val lit: Int)
+class LearnRow(val key: Int, val w0: WordWeights, val alts: List<Alt>, val letters: Int, val unknown: Boolean, val idx: IntArray, val lit: Int,
+               val rule: Int = VbLearner.ruleVersion(), val keyV: Int = VbLearner.keyVersion()) {
+    /** what committed, as the learner codes it (null: something else), and what this word added to the sums (null: nothing), so that a later lesson can take it back */
+    @Volatile var acting: Int? = null
+    @Volatile var receipt: dev.vibeboard.engine.learn.Receipt? = null
+}
 
 /**
  * The on-device learner of the decision weights (docs/engine-decoder.md, section "Learned decision weights"). It learns in every field where something may
@@ -190,7 +207,11 @@ object VbLearner {
 
     // ---- the decisions (any thread; never blocks)
 
-    private fun keyOf(p: dev.vibeboard.llm.ModelProfile) = p.id.hashCode()
+    /** the model the statistics belong to: its profile and, where known, its file (two files of the generic profile are two models) */
+    @JvmStatic fun keyOf(p: dev.vibeboard.llm.ModelProfile) = p.id.hashCode() * 31 + dev.vibeboard.llm.ModelProfiles.activeIdentity.toInt()
+    /** the versions the statistics belong to: the live decision rule and the key decision (a change of either empties the learner of a model) */
+    @JvmStatic fun ruleVersion() = dev.vibeboard.shadow.LiveDecoder.RULE_VERSION
+    @JvmStatic fun keyVersion() = dev.vibeboard.engine.decode.KeyDecision.VERSION
     private fun defaultsOf(p: dev.vibeboard.llm.ModelProfile) = WordWeights.defaults(p.ngramWeight, p.modelWeight)
 
     /** the word weights a live decision uses with the model [p]: null with the switch off, before the store is read, or while nothing was learned (the defaults then act) */
@@ -224,6 +245,7 @@ object VbLearner {
         val acting: Int? = when { com < 0 -> null; com == row.lit || d.candidates[com].equalsTyped -> -1; else -> row.idx.indexOf(com).takeIf { it >= 0 } }
         val signal = outcome.undone || outcome.fixedLater || outcome.commitKind == CommitKind.PICK ||
             how == CorrHow.RESTORED || how == CorrHow.PICKED || how == CorrHow.RETYPED
+        row.acting = acting
         run { learn(row, y, signal, acting) }
     }
 
@@ -232,7 +254,7 @@ object VbLearner {
         val row = d?.learnRow ?: return
         if (Quiet.on || taught == null || taught.size < TaughtOutcome.SIZE || !loaded || !Keep.allowed()) return
         val y = finalOf(row, taught[3], taught[1]) ?: return
-        run { learn(row, y, true, null) }
+        run { learn(row, y, true, row.acting, retract = true) }
     }
 
     private fun finalOf(row: LearnRow, finalIndex: Int, finalIsTyped: Int): Int? = when {
@@ -259,10 +281,13 @@ object VbLearner {
         return LearnRow(keyOf(p), defaultsOf(p), alts, WordWeights.letters(litText), d.literalUnknown, idx.toIntArray(), lit)
     }
 
-    private fun learn(row: LearnRow, y: Int, signal: Boolean, acting: Int?) {
+    private fun learn(row: LearnRow, y: Int, signal: Boolean, acting: Int?, retract: Boolean = false) {
         synchronized(model) {
-            val l = model.word(row.key, row.w0, create = true) ?: return
+            val l = model.word(row.key, row.w0, create = true, rule = row.rule, keyV = row.keyV) ?: return
+            // a word taught on the review screen was already learned when it was finished, with the label of what acted: that is taken back first
+            if (retract) row.receipt?.let { l.retract(it) }
             l.observe(row.alts, row.letters, row.unknown, y, signal, acting)
+            row.receipt = l.lastReceipt
             model.touched()
         }
         scheduleSave()
@@ -326,14 +351,22 @@ object VbLearner {
 
     // ---- settings screen and export (numbers only)
 
-    class Summary(val model: WordWeights?, val defaults: WordWeights?, val strong: Long, val kept: Long, val changed: Long, val live: Boolean)
+    class Summary(val model: WordWeights?, val defaults: WordWeights?, val strong: Long, val kept: Long, val changed: Long, val live: Boolean,
+                  /** per learned weight: estimate, range over the two label models, standard error, what acts (empty: nothing learned for this model and version yet) */
+                  val evidence: List<dev.vibeboard.engine.learn.WeightEvidence> = emptyList(),
+                  /** words learned (the default rule decided them), words not learned (something else decided), noticed errors counted (decayed) */
+                  val learnedEvents: Double = 0.0, val skipped: Long = 0, val signals: Double = 0.0,
+                  /** the evidence needed before a weight may move is there ([WordLearner.MIN_EVENTS], [WordLearner.MIN_SIGNALS]) */
+                  val ready: Boolean = false, val fallbacks: Long = 0, val resets: Int = 0, val custom: Boolean = false)
 
     /** what the learner holds for the active model (null weights: nothing learned for it yet) */
     @JvmStatic fun summary(): Summary {
         val p = dev.vibeboard.llm.ModelProfiles.active
         return synchronized(model) {
             val l = model.word(keyOf(p), defaultsOf(p), create = false)
-            Summary(l?.weights(), defaultsOf(p), l?.strongEvents ?: 0, l?.keptEvents ?: 0, l?.changed ?: 0, live)
+            Summary(l?.weights(), defaultsOf(p), l?.strongEvents ?: 0, l?.keptEvents ?: 0, l?.changed ?: 0, live, l?.evidence() ?: emptyList(), l?.sums?.nEff ?: 0.0,
+                l?.skipped ?: 0, l?.signals ?: 0.0, l != null && l.sums.nEff >= WordLearner.MIN_EVENTS && l.signals >= WordLearner.MIN_SIGNALS, l?.fallbacks ?: 0,
+                model.wordResets, dev.vibeboard.llm.MixWeights.isCustom())
         }
     }
 
@@ -383,9 +416,14 @@ object VbLearner {
                     out["${p}_applied"] = ws(l.weights()); out["${p}_estimate"] = ws(l.estimate()); out["${p}_defaults"] = ws(l.w0)
                     out["${p}_counts"] = listOf(l.events, l.strongEvents, l.keptEvents, l.fallbacks, l.changed, l.changedLearned, l.changedDefault, l.changedNeither).joinToString(",")
                     out["${p}_evidence"] = f(l.sums.nEff) + "," + f(l.signals)
+                    // schema 36: per learned weight (n-gram, the user's words, model): estimate, low and high over the two label models, standard error, applied; then words not learned, rule and key decision version
+                    out["${p}_review"] = l.evidence().joinToString(";") { listOf(it.estimate, it.low, it.high, it.se, it.applied).joinToString(",") { v -> f(v) } } + ";" +
+                        l.skipped + "," + l.ruleVersion + "," + l.keyVersion
                     i++
                 }
             }
+            out["learner_word_review_fields"] = "ngram:estimate,low,high,se,applied;user:...;model:...;skipped,rule_version,key_decision_version"
+            out["learner_word_resets"] = model.wordResets.toString()
             out["learner_word_counts_fields"] = "events,signal_events,kept_events,fallbacks,would_change,changed_user_learned,changed_user_default,changed_user_neither"
             // the fields of schema 26 kept for the analysis script, now from the Free estimator: applied, estimate, default; taps, explicit taps, auto taps, fallbacks
             val g = model.gammaFree
