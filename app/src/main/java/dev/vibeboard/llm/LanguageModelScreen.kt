@@ -155,17 +155,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 default = false,
                 description = stringResource(R.string.vb_llm_rerank_summary),
             )
-            Preference(
-                name = stringResource(R.string.vb_llm_threads),
-                description = stringResource(R.string.vb_llm_threads_summary, threads),
-                onClick = {
-                    val next = if (threads >= 6) 2 else threads + 1
-                    threads = next
-                    prefs.edit { putInt(LlmPrefs.THREADS, next) }
-                    runtime.engine.setThreads(next)
-                },
-            )
-
             var strategy by remember { mutableStateOf(runtime.engine.strategy()) }
             Preference(
                 name = stringResource(R.string.vb_llm_strategy),
@@ -178,7 +167,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
-            var preset by remember { mutableStateOf(ThreadSetup.PRESETS.indexOf(runtime.engine.threadSetup()).coerceAtLeast(0)) }
+            var preset by remember { mutableStateOf(ThreadSetup.presetIndex(runtime.engine.threadSetup())) }
             Preference(
                 name = stringResource(R.string.vb_llm_thread_setup),
                 description = stringResource(R.string.vb_llm_thread_setup_summary, ThreadSetup.PRESET_NAMES[preset]),
@@ -186,7 +175,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     val next = (preset + 1) % ThreadSetup.PRESETS.size
                     preset = next
                     prefs.edit { putInt(LlmPrefs.THREAD_PRESET, next) }
-                    runtime.engine.setThreadSetup(ThreadSetup.PRESETS[next])
+                    runtime.engine.setThreadSetup(ThreadSetup.PRESETS[next].withWait(LlmPrefs.wait(prefs)))
                 },
             )
 
@@ -248,6 +237,29 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     mixTick++
                 },
             )
+            // advanced, last on the screen: the two thread settings of the model (docs/engine-decoder.md, section 71)
+            PreferenceCategory(stringResource(R.string.vb_llm_category_threads))
+            var threadChoice by remember { mutableStateOf(LlmPrefs.threadChoice(prefs)) }
+            Preference(
+                name = stringResource(R.string.vb_llm_threads),
+                description = stringResource(
+                    R.string.vb_llm_threads_summary,
+                    if (threadChoice == 0) stringResource(R.string.vb_llm_threads_auto, runtime.engine.threads()) else threadChoice.toString(),
+                ),
+                onClick = {
+                    val next = LlmPrefs.nextThreadChoice(threadChoice)
+                    threadChoice = next
+                    prefs.edit { putInt(LlmPrefs.THREADS, next) }
+                    runtime.engine.setThreads(LlmPrefs.threads(prefs))
+                    threads = runtime.engine.threads()
+                },
+            )
+            SwitchPreference(
+                name = stringResource(R.string.vb_llm_threads_wait),
+                key = LlmPrefs.WAIT,
+                default = true,
+                description = stringResource(R.string.vb_llm_threads_wait_summary),
+            ) { runtime.engine.setThreadSetup(runtime.engine.threadSetup().withWait(LlmPrefs.wait(prefs))) }
         }
     }
 

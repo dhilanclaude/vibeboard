@@ -1153,8 +1153,12 @@ New dictionary:
     <string name="vb_llm_predictions_summary">After a space, fills the three suggestions with the words the model finds most likely. Your own habits and the keyboard\'s word pairs still count. Only works with a model installed.</string>
     <string name="vb_llm_rerank">Use the model to order suggestions</string>
     <string name="vb_llm_rerank_summary">Not active yet</string>
-    <string name="vb_llm_threads">Threads</string>
-    <string name="vb_llm_threads_summary">Using <xliff:g id="count">%1$d</xliff:g>. Tap to change; the benchmark shows which is fastest.</string>
+    <string name="vb_llm_threads">Model threads</string>
+    <string name="vb_llm_threads_summary">Using <xliff:g id="choice">%1$s</xliff:g>. Tap to change: automatic, 1, 2, 3 or 4. More threads answer sooner; fewer leave more of the phone\'s fast cores free. The numbers export records the effect for each build.</string>
+    <string name="vb_llm_threads_auto">automatic (<xliff:g id="count">%1$d</xliff:g>)</string>
+    <string name="vb_llm_category_threads">Advanced: model threads</string>
+    <string name="vb_llm_threads_wait">Threads wait instead of spinning</string>
+    <string name="vb_llm_threads_wait_summary">On: the model\'s threads sleep between pieces of work. Off: they spin for a few milliseconds first, which can answer a little sooner but uses more battery. The numbers export records the effect for each build.</string>
     <string name="vb_llm_strategy">Scoring method</string>
     <string name="vb_llm_strategy_summary">Using <xliff:g id="name">%1$s</xliff:g>. Tap to change: auto, batched (fewest steps) or sequential (one token at a time, same numbers whatever else is scored). The benchmark compares them.</string>
     <string name="vb_llm_thread_setup">Compute threads</string>

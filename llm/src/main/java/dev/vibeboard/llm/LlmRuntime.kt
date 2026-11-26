@@ -18,6 +18,8 @@ object LlmPrefs {
     const val STRATEGY = "vb_llm_strategy"
     /** index into [ThreadSetup.PRESETS]: pool, worker priority and cpu confinement of the compute threads */
     const val THREAD_PRESET = "vb_llm_thread_preset"
+    /** advanced, on by default: the model's compute threads sleep between pieces of work instead of spinning (ThreadSetup.POLL_WAIT / POLL_SPIN) */
+    const val WAIT = "vb_llm_threads_wait"
     const val DEFAULT_THREADS = 4
     /** advanced, off by default: the two word-mixture weights below replace the catalog's for whatever model is loaded (see [MixWeights]); nothing is stored until the user changes it */
     const val CUSTOM_MIX = "vb_custom_mix"
@@ -33,6 +35,13 @@ object LlmPrefs {
     fun predictionsEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREDICTIONS, true)
     fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, LlmStrategy.COUNT - 1)
     fun threadPreset(prefs: SharedPreferences) = prefs.getInt(THREAD_PRESET, 0).coerceIn(0, ThreadSetup.PRESETS.size - 1)
+    fun wait(prefs: SharedPreferences) = prefs.getBoolean(WAIT, true)
+    /** the preset chosen, with the waiting setting applied */
+    fun threadSetup(prefs: SharedPreferences): ThreadSetup = ThreadSetup.PRESETS[threadPreset(prefs)].withWait(wait(prefs))
+    /** what the thread count row shows: 0 = automatic, else the number (1 to 4; an older build allowed up to 6) */
+    fun threadChoice(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).coerceAtLeast(0)
+    /** the next choice when the row is tapped: automatic, 1, 2, 3, 4, automatic */
+    fun nextThreadChoice(choice: Int) = if (choice >= 4) 0 else choice.coerceAtLeast(0) + 1
     fun threads(prefs: SharedPreferences) = prefs.getInt(THREADS, 0).let { if (it <= 0) autoThreads() else it.coerceAtMost(16) }
 
     /**
@@ -85,6 +94,8 @@ object LlmRuntime {
     /** [prefs] are the keyboard's preferences (device protected storage), used for the thread count. */
     /** the battery account (the app sets it): CPU ns of the model threads per job, by [Purpose] */
     @Volatile var cpuListener: ((Int, Long) -> Unit)? = null
+    /** the battery account, per model call: (purpose, wall ns, CPU ns of the model threads, threads in effect, poll level in effect) */
+    @Volatile var callListener: ((Int, Long, Long, Int, Int) -> Unit)? = null
 
     fun get(context: Context, prefs: SharedPreferences? = null): Instance = instance ?: synchronized(this) {
         instance ?: create(context.applicationContext, prefs).also { instance = it }
@@ -102,10 +113,11 @@ object LlmRuntime {
         val engine = LlmEngine(
             NativeBackend(),
             app.applicationInfo.nativeLibraryDir ?: "",
-            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = ThreadSetup.PRESETS[LlmPrefs.threadPreset(p)], appVersion = appVersion(app)),
+            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = LlmPrefs.threadSetup(p), appVersion = appVersion(app)),
         )
         engine.modelListener = LlmEngine.ModelListener { g -> modelListener?.onModelChanged(g) }
         engine.cpuListener = { purpose, nanos -> cpuListener?.invoke(purpose, nanos) }
+        engine.callListener = { purpose, wall, cpu, threads, poll -> callListener?.invoke(purpose, wall, cpu, threads, poll) }
         seenFingerprint = ModelStore.fingerprint(dir(app))
         applyModel(engine, store.installed())
         return Instance(engine, store)
