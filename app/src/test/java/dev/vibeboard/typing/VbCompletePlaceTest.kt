@@ -26,6 +26,12 @@ class VbCompletePlaceTest {
         assertEquals(listOf("tomo", "tomo", "tomb", "tomorrow", "tome"), words(l))
     }
 
+    @Test fun oneSlotLeavesTheLeftWordAndTakesTheNextBest() {
+        val l = list("tomo", "tomo", "tomb", "tom", "tome")
+        assertEquals(listOf("tomorrow"), VbComplete.place(l, listOf("tomb", "tomorrow"), false, false))
+        assertEquals(listOf("tomo", "tomo", "tomb", "tomorrow", "tome"), words(l))
+    }
+
     @Test fun correctionPendingKeepsTheTypedStringAtIndex2() {
         for (two in listOf(true, false)) {
             val l = list("tpmo", "tomo", "tpmo", "tomb", "tom")
@@ -57,8 +63,8 @@ class VbCompletePlaceTest {
         assertEquals(listOf("tomorrow", "tomography"), VbComplete.place(b, listOf("tomorrow", "tomography"), true, false))
         assertEquals(listOf("tomo", "tomo", "tomorrow", "tomography"), words(b))
         val c = list("tomo", "tomo")
-        assertEquals(emptyList(), VbComplete.place(c, listOf("tomorrow"), false, false))   // index 3 would leave a gap
-        assertEquals(listOf("tomo", "tomo"), words(c))
+        assertEquals(listOf("tomorrow"), VbComplete.place(c, listOf("tomorrow"), false, false))   // nothing at the left yet: the first free place
+        assertEquals(listOf("tomo", "tomo", "tomorrow"), words(c))
         val d = list("tomo", "tomo", "tomb")
         assertEquals(listOf("tomorrow"), VbComplete.place(d, listOf("tomorrow"), false, false))
         assertEquals(listOf("tomo", "tomo", "tomb", "tomorrow"), words(d))

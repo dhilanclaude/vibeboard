@@ -295,7 +295,7 @@ object LiveDecoder {
      * best first; empty when there is nothing to offer (not a plain a-z word typed by taps, no lexicon, an exception). Same taps, state, decoder and lock as [decide], but it needs
      * neither [DecoderShadow.liveCorrects] nor touches the decision's state ([last], [cached]). Suggestion thread; never throws.
      */
-    fun complete(typed: String, context: List<String>, user: UserDict?, k: Int): List<String> {
+    fun complete(typed: String, context: List<String>, user: UserDict?, k: Int, minExtra: Int = 1): List<String> {
         val lower = typed.lowercase()
         if (k <= 0 || lower.length < COMPLETE_MIN || lower.length > COMPLETE_MAX || !lower.all { it in 'a'..'z' }) return emptyList()
         try {
@@ -312,7 +312,7 @@ object LiveDecoder {
                 val mass = decoderMass ?: return@synchronized emptyList()
                 d.userWords = uc.words
                 d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, dev.vibeboard.engine.ModelKeyPriors.tableFor(dev.vibeboard.engine.KeyPriors.slot()),
-                    dev.vibeboard.engine.decode.CompletionParams(results = k, minExtra = 1))
+                    dev.vibeboard.engine.decode.CompletionParams(results = k, minExtra = minExtra))
             }
             Timing.record("complete", (System.nanoTime() - t0) / 1e6f, taps.size)
             return found.map { CaseUtil.apply(typed, it.word) }

@@ -6,20 +6,20 @@ import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 
 /**
- * Completions while typing (setting vb_completions): the words the user is heading for are offered in the left and right slots of the strip.
+ * Completions while typing (setting vb_completions): the word the user is most likely heading for is offered in the right slot of the strip (docs/engine-decoder.md, section "Completions").
  * The center slot (index 1: what Space will insert) and everything the commit reads are never changed; only indexes 2 and 3 of the suggestion
  * list are used ([place]). The words come from [dev.vibeboard.shadow.LiveDecoder.complete]. Counters are numbers only (`complete.shown`, `complete.taken`,
  * `complete.saved_letters`, `complete.taken_long`), and nothing is computed or counted where the machinery is off (private fields).
  */
 object VbComplete {
-    /** layout: two completions (left and right) when no correction is pending, else false: the left slot keeps the keyboard's own suggestion and one completion goes right */
-    const val TWO_SLOTS = true
+    /** layout: false = one slot (the right one; the left keeps what it showed: the simulation of public text saved the most keystrokes with it and lost no correction); true = two completions when no correction is pending */
+    const val TWO_SLOTS = false
 
     /** the switch, copied from the preferences when they are read (VbCollect.readConfig) */
     @Volatile @JvmField var on = false
 
     /** how many completions are asked for */
-    const val ASKED = 2
+    const val ASKED = 6
     private const val LONG = 8
 
     private val placed = LinkedHashSet<String>()      // lower case: the completions of the strip computed last (guarded by itself)
@@ -43,12 +43,13 @@ object VbComplete {
         val ws = ArrayList<String>(2)
         for (w in words) {
             if (w.isEmpty() || w.equals(typed, ignoreCase = true) || w.equals(center, ignoreCase = true) || ws.any { it.equals(w, ignoreCase = true) }) continue
+            if (!two && list.size > 2 && w.equals(list[2].word, ignoreCase = true)) continue   // one slot: the left word stays where it is, the completion is the next best
             ws.add(w)
             if (ws.size == (if (two) 2 else 1)) break
         }
         if (ws.isEmpty()) return emptyList()
         for (i in list.lastIndex downTo 2) if (ws.any { it.equals(list[i].word, ignoreCase = true) }) list.removeAt(i)
-        val slots = if (two) intArrayOf(2, 3) else intArrayOf(3)
+        val slots = if (two) intArrayOf(2, 3) else if (list.size <= 2) intArrayOf(2) else intArrayOf(3)   // one slot: the right one; with nothing at the left yet, the first free place
         val done = ArrayList<String>(2)
         for ((n, idx) in slots.withIndex()) {
             if (n >= ws.size) break
@@ -66,7 +67,7 @@ object VbComplete {
         val t = typed.lowercase()
         if (!(t.startsWith(lastTyped) || lastTyped.startsWith(t))) shownFor.clear()
         lastTyped = t
-        for (w in done) if (shownFor.add(w.lowercase())) VbCollect.countOnly("complete.shown")
+        for (w in done) if (w.length > typed.length && shownFor.add(w.lowercase())) VbCollect.countOnly("complete.shown")   // a word of the same length is a near word, not a completion
     }
 
     /** a word of the strip was picked while [typed] was composing: counts it when it is a completion that was placed */

@@ -316,7 +316,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             && !wordComposer.isBatchMode && !wordComposer.isVbHandle && !Settings.getValues().mIncognitoModeEnabled && dev.vibeboard.collect.VbCollect.machinery()) {
             try {
                 val completed = LiveDecoder.complete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
-                    FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED)
+                    FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED, 0)
                 dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbWillAutoCorrect)
             } catch (_: Throwable) {}
         }

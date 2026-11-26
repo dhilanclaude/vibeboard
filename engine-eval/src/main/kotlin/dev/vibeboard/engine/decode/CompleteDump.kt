@@ -67,7 +67,7 @@ class CompleteDump(private val dec: Decoder, private val lex: Lexicon, private v
         val r0 = dec.decode(tok.xs, tok.ys, ctx)
         if (tok.intended.size != 1 || tok.hiddenSpaces != 0 || w.length < 3 || !w.all { it in 'a'..'z' } || taps < 2 || taps > w.length + 1 || r0.ranked.isEmpty()) return Pair(r0.output, r0.top(3))
         val (tbl, tblMs) = table(ctx)
-        val names = listOf("hb", "dec", "hb1c", "dec1c", "c2", "u2", "t1", "t2", "m1", "l1", "hb1u", "dec1u")
+        val names = listOf("hb", "dec", "hb1c", "dec1c", "c2", "u2", "t1", "t2", "m1", "l1", "hb1u", "dec1u", "dec1v", "dec1w")
         val hits = names.associateWith { StringBuilder() }
         val shown = names.associateWith { 0 }.toMutableMap()
         val cmp = names.associateWith { 0 }.toMutableMap()
@@ -103,6 +103,14 @@ class CompleteDump(private val dec: Decoder, private val lex: Lexicon, private v
             put("l1", hb.take(1), 0)
             put("hb1u", listOfNotNull(h1, uniAll.firstOrNull { it != h1 && it != d.output }), 1)
             put("dec1u", listOfNotNull(d1, uniAll.firstOrNull { it != d1 && it != d.output }), 1)
+            val alt2 = decSides.getOrNull(1)
+            val firstComp = uniAll.firstOrNull { it.length > n && it != d1 && it != d.output }
+            val iAlt = if (alt2 != null) uniAll.indexOf(alt2) else -1
+            val iComp = if (firstComp != null) uniAll.indexOf(firstComp) else -1
+            val rightV = if (firstComp == null) alt2 else if (alt2 != null && iAlt in 0 until iComp) alt2 else firstComp
+            put("dec1v", listOfNotNull(d1, rightV), if (rightV != null && rightV == firstComp) 1 else 0)
+            val firstComp2 = uniAll.firstOrNull { it.length >= n + 2 && it != d1 && it != d.output }
+            put("dec1w", listOfNotNull(d1, if (firstComp2 != null && !(alt2 != null && iAlt in 0 until uniAll.indexOf(firstComp2))) firstComp2 else alt2), 1)
         }
         val intendedInLex = lex.indexOf(w) >= 0
         val slipLiteral = Literal.printed(geometry, tok.xs, tok.ys) != w
