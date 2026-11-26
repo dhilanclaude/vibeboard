@@ -27,6 +27,7 @@ object PostureBadge {
     private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private var logged = false
+    private var nlog = 0
 
     /** a tap or swipe moved the posterior (collector thread): redraw the badge */
     @JvmStatic fun changed() {
@@ -42,10 +43,10 @@ object PostureBadge {
             if (viewRef?.get() !== view) viewRef = WeakReference(view)
             if (!KeyViz.fieldOpen || !VbCollect.machinery()) { if (!logged) { logged = true; android.util.Log.d("VbBadge", "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}") }; return }
             if (!logged) { logged = true; android.util.Log.d("VbBadge", "drawing") }
-            val kb = detector.keyboard ?: return
+            val kb = detector.keyboard ?: run { android.util.Log.d("VbBadge", "no keyboard"); return }
             val dm = view.resources.displayMetrics.density
             val text = PostureLabel.text(VbPosture.posterior(), VbPosture.live)
-            if (text.isEmpty()) return
+            if (text.isEmpty()) { android.util.Log.d("VbBadge", "empty text"); return }
             val cy = detector.getTouchY(0); val cx = detector.getTouchX(0)
             var bar: helium314.keyboard.keyboard.Key? = null
             for (k in kb.sortedKeys) if (!k.isSpacer && dev.vibeboard.collect.VbTouch.mapKey(k.code) == 32 && (bar == null || k.width > bar.width)) bar = k
@@ -59,6 +60,7 @@ object PostureBadge {
             val x0 = (bar.x - cx) + 4f * dm
             val y0 = (bar.y - cy) + (bar.height - h) / 2f
             rect.set(x0, y0, x0 + w, y0 + h)
+            if (nlog++ < 3) android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy")
             canvas.drawRoundRect(rect, h / 2, h / 2, bg)
             canvas.drawText(text, x0 + w / 2f, y0 + h / 2 + ts * 0.35f, fg)
         } catch (t: Throwable) { android.util.Log.d("VbBadge", "draw failed: $t") }
