@@ -3444,8 +3444,28 @@ build with other settings the user tried, CPU and wall time per call and per 100
 Tests: `ThreadWaitTest` (llm: waiting is the default; presets keep their identity whatever the poll; the thread row cycles automatic, 1 to 4; spinning is applied at load and on change; the thread count reaches a loaded model; every call reports wall time, CPU time, threads and poll),
 `CpuModelTest` (app: counters per build and setting, idle and words attribution, rows read back, lines, the export block and its fields, older readers skip it), host harness `vb_llm_test ... equiv` (60 contexts x 6 candidates under 11 settings of pool, thread count 1 to 4, poll 0/10/50 and parking:
 log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, the test phone's big and little cores).
+## 72. Key shapes belong to their field, the overlay's text, and the test hook (branch p2-pwshape)
 
-## 72. Learning the context weight (branch p2-learngamma, export schema 35)
+**A picture belongs to the field it was made for.** The key shapes (setting "Show key shapes") and the debug overlay are drawn from a picture computed on a render thread and published on the main thread
+a little later. Between the end of one field and the class of the next being known (`onFinishInput`, `onStartInput`, then `onStartInputView`, where `VbCollect.startField` sets the field class) the keyboard
+still redraws as the old field's, and a render that was running when the field switched published its picture afterwards. In 2 of about 7 acceptance runs a shape appeared in a password field about 1.9 s after it opened.
+Now `KeyViz.fieldGen` counts the fields (it changes at `fieldStarting`, when the class is set, at `fieldEnded` and when the keyboard is hidden); a request carries it, the render thread drops a result whose value is not the
+current one, the main thread does not publish it, and `draw` does not draw a picture of another field. The last line, at draw time and for the shapes and the overlay alike: nothing is drawn where the keyboard's
+machinery is off (password, e-mail and address fields, the lock screen, `VbCollect.machinery()`); before, the overlay drew the static regions there. Unit test: `KeyVizFieldTest`.
+
+**The overlay's text** is one line while it fits (text size 22 down to 12 px); if it does not fit at 12 px it wraps to two lines at the " | " (or ";" "," space) nearest the middle, so that nothing is cut off at the right edge.
+
+**The test hook** (hidden setting `vb_test_hook`, boolean, off; no screen, not in the settings search; the acceptance rig writes it into the preferences like the other test switches). It exists so that a release build can show what the
+key decision does:
+- With it on, the file `vb_test_offsets.txt` in the app's own files directory, one key per line (`f 0 110`: the character or the key code, then dx and dy in px; `#` comments), replaces the table of the personal
+  hit regions on every alphabet keyboard. The file is read again when it changes (checked every 500 ms). Nothing is stored, exported or learned from it.
+- Per touch, one line under the log tag `VbTestHook` with the inputs of the first key decision that are not text: `tap key=CODE prior=yes|no why=NAME wordstart=0|1 resumed=0|1 offsets=yes|no synthetic=yes|no gamma=0.50 kdv=N`
+  (the key code decided; whether a prior was in play and, if not, why not (`running`, `queued`, `moved`, `field`, `no_taps`, `not_in_play`, ...); whether the touch was the first of a word start or of a word re-opened by a cursor move; whether personal
+  offsets were present and whether they are the synthetic ones; the context weight in effect; `KeyDecision.VERSION`).
+- Private fields and fields without the machinery log nothing. With the hook off the cost is one volatile read where it is used (`HitEngine.tableOf`, `PriorTouch`).
+Acceptance steps 31 (a tap after a cursor move has a prior, `resumed=1`) and 32 (the same tap is decided `c` without the file and `f` with it) of accept12 assert on these lines.
+
+## 73. Learning the context weight (branch p2-learngamma, export schema 35)
 
 The key decision is `log p(x | key) + gamma ln P(key | context)` (section "One decision function"); gamma is 0.5 by default, and "Custom context weight"
 (section 69) lets the user type a number. This section is the learner that finds the number for a typist from their own labeled taps, and its own
@@ -3523,7 +3543,7 @@ effect, the switch, and per mode the estimate, its evidence and the applied valu
 **Test hook** (hidden setting `vb_test_gamma_feed`, a string, absent by default; no screen, not in the settings search): `free 9000 1.2 7` feeds once
 9,000 synthetic labeled taps of a two-key typist whose best gamma is 1.2 into the Free learner (as if typed), and while the setting is present every
 field start logs one line under the tag `VbTestHook`: `gamma free est=.. lo=.. hi=.. neff=.. ready=.. applied=.. inuse=.. taps=.. fallbacks=.. |
-protected ... | effect=.. source=.. learn=.. mode=..`. Used by the emulator check of the plumbing.
+protected ... | effect=.. source=.. learn=.. mode=..`. Used by the emulator check of the plumbing. The per-tap line of the test hook `vb_test_hook` (section 72) ends with `gsrc=default|learned|custom`.
 
 **Tests**: GammaEstimatorTest (engine: known synthetic truths 0.2 to 1.6 recovered within 0.15 and inside the interval; the default until the
 evidence suffices; shrinkage; one step per refresh; the live range; the monitor's fallback after the typist changes; stored numbers; the margin equals

@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import dev.vibeboard.collect.Keys
+import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbTouch
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyDetector
@@ -42,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
  * waits (it draws the last finished picture of the same keyboard, or nothing). Nothing is stored or exported. In private fields (incognito,
  * no-learning, no suggestions asked for, the incognito switch) the priors run as anywhere else and the line starts "Private field: nothing kept".
  * In fields where the machinery is off
- * (password, e-mail, address, the lock screen) no prior exists, so only the static regions are drawn.
+ * (password, e-mail, address, the lock screen) nothing is drawn at all (the check is the last line of [drawPicture]; a picture also carries the field it was made for, [fieldGen]).
  */
 object KeyViz {
     const val PREF = "vb_show_key_targets"
@@ -189,7 +190,65 @@ object KeyViz {
                   /** when the input event that asked for this picture happened (uptime ms), and whether its latency was logged yet */
                   val eventAt: Long = 0L) {
         @Volatile var logged = false
-        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt)
+        /** the field this picture was asked for ([fieldGen] at the request): a picture of another field is never drawn nor published */
+        @JvmField var gen = -1L
+        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen }
+    }
+
+    /**
+     * Counts the fields: it changes when a field starts to start ([dev.vibeboard.collect.VbCollect.fieldStarting]), when its class is set and when it
+     * ends or the keyboard is hidden (main thread). A request carries the value it was made under; a picture computed for another field (a render
+     * that was running while the field switched, or a request made before the new field's class was known) is dropped instead of published, and a
+     * published one of another field is not drawn.
+     */
+    @Volatile @JvmField var fieldGen = 0L
+
+    /** a field started, ended or got its class: nothing computed so far belongs to the field that follows (main thread) */
+    @JvmStatic fun fieldChanged() {
+        fieldGen++
+        picture = null; pending.set(null); last = null; heldFor = -1L
+    }
+
+    /** whether a field is open: from its class being known ([fieldOpened]) to its end, the hiding of the keyboard or the start of the next one ([fieldClosed]); between fields nothing is drawn, whatever class the last field had */
+    @Volatile @JvmField var fieldOpen = false
+
+    /** a field started to start (onStartInput), ended or the keyboard was hidden: nothing is shown until the next field's class is known (main thread) */
+    @JvmStatic fun fieldClosed() { fieldOpen = false; fieldChanged() }
+
+    /** the class of the new field is known (end of [dev.vibeboard.collect.VbCollect.startField], main thread) */
+    @JvmStatic fun fieldOpened() { fieldChanged(); fieldOpen = true }
+
+    /** whether a picture made for field [gen] may be published or drawn now: a field is open, it is the one the picture was made for and it has the machinery */
+    @JvmStatic fun mayShow(gen: Long, machinery: Boolean) = machinery && fieldOpen && gen == fieldGen
+
+    /** the overlay's text laid out: [lines] at text size [size] px, the widest being [width] px */
+    class TextLayout(val lines: List<String>, val size: Float, val width: Float)
+
+    /**
+     * The overlay's text line fitted into [maxW] px ([measure]: width of a string at a text size): one line at the largest size from 22 down to 12 px that
+     * fits; if even 12 px is too wide, two lines (split at the " | " or ", " or space nearest the middle) at the largest size that fits both, so that
+     * nothing is cut off at the right edge. As a last resort a line that still does not fit is cut with an ellipsis.
+     */
+    fun layoutText(text: String, maxW: Float, measure: (String, Float) -> Float): TextLayout {
+        var size = 22f
+        while (size > 12f && measure(text, size) > maxW) size -= 1f
+        if (measure(text, size) <= maxW) return TextLayout(listOf(text), size, measure(text, size))
+        val mid = text.length / 2
+        var cut = -1; var sepUsed = " "
+        for (sep in listOf(" | ", "; ", ", ", " ")) {
+            var best = -1
+            var i = text.indexOf(sep)
+            while (i >= 0) { if (best < 0 || Math.abs(i - mid) < Math.abs(best - mid)) best = i; i = text.indexOf(sep, i + 1) }
+            if (best > 0) { cut = best; sepUsed = sep; break }
+        }
+        val keep = if (sepUsed == "; " || sepUsed == ", ") 1 else 0     // the punctuation stays at the end of the first line
+        val a = if (cut > 0) text.substring(0, cut + keep) else text.substring(0, mid)
+        val b = if (cut > 0) text.substring(cut + sepUsed.length) else text.substring(mid)
+        size = 22f
+        while (size > 12f && maxOf(measure(a, size), measure(b, size)) > maxW) size -= 1f
+        fun fit(s: String): String { var t = s; while (t.length > 1 && measure(t, size) > maxW) t = t.dropLast(2) + "…"; return t }
+        val lines = listOf(fit(a), fit(b))
+        return TextLayout(lines, size, lines.maxOf { measure(it, size) })
     }
 
     /** a light fill on the area a key gained beyond its printed cell (the border lines say which key it went to) */
@@ -279,11 +338,12 @@ object KeyViz {
         val text = "Key-target overlay: $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         try {
             val c = Canvas(bm)
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
-            while (tp.measureText(text) > w - 12 && tp.textSize > 12f) tp.textSize = tp.textSize - 1f
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val lay = layoutText(text, (w - 12).toFloat()) { s, size -> tp.textSize = size; tp.measureText(s) }
+            tp.textSize = lay.size
             val bg = Paint().apply { color = Color.argb(170, 0, 0, 0) }
-            c.drawRect(0f, 0f, minOf(w.toFloat(), tp.measureText(text) + 12f), tp.textSize + 7f, bg)
-            c.drawText(text, 6f, tp.textSize + 1f, tp)
+            c.drawRect(0f, 0f, minOf(w.toFloat(), lay.width + 12f), lay.size * lay.lines.size + 7f, bg)
+            for ((i, line) in lay.lines.withIndex()) c.drawText(line, 6f, lay.size * (i + 1) + 1f, tp)
         } catch (_: Throwable) {}
         return Picture(keyboard, w, h, bm, Summary(r[0], ra[0], r[1], ra[1], r[2], ra[2]), eff, text, eventAt = eventAt)
     }
@@ -410,17 +470,23 @@ object KeyViz {
         val text = "Key-target overlay (lines): $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         var tb: Bitmap? = null
         try {
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; color = Color.WHITE }
-            while (tp.measureText(text) > w - 12 && tp.textSize > 12f) tp.textSize = tp.textSize - 1f
-            val bw = minOf(w, tp.measureText(text).toInt() + 12); val bh = (tp.textSize + 7f).toInt()
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = themeText() }
+            val lay = layoutText(text, (w - 12).toFloat()) { s, size -> tp.textSize = size; tp.measureText(s) }
+            tp.textSize = lay.size
+            val bw = minOf(w, lay.width.toInt() + 12); val bh = (lay.size * lay.lines.size + 7f).toInt()
             tb = Bitmap.createBitmap(maxOf(1, bw), maxOf(1, bh), Bitmap.Config.ARGB_8888)
             val c = Canvas(tb)
-            c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { color = Color.argb(170, 0, 0, 0) })
-            c.drawText(text, 6f, tp.textSize + 1f, tp)
+            c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { color = themeBack() })
+            for ((i, line) in lay.lines.withIndex()) c.drawText(line, 6f, lay.size * (i + 1) + 1f, tp)
         } catch (_: Throwable) {}
         fastPictures.incrementAndGet()
         return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(eff), alt?.let { pathOf(it) }, tb, false, eventAt)
     }
+
+    /** the theme's colors for the overlay (the fast path): its text in the key text color on the key color, the bold lines in the key text color, the dashed ones in the action key's color (not the pixel reference) */
+    private fun themeText(): Int = try { Settings.getValues().mColors.get(ColorType.KEY_TEXT) or (0xFF shl 24) } catch (_: Throwable) { Color.WHITE }
+    private fun themeBack(): Int = try { (Settings.getValues().mColors.get(ColorType.KEY_BACKGROUND) and 0x00FFFFFF) or (0xE0 shl 24) } catch (_: Throwable) { Color.argb(170, 0, 0, 0) }
+    private var overlayColors: Any? = null
 
     private val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = BOLD; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = THIN; pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f) }
@@ -432,7 +498,9 @@ object KeyViz {
     // ---- requests (main thread), the render thread, drawing
 
     private class Req(val view: WeakReference<View>, val keyboard: Keyboard, val signature: String?, val cx: Int, val cy: Int, val hit: KeyHit?,
-                      val state: Long, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val shapesOnly: Boolean = false, val eventAt: Long = 0L)
+                      val state: Long, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val shapesOnly: Boolean = false, val eventAt: Long = 0L,
+                      /** [fieldGen] when the request was made */
+                      val gen: Long = 0L)
 
     /** what the last picture was made from (render thread): an identical request draws nothing new */
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
@@ -500,17 +568,18 @@ object KeyViz {
             val d = detector ?: return
             val kb = d.keyboard ?: return
             askedFor = kb
-            if (!KeyPriors.applicable(kb) || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
+            if (!KeyPriors.applicable(kb) || !fieldOpen || !VbCollect.machinery() || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
-                KeyPriors.wanted(), KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt))
+                KeyPriors.wanted(), KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))
             executor.execute { runPending() }
         } catch (_: Throwable) {}
     }
 
     private fun runPending() {
         val r = pending.getAndSet(null) ?: return
+        if (r.gen != fieldGen) return                               // asked for in another field
         try {
             var snap = if (r.signature == null) null else KeyPriors.snapshotFor(r.state, r.signature)
             if (snap == null && r.expected && r.signature != null) {
@@ -549,9 +618,11 @@ object KeyViz {
             val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt)
             if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
+            pic.gen = r.gen
+            if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
             android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
-            main.post { if (active()) { picture = pic; r.view.get()?.invalidate() } }
+            main.post { if (active() && mayShow(r.gen, VbCollect.machinery())) { picture = pic; r.view.get()?.invalidate() } }
         } catch (_: Throwable) {}
     }
 
@@ -571,13 +642,22 @@ object KeyViz {
     private fun drawPicture(canvas: Canvas, p: Picture) {
         val t0 = System.nanoTime()
         val bmp = p.bitmap
-        if (p.shapesOnly && !KeyPriors.wanted()) return                    // the key targets were switched off (or the field has no machinery): nothing
+        // the last line of defense, for the debug overlay and the key shapes alike: nothing where the machinery is off (password, e-mail, address, the lock screen),
+        // and nothing of another field's picture
+        if (!mayShow(p.gen, VbCollect.machinery())) return
+        if (p.shapesOnly && !KeyPriors.wanted()) return                    // the key targets were switched off: nothing
         if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
         else if (p.shapesOnly) {
             val cols = Settings.getValues().mColors
             if (cols !== shapeColors) { shapeColors = cols; shapePaint.color = (cols.get(ColorType.KEY_TEXT) and 0x00FFFFFF) or (SHAPE_ALPHA shl 24) }
             p.eff?.let { canvas.drawPath(it, shapePaint) }
         } else {
+            val cols = Settings.getValues().mColors
+            if (cols !== overlayColors) {
+                overlayColors = cols
+                boldPaint.color = cols.get(ColorType.KEY_TEXT) or (0xFF shl 24)
+                dashPaint.color = cols.get(ColorType.ACTION_KEY_BACKGROUND) or (0xFF shl 24)
+            }
             p.alt?.let { canvas.drawPath(it, dashPaint) }
             p.eff?.let { canvas.drawPath(it, boldPaint) }
             p.textBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }

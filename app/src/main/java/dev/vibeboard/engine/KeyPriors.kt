@@ -416,6 +416,7 @@ object KeyPriors {
             causeNow = if (why == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED; pendingCause = CAUSE_OTHER
             if (why == WHY_FIELD) lastAsk = null
         }
+        if (why == WHY_FIELD) KeyViz.fieldChanged()   // a field starts, ends or the keyboard is hidden: no picture made so far belongs to what follows
         KeyViz.changed()
     }
 
@@ -904,6 +905,8 @@ object KeyPriors {
     @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
     /** why (bits 0-4), second finger (5), word start (6), ahead (7), model table at a word start (8-9: 0 not wanted, 1 missing, 2 there) */
     @JvmStatic fun takeDownInfo(): Int { val s = downInfo; downInfo = 0; return s }
+    /** [takeDownInfo] without taking it (the test hook) */
+    @JvmStatic fun peekDownInfo(): Int = downInfo
     @JvmStatic fun unpackInfo(info: Int, tap: Tap) {
         tap.priorWhy = info and 31; tap.priorSecond = info and 32 != 0; tap.priorWordStart = info and 64 != 0; tap.priorAhead = info and 128 != 0
         tap.priorModel = (info shr 8) and 3
@@ -983,19 +986,30 @@ class PriorTouch {
 
     val active get() = snap != null
 
+    /** for the test hook ([TestHook]): the reason the touch found no prior ([TestHook.whyName]), and whether its first decision was logged */
+    private var hookWhy = TestHook.NOT_IN_PLAY; private var hookInfo = 0; private var logged = false
+
     fun begin(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
         KeyPriors.firstFinger()
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usable(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = false)
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
     }
 
     fun beginSecond(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null
+        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0
         if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
         snap = KeyPriors.usableSecond(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = true)
+        if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31 }
+    }
+
+    private fun hook(keyboard: Keyboard, out: Key, prior: Boolean) {
+        if (logged) return
+        logged = true
+        TestHook.tap(keyboard, out, prior, hookWhy, hookInfo)
     }
 
     fun otherFinger() { snap = null }
@@ -1009,12 +1023,15 @@ class PriorTouch {
         val s = snap
         if (s == null) {
             // no prior in play for this touch: with Protected or Free the same decision function with the context term zero (Off: null, the hit regions)
-            val z = KeyPriors.zeroFor(keyboard) ?: return static
+            val z = KeyPriors.zeroFor(keyboard)
+            if (z == null) { if (TestHook.on) hook(keyboard, static, false); return static }
             val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
             if (first) { first = false; kept = out; keptX = x; keptY = y }
+            if (TestHook.on) hook(keyboard, out, false)
             return out
         }
         val out = KeyPriors.decide(s, keyboard, x, y, static, stock)
+        if (TestHook.on) hook(keyboard, out, true)
         if (first) {
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
