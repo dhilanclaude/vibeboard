@@ -26,6 +26,7 @@ object PostureBadge {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0xD0, 0x20, 0x20, 0x20) }
     private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER }
     private val rect = RectF()
+    private var logged = false
 
     /** a tap or swipe moved the posterior (collector thread): redraw the badge */
     @JvmStatic fun changed() {
@@ -39,7 +40,8 @@ object PostureBadge {
         if (!enabled) return
         try {
             if (viewRef?.get() !== view) viewRef = WeakReference(view)
-            if (!KeyViz.fieldOpen || !VbCollect.machinery()) return
+            if (!KeyViz.fieldOpen || !VbCollect.machinery()) { if (!logged) { logged = true; android.util.Log.d("VbBadge", "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}") }; return }
+            if (!logged) { logged = true; android.util.Log.d("VbBadge", "drawing") }
             val kb = detector.keyboard ?: return
             val dm = view.resources.displayMetrics.density
             val text = PostureLabel.text(VbPosture.posterior(), VbPosture.live)
@@ -59,6 +61,6 @@ object PostureBadge {
             rect.set(x0, y0, x0 + w, y0 + h)
             canvas.drawRoundRect(rect, h / 2, h / 2, bg)
             canvas.drawText(text, x0 + w / 2f, y0 + h / 2 + ts * 0.35f, fg)
-        } catch (_: Throwable) {}
+        } catch (t: Throwable) { android.util.Log.d("VbBadge", "draw failed: $t") }
     }
 }
