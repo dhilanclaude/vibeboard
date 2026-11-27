@@ -71,8 +71,8 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
                       val blind: SpellingModel? = null,
                       /** which edits [blind] prices besides the tables: [SpellEdit] kinds, 'x' extra letter, 's' letter for another, 'o' left out, 'w' swap */
                       val blindOps: String = BLIND_OPS,
-                      /** true: an extra letter is either a stray tap or the speller's, the likelier of the two (a move of its own in the search, like a swap); false: the sum */
-                      val blindApart: Boolean = BLIND_APART) {
+                      /** true: the letter-blind price is a floor under the tables (an extra letter costs the larger of the two); false: the sum of both */
+                      val blindFloor: Boolean = BLIND_FLOOR) {
     companion object {
         const val SUB = 0; const val DEL = 1; const val INS = 2; const val SWAP = 3
         /** pseudo-events of the shrinkage toward the letter class (per cell of [sub]; per letter of the other tables) */
@@ -80,7 +80,7 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
         private fun vowel(c: Int) = c == 0 || c == 4 || c == 8 || c == 14 || c == 20
 
         /** the channel at [rate] from the counts of [SpellingCounts] (public data) */
-        fun fromCounts(rate: Double, blindRate: Double = BLIND_RATE, blindOps: String = BLIND_OPS, blindApart: Boolean = BLIND_APART): SpellingChannel {
+        fun fromCounts(rate: Double, blindRate: Double = BLIND_RATE, blindOps: String = BLIND_OPS, blindFloor: Boolean = BLIND_FLOOR): SpellingChannel {
             val C = SpellingCounts
             val opp = C.OPP.map { it.toDouble() }; val oppD = C.OPP_DBL.map { it.toDouble() }
             fun shrink(c: Double, o: Double, classRate: Double, prior: Double) = if (classRate <= 0) 0.0 else (c + prior) / (o + prior / classRate)
@@ -115,7 +115,7 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
             val first = DoubleArray(4) { k -> minOf(1.0, ((C.AT_FIRST[k] + 1.0) / C.FIRSTS) / ((C.AT_ALL[k] + 1.0) / allOpp[k])) }
             val lastDel = minOf(1.0, ((C.AT_LAST_DEL + 1.0) / C.FIRSTS) / ((C.AT_ALL[DEL] + 1.0) / letters))
             return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel,
-                if (blindRate > 0) SpellingModel.default(blindRate) else null, blindOps, blindApart)
+                if (blindRate > 0) SpellingModel.default(blindRate) else null, blindOps, blindFloor)
         }
 
         /** the shipped rate (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel") */
@@ -125,8 +125,8 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
         /** the edits the letter-blind component prices (see [blindOps]): the extra letter only, the one edit that is also a touch event (a stray tap at any key); the
          *  flat model of the other edits is a letter-blind copy of the speller tables (chosen on the train split, docs section "The spelling channel as a mixture") */
         const val BLIND_OPS = "x"
-        /** see [blindApart] */
-        const val BLIND_APART = false
+        /** see [blindFloor] */
+        const val BLIND_FLOOR = false
         val DEFAULT: SpellingChannel by lazy { fromCounts(DEFAULT_RATE) }
     }
 }
