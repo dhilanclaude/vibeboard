@@ -59,9 +59,18 @@ class SpellingModel(
  * length of the list's words (8 to 9 letters) is misspelled; a 4-letter word is misspelled about half as often.
  * The touch term composes with it: an omitted letter has no tap; an extra or substituted letter's tap is evidence for the key that was tapped
  * (the sum over keys of the edit's probability times the tap's density under the key).
+ *
+ * The channel is a mixture, not a replacement of the letter-blind model of section 10 ([blind], operations [blindOps]): the tables above describe
+ * a speller's mistakes, whose letters carry information (an extra "e" is common, an extra "k" is not), while a tap that was not meant as any letter
+ * (a thumb brushing a key, two keys hit at once) lands on whatever key it lands on, so its price cannot depend on that key's letter. The edits of [blindOps] (by
+ * default the extra letter) are priced by the sum of both components (docs/engine-decoder.md, section "The spelling channel as a mixture").
  */
 class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArray, val delDbl: DoubleArray, val ins: DoubleArray, val insDbl: DoubleArray,
-                      val swap: Double, val swapIe: Double, val first: DoubleArray, val lastDel: Double = 1.0) {
+                      val swap: Double, val swapIe: Double, val first: DoubleArray, val lastDel: Double = 1.0,
+                      /** the letter-blind component (null: none, the channel alone as in rule version 22/23) */
+                      val blind: SpellingModel? = null,
+                      /** which edits [blind] prices besides the tables: [SpellEdit] kinds, 'x' extra letter, 's' letter for another, 'o' left out, 'w' swap */
+                      val blindOps: String = BLIND_OPS) {
     companion object {
         const val SUB = 0; const val DEL = 1; const val INS = 2; const val SWAP = 3
         /** pseudo-events of the shrinkage toward the letter class (per cell of [sub]; per letter of the other tables) */
@@ -69,7 +78,7 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
         private fun vowel(c: Int) = c == 0 || c == 4 || c == 8 || c == 14 || c == 20
 
         /** the channel at [rate] from the counts of [SpellingCounts] (public data) */
-        fun fromCounts(rate: Double): SpellingChannel {
+        fun fromCounts(rate: Double, blindRate: Double = BLIND_RATE, blindOps: String = BLIND_OPS): SpellingChannel {
             val C = SpellingCounts
             val opp = C.OPP.map { it.toDouble() }; val oppD = C.OPP_DBL.map { it.toDouble() }
             fun shrink(c: Double, o: Double, classRate: Double, prior: Double) = if (classRate <= 0) 0.0 else (c + prior) / (o + prior / classRate)
@@ -103,11 +112,17 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
             val allOpp = doubleArrayOf(letters, letters, C.GAPS.toDouble(), C.ADJ_PAIRS.toDouble())
             val first = DoubleArray(4) { k -> minOf(1.0, ((C.AT_FIRST[k] + 1.0) / C.FIRSTS) / ((C.AT_ALL[k] + 1.0) / allOpp[k])) }
             val lastDel = minOf(1.0, ((C.AT_LAST_DEL + 1.0) / C.FIRSTS) / ((C.AT_ALL[DEL] + 1.0) / letters))
-            return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel)
+            return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel,
+                if (blindRate > 0) SpellingModel.default(blindRate) else null, blindOps)
         }
 
         /** the shipped rate (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel") */
         const val DEFAULT_RATE = 0.2
+        /** the rate of the letter-blind component: the flat model of section 10 at its shipped rate (Wikipedia shares, public) */
+        const val BLIND_RATE = 0.03
+        /** the edits the letter-blind component prices (see [blindOps]): the extra letter only, the one edit that is also a touch event (a stray tap at any key); the
+         *  flat model of the other edits is a letter-blind copy of the speller tables (chosen on the train split, docs section "The spelling channel as a mixture") */
+        const val BLIND_OPS = "x"
         val DEFAULT: SpellingChannel by lazy { fromCounts(DEFAULT_RATE) }
     }
 }

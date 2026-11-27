@@ -19,6 +19,16 @@ enum class CommitSource {
     PREDICTION,
 }
 
+/** A Backspace tap of the composing word that may have been a missed letter: it deleted the letter typed by [deleted], which stood at [pos] (docs/engine-decoder.md, "A Backspace tap read as a missed letter"). */
+class BkspCand(val pos: Int, val deleted: Tap, val bksp: Tap)
+
+/**
+ * What the missed-letter reading said about the decision of a word (memory only, never stored): the typed string [typed] (lower case), the qualifying
+ * Backspace taps given ([considered]) and searched ([inReach]), the best reading with a Backspace tap as a letter [hyp] (null: none) and its [lead] over the
+ * typed string (nats), whether it [wins] the decision, and whether it was [live] (the setting on) or only in shadow. Counted at the commit ([Collector.onCommit]).
+ */
+class BkspNote(val typed: String, val hyp: String?, val wins: Boolean, val live: Boolean, val considered: Int = 1, val inReach: Int = 1, val lead: Double = Double.NEGATIVE_INFINITY)
+
 /**
  * Word lifecycle: buffers the taps of each word, and turns them into statistics once the word is final. Contains no
  * Android code; the hooks in HeliBoard translate its events into these calls (all on the main thread).
@@ -45,6 +55,10 @@ class Collector(
         val keyClean: Boolean = false, val keyCtx: Any? = null,
         /** the scorecard: which corrector changed the word ([CorrKind]) */
         val corrKind: Int = CorrKind.NONE,
+        /** the missed-letter reading of the word (memory only), see [BkspNote] */
+        val bksp: BkspNote? = null,
+        /** its rows of the Backspace log ([BkspLog]), whose outcome is filled in when the word is final */
+        val bkspRows: List<IntArray>? = null,
     )
 
     private class Replacement(val deleted: Tap, val new: Tap, val index: Int)
@@ -60,7 +74,14 @@ class Collector(
         var typedLetters = 0
         /** a re-opened word whose text was changed: it must not be labeled as it was committed */
         var edited = false
+        /** Backspace presses that deleted a letter of this word (memory only; docs/engine-decoder.md, "A Backspace tap read as a missed letter") */
+        val bksp = ArrayList<BkspEv>()
+        /** the last change of the word was a deletion */
+        var lastWasBksp = false
     }
+
+    /** One Backspace press that deleted the letter of [deleted] at [index]; [tap]: the Backspace tap once it is known; [single]: one press, no repeat, not one of a run of deletions */
+    private class BkspEv(val deleted: Tap, val index: Int) { var tap: Tap? = null; var single = true }
 
     private class Pending(
         val entries: List<Tap?>, val positionsKnown: Boolean, val word: String, val source: CommitSource,
@@ -79,6 +100,10 @@ class Collector(
         var dirty = false
         /** letters of the word that are still in the field (-1: not known yet, all of them) */
         var lettersLeft = -1
+        /** the missed-letter reading of the word at its commit (memory only), see [BkspNote] */
+        var bksp: BkspNote? = null
+        /** the word's rows of the Backspace log ([BkspLog]) */
+        var bkspRows: List<IntArray>? = null
         val taps: List<Tap> get() = entries.filterNotNull()
     }
 
@@ -120,6 +145,11 @@ class Collector(
     private var bsOpen = -1
     /** letters of a composing word whose text is still being deleted (held backspace): they do not belong to the pending words */
     private var composingLettersLeft = 0
+    /** the missed-letter reading of the decision about to be committed (set by the live decoder; read and cleared at the commit; memory only) */
+    @Volatile var bkspNote: BkspNote? = null
+    /** the missed-letter reading: letters the current Backspace press deleted, and whether a press (not a repeat) is open */
+    private var bkspPressDeleted = 0
+    private var bkspPressOpen = false
 
     val pendingWords get() = pending.size
 
@@ -196,6 +226,8 @@ class Collector(
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
         if (!seeingTaps) return
+        // Backspace sent at the touch-down (vb_backspace_on_press): its tap comes at the release, after the deletion it belongs to
+        if (tap.code == Keys.BACKSPACE) buf?.bksp?.lastOrNull()?.let { if (it.tap == null && tap.downMs >= it.deleted.downMs) { it.tap = tap; publish() } }
         val t0 = Cpu.begin()
         if (!collectingTaps) { linker.link(tap); postureTap(tap, null, 0); inbox = tap; Cpu.end(Cpu.Stage.TAP_LINK, t0); return } // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
         closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
@@ -256,6 +288,10 @@ class Collector(
      * when the keyboard has finished with it: `bs.<letter|reopen|word|restore|committed|other>`, and `bs.held` for every repeat.
      */
     fun backspaceKey(repeat: Boolean) {
+        if (seeingTaps) {
+            // the missed-letter reading: a held Backspace is never a missed letter; a new press may delete one letter
+            if (repeat) { buf?.bksp?.lastOrNull()?.single = false; bkspPressOpen = false } else { bkspPressDeleted = 0; bkspPressOpen = true }
+        }
         if (!collectingTaps) return
         closeBackspace()
         if (repeat) { countArm("bs.held"); return }
@@ -325,6 +361,7 @@ class Collector(
         val b = buf ?: Buf().also { buf = it }
         val t = inbox?.takeIf { it.code == Keys.fold(code) }
         inbox = null
+        b.lastWasBksp = false
         if (b.orig != null) b.edited = true
         if (b.orig != null && !b.positionsKnown) {
             // re-opened word without usable positions: only keep new taps, nothing else is tracked
@@ -354,6 +391,18 @@ class Collector(
         val index = b.entries.size - 1
         val t = b.entries.removeAt(index)
         if (t != null && b.positionsKnown) b.deleted.add(t to index)
+        // a Backspace that may have been a missed letter: one press deleting one letter of a word typed here, not one of a run of deletions
+        bkspPressDeleted++
+        val run = b.lastWasBksp || bkspPressDeleted > 1
+        if (run) b.bksp.lastOrNull()?.single = false
+        if (t != null) {
+            val ev = BkspEv(t, index)
+            if (run || !b.positionsKnown || b.orig != null || !bkspPressOpen) ev.single = false
+            inbox?.takeIf { it.code == Keys.BACKSPACE }?.let { ev.tap = it }   // Backspace sent at the release: its tap came first
+            b.bksp.add(ev)
+            if (b.bksp.size > 8) b.bksp.removeAt(0)
+        }
+        b.lastWasBksp = true
         if (b.entries.isEmpty() && b.orig == null) buf = null
         publish()
     }
@@ -392,7 +441,7 @@ class Collector(
         if (known) b.entries.addAll(p.entries)
         // the Space that ended the word was deleted right away: whatever letter is typed in its place replaces that tap
         if (known && immediate && p.sep != null) b.deleted.add(p.sep to p.entries.size)
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, false, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind, p.bksp, p.bkspRows)
         buf = b
         // a pending word that had been re-opened before keeps its own original labeling chance
         p.orig?.let { finalizeOrig(it) }
@@ -422,7 +471,7 @@ class Collector(
         val b = Buf()
         b.entries.addAll(p.entries) // the text is what was typed again
         b.typedLetters = p.entries.size
-        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind)
+        b.orig = Orig(p.taps, p.word, p.source, p.autocorrected, true, p.tuningId, p.outcome, p.keyClean, p.keyCtx, p.corrKind, p.bksp, p.bkspRows)
         buf = b
     }
 
@@ -493,7 +542,8 @@ class Collector(
 
     /** What the suggestion thread may read of the composing word's taps: an immutable snapshot, published by the key thread after each change (no locks). */
     /** [hyphenAt]: for each hyphen of the composing word, the number of letter taps before it (section "Hyphens"); empty: none */
-    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS, /** a word with characters that were not taps on the letter layer (apostrophe from the symbols page, popup letter): one entry per composing character, null where there is no tap (docs section 76); null otherwise */ val entries: List<Tap?>? = null)
+    private class Published(val taps: List<Tap>?, val why: Int, val hyphenAt: IntArray = NO_HYPHENS, /** a word with characters that were not taps on the letter layer (apostrophe from the symbols page, popup letter): one entry per composing character, null where there is no tap (docs section 76); null otherwise */ val entries: List<Tap?>? = null,
+                            /** Backspace taps of the word that may have been a missed letter ([composingBksp]) */ val bksp: List<BkspCand> = emptyList())
     private fun entriesCopy(b: Buf): List<Tap?>? = if (b.positionsKnown && b.orig == null) java.util.Collections.unmodifiableList(ArrayList(b.entries)) else null
     @Volatile private var published = Published(null, TapsWhy.NO_TAPS)
 
@@ -515,7 +565,7 @@ class Collector(
                     if (!Keys.isAlignable(t.code)) { ok = false; break }
                     taps.add(t)
                 }
-                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK, hy?.toIntArray() ?: NO_HYPHENS) else Published(null, TapsWhy.NON_TAP, entries = entriesCopy(b))
+                if (ok) Published(java.util.Collections.unmodifiableList(taps), TapsWhy.OK, hy?.toIntArray() ?: NO_HYPHENS, bksp = bkspCands(b)) else Published(null, TapsWhy.NON_TAP, entries = entriesCopy(b))
             }
         }
     }
@@ -549,6 +599,36 @@ class Collector(
     }
 
     fun composingTaps(typed: CharSequence): List<Tap>? = composingTapsWhy(typed).first
+
+    /**
+     * The Backspace taps of the composing word [typed] that may have been a missed letter (docs/engine-decoder.md, "A Backspace tap read as a missed
+     * letter"), oldest first: one press that deleted one letter (no repeat, not one of a run of deletions), its tap known, a letter left before the deleted
+     * one, the word's taps before it unchanged and every tap after it typed after the Backspace. Empty when [composingTapsWhy] has no taps for [typed].
+     */
+    fun composingBksp(typed: CharSequence): List<BkspCand> {
+        val p = published
+        if (p.bksp.isEmpty() || composingTapsWhy(typed).first !== p.taps) return emptyList()
+        return p.bksp
+    }
+
+    private fun bkspCands(b: Buf): List<BkspCand> {
+        if (b.bksp.isEmpty() || b.orig != null || b.tainted || !b.positionsKnown) return emptyList()
+        var out: ArrayList<BkspCand>? = null
+        for (ev in b.bksp) {
+            val bt = ev.tap ?: continue
+            val code = ev.deleted.code
+            if (!ev.single || ev.index < 1 || ev.index > b.entries.size || code !in 'a'.code..'z'.code) continue
+            if (bt.geometry.profile != ev.deleted.geometry.profile) continue
+            var ok = true
+            for (j in 0 until b.entries.size) {
+                val e = b.entries[j]
+                if (e == null) { ok = false; break }
+                if (if (j < ev.index) e.downMs >= ev.deleted.downMs else e.downMs <= bt.downMs) { ok = false; break }
+            }
+            if (ok) (out ?: ArrayList<BkspCand>().also { out = it }).add(BkspCand(ev.index, ev.deleted, bt))
+        }
+        return out ?: emptyList()
+    }
 
     /**
      * The composing word [typed] whose taps are not all taps on the letter layer (an apostrophe from the symbols page or the period key's popup, a letter chosen in a long-press popup): one
@@ -621,7 +701,7 @@ class Collector(
         var orig = b.orig
         if (undoing && orig != null) {
             store.count(w, Counter.AC_UNDONE)
-            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome, orig.keyClean, orig.keyCtx, orig.corrKind)
+            orig = Orig(orig.taps, orig.word, orig.source, true, true, orig.tuningId, orig.outcome, orig.keyClean, orig.keyCtx, orig.corrKind, orig.bksp, orig.bkspRows)
         }
         // Space right after the letters, where a letter tap was deleted: that letter tap was the Space the user meant
         val sep = inbox?.takeIf { it.code == Keys.SPACE }
@@ -636,6 +716,15 @@ class Collector(
         val keyCtx = if (keyClean && kt != null && typed != null && !Quiet.on) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
             reps, epochDay(), tid, oc, sep = sep, keyClean = keyClean, keyCtx = keyCtx, corrKind = kindNow)
+        val bn = bkspNote?.takeIf { typed != null && it.typed == typed.toString().lowercase() }
+        bkspNote = null
+        if (bn != null) { p.bksp = bn.takeIf { it.hyp != null }; bkspCommitted(bn) }
+        // the Backspace log (schema 43): one row of numbers per qualifying Backspace tap of the word
+        if (collectingTaps && b != null && !Quiet.on) {
+            val cs = bkspCands(b)
+            if (cs.isNotEmpty()) p.bkspRows = cs.takeLast(dev.vibeboard.engine.decode.BkspTap.MAX).map { c ->
+                BkspLog.row(epochDay().toInt(), BuildMark.versionCode, store.profileId(c.bksp.geometry), c, b.entries.size, b.entries.getOrNull(c.pos), bn) }.onEach { store.addBkspLog(it) }
+        }
         pending.add(p)
         lastCommit = p
     }
@@ -700,6 +789,32 @@ class Collector(
         else -> CorrHow.RETYPED
     }
 
+    /**
+     * The missed-letter reading of a finished word (counters only, docs/engine-decoder.md "A Backspace tap read as a missed letter"): a word with a note that
+     * came back and was changed by hand counts `bksp.fix_agreed` when the user's word is the reading's, `bksp.fix_other` otherwise; one restored to its typed
+     * string after the reading won counts `bksp.restored`; one that never came back counts `bksp.kept`.
+     */
+    /**
+     * The counters of a committed word whose decision had qualifying Backspace taps (numbers only): `bksp.qualified` (words), `bksp.considered` and
+     * `bksp.in_reach` (taps), `bksp.lead.BUCKET` (the best reading's lead over the typed string, [dev.vibeboard.shadow.StrayJoin.leadBucket]),
+     * `bksp.would_win` (shadow: the reading would have been committed) or `bksp.won` (setting on: it was).
+     */
+    private fun bkspCommitted(n: BkspNote) {
+        countOnly("bksp.qualified"); countOnly("bksp.considered", n.considered.toLong()); countOnly("bksp.in_reach", n.inReach.toLong())
+        if (n.hyp != null) countOnly("bksp.lead." + dev.vibeboard.shadow.StrayJoin.leadBucket(n.lead))
+        if (n.wins) countOnly(if (n.live) "bksp.won" else "bksp.would_win")
+    }
+
+    private fun bkspSettled(o: Orig?, p: Pending, fixed: Boolean) {
+        if (p.bksp != null) countOnly("bksp.kept")
+        p.bkspRows?.forEach { it[BkspLog.OUTCOME] = 0 }
+        if (o == null) return
+        val agreed = o.bksp?.hyp?.let { Aligner.letters(p.word).contentEquals(Aligner.letters(it)) } == true
+        val oc = when { fixed -> if (agreed) 1 else 2; o.undone -> 3; else -> 0 }
+        if (o.bksp != null) countOnly(when (oc) { 1 -> "bksp.fix_agreed"; 2 -> "bksp.fix_other"; 3 -> "bksp.restored"; else -> "bksp.kept" })
+        o.bkspRows?.forEach { it[BkspLog.OUTCOME] = oc }
+    }
+
     /** An original word whose re-opened buffer was dropped: label as it was originally (or not at all if it was undone). */
     private fun finalizeOrig(o: Orig) {
         val w = week()
@@ -762,6 +877,7 @@ class Collector(
             if (fixed) countArm(if (o.autocorrected) "fix.later_corrected" else "fix.later_typed")
             endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word, if (fixed) laterHow(o, p) else CorrHow.AUTO)
         }
+        bkspSettled(o, p, fixed)
         store.addWord(r, w, sample)
         countLabels(r.labels)
         if (o == null) keyTargetsFor(p.taps, p.keyClean, p.keyCtx, r.labels, null, r.tier, w) else keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)

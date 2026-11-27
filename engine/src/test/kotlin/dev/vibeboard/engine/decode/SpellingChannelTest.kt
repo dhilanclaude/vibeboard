@@ -111,4 +111,40 @@ class SpellingChannelTest {
         assertTrue(r1.ranked.none { it.text == "definitely" })
         assertTrue(ln(SpellingChannel.fromCounts(0.3).sub[('i' - 'a') * 26 + ('a' - 'a')]) < 0)
     }
+
+    @Test fun theChannelIsAMixtureWithTheLetterBlindModel() {
+        val flat = SpellingModel.default(SpellingChannel.BLIND_RATE)
+        val mix = SpellingChannel.fromCounts(0.2)
+        assertNotNull(mix.blind); assertEquals(flat.pInsert, mix.blind!!.pInsert, 1e-15); assertEquals("x", mix.blindOps)
+        assertNull(SpellingChannel.fromCounts(0.2, blindRate = 0.0).blind, "blind rate 0: the tables alone")
+        // the speller's tables price an extra consonant far below the letter-blind model (an extra f: 2 of 462 insertions in the list) ...
+        assertTrue(ln(mix.ins['f' - 'a']) < ln(flat.pInsert) - 3, "${ln(mix.ins['f' - 'a'])} vs ${ln(flat.pInsert)}")
+        // ... so the mixture never prices a reading below the tables alone, and a reading by an extra letter alone never below the flat model alone
+        val dMix = dec(mix); val dTab = dec(SpellingChannel.fromCounts(0.2, blindRate = 0.0)); val dFlat = dec(null, flat)
+        val rnd = java.util.Random(5)
+        for ((typed, word) in listOf("thkat" to "that", "fthe" to "the", "thef" to "the", "tomorow" to "tomorrow", "cst" to "cat", "teh" to "the",
+                                     "definately" to "definitely", "recieve" to "receive", "hellp" to "hello", "yuo" to "you")) {
+            val (x, y) = type(typed)
+            for (i in x.indices) { x[i] += rnd.nextGaussian() * 8; y[i] += rnd.nextGaussian() * 8 }
+            val m = dMix.alignTouch(x, y, listOf(word))!!.first
+            val t = dTab.alignTouch(x, y, listOf(word))!!.first; val f = dFlat.alignTouch(x, y, listOf(word))!!.first
+            assertTrue(m >= t - 1e-9, "$typed -> $word: mixture $m, tables $t")
+            if (typed.length == word.length + 1) assertTrue(m >= f - 1e-9, "$typed -> $word: mixture $m, flat $f")
+        }
+    }
+
+    @Test fun aStrayTapOnAFarKeyIsATapNotASpellingOfItsLetter() {
+        // an extra k in "that" (far from h and a): a stray tap; the tables alone price it as a speller's extra k (rare), the mixture as any stray tap
+        val (x, y) = type("thkat")
+        val mix = dec(SpellingChannel.fromCounts(0.2)); val tab = dec(SpellingChannel.fromCounts(0.2, blindRate = 0.0))
+        val gain = mix.alignTouch(x, y, listOf("that"))!!.first - tab.alignTouch(x, y, listOf("that"))!!.first
+        assertTrue(gain > 1.0, "the letter-blind part adds $gain nats")
+        assertEquals("that", mix.decode(x, y, listOf("i", "know")).output)
+        // the decision inspector and the counters call it the thumbs' edit, not a spelling one
+        val e = mix.editsOf(x, y, "that")!!.single()
+        assertEquals(SpellEdit.EXTRA, e.kind); assertTrue(!e.spelling, e.describe())
+        // a speller's extra letter (the doubled r of "tommorow" is the tables' business) stays a spelling edit
+        val e2 = mix.editsOf(type("tommorow").first, type("tommorow").second, "tomorrow")!!
+        assertTrue(e2.first { it.kind == SpellEdit.EXTRA }.spelling, e2.joinToString { it.describe() })
+    }
 }

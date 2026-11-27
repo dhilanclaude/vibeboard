@@ -4328,3 +4328,206 @@ grip, posture or a new phone case, and with every stored week weighing the same 
 follows from where the learned centers of neighboring keys sit (rows whose taps land low have the row below closer) and from taps decided by
 builds before the learned offsets reached every decision. Check against the residual of the taps from the learned centers instead.
 
+
+## 90. Swipe start allowance: a long press is final only after a while (setting vb_swipe_start_ms, off by default; branch p2-swipestart, rule version unchanged)
+
+Trigger: with a long-press timeout of 100 ms, 25% of one-thumb swipes are still resting when the timer fires (section 89); the popup opens and, by the rule
+of section 50 and docs/engine-swipe.md section 9 (a long press is never a swipe), the swipe is lost: 99 of 400 recorded traces became a popup character or nothing. The setting
+"Swipe start allowance" (Text correction, last row; off, 150, 200 or 300 ms; off by default) keeps the popup opening at the timeout but changes when the
+long press becomes final: at the later of the timeout and the allowance, counted from the touch-down.
+
+- Until then (`GestureGuard.tentative`), the finger is judged by the rule of the timer: it has moved 0.2 key from where it went down, or it moves at 1.5 key
+  widths a second or more over the last 40 ms. If it does, and it is not on its way to a popup key, the popup closes without typing anything and the
+  gesture goes on as a word swipe from the original touch-down: the trace is kept (the moves made under the popup are added to it), and the swipe starts
+  as soon as the finger is on another letter key, as for a swipe that started before the timer (`start_kind` 3 in the swipe log, counter
+  `swipe.guard.popup_to_swipe`).
+- On its way to a popup key (`headingToPopup`): the finger is on a popup key or within a quarter of a key of one, or it goes within 25 degrees of the
+  direction of a popup key's center, not more than half a key past it. Then the long press is final at once and sliding selects among the entries as before.
+  The popup panel gives its keys' rectangles (`PopupKeysPanel.getVbKeyRects`). A swipe whose first stretch goes up toward the popup keys is therefore still
+  taken for a long press: popups sit where the row above the key is.
+- A key whose long press types its single popup character at once (no panel) waits for the allowance too: the timer starts again for the rest of it,
+  moving by then is a swipe, a lift before it is that long press (`deferLongPress`).
+- Off, or an allowance not above the timeout: nothing changes (as before). Keys other than letters and digits are not guarded.
+
+Measured on the emulator (400 public one-thumb swipe traces, long-press timeout 100 ms, injected touch events, no model; each deliberate long press is a
+rest of 120, 150, 200 or 250 ms on one of the letters e a o i s n, then a lift, or a slide up (straight, left, right) into the popup: 96 trials per row):
+
+| allowance | right | lost to long presses (popup char, one letter, nothing) | wrong word | deliberate long presses that became swipes |
+|---|---|---|---|---|
+| off | 212 | 105 | 83 | 0 of 96 |
+| 150 ms | 259 | 53 | 88 | 1 of 96 |
+| 200 ms | 272 | 38 | 90 | 2 of 96 |
+| 300 ms | 275 | 34 | 91 | 4 of 96 |
+
+(For comparison, section 89: a 300 ms timeout 296 right.) The deliberate long presses that became swipes are all the same case: a rest on "a", then a slide
+up and to the left, away from the popup keys, within the allowance. A lift, a straight slide and a slide to the right into the popup
+never became a swipe. Recommended value: 200 ms (nearly all the recovery of 300 ms, half the window in which a slide away from a popup is read as a
+swipe). The rest of the gap to 296 is wrong words (88 to 91 against 83 without the allowance); their cause was not investigated. Whether the user's own long presses and swipes behave like these traces is for the counters to show (`longpress.letter.*`,
+`swipe.guard.*`, `swipe.guard.popup_to_swipe`, swipe log `start_kind`).
+
+## 91. A Backspace tap read as a missed letter (setting `vb_bksp_missed_letter`, default off; branch p2-bksp, rule version 24, export schema 43)
+
+Backspace sits beside m in the bottom row and under the left two thirds of l. A tap aimed at one of those letters that lands on Backspace in the middle
+of a word does two things at once: the letter meant is missing, and the letter before it is deleted ("hel" + a tap meant for l that hits Backspace + "o"
+shows "heo"). The keyboard does not undo the Backspace: that would misread every deliberate press. Instead, when the word is decided (at the Space or a
+mark), the decoder also scores the reading "that Backspace tap was a tap aimed at a letter", with the deleted letter restored, and lets it compete on
+equal terms with the reading as typed ("the user meant to delete").
+
+**What qualifies.** A Backspace tap of the composing word qualifies when (`Collector.composingBksp`, memory only):
+
+* it is one press that deleted one letter: not a held Backspace (no key repeat), not one of a run of deletions (the change before it was not a deletion,
+  and the next change is not one either);
+* its coordinates are known (with Backspace sent at the touch-down, `vb_backspace_on_press`, its tap arrives at the release and is attached then);
+* it is inside a word typed here: the deleted letter had a tap of its own and is not the word's first letter, the word was not re-opened, every letter of
+  the word has its tap, the taps before the deleted one are unchanged since and every tap after it was typed after the Backspace;
+* the tap lies within the reach of the key decision (`DecoderParams.bkspReach`, 1 letter pitch, the value of `TapFieldParams.reach`) of some letter
+  key's cell (`Decoder.bkspInReach`); a tap in the far corner of the key is never a letter.
+
+**How the reading enters the decoder.** `Decoder.decode(..., bksp)` is given the qualifying taps (`BkspTap`: where the deleted letter stood, its tap and
+the key it typed, the Backspace tap). For each it searches the word's taps with the deleted letter's tap put back in its place and the Backspace tap
+after it, as one more tap of the word (the same trie beam, the same touch model, the same moves and spelling channel as every other reading), except that
+the Backspace tap may only be a letter of the word: it cannot be an extra tap, a spelling edit or half of a swap (the mechanism of the stray Space read as
+a letter, section 57). Its touch term is that letter's density at the tap, with the learned centers and the two widths of the touch model in use.
+
+The two readings explain the same taps. The typed reading prices the deleted tap with the density of the key it typed and the Backspace tap with
+Backspace's own density (its cell center plus the learned offset of its row-and-hand group, or its own learned center where its taps are in the store);
+the letter reading prices both as letters of the word. In the ranking a letter reading's touch term is therefore relative:
+
+    touch(letter reading) = ll(all taps, both as letters) - [log d_typed key(deleted tap) + log d_Backspace(Backspace tap)] + ln(p / (1 - p)) / alpha
+
+so that its score `lm + alpha x touch` compares with the typed reading's on the same evidence, the prior counted once like a language-model term (as
+`pStraySpace`). The readings are ordinary hypotheses (`Hypothesis.bksp`): the decoder's rule (margins, unknown-word margin, short words), the cascade's
+model rescoring and the mixture see them like any other candidate. A reading whose text equals the typed string is dropped; one whose text another
+reading already has replaces it only if it scores higher.
+
+**Several Backspaces in one word.** Each reading restores one letter; at most the last two qualifying taps of a word are read (`BkspTap.MAX`), each in
+a reading of its own, never both at once. Two mis-hits in one word would need two events of about 1 in 1,000 words each (below one in a million words);
+a word with two single in-word deletions is common (two typos fixed), so both stay candidates.
+
+**The prior.** Integrated over the key, a Backspace tap inside a word is intentional with a probability far above 99 %: the touch model puts a tap aimed
+at l or m into Backspace's cell with probability about 0.005 and 0.02 (a generic 0.25-pitch spread around the printed centers: l's center is 0.66
+pitch above the cell's top edge, z = 2.6; m's center 0.5 pitch left of its left edge, z = 2), so letter taps land on Backspace about 0.7 times per
+1,000 letter taps (English letter frequencies: l 4 %, m 2.4 %). For the rate of deliberate in-word Backspace taps this section assumes one per
+about 20 letter taps (about 1.1 keystrokes per character; the public study of mobile typing by Palin et al., MobileHCI 2019, 37,000 volunteers, reports
+2.3 % uncorrected errors and records keystrokes per character and Backspace counts, but the figure here is an assumed round value). A tap registered as Backspace inside a word is then a
+mis-hit about once in 70 to 100: intentional with probability about 0.99. In the score, though, the location is carried by the touch densities, so the
+prior that multiplies them is the prior before the location is known: how often the next tap inside a word is aimed at a letter rather than at
+Backspace, times the share of mis-hits the typist does not notice (a noticed one is retyped, and then the letter reading spells a non-word and loses by
+itself). Letter taps outnumber in-word Backspace taps about 20 to 1; with half of the mis-hits unnoticed (an assumption, nothing measures it), the odds
+are about 10 to 1, `DecoderParams.pBkspLetter` p = 0.9 (`LiveDecoder.P_BKSP_LETTER`). The simulation below shows the deliberate pattern keeps its word
+across priors from 0.005 to 0.97, so the value is not on a knife edge.
+
+**"Wrong letter, Backspace, right letter".** This is by far the most common in-word use of Backspace, and the typed reading must win there. It does,
+for a structural reason the numbers below confirm: the letter reading of that pattern spells the typed word with two extra letters inside it (the wrong
+letter and a letter for the Backspace tap: "th" + w + [l, m, k or p] + "e"), which is almost never a word, while the typed reading is the word the user
+fixed; the margin the decoder needs to replace a typed word adds to that. The same holds for an extra letter deleted at the word's end ("the" + y +
+Backspace + Space: "they" + a letter is not a word). Only a word that is a known word with two letters added in exactly that place, near a Backspace tap
+at the edge toward l or m, could flip, and the language model has to prefer it by the margin.
+
+**Shadow and counters.** The setting is off by default. Off, the readings are still computed for words with qualifying taps (one extra trie search per
+qualifying tap, about 10 % of words), but the ranking and the decision are exactly those without them (`DecoderParams.bkspLive` false; the unit tests
+check that the ranking is identical); `DecodeResult.bksp` says what they would have done. Counted at the commit (numbers only, `touch.counters`):
+`bksp.qualified` (words), `bksp.considered` and `bksp.in_reach` (taps), `bksp.lead.BUCKET` (the best letter reading's lead over the typed string, the
+buckets of `StrayJoin.leadBucket`), `bksp.would_win` (off) or `bksp.won` (on); when the word is final: `bksp.kept` (never changed), `bksp.fix_agreed` (re-
+opened and changed by hand to the letter reading's word), `bksp.fix_other` (changed to another word), `bksp.restored` (a won reading undone).
+
+**The export.** Earlier exports hold no Backspace tap with its coordinates (the tap sample holds letter taps only; Backspace presses are in
+`touch.cells` as moments), so nothing could be replayed. Schema 43 adds `touch.bksp_log`: one row of numbers per qualifying Backspace tap of a committed
+word (docs/vibeboard-collect-schema.md), with the tap's offset from Backspace's center, the deleted tap's offset, the two key codes, the times around it,
+what the decision did and how the word ended. Its rows make the replay possible on the next export.
+
+**The decision inspector** shows a letter reading's row with "a Backspace tap read as the missed letter" and the prior in its touch term, and, under the
+rule line, how many taps qualified, the best reading's lead and whether it won (or would have won, in shadow).
+
+**Where it acts.** Only where the decoder decides the word (`vb_decoder_corrects`); HeliBoard's own corrector does not see the readings.
+
+**Simulation** (engine-eval `EvalMain bksp`, `BkspEval.kt`): public text (the phone-sim and casual test splits, 72,063 words in 12 shards), a simulated
+two-thumb typist, the phone's live decoder parameters with the n-gram and the spelling channel, the decision with and without the readings on the same
+taps. Mis-hits: in 1,256 words a tap aimed at a letter (in proportion to its chance of landing on Backspace: l, m, rarely k) is drawn until it lands in
+Backspace's cell, the letter before it is deleted and typing goes on. Controls, the deliberate uses: "wrong neighbor, Backspace (drawn from Backspace's own
+touch model), right letter" (10,288 words); an extra letter at the end deleted before the word ends (6,856); and a worst case, the first pattern with the
+Backspace tap within 0.2 pitch of the top edge under l or of the left edge beside m (10,087).
+
+| p | mis-hit words right (of 1,256) | gained | wrong letter, Backspace, right letter: damaged (of 10,288) | extra letter at the end: damaged (of 6,856) | Backspace tap at the edge: damaged (of 10,087) |
+|---|---|---|---|---|---|
+| off | 157 | | | | |
+| 0.005 | 604 | +447 | 0 | 0 | 0 |
+| 0.1 | 762 | +605 | 0 | 0 | 0 |
+| 0.5 | 862 | +705 | 0 | 0 | 1 |
+| **0.9** | **942** | **+785** | **0** | **0** | **2** |
+| 0.97 | 987 | +830 | 0 | 0 | 2 |
+
+No mis-hit word that was right without the readings became wrong at any prior. At p = 0.9 three quarters of the mis-hit words come out right (one in
+eight without). The typist's taps land on Backspace about 0.73 times per 1,000 words, so the gain is about 0.45 words per 1,000; the damage is at most 2
+in 10,000 deliberate patterns even with every Backspace tap at the edge, under 0.01 words per 1,000 at a few dozen in-word deletions per 1,000 words.
+## 92. The spelling channel as a mixture: a stray tap is not a speller's extra letter (branch p2-chanfix, rule version 25)
+
+**Problem.** The regression benchmark on public text (simulated typists, fixed seeds) compared the build before the channel of section 78 with the
+build after it: words wrong on plain text 3.90 -> 3.99 % (decoder only) and 2.84 -> 2.98 % (with the model); an extra letter repaired 65 -> 52 % and
+82 -> 68 %; a missing letter and real misspellings repaired more often. With the channel off, the later build gives the earlier numbers exactly, shard by shard.
+
+**Cause.** The channel replaced the flat model of section 10 instead of adding to it. For an extra letter the flat model paid one price whatever the
+letter: ln(0.03 x 0.142 / 5.3) = -7.13 nats per place, at the density of the key the tap landed on. The channel's table prices the letter, from 462
+extra letters in the misspelling list (part A): ln P(extra y) = -7.53 (e), -7.73 (i), -8.27 (a), -8.6 to -8.7 (o, n, r, t, u), -9.1 to -9.5
+(c, d, h, s, l), -10.0 to -10.7 (y, k, p, g, b, j, q, w), -11.12 (f, m, v, x, z), and 0.109 times that (-2.22 nats) at the first letter. A doubled
+letter became cheaper (an extra l after l: -5.2 against -7.65), every other extra letter 0.4 to 4 nats dearer. A speller's extra letter has a
+letter (an extra e is common, an extra k is not), but a tap the typist did not mean as any letter (a thumb brushing a key, two keys at once) lands
+on whatever key it lands on: its price cannot depend on that key's letter, and the touch model's own spurious-tap term (a repeat, a neighbor of the
+previous key, anywhere at the mean density) is small at the live touch weight.
+
+Per token (the benchmark's test shards, decoder only, channel off and on, the same taps): plain text 910 -> 930 words wrong of 23,328; lost 43,
+gained 23. Lost: an extra letter 18 (16 of them left as typed; the right word's touch term fell by 2.4 nats, median), of which far from both
+neighbors 16 (11 of them at the first or last letter), a neighbor of the previous or next key 2, a doubled letter 0; a missed space 8 (a stray
+letter where the space was); two or more edits 6; typed right 5; a missing letter 4; a replaced letter 2. Gained: typed right 8 (the flat model had
+read a tap of a word typed right as an extra letter and dropped it), a missing letter 5, a replaced letter 6, other 4. Mathematical prose 590 -> 600
+(extra letters 24 -> 31 wrong). Extra letters on a neighbor key of the previous or next letter are 29 of 130 on plain text (repaired 22 -> 20):
+the timing of the two taps would separate a double tap from a slip, but the decoder has positions only.
+
+**Change.** The channel is a mixture of the two processes ([SpellingChannel.blind], [blindOps]): an extra letter costs the sum of the
+letter-blind stray tap (the flat model's extra letter, rate 0.03, at the tap's own key; a repeat of the previous letter) and the speller's table
+(rate 0.2); the other edits keep the tables alone. The mixture never prices a reading below the tables alone, nor an extra-letter reading below
+the flat model alone (unit test). The edits found by `Decoder.editsOf` count the letter-blind part as the thumbs' (inspector, counters
+`decoder.spelling.repaired.x`): a far stray tap is "extra k (thumb)", the doubled m of "tommorow" stays a spelling edit. Constants: none new (the
+flat model's shares and the tables are part A of the Wikipedia list). Rule version 25.
+
+**Chosen on a separate split.** The train split of both public corpora (8 shards of 4,000 words, other seeds), two shards of casual train text
+with misspellings of part A injected and must-stay strings, two mathematical sets the benchmark does not use; decoder only; words wrong (false
+corrections = typed right, changed):
+
+| train split | plain (30,957) | false corr. | extra letter wrong (144) | missing letter wrong (261) | stress (7,752) | false corr. | math (7,685) | false corr. |
+|---|---|---|---|---|---|---|---|---|
+| no channel (flat, as rule 21) | 968 | 119 | 33 | 133 | 366 | 40 | 261 | 31 |
+| tables alone (rules 22, 23) | 977 | 110 | 47 | 131 | 370 | 36 | 268 | 33 |
+| mixture, extra letter (shipped) | 959 | 118 | 32 | 131 | 356 | 38 | 261 | 33 |
+| mixture, every edit | 941 | 120 | 32 | 119 | 357 | 41 | 261 | 34 |
+
+The same at 8,000 words a shard (61,950 plain tokens): no channel 1,914 wrong (247 typed right changed), tables alone 1,942 (236), the shipped
+mixture 1,899 (248), the letter-blind price as a floor under the tables instead of a sum 1,903 (248); with the model in the loop (the mixture rule,
+23,276 plain tokens of the train split): no channel 557 (64), tables alone 571 (63), the shipped mixture 564 (68), the floor 563 (67). The floor
+changes nothing that matters and is not shipped. With the model the tables alone lose missing letters (73 -> 76 wrong) and the mixture does not
+change that.
+
+Mixing every edit repairs more missing letters but changes more words typed right than the flat model did (+1, +1, +3 here; on the benchmark's
+test shards +7, +6, +4, checked once afterwards): the flat model's other edits are a letter-blind copy of the speller's tables, so mixing them counts
+the speller twice. Only the extra letter has a second process, the stray tap. In public typed chat text (the casual corpus's train split) extra
+letters left in the text are 6.0e-5 per place after filters (977 tokens per 2.87 M words; 68 % of them far from both neighbors): the flat price
+(8.0e-4) is not a measured stray-tap rate but the price the live decision (touch weight 1.6, margins) was tuned with in section 10.
+
+**Held out: the regression benchmark** (test shards of the same corpora, misspellings of part B; decoder only / with the model in the loop;
+differences from the build before the channel with 95 % jackknife intervals over shards):
+
+| row | before the channel | tables alone | mixture (rule 24) |
+|---|---|---|---|
+| words wrong, plain text % | 3.90 / 2.84 | 3.99 / 2.98 | 3.92 (+0.02 +-0.05) / 2.89 (+0.06 +-0.05) |
+| words wrong, mathematical prose % | 5.11 / 4.36 | 5.19 / 4.35 | 5.13 (+0.02 +-0.10) / 4.40 (+0.03 +-0.02) |
+| extra letter repaired % | 65.4 / 81.9 | 52.1 / 68.1 | 66.5 (+1.1 +-1.4) / 81.9 (+0.0) |
+| missing letter repaired % | 34.9 / 48.5 | 34.2 / 49.2 | 33.9 (-1.0 +-1.6) / 48.2 (-0.3 +-1.7) |
+| missed space repaired % | 85.0 / 85.3 | 84.1 / 84.1 | 84.7 (-0.3 +-0.4) / 84.8 (-0.5 +-0.3) |
+| typed right, changed, per 1,000 | 5.7 / 5.6 | 5.5 / 5.4 | 6.0 (+0.3 +-0.3) / 6.2 (+0.5 +-0.5) |
+| lone letters in mathematical prose changed % | 2.3 / 0.2 | 1.9 / 0.2 | 1.9 / 0.2 |
+| real misspellings repaired % (stress shards) | - | 81.8 / 86.6 | 83.0 / 87.1 |
+| chat words changed % (stress shards) | - | 3.8 / 3.8 | 3.8 / 4.8 |
+
+The extra letter is back (and the plain-text words with it, decoder only); the price is the one the flat model always had: a tap of a word typed
+right is read as a stray tap a little more often (+0.3 per 1,000 against the build before the channel, +0.5 against the tables alone). With the
+model, plain text stays 0.06 points above the build before the channel (the tables' missing letters, above), half of the regression of the tables alone.

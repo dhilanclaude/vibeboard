@@ -5,6 +5,7 @@ import dev.vibeboard.collect.TapsWhy
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.AssetLm
+import dev.vibeboard.engine.decode.BkspTap
 import dev.vibeboard.engine.decode.CaseUtil
 import dev.vibeboard.engine.decode.CharModel
 import dev.vibeboard.engine.decode.Compounds
@@ -110,7 +111,9 @@ object LiveDecoder {
     /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
     /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
     /** 23: the model is asked about a lone letter where the decoder is unsure (6 nats; section "The model for one-letter words"): single letters typed as meant (variables, initials) stay, slips of a / I are still repaired */
-    const val RULE_VERSION = 23
+    /** 24: a single Backspace tap inside a word may be read at the word's decision as a tap aimed at a letter, the letter it deleted restored (DecoderParams.pBkspLetter; acts only with the switch vb_bksp_missed_letter, off by default; docs section "A Backspace tap read as a missed letter") */
+    /** 25: the spelling channel is a mixture: an extra letter is priced by the flat letter-blind model (a stray tap at any key, rate 0.03) plus the letter tables (rate 0.2), not the tables alone; an extra letter far from its neighbors costs no more than before the channel (docs section "The spelling channel as a mixture") */
+    const val RULE_VERSION = 25
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
@@ -123,10 +126,20 @@ object LiveDecoder {
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
     /** the spelling channel (dev.vibeboard.engine.decode.SpellingChannel, docs/engine-decoder.md section "Spelling mistakes as edits of the channel"), setting
-     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data; off, the flat model of [SPELLING_RATE] as before */
+     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 24); off, the flat model of [SPELLING_RATE] alone as before */
     const val PREF_SPELLING_CHANNEL = "vb_spelling_channel"
     const val DEFAULT_SPELLING_CHANNEL = true
     @Volatile @JvmStatic var spellingChannel = DEFAULT_SPELLING_CHANNEL
+    /**
+     * A Backspace tap read as a missed letter (DecoderParams.pBkspLetter, docs/engine-decoder.md section "A Backspace tap read as a missed letter"), setting
+     * vb_bksp_missed_letter: on, a single Backspace tap inside a word may be read at the word's decision as a tap aimed at a letter (the letter it deleted
+     * restored); off (default), the readings are computed in shadow and only counted ([dev.vibeboard.collect.BkspNote]).
+     */
+    const val PREF_BKSP_LETTER = "vb_bksp_missed_letter"
+    const val DEFAULT_BKSP_LETTER = false
+    @Volatile @JvmStatic var bkspLetter = DEFAULT_BKSP_LETTER
+    /** the prior that a qualifying Backspace tap inside a word was aimed at a letter (section "A Backspace tap read as a missed letter": from geometry and public typing rates) */
+    const val P_BKSP_LETTER = 0.9
     /** the channel every decoder of the keyboard uses now (null: the flat model) */
     fun channelNow(): SpellingChannel? = if (spellingChannel) SpellingChannel.DEFAULT else null
     /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
@@ -274,20 +287,24 @@ object LiveDecoder {
             val uc = userContext(st.lexicon, typed, user)
             val uw = uc.words; val knownF = uc.knownF
             val userKnown = knownF >= 1
+            // qualifying Backspace taps inside the word (a missed letter?): read live with the setting on, in shadow (counted only) with it off
+            val bk = VbCollect.composingBksp(typed).map { BkspTap(it.pos, it.deleted.x.toDouble(), it.deleted.y.toDouble(), it.deleted.code, it.bksp.x.toDouble(), it.bksp.y.toDouble()) }
             val r = synchronized(lock) {
                 val d = decoderFor(st)
+                d.params.bkspLive = bkspLetter
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
-                if (c != null && !userKnown && pair == null && c.decoder === d && sameTaps(c.taps, taps) && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
+                if (c != null && bk.isEmpty() && !userKnown && pair == null && c.decoder === d && sameTaps(c.taps, taps) && c.typed == typed.lowercase() && c.context == ctx && c.userWords === uw) {
                     cacheHits++
                     c.result
                 } else {
                     val t0 = System.nanoTime()
                     d.userWords = uw
-                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase(), extra = pair).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
+                    d.decode(xs, ys, ctx, if (userKnown) UserWords.lpOf(st.lexicon, knownF) else null, typed.lowercase(), extra = pair, bksp = bk).also { Timing.record("decoder_live", (System.nanoTime() - t0) / 1e6f, taps.size) }
                 }
             }
+            VbCollect.noteBksp(r.bksp?.let { b -> dev.vibeboard.collect.BkspNote(typed.lowercase(), b.best?.text, b.wins, bkspLetter, b.considered, b.inReach, b.lead) })
             if (r.ranked.isEmpty()) return note(typed, LiveWhy.OTHER)
             decisions++; lastThread = Thread.currentThread()
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
@@ -296,8 +313,8 @@ object LiveDecoder {
             val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
             // the edits of the output's reading (and, with the inspector on, of the one-word readings it shows): a small alignment each, under the lock
             val inspect = dev.vibeboard.inspect.DecisionInspector.on
-            val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 }.map { it.text }.take(6) else emptyList()).let { l ->
-                if (output != r.literal && !output.contains(' ') && output !in l) l + output else l }
+            val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 && !it.bksp }.map { it.text }.take(6) else emptyList()).let { l ->
+                if (output != r.literal && !output.contains(' ') && output !in l && r.ranked.none { it.text == output && it.bksp }) l + output else l }
             val edits: Map<String, List<SpellEdit>> = if (editTexts.isEmpty()) emptyMap() else synchronized(lock) { val dd = decoderFor(st); editTexts.mapNotNull { t -> dd.editsOf(xs, ys, t)?.let { t to it } }.toMap() }
             val spell = if (output == r.literal) null else edits[output]?.filter { it.spelling }?.takeIf { it.isNotEmpty() }?.joinToString("") { it.kind.toString() }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
@@ -605,7 +622,7 @@ object LiveDecoder {
         return Decoder(lexicon, touch.model, lm,
             DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE), channel = channelNow(),
                 shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
-                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN))
+                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, pBkspLetter = P_BKSP_LETTER, bkspLive = bkspLetter, joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

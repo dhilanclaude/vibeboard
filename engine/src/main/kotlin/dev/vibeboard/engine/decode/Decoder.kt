@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine.decode
 
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -71,7 +72,7 @@ class DecoderParams(
     var spelling: SpellingModel? = null,
     /**
      * mistakes of spelling as edits by letter and context ([SpellingChannel], docs/engine-decoder.md section "Spelling mistakes as edits of the channel"); when set it
-     * replaces [spelling] (null: [spelling] as before)
+     * is used instead of [spelling] (it carries its own letter-blind part, SpellingChannel.blind, by default the same flat model; null: [spelling] as before)
      */
     var channel: SpellingChannel? = null,
     /**
@@ -148,6 +149,18 @@ class DecoderParams(
     var pDoubleSpace: Double = 0.05,
     /** nats the word with its first Space tap read as a letter needs over the word and two Spaces ([Decoder.decodeLetterEnd]) */
     var endMargin: Double = 5.0,
+    /**
+     * A Backspace tap read as a missed letter (docs/engine-decoder.md, section "A Backspace tap read as a missed letter"): the prior that a qualifying
+     * Backspace tap inside a word ([BkspTap]) was aimed at a letter. The reading "that tap was a letter" restores the letter it deleted and reads the tap as
+     * a touch of a letter (that letter's density at the tap); the reading "the user meant to delete" keeps the composing word and prices the Backspace tap
+     * with Backspace's own density, and the deleted tap with the density of the key it typed. The prior is counted once, like a language-model term.
+     * 0: off (nothing is searched).
+     */
+    var pBkspLetter: Double = 0.0,
+    /** the readings of [pBkspLetter] compete in the ranking and the decision; false: shadow (the ranking and the decision are those without them, [DecodeResult.bksp] says what they would have done) */
+    var bkspLive: Boolean = false,
+    /** a Backspace tap qualifies only within this many letter pitches of a letter key's cell (the reach of the key decision, TapFieldParams.reach) */
+    var bkspReach: Double = 1.0,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -155,6 +168,28 @@ class DecoderParams(
         return if (n >= 1 && n < shortMargins.size) shortMargins[n] else 0.0
     }
 }
+
+/**
+ * A Backspace tap inside the word being typed that may have been aimed at a letter (docs/engine-decoder.md, section "A Backspace tap read as a missed letter").
+ * The Backspace deleted the letter typed by the tap at ([dx], [dy]), which had typed [dCode]; that letter stood at index [pos] of the word's taps (the taps
+ * before [pos] are the word's current taps before it, the taps from [pos] on were typed after the Backspace). ([bx], [by]): the Backspace tap.
+ * Coordinates in keyboard px like the letter taps.
+ */
+class BkspTap(val pos: Int, val dx: Double, val dy: Double, val dCode: Int, val bx: Double, val by: Double) {
+    companion object {
+        /** the Backspace key's code in the keyboard's key table (the collector's Keys.BACKSPACE) */
+        const val CODE = -1
+        /** at most this many Backspace taps of one word are read as letters, each in a reading of its own (two in one word: far below one in a million words) */
+        const val MAX = 2
+    }
+}
+
+/**
+ * What the Backspace readings did in one decode: [considered] qualifying taps given, [inReach] of them searched, [best] the best reading with a Backspace tap
+ * as a letter (null: none), [lead] its score over the typed string's (nats; -infinity without one), [wouldOutput] the decision with those readings in the
+ * ranking, and [wins] whether that decision is one of them.
+ */
+class BkspInfo(val considered: Int, val inReach: Int, val best: Hypothesis?, val lead: Double, val wouldOutput: String, val wins: Boolean)
 
 private const val IDX_I = 'i' - 'a'
 private const val IDX_E = 'e' - 'a'
@@ -168,7 +203,9 @@ private const val IDX_E = 'e' - 'a'
 class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int,
                  val lmBase: Double = lmLogProb, val userWord: Boolean = false,
                  /** one character per word boundary of a multi-word reading: [BOUNDARY_TAP] a tap aimed at the space bar that landed on a letter, [BOUNDARY_OMIT] a space never tapped */
-                 val bounds: String = "") {
+                 val bounds: String = "",
+                 /** a reading in which a Backspace tap inside the word was a letter ([BkspTap], [DecoderParams.pBkspLetter]): the letter it deleted is restored */
+                 val bksp: Boolean = false) {
     companion object {
         const val BOUNDARY_TAP = 't'
         const val BOUNDARY_OMIT = 'o'
@@ -197,6 +234,8 @@ class DecodeResult(
     val hiddenSpaceTried: Boolean = false,
     /** the literal is not a lexicon word and the caller did not give it a probability as a word (see [DecoderParams.unknownMargin]) */
     val literalUnknown: Boolean = false,
+    /** what the Backspace readings did ([DecoderParams.pBkspLetter]); null: none was asked for or none qualified */
+    val bksp: BkspInfo? = null,
 ) {
     val changed get() = output != literal
     fun top(k: Int): List<String> = ranked.take(k).map { it.text }
@@ -251,6 +290,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private val lChSub = DoubleArray(26 * 26); private val lChDel = DoubleArray(26); private val lChDelD = DoubleArray(26)
     private val lChIns = DoubleArray(26); private val lChInsD = DoubleArray(26); private var lChSwap = 0.0; private var lChSwapIe = 0.0
     private val lChFirst = DoubleArray(4); private var lChLastDel = 0.0
+    // the channel's letter-blind component (SpellingChannel.blind) and the edits it prices
+    private var bX = false; private var bS = false; private var bO = false; private var bW = false
+    private var lBSubV = 0.0; private var lBSubO = 0.0; private var lBOm = 0.0; private var lBOmD = 0.0; private var lBIns = 0.0; private var lBInsD = 0.0; private var lBSwap = 0.0; private var lBSwapIe = 0.0
     private val subMemo = DoubleArray(maxTouches * 26)
     private val insMemo = DoubleArray(maxTouches * 27)
     private val isVowel = BooleanArray(27) { it == 0 || it == 4 || it == 8 || it == 14 || it == 20 }
@@ -313,6 +355,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 lChLastDel = ln(ch.lastDel)
                 chOf = ch
             }
+            val bl = ch.blind
+            bX = bl != null && 'x' in ch.blindOps; bS = bl != null && 's' in ch.blindOps; bO = bl != null && 'o' in ch.blindOps; bW = bl != null && 'w' in ch.blindOps
+            if (bl != null) {
+                lBSubV = ln(bl.pVowelSub / 4); lBSubO = ln(bl.pOtherSub / 25); lBOm = ln(bl.pOmit); lBOmD = ln(bl.pOmitDouble)
+                lBIns = ln(bl.pInsert); lBInsD = ln(bl.pInsertDouble); lBSwap = ln(bl.pSwap); lBSwapIe = lBSwap + ln(bl.ieEiFactor)
+            }
         }
     }
 
@@ -344,6 +392,22 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private fun chDel(sym: Int, last: Int, atEnd: Boolean): Double = (if (sym == last) lChDelD[sym] else lChDel[sym]) + (if (last < 0) lChFirst[SpellingChannel.DEL] else 0.0) + (if (atEnd) lChLastDel else 0.0)
     private fun chSwap(a: Int, b: Int, last: Int): Double =
         (if ((a == IDX_I && b == IDX_E) || (a == IDX_E && b == IDX_I)) lChSwapIe else lChSwap) + (if (last < 0) lChFirst[SpellingChannel.SWAP] else 0.0)
+
+    // the channel with its letter-blind component (SpellingChannel.blind): each price is the sum of the speller's tables and, for the edits in blindOps, the blind model
+    /** ln P(an extra tap [t] after [last]) of the speller's tables (with the first-letter factor) */
+    private fun chInsT(t: Int, last: Int): Double = chIns(t, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
+    /** ln P(an extra tap [t] after [last]) of the letter-blind component: a tap not meant as any letter, at its own key (or a repeat of [last]) */
+    private fun chInsB(t: Int, last: Int): Double = if (!bX) Double.NEGATIVE_INFINITY else lse(lBIns + best[t], if (last >= 0) lBInsD + ll[t * 26 + last] else Double.NEGATIVE_INFINITY)
+    /** the price of an extra tap [t] after [last] with the thumbs' own term [motor]: the sum of the thumbs' term, the tables and the letter-blind part */
+    private fun chInsWith(t: Int, last: Int, motor: Double): Double = lse(motor, lse(chInsT(t, last), chInsB(t, last)))
+    private fun chSubAll(t: Int, x: Int, last: Int): Double {
+        val c = chSub(t, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+        return if (bS) lse(c, (if (isVowel[x] && isVowel[bestKey[t]]) lBSubV else lBSubO) + best[t]) else c
+    }
+    private fun chDelAll(sym: Int, last: Int, atEnd: Boolean): Double { val c = chDel(sym, last, atEnd); return if (bO) lse(c, if (sym == last) lBOmD else lBOm) else c }
+    private fun chSwapAll(a: Int, b: Int, last: Int): Double {
+        val c = chSwap(a, b, last); return if (bW) lse(c, if ((a == IDX_I && b == IDX_E) || (a == IDX_E && b == IDX_I)) lBSwapIe else lBSwap) else c
+    }
 
     private fun lse(a: Double, b: Double): Double { val m = max(a, b); return if (m == Double.NEGATIVE_INFINITY) m else m + ln(exp(a - m) + exp(b - m)) }
 
@@ -502,7 +566,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             // omission: an intended letter with no touch
             if (e < e0) {
                 val motor = if (sym == last) lOmitDouble else lOmitOther
-                val cost = if (chOn) lse(motor, chDel(sym, last, i == m)) else if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
+                val cost = if (chOn) lse(motor, chDelAll(sym, last, i == m)) else if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
                 if (sc + cost + off + beta * lx.maxLp[child] >= omitThr) {
                     val before = s.n
                     val idx = s.add(child, e + 1, sc + cost, g)
@@ -515,7 +579,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                     sets[i + 1].add(child, e, sc + (if (sym == last) lMatchDouble else lMatchOther) + v, g)
                 }
                 if (spOn && e < e0 && bestKey[i] != sym && i != strayRel) {   // a spelling mistake: the key meant by the touch is another, whatever its distance
-                    val cost = if (chOn) chSub(i, sym) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+                    val cost = if (chOn) chSubAll(i, sym, last)
                         else (if (isVowel[sym] && isVowel[bestKey[i]]) lSpSubV else lSpSubO) + best[i]
                     sets[i + 1].add(child, e + 1, sc + lMatchOther + cost, g)
                 }
@@ -526,7 +590,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                         if (s2 == Sym.APOS || s2 == sym) continue
                         val v2 = ll[i * 26 + s2]
                         if (v2 < best[i] - p.pruneNats) continue
-                        sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (chOn) lse(lSwap, chSwap(sym, s2, last)) else if (spOn) lse(lSwap, if ((sym == IDX_I && s2 == IDX_E) || (sym == IDX_E && s2 == IDX_I)) lSpSwapIe else lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym], g)
+                        sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (chOn) lse(lSwap, chSwapAll(sym, s2, last)) else if (spOn) lse(lSwap, if ((sym == IDX_I && s2 == IDX_E) || (sym == IDX_E && s2 == IDX_I)) lSpSwapIe else lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym], g)
                     }
                 }
             }
@@ -537,7 +601,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (strayIns > Double.NEGATIVE_INFINITY) sets[i + 1].add(node, e, sc + strayIns, g)
         } else if (i < m && e < e0) {
             val motorIns = lIns + insDensity(i, last)
-            val ins = if (chOn) lse(motorIns, chIns(i, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
+            val ins = if (chOn) chInsWith(i, last, motorIns) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
             sets[i + 1].add(node, e + 1, sc + ins, g)
         }
         // a word ends here and another may follow: a boundary candidate of this layer (a word before it, a tap after it)
@@ -902,7 +966,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                /** a side of a typed compound ([decodeCompound]): one word only, no segmentation and no hyphenated candidates */
                oneWord: Boolean = false,
                /** the fragment term of [DecoderParams.pStraySpace] (off by default: in the simulation it moved more ordinary words than it saved split ones, section "Stray spaces") */
-               fragment: Boolean = false): DecodeResult {
+               fragment: Boolean = false,
+               /** qualifying Backspace taps inside this word, oldest first ([BkspTap], [DecoderParams.pBkspLetter]); only the last [BkspTap.MAX] are read */
+               bksp: List<BkspTap> = emptyList()): DecodeResult {
         setMoves()
         prior?.result = null
         val m = xs.size
@@ -1000,18 +1066,88 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             }
         }
         hyps.sortByDescending { it.score }
-        // decision: one rule for every reading, one word or several
-        val lit = hyps.first { it.isLiteral }
-        var out = literal
         val unknown = literalLp == null && lex.indexOf(literal) < 0
-        val bestOther = hyps.firstOrNull { !it.isLiteral && it.text != literal }
-        if (bestOther != null) {
+        // decision: one rule for every reading, one word or several
+        fun decideOut(hs: List<Hypothesis>): String {
+            val lit = hs.first { it.isLiteral }
+            val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
             val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
                 else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + (if (onlyApostrophes) 0.0 else p.shortMarginFor(literal))
-            if (bestOther.score - lit.score > need) out = bestOther.text
+            return if (bestOther.score - lit.score > need) bestOther.text else literal
+        }
+        val out = decideOut(hyps)
+        // a Backspace tap inside the word read as a missed letter: its readings join the ranking (live) or only say what they would have done (shadow)
+        if (bksp.isNotEmpty() && p.pBkspLetter > 0.0 && touch.covers(BkspTap.CODE)) {
+            val bh = bkspReadings(bksp, xs, ys, m, context, literal)
+            val merged = ArrayList<Hypothesis>(hyps.size + bh.second.size)
+            val byText = HashMap<String, Int>()
+            for (h in hyps) { byText[h.text] = merged.size; merged += h }
+            for (h in bh.second) {
+                val j = byText[h.text]
+                if (j == null) { byText[h.text] = merged.size; merged += h } else if (!merged[j].isLiteral && h.score > merged[j].score) merged[j] = h
+            }
+            merged.sortByDescending { it.score }
+            val would = decideOut(merged)
+            val bestB = bh.second.maxByOrNull { it.score }
+            val litScore = hyps.first { it.isLiteral }.score
+            val info = BkspInfo(bh.first.first, bh.first.second, bestB, if (bestB == null) Double.NEGATIVE_INFINITY else bestB.score - litScore, would,
+                would != literal && merged.first { it.text == would }.bksp)
+            return if (p.bkspLive) DecodeResult(literal, merged, would, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
+                else DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
         }
         return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown)
+    }
+
+    /** whether a tap at ([x], [y]) px lies within [DecoderParams.bkspReach] letter pitches of some letter key's cell */
+    fun bkspInReach(x: Double, y: Double): Boolean {
+        val r = params.bkspReach * pitch
+        for (k in 0 until 26) {
+            val key = touch.geometry.byCode['a'.code + k] ?: continue
+            val dx = max(0.0, abs(x - key.cx) - key.w / 2); val dy = max(0.0, abs(y - key.cy) - key.h / 2)
+            if (dx * dx + dy * dy <= r * r) return true
+        }
+        return false
+    }
+
+    /**
+     * The readings of [decode] in which one of the last [BkspTap.MAX] qualifying Backspace taps was a letter: for each, the taps of the word with the deleted
+     * letter's tap put back at [BkspTap.pos] and the Backspace tap after it, searched as one word in which the Backspace tap is a tap of a letter (no
+     * insertion, no spelling edit on it: a missed letter, priced by the touch model alone). The touch term is relative to the typed reading's: minus the
+     * deleted tap's density under the key it typed and the Backspace tap's under Backspace, plus ln p - ln(1 - p) of [DecoderParams.pBkspLetter] over alpha,
+     * so that the score compares with the typed reading's on the same taps. Returns ((given, searched), readings); the typed string itself is never one.
+     */
+    private fun bkspReadings(bksp: List<BkspTap>, xs: DoubleArray, ys: DoubleArray, m: Int, context: List<String>, literal: String): Pair<Pair<Int, Int>, List<Hypothesis>> {
+        val p = params
+        val use = bksp.takeLast(BkspTap.MAX)
+        var searched = 0
+        val texts = ArrayList<String>(); val tl = ArrayList<Double>()
+        val prior = (ln(p.pBkspLetter) - ln(1 - p.pBkspLetter)) / p.alpha
+        for (b in use) {
+            if (b.pos < 1 || b.pos > m || m + 2 > maxTouches || !touch.covers(b.dCode) || !bkspInReach(b.bx, b.by)) continue
+            searched++
+            val n = m + 2
+            val x2 = DoubleArray(n); val y2 = DoubleArray(n)
+            System.arraycopy(xs, 0, x2, 0, b.pos); System.arraycopy(ys, 0, y2, 0, b.pos)
+            x2[b.pos] = b.dx; y2[b.pos] = b.dy; x2[b.pos + 1] = b.bx; y2[b.pos + 1] = b.by
+            System.arraycopy(xs, b.pos, x2, b.pos + 2, m - b.pos); System.arraycopy(ys, b.pos, y2, b.pos + 2, m - b.pos)
+            val typedTerm = touch.logDensity(b.dCode, b.dx, b.dy) + touch.logDensity(BkspTap.CODE, b.bx, b.by)
+            setMoves()
+            strayRel = b.pos + 1; strayIns = Double.NEGATIVE_INFINITY
+            try {
+                for ((t, v) in candidates(x2, y2, 0, n, p.topK, p.touchTopK, p.topK, p.touchTopK, false)) {
+                    if (normAp(t) == normAp(literal)) continue
+                    val rel = v - typedTerm + prior
+                    val i = texts.indexOf(t); if (i < 0) { texts += t; tl += rel } else tl[i] = max(tl[i], rel)
+                }
+            } finally { strayRel = -1 }
+        }
+        if (texts.isEmpty()) return Pair(Pair(use.size, searched), emptyList())
+        val lmB = lmScore(context, texts)
+        val base = lastBase; val user = lastUser
+        val out = ArrayList<Hypothesis>(texts.size)
+        for (i in texts.indices) out += Hypothesis(texts[i], tl[i], lmB[i], lmB[i] + p.alpha * tl[i], false, 1, base[i], user[i], bksp = true)
+        return Pair(Pair(use.size, searched), out)
     }
 
     /** ln P(a word that begins with [prefix] | a stray Space cut it after the prefix): [DecoderParams.pStraySpace] times the best unigram below the prefix's trie node (-inf: no word begins so) */
@@ -1054,7 +1190,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 val x = w[j]
                 relax(a, ix(j + 1, i + 1, e), v + (if (x == last) lMatchDouble else lMatchOther) + ll[i * 26 + x], null)
                 if (spOn && e < E && bestKey[i] != x) {
-                    val c = if (chOn) chSub(i, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+                    val c = if (chOn) chSubAll(i, x, last)
                         else (if (isVowel[x] && isVowel[bestKey[i]]) lSpSubV else lSpSubO) + best[i]
                     relax(a, ix(j + 1, i + 1, e + 1), v + lMatchOther + c, SpellEdit(SpellEdit.SUB, j, x, bestKey[i], true, c - ll[i * 26 + bestKey[i]]))
                 }
@@ -1063,17 +1199,19 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (j < n) {
                 val x = w[j]
                 val motor = if (x == last) lOmitDouble else lOmitOther
-                val sp = if (chOn) chDel(x, last, i == m) else if (spOn) (if (x == last) lSpOmD else lSpOm) else NEG
+                val sp = if (chOn) chDelAll(x, last, i == m) else if (spOn) (if (x == last) lSpOmD else lSpOm) else NEG
                 relax(a, ix(j + 1, i, e + 1), v + lse(motor, sp), SpellEdit(SpellEdit.OMIT, j, x, -1, sp > motor, lse(motor, sp)))
             }
             if (i < m) {
-                val motor = lIns + insDensity(i, last)
-                val sp = if (chOn) chIns(i, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
+                // the channel's letter-blind part is a tap not meant as any letter: the thumbs' side when deciding which explains the edit better
+                val motor = if (chOn) lse(lIns + insDensity(i, last), chInsB(i, last)) else lIns + insDensity(i, last)
+                val sp = if (chOn) chInsT(i, last)
                     else if (spOn) lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else NEG) else NEG
-                relax(a, ix(j, i + 1, e + 1), v + lse(motor, sp), SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, lse(motor, sp) - best[i]))
+                val c = if (chOn) chInsWith(i, last, lIns + insDensity(i, last)) else lse(motor, sp)
+                relax(a, ix(j, i + 1, e + 1), v + c, SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, c - best[i]))
             }
             if (j + 1 < n && i + 1 < m && w[j] != w[j + 1]) {
-                val sp = if (chOn) chSwap(w[j], w[j + 1], last) else if (spOn) (if ((w[j] == IDX_I && w[j + 1] == IDX_E) || (w[j] == IDX_E && w[j + 1] == IDX_I)) lSpSwapIe else lSpSwap) else NEG
+                val sp = if (chOn) chSwapAll(w[j], w[j + 1], last) else if (spOn) (if ((w[j] == IDX_I && w[j + 1] == IDX_E) || (w[j] == IDX_E && w[j + 1] == IDX_I)) lSpSwapIe else lSpSwap) else NEG
                 val c = lse(lSwap, sp)
                 relax(a, ix(j + 2, i + 2, e + 1), v + c + 2 * lMatchOther + ll[i * 26 + w[j + 1]] + ll[(i + 1) * 26 + w[j]], SpellEdit(SpellEdit.SWAP, j, w[j], w[j + 1], sp > lSwap, c))
             }

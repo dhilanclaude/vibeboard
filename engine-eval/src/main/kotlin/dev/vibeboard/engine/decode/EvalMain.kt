@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
         "ppred" -> ppredEval(args.drop(1))
         "ppbench" -> ppredBench(args.drop(1))
         "stray" -> { strayEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
+        "bksp" -> { bkspEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "abbrev" -> { abbrevEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         else -> System.err.println("usage: EvalMain run key=value... | merge FILE...")
     }
@@ -141,7 +142,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
-            channel = o["chan"]?.toDouble()?.takeIf { it > 0 }?.let { SpellingChannel.fromCounts(it) },
+            channel = o["chan"]?.toDouble()?.takeIf { it > 0 }?.let { SpellingChannel.fromCounts(it, (o["chblind"] ?: SpellingChannel.BLIND_RATE.toString()).toDouble(), o["chblindops"] ?: SpellingChannel.BLIND_OPS) },
             // segmentation (SegEval.kt): words=1..4, pomit=P(space never tapped), legacy=1 the earlier two-word extension, splitmargin=class margin of a multi-word reading
             maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.001").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),

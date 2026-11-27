@@ -202,6 +202,7 @@ object VbCollect {
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)
+        dev.vibeboard.shadow.LiveDecoder.bkspLetter = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER, dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
@@ -853,6 +854,10 @@ object VbCollect {
     @JvmStatic fun resumedAsTyped(typed: CharSequence) = safe { it.collector.resumedAsTyped(typed) }
     @JvmStatic fun previousForJoin(): Collector.PrevWord? = try { rt?.collector?.previousForJoin() } catch (_: Throwable) { null }
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
+    /** the Backspace taps of the composing word [typed] that may have been a missed letter (Collector.composingBksp); empty when none or not known */
+    @JvmStatic fun composingBksp(typed: String): List<BkspCand> = try { rt?.collector?.composingBksp(typed) ?: emptyList() } catch (_: Throwable) { emptyList() }
+    /** what the missed-letter reading said about the decision about to be committed (memory only; Collector.bkspNote) */
+    @JvmStatic fun noteBksp(note: BkspNote?) { try { rt?.collector?.bkspNote = note } catch (_: Throwable) {} }
 
     /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */
     /** Schema 41: what the decision leaves in memory for a possible fix log of the word (see [FixLog]) */
