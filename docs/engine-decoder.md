@@ -4193,14 +4193,55 @@ margin 0.5 + 2.5 as for two-letter words. Cost: 0.4 to 2.7 requests per 100 word
 a request on the phone, against 80 to 90 requests per 100 words today). Rule version 23. Variables inside a formula are not evaluated (the corpus has no formulas:
 sentences with symbols were dropped), nor are initials (not identifiable in the dump).
 
-## 87. Completions: one slot by expected benefit (branch p2-complete2, rule version unchanged: no decision rule of the decoder or cascade changes; counters only)
+## 87. What the user fixes by hand: the fix log, and how fast a fixed string loses its protection (branch p2-fixlog, export schema 41)
+
+**Why.** An analysis of the exports (words the user fixes by hand later) could not tell most fixes apart: the export holds no final word, so a fix whose final word is
+among the decoder's top candidates showed only that the final word trailed by some nats, and a fix whose final word is not among them showed nothing about the edit.
+The phone can compare the strings; this section records what it computes, as numbers, and discards the strings.
+
+**What is recorded.** For a word the user changes by hand afterwards (the word is re-opened and committed as another word, deleted and retyped, another word is picked from
+the strip) and for a correction the user restored, the decoder row's last element `fix` (31st, named in `decoder_fields`; null for every other word). Thirteen numbers:
+`how` (1 the correction was restored, 2 a strip pick, 3 re-opened and committed as another word, 4 changed otherwise), `rank` (the final word's index in the decoder's full
+ranking at the decision, 0 first, -1 not a candidate; the logged `candidates` list holds only the top five and the typed string), `lead` (the final word's score minus the score of
+the word the decoder output, nats in 0.25 steps; negative: it trailed; null: not a candidate), `cls` (edit class from the typed string to the final word), `corr_cls`
+(from the typed string to the committed word; 0 when the typed string was kept), `dict` (the final word is in the main dictionary: 1, in the user's store: 2, both 3,
+neither 0; the user's store is what the decoder had as a user word at the decision, the keyboard's user dictionaries and the personal store's known words, or for a word
+that was no candidate the personal store as it is now; the keyboard's history is not asked, since a word committed just now is in it), `len` (its letters), `typed_status` (the typed string in the personal store when it was decided: -1 no store
+in use, 0 absent or kept once, 1 known, 2 doubted, 3 vouched), `typed_uses` and `typed_fixes` (its kept uses and the fixes counted against it, 0..15), `asked` and `in_time`
+(the model was asked about this word, its answer was in time; -1 not recorded), `posture` (0 two thumbs, 1 right, 2 left; +3 one thumb assumed without knowing which).
+A restored correction has `cls` 0 (the final word is the typed string) and the decoder's change in `corr_cls`; a correction fixed later carries both. No event is opened in a
+private field, so nothing is recorded there.
+
+**Edit classes** (`EditClass`, from the typist's side: an insertion means the typed string has a letter too many): 0 the same string (the style of an apostrophe apart),
+1 one letter replaced by the letter of a neighboring key, 2 one letter replaced by another, not a neighbor, 3 one extra letter, 4 one letter missing, 5 two adjacent letters
+swapped, 6 a doubled letter that is single in the other string (either way), 7 a space only, 8 an apostrophe only, 9 a hyphen only, 10 capital letters only, 11 two or three
+edits (at most half the longer string), 12 anything else. Neighbors come from the geometry of the layout the word was typed on (same or adjacent row, at most one key apart),
+the standard rows where there is none. The classifier runs when the word is final, on the two strings in memory, and the strings are dropped with the event. The full ranking
+and the typed string's store entry are kept in memory from the decision until then (a reference to the decoder's own list; nothing is copied or stored).
+
+**Reading it.** Counts by kind, class, rank and lead bands, dictionary, length, store status, model asked and in time, and posture; the rate of fixes by the typed string's
+store status; for known strings the uses and fixes they had. Exports hold rolling windows of the newest words: overlapping exports count a word twice.
+
+**Does a string the user fixes lose its protection fast enough?** The store knows a string from its second kept use (a slip-like use counts half) and the decoder then
+protects it as typed (margin 3.5, section 66). Today's rule, as a unit test (`FixProtectionTest`): a string stops being known when its fixes exceed half its kept uses, so
+a string kept 2..8 times needs 2, 2, 3, 3, 4, 4, 5 fixes; one fix never removes the protection of a string kept twice or more. And a fix is counted only against a string
+that was KEPT: a word rejected while still the recorder's pending word (typed a moment ago, before the next word is learned) is only unlearned: no use, no fix. A known string
+that the user rejects right after typing it therefore keeps its protection however often that happens. The counters `personal.fix` and `personal.fix_unknown` say how many fixes
+were counted and how many of them made a known string unknown. The rule was tuned on public text (section 66: fix share 0.34..1 on held-out writers, 0.5 chosen), where the
+simulated slips and the user's fixes are assumptions. **No rule change** (a lower share, or counting the rejection of a known pending string as a fix, would speed it up but delays
+genuine words by one to two fixes each; to be decided from real numbers). What now exists to decide
+with: the counters `personal.fix_pending` and `personal.fix_pending_known` (rejections of a just-typed string, of a string the store knows), and in the fix log `typed_status`,
+`typed_uses`, `typed_fixes` of every fixed word, so the next export says how many fixes hit known strings, how many uses and fixes those strings had, and whether the first fix
+or the second removed them.
+
+## 88. Completions: one slot by expected benefit (branch p2-complete2, rule version unchanged: no decision rule of the decoder or cascade changes; counters only)
 
 Section 78 gave the right slot of the strip to the likeliest candidate of one list: completions and near words of the same length ranked together by the
 score of the taps and the word. With the decoder acting that ranking cost the strip some of its correction reach: when the decoder's main guess was wrong, the
 intended word was in a side slot less often than before. This section changes how the slot is decided; the setting, the layout (left slot, center slot,
 what Space commits) and the pick behavior are those of section 78.
 
-### 87.1 The rule
+### 88.1 The rule
 
 1. Candidates: the words `Decoder.completions` returns with no minimum of extra letters (up to 8: near words of the same length and longer completions).
    Their scores are log probabilities of the taps and the word together, so the softmax over the list reads as the chance that each word is the one meant.
@@ -4214,7 +4255,7 @@ what Space commits) and the pick behavior are those of section 78.
 Only the choice of the word for the right slot changes: `LiveDecoder.complete` returns its list in benefit order, `LiveDecision.guarded()` names the protected
 alternatives, `VbComplete.place` keeps index 3 when it holds one.
 
-### 87.2 Measurement
+### 88.2 Measurement
 
 Same simulation as section 78 (public text, two kinds of text, three simulated typists, the bundled model in the loop, the decoder acting; strips computed after
 every tap of a word that is in the lexicon). The first 18 runs (seeds 1,000k + 41 and 1,000k + 541) were used to choose the rule; 18 further runs with new
@@ -4238,7 +4279,7 @@ to 1.3); asking for completions of at least 3, 4, 5 letters more than typed (the
 Remaining trade: with the setting on, in about 1 word in 6,000 (decoder acting, simulation) the intended correction is not in the strip where it was before;
 the held-out seeds put it at 1.2 points rather than 0.0. The setting therefore stays off by default.
 
-### 87.3 Counters of the spelling channel (section 79)
+### 88.3 Counters of the spelling channel (section 79)
 
 `decoder.spelling.repaired` (the live decision committed a reading with a spelling edit) and `.repaired.s|o|x|w` existed; `decoder.spelling.restored` counted
 only the immediate undo. Added, numbers only: `decoder.spelling.restored.s|o|x|w` (the restore, by the kind of the first edit), `decoder.spelling.fixed_later`
@@ -4246,7 +4287,7 @@ and `.fixed_later.s|o|x|w` (the user did not undo but edited or retyped the word
 (repaired minus the other two). The analysis script (section 13, week counters) prints the three shares and the kinds, and the completion counters
 (`complete.shown`, `.taken`, `.saved_letters`, `.taken_long`).
 
-### 87.4 Tests
+### 88.4 Tests
 
 Engine: `CompletionRankTest` (benefit order, miss cost, guard threshold, `DecodeResult.share`). App: `VbCompletePlaceTest` (a guarded alternative keeps the
 slot, only at index 3), `VbSpellingTest` (restored and fixed-later counters by kind).

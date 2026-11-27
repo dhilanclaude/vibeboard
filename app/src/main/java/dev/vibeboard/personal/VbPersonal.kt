@@ -269,7 +269,11 @@ object VbPersonal {
         try {
             if (!enabled() || rt == null) return
             val f = PersonalFilter.accept(word) ?: return
-            if (recorder.pendingWord == f) return
+            if (recorder.pendingWord == f) {
+                // rejected right after it was typed: the word was never kept, so no fix is counted against it; how often that happens to a string the store protects is counted
+                if (loaded) VbCollect.countOnly(if ((model.entryOf(f)?.get(2) ?: 0).let { it == 1 || it == 3 }) "personal.fix_pending_known" else "personal.fix_pending")
+                return
+            }
             run {
                 if (!loaded) return@run
                 if (model.noteFixed(f)) { VbCollect.countOnly("personal.fix_unknown"); wordBecameKnown() }

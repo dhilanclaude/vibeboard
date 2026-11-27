@@ -222,6 +222,8 @@ class DecoderEvent(
     var literalUnknown: Boolean = false,
     /** schema 40: the head-to-head of the live model and the comparison model on this word (see [DualLog]); null: the comparison was off or no comparison was made */
     var dual: DualLog? = null,
+    /** schema 41: what the user changed by hand afterwards or took back, as numbers (see [FixLog]); null: the word stood as committed (or no final word is known) */
+    var fix: FixLog? = null,
     /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
     var learnRow: LearnRow? = null,
 )
@@ -449,6 +451,8 @@ class TuningLog(private val day: () -> Long) {
         var committed: String? = null
         var decoder: DecoderEvent? = null
         var decoderStrings: List<String> = emptyList()
+        /** schema 41, memory only: what a later fix log needs of the decision (the full ranking, the layout's neighbors, the typed string's store entry) */
+        var fixSnap: FixSnap? = null
         val ctx = ArrayList<ModelCtx>(2)
         var pred: PredEvent? = null
         /** debug correction log only (null while it is off): what the keyboard's own corrector knew and the decoder's context words */
@@ -461,6 +465,9 @@ class TuningLog(private val day: () -> Long) {
         /** the split's word count and boundary kinds (debug correction log only) */
         var splitWords = 0; var splitBounds = ""
     }
+
+    /** Schema 41: which dictionaries know a word (1 the main dictionary, 2 the user's store), for the fix log; replaced by tests */
+    @Volatile var fixDict: (String) -> Int = FixLook.defaultDict
 
     /** Debug: the correction log ([CorrLog]); null unless its switch is on. It receives each finished word event with its strings, see [finish]. */
     @Volatile var corrSink: CorrSink? = null
@@ -494,6 +501,9 @@ class TuningLog(private val day: () -> Long) {
         o.decoder = event; o.decoderStrings = strings; o.corrTexts = texts
         return true
     }
+
+    /** Attaches what a decision leaves in memory for a possible [FixLog] to an event that is still open (never stored). True if the event was still open. */
+    @Synchronized fun attachFixSnap(eventId: Long, snap: FixSnap): Boolean { val o = open[eventId] ?: return false; o.fixSnap = snap; return true }
 
     /** Fills the language-model score of decoder candidate [index] of an event that is still open. */
     @Synchronized fun attachDecoderLm(eventId: Long, index: Int, wholeWordLogprob: Float?): Boolean {
@@ -582,6 +592,8 @@ class TuningLog(private val day: () -> Long) {
         try { for (c in spellingCounters(o.typed, o.committed, d, outcome)) VbCollect.countOnly(c) } catch (_: Throwable) {}
         if (d != null) completeDecoder(o, d, finalWord)
         if (d != null) try { d.dual?.let { DualLook.settle(it, d.finalIndex, outcome.undone, outcome.fixedLater); countDual(it) } } catch (_: Throwable) {}
+        // schema 41: a word changed by hand afterwards or restored: numbers about the decision and the edit (the strings are compared here and not kept)
+        if (d != null) try { o.fixSnap?.let { sn -> d.fix = FixLook.fill(o.typed, o.committed, finalWord, outcome, how, sn, d.cascade, fixDict) } } catch (_: Throwable) {}
         if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         val ev = TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred)

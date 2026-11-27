@@ -847,6 +847,9 @@ object VbCollect {
     @JvmStatic fun composingTapsWhy(typed: String): Pair<List<Tap>?, Int> = try { rt?.collector?.composingTapsWhy(typed) ?: (null to TapsWhy.NO_TAPS) } catch (_: Throwable) { null to TapsWhy.NO_TAPS }
 
     /** Attaches the shadow decoder's numbers to an event returned by [onSuggestions]; [strings] stay in memory until the event is finished. */
+    /** Schema 41: what the decision leaves in memory for a possible fix log of the word (see [FixLog]) */
+    @JvmStatic fun attachFixSnap(eventId: Long, snap: FixSnap): Boolean = try { rt?.data?.tuning?.attachFixSnap(eventId, snap) == true } catch (_: Throwable) { false }
+
     @JvmStatic fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>, texts: CorrDecoderTexts? = null): Boolean {
         return try { rt?.data?.tuning?.attachDecoder(eventId, event, strings, texts) == true } catch (_: Throwable) { false }
     }
