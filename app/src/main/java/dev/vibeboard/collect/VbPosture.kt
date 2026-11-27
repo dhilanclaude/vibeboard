@@ -164,7 +164,7 @@ object VbPosture {
      */
     @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
         if (!live || pooled == null) return null
-        if (unknownOne) return unknownTable(signature, pooled, rightShare)
+        if (unknownOne) return try { unknownTable(signature, pooled, rightShare) } catch (_: Throwable) { null }   // never let the mixture break a key decision
         return tableFor(signature, pooled, deciding)
     }
 

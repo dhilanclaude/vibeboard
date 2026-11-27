@@ -128,6 +128,27 @@ class PostureStoreTest {
         assertTrue(moved > 0.2 * TestKb.P, "right-thumb centres moved $moved px")
     }
 
+    @Test fun sideUnknownCentresBuiltFromThePostureTablesLieBetweenTheThumbsAndAreShrunk() {
+        val stats = StatsStore(Random(7)); val gen = SyntheticTyper(9)
+        val codes = "qwerasdfzxcujiopklmnbh"
+        val g = TestKb.geometry
+        val pooled = OffsetTable(g.profile.signature, codes.map { KeyOffset(it.code, 0f, 0f, 100) }, emptyList())
+        attributed(stats, gen, codes, 20, floatArrayOf(1f, 0f, 0f), 0f)
+        attributed(stats, gen, codes, 40, floatArrayOf(0f, 1f, 0f), 0.3f)
+        attributed(stats, gen, codes, 40, floatArrayOf(0f, 0f, 1f), -0.3f)
+        val two = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.TWO)
+        val r = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.RIGHT)
+        val l = VbPosture.build(stats, g, pooled, dev.vibeboard.engine.decode.Posture.LEFT)
+        val half = VbPosture.mix(two, r, l, 0.5); val allRight = VbPosture.mix(two, r, l, 1.0); val allLeft = VbPosture.mix(two, r, l, 0.0)
+        val s = dev.vibeboard.engine.decode.PostureDetector.UNKNOWN_SHRINK.toFloat()
+        for (ch in codes) {
+            val c = ch.code
+            assertTrue(allRight[c]!!.x > half[c]!!.x && half[c]!!.x > allLeft[c]!!.x, "more weight on the right thumb moves the center right ($ch)")
+            assertEquals(two[c]!!.x + s * (r[c]!!.x - two[c]!!.x), allRight[c]!!.x, 1e-3f, "full weight on the right thumb: the shrunk right-thumb center ($ch)")
+            assertTrue(allRight[c]!!.x < r[c]!!.x, "never as far as the right thumb's own center ($ch)")
+        }
+    }
+
     @Test fun collectorCountsThePosturePerTap() {
         val stats = StatsStore(Random(4))
         val gen = SyntheticTyper(5)
