@@ -60,7 +60,7 @@ object CollectCodec {
     /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
     /** 41: the decoder row gains a 31st element, fix (numbers about a word the user changed by hand afterwards or whose correction was restored: the final word's rank and lead in the decoder's full ranking, the edit classes, dictionary membership, length, the typed string's store status, model asked and in time, posture; docs/engine-decoder.md "What the user fixes by hand"); counters personal.fix_pending, personal.fix_pending_known */
     /** 42: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
-    const val SCHEMA = 42
+    const val SCHEMA = 43
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -225,6 +225,9 @@ object CollectCodec {
             raw(","); name("posture_model"); list((s.postureModel ?: DoubleArray(0)).asList()) { d(it) }
             raw(","); name("swipe_log"); raw("{"); name("fields"); strs(dev.vibeboard.swipe.SwipeLog.FIELDS)
             raw(","); name("rows"); list(s.swipeLog) { r -> ints(*r) }
+            raw("}")
+            raw(","); name("bksp_log"); raw("{"); name("fields"); strs(BkspLog.FIELDS)
+            raw(","); name("rows"); list(s.bkspLog) { r -> ints(*r) }
             raw("}")
             raw(","); name("calibration"); raw("{"); name("fields"); strs(VbPosture.CALIB_FIELDS)
             raw(","); name("rows"); list(s.calibration.entries.sortedBy { it.key }.flatMap { it.value }) { r -> ints(*r) }
@@ -478,6 +481,15 @@ object CollectCodec {
                 "posture_model" -> {
                     val v = ArrayList<Double>(); p.array { v += p.double() }
                     if (v.size == dev.vibeboard.engine.decode.PostureLearned.SIZE) stats.postureModel = v.toDoubleArray()
+                }
+                "bksp_log" -> p.obj { m ->
+                    if (m == "rows") {
+                        val nf = BkspLog.FIELDS.size
+                        p.array {
+                            val r = ArrayList<Int>(); p.array { _ -> r += p.int() }
+                            if (r.size == nf) stats.bkspLog.add(r.toIntArray())
+                        }
+                    } else p.skip()
                 }
                 "swipe_log" -> p.obj { m ->
                     if (m == "rows") {

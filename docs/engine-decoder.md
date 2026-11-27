@@ -4329,7 +4329,139 @@ follows from where the learned centers of neighboring keys sit (rows whose taps 
 builds before the learned offsets reached every decision. Check against the residual of the taps from the learned centers instead.
 
 
-## 90. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed)
+## 90. Swipe start allowance: a long press is final only after a while (setting vb_swipe_start_ms, off by default; branch p2-swipestart, rule version unchanged)
+
+Trigger: with a long-press timeout of 100 ms, 25% of one-thumb swipes are still resting when the timer fires (section 89); the popup opens and, by the rule
+of section 50 and docs/engine-swipe.md section 9 (a long press is never a swipe), the swipe is lost: 99 of 400 recorded traces became a popup character or nothing. The setting
+"Swipe start allowance" (Text correction, last row; off, 150, 200 or 300 ms; off by default) keeps the popup opening at the timeout but changes when the
+long press becomes final: at the later of the timeout and the allowance, counted from the touch-down.
+
+- Until then (`GestureGuard.tentative`), the finger is judged by the rule of the timer: it has moved 0.2 key from where it went down, or it moves at 1.5 key
+  widths a second or more over the last 40 ms. If it does, and it is not on its way to a popup key, the popup closes without typing anything and the
+  gesture goes on as a word swipe from the original touch-down: the trace is kept (the moves made under the popup are added to it), and the swipe starts
+  as soon as the finger is on another letter key, as for a swipe that started before the timer (`start_kind` 3 in the swipe log, counter
+  `swipe.guard.popup_to_swipe`).
+- On its way to a popup key (`headingToPopup`): the finger is on a popup key or within a quarter of a key of one, or it goes within 25 degrees of the
+  direction of a popup key's center, not more than half a key past it. Then the long press is final at once and sliding selects among the entries as before.
+  The popup panel gives its keys' rectangles (`PopupKeysPanel.getVbKeyRects`). A swipe whose first stretch goes up toward the popup keys is therefore still
+  taken for a long press: popups sit where the row above the key is.
+- A key whose long press types its single popup character at once (no panel) waits for the allowance too: the timer starts again for the rest of it,
+  moving by then is a swipe, a lift before it is that long press (`deferLongPress`).
+- Off, or an allowance not above the timeout: nothing changes (as before). Keys other than letters and digits are not guarded.
+
+Measured on the emulator (400 public one-thumb swipe traces, long-press timeout 100 ms, injected touch events, no model; each deliberate long press is a
+rest of 120, 150, 200 or 250 ms on one of the letters e a o i s n, then a lift, or a slide up (straight, left, right) into the popup: 96 trials per row):
+
+| allowance | right | lost to long presses (popup char, one letter, nothing) | wrong word | deliberate long presses that became swipes |
+|---|---|---|---|---|
+| off | 212 | 105 | 83 | 0 of 96 |
+| 150 ms | 259 | 53 | 88 | 1 of 96 |
+| 200 ms | 272 | 38 | 90 | 2 of 96 |
+| 300 ms | 275 | 34 | 91 | 4 of 96 |
+
+(For comparison, section 89: a 300 ms timeout 296 right.) The deliberate long presses that became swipes are all the same case: a rest on "a", then a slide
+up and to the left, away from the popup keys, within the allowance. A lift, a straight slide and a slide to the right into the popup
+never became a swipe. Recommended value: 200 ms (nearly all the recovery of 300 ms, half the window in which a slide away from a popup is read as a
+swipe). The rest of the gap to 296 is wrong words (88 to 91 against 83 without the allowance); their cause was not investigated. Whether the user's own long presses and swipes behave like these traces is for the counters to show (`longpress.letter.*`,
+`swipe.guard.*`, `swipe.guard.popup_to_swipe`, swipe log `start_kind`).
+
+## 91. A Backspace tap read as a missed letter (setting `vb_bksp_missed_letter`, default off; branch p2-bksp, rule version 24, export schema 43)
+
+Backspace sits beside m in the bottom row and under the left two thirds of l. A tap aimed at one of those letters that lands on Backspace in the middle
+of a word does two things at once: the letter meant is missing, and the letter before it is deleted ("hel" + a tap meant for l that hits Backspace + "o"
+shows "heo"). The keyboard does not undo the Backspace: that would misread every deliberate press. Instead, when the word is decided (at the Space or a
+mark), the decoder also scores the reading "that Backspace tap was a tap aimed at a letter", with the deleted letter restored, and lets it compete on
+equal terms with the reading as typed ("the user meant to delete").
+
+**What qualifies.** A Backspace tap of the composing word qualifies when (`Collector.composingBksp`, memory only):
+
+* it is one press that deleted one letter: not a held Backspace (no key repeat), not one of a run of deletions (the change before it was not a deletion,
+  and the next change is not one either);
+* its coordinates are known (with Backspace sent at the touch-down, `vb_backspace_on_press`, its tap arrives at the release and is attached then);
+* it is inside a word typed here: the deleted letter had a tap of its own and is not the word's first letter, the word was not re-opened, every letter of
+  the word has its tap, the taps before the deleted one are unchanged since and every tap after it was typed after the Backspace;
+* the tap lies within the reach of the key decision (`DecoderParams.bkspReach`, 1 letter pitch, the value of `TapFieldParams.reach`) of some letter
+  key's cell (`Decoder.bkspInReach`); a tap in the far corner of the key is never a letter.
+
+**How the reading enters the decoder.** `Decoder.decode(..., bksp)` is given the qualifying taps (`BkspTap`: where the deleted letter stood, its tap and
+the key it typed, the Backspace tap). For each it searches the word's taps with the deleted letter's tap put back in its place and the Backspace tap
+after it, as one more tap of the word (the same trie beam, the same touch model, the same moves and spelling channel as every other reading), except that
+the Backspace tap may only be a letter of the word: it cannot be an extra tap, a spelling edit or half of a swap (the mechanism of the stray Space read as
+a letter, section 57). Its touch term is that letter's density at the tap, with the learned centers and the two widths of the touch model in use.
+
+The two readings explain the same taps. The typed reading prices the deleted tap with the density of the key it typed and the Backspace tap with
+Backspace's own density (its cell center plus the learned offset of its row-and-hand group, or its own learned center where its taps are in the store);
+the letter reading prices both as letters of the word. In the ranking a letter reading's touch term is therefore relative:
+
+    touch(letter reading) = ll(all taps, both as letters) - [log d_typed key(deleted tap) + log d_Backspace(Backspace tap)] + ln(p / (1 - p)) / alpha
+
+so that its score `lm + alpha x touch` compares with the typed reading's on the same evidence, the prior counted once like a language-model term (as
+`pStraySpace`). The readings are ordinary hypotheses (`Hypothesis.bksp`): the decoder's rule (margins, unknown-word margin, short words), the cascade's
+model rescoring and the mixture see them like any other candidate. A reading whose text equals the typed string is dropped; one whose text another
+reading already has replaces it only if it scores higher.
+
+**Several Backspaces in one word.** Each reading restores one letter; at most the last two qualifying taps of a word are read (`BkspTap.MAX`), each in
+a reading of its own, never both at once. Two mis-hits in one word would need two events of about 1 in 1,000 words each (below one in a million words);
+a word with two single in-word deletions is common (two typos fixed), so both stay candidates.
+
+**The prior.** Integrated over the key, a Backspace tap inside a word is intentional with a probability far above 99 %: the touch model puts a tap aimed
+at l or m into Backspace's cell with probability about 0.005 and 0.02 (a generic 0.25-pitch spread around the printed centers: l's center is 0.66
+pitch above the cell's top edge, z = 2.6; m's center 0.5 pitch left of its left edge, z = 2), so letter taps land on Backspace about 0.7 times per
+1,000 letter taps (English letter frequencies: l 4 %, m 2.4 %). For the rate of deliberate in-word Backspace taps this section assumes one per
+about 20 letter taps (about 1.1 keystrokes per character; the public study of mobile typing by Palin et al., MobileHCI 2019, 37,000 volunteers, reports
+2.3 % uncorrected errors and records keystrokes per character and Backspace counts, but the figure here is an assumed round value). A tap registered as Backspace inside a word is then a
+mis-hit about once in 70 to 100: intentional with probability about 0.99. In the score, though, the location is carried by the touch densities, so the
+prior that multiplies them is the prior before the location is known: how often the next tap inside a word is aimed at a letter rather than at
+Backspace, times the share of mis-hits the typist does not notice (a noticed one is retyped, and then the letter reading spells a non-word and loses by
+itself). Letter taps outnumber in-word Backspace taps about 20 to 1; with half of the mis-hits unnoticed (an assumption, nothing measures it), the odds
+are about 10 to 1, `DecoderParams.pBkspLetter` p = 0.9 (`LiveDecoder.P_BKSP_LETTER`). The simulation below shows the deliberate pattern keeps its word
+across priors from 0.005 to 0.97, so the value is not on a knife edge.
+
+**"Wrong letter, Backspace, right letter".** This is by far the most common in-word use of Backspace, and the typed reading must win there. It does,
+for a structural reason the numbers below confirm: the letter reading of that pattern spells the typed word with two extra letters inside it (the wrong
+letter and a letter for the Backspace tap: "th" + w + [l, m, k or p] + "e"), which is almost never a word, while the typed reading is the word the user
+fixed; the margin the decoder needs to replace a typed word adds to that. The same holds for an extra letter deleted at the word's end ("the" + y +
+Backspace + Space: "they" + a letter is not a word). Only a word that is a known word with two letters added in exactly that place, near a Backspace tap
+at the edge toward l or m, could flip, and the language model has to prefer it by the margin.
+
+**Shadow and counters.** The setting is off by default. Off, the readings are still computed for words with qualifying taps (one extra trie search per
+qualifying tap, about 10 % of words), but the ranking and the decision are exactly those without them (`DecoderParams.bkspLive` false; the unit tests
+check that the ranking is identical); `DecodeResult.bksp` says what they would have done. Counted at the commit (numbers only, `touch.counters`):
+`bksp.qualified` (words), `bksp.considered` and `bksp.in_reach` (taps), `bksp.lead.BUCKET` (the best letter reading's lead over the typed string, the
+buckets of `StrayJoin.leadBucket`), `bksp.would_win` (off) or `bksp.won` (on); when the word is final: `bksp.kept` (never changed), `bksp.fix_agreed` (re-
+opened and changed by hand to the letter reading's word), `bksp.fix_other` (changed to another word), `bksp.restored` (a won reading undone).
+
+**The export.** Earlier exports hold no Backspace tap with its coordinates (the tap sample holds letter taps only; Backspace presses are in
+`touch.cells` as moments), so nothing could be replayed. Schema 43 adds `touch.bksp_log`: one row of numbers per qualifying Backspace tap of a committed
+word (docs/vibeboard-collect-schema.md), with the tap's offset from Backspace's center, the deleted tap's offset, the two key codes, the times around it,
+what the decision did and how the word ended. Its rows make the replay possible on the next export.
+
+**The decision inspector** shows a letter reading's row with "a Backspace tap read as the missed letter" and the prior in its touch term, and, under the
+rule line, how many taps qualified, the best reading's lead and whether it won (or would have won, in shadow).
+
+**Where it acts.** Only where the decoder decides the word (`vb_decoder_corrects`); HeliBoard's own corrector does not see the readings.
+
+**Simulation** (engine-eval `EvalMain bksp`, `BkspEval.kt`): public text (the phone-sim and casual test splits, 72,063 words in 12 shards), a simulated
+two-thumb typist, the phone's live decoder parameters with the n-gram and the spelling channel, the decision with and without the readings on the same
+taps. Mis-hits: in 1,256 words a tap aimed at a letter (in proportion to its chance of landing on Backspace: l, m, rarely k) is drawn until it lands in
+Backspace's cell, the letter before it is deleted and typing goes on. Controls, the deliberate uses: "wrong neighbor, Backspace (drawn from Backspace's own
+touch model), right letter" (10,288 words); an extra letter at the end deleted before the word ends (6,856); and a worst case, the first pattern with the
+Backspace tap within 0.2 pitch of the top edge under l or of the left edge beside m (10,087).
+
+| p | mis-hit words right (of 1,256) | gained | wrong letter, Backspace, right letter: damaged (of 10,288) | extra letter at the end: damaged (of 6,856) | Backspace tap at the edge: damaged (of 10,087) |
+|---|---|---|---|---|---|
+| off | 157 | | | | |
+| 0.005 | 604 | +447 | 0 | 0 | 0 |
+| 0.1 | 762 | +605 | 0 | 0 | 0 |
+| 0.5 | 862 | +705 | 0 | 0 | 1 |
+| **0.9** | **942** | **+785** | **0** | **0** | **2** |
+| 0.97 | 987 | +830 | 0 | 0 | 2 |
+
+No mis-hit word that was right without the readings became wrong at any prior. At p = 0.9 three quarters of the mis-hit words come out right (one in
+eight without). The typist's taps land on Backspace about 0.73 times per 1,000 words, so the gain is about 0.45 words per 1,000; the damage is at most 2
+in 10,000 deliberate patterns even with every Backspace tap at the edge, under 0.01 words per 1,000 at a few dozen in-word deletions per 1,000 words.
+
+## 92. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed)
 
 What moved (no preference key was renamed, removed or given another default; `VbDefaultsTest` holds every `vb_` default as it was on origin/main and fails on any change):
 - Main list: Languages and layouts, Preferences, Appearance, Toolbar, Gesture typing, Text correction, **Typing accuracy**, **Swipe typing**, Layouts, Dictionaries, Start suggestions, Language model, Advanced, **Your data and privacy** (the old "Vibeboard data"), **Developer** (last before About), About.
@@ -4337,7 +4469,7 @@ What moved (no preference key was renamed, removed or given another default; `Vb
 - Swipe typing: `vb_swipe_typing`, the preview bubble, the personal fit (the three stay Settings of the text correction code, found by the search, shown on this screen).
 - Developer: overlays and views (key targets, language model comparison, pixel-exact view, key shapes and glide, posture badge, debug overlay, decision inspector), editor trace, correction log, the key targets' context weight (custom and learned), the language model's benchmark and comparison model (moved from Language model), and `vb_correct_in_overridden` (a compatibility switch for fields that ask for no suggestions).
 - Your data and privacy: measurements for tuning (touch, suggestion log, timing log, tap sample, shadow decoder, model measurement (moved from Language model), save warnings, only what typing needs and the battery read-out), stored data and the export, what was learned from you (personal store, learned weights, backup), and one Erase category (forget last hour, day or everything, forget learned capitals, check slips, reset learned weights, erase collected data).
-- Text correction: HeliBoard's rows first, then Vibeboard's in categories: capitalization and spelling, spacing and punctuation, learning and suggestions, underlines and deleting, experimental correction. Language model: model, download, options, advanced (strategy, threads, memory, mixture weights). Preferences: the "Vibeboard layout" category is called "Keys".
+- Text correction: HeliBoard's rows first, then Vibeboard's in categories: capitalization and spelling, spacing and punctuation, learning and suggestions, underlines and deleting (with the missed-letter Backspace of section 91), experimental correction. Language model: model, download, options, advanced (strategy, threads, memory, mixture weights). Preferences: the "Vibeboard layout" category is called "Keys".
 - Merged rows (`MergedRows.kt`; both stored preferences stay, each old combination is one of the choices): "Underline while typing" (Text fields only, Everywhere, Never = `vb_underline_only_in_text` and `vb_hide_composing_underline`; `vb_autocorrect_indicator` stays its own row) and "Space after a tapped suggestion" (Automatic, Real space, Real space and swallow a typed space = `vb_space_after_pick` and `vb_absorb_space_after_pick`).
 
 Show in settings: a long press on a search result, or the arrow at the end of it, opens the setting's screen scrolled to the row, which is highlighted for about two seconds; a tapped result of a Vibeboard screen does the same. A tap on a result of HeliBoard's own screens still works in place. The row is found by its title (`SettingsJump`, one request at a time, expires after six seconds; `Preference` is the one place that highlights), the screen of every result by `SettingsContainer.routeOf` (the group that created the setting; `VbSearch.routeOverrides` for the Vibeboard rows that the text correction code creates but another screen shows). The long press is watched in the initial pointer pass without consuming, so a row's own click is untouched until the press fires.

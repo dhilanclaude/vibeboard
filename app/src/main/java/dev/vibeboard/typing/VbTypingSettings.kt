@@ -126,6 +126,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** swipe typing adapts to the user: parameters fitted from the statistics of kept swipes (see dev.vibeboard.swipe.SwipeFitStore) */
     val swipePersonal = prefs.getBoolean(PREF_SWIPE_PERSONAL, DEFAULT_SWIPE_PERSONAL)
 
+    /** vb_swipe_start_ms: swipe start allowance in ms, 0 = off (see [swipeStartMs] and dev.vibeboard.swipe.GestureGuard) */
+    val swipeStartMs = swipeStartMs(prefs)
+
     /** vb_swipe_preview_text: the swiped word shown in a bubble over the keyboard (HeliBoard's gesture floating preview), off by default */
     val swipePreviewText = swipePreviewText(prefs)
 
@@ -217,6 +220,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.DEFAULT
         const val PREF_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL
         const val DEFAULT_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL
+        const val PREF_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER
+        const val DEFAULT_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER
         const val PREF_DECODER_CASCADE = "vb_decoder_cascade"
         const val DEFAULT_DECODER_CASCADE = true
         /** every-word asking of the model (p2-llmfast): the cascade asks about every word of 3 or more letters, live and in shadow (CascadeLive.askEveryWord) */
@@ -230,6 +235,17 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SWIPE_TYPING = "vb_swipe_typing"
         const val PREF_SWIPE_PERSONAL = "vb_swipe_personal"
         const val PREF_SWIPE_PREVIEW_TEXT = "vb_swipe_preview_text"
+        const val PREF_SWIPE_START_MS = "vb_swipe_start_ms"
+        const val SWIPE_START_OFF = "off"
+        const val DEFAULT_SWIPE_START = SWIPE_START_OFF
+        /** the choices of the swipe start allowance (ms): [PREF_SWIPE_START_MS] stores "off" or one of these */
+        val SWIPE_START_CHOICES = listOf(150, 200, 300)
+
+        /** Swipe start allowance in ms: 0 (off, the default) or one of [SWIPE_START_CHOICES]; anything else stored reads as off. */
+        @JvmStatic fun swipeStartMs(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getString(PREF_SWIPE_START_MS, DEFAULT_SWIPE_START) } catch (_: ClassCastException) { null }
+            return v?.toIntOrNull()?.takeIf { it in SWIPE_START_CHOICES } ?: 0
+        }
         const val PREF_SPELLCHECK_UNDERLINE = "vb_spellcheck_underline"
         /** the old on/off switch, only read when PREF_SPACE_SWIPE_SENSITIVITY was never set (off becomes "off", on becomes the default) */
         const val PREF_SPACE_SWIPE_IMMEDIATE = "vb_space_swipe_immediate"

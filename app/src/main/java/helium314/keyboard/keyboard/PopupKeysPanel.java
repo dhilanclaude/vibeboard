@@ -134,6 +134,9 @@ public interface PopupKeysPanel {
      */
     int translateY(int y);
 
+    /** vibeboard: the popup keys' rectangles (x, y, width, height for each, in this panel's coordinates), null when not known */
+    default int[] getVbKeyRects() { return null; }
+
     default View getContainerView() {
         return (View) ((View) this).getParent();
     }

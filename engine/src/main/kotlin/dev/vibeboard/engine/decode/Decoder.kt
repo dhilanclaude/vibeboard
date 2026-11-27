@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine.decode
 
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -148,6 +149,18 @@ class DecoderParams(
     var pDoubleSpace: Double = 0.05,
     /** nats the word with its first Space tap read as a letter needs over the word and two Spaces ([Decoder.decodeLetterEnd]) */
     var endMargin: Double = 5.0,
+    /**
+     * A Backspace tap read as a missed letter (docs/engine-decoder.md, section "A Backspace tap read as a missed letter"): the prior that a qualifying
+     * Backspace tap inside a word ([BkspTap]) was aimed at a letter. The reading "that tap was a letter" restores the letter it deleted and reads the tap as
+     * a touch of a letter (that letter's density at the tap); the reading "the user meant to delete" keeps the composing word and prices the Backspace tap
+     * with Backspace's own density, and the deleted tap with the density of the key it typed. The prior is counted once, like a language-model term.
+     * 0: off (nothing is searched).
+     */
+    var pBkspLetter: Double = 0.0,
+    /** the readings of [pBkspLetter] compete in the ranking and the decision; false: shadow (the ranking and the decision are those without them, [DecodeResult.bksp] says what they would have done) */
+    var bkspLive: Boolean = false,
+    /** a Backspace tap qualifies only within this many letter pitches of a letter key's cell (the reach of the key decision, TapFieldParams.reach) */
+    var bkspReach: Double = 1.0,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -155,6 +168,28 @@ class DecoderParams(
         return if (n >= 1 && n < shortMargins.size) shortMargins[n] else 0.0
     }
 }
+
+/**
+ * A Backspace tap inside the word being typed that may have been aimed at a letter (docs/engine-decoder.md, section "A Backspace tap read as a missed letter").
+ * The Backspace deleted the letter typed by the tap at ([dx], [dy]), which had typed [dCode]; that letter stood at index [pos] of the word's taps (the taps
+ * before [pos] are the word's current taps before it, the taps from [pos] on were typed after the Backspace). ([bx], [by]): the Backspace tap.
+ * Coordinates in keyboard px like the letter taps.
+ */
+class BkspTap(val pos: Int, val dx: Double, val dy: Double, val dCode: Int, val bx: Double, val by: Double) {
+    companion object {
+        /** the Backspace key's code in the keyboard's key table (the collector's Keys.BACKSPACE) */
+        const val CODE = -1
+        /** at most this many Backspace taps of one word are read as letters, each in a reading of its own (two in one word: far below one in a million words) */
+        const val MAX = 2
+    }
+}
+
+/**
+ * What the Backspace readings did in one decode: [considered] qualifying taps given, [inReach] of them searched, [best] the best reading with a Backspace tap
+ * as a letter (null: none), [lead] its score over the typed string's (nats; -infinity without one), [wouldOutput] the decision with those readings in the
+ * ranking, and [wins] whether that decision is one of them.
+ */
+class BkspInfo(val considered: Int, val inReach: Int, val best: Hypothesis?, val lead: Double, val wouldOutput: String, val wins: Boolean)
 
 private const val IDX_I = 'i' - 'a'
 private const val IDX_E = 'e' - 'a'
@@ -168,7 +203,9 @@ private const val IDX_E = 'e' - 'a'
 class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Double, val score: Double, val isLiteral: Boolean, val words: Int,
                  val lmBase: Double = lmLogProb, val userWord: Boolean = false,
                  /** one character per word boundary of a multi-word reading: [BOUNDARY_TAP] a tap aimed at the space bar that landed on a letter, [BOUNDARY_OMIT] a space never tapped */
-                 val bounds: String = "") {
+                 val bounds: String = "",
+                 /** a reading in which a Backspace tap inside the word was a letter ([BkspTap], [DecoderParams.pBkspLetter]): the letter it deleted is restored */
+                 val bksp: Boolean = false) {
     companion object {
         const val BOUNDARY_TAP = 't'
         const val BOUNDARY_OMIT = 'o'
@@ -197,6 +234,8 @@ class DecodeResult(
     val hiddenSpaceTried: Boolean = false,
     /** the literal is not a lexicon word and the caller did not give it a probability as a word (see [DecoderParams.unknownMargin]) */
     val literalUnknown: Boolean = false,
+    /** what the Backspace readings did ([DecoderParams.pBkspLetter]); null: none was asked for or none qualified */
+    val bksp: BkspInfo? = null,
 ) {
     val changed get() = output != literal
     fun top(k: Int): List<String> = ranked.take(k).map { it.text }
@@ -902,7 +941,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                /** a side of a typed compound ([decodeCompound]): one word only, no segmentation and no hyphenated candidates */
                oneWord: Boolean = false,
                /** the fragment term of [DecoderParams.pStraySpace] (off by default: in the simulation it moved more ordinary words than it saved split ones, section "Stray spaces") */
-               fragment: Boolean = false): DecodeResult {
+               fragment: Boolean = false,
+               /** qualifying Backspace taps inside this word, oldest first ([BkspTap], [DecoderParams.pBkspLetter]); only the last [BkspTap.MAX] are read */
+               bksp: List<BkspTap> = emptyList()): DecodeResult {
         setMoves()
         prior?.result = null
         val m = xs.size
@@ -1000,18 +1041,88 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             }
         }
         hyps.sortByDescending { it.score }
-        // decision: one rule for every reading, one word or several
-        val lit = hyps.first { it.isLiteral }
-        var out = literal
         val unknown = literalLp == null && lex.indexOf(literal) < 0
-        val bestOther = hyps.firstOrNull { !it.isLiteral && it.text != literal }
-        if (bestOther != null) {
+        // decision: one rule for every reading, one word or several
+        fun decideOut(hs: List<Hypothesis>): String {
+            val lit = hs.first { it.isLiteral }
+            val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
             val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
                 else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + (if (onlyApostrophes) 0.0 else p.shortMarginFor(literal))
-            if (bestOther.score - lit.score > need) out = bestOther.text
+            return if (bestOther.score - lit.score > need) bestOther.text else literal
+        }
+        val out = decideOut(hyps)
+        // a Backspace tap inside the word read as a missed letter: its readings join the ranking (live) or only say what they would have done (shadow)
+        if (bksp.isNotEmpty() && p.pBkspLetter > 0.0 && touch.covers(BkspTap.CODE)) {
+            val bh = bkspReadings(bksp, xs, ys, m, context, literal)
+            val merged = ArrayList<Hypothesis>(hyps.size + bh.second.size)
+            val byText = HashMap<String, Int>()
+            for (h in hyps) { byText[h.text] = merged.size; merged += h }
+            for (h in bh.second) {
+                val j = byText[h.text]
+                if (j == null) { byText[h.text] = merged.size; merged += h } else if (!merged[j].isLiteral && h.score > merged[j].score) merged[j] = h
+            }
+            merged.sortByDescending { it.score }
+            val would = decideOut(merged)
+            val bestB = bh.second.maxByOrNull { it.score }
+            val litScore = hyps.first { it.isLiteral }.score
+            val info = BkspInfo(bh.first.first, bh.first.second, bestB, if (bestB == null) Double.NEGATIVE_INFINITY else bestB.score - litScore, would,
+                would != literal && merged.first { it.text == would }.bksp)
+            return if (p.bkspLive) DecodeResult(literal, merged, would, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
+                else DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
         }
         return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown)
+    }
+
+    /** whether a tap at ([x], [y]) px lies within [DecoderParams.bkspReach] letter pitches of some letter key's cell */
+    fun bkspInReach(x: Double, y: Double): Boolean {
+        val r = params.bkspReach * pitch
+        for (k in 0 until 26) {
+            val key = touch.geometry.byCode['a'.code + k] ?: continue
+            val dx = max(0.0, abs(x - key.cx) - key.w / 2); val dy = max(0.0, abs(y - key.cy) - key.h / 2)
+            if (dx * dx + dy * dy <= r * r) return true
+        }
+        return false
+    }
+
+    /**
+     * The readings of [decode] in which one of the last [BkspTap.MAX] qualifying Backspace taps was a letter: for each, the taps of the word with the deleted
+     * letter's tap put back at [BkspTap.pos] and the Backspace tap after it, searched as one word in which the Backspace tap is a tap of a letter (no
+     * insertion, no spelling edit on it: a missed letter, priced by the touch model alone). The touch term is relative to the typed reading's: minus the
+     * deleted tap's density under the key it typed and the Backspace tap's under Backspace, plus ln p - ln(1 - p) of [DecoderParams.pBkspLetter] over alpha,
+     * so that the score compares with the typed reading's on the same taps. Returns ((given, searched), readings); the typed string itself is never one.
+     */
+    private fun bkspReadings(bksp: List<BkspTap>, xs: DoubleArray, ys: DoubleArray, m: Int, context: List<String>, literal: String): Pair<Pair<Int, Int>, List<Hypothesis>> {
+        val p = params
+        val use = bksp.takeLast(BkspTap.MAX)
+        var searched = 0
+        val texts = ArrayList<String>(); val tl = ArrayList<Double>()
+        val prior = (ln(p.pBkspLetter) - ln(1 - p.pBkspLetter)) / p.alpha
+        for (b in use) {
+            if (b.pos < 1 || b.pos > m || m + 2 > maxTouches || !touch.covers(b.dCode) || !bkspInReach(b.bx, b.by)) continue
+            searched++
+            val n = m + 2
+            val x2 = DoubleArray(n); val y2 = DoubleArray(n)
+            System.arraycopy(xs, 0, x2, 0, b.pos); System.arraycopy(ys, 0, y2, 0, b.pos)
+            x2[b.pos] = b.dx; y2[b.pos] = b.dy; x2[b.pos + 1] = b.bx; y2[b.pos + 1] = b.by
+            System.arraycopy(xs, b.pos, x2, b.pos + 2, m - b.pos); System.arraycopy(ys, b.pos, y2, b.pos + 2, m - b.pos)
+            val typedTerm = touch.logDensity(b.dCode, b.dx, b.dy) + touch.logDensity(BkspTap.CODE, b.bx, b.by)
+            setMoves()
+            strayRel = b.pos + 1; strayIns = Double.NEGATIVE_INFINITY
+            try {
+                for ((t, v) in candidates(x2, y2, 0, n, p.topK, p.touchTopK, p.topK, p.touchTopK, false)) {
+                    if (normAp(t) == normAp(literal)) continue
+                    val rel = v - typedTerm + prior
+                    val i = texts.indexOf(t); if (i < 0) { texts += t; tl += rel } else tl[i] = max(tl[i], rel)
+                }
+            } finally { strayRel = -1 }
+        }
+        if (texts.isEmpty()) return Pair(Pair(use.size, searched), emptyList())
+        val lmB = lmScore(context, texts)
+        val base = lastBase; val user = lastUser
+        val out = ArrayList<Hypothesis>(texts.size)
+        for (i in texts.indices) out += Hypothesis(texts[i], tl[i], lmB[i], lmB[i] + p.alpha * tl[i], false, 1, base[i], user[i], bksp = true)
+        return Pair(Pair(use.size, searched), out)
     }
 
     /** ln P(a word that begins with [prefix] | a stray Space cut it after the prefix): [DecoderParams.pStraySpace] times the best unigram below the prefix's trie node (-inf: no word begins so) */

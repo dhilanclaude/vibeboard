@@ -271,7 +271,7 @@ does not exist, a word without a path).
 - the trace: `len_100` (drawn length, key pitches x 100), `duration_ms`, `speed_100` (pitches per second x 100) and the speeds of its first and last
   third of time, `points`; `start_edge`, `end_edge` (0 inside, 1 within half a key of the letters' left edge, 2 of the right edge).
 - the start: `start_popup` (1 the key under the touch-down has a long-press popup), `start_kind` (0 HeliBoard's own gesture detection, 1 the guard:
-  moved half a key before the long-press timer, 2 the guard: still moving when the timer fired, -1 unknown), `start_ms` (touch-down to the swipe's
+  moved half a key before the long-press timer, 2 the guard: still moving when the timer fired, 3 the guard with the swipe start allowance (vb_swipe_start_ms): the finger moved like a swipe start while a long press popup was open and not final yet, the popup closed, -1 unknown), `start_ms` (touch-down to the swipe's
   start), `longpress_ms` (the configured long-press timeout); `trimmed` (0 whole trace, 1 a run-on to the space bar cut, 2 cut at the bar).
 - `posture` (0 two thumbs, 1 right thumb, 2 left thumb: what the touch model decides with) and `posture_one_100` (P(one thumb) x 100);
   `personal` (kept swipes behind the personal swipe parameters in use, 0 the defaults); `user_cands` (candidates from the user's words).
@@ -283,6 +283,26 @@ gestures were handled: a swipe starting, or a long press); `longpress.letter` (l
 the lift) and of those `longpress.letter.slid1` / `slid2` (the finger then went at least one / two key widths from where the press fired) and
 `longpress.letter.down1` (at least one key width downward: the popup opens above the key, so this is no choice among its entries: most likely a swipe
 that the long press took).
+
+### touch.bksp_log
+
+Schema 43. `{"fields": [...], "rows": [...]}`: one row of integers per qualifying Backspace tap inside a committed word (docs/engine-decoder.md, "A
+Backspace tap read as a missed letter": one press that deleted one letter of a word typed here, not its first letter, no repeat, not one of a run of
+deletions; at most the last two of a word), oldest first, at most 500 (the oldest goes), same gating as the taps, left out with the tap samples
+(backup copy, "Only what typing needs"). The privacy class of `touch.sample`: key codes and offsets of single taps, no text. The outcome is filled in
+when the word is final.
+
+- `day`, `build` (versionCode), `profile` (keyboard profile index).
+- `pos`: where the deleted letter stood in the word (0 = first); `letters`: letters of the word as committed by the taps.
+- `deleted`: key code the deleted tap typed; `next`: key code of the first tap after the Backspace (-1: the word ended there).
+- `bk_dx_100`, `bk_dy_100`: the Backspace tap's offset from Backspace's center; `del_dx_100`, `del_dy_100`: the deleted tap's from the center of the
+  key it typed (hundredths of the letter pitch, y down; -9999 unknown).
+- `gap_before_ms` (deleted tap's touch-down to the Backspace's), `gap_after_ms` (Backspace's to the next tap's; -1 none), `duration_ms` (the
+  Backspace's own; -1 unknown).
+- `considered`, `in_reach`: the word's qualifying taps given to the decoder and searched (-1: the decoder did not decide the word).
+- `lead_4`: the best letter reading's lead over the typed string in quarter nats (-9999: none); `wins`: it won (or, setting off, would have won) the
+  decision; `live`: the setting `vb_bksp_missed_letter` was on.
+- `outcome`: 0 kept, 1 changed by hand to the letter reading's word, 2 changed by hand to another word, 3 restored to the typed string, -1 not known.
 
 ### tuning
 

@@ -18,6 +18,7 @@ fun SwipeTypingScreen(onClickBack: () -> Unit) {
         VbTypingSettings.PREF_SWIPE_TYPING,
         VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
         VbTypingSettings.PREF_SWIPE_PERSONAL,
+        VbTypingSettings.PREF_SWIPE_START_MS,
     )
     SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_swipe_screen_title), settings = items)
 }

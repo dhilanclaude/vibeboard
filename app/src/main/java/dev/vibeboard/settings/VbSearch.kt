@@ -254,6 +254,7 @@ object VbSearch {
         VbTypingSettings.PREF_SWIPE_TYPING to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_SWIPE_PERSONAL to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_SWIPE_START_MS to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN to VbScreen.DEVELOPER.route,
     )
 
