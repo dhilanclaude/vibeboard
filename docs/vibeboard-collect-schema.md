@@ -727,3 +727,15 @@ of that model's threads, microseconds); and the next word on a sample, each mode
 `unused`, `dropped`, `n` (compared samples), `live1`, `live3`, `cmp1`, `cmp3` (the actual next word was the model's top 1 / among its top 3), `only_live1`, `only_cmp1`,
 `only_live3`, `only_cmp3` (hit by one model only); same layout as `prevmsg.*`. New timing stages (numbers only; the mean is `sum_ms / count`, the value is in the ms
 field): `dual_pss_both_mb`, `dual_pss_one_mb`, `dual_rss_both_mb`, `dual_rss_one_mb` (process memory in MB with both models loaded / only one).
+
+**Schema 41: what the user fixes by hand** (docs/engine-decoder.md section 87). The decoder row gains a 31st element `fix` (named in `tuning.decoder_fields`): null for a word that
+stood as committed, otherwise for a word the user changed by hand afterwards or whose correction was restored, an array of thirteen numbers
+`[how, rank, lead, cls, corr_cls, dict, len, typed_status, typed_uses, typed_fixes, asked, in_time, posture]`. `how`: 1 restored, 2 picked from the strip, 3 re-opened and committed as
+another word, 4 changed otherwise. `rank`: the final word's index in the decoder's FULL ranking at the decision (0 first; -1 not a candidate). `lead`: its score minus the score of the word
+the decoder output, nats at 0.25 steps (null: not a candidate). `cls` / `corr_cls`: edit class from the typed string to the final word / to the committed word: 0 the same string, 1 one
+letter for a neighboring key's, 2 one letter for another, 3 one extra letter, 4 one letter missing, 5 two adjacent letters swapped, 6 a doubled letter single in the other string, 7 space only,
+8 apostrophe only, 9 hyphen only, 10 capital letters only, 11 two or three edits, 12 anything else. `dict`: bit 1 the final word is in the main dictionary, bit 2 in the user's store (personal
+store or user dictionaries). `len`: its letters. `typed_status`: -1 no store in use, 0 absent or kept once, 1 known, 2 doubted, 3 vouched (the typed string, at the decision); `typed_uses`,
+`typed_fixes`: 0..15. `asked`, `in_time`: 1 / 0, -1 not recorded. `posture`: 0 two thumbs, 1 right, 2 left, +3 one thumb assumed without knowing which. Numbers only: no strings. Readers of older
+documents find no `fix` name in `decoder_fields` and treat it as null. New counters: `personal.fix_pending` (a string was rejected right after it was typed, so no fix was counted against it),
+`personal.fix_pending_known` (the same for a string the store knows).

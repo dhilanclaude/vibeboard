@@ -106,6 +106,10 @@ object DecoderShadow : DecoderHook {
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
     /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
     @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
+
+    /** Schema 41 (numbers only): the user's store knows [word]: the personal store has an entry for it or a user dictionary (history, personal, contacts) has it */
+    @JvmStatic fun userStoreHas(word: String): Boolean =
+        (dev.vibeboard.personal.VbPersonal.modelForUse()?.entryOf(word)?.let { it[0] >= 1 } == true) || (try { (userSource?.frequency(word) ?: -1) >= 1 } catch (_: Throwable) { false })
     /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbors in it (any thread, read only) */
     @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 
@@ -612,6 +616,11 @@ object DecoderShadow : DecoderHook {
             // debug correction log only (switch on): the previous words Suggest noted for this word (the decoder's context) and the keyboard's own correction
             val texts = if (VbCollect.corrLogOn()) dev.vibeboard.collect.CorrDecoderTexts(note?.ngram?.let { LiveDecoder.contextFrom(it.extractPrevWordsContextArray()) } ?: emptyList(), note?.stockWord) else null
             if (!VbCollect.attachDecoder(eventId, event, strings, texts)) return emptyList()   // the event is closed
+            // schema 41: the full ranking and the typed string's store entry stay in memory until the word is final (numbers about a hand fix are made then)
+            try {
+                val pm = dev.vibeboard.personal.VbPersonal.modelForUse()
+                VbCollect.attachFixSnap(eventId, dev.vibeboard.collect.FixLook.snapOf(r, kg, pm?.entryOf(typed.lowercase()), pm != null, dev.vibeboard.collect.VbPosture.deciding.ordinal + (if (dev.vibeboard.collect.VbPosture.unknownOne) 3 else 0)))
+            } catch (_: Throwable) {}
             return strings
         } catch (_: Throwable) {
             Timing.record("decoder_failed", 0f, 1)
