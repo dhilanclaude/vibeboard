@@ -7,6 +7,7 @@ import dev.vibeboard.engine.decode.Posture
 import dev.vibeboard.engine.decode.PostureCentres
 import dev.vibeboard.engine.decode.PostureDetector
 import dev.vibeboard.engine.decode.PostureLearned
+import dev.vibeboard.engine.decode.SideModel
 
 /**
  * How the phone is held (docs/engine-decoder.md, "Posture"): the detector's posterior over two thumbs / right thumb only / left thumb only,
@@ -63,7 +64,7 @@ object VbPosture {
     /** the learned sums the detector starts from ([StatsStore.postureModel]); called when the store is (re)loaded or erased */
     @Synchronized @JvmStatic fun attach(store: StatsStore?) {
         if (store === learnedFrom) return
-        learnedFrom = store
+        learnedFrom = store; sideStore = null
         val v = store?.postureModelCopy()
         detector = PostureDetector(if (v != null && v.size == PostureLearned.SIZE) PostureLearned(v) else PostureLearned())
         post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1
@@ -71,7 +72,7 @@ object VbPosture {
 
     /** everything in memory goes (the erase of the collected data) */
     @Synchronized @JvmStatic fun forget() {
-        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1; learnedFrom = null
+        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1; learnedFrom = null; sideStore = null
         synchronized(tables) { tables.clear() }; synchronized(mixed) { mixed.clear() }
         synchronized(calibRows) { calibRows.clear() }; calibrating = -1
     }
@@ -90,8 +91,9 @@ object VbPosture {
             val gap = if (tap.hasPrev) tap.gapMs else -1L
             val dist = if (tap.hasPrev) Math.hypot((tap.x - tap.prevX).toDouble(), (tap.y - tap.prevY).toDouble()) / tap.pitch else 0.0
             val before = if (store == null) detector.learned.v.clone() else null
+            ensureSide(store, tap)
             var p = detector.tap(if (tap.side == Side.L) 0 else 1, tap.orientation.toDouble(), tap.major > 0f, wordStart, gap,
-                tap.hasPrev && !tap.prevSameSide, dist, tap.hasPrev && tap.rollover)
+                tap.hasPrev && !tap.prevSameSide, dist, tap.hasPrev && tap.rollover, if (tap.minor > 0f) tap.minor / tap.pitch.toDouble() else 0.0, tap.pressure.toDouble())
             if (before != null) System.arraycopy(before, 0, detector.learned.v, 0, before.size)   // nothing learned in a private field
             forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
             if (forcedUnknown) p = doubleArrayOf(0.2, 0.4, 0.4)
@@ -105,7 +107,10 @@ object VbPosture {
             if (lastMap >= 0 && map != lastMap) store.count(week, "posture.switches")
             lastMap = map
             if (tap.postureDeciding != 0) store.count(week, "posture.deciding." + NAMES[tap.postureDeciding])
-            if (p[1] + p[2] >= 0.5) store.count(week, if (maxOf(p[1], p[2]) >= PostureDetector.DECIDE_MIN) "posture.one_side_known" else "posture.one_side_unknown")
+            if (p[1] + p[2] >= 0.5) {
+                store.count(week, if (maxOf(p[1], p[2]) >= PostureDetector.DECIDE_MIN) "posture.one_side_known" else "posture.one_side_unknown")
+                store.count(week, if (detector.side != null) "posture.one_side_calibrated" else "posture.one_side_proxy")
+            }
             if (live && tap.postureDeciding != 0) store.count(week, "posture.live_taps")
             if (++sinceSave >= 50) { sinceSave = 0; store.keepPostureModel(detector.learned.v) }
         } catch (_: Throwable) {}
@@ -241,6 +246,35 @@ object VbPosture {
         val moved = HashMap<Int, KeyOffset>()
         for ((i, o) in codes.withIndex()) moved[o.code] = KeyOffset(o.code, out[2 * i].toFloat(), out[2 * i + 1].toFloat(), o.n, o.spaceEdge, o.spaceEdgeContext)
         return OffsetTable(pooled.signature, pooled.offsets.map { moved[it.code] ?: it }, pooled.profilesUsed)
+    }
+
+    // ---- which thumb: the calibration rounds as the side model
+
+    private var sideStore: StatsStore? = null
+    private var sideR: List<IntArray>? = null
+    private var sideL: List<IntArray>? = null
+    private var sideWidth = 0f
+
+    /** the detector's side model follows the stored calibration rounds (rebuilt when a round is redone or deleted; null without both thumbs' rounds) */
+    private fun ensureSide(store: StatsStore?, tap: Tap) {
+        if (store == null) return
+        val r = store.calibrationRows(1); val l = store.calibrationRows(2)
+        val w = tap.geometry.profile.widthPx / tap.pitch
+        if (store === sideStore && r === sideR && l === sideL && w == sideWidth) return
+        sideStore = store; sideR = r; sideL = l; sideWidth = w
+        detector.side = if (r == null || l == null) null else buildSide(r, l, w.toDouble())
+    }
+
+    /** [SideModel] from the stored rows of the right-thumb and left-thumb rounds ([CALIB_FIELDS]); [widthPitches] the keyboard's width in key pitches (the halves) */
+    @JvmStatic fun buildSide(right: List<IntArray>, left: List<IntArray>, widthPitches: Double): SideModel? {
+        val key = CALIB_FIELDS.indexOf("key"); val x = CALIB_FIELDS.indexOf("x_100"); val major = CALIB_FIELDS.indexOf("major_100")
+        val minor = CALIB_FIELDS.indexOf("minor_100"); val ori = CALIB_FIELDS.indexOf("orientation_100"); val pr = CALIB_FIELDS.indexOf("pressure_100")
+        val rows = ArrayList<Pair<Int, IntArray>>()
+        for (r in right) rows.add(0 to r)
+        for (r in left) rows.add(1 to r)
+        val use = rows.filter { it.second.size == CALIB_FIELDS.size && it.second[key] != Keys.SPACE && it.second[major] > 0 }
+        return SideModel.build(IntArray(use.size) { use[it].first }, IntArray(use.size) { if (use[it].second[x] / 100.0 < widthPitches / 2) 0 else 1 },
+            DoubleArray(use.size) { use[it].second[ori] / 100.0 }, DoubleArray(use.size) { use[it].second[minor] / 100.0 }, DoubleArray(use.size) { use[it].second[pr] / 100.0 })
     }
 
     // ---- calibration

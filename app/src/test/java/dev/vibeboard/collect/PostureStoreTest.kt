@@ -8,6 +8,7 @@ import java.util.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -147,6 +148,28 @@ class PostureStoreTest {
             assertEquals(two[c]!!.x + s * (r[c]!!.x - two[c]!!.x), allRight[c]!!.x, 1e-3f, "full weight on the right thumb: the shrunk right-thumb center ($ch)")
             assertTrue(allRight[c]!!.x < r[c]!!.x, "never as far as the right thumb's own center ($ch)")
         }
+    }
+
+    /** one calibration row in [VbPosture.CALIB_FIELDS] order */
+    private fun calRow(posture: Int, key: Int, x100: Int, major: Int, minor: Int, ori: Int, pres: Int): IntArray {
+        val r = IntArray(VbPosture.CALIB_FIELDS.size); val f = VbPosture.CALIB_FIELDS
+        r[f.indexOf("posture")] = posture; r[f.indexOf("key")] = key; r[f.indexOf("x_100")] = x100; r[f.indexOf("major_100")] = major
+        r[f.indexOf("minor_100")] = minor; r[f.indexOf("orientation_100")] = ori; r[f.indexOf("pressure_100")] = pres
+        return r
+    }
+
+    @Test fun theSideModelComesFromTheStoredRoundsOfBothThumbs() {
+        val rnd = Random(30)
+        fun round(p: Int, ori: Int, minor: Int, pres: Int) = (0 until 40).map { calRow(p, 'a'.code + it % 20, if (it % 2 == 0) 200 else 800, 150, minor + rnd.nextInt(10), ori + rnd.nextInt(20), pres + rnd.nextInt(10)) } +
+            calRow(p, 32, 500, 150, 100, 100, 50)       // a space tap is left out
+        val right = round(1, 90, 120, 50); val left = round(2, -90, 80, 30)
+        val m = assertNotNull(VbPosture.buildSide(right, left, 10.0))
+        assertTrue(m.logOdds(1, 1.0, true, 1.2, 0.5) > 0 && m.logOdds(0, -1.0, true, 0.8, 0.3) < 0)
+        assertNull(VbPosture.buildSide(right, emptyList(), 10.0), "no left round: no model")
+        assertNull(VbPosture.buildSide(right.map { calRow(1, 'a'.code, 200, 0, 120, 90, 50) }, left, 10.0), "no touch ellipse reported: no model")
+        // the store hands out the rows and a redone round replaces them
+        val stats = StatsStore(Random(1)); assertNull(stats.calibrationRows(1))
+        stats.setCalibration(1, right); assertEquals(right.size, stats.calibrationRows(1)!!.size)
     }
 
     @Test fun collectorCountsThePosturePerTap() {
