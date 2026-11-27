@@ -1167,6 +1167,22 @@ New dictionary:
     <string name="vb_llm_idle_10m">after 10 minutes</string>
     <string name="vb_llm_idle_1h">after 1 hour</string>
     <string name="vb_llm_idle_never">never</string>
+    <string name="vb_llm_category_compare">Comparison model</string>
+    <string name="vb_llm_compare_explainer">A second model can score the same words as the main model in the background, so that the two can be compared. It never changes what the keyboard does. It uses extra memory and battery while it is on. Only numbers are recorded, never the words you type. It is off by default.</string>
+    <string name="vb_llm_cmp_none">No comparison model</string>
+    <string name="vb_llm_cmp_none_summary">Import a second model file below to compare it with the main model.</string>
+    <string name="vb_llm_cmp_status"><xliff:g id="size">%1$s</xliff:g>. <xliff:g id="state">%2$s</xliff:g></string>
+    <string name="vb_llm_cmp_loaded">Loaded</string>
+    <string name="vb_llm_cmp_not_loaded">Not loaded</string>
+    <string name="vb_llm_compare">Compare with a second model</string>
+    <string name="vb_llm_compare_summary">On: the comparison model scores the same words as the main model in the background. Off: it is not loaded and uses no memory.</string>
+    <string name="vb_llm_compare_needs_model">Import a comparison model first.</string>
+    <string name="vb_llm_cmp_import">Import comparison model</string>
+    <string name="vb_llm_cmp_import_summary">Choose the .gguf file of the second model. It is copied into the app and checked like the main model.</string>
+    <string name="vb_llm_cmp_remove">Remove comparison model</string>
+    <string name="vb_llm_cmp_remove_message">The comparison model file is removed from this device. You can import it again later.</string>
+    <string name="vb_llm_cmp_swap">Swap main and comparison model</string>
+    <string name="vb_llm_cmp_swap_summary">The comparison model becomes the main model and the other way around. Both stay loaded, nothing restarts, and the swapped model decides from now on.</string>
     <string name="vb_llm_threads_wait">Threads wait instead of spinning</string>
     <string name="vb_llm_threads_wait_summary">On: the model\'s threads sleep between pieces of work. Off: they spin for a few milliseconds first, which can answer a little sooner but uses more battery. The numbers export records the effect for each build.</string>
     <string name="vb_llm_strategy">Scoring method</string>

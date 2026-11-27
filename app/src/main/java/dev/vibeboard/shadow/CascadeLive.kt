@@ -89,6 +89,13 @@ object CascadeLive {
         override val committedNs: Long get() = committedAt
         override val budgetMs: Long get() = waitMs
         override val scores: DoubleArray? get() = lm
+        // the comparison model (two models at once, [DualModel]): its request is made after the live answer; read when the word's event is completed
+        @Volatile override var cmpStatus: Int = 0
+        @Volatile override var cmpScores: DoubleArray? = null
+        @Volatile override var cmpModelMs: Double = 0.0
+        @Volatile override var liveProfile: dev.vibeboard.llm.ModelProfile? = null
+        @Volatile override var cmpProfile: dev.vibeboard.llm.ModelProfile? = null
+        override val liveModelMs: Double get() = modelMs
     }
 
     class Eval(val status: Int, val output: String?, val ticket: Ticket?)
@@ -207,7 +214,11 @@ object CascadeLive {
         if (context == null) { finish(t, null, 0.0); return }
         Timing.record("cascade_call", 0f, t.strings.size)
         t.submittedAt = now()
-        LlmGlue.submitCascade(context, t.strings) { scores, ms -> finish(t, scores, ms) }
+        LlmGlue.submitCascade(context, t.strings) { scores, ms ->
+            finish(t, scores, ms)
+            // two models at once: the comparison model is asked the same question once the live model has answered (never before, never delaying a decision)
+            if (scores != null) try { DualModel.afterLive(t, context) } catch (_: Throwable) {}
+        }
     }
 
     private fun finish(t: Ticket, scores: DoubleArray?, ms: Double) {

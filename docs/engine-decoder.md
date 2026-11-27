@@ -4013,3 +4013,28 @@ never is), `PostureStoreTest` (the table between the two one-thumb tables and sh
 
 **Not verified.** On a phone with real one-handed typing: the shadow counters above are the measure. The angle evidence itself is a separate
 weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.
+
+## 82. Two models at once (schema 39)
+
+**Purpose.** To judge a candidate language model, the user wants to test it against the current one directly, on the same words, instead of switching models and comparing different stretches of typing.
+
+**The slot.** A comparison model is a second file chosen at the end of the Language model screen. It is off by default (a switch next to the slot). The live model keeps deciding exactly as before: nothing the comparison model computes ever reaches the strip, the commit or the learned data.
+
+**How it asks.** Once the live model has answered for a word, the comparison model is asked the same candidates after the same text. It runs at the lowest priority on its own worker thread and starts only when the live model has nothing queued; otherwise the word is counted as skipped (status 2). Any live request aborts a running comparison call; that word is counted as not answered (status 4). A comparison model that is not loaded gives status 3. Each model uses its own catalog weights; the comparison model's rule never uses the user's custom or learned weights.
+
+**The per-word record.** The decoder row's `dual` element (see the collect schema, schema 39) holds numbers only: the reading each model's rule would commit, its margin in 0.25 nat steps, whether its answer was there in time, each model's call time, which reading matched the text the user finally kept, and how the word ended (kept, restored, fixed later, taught). It covers only words the live model was asked about, because the comparison model is asked only after the live one has answered. "In time" for the live model is the wait budget as before; for the comparison model it is hypothetical: the live turnaround with the live model's own call time replaced by the comparison model's.
+
+**Next word.** On a sample of words both models are also asked for the next word after the same text. This is each model's own top words, not what the strip shows (which is the live model's, mixed with the other sources). The export counts the actual next word being the top 1 or among the top 3 for each model and the words only one model got right (`dual.pred.*`).
+
+**Swap.** The swap action exchanges the roles: the comparison model becomes the live one and the live model the comparison one. Both stay loaded and nothing restarts. If the comparison switch is off, the old live model unloads after the swap.
+
+**Memory.** The second model is resident while the switch is on. It unloads per the idle-unload setting, like the live model, and is unloaded at once when the switch is turned off. Measured process memory (PSS) with both loaded / one loaded: TBD-measured / TBD-measured MB.
+
+**Private fields and quiet mode.** In private fields and in quiet mode nothing is asked and nothing is recorded for the comparison model.
+
+**Native slots and CPU.** The engine has two native model slots, one per role. CPU is accounted per model by thread name (`dual.live.cpu_us`, `dual.cmp.cpu_us`); the comparison model's CPU per 100 words is TBD-measured ms, the live model's TBD-measured ms.
+
+**Reading the result.** The analysis (section 26 of the export analysis, `--dual`) prints coverage by status, how often the two readings agree, among the disagreements who matched the final text (with a 95 % interval and the net), the same by how the word ended, by word length and by in-time cell, how often each model would replace the typed string and how often that replacement was right, the cost per model, and the next-word hits with the paired difference.
+
+**Limits.** The CPU time of the two models can overlap for a few milliseconds when live work arrives while a comparison call is still running. The comparison model's weights are the catalog's and were never fitted on this phone, so a comparison model that decides differently may do so partly because of its weights rather than its text model.
+

@@ -2,7 +2,7 @@
 package dev.vibeboard.llm
 
 /**
- * Raw JNI entry points (vb_llm_jni.cpp). One model per process. Only [LlmEngine]'s worker thread may call them,
+ * Raw JNI entry points (vb_llm_jni.cpp). Two model slots per process (see [select]). Only [LlmEngine]'s worker thread may call them,
  * except [cancel], which is lock-free on the native side.
  */
 internal object NativeLlm {
@@ -33,6 +33,10 @@ internal object NativeLlm {
     @JvmStatic external fun setThreads(n: Int)
     @JvmStatic external fun cancel()
     @JvmStatic external fun clearCancel()
+    /** the calling thread uses model slot [slot] (0 live, 1 comparison) from now on; cancelSlot / clearCancelSlot name the slot (callable from any thread) */
+    @JvmStatic external fun select(slot: Int)
+    @JvmStatic external fun cancelSlot(slot: Int)
+    @JvmStatic external fun clearCancelSlot(slot: Int)
     @JvmStatic external fun setContext(text: String): DoubleArray
     @JvmStatic external fun scoreWords(words: Array<String>): DoubleArray
     @JvmStatic external fun consistency(text: String, chunk: Int): DoubleArray

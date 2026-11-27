@@ -59,6 +59,8 @@ class LlmEngine(
     private val libDir: String = "",
     private val settings: Settings = Settings(),
     private val nowMs: () -> Long = System::currentTimeMillis,
+    /** the worker thread's name ([ThreadCpu.NAME], or [ThreadCpu.NAME2] for the comparison model): its compute threads inherit it, which is how the CPU of each model is told apart */
+    private val threadName: String = ThreadCpu.NAME,
 ) {
     data class Settings(
         val contextTokens: Int = 512,
@@ -192,7 +194,7 @@ class LlmEngine(
     private var jobFailure = ""
     private var lastUse = 0L
 
-    private val thread = Thread({ loop() }, "vb-llm").apply {
+    private val thread = Thread({ try { backend.bindThread() } catch (_: Throwable) {}; loop() }, threadName).apply {
         isDaemon = true
         priority = Thread.MIN_PRIORITY
         start()
@@ -298,6 +300,20 @@ class LlmEngine(
     /** For ComponentCallbacks2.onTrimMemory / onLowMemory: drop the model, it reloads lazily. */
     fun onTrimMemory() = unloadNow("trim")
 
+    // ---- two models at once (the comparison model; see docs/engine-decoder.md, "Two models at once") ----
+
+    /** Nothing runs or waits in this engine (no job, no control task): the CPU is free for the other model's lowest-priority work. */
+    fun idleNow(): Boolean = lock.withLock { !running && controls.isEmpty() && waiting.all { it.isEmpty() } }
+
+    /**
+     * The other engine (the comparison model's), set on the live model's engine: a job queued here that is not a [Purpose.LOW] one aborts the other engine's running
+     * lowest-priority call (it ends as superseded), so that the work of the live model never waits for, or shares the CPU with, the comparison.
+     */
+    @Volatile var peer: LlmEngine? = null
+
+    /** Aborts the call that runs now if it is a [Purpose.LOW] one (it ends as superseded); any thread. */
+    fun abortLow() { lock.withLock { if (running && runningPurpose == Purpose.LOW) backend.cancelSafely() } }
+
     /**
      * A score request at the lowest priority ([Purpose.LOW]; the right-context check of the previous word): it runs only when nothing else waits, and only while
      * the model is loaded (it never loads it: without a loaded model it is dropped at once); any other request or prefetch aborts it while it runs
@@ -342,6 +358,25 @@ class LlmEngine(
                 deliver(callback, dropped(outcome))
         })
 
+
+    /**
+     * [nextWords] at the lowest priority ([Purpose.LOW]): the comparison of two models' next words (a sampled share of the predictions). Runs only when nothing else waits and the model is
+     * loaded, is aborted by any other request ([LlmOutcome.Superseded]) and by the live model's work (see [peer], [startGate]).
+     */
+    fun nextWordsLow(textBeforeCursor: String, prefix: String, k: Int, callback: (LlmOutcome<NextWordsResult>) -> Unit) =
+        enqueue(object : JobBase() {
+            override val purpose: Int get() = Purpose.LOW
+            override fun run(): Boolean {
+                val ctx = backend.setContext(textBeforeCursor)
+                if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
+                val t0 = System.nanoTime()
+                val words = backend.nextWords(k, prefix)
+                deliver(callback, LlmOutcome.Done(NextWordsResult(ctx, words, (System.nanoTime() - t0) / 1e6)))
+                return true
+            }
+            override fun drop(outcome: String) = deliver(callback, dropped(outcome))
+        })
     /**
      * Next-word prediction in ONE worker job: the context (the text before the cursor, ending where the next word starts) is evaluated, the best [topK]
      * next word-start tokens are read, [gather] (runs on the worker, must be quick) turns them into the candidate words, and those are scored as whole words
@@ -498,6 +533,7 @@ class LlmEngine(
                 wake.signalAll()
             }
         }
+        if (p < Purpose.LOW) try { peer?.abortLow() } catch (_: Throwable) {}
         if (refused) job.drop(refusedWhy)
         replaced.forEach { it.drop("superseded") }
     }
@@ -581,7 +617,14 @@ class LlmEngine(
 
     // ---- worker-thread helpers ----
 
+    /**
+     * Asked on the worker just before a [Purpose.LOW] job starts (the comparison model's engine; null: no gate): false drops the job ("busy"; the comparison model skips
+     * its turn while the live model has work). It may wait a few milliseconds for the live model to finish what it has just answered.
+     */
+    @Volatile var startGate: (() -> Boolean)? = null
+
     private fun runJob(job: Job) {
+        if (job.purpose == Purpose.LOW && startGate != null && !(try { startGate!!.invoke() } catch (_: Throwable) { true })) { emit("llm_low_skipped_busy", 0f); job.drop("busy"); return }
         if (modelPath == null) {
             state = State.NoModel
             job.drop("no model")
@@ -595,7 +638,7 @@ class LlmEngine(
         }
         val t0 = System.nanoTime()
         val cpuL = cpuListener
-        val cpu0 = if (cpuL != null) ThreadCpu.modelNanos() else 0L
+        val cpu0 = if (cpuL != null) ThreadCpu.modelNanos(threadName) else 0L
         jobFailure = ""
         accountPurpose = job.purpose
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
@@ -604,7 +647,7 @@ class LlmEngine(
         busyMs += ms
         busyMsBy[job.purpose] += ms
         if (cpuL != null) {
-            val d = ThreadCpu.modelNanos() - cpu0
+            val d = ThreadCpu.modelNanos(threadName) - cpu0
             if (d > 0) try { cpuL(job.purpose, d) } catch (_: Throwable) {}
             val callL = callListener
             if (callL != null) try { callL(job.purpose, wallNs, d.coerceAtLeast(0L), settings.threads, settings.thread.poll) } catch (_: Throwable) {}
