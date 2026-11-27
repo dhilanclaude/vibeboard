@@ -394,6 +394,8 @@ object VbLearner {
         // schema 33: the key decision's context weight in effect and whether it is the user's own; the version of its touch term (the learner's gamma statistics belong to one version)
         out["key_gamma_in_effect"] = String.format(java.util.Locale.ROOT, "%.3f", dev.vibeboard.engine.KeyPriors.gammaInEffect())
         out["key_gamma_custom"] = if (dev.vibeboard.engine.ContextWeight.custom() != null) "1" else "0"
+        // schema 39: the lower edges (ms) of the bins of the counters prior.first_age.KIND.R|P.BIN (the age of the model table's request at the first tap of a word)
+        out["key_table_first_age_edges"] = dev.vibeboard.engine.ModelKeyPriors.AGE_EDGES.joinToString(",")
         out["key_decision_version"] = dev.vibeboard.engine.decode.KeyDecision.VERSION.toString()
         out["learner_gamma_resets"] = model.gammaResets.toString()
         // schema 35: where the context weight in effect comes from, the switch of the learned one, and per mode the learner's estimate, its evidence and the applied value

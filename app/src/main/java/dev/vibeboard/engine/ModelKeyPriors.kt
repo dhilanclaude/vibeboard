@@ -9,6 +9,8 @@ import dev.vibeboard.engine.decode.ModelLetterTable
 import dev.vibeboard.engine.decode.ModelMixParams
 import dev.vibeboard.engine.decode.PunctuationPrior
 import dev.vibeboard.llm.LlmEngine
+import dev.vibeboard.llm.LlmOutcome
+import dev.vibeboard.llm.PredictResult
 import dev.vibeboard.llm.TokenScore
 import java.util.concurrent.atomic.AtomicReference
 
@@ -57,6 +59,8 @@ object ModelKeyPriors {
     private class Ledger(val slot: Long) {
         @Volatile var firstAskNs = 0L; @Volatile var asks = 0; @Volatile var arrivedNs = 0L
         @Volatile var stale = 0; @Volatile var dropped = 0; @Volatile var kind = ""
+        /** ms by which the first request preceded the start of the slot (a speculative request: the press time of the key; 0 otherwise) */
+        @Volatile var leadMs = 0L
     }
     @Volatile private var ledger: Ledger? = null
     private fun ledgerFor(slot: Long): Ledger { val l = ledger; if (l != null && l.slot == slot) return l; return Ledger(slot).also { ledger = it } }
@@ -86,8 +90,137 @@ object ModelKeyPriors {
             l.stale > 0 -> "stale"
             else -> "pending"
         }
-        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs"
+        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0}"
     }
+
+    // ---- the speculative request (docs section 80)
+
+    /** false: no request is made at the touch-down of a Space or a mark (the behavior before docs section 80; the baseline build of the measurements) */
+    const val SPECULATE = true
+    /** a speculation that was not adopted by the commit within this time is dead (the key was released elsewhere, slid off, or the touch was a long press) */
+    private const val SPEC_LIFE_MS = 700L
+    /** the clock of the speculation (tests) */
+    @Volatile var clockNs: () -> Long = System::nanoTime
+    /**
+     * The table for the word after the key that is going down: asked when the finger goes down on Space or on a mark that ends a word, for the text the commit would leave
+     * (the text before the composing word, the word the strip would commit, the key's character), 40 to 100 ms before the commit asks. At the commit the real text is compared
+     * with it ([adoptSpeculation]): equal, the request is the commit's own (no second one, the answer may be there already); different (a correction changed the word, a pick, a
+     * mark that is not the one assumed), the speculation is dropped and aborted in the engine and the commit asks as before. Memory only.
+     */
+    private class Spec(val text: String, val atNs: Long, val engine: LlmEngine) {
+        @Volatile var table: ModelLetterTable? = null
+        @Volatile var marks: DoubleArray? = null
+        @Volatile var arrivedNs = 0L
+        @Volatile var adoptedSlot = -1L
+        @Volatile var ended = false
+        @Volatile var failed = false
+        @Volatile var job: Any? = null
+    }
+    @Volatile private var spec: Spec? = null
+    @Volatile private var lastSpecText = ""
+
+    /**
+     * Main thread, at the touch-down of Space or a mark: ask the engine for the table of the word that follows [text] (the whole text before the cursor as the commit would leave it).
+     * Not when the same text is being asked already (a second finger, a repeated down). A speculation still open is dropped first. True if a request was made.
+     */
+    @JvmStatic fun speculate(engine: LlmEngine, text: String): Boolean = speculateWith(engine, text) { t, cb -> engine.predictTable(t, cb) }
+
+    /** [speculate] with the way the request is made given (tests) */
+    fun speculateWith(engine: LlmEngine, text: String, submit: (String, (LlmOutcome<PredictResult>) -> Unit) -> Any?): Boolean {
+        if (!SPECULATE || !wanted() || text.isEmpty()) return false
+        val cur = spec
+        if (cur != null && !cur.ended) { if (cur.text.trimEnd() == text.trimEnd()) return false; discardSpeculation("replaced") }
+        val s = Spec(text, clockNs(), engine)
+        spec = s; lastSpecText = text
+        engine.boundaryTokens = TOKENS
+        engine.boundaryMarks = MARK_TOKENS
+        engine.boundaryTap = tap
+        VbCollect.countArm("pred.spec.asked")
+        s.job = submit(text) { o -> specJobEnded(s, o is LlmOutcome.Done) }
+        return true
+    }
+
+    /** the engine job of a speculative request ended ([ok] false: superseded, aborted, failed, refused) */
+    private fun specJobEnded(s: Spec, ok: Boolean) {
+        if (ok) return
+        if (s.adoptedSlot >= 0) answered(s.adoptedSlot, false) else s.failed = true
+    }
+
+    /**
+     * Main thread, at a commit that begins a word slot with the text [text] before the next word (the new slot has begun): if a speculation asked for the same text (up to trailing
+     * spaces) it becomes the request of this slot (a table that arrived already is held at once) and nothing is asked again: true. Otherwise it is discarded (counted as wasted) and false.
+     */
+    @JvmStatic fun adoptSpeculation(text: String): Boolean {
+        val s = spec ?: return false
+        if (s.ended) return false
+        if (s.text.trimEnd() != text.trimEnd()) { discardSpeculation("differs"); return false }
+        if (s.failed) { s.ended = true; spec = null; VbCollect.countArm("pred.spec.failed"); return false }
+        val slot = KeyPriors.slot()
+        s.ended = true; s.adoptedSlot = slot; spec = null
+        addAsk(Ask(s.text, slot))
+        val l = ledgerFor(slot)
+        if (l.firstAskNs == 0L) { l.firstAskNs = s.atNs; l.kind = "spec"; l.leadMs = if (KeyPriors.slotStartNs != 0L) (KeyPriors.slotStartNs - s.atNs) / 1_000_000L else 0L }
+        l.asks++
+        val t = s.table
+        if (t != null) {
+            held = Held(slot, t)
+            marks = s.marks?.let { Marks(slot, it) }
+            l.arrivedNs = s.arrivedNs
+            Timing.recordHist("key_model_after_slot", 0f, 1)   // there before the slot began
+            KeyPriors.modelArrived(slot)
+        }
+        VbCollect.countArm(if (t != null) "pred.spec.hit_ready" else "pred.spec.hit")
+        return true
+    }
+
+    /** Main thread: the speculation did not come out ([why]: replaced, differs, moved, expired, another key): counted as wasted, and aborted in the engine if it still waits or runs */
+    @JvmStatic fun discardSpeculation(why: String) {
+        val s = spec ?: return
+        spec = null
+        if (s.ended) return
+        s.ended = true
+        VbCollect.countArm("pred.spec.wasted"); VbCollect.countArm("pred.spec.wasted_$why")
+        if (s.table != null || s.failed) { if (s.table != null) VbCollect.countArm("pred.spec.wasted_ran"); return }
+        val cancelled = try { s.engine.cancelTable(s.job) } catch (_: Throwable) { false }
+        if (cancelled) VbCollect.countArm("pred.spec.cancelled")
+    }
+
+    /** Main thread, at any touch or input event: a speculation that no commit has taken up in [SPEC_LIFE_MS] is dead */
+    @JvmStatic fun expireSpeculation() {
+        val s = spec ?: return
+        if (!s.ended && (clockNs() - s.atNs) / 1_000_000L > SPEC_LIFE_MS) discardSpeculation("expired")
+    }
+
+    /** whether a speculation is open (tests) */
+    fun speculating(): Boolean = spec?.let { !it.ended } == true
+
+    /** an answer of the speculative request: kept with the request until the commit adopts it ([boundary], [marks]; model worker) */
+    private fun specArrived(s: Spec, tokens: List<TokenScore>, pieces: List<String>) {
+        val t0 = System.nanoTime()
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
+        val table = ModelLetterTable.build(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }, TOKENS)
+        dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_MODEL, cpu0)
+        Timing.record("key_model_build", (System.nanoTime() - t0) / 1e6f, table.tokens)
+        s.table = table; s.arrivedNs = System.nanoTime()
+    }
+
+    /**
+     * The first tap of a word (main thread): how old the word slot's table request was and whether the table was there, packed for the touch's info word
+     * (bits: [AGE_NEVER] = nothing asked in the slot, else the index of the age bin of [AGE_EDGES]); and the request's kind (see [firstTapKind]).
+     */
+    @JvmStatic fun firstTapAgeBin(slot: Long, now: Long = clockNs()): Int {
+        val l = ledger?.takeIf { it.slot == slot } ?: return AGE_NEVER
+        if (l.firstAskNs == 0L || now < l.firstAskNs) return AGE_NEVER
+        val ms = (now - l.firstAskNs) / 1_000_000L
+        var i = 0
+        while (i < AGE_EDGES.size && ms >= AGE_EDGES[i]) i++
+        return i - 1
+    }
+    /** the kind of the slot's first request: 0 start (the commit's), 1 spec (speculative), 2 strip (the next-word prediction), 3 other */
+    @JvmStatic fun firstTapKind(slot: Long): Int = when (ledger?.takeIf { it.slot == slot }?.kind) { "start" -> 0; "spec" -> 1; "strip" -> 2; else -> 3 }
+    /** lower edges (ms) of the bins of the table's age at the first tap of a word: [0,25), [25,50), [50,75), [75,100), [100,150), [150,200), [200,300), [300,500), [500,...) */
+    @JvmField val AGE_EDGES = intArrayOf(0, 25, 50, 75, 100, 150, 200, 300, 500)
+    const val AGE_NEVER = 15
     private val scratch = ThreadLocal.withInitial { DoubleArray(ModelLetterTable.ALNUM) }
 
     /** whether a model is loaded (the key-target shadow counts only then); replaced by tests */
@@ -114,7 +247,11 @@ object ModelKeyPriors {
      * that begin with a comma or a period is the prior of those keys at the start of the word slot ([punctFor], [PunctuationPrior]).
      */
     fun marks(text: String, tokens: List<TokenScore>, pieces: List<String>) {
-        val a = askFor(text) ?: return
+        val a = askFor(text) ?: run {
+            val s = spec
+            if (s != null && !s.ended && s.text == text) s.marks = PunctuationPrior.masses(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() })
+            return
+        }
         if (a.slot != KeyPriors.slot()) return
         marks =Marks(a.slot, PunctuationPrior.masses(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }))
     }
@@ -139,6 +276,11 @@ object ModelKeyPriors {
     /** Model worker: the prediction's decode of [text] gave [tokens] (best first) with their texts [pieces]. */
     fun boundary(text: String, tokens: List<TokenScore>, pieces: List<String>) {
         val a = askFor(text)
+        if (a == null) {
+            val s = spec
+            if (s != null && !s.ended && s.text == text) { specArrived(s, tokens, pieces); return }   // the answer of the speculative request: kept until the commit
+            if (text == lastSpecText) return                                                            // of a speculation that was dropped meanwhile: nobody's
+        }
         if (a == null || a.slot != KeyPriors.slot()) {
             Timing.record("key_model_stale", 0f, 1)
             ledger?.takeIf { it.slot == KeyPriors.slot() }?.let { it.stale++ }   // an answer for this slot was thrown away (its request had been replaced)
@@ -175,7 +317,7 @@ object ModelKeyPriors {
     }
 
     /** "Erase collected data", tests: nothing kept */
-    @JvmStatic fun forget() { held = null; marks = null; clearAsks(); ledger = null }
+    @JvmStatic fun forget() { held = null; marks = null; clearAsks(); ledger = null; spec = null; lastSpecText = ""; clockNs = System::nanoTime }
 
     /** tests */
     fun resetForTest() { forget(); live = DEFAULT; modelLoaded = { dev.vibeboard.glue.LlmGlue.modelLoaded() } }

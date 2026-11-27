@@ -218,6 +218,9 @@ class Tap(
     var priorCause = 0
     /** the press was the first in a word re-opened by a cursor move (the prior in play); [priorModel] then says whether the model's letter table was there; memory only (prior.resumed*) */
     var priorResumed = false
+    /** at the first tap of a word, the age bin of the model table's request ([dev.vibeboard.engine.ModelKeyPriors.AGE_EDGES]; AGE_NEVER: nothing asked) and the kind of the first request (0 commit, 1 speculative, 2 strip, 3 other); memory only (prior.first_age.*) */
+    var priorAgeBin = 15
+    var priorKind = 0
 
     /** the printed key under the touch (the stock detection's key, [VbTouch.mapKey] code; [NO_CODE] if not known) and, when the key prior changed the key
      *  (priorState READY_CHANGED), the key the static rule gave ([NO_CODE] otherwise): memory only, for the key-target shadow ([KeyTargetTally]) */

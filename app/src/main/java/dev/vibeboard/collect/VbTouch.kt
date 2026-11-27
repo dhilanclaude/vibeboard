@@ -98,6 +98,8 @@ object VbTouch {
             s.priorInfo = info
             // the key this finger will most likely type is known now: the prior of the state after it is prepared ahead (KeyPriors.touchDown)
             if (key != null) try { dev.vibeboard.engine.KeyPriors.touchDown(pointerId, key.code, s.x, s.y, s.downMs) } catch (_: Throwable) {}
+            // and the model's letter table of the word after Space or a mark (docs section 80)
+            if (key != null) try { dev.vibeboard.predict.VbPredict.specAtDown(key.code) } catch (_: Throwable) {}
             s.staticCode = if (prior == dev.vibeboard.engine.KeyPriors.READY_CHANGED && static != Tap.NO_CODE) mapKey(static) else Tap.NO_CODE
             s.stockCode = (stockKey ?: key)?.let { mapKey(it.code) } ?: Tap.NO_CODE
             s.engineActive = key != null && stockKey != null
