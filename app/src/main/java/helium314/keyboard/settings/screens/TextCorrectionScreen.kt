@@ -39,6 +39,7 @@ import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.initPreview
 import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.settings.preferences.ListPreference
 import helium314.keyboard.settings.preferences.SwitchPreference
 import helium314.keyboard.settings.preferences.SwitchPreferenceWithEmojiDictWarning
 import helium314.keyboard.latin.utils.previewDark
@@ -138,7 +139,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_COMPLETIONS,
         VbTypingSettings.PREF_SPELLING_CHANNEL,
         VbTypingSettings.PREF_BKSP_LETTER,
-        VbTypingSettings.PREF_STRIP_PASTE, // last: rows added above move the others' switches down
+        VbTypingSettings.PREF_STRIP_PASTE, // rows added above move the others' switches down
+        VbTypingSettings.PREF_SWIPE_START_MS, // last (the end of the screen)
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -522,6 +524,13 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_completions, R.string.vb_completions_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_COMPLETIONS)
+    },
+    Setting(context, VbTypingSettings.PREF_SWIPE_START_MS, // vibeboard: last
+        R.string.vb_swipe_start_ms, R.string.vb_swipe_start_ms_summary
+    ) {
+        val items = listOf(stringResource(R.string.vb_swipe_start_off) to VbTypingSettings.SWIPE_START_OFF) +
+            VbTypingSettings.SWIPE_START_CHOICES.map { stringResource(R.string.vb_swipe_start_ms_value, it) to it.toString() }
+        ListPreference(it, items, VbTypingSettings.DEFAULT_SWIPE_START)
     },
 )
 

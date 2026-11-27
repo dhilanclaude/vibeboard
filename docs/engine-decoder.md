@@ -4329,7 +4329,43 @@ follows from where the learned centers of neighboring keys sit (rows whose taps 
 builds before the learned offsets reached every decision. Check against the residual of the taps from the learned centers instead.
 
 
-## 90. A Backspace tap read as a missed letter (setting `vb_bksp_missed_letter`, default off; branch p2-bksp, rule version 24, export schema 43)
+## 90. Swipe start allowance: a long press is final only after a while (setting vb_swipe_start_ms, off by default; branch p2-swipestart, rule version unchanged)
+
+Trigger: with a long-press timeout of 100 ms, 25% of one-thumb swipes are still resting when the timer fires (section 89); the popup opens and, by the rule
+of section 50 and docs/engine-swipe.md section 9 (a long press is never a swipe), the swipe is lost: 99 of 400 recorded traces became a popup character or nothing. The setting
+"Swipe start allowance" (Text correction, last row; off, 150, 200 or 300 ms; off by default) keeps the popup opening at the timeout but changes when the
+long press becomes final: at the later of the timeout and the allowance, counted from the touch-down.
+
+- Until then (`GestureGuard.tentative`), the finger is judged by the rule of the timer: it has moved 0.2 key from where it went down, or it moves at 1.5 key
+  widths a second or more over the last 40 ms. If it does, and it is not on its way to a popup key, the popup closes without typing anything and the
+  gesture goes on as a word swipe from the original touch-down: the trace is kept (the moves made under the popup are added to it), and the swipe starts
+  as soon as the finger is on another letter key, as for a swipe that started before the timer (`start_kind` 3 in the swipe log, counter
+  `swipe.guard.popup_to_swipe`).
+- On its way to a popup key (`headingToPopup`): the finger is on a popup key or within a quarter of a key of one, or it goes within 25 degrees of the
+  direction of a popup key's center, not more than half a key past it. Then the long press is final at once and sliding selects among the entries as before.
+  The popup panel gives its keys' rectangles (`PopupKeysPanel.getVbKeyRects`). A swipe whose first stretch goes up toward the popup keys is therefore still
+  taken for a long press: popups sit where the row above the key is.
+- A key whose long press types its single popup character at once (no panel) waits for the allowance too: the timer starts again for the rest of it,
+  moving by then is a swipe, a lift before it is that long press (`deferLongPress`).
+- Off, or an allowance not above the timeout: nothing changes (as before). Keys other than letters and digits are not guarded.
+
+Measured on the emulator (400 public one-thumb swipe traces, long-press timeout 100 ms, injected touch events, no model; each deliberate long press is a
+rest of 120, 150, 200 or 250 ms on one of the letters e a o i s n, then a lift, or a slide up (straight, left, right) into the popup: 96 trials per row):
+
+| allowance | right | lost to long presses (popup char, one letter, nothing) | wrong word | deliberate long presses that became swipes |
+|---|---|---|---|---|
+| off | 212 | 105 | 83 | 0 of 96 |
+| 150 ms | 259 | 53 | 88 | 1 of 96 |
+| 200 ms | 272 | 38 | 90 | 2 of 96 |
+| 300 ms | 275 | 34 | 91 | 4 of 96 |
+
+(For comparison, section 89: a 300 ms timeout 296 right.) The deliberate long presses that became swipes are all the same case: a rest on "a", then a slide
+up and to the left, away from the popup keys, within the allowance. A lift, a straight slide and a slide to the right into the popup
+never became a swipe. Recommended value: 200 ms (nearly all the recovery of 300 ms, half the window in which a slide away from a popup is read as a
+swipe). The rest of the gap to 296 is wrong words (88 to 91 against 83 without the allowance); their cause was not investigated. Whether the user's own long presses and swipes behave like these traces is for the counters to show (`longpress.letter.*`,
+`swipe.guard.*`, `swipe.guard.popup_to_swipe`, swipe log `start_kind`).
+
+## 91. A Backspace tap read as a missed letter (setting `vb_bksp_missed_letter`, default off; branch p2-bksp, rule version 24, export schema 43)
 
 Backspace sits beside m in the bottom row and under the left two thirds of l. A tap aimed at one of those letters that lands on Backspace in the middle
 of a word does two things at once: the letter meant is missing, and the letter before it is deleted ("hel" + a tap meant for l that hits Backspace + "o"
