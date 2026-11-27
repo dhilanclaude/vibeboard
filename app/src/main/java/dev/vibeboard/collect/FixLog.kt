@@ -13,7 +13,7 @@ import dev.vibeboard.engine.decode.KeyboardGeometry
  * 4 changed otherwise. [rank]: the final word's index in the decoder's full ranking at the decision (0 first; -1 it was not a candidate). [lead]: its score minus the score of the
  * word the decoder output (nats, 0.25 steps; negative: it trailed; null: not a candidate or no output among the ranking). [cls]: [EditClass] from the typed string to the final word;
  * [corrCls]: from the typed string to the committed word (0: the typed string was kept). [dict]: the final word is in the main dictionary (bit 1) and / or the user's store (bit 2:
- * the personal store or the user's dictionaries). [len]: its letters. [typedStatus]: the typed string in the personal store when it was decided: -1 no store in use, 0 absent or kept once,
+ * the decoder had it as a user word at the decision, or the personal store knows it). [len]: its letters. [typedStatus]: the typed string in the personal store when it was decided: -1 no store in use, 0 absent or kept once,
  * 1 known, 2 doubted (kept twice or more, not known), 3 vouched; [typedUses], [typedFixes]: its kept uses and fixes against it (0..15). [asked], [inTime]: the model was asked about this word
  * (1 / 0, -1 not recorded) and its answer was in time (1 / 0, -1 not asked). [posture]: the posture the decision used (0 two thumbs, 1 right, 2 left; +3 when one thumb is
  * assumed without knowing which).
@@ -49,7 +49,10 @@ object FixLook {
         ka != null && kb != null && a != b && Math.abs(g.row(ka) - g.row(kb)) <= 1 && Math.abs(ka.cx - kb.cx) <= 1.05 * g.pitch
     }
 
-    /** main dictionary (1) and user's store (2) membership of a word (every part of a multi-word text must be in it) */
+    /**
+     * Main dictionary (bit 1) and personal store (bit 2: known to the store, that is kept at least twice or vouched) membership of a word (every part of a multi-word text must be in it).
+     * Not the keyboard's history: a word committed just now is already in it. A candidate that the decoder flagged as a user word at the decision adds bit 2 in [fill].
+     */
     val defaultDict: (String) -> Int = { w ->
         try {
             val parts = norm(w).split(' ').filter { it.isNotEmpty() }
@@ -76,7 +79,8 @@ object FixLook {
         val rank = snap.ranked.indexOfFirst { norm(it.text) == fn }
         val out = snap.ranked.getOrNull(snap.outputIndex)
         val lead = if (rank < 0 || out == null) null else DualLog.round(snap.ranked[rank].score - out.score)
-        return FixLog(kind, rank, lead, EditClass.of(typed, finalWord, snap.near), EditClass.of(typed, committed, snap.near), dictOf(finalWord), finalWord.count { it.isLetter() }.coerceAtMost(99),
+        val dict = dictOf(finalWord) or (if (rank >= 0 && snap.ranked[rank].userWord) 2 else 0)
+        return FixLog(kind, rank, lead, EditClass.of(typed, finalWord, snap.near), EditClass.of(typed, committed, snap.near), dict, finalWord.count { it.isLetter() }.coerceAtMost(99),
             snap.typedStatus, snap.typedUses, snap.typedFixes, cascade?.asked ?: -1, cascade?.inTime ?: -1, snap.posture)
     }
 }

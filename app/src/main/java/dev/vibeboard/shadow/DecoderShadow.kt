@@ -107,9 +107,9 @@ object DecoderShadow : DecoderHook {
     /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
     @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
 
-    /** Schema 41 (numbers only): the user's store knows [word]: the personal store has an entry for it or a user dictionary (history, personal, contacts) has it */
+    /** Schema 41 (numbers only): the personal store knows [word] (kept at least twice, or vouched). The keyboard's history is not asked: a word committed just now is in it. */
     @JvmStatic fun userStoreHas(word: String): Boolean =
-        (dev.vibeboard.personal.VbPersonal.modelForUse()?.entryOf(word)?.let { it[0] >= 1 } == true) || (try { (userSource?.frequency(word) ?: -1) >= 1 } catch (_: Throwable) { false })
+        dev.vibeboard.personal.VbPersonal.modelForUse()?.entryOf(word)?.let { it[2] == 1 || it[2] == 3 } == true
     /** the phone lexicon (null: not built); the right-context check of the previous word looks up real-word neighbors in it (any thread, read only) */
     @JvmStatic fun lexiconNow(): dev.vibeboard.engine.decode.Lexicon? = lex?.lexicon
 

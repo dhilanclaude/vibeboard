@@ -4204,8 +4204,9 @@ the strip) and for a correction the user restored, the decoder row's last elemen
 `how` (1 the correction was restored, 2 a strip pick, 3 re-opened and committed as another word, 4 changed otherwise), `rank` (the final word's index in the decoder's full
 ranking at the decision, 0 first, -1 not a candidate; the logged `candidates` list holds only the top five and the typed string), `lead` (the final word's score minus the score of
 the word the decoder output, nats in 0.25 steps; negative: it trailed; null: not a candidate), `cls` (edit class from the typed string to the final word), `corr_cls`
-(from the typed string to the committed word; 0 when the typed string was kept), `dict` (the final word is in the main dictionary: 1, in the user's store, that is the
-personal store or a user dictionary: 2, both 3, neither 0), `len` (its letters), `typed_status` (the typed string in the personal store when it was decided: -1 no store
+(from the typed string to the committed word; 0 when the typed string was kept), `dict` (the final word is in the main dictionary: 1, in the user's store: 2, both 3,
+neither 0; the user's store is what the decoder had as a user word at the decision, the keyboard's user dictionaries and the personal store's known words, or for a word
+that was no candidate the personal store as it is now; the keyboard's history is not asked, since a word committed just now is in it), `len` (its letters), `typed_status` (the typed string in the personal store when it was decided: -1 no store
 in use, 0 absent or kept once, 1 known, 2 doubted, 3 vouched), `typed_uses` and `typed_fixes` (its kept uses and the fixes counted against it, 0..15), `asked` and `in_time`
 (the model was asked about this word, its answer was in time; -1 not recorded), `posture` (0 two thumbs, 1 right, 2 left; +3 one thumb assumed without knowing which).
 A restored correction has `cls` 0 (the final word is the typed string) and the decoder's change in `corr_cls`; a correction fixed later carries both. No event is opened in a

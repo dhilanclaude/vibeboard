@@ -734,8 +734,8 @@ stood as committed, otherwise for a word the user changed by hand afterwards or 
 another word, 4 changed otherwise. `rank`: the final word's index in the decoder's FULL ranking at the decision (0 first; -1 not a candidate). `lead`: its score minus the score of the word
 the decoder output, nats at 0.25 steps (null: not a candidate). `cls` / `corr_cls`: edit class from the typed string to the final word / to the committed word: 0 the same string, 1 one
 letter for a neighboring key's, 2 one letter for another, 3 one extra letter, 4 one letter missing, 5 two adjacent letters swapped, 6 a doubled letter single in the other string, 7 space only,
-8 apostrophe only, 9 hyphen only, 10 capital letters only, 11 two or three edits, 12 anything else. `dict`: bit 1 the final word is in the main dictionary, bit 2 in the user's store (personal
-store or user dictionaries). `len`: its letters. `typed_status`: -1 no store in use, 0 absent or kept once, 1 known, 2 doubted, 3 vouched (the typed string, at the decision); `typed_uses`,
+8 apostrophe only, 9 hyphen only, 10 capital letters only, 11 two or three edits, 12 anything else. `dict`: bit 1 the final word is in the main dictionary, bit 2 in the user's store (a user word of the decoder at the
+decision, or known to the personal store now; never the keyboard's history). `len`: its letters. `typed_status`: -1 no store in use, 0 absent or kept once, 1 known, 2 doubted, 3 vouched (the typed string, at the decision); `typed_uses`,
 `typed_fixes`: 0..15. `asked`, `in_time`: 1 / 0, -1 not recorded. `posture`: 0 two thumbs, 1 right, 2 left, +3 one thumb assumed without knowing which. Numbers only: no strings. Readers of older
 documents find no `fix` name in `decoder_fields` and treat it as null. New counters: `personal.fix_pending` (a string was rejected right after it was typed, so no fix was counted against it),
 `personal.fix_pending_known` (the same for a string the store knows).

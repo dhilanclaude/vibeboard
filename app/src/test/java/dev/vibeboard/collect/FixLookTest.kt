@@ -47,6 +47,13 @@ class FixLookTest {
         assertEquals(-1, f.rank); assertNull(f.lead); assertEquals(EditClass.SEVERAL, f.cls)
     }
 
+    @Test fun aCandidateTheDecoderHadAsAUserWordCountsForTheUsersStore() {
+        val r = listOf(Hypothesis("cat", 0.0, 0.0, -9.0, false, 1, 0.0, true), h("cst", -10.0, lit = true))
+        val f = FixLook.fill("cst", "cst", "cat", fixed(), CorrHow.RETYPED, FixSnap(r, 1, EditClass.QWERTY, 0, 0, 0, 0), null, { 1 })!!
+        assertEquals(3, f.dict, "in the main dictionary and a user word of the decision")
+        assertEquals(1, FixLook.fill("cst", "cst", "cart", fixed(), CorrHow.RETYPED, FixSnap(r, 1, EditClass.QWERTY, 0, 0, 0, 0), null, { 1 })!!.dict, "not a candidate: the dictionaries as they are now")
+    }
+
     @Test fun theLeadIsRoundedToQuarterNats() {
         val r = listOf(h("cat", -9.0), h("cst", -10.1, lit = true))
         val f = FixLook.fill("cst", "cst", "cat", fixed(), CorrHow.RETYPED, FixSnap(r, 1, EditClass.QWERTY, 0, 0, 0, 0), null, dict)!!
