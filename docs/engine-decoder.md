@@ -4365,7 +4365,102 @@ never became a swipe. Recommended value: 200 ms (nearly all the recovery of 300 
 swipe). The rest of the gap to 296 is wrong words (88 to 91 against 83 without the allowance); their cause was not investigated. Whether the user's own long presses and swipes behave like these traces is for the counters to show (`longpress.letter.*`,
 `swipe.guard.*`, `swipe.guard.popup_to_swipe`, swipe log `start_kind`).
 
-## 91. The spelling channel as a mixture: a stray tap is not a speller's extra letter (branch p2-chanfix, rule version 24)
+## 91. A Backspace tap read as a missed letter (setting `vb_bksp_missed_letter`, default off; branch p2-bksp, rule version 24, export schema 43)
+
+Backspace sits beside m in the bottom row and under the left two thirds of l. A tap aimed at one of those letters that lands on Backspace in the middle
+of a word does two things at once: the letter meant is missing, and the letter before it is deleted ("hel" + a tap meant for l that hits Backspace + "o"
+shows "heo"). The keyboard does not undo the Backspace: that would misread every deliberate press. Instead, when the word is decided (at the Space or a
+mark), the decoder also scores the reading "that Backspace tap was a tap aimed at a letter", with the deleted letter restored, and lets it compete on
+equal terms with the reading as typed ("the user meant to delete").
+
+**What qualifies.** A Backspace tap of the composing word qualifies when (`Collector.composingBksp`, memory only):
+
+* it is one press that deleted one letter: not a held Backspace (no key repeat), not one of a run of deletions (the change before it was not a deletion,
+  and the next change is not one either);
+* its coordinates are known (with Backspace sent at the touch-down, `vb_backspace_on_press`, its tap arrives at the release and is attached then);
+* it is inside a word typed here: the deleted letter had a tap of its own and is not the word's first letter, the word was not re-opened, every letter of
+  the word has its tap, the taps before the deleted one are unchanged since and every tap after it was typed after the Backspace;
+* the tap lies within the reach of the key decision (`DecoderParams.bkspReach`, 1 letter pitch, the value of `TapFieldParams.reach`) of some letter
+  key's cell (`Decoder.bkspInReach`); a tap in the far corner of the key is never a letter.
+
+**How the reading enters the decoder.** `Decoder.decode(..., bksp)` is given the qualifying taps (`BkspTap`: where the deleted letter stood, its tap and
+the key it typed, the Backspace tap). For each it searches the word's taps with the deleted letter's tap put back in its place and the Backspace tap
+after it, as one more tap of the word (the same trie beam, the same touch model, the same moves and spelling channel as every other reading), except that
+the Backspace tap may only be a letter of the word: it cannot be an extra tap, a spelling edit or half of a swap (the mechanism of the stray Space read as
+a letter, section 57). Its touch term is that letter's density at the tap, with the learned centers and the two widths of the touch model in use.
+
+The two readings explain the same taps. The typed reading prices the deleted tap with the density of the key it typed and the Backspace tap with
+Backspace's own density (its cell center plus the learned offset of its row-and-hand group, or its own learned center where its taps are in the store);
+the letter reading prices both as letters of the word. In the ranking a letter reading's touch term is therefore relative:
+
+    touch(letter reading) = ll(all taps, both as letters) - [log d_typed key(deleted tap) + log d_Backspace(Backspace tap)] + ln(p / (1 - p)) / alpha
+
+so that its score `lm + alpha x touch` compares with the typed reading's on the same evidence, the prior counted once like a language-model term (as
+`pStraySpace`). The readings are ordinary hypotheses (`Hypothesis.bksp`): the decoder's rule (margins, unknown-word margin, short words), the cascade's
+model rescoring and the mixture see them like any other candidate. A reading whose text equals the typed string is dropped; one whose text another
+reading already has replaces it only if it scores higher.
+
+**Several Backspaces in one word.** Each reading restores one letter; at most the last two qualifying taps of a word are read (`BkspTap.MAX`), each in
+a reading of its own, never both at once. Two mis-hits in one word would need two events of about 1 in 1,000 words each (below one in a million words);
+a word with two single in-word deletions is common (two typos fixed), so both stay candidates.
+
+**The prior.** Integrated over the key, a Backspace tap inside a word is intentional with a probability far above 99 %: the touch model puts a tap aimed
+at l or m into Backspace's cell with probability about 0.005 and 0.02 (a generic 0.25-pitch spread around the printed centers: l's center is 0.66
+pitch above the cell's top edge, z = 2.6; m's center 0.5 pitch left of its left edge, z = 2), so letter taps land on Backspace about 0.7 times per
+1,000 letter taps (English letter frequencies: l 4 %, m 2.4 %). For the rate of deliberate in-word Backspace taps this section assumes one per
+about 20 letter taps (about 1.1 keystrokes per character; the public study of mobile typing by Palin et al., MobileHCI 2019, 37,000 volunteers, reports
+2.3 % uncorrected errors and records keystrokes per character and Backspace counts, but the figure here is an assumed round value). A tap registered as Backspace inside a word is then a
+mis-hit about once in 70 to 100: intentional with probability about 0.99. In the score, though, the location is carried by the touch densities, so the
+prior that multiplies them is the prior before the location is known: how often the next tap inside a word is aimed at a letter rather than at
+Backspace, times the share of mis-hits the typist does not notice (a noticed one is retyped, and then the letter reading spells a non-word and loses by
+itself). Letter taps outnumber in-word Backspace taps about 20 to 1; with half of the mis-hits unnoticed (an assumption, nothing measures it), the odds
+are about 10 to 1, `DecoderParams.pBkspLetter` p = 0.9 (`LiveDecoder.P_BKSP_LETTER`). The simulation below shows the deliberate pattern keeps its word
+across priors from 0.005 to 0.97, so the value is not on a knife edge.
+
+**"Wrong letter, Backspace, right letter".** This is by far the most common in-word use of Backspace, and the typed reading must win there. It does,
+for a structural reason the numbers below confirm: the letter reading of that pattern spells the typed word with two extra letters inside it (the wrong
+letter and a letter for the Backspace tap: "th" + w + [l, m, k or p] + "e"), which is almost never a word, while the typed reading is the word the user
+fixed; the margin the decoder needs to replace a typed word adds to that. The same holds for an extra letter deleted at the word's end ("the" + y +
+Backspace + Space: "they" + a letter is not a word). Only a word that is a known word with two letters added in exactly that place, near a Backspace tap
+at the edge toward l or m, could flip, and the language model has to prefer it by the margin.
+
+**Shadow and counters.** The setting is off by default. Off, the readings are still computed for words with qualifying taps (one extra trie search per
+qualifying tap, about 10 % of words), but the ranking and the decision are exactly those without them (`DecoderParams.bkspLive` false; the unit tests
+check that the ranking is identical); `DecodeResult.bksp` says what they would have done. Counted at the commit (numbers only, `touch.counters`):
+`bksp.qualified` (words), `bksp.considered` and `bksp.in_reach` (taps), `bksp.lead.BUCKET` (the best letter reading's lead over the typed string, the
+buckets of `StrayJoin.leadBucket`), `bksp.would_win` (off) or `bksp.won` (on); when the word is final: `bksp.kept` (never changed), `bksp.fix_agreed` (re-
+opened and changed by hand to the letter reading's word), `bksp.fix_other` (changed to another word), `bksp.restored` (a won reading undone).
+
+**The export.** Earlier exports hold no Backspace tap with its coordinates (the tap sample holds letter taps only; Backspace presses are in
+`touch.cells` as moments), so nothing could be replayed. Schema 43 adds `touch.bksp_log`: one row of numbers per qualifying Backspace tap of a committed
+word (docs/vibeboard-collect-schema.md), with the tap's offset from Backspace's center, the deleted tap's offset, the two key codes, the times around it,
+what the decision did and how the word ended. Its rows make the replay possible on the next export.
+
+**The decision inspector** shows a letter reading's row with "a Backspace tap read as the missed letter" and the prior in its touch term, and, under the
+rule line, how many taps qualified, the best reading's lead and whether it won (or would have won, in shadow).
+
+**Where it acts.** Only where the decoder decides the word (`vb_decoder_corrects`); HeliBoard's own corrector does not see the readings.
+
+**Simulation** (engine-eval `EvalMain bksp`, `BkspEval.kt`): public text (the phone-sim and casual test splits, 72,063 words in 12 shards), a simulated
+two-thumb typist, the phone's live decoder parameters with the n-gram and the spelling channel, the decision with and without the readings on the same
+taps. Mis-hits: in 1,256 words a tap aimed at a letter (in proportion to its chance of landing on Backspace: l, m, rarely k) is drawn until it lands in
+Backspace's cell, the letter before it is deleted and typing goes on. Controls, the deliberate uses: "wrong neighbor, Backspace (drawn from Backspace's own
+touch model), right letter" (10,288 words); an extra letter at the end deleted before the word ends (6,856); and a worst case, the first pattern with the
+Backspace tap within 0.2 pitch of the top edge under l or of the left edge beside m (10,087).
+
+| p | mis-hit words right (of 1,256) | gained | wrong letter, Backspace, right letter: damaged (of 10,288) | extra letter at the end: damaged (of 6,856) | Backspace tap at the edge: damaged (of 10,087) |
+|---|---|---|---|---|---|
+| off | 157 | | | | |
+| 0.005 | 604 | +447 | 0 | 0 | 0 |
+| 0.1 | 762 | +605 | 0 | 0 | 0 |
+| 0.5 | 862 | +705 | 0 | 0 | 1 |
+| **0.9** | **942** | **+785** | **0** | **0** | **2** |
+| 0.97 | 987 | +830 | 0 | 0 | 2 |
+
+No mis-hit word that was right without the readings became wrong at any prior. At p = 0.9 three quarters of the mis-hit words come out right (one in
+eight without). The typist's taps land on Backspace about 0.73 times per 1,000 words, so the gain is about 0.45 words per 1,000; the damage is at most 2
+in 10,000 deliberate patterns even with every Backspace tap at the edge, under 0.01 words per 1,000 at a few dozen in-word deletions per 1,000 words.
+## 92. The spelling channel as a mixture: a stray tap is not a speller's extra letter (branch p2-chanfix, rule version 25)
 
 **Problem.** The regression benchmark on public text (simulated typists, fixed seeds) compared the build before the channel of section 78 with the
 build after it: words wrong on plain text 3.90 -> 3.99 % (decoder only) and 2.84 -> 2.98 % (with the model); an extra letter repaired 65 -> 52 % and
@@ -4393,7 +4488,7 @@ letter-blind stray tap (the flat model's extra letter, rate 0.03, at the tap's o
 (rate 0.2); the other edits keep the tables alone. The mixture never prices a reading below the tables alone, nor an extra-letter reading below
 the flat model alone (unit test). The edits found by `Decoder.editsOf` count the letter-blind part as the thumbs' (inspector, counters
 `decoder.spelling.repaired.x`): a far stray tap is "extra k (thumb)", the doubled m of "tommorow" stays a spelling edit. Constants: none new (the
-flat model's shares and the tables are part A of the Wikipedia list). Rule version 24.
+flat model's shares and the tables are part A of the Wikipedia list). Rule version 25.
 
 **Chosen on a separate split.** The train split of both public corpora (8 shards of 4,000 words, other seeds), two shards of casual train text
 with misspellings of part A injected and must-stay strings, two mathematical sets the benchmark does not use; decoder only; words wrong (false
