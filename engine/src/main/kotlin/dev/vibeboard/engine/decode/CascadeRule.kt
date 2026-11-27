@@ -81,7 +81,7 @@ object CascadeRule {
      * unsure, with this threshold (nats; two letters and more: the cascade's own threshold, 2.5). One letter is cheap to decide wrongly both ways: the decoder alone
      * changed 4.5 % of single letters typed as meant in mathematical prose (f to of, s to a, q to a) and the model, asked, keeps them (0.4 %) while it repairs
      * nearly as many slips (j to I, s to a). Chosen on public text with simulated typists (mathematical abstracts and forum text, casual and own text): at 6 nats
-     * the answers equal asking about every one-letter token, for 1 to 9 requests per 100 words (casual text: under 1).
+     * the answers equal asking about every one-letter token, for 0.4 to 9 requests per 100 words.
      */
     const val ONE_LETTER_THRESHOLD = 6.0
 
