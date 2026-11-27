@@ -691,6 +691,15 @@ undoable from the entry, and the learned-corrections list (Text correction scree
 
 **Schema 36: lead histograms and the one writer's rounds** (branch p2-repairs; docs/engine-decoder.md section 74). No new fields, only new counter names (numbers only): `strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET` (VARIANT `mid` or `end`, BLOCKER `joined`, `margin`, `noreading`, `other`, FIRST `t` or `c`, BUCKET `none`, `m20`, `m10`, `m5`, `m2`, `m0`, `p2`, `p5`, `p10`, `p10up`: the one-word reading's lead in nats), `spacefix.lead.BLOCKER.BUCKET` (BLOCKER `margin`, `known`, `stock`, `other`) and `save.round.typing|hide|trim|low_memory|destroy|shutdown` (rounds of writes of the stores). Rule version 21 (word-end stray-space margin 4).
 
+**Schema 39: the age of the model's letter table at the first tap of a word** (branch p2-spacetouch; docs/engine-decoder.md section 82). Counters, numbers only: `prior.first_age.KIND.R.BIN` and
+`prior.first_age.KIND.P.BIN` count the first taps of a word (model loaded, key priors in play) by the age of the table's request at the tap, in bins, with the table there (`R`) or not yet
+(`P`); `KIND` is who asked first: `start` (the commit of the word before), `spec` (the touch-down of Space or a mark), `strip` (the strip's next-word prediction), `other`; `prior.first_age.N`
+counts first taps where nothing had been asked in the word's slot. The export-only key `key_table_first_age_edges` lists the bins' lower edges in milliseconds ("0,25,50,75,100,150,200,300,500";
+the last bin is open). New counters (no schema change): `pred.spec.asked` (requests at the touch-down), `pred.spec.hit` / `pred.spec.hit_ready` (taken over by the commit; the answer already there),
+`pred.spec.wasted` with `pred.spec.wasted_differs|moved|expired|replaced` (the reason), `pred.spec.wasted_ran` (the model had answered before it was dropped), `pred.spec.aborted` (aborted in the engine
+before it ran or while it ran), `pred.spec.failed`, `pred.key_table_spec` (commits that found their request already made); timing stage `key_spec_main` (the main thread's share of one request at a touch-down).
+Analysis: `--tableage` of scripts/vibeboard_decoder_shadow_analysis.py (section 25).
+
 **Schema 38: why the model was not used for a word** (branch p2-warmstart; docs/engine-decoder.md section 77). The decoder row's `cascade` element has a 14th number
 `model_why`: 0 the model could be asked (loaded and its context warm), 1 off or not installed, 2 not loaded, 3 loading, 4 loaded but its context of the field not ready,
 5 the engine gave up on it (failed load, block, load guard), -1 not recorded; it is the state at the word's last live decision (at the commit for a word the decoder did

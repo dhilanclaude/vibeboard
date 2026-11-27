@@ -68,6 +68,46 @@ class EngineTableTest {
         assertIs<LlmOutcome.Done<*>>(outcomes["table2"]); assertIs<LlmOutcome.Done<*>>(outcomes["shadow"], "put back, then served")
     }
 
+    @Test fun aNewerTableRequestAbortsARunningTableRequest() {
+        val b = FakeBackend(stepDelayMs = 60)
+        val e = engine(b)
+        e.predictTable("speculative ") { o -> outcomes["spec"] = o }
+        waitFor("the speculative request runs") { "speculative " in b.contexts }
+        e.predictTable("real ") { o -> outcomes["real"] = o }
+        waitFor("answered") { "spec" in outcomes && "real" in outcomes }
+        assertIs<LlmOutcome.Superseded>(outcomes["spec"], "only the newest word slot can use a table: the older one is aborted")
+        assertIs<LlmOutcome.Done<*>>(outcomes["real"])
+    }
+
+    @Test fun cancelTableDropsAWaitingRequestAndAbortsARunningOneAndNothingElse() {
+        val b = FakeBackend(stepDelayMs = 60)
+        val e = engine(b)
+        e.score(ScoreRequest("d0 ", listOf("x")), Purpose.DECISION) { o -> outcomes["d0"] = o }   // a decision runs: nothing aborts it
+        waitFor("d0 runs") { "d0 " in b.contexts }
+        val waiting = e.predictTable("waiting ") { o -> outcomes["waiting"] = o }
+        e.prefetch("prefetch ") { c -> outcomes["pre"] = c }
+        assertTrue(e.cancelTable(waiting), "a waiting request is dropped")
+        assertEquals(false, e.cancelTable(waiting), "once")
+        assertEquals(false, e.cancelTable(null))
+        waitFor("answered") { "waiting" in outcomes && "d0" in outcomes && "pre" in outcomes }
+        assertIs<LlmOutcome.Superseded>(outcomes["waiting"])
+        assertIs<LlmOutcome.Done<*>>(outcomes["d0"], "a pending decision is never touched")
+        assertTrue("waiting " !in b.contexts, "it never ran")
+        // a running request is aborted; the job that waits behind it still runs
+        val running = e.predictTable("running ") { o -> outcomes["running"] = o }
+        waitFor("it runs") { "running " in b.contexts }
+        e.prefetch("prefetch two ") { c -> outcomes["pre2"] = c }
+        assertTrue(e.cancelTable(running))
+        waitFor("answered two") { "running" in outcomes && "pre2" in outcomes }
+        assertIs<LlmOutcome.Superseded>(outcomes["running"])
+        assertTrue(outcomes["pre2"] != null, "the prefetch behind it was served")
+        // a request that is not the one asked about is left alone
+        val other = e.predictTable("other ") { o -> outcomes["other"] = o }
+        assertEquals(false, e.cancelTable(Any()))
+        waitFor("other answered") { "other" in outcomes }
+        assertIs<LlmOutcome.Done<*>>(outcomes["other"]); assertTrue(other != null)
+    }
+
     @Test fun aPrefetchStillDoesNotAbortARunningPrediction() {
         val b = FakeBackend(stepDelayMs = 40)
         val e = engine(b)

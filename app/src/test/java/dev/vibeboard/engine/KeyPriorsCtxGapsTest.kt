@@ -105,6 +105,24 @@ class KeyPriorsCtxGapsTest {
         assertTrue(computed.isEmpty())
     }
 
+    @Test fun lettersTypedIntoAReopenedWordGetAPriorFromTheirKeyCenters() {
+        KeyPriors.tapsOf = { null }; KeyPriors.entriesOf = { null }
+        KeyPriors.tapsWhyOf = { dev.vibeboard.collect.TapsWhy.RESUMED }              // the collector keeps no taps of a re-opened word
+        KeyPriors.stateChanged("hel", arrayOf("we")); runJobs()
+        assertEquals("hel", codes(computed.lastOrNull()?.taps), "the centers of h e l: the next key has its prior (before: none after the first tap)")
+        computed.clear()
+        KeyPriors.tapsWhyOf = { dev.vibeboard.collect.TapsWhy.NON_TAP }              // lost positions (a reverted commit): the same
+        KeyPriors.stateChanged("help", arrayOf("we")); runJobs()
+        assertEquals("help", codes(computed.lastOrNull()?.taps))
+        computed.clear()
+        KeyPriors.tapsWhyOf = { dev.vibeboard.collect.TapsWhy.NO_TAPS }              // no taps for another reason: none, as before
+        KeyPriors.stateChanged("helps", arrayOf("we")); runJobs()
+        assertTrue(computed.isEmpty())
+        KeyPriors.tapsWhyOf = { dev.vibeboard.collect.TapsWhy.MISMATCH }
+        KeyPriors.stateChanged("helpsa", arrayOf("we")); runJobs()
+        assertTrue(computed.isEmpty())
+    }
+
     @Test fun theStateAfterAMarkIsComputedAheadLikeTheOneAfterASpace() {
         val taps = arrayListOf(tap('c'))
         KeyPriors.tapsOf = { t -> if (t.length == taps.size) ArrayList(taps) else null }
