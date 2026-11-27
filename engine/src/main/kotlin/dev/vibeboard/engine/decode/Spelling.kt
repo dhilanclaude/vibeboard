@@ -120,8 +120,8 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
         const val DEFAULT_RATE = 0.2
         /** the rate of the letter-blind component: the flat model of section 10 at its shipped rate (Wikipedia shares, public) */
         const val BLIND_RATE = 0.03
-        /** the edits the letter-blind component prices (see [blindOps]) */
-        const val BLIND_OPS = "x"
+        /** the edits the letter-blind component prices (see [blindOps]): all four */
+        const val BLIND_OPS = "sxow"
         val DEFAULT: SpellingChannel by lazy { fromCounts(DEFAULT_RATE) }
     }
 }
