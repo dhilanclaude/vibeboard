@@ -1239,6 +1239,10 @@ New dictionary:
     <string name="vb_swipe_typing">Swipe typing (experimental)</string>
     <string name="vb_swipe_preview_text">Show the swiped word in a bubble</string>
     <string name="vb_swipe_preview_text_summary">For a moment after each swipe, the word also appears in a bubble over the keyboard (or at the finger). The trail is not affected. Only matters with swipe typing on.</string>
+    <string name="vb_swipe_start_ms">Swipe start allowance</string>
+    <string name="vb_swipe_start_ms_summary">A press that starts moving like a swipe within this time after touching down is a swipe, not a long press: the popup closes without typing anything and the swipe goes on from where the finger went down. Sliding toward a popup key still selects it. Off: a long press is final at the long press timeout.</string>
+    <string name="vb_swipe_start_off">Off</string>
+    <string name="vb_swipe_start_ms_value">%d ms</string>
     <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does).</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>

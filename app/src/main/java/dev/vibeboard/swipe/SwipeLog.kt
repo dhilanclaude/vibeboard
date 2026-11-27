@@ -26,7 +26,7 @@ object SwipeLog {
     // outcome
     const val OUT_UNKNOWN = 0; const val OUT_KEPT = 1; const val OUT_REPLACED = 2; const val OUT_DELETED = 3; const val OUT_RETYPED = 4; const val OUT_RESWIPED = 5
     // start_kind
-    const val START_UNKNOWN = -1; const val START_DETECTED = 0; const val START_GUARD_MOVED = 1; const val START_GUARD_TIMER = 2
+    const val START_UNKNOWN = -1; const val START_DETECTED = 0; const val START_GUARD_MOVED = 1; const val START_GUARD_TIMER = 2; const val START_GUARD_POPUP = 3
 
     val HEAD = listOf(
         "day", "build", "cands", "listed", "model", "model_wait_ms", "committed", "outcome", "outcome_slot", "final_rank", "final_strip", "final_in_lexicon",

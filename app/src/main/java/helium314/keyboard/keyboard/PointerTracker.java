@@ -856,10 +856,21 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         if (isShowingPopupKeysPanel()) {
+            // vibeboard: swipe start allowance: while the long press is not final, a finger that moves the way a swipe starts (and not toward a popup key)
+            // closes the popup without typing and goes on as a word swipe from where it went down; the trace is kept meanwhile
+            if (mVbGuard.getTentative() && sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture) {
+                if (vbPopupMovedToSwipe(x, y, eventTime)) {
+                    dismissPopupKeysPanel();
+                    onMoveEventInternal(x, y, eventTime);
+                    return;
+                }
+                onGestureMoveEvent(x, y, eventTime, true, null);
+            } else {
+                mVbGuard.movedOnPopup(x, y, eventTime); // vibeboard: where the finger goes after a long press (counted at the lift)
+            }
             final int translatedX = mPopupKeysPanel.translateX(x);
             final int translatedY = mPopupKeysPanel.translateY(y);
             mPopupKeysPanel.onMoveEvent(translatedX, translatedY, mPointerId, eventTime);
-            mVbGuard.movedOnPopup(x, y, eventTime); // vibeboard: where the finger goes after a long press (counted at the lift)
             onMoveKey(x, y);
             if (mIsInSlidingKeyInput) {
                 sDrawingProxy.showSlidingKeyInputPreview(this);
@@ -867,6 +878,20 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         onMoveEventInternal(x, y, eventTime);
+    }
+
+    /** vibeboard: the swipe start allowance in ms (0: off, or gestures are not handled for this finger) */
+    private int vbSwipeStartMs() {
+        return sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture
+                ? Settings.getValues().mVbTyping.getSwipeStartMs() : 0;
+    }
+
+    private boolean vbPopupMovedToSwipe(final int x, final int y, final long eventTime) {
+        final PopupKeysPanel panel = mPopupKeysPanel;
+        final int keyWidth = mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0;
+        final boolean heading = mVbGuard.headingToPopup(panel.translateX(mVbGuard.getPressX()), panel.translateY(mVbGuard.getPressY()),
+                panel.translateX(x), panel.translateY(y), panel.getVbKeyRects(), keyWidth);
+        return mVbGuard.popupMoved(x, y, eventTime, keyWidth, heading);
     }
 
     private void processDraggingFingerInToNewKey(final Key newKey, final int x, final int y, final long eventTime) {
@@ -1146,6 +1171,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
+        // vibeboard: a lift while a deferred long press waits for the allowance is that long press (a deliberate rest of at least the timeout)
+        if (mVbGuard.takeDeferPending() && !isShowingPopupKeysPanel() && !mIsTrackingForActionDisabled) onLongPressed();
         sTimerProxy.cancelKeyTimersOf(this);
         mVbGuard.lifted(mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0); // vibeboard: what followed a long press on a letter (counters)
         final boolean isInDraggingFinger = mIsInDraggingFinger;
@@ -1259,6 +1286,15 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture)) {
             return;
         }
+        // vibeboard: swipe start allowance: a key that types its single popup character at once waits for the allowance (the timer starts again)
+        final int vbAllowance = vbSwipeStartMs();
+        if (vbAllowance > 0 && key.hasNoPanelAutoPopupKey()) {
+            final int wait = mVbGuard.deferLongPress(SystemClock.uptimeMillis(), Settings.getValues().mKeyLongpressTimeout, vbAllowance);
+            if (wait > 0) {
+                sTimerProxy.startLongPressTimerOf(this, wait);
+                return;
+            }
+        }
         final int code = key.getCode();
         // vibeboard: holding the space bar does nothing (the finger may go on to slide: the cursor swipe takes over without a jump, and a release
         // types one space, as for a tap). The input method picker only with vb_space_long_press = picker. A space bar with popup keys keeps them.
@@ -1299,7 +1335,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int translatedY = popupKeysPanel.translateY(mLastY);
         popupKeysPanel.onDownEvent(translatedX, translatedY, mPointerId, SystemClock.uptimeMillis());
         mPopupKeysPanel = popupKeysPanel;
-        mVbGuard.longPressFired(); // vibeboard: the gesture stays a long press (sliding selects among the popup's entries)
+        mVbGuard.longPressFired(Settings.getValues().mKeyLongpressTimeout, vbAllowance); // vibeboard: the gesture stays a long press (sliding selects among the popup's entries), final after the allowance
         dev.vibeboard.layout.VbLayout.popupOpened(key); // vibeboard
         if (mKeySwipeAllowed) {
             mKeySwipeAllowed = false;
