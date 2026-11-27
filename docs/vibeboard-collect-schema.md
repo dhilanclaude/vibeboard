@@ -706,7 +706,7 @@ Analysis: `--tableage` of scripts/vibeboard_decoder_shadow_analysis.py (section 
 not decide). New timing stages: `llm_wake` (n 1: the wake had to load the model), `llm_wake_ready` (ms from the wake to the warm mark), `llm_load_unfinished`,
 `llm_load_auto_retry`, `llm_load_refused` (counts of load-guard events; ms = the count in the marker).
 
-**Schema 40: two models at once** (docs/engine-decoder.md section 83). The decoder row's last element `dual` (named in `tuning.decoder_fields`; it follows
+**Schema 40: two models at once** (docs/engine-decoder.md section 84). The decoder row's last element `dual` (named in `tuning.decoder_fields`; it follows
 the elements of the earlier schemas) is null where the comparison model was off or nothing was recorded for the word, otherwise an array of eleven numbers
 `[status, live_index, cmp_index, live_over, cmp_over, live_in_time, cmp_in_time, live_ms, cmp_ms, matched, how]`:
 `status` 1 compared (both models answered), 2 skipped because the live model had work queued, 3 skipped because the comparison model was not loaded, 4 asked but no

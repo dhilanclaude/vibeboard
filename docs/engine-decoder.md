@@ -2960,7 +2960,7 @@ copy like the tap samples, exported with the numbers. Nothing needs it: it is ev
 **Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior ("one": one thumb, side unknown, section 81; the emulator cannot make thumb ellipses or
 two-thumb timing); nothing in the UI sets it.
 
-**Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
+**Not yet.** (The calibration now seeds the side evidence: section 83.) The far-half angle of a thumb was assumed to be the angle it has on its own half (replaced, section 83);
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
 
 
@@ -4073,7 +4073,37 @@ and its word decisions about 1 s, so the model is the bottleneck below about 450
   per 100 words 547/501 against 448/463 calls: no more calls because a speculation replaces the commit's request and none was wasted; the spread between installs (the model's speed) is larger than the difference.
 * Words after a line break, a popup character or a cursor move: word slots changed at the first character in the baseline, the table was asked for but never used (`tbl=never` at 293 of 8,440 taps in 18 baseline runs, 3.5 %; for example 51 of 639 in a run with long presses and cursor moves, and `stale` 30) against 18 of 7,740 taps in 17 runs of this branch (0.2 %; all after a cursor move into a word: a word re-opened by several moves in a row is asked for only at the last, not looked into). Taps without a prior in the run with cursor moves 41 -> 28 of 639 (letters typed into a re-opened word or a word with lost positions 18 -> 0; the rest: running or locked computations and apostrophe words).
 * Crashes: 0 in every run.
-## 83. Two models at once (schema 40)
+
+## 83. Posture: which thumb (branch p2-posture2, second step; no schema change, counters only)
+
+Sections 63 and 81 left a weakness: the right thumb and the left thumb were told apart by comparing a far-half touch's angle with the angles
+learned for the two halves under two thumbs, on the assumption that a thumb keeps its angle when it reaches across. Calibration rounds showed the
+assumption fails for some grips: a thumb reaching across spreads its angle, and the near half's angle can change in a one-handed grip. The half
+whose two-thumb angles are broad then makes every tap look like "the other thumb", and the more taps were learned the more confidently the detector
+named the wrong side. (Not a sign or axis convention: the angles of the thumb's own half agree between two-thumb typing and its round.)
+
+**Which thumb, now.** The side evidence only splits the one-thumb probability between right and left (`PostureDetector.splitOneThumb`: the odds
+change, P(one thumb) does not), so one thumb versus two stays decided by timing and rollover alone and a wrong side can no longer make two-thumb
+typing look like one thumb.
+- With the person's calibration rounds (a right-thumb and a left-thumb round, each with at least 8 letter taps on each half, touch ellipse reported):
+  `SideModel`, built by `VbPosture.buildSide` from the stored rows (nothing new is stored; rebuilt when a round is redone or deleted). Per thumb and
+  half: the angle (12 bins over the half turn, smoothed around the circle), the minor axis and the pressure (normal distributions, spread shrunk
+  toward both thumbs' spread on that half). A tap's evidence is the log likelihood ratio of right over left, times 0.5, at most 2 nats.
+- Without them: only a tap on the right half counts, its angle compared with the two halves' learned angles as before; a tap on the left half
+  gives no side evidence. The calibration data showed the right-half comparison to be reliable and the left-half one not, so the detector stays
+  "side unknown" (section 81) rather than guess.
+Counters: `posture.one_side_calibrated` / `posture.one_side_proxy` (taps with one thumb likely, by the source of the side evidence).
+
+**Evaluation** (one person's calibration rounds, held out by blocks, aggregates only in the project notes): the side is called correctly far more
+often with the model than with the old comparison, and two-thumb taps are never taken for one thumb by it. Landing offsets were tried and not
+used (they need the intended key and added little); about 30 taps per thumb are enough for the model, more do not help within a session.
+
+**Tests.** `SideModelTest`, `PostureTest` (each thumb named with a model, two thumbs stay two, the side evidence leaves P(one thumb) as it is, no
+calibration: a spread right-thumb angle on the left half is never called left), `PostureStoreTest` (the model from stored rows, the store's rows).
+
+**Not verified.** Real one-handed typing: the shadow split of section 81 shows it. The calibration is one session; a different grip on another day
+may need a redo.
+## 84. Two models at once (schema 40)
 
 **Purpose.** To judge a candidate language model, the user wants to test it against the current one directly, on the same words, instead of switching models and comparing different stretches of typing.
 

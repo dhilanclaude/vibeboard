@@ -91,10 +91,11 @@ class PostureLearned(val v: DoubleArray = DoubleArray(SIZE)) {
  * - the time between two taps on different halves against the distance between them: one thumb must travel (its movement law, learned from
  *   same-half pairs, which one thumb makes in every posture), two thumbs make such pairs fast whatever the distance;
  * - two touches down at once (rollover) on different halves: impossible for one thumb;
- * - the angle of the touch ellipse of a tap on the far half: a thumb reaching across keeps its own angle (only once the angles of each half
- *   have been learned under two thumbs; before that nothing);
+ * - which thumb (it never changes the probability of one thumb, only splits it between right and left): the touch's angle, size and pressure against the
+ *   calibration rounds of each thumb ([SideModel]) when the person has made them; else only the angle of a tap on the right half against the angles
+ *   learned for the two halves under two thumbs (the left half's angles say nothing reliable about the right thumb);
  * - a swipe gesture (one-handed typing is more often swiped).
- * Timing and rollover tell one thumb from two; only the angle (and so only after learning) tells the right thumb from the left. Not thread-safe:
+ * Timing and rollover tell one thumb from two; the shape of the touch tells the right thumb from the left. Not thread-safe:
  * one caller (the collector's thread).
  */
 class PostureDetector(val learned: PostureLearned = PostureLearned(), private val p0: PostureParams = PostureParams(), private val learn: Boolean = true) {
@@ -130,22 +131,19 @@ class PostureDetector(val learned: PostureLearned = PostureLearned(), private va
 
     /**
      * One tap. [half] 0 left / 1 right; [gapMs] since the previous touch's down (negative: none); [cross] the previous touch was on the other
-     * half; [dist] key pitches from the previous touch; [theta] the touch ellipse's angle (rad), [thetaValid] false when the device gives none.
+     * half; [dist] key pitches from the previous touch; [theta] the touch ellipse's angle (rad), [thetaValid] false when the device gives none;
+     * [minor] (key pitches) and [pressure] of the touch, <= 0 when not reported (they only feed the calibrated side model, [side]).
      * Returns the posterior after the tap (a copy).
      */
-    fun tap(half: Int, theta: Double, thetaValid: Boolean, wordStart: Boolean, gapMs: Long, cross: Boolean, dist: Double, rollover: Boolean): DoubleArray {
+    fun tap(half: Int, theta: Double, thetaValid: Boolean, wordStart: Boolean, gapMs: Long, cross: Boolean, dist: Double, rollover: Boolean,
+            minor: Double = 0.0, pressure: Double = 0.0): DoubleArray {
         val p = params
         predict(if (gapMs < 0 || gapMs >= p.pauseMs) p.epsPause else if (wordStart) p.epsWord else p.epsIn)
         val ll = DoubleArray(3)
         val timed = gapMs in 1..p.maxIntervalMs
         if (timed && cross) ll[0] = pairEvidence(gapMs, dist, rollover)
-        if (thetaValid && learned.histSum(0) >= p.orientMin && learned.histSum(1) >= p.orientMin) {
-            val b = PostureLearned.bin(theta)
-            val own = ln(learned.hist(half, b) / learned.histSum(half)); val oth = ln(learned.hist(1 - half, b) / learned.histSum(1 - half))
-            val e = (p.orientW * (oth - own)).coerceIn(-p.orientCap, p.orientCap)
-            if (half == 0) ll[1] += e else ll[2] += e   // a tap on the far half: the posture whose one thumb belongs to the other half
-        }
         update(ll)
+        sideEvidence(half, theta, thetaValid, minor, pressure)?.let { splitOneThumb(it) }
         if (learn) {
             val v = learned.v; val pt = post[0]
             if (timed) {
@@ -161,6 +159,31 @@ class PostureDetector(val learned: PostureLearned = PostureLearned(), private va
             if (++n % 200 == 0) refresh()
         }
         return post.clone()
+    }
+
+    /** the calibrated side model (the person's own right-thumb and left-thumb rounds), or null: then the proxy learned from two-thumb typing ([sideEvidence]) */
+    @Volatile var side: SideModel? = null
+
+    /**
+     * The log odds (right thumb : left thumb, weighted and capped) one tap gives, or null for none. With a calibrated [side] model: its angle, minor
+     * axis and pressure terms. Without: only a tap on the RIGHT half, whose angle is compared with the two-thumb angles learned for the two halves (a
+     * left thumb reaching across leaves an angle unlike the right half's; calibration rounds showed this to be reliable, while the same comparison
+     * for a tap on the left half is not: a right thumb's reach spreads its angle, so that evidence is not used).
+     */
+    private fun sideEvidence(half: Int, theta: Double, thetaValid: Boolean, minor: Double, pressure: Double): Double? {
+        val p = params
+        side?.let { return (p.orientW * it.logOdds(half, theta, thetaValid, minor, pressure)).coerceIn(-p.orientCap, p.orientCap) }
+        if (half != 1 || !thetaValid || learned.histSum(0) < p.orientMin || learned.histSum(1) < p.orientMin) return null
+        val b = PostureLearned.bin(theta)
+        val own = ln(learned.hist(1, b) / learned.histSum(1)); val oth = ln(learned.hist(0, b) / learned.histSum(0))
+        return -(p.orientW * (oth - own)).coerceIn(-p.orientCap, p.orientCap)
+    }
+
+    /** moves weight between the right and the left thumb by the odds [logOdds] (right : left) and leaves the probability of one thumb as it is */
+    private fun splitOneThumb(logOdds: Double) {
+        val s = post[1] + post[2]
+        val r = post[1] * exp(logOdds / 2); val l = post[2] * exp(-logOdds / 2)
+        if (r + l > 0.0) { post[1] = s * r / (r + l); post[2] = s * l / (r + l) }
     }
 
     /** A swipe gesture (a word typed by sliding): evidence for one thumb; the next taps start a new word. */
