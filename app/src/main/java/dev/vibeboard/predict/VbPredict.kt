@@ -260,7 +260,7 @@ object VbPredict {
      */
     @JvmStatic fun keyTableAtWordStart(sv: SettingsValues, source: TextSource) = keyTableNow(sv, source, 0, "pred.key_table_start")
 
-    /** hidden preference (no setting, not in the search): false = no request at the touch-down of Space or a mark (docs section 80); default true */
+    /** hidden preference (no setting, not in the search): false = no request at the touch-down of Space or a mark (docs section 82); default true */
     const val PREF_TABLE_SPECULATE = "vb_table_speculate"
     /** the hook of the input logic for [specAtDown] (set by InputLogic; one per keyboard service) */
     fun interface SpecHook { fun down(code: Int) }
@@ -281,7 +281,7 @@ object VbPredict {
     /**
      * Space or a mark is going down with [typed] being composed and [word] what the commit would leave in its place (the strip's automatic correction, else the typed word): the
      * table for the text before the cursor as it will be after the commit ([word] and [sep], the key's character) is asked for now, about the press time (40 to 100 ms) before the
-     * commit asks for it; [dev.vibeboard.engine.ModelKeyPriors.adoptSpeculation] takes it over at the commit when the text is the same, drops it when it is not (docs section 80).
+     * commit asks for it; [dev.vibeboard.engine.ModelKeyPriors.adoptSpeculation] takes it over at the commit when the text is the same, drops it when it is not (docs section 82).
      */
     @JvmStatic fun keyTableSpeculate(sv: SettingsValues, source: TextSource, typed: String, word: String, sep: String) {
         try {
@@ -304,7 +304,7 @@ object VbPredict {
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
             if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
-            // a speculative request made at the touch-down of the key that committed (docs section 80) for this very text is this commit's request: nothing is asked again
+            // a speculative request made at the touch-down of the key that committed (docs section 82) for this very text is this commit's request: nothing is asked again
             if (wordChars == 0 && text.isNotEmpty() && dev.vibeboard.engine.ModelKeyPriors.adoptSpeculation(text)) { VbCollect.countArm("pred.key_table_spec"); return }
             if (text.isEmpty() || dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(text)) return   // nothing to read, or this very text is being read already
             val e = engine() ?: return

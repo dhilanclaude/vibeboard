@@ -93,9 +93,9 @@ object ModelKeyPriors {
         return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0}"
     }
 
-    // ---- the speculative request (docs section 80)
+    // ---- the speculative request (docs section 82)
 
-    /** false: no request is made at the touch-down of a Space or a mark (the behavior before docs section 80; the baseline build of the measurements) */
+    /** false: no request is made at the touch-down of a Space or a mark (the behavior before docs section 82; the baseline build of the measurements) */
     const val SPECULATE = true
     /** a speculation that was not adopted by the commit within this time is dead (the key was released elsewhere, slid off, or the touch was a long press) */
     private const val SPEC_LIFE_MS = 700L

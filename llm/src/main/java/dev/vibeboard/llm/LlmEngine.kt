@@ -367,7 +367,7 @@ class LlmEngine(
 
     /**
      * The key-target table request [job] (what [predictTable] returned) is dropped when it waits (answered "superseded") and aborted when it runs: a speculative request
-     * (docs section 80) whose word did not come out as asked. No other request is touched. True if it was waiting or running.
+     * (docs section 82) whose word did not come out as asked. No other request is touched. True if it was waiting or running.
      */
     fun cancelTable(job: Any?): Boolean {
         var found = false

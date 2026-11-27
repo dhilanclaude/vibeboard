@@ -609,7 +609,7 @@ object KeyPriors {
     @Volatile var tapsWhyOf: (String) -> Int = { VbCollect.composingTapsWhy(it).second }
 
     /**
-     * Letters typed into a word that was re-opened by a cursor move (docs section 80): the collector keeps no taps for it (the word's letters were typed earlier, or by another app), so
+     * Letters typed into a word that was re-opened by a cursor move (docs section 82): the collector keeps no taps for it (the word's letters were typed earlier, or by another app), so
      * the next key had no prior for the rest of the word, only the first tap after the move had ([stateAfterReset]). The letters of such a word are taken as tapped at the key centers
      * of the layout shown, as the state after the move already does; the same for a word the collector lost the positions of (tainted: reverted commit, pending word not found). Null for
      * every other reason a word has no taps (no taps at all, taps that do not spell the text).
@@ -644,7 +644,7 @@ object KeyPriors {
             val t = typed?.toString()
             // the first character of a word keeps the slot of the word start before it even when the previous words read differently with the word composing (after a line break the words
             // before it count at the start and not once a letter is composing; a first character from a popup or a text input has no start state of its own): the model's table asked at
-            // the word start is the table of that word (docs section 80; before, the slot changed at the first character and the table's answer was thrown away as stale)
+            // the word start is the table of that word (docs section 82; before, the slot changed at the first character and the table's answer was thrown away as stale)
             val firstChar = t != null && ctxKey != null && lastCtxKey != null && lastTyped.isEmpty() && t.isNotEmpty() && t.codePointCount(0, t.length) == 1
             slot = if (t == null || ctxKey == null || (ctxKey != lastCtxKey && !firstChar) || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
             lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
@@ -1107,7 +1107,7 @@ object KeyPriors {
             if (wordStart) info = info or 64 else info = info or (1 shl 14)
             val model = try { if (ModelKeyPriors.shadowWanted()) (if (ModelKeyPriors.tableFor(slot()) != null) 2 else 1) else 0 } catch (_: Throwable) { 0 }
             info = info or (model shl 8) or ((causeNow and 15) shl 10)
-            // the age of the table's request at this first tap and who asked (bits 15-18, 19-20): the export's histogram of the table's age (docs section 80)
+            // the age of the table's request at this first tap and who asked (bits 15-18, 19-20): the export's histogram of the table's age (docs section 82)
             if (wordStart && model != 0) info = info or (ModelKeyPriors.firstTapAgeBin(slot(), now) shl 15) or (ModelKeyPriors.firstTapKind(slot()) shl 19)
         }
         if (snap != null) {

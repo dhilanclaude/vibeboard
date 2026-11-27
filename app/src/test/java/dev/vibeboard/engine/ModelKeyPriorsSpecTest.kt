@@ -29,7 +29,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The speculative request of the model's letter table at the touch-down of Space or a mark (docs section 80): taken over by the commit when the text is the same, dropped when
+ * The speculative request of the model's letter table at the touch-down of Space or a mark (docs section 82): taken over by the commit when the text is the same, dropped when
  * it is not (a correction, a pick), and the age bins of the export's histogram. Synthetic tokens only; the engine request itself is replaced by a recorder.
  */
 @RunWith(RobolectricTestRunner::class)

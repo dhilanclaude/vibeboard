@@ -100,7 +100,7 @@ class ModelKeyPriorsTest {
         assertNull(ModelKeyPriors.tableFor(KeyPriors.slot()))
         // an answer that comes after the word slot moved on: dropped
         ModelKeyPriors.requested(engine, "We have they ")
-        KeyPriors.stateChanged("x", arrayOf("have", "they")); KeyPriors.stateChanged("xy", arrayOf("they", "said"))   // the first character keeps the slot (docs section 80); a later change of the words before does not
+        KeyPriors.stateChanged("x", arrayOf("have", "they")); KeyPriors.stateChanged("xy", arrayOf("they", "said"))   // the first character keeps the slot (docs section 82); a later change of the words before does not
         ModelKeyPriors.boundary("We have they ", tokens, pieces)
         assertNull(ModelKeyPriors.tableFor(KeyPriors.slot()))
         // erase: nothing kept

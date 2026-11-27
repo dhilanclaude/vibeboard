@@ -691,7 +691,7 @@ undoable from the entry, and the learned-corrections list (Text correction scree
 
 **Schema 36: lead histograms and the one writer's rounds** (branch p2-repairs; docs/engine-decoder.md section 74). No new fields, only new counter names (numbers only): `strayspace.lead.VARIANT.BLOCKER.FIRST.BUCKET` (VARIANT `mid` or `end`, BLOCKER `joined`, `margin`, `noreading`, `other`, FIRST `t` or `c`, BUCKET `none`, `m20`, `m10`, `m5`, `m2`, `m0`, `p2`, `p5`, `p10`, `p10up`: the one-word reading's lead in nats), `spacefix.lead.BLOCKER.BUCKET` (BLOCKER `margin`, `known`, `stock`, `other`) and `save.round.typing|hide|trim|low_memory|destroy|shutdown` (rounds of writes of the stores). Rule version 21 (word-end stray-space margin 4).
 
-**Schema 39: the age of the model's letter table at the first tap of a word** (branch p2-spacetouch; docs/engine-decoder.md section 80). Counters, numbers only: `prior.first_age.KIND.R.BIN` and
+**Schema 39: the age of the model's letter table at the first tap of a word** (branch p2-spacetouch; docs/engine-decoder.md section 82). Counters, numbers only: `prior.first_age.KIND.R.BIN` and
 `prior.first_age.KIND.P.BIN` count the first taps of a word (model loaded, key priors in play) by the age of the table's request at the tap, in bins, with the table there (`R`) or not yet
 (`P`); `KIND` is who asked first: `start` (the commit of the word before), `spec` (the touch-down of Space or a mark), `strip` (the strip's next-word prediction), `other`; `prior.first_age.N`
 counts first taps where nothing had been asked in the word's slot. The export-only key `key_table_first_age_edges` lists the bins' lower edges in milliseconds ("0,25,50,75,100,150,200,300,500";

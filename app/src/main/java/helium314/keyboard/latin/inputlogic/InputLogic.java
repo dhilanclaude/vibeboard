@@ -449,7 +449,7 @@ public final class InputLogic {
 
     // vibeboard: a finger went down on Space or a mark that ends a word (VbTouch -> VbPredict.specAtDown, main thread): the model's letter table of the word that follows is asked for
     // now, for the text the key will leave when it is released (the strip's automatic correction in place of the typed word, else the typed word, then the key's character), instead
-    // of at the commit (dev.vibeboard.engine.ModelKeyPriors.speculate / adoptSpeculation, docs section 80)
+    // of at the commit (dev.vibeboard.engine.ModelKeyPriors.speculate / adoptSpeculation, docs section 82)
     private void vbSpeculateAtDown(final int code) {
         try {
             if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode() || mWordComposer.isCursorFrontOrMiddleOfComposingWord()) return;
@@ -494,7 +494,7 @@ public final class InputLogic {
             if (c >= 0 && c < vbTyped.codePointCount(0, vbTyped.length())) vbTyped = vbTyped.substring(0, vbTyped.offsetByCodePoints(0, c));
         }
         if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(vbTyped, prev);
-        // vibeboard: a key was handled and the word goes on: a request made at the touch-down of Space or a mark did not come out (docs section 80)
+        // vibeboard: a key was handled and the word goes on: a request made at the touch-down of Space or a mark did not come out (docs section 82)
         if (mWordComposer.isComposingWord()) dev.vibeboard.engine.ModelKeyPriors.discardSpeculation("moved");
         // vibeboard: a word was committed: the model's letter table for the word that follows is asked for now, not by the strip's prediction 100 ms later (which a quick first letter makes moot)
         // (every cause: a Backspace that empties the word, a text input, a correction have a word start too; asking twice for the same text is skipped by ModelKeyPriors.alreadyAsked)
