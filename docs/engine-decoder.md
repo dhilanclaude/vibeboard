@@ -4257,6 +4257,12 @@ The long-press guard (sections on long press or swipe) is unchanged; counters no
 `timer_resting` and, after a long press on a letter, `longpress.letter.slid1` / `slid2` / `down1` (a slide down from a popup that opens upward is
 most likely a swipe the press took).
 
+Measured on the emulator with 400 public one-thumb test swipes (How-We-Swipe test users who swipe with one thumb, injected with their recorded
+timing; no model): with a 300 ms long-press timeout 296 were typed right (an offline decode of the same traces: 300); with 100 ms only 216: 99
+became long presses (a popup character or nothing: at 100 ms the guard finds 102 of these traces resting, 25.5%), and 8 more came out as a wrong
+word where the offline decode was right (12 against 4 at 300 ms: the start of the trace is cut). Of the traces resting at 100 ms, 46 slide down a
+key or more afterwards, which no choice in a popup above the key does. Whether a phone's swipes rest like these is what the counters will show.
+
 Learned key centers follow a drift (`OffsetBuilder.HALF_LIFE_WEEKS`, 1): a stored week's taps weigh 0.5^(age), age = the number of newer weeks with
 data, when the per-key landing offsets are averaged (the counts behind the shrinkage stay plain tap counts). A person's landing point drifts with
 grip, posture or a new phone case, and with every stored week weighing the same the centers lag behind it; a directional lean of the wrong keys
