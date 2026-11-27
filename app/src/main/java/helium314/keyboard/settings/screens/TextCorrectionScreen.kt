@@ -136,7 +136,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_SWIPE_PERSONAL,
         VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
         VbTypingSettings.PREF_COMPLETIONS,
-        VbTypingSettings.PREF_SPELLING_CHANNEL, // last: rows added above move the others' switches down
+        VbTypingSettings.PREF_SPELLING_CHANNEL,
+        VbTypingSettings.PREF_STRIP_PASTE, // last: rows added above move the others' switches down
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -470,6 +471,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_spelling_channel, R.string.vb_spelling_channel_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SPELLING_CHANNEL)
+    },
+    Setting(context, VbTypingSettings.PREF_STRIP_PASTE,
+        R.string.vb_strip_paste, R.string.vb_strip_paste_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_STRIP_PASTE)
     },
     Setting(context, VbTypingSettings.PREF_DECODER_CORRECTS,
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary

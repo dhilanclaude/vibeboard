@@ -964,11 +964,12 @@ public class LatinIME extends InputMethodService implements
             // Space state must be updated before calling updateShiftState
             mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState());
         }
+        mClipboardHistoryManager.vbFieldStart(); // vibeboard: typing is counted from here for the paste chip
         // Set neutral suggestions and show the toolbar if the "Auto show toolbar" setting is enabled.
         if (!mHandler.hasPendingResumeSuggestions()) {
             mHandler.cancelUpdateSuggestionStrip();
             setNeutralSuggestionStrip();
-            if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion()) {
+            if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion() && !mVbPasteChipShown) {
                 mSuggestionStripView.setToolbarVisibility(true);
             }
             mInputLogic.vbPredictAtFieldStart(currentSettingsValues); // vibeboard: an empty field (a start, or a restart after a send) gets sentence-start suggestions, not the hint
@@ -1349,6 +1350,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onTextInput(@Nullable String rawText) {
+        mClipboardHistoryManager.vbTextPasted(rawText); // vibeboard: a block of text that is the clip's text is a paste of it
         if (rawText == null || dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: not into the editor while the inspector is typed into
         // TODO: have the keyboard pass the correct key code when we need it.
         Event event = Event.createSoftwareTextEvent(rawText, KeyCode.MULTIPLE_CODE_POINTS, null);
@@ -1433,7 +1435,32 @@ public class LatinIME extends InputMethodService implements
             if (currentSettingsValues.mAutoHideToolbar && !noSuggestionsFromDictionaries) {
                 mSuggestionStripView.setToolbarVisibility(false);
             }
+            vbApplyPasteChip(); // vibeboard
         }
+    }
+
+    private boolean mVbPasteChipShown;
+
+    // vibeboard: the paste chip takes the right slot of the strip just laid out (setting vb_strip_paste; events and rule in dev.vibeboard.strip.PasteStrip)
+    private void vbApplyPasteChip() {
+        mVbPasteChipShown = false;
+        if (!hasSuggestionStripView() || !mClipboardHistoryManager.vbPasteOn()) return;
+        final View chip = mClipboardHistoryManager.vbPasteChip(getCurrentInputEditorInfo(), mInputLogic.vbPasteBlocked(), mSuggestionStripView);
+        if (chip == null) return;
+        mSuggestionStripView.vbSetPasteChip(chip);
+        if (mSettings.getCurrent().mAutoHideToolbar) mSuggestionStripView.setToolbarVisibility(false);
+        mVbPasteChipShown = mSuggestionStripView.vbStripShown();
+    }
+
+    // vibeboard: a copy happened: the offer is new and the strip on screen gets the chip in place (no new suggestions are made)
+    public void vbClipChanged() {
+        if (hasSuggestionStripView() && mSuggestionStripView.isShown()) vbApplyPasteChip();
+    }
+
+    // vibeboard: a character was typed: with the chip on screen that is the choice not to paste
+    public void vbTyped() {
+        mClipboardHistoryManager.vbTyped(mVbPasteChipShown);
+        mVbPasteChipShown = false;
     }
 
     @Override
@@ -1505,7 +1532,7 @@ public class LatinIME extends InputMethodService implements
                 ? currentSettings.mPunctuationSuggestions
                 : SuggestedWords.getEmptyInstance();
         setSuggestedWords(neutralSuggestions);
-        if (hasSuggestionStripView() && currentSettings.mAutoShowToolbar) {
+        if (hasSuggestionStripView() && currentSettings.mAutoShowToolbar && !mVbPasteChipShown) {
             final int codePointBeforeCursor = mInputLogic.mConnection.getCodePointBeforeCursor();
             if (mInputLogic.mConnection.hasSelection()
                     || codePointBeforeCursor == Constants.NOT_A_CODE

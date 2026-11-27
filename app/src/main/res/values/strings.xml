@@ -1468,4 +1468,7 @@ New dictionary:
     <string name="vb_learn_gamma_summary">Off: the default context weight decides (or your custom number). On: in each mode (Free, Protected) the key targets use the context weight the keyboard learned from your taps in words you keep, it corrects or you correct, once it has enough of them; your custom number still wins. It goes back to the default by itself when the learned value does worse on your recent taps. Numbers only; erased by Reset learned weights.</string>
     <string name="vb_learned_gamma_title">Learned context weight</string>
     <string name="vb_learned_gamma_summary">What the keyboard has learned per mode, with its evidence, next to the default and the value in effect</string>
+    <string name="vb_strip_paste">Paste button in the suggestions</string>
+    <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed.</string>
+    <string name="vb_strip_paste_image">Image</string>
 </resources>
