@@ -3968,3 +3968,9 @@ the panel's chosen row reads "→ definitely  (a for i (spelling))". 0 crashes.
 Real typing of a person who misspells (the user types accurately: the counters will say how often the channel acts and is undone); the priors come
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
+
+## 80. Small items: settings placement, hint symbols that follow the letters (branch p2-smallitems)
+
+- "Show key shapes" and "Glide between key shapes" sit on the Vibeboard data screen right after the "Key targets" setting (they were at its end). Both stay findable by title and in the settings search.
+- The width sliders of the 123 key and the comma key were checked in one-handed mode: the bottom row fills the narrower keyboard at every slider position tried (no change needed).
+- "Hint symbols follow the letters" (`vb_hints_follow_labels`, off by default): with moving key labels on, the small symbol at a key's top right is drawn moved by the same amount as the letter ([KeyLabels.followDelta] shortens the common move so that the symbol's box stays inside the key, so the symbol and its letter keep their printed distance and cannot cover a neighbor's label). One arithmetic call per hinted key while drawing, only when the setting and moving labels are on. Off: drawing is exactly as before.
