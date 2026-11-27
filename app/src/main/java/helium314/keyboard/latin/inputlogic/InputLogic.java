@@ -831,7 +831,7 @@ public final class InputLogic {
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mVbNumberSymbol = dev.vibeboard.layout.VbLayout.takeNumberSymbol(); // vibeboard
         mJustRevertedACommit = false;
-        if (event.getKeyCode() > 0) mLatinIME.vbTyped(); // vibeboard: a character is typed (the paste chip's offer)
+        if (event.getCodePoint() > 0) mLatinIME.vbTyped(); // vibeboard: a character is typed (the paste chip's offer)
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
         mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;

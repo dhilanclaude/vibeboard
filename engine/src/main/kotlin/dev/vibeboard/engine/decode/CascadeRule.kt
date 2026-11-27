@@ -76,6 +76,22 @@ object CascadeRule {
      */
     val SHORT_MARGINS = doubleArrayOf(0.0, 2.5, 1.0)
 
+    /**
+     * Since rule version 23 (docs/engine-decoder.md, section "The model for one-letter words"): the model is asked about a ONE-letter literal where the decoder is
+     * unsure, with this threshold (nats; two letters and more: the cascade's own threshold, 2.5). One letter is cheap to decide wrongly both ways: the decoder alone
+     * changed 4.5 % of single letters typed as meant in mathematical prose (f to of, s to a, q to a) and the model, asked, keeps them (0.4 %) while it repairs
+     * nearly as many slips (j to I, s to a). Chosen on public text with simulated typists (mathematical abstracts and forum text, casual and own text): at 6 nats
+     * the answers equal asking about every one-letter token, for 1 to 9 requests per 100 words (casual text: under 1).
+     */
+    const val ONE_LETTER_THRESHOLD = 6.0
+
+    /**
+     * Whether the model is asked about a typed string of [letters] letters: never when it has none; a lone letter only where the decoder is [unsureOneLetter]
+     * (threshold [ONE_LETTER_THRESHOLD]); two letters or more where the decoder is [unsure], and where [everyWordReady] (every-word asking on and a model ready).
+     */
+    fun asks(letters: Int, unsure: Boolean, unsureOneLetter: Boolean, everyWordReady: Boolean): Boolean =
+        if (letters < 1) false else if (letters == 1) unsureOneLetter else unsure || everyWordReady
+
     /** the extra margin of [margins] for replacing [literal] (by its letters and digits; none beyond the array) */
     fun shortMargin(literal: String, margins: DoubleArray = SHORT_MARGINS): Double {
         val n = literal.count { it.isLetterOrDigit() }
