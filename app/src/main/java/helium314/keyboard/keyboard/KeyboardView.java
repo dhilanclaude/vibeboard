@@ -392,6 +392,7 @@ public class KeyboardView extends View {
         final Keyboard keyboard = getKeyboard();
         final Drawable icon = (keyboard == null) ? null
                 : key.getIcon(keyboard.mIconsSet, params.mAnimAlpha);
+        float vbHintDx = 0f, vbHintDy = 0f; // vibeboard: hint symbol follows its letter (KeyLabels.hintsFollow)
         float labelX = centerX;
         float labelBaseline = centerY;
         final String label = key.getLabel();
@@ -463,6 +464,12 @@ public class KeyboardView extends View {
                 final float[] vbOff = dev.vibeboard.engine.KeyLabels.offset(this, key, keyWidth, keyHeight, paint.measureText(label), labelCharHeight,
                         vbHint == null ? 0f : vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding, vbHs * 1.4f + mKeyHintLetterPadding, 0f, 0f);
                 if (vbOff != null) { vbDx = vbOff[0]; vbDy = vbOff[1]; }
+                if (vbOff != null && vbHint != null && dev.vibeboard.engine.KeyLabels.hintsFollow) {
+                    // the hint symbol moves with the letter by the same amount (the move is shortened so that the symbol stays inside the key)
+                    final float[] vbF = dev.vibeboard.engine.KeyLabels.followDelta(vbDx, vbDy, keyWidth, keyHeight, vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding,
+                            vbHs * 1.4f + mKeyHintLetterPadding, mKeyHintLetterPadding * 0.75f);
+                    vbDx = vbF[0]; vbDy = vbF[1]; vbHintDx = vbF[0]; vbHintDy = vbF[1];
+                }
             }
             canvas.drawText(label, 0, label.length(), labelX + vbDx, labelBaseline + vbDy, paint);
             // Turn off drop shadow and reset x-scale.
@@ -517,7 +524,7 @@ public class KeyboardView extends View {
             final float adjustmentY = isFunctionalKeyAndRoundedStyle
                     ? hintBaseline * 0.5f
                     : params.mHintLabelVerticalAdjustment * labelCharHeight;
-            canvas.drawText(hintLabel, 0, hintLabel.length(), hintX, hintBaseline + adjustmentY, paint);
+            canvas.drawText(hintLabel, 0, hintLabel.length(), hintX + vbHintDx, hintBaseline + adjustmentY + vbHintDy, paint);
         } else if (hintIcon != null) {
             int iconSize = (int) (key.selectHintTextSize(params) * mHintFontSizeMultiplier);
             boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && (key.hasFunctionalBackground() || key.hasActionKeyBackground());
