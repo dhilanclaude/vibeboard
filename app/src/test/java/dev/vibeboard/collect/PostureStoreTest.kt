@@ -85,6 +85,18 @@ class PostureStoreTest {
         assertNull(VbPosture.decidingTable("sig", null), "no personal centres: nothing")
     }
 
+    @Test fun sideUnknownTableIsBetweenTheTwoOneThumbTablesAndTowardTwoThumbs() {
+        fun t(x: Float, y: Float) = OffsetTable("sig", listOf(KeyOffset('a'.code, x, y, 10), KeyOffset(' '.code, 1f, 1f, 10)), emptyList())
+        val two = t(10f, 0f); val right = t(30f, 8f); val left = t(-10f, 0f)
+        val s = dev.vibeboard.engine.decode.PostureDetector.UNKNOWN_SHRINK
+        val half = VbPosture.mix(two, right, left, 0.5).offsets.first { it.code == 'a'.code }
+        assertEquals((10.0 + s * (10.0 - 10.0)).toFloat(), half.x, 1e-4f)     // the mean of right and left is the two-thumb value here
+        assertEquals((0.0 + s * (4.0 - 0.0)).toFloat(), half.y, 1e-4f)
+        val allRight = VbPosture.mix(two, right, left, 1.0).offsets.first { it.code == 'a'.code }
+        assertEquals((10.0 + s * 20.0).toFloat(), allRight.x, 1e-4f)
+        assertEquals(1f, VbPosture.mix(two, right, left, 1.0).offsets.first { it.code == ' '.code }.x, 1e-6f)   // the space bar is not moved
+    }
+
     /** labeled taps of [codes] attributed by [post], landing [dx] key pitches right of the key's center */
     private fun attributed(stats: StatsStore, gen: SyntheticTyper, codes: String, reps: Int, post: FloatArray, dx: Float) {
         repeat(reps) { for (ch in codes) {

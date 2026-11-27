@@ -228,7 +228,7 @@ class Collector(
 
     /** the posture posterior: needed for the text while the posture setting (or its test override) is on, else measuring only, and not computed at all with the quiet switch */
     private fun postureTap(tap: Tap, st: StatsStore?, w: Int) {
-        val live = VbPosture.live || VbPosture.forced != null
+        val live = VbPosture.live || VbPosture.forced != null || VbPosture.forcedUnknown
         if (!live && Quiet.on) return
         val t = Cpu.begin()
         VbPosture.onTap(tap, st, w)

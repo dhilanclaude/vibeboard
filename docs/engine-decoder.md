@@ -2946,7 +2946,7 @@ same decisions within noise, so the simpler rule ships. `KeyPriors.Snapshot.fiel
 
 **Shadow** (counters, no schema change): `posture.taps.two|right|left` (most probable posture after each tap), `posture.switches` (changes of
 it), `posture.deciding.right|left` (taps whose decision would use a one-thumb posture), `posture.live_taps` (it did: switch on),
-`posture.swipes`; for labeled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centers
+`posture.swipes`; section 80 adds the state "one thumb, side unknown"; for labeled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centers
 and the pooled ones, both without context, give different keys), `.posture_right` and `.pooled_right` (which of the two was the final
 text's key). The debug overlay's third line shows the posterior and which centers decide.
 
@@ -2957,7 +2957,7 @@ order) are held in memory and kept, in the collector's encrypted store, only whe
 redone and replaces the earlier one; at most 400 taps a round; not with incognito on). Erased with the collected data, left out of the backup
 copy like the tap samples, exported with the numbers. Nothing needs it: it is evidence for evaluating the detector on labeled sequences.
 
-**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior (the emulator cannot make thumb ellipses or
+**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior ("one": one thumb, side unknown, section 80; the emulator cannot make thumb ellipses or
 two-thumb timing); nothing in the UI sets it.
 
 **Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
@@ -3968,3 +3968,42 @@ the panel's chosen row reads "→ definitely  (a for i (spelling))". 0 crashes.
 Real typing of a person who misspells (the user types accurately: the counters will say how often the channel acts and is undone); the priors come
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
+
+## 80. Posture: one thumb, side unknown (branch p2-posture2; no schema change, counters only)
+
+Section 63's detector tells one thumb from two by timing and rollover; it tells the right thumb from the left only by the angles of the touches on
+the far half, and only to the extent those angles differ from what the two-thumb halves taught it. So there are stretches in which one thumb is
+likely but neither side reaches the threshold (`PostureDetector.DECIDE_MIN`, 0.6). Until now those taps were decided with the two-thumb centers.
+
+**The state.** `PostureDetector.oneSideUnknown(post)`: the deciding posture is two thumbs, yet P(right) + P(left) >= `ONE_MIN` (0.75). A side at
+the threshold wins as before, and two thumbs stay two thumbs. In that state the decision uses `VbPosture.unknownTable`: for every letter key,
+`PostureCentres.mixUnknown(two, right, left, wRight, UNKNOWN_SHRINK)` = the two-thumb center moved 75 % of the way to the mix of the right-thumb and
+left-thumb centers, weighted by the one-thumb posterior's right share (in tenths, cached per layout; rebuilt when one of the three tables is).
+Each of the three tables is itself the pooled center shrunk by the posture's own taps (section 63), so a thumb without data contributes the
+pooled value, and the mixture needs no table of its own: when the angle evidence has not told the sides apart, the soft attribution gives both
+one-thumb tables the same taps and the mixture is the pooled one-thumb center. The space bar is not moved. Switch: the existing "Key centers per
+posture" (`vb_posture_touch`); off: pooled centers exactly. The decision rule of the cascade is unchanged (no `RULE_VERSION` change).
+
+**Choices.** A mixture of both one-thumb models and a pooled one-thumb model (the right and left sums together) gave the same keys in the
+simulation (their sums are the same taps), so the mixture is built as the posterior-weighted one: it keeps working when the angles do tell the sides
+apart partly. Shrink 0.75 and the 0.75 threshold sit where the simulated typist's one-thumb stretches gained most per two-thumb tap put at risk: a
+smaller shrink gains less, a lower threshold decides more two-thumb taps with one-thumb centers. The swipe evidence weight stays ln 3: swipe rows
+carry neither the posture nor the order, so it cannot be fitted from an export, and in the simulation a weight anywhere from ln 1 to ln 10 moved
+the wrong keys per 1,000 by under 0.2 for any assumed swipe share of one-thumb and two-thumb typing.
+
+**Test hook.** `vb_posture_test` = `one` forces the posterior to two 0.2, right 0.4, left 0.4 (this state).
+
+**Counters** (no schema change). `posture.deciding.one_unknown` (taps whose decision used the mixture: shadow or switch on),
+`posture.one_side_known` / `posture.one_side_unknown` (taps with P(one thumb) >= 0.5 whose side did / did not reach the threshold);
+the shadow of labeled taps is split by the state of the decision: `posture.shadow.*` (one thumb, side known), `posture.shadow_unknown.*` (side
+unknown, mixture), `posture.shadow_two.*` (two thumbs), each with `.taps`, `.decided`, `.differs`, `.posture_right`, `.pooled_right`. The analysis
+(section 21 of the export analysis) prints the net keys right per state with its 95 % interval, so the next export shows whether the posture centers
+help with the side known, with it unknown, and with two thumbs separately.
+
+**Badge.** "1 thumb (side?) 80% *": the star marks that the mixture decides (switch on and the one-thumb probability at `ONE_MIN`).
+
+**Tests.** `PostureTest` (the state's rule, the mixture arithmetic, without learned angles one thumb is decided with the mixture and two-thumb typing
+never is), `PostureStoreTest` (the table between the two one-thumb tables and shrunk toward two thumbs, the space bar unmoved), `PostureLabelTest`.
+
+**Not verified.** On a phone with real one-handed typing: the shadow counters above are the measure. The angle evidence itself is a separate
+weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.

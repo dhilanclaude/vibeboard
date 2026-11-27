@@ -24,6 +24,8 @@ object VbPosture {
     /** the switch: the posture-conditional centers decide (Protected and Free key targets with the personal hit regions on) */
     @Volatile @JvmStatic var live = DEFAULT
     @Volatile @JvmStatic var forced: Posture? = null
+    /** test hook "one": one thumb, side unknown (the posterior is forced to two 0.2, right 0.4, left 0.4) */
+    @Volatile @JvmStatic var forcedUnknown = false
 
     private var detector = PostureDetector()
     private var learnedFrom: StatsStore? = null
@@ -34,6 +36,9 @@ object VbPosture {
     @Volatile private var post: DoubleArray = detector.posterior()
     /** the posture the next touch's decision uses */
     @Volatile @JvmStatic var deciding: Posture = Posture.TWO; private set
+    /** one thumb is likely but neither side passes the threshold: the decision uses the mixture of both one-thumb models ([unknownTable]) */
+    @Volatile @JvmStatic var unknownOne = false; private set
+    @Volatile private var rightShare = 0.5
     /** the geometry of the last tap per layout signature (the posture centers need its rows and halves) */
     private val geoms = java.util.concurrent.ConcurrentHashMap<String, KeyGeometry>()
 
@@ -48,19 +53,26 @@ object VbPosture {
 
     @JvmStatic fun posterior(): DoubleArray = post.clone()
 
+    /** the posture (or the side-unknown mixture) the next touch's decision uses, for a posterior */
+    private fun setDeciding(p: DoubleArray) {
+        deciding = forced ?: PostureDetector.deciding(p)
+        unknownOne = forced == null && PostureDetector.oneSideUnknown(p)
+        rightShare = PostureDetector.rightShare(p)
+    }
+
     /** the learned sums the detector starts from ([StatsStore.postureModel]); called when the store is (re)loaded or erased */
     @Synchronized @JvmStatic fun attach(store: StatsStore?) {
         if (store === learnedFrom) return
         learnedFrom = store
         val v = store?.postureModelCopy()
         detector = PostureDetector(if (v != null && v.size == PostureLearned.SIZE) PostureLearned(v) else PostureLearned())
-        post = detector.posterior(); deciding = Posture.TWO; lastMap = -1
+        post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1
     }
 
     /** everything in memory goes (the erase of the collected data) */
     @Synchronized @JvmStatic fun forget() {
-        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; lastMap = -1; learnedFrom = null
-        synchronized(tables) { tables.clear() }
+        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1; learnedFrom = null
+        synchronized(tables) { tables.clear() }; synchronized(mixed) { mixed.clear() }
         synchronized(calibRows) { calibRows.clear() }; calibrating = -1
     }
 
@@ -72,7 +84,7 @@ object VbPosture {
         try {
             if (store != null && store !== learnedFrom) attach(store)
             geoms[tap.geometry.profile.signature] = tap.geometry
-            tap.postureDeciding = deciding.ordinal
+            tap.postureDeciding = if (unknownOne) UNKNOWN else deciding.ordinal; tap.postureRight = rightShare.toFloat()
             val wordStart = !Keys.isAlignable(lastCode) || !tap.hasPrev
             lastCode = tap.code
             val gap = if (tap.hasPrev) tap.gapMs else -1L
@@ -82,9 +94,10 @@ object VbPosture {
                 tap.hasPrev && !tap.prevSameSide, dist, tap.hasPrev && tap.rollover)
             if (before != null) System.arraycopy(before, 0, detector.learned.v, 0, before.size)   // nothing learned in a private field
             forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
+            if (forcedUnknown) p = doubleArrayOf(0.2, 0.4, 0.4)
             post = p
             tap.posture = FloatArray(3) { p[it].toFloat() }
-            deciding = forced ?: PostureDetector.deciding(p)
+            setDeciding(p)
             dev.vibeboard.engine.PostureBadge.changed()
             if (store == null) return
             val map = argmax(p)
@@ -92,6 +105,7 @@ object VbPosture {
             if (lastMap >= 0 && map != lastMap) store.count(week, "posture.switches")
             lastMap = map
             if (tap.postureDeciding != 0) store.count(week, "posture.deciding." + NAMES[tap.postureDeciding])
+            if (p[1] + p[2] >= 0.5) store.count(week, if (maxOf(p[1], p[2]) >= PostureDetector.DECIDE_MIN) "posture.one_side_known" else "posture.one_side_unknown")
             if (live && tap.postureDeciding != 0) store.count(week, "posture.live_taps")
             if (++sinceSave >= 50) { sinceSave = 0; store.keepPostureModel(detector.learned.v) }
         } catch (_: Throwable) {}
@@ -102,7 +116,8 @@ object VbPosture {
         try {
             var p = detector.swipe()
             forced?.let { f -> p = DoubleArray(3) { if (it == f.ordinal) 1.0 else 0.0 } }
-            post = p; deciding = forced ?: PostureDetector.deciding(p); lastCode = Keys.SPACE
+            if (forcedUnknown) p = doubleArrayOf(0.2, 0.4, 0.4)
+            post = p; setDeciding(p); lastCode = Keys.SPACE
             dev.vibeboard.engine.PostureBadge.changed()
             if (Keep.allowed()) VbCollect.countOnly("posture.swipes")
         } catch (_: Throwable) {}
@@ -117,7 +132,7 @@ object VbPosture {
         try {
             val pd = tap.postureDeciding
             if (tap.posture == null || !Keys.isAlignable(target) && target != Keys.SPACE) return
-            val pre = if (pd == 0) "posture.shadow_two." else "posture.shadow."
+            val pre = when (pd) { 0 -> "posture.shadow_two."; UNKNOWN -> "posture.shadow_unknown."; else -> "posture.shadow." }
             store.count(week, pre + "taps")
             val sig = tap.geometry.profile.signature
             val pooled = dev.vibeboard.engine.HitEngine.tableFor(sig) ?: return
@@ -144,10 +159,12 @@ object VbPosture {
     /**
      * The centers the decision uses now for [signature] given the pooled ones: null = the pooled ones (the switch off, or no personal centers).
      * With the switch on every posture has its own: a one-thumb posture while the detector is sure of it (posterior >= 0.6), else the two-thumb
-     * centers, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them.
+     * centers, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them. One thumb with the side
+     * unknown (likely, but neither side at the threshold): the mixture of both one-thumb models ([unknownTable]).
      */
     @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
         if (!live || pooled == null) return null
+        if (unknownOne) return unknownTable(signature, pooled, rightShare)
         return tableFor(signature, pooled, deciding)
     }
 
@@ -167,6 +184,39 @@ object VbPosture {
         val table = build(store, g, pooled, posture)
         synchronized(tables) { tables[key] = Built(pooled, version, table) }
         return table
+    }
+
+    private class Mixed(val two: OffsetTable, val right: OffsetTable, val left: OffsetTable, val table: OffsetTable)
+    private val mixed = HashMap<String, Mixed>()
+
+    /**
+     * The centers for one thumb whose side is not known ([PostureDetector.oneSideUnknown]): the two-thumb centers moved [PostureDetector.UNKNOWN_SHRINK]
+     * of the way to the mix of the right-thumb and left-thumb centers, weighted by [rightShare] (their posterior; in tenths, cached). Each of the
+     * three is itself shrunk toward the pooled centers, so with no data for a thumb this is today's function.
+     */
+    @JvmStatic fun unknownTable(signature: String, pooled: OffsetTable, rightShare: Double): OffsetTable? {
+        val two = tableFor(signature, pooled, Posture.TWO) ?: return null
+        val right = tableFor(signature, pooled, Posture.RIGHT) ?: return null
+        val left = tableFor(signature, pooled, Posture.LEFT) ?: return null
+        val level = Math.round(rightShare.coerceIn(0.0, 1.0) * 10.0).toInt()
+        val key = "$signature/u$level"
+        synchronized(mixed) { mixed[key]?.let { if (it.two === two && it.right === right && it.left === left) return it.table } }
+        val table = mix(two, right, left, level / 10.0)
+        synchronized(mixed) { mixed[key] = Mixed(two, right, left, table) }
+        return table
+    }
+
+    /** [unknownTable] without the cache (tests) */
+    @JvmStatic fun mix(two: OffsetTable, right: OffsetTable, left: OffsetTable, wRight: Double): OffsetTable {
+        val r = right.offsets.associateBy { it.code }; val l = left.offsets.associateBy { it.code }
+        val s = PostureDetector.UNKNOWN_SHRINK
+        val out = two.offsets.map { o ->
+            val ro = r[o.code]; val lo = l[o.code]
+            if (ro == null || lo == null) o
+            else KeyOffset(o.code, PostureCentres.mixUnknown(o.x.toDouble(), ro.x.toDouble(), lo.x.toDouble(), wRight, s).toFloat(),
+                PostureCentres.mixUnknown(o.y.toDouble(), ro.y.toDouble(), lo.y.toDouble(), wRight, s).toFloat(), o.n, o.spaceEdge, o.spaceEdgeContext)
+        }
+        return OffsetTable(two.signature, out, two.profilesUsed)
     }
 
     /** [tableFor] without the cache (tests) */
@@ -246,14 +296,16 @@ object VbPosture {
     /** one line for the debug overlay */
     @JvmStatic fun overlayLine(): String {
         val p = post
-        val f = forced?.let { " (test: forced)" } ?: ""
-        val use = if (live) NAMES[deciding.ordinal] else "pooled"
+        val f = if (forced != null || forcedUnknown) " (test: forced)" else ""
+        val use = if (live) (if (unknownOne) "one thumb, side unknown" else NAMES[deciding.ordinal]) else "pooled"
         return String.format(java.util.Locale.ROOT, "Posture: two %.2f  right %.2f  left %.2f  model %s%s", p[0], p[1], p[2], use, f)
     }
 
     private fun argmax(p: DoubleArray): Int { var b = 0; for (i in 1 until p.size) if (p[i] > p[b]) b = i; return b }
     private fun r100(v: Double) = Math.round(v * 100.0).toInt()
-    val NAMES = arrayOf("two", "right", "left")
+    val NAMES = arrayOf("two", "right", "left", "one_unknown")
+    /** the decision state of a tap besides the three postures: one thumb, side unknown ([Tap.postureDeciding]) */
+    const val UNKNOWN = 3
     /** calibration row fields (export touch.calibration.fields) */
     val CALIB_FIELDS = listOf("profile", "posture", "seq", "t_ms", "gap_ms", "key", "prev_key", "dx_100", "dy_100", "x_100", "y_100",
         "duration_ms", "major_100", "minor_100", "orientation_100", "pressure_100", "rollover")
