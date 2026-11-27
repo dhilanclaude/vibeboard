@@ -196,6 +196,8 @@ class Tap(
     var posture: FloatArray? = null
     /** the posture the decision of this tap used or would use ([dev.vibeboard.engine.decode.Posture] ordinal); memory only */
     var postureDeciding = 0
+    /** the right thumb's share of the one-thumb posterior the decision of this tap used (the weight of the side-unknown mixture); memory only */
+    var postureRight = 0.5f
     /**
      * A Space press that the stock detection would have given to a letter key: the movable top edge of the space bar decided it. It
      * is kept out of the Space statistics, which describe what the stock edge let through (the edge's own estimate relies on that).

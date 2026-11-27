@@ -239,7 +239,23 @@ object KeyLabels {
         return x != 0f || y != 0f
     }
 
+    /** "Hint symbols follow the letters": the hint symbol at a key's top right is drawn moved by the same amount as the letter */
+    const val HINTS_FOLLOW_PREF = "vb_hints_follow_labels"
+    const val HINTS_FOLLOW_DEFAULT = false
+    @Volatile @JvmField var hintsFollow = HINTS_FOLLOW_DEFAULT
+    private val followOut = FloatArray(2)
+
+    /**
+     * The move ([dx], [dy]) of a letter and its hint symbol together, for a key of size [w] x [h] whose hint box ([hw] x [hh], padding included) sits at the top
+     * right: shortened (not bent) so that the moved box stays inside the key, with [slack] px allowed into the box's own padding. Returns a shared array (main thread).
+     */
+    @JvmStatic fun followDelta(dx: Float, dy: Float, w: Float, h: Float, hw: Float, hh: Float, slack: Float): FloatArray {
+        val lox = hw - w; val hix = slack; val loy = -slack; val hiy = h - hh   // box left >= 0, right <= w + slack, top >= -slack, bottom <= h
+        followOut[0] = dx.coerceIn(minOf(lox, 0f), maxOf(hix, 0f)); followOut[1] = dy.coerceIn(minOf(loy, 0f), maxOf(hiy, 0f))
+        return followOut
+    }
+
     /** tests */
-    fun resetForTest() { enabled = false; current.clear(); target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }

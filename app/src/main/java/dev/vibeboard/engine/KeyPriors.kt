@@ -311,6 +311,28 @@ object KeyPriors {
     const val URL_DEFAULT = true
     /** the open field is a web address and the setting is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
     @Volatile @JvmField var urlField = false
+    /** the setting is on and the open field is a web address: the zero-prior regions decide there (and are drawn) */
+    @JvmStatic fun urlWanted(): Boolean = enabled && urlField && !oldRule
+
+    /** builds the ordinary letters layout of the current subtype and width (set by the keyboard switcher at every keyboard load; any thread) */
+    @Volatile @JvmField var ordinaryProvider: (() -> Keyboard?)? = null
+    private val primedUrl = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** an address field with no ordinary layout used yet in this process: its touch model is made here, off the main thread, so that the first address field gets the learned centers too */
+    private fun requestPrime(urlSig: String) {
+        if (!primedUrl.add(urlSig)) return
+        runner(Runnable { try {
+            val kb = ordinaryProvider?.invoke() ?: return@Runnable
+            if (!applicable(kb)) return@Runnable
+            val g = VbTouch.geometryUncached(kb) ?: return@Runnable
+            val st = DecoderShadow.liveState(g) ?: return@Runnable
+            val sig = g.profile.signature
+            touchOf[sig] = st.touch.model
+            if (!oldRule) zeroField(sig)
+            KeyViz.changed()
+        } catch (_: Throwable) {} })
+    }
+    @JvmStatic fun ordinaryProviderSet(p: (() -> Keyboard?)?) { ordinaryProvider = p; primedUrl.clear() }
 
     /** the decision function without context of the ordinary letters layout whose letters sit where this (address field) layout's do, and the codes whose cell is the same on both */
     class AliasField(val urlSignature: String, val field: TapField, val same: Set<Int>)
@@ -343,6 +365,7 @@ object KeyPriors {
                 val kg = dev.vibeboard.shadow.ShadowTouch.keyboardGeometry(g)
                 val memo = aliasMemo
                 val src = touchOf.entries.firstOrNull { it.key != sig && sameLetterCells(it.value.geometry, kg) }
+                if (src == null) requestPrime(sig)
                 val f = src?.let { zeroField(it.key) }
                 if (src == null || f == null) null
                 else if (memo != null && memo.urlSignature == sig && memo.field === f) memo

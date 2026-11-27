@@ -186,11 +186,13 @@ object VbCollect {
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
+        dev.vibeboard.engine.KeyLabels.hintsFollow = p.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT)
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)
         dev.vibeboard.engine.PostureBadge.enabled = !quiet && p.getBoolean(dev.vibeboard.engine.PostureBadge.PREF, dev.vibeboard.engine.PostureBadge.DEFAULT)
         VbPosture.forced = when (p.getString(VbPosture.PREF_TEST, "")) { "two" -> dev.vibeboard.engine.decode.Posture.TWO
             "right" -> dev.vibeboard.engine.decode.Posture.RIGHT; "left" -> dev.vibeboard.engine.decode.Posture.LEFT; else -> null }
+        VbPosture.forcedUnknown = p.getString(VbPosture.PREF_TEST, "") == "one"
         dev.vibeboard.engine.KeyViz.compareModel = !quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL)
         dev.vibeboard.engine.KeyViz.setEnabled(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.engine.KeyViz.setExact(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
@@ -328,6 +330,11 @@ object VbCollect {
         hideNow(r)
     }
 
+    /** a single-line text field of a Mozilla browser with the Go action: its address bar (web page fields use the other actions or a multi-line type) */
+    internal fun isMozillaAddressBar(ei: EditorInfo): Boolean =
+        ei.packageName?.startsWith("org.mozilla.") == true && (ei.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_GO &&
+            (ei.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0
+
     private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
         if (ei == null) return FieldClass.UNKNOWN
         val ia = sv.mInputAttributes
@@ -341,6 +348,8 @@ object VbCollect {
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return FieldClass.PASSWORD
             if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
             if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
+            // Firefox's address bar, whatever variation it declares (not a password or e-mail field, which are above): its package and the Go action of a single line
+            if (isMozillaAddressBar(ei)) return FieldClass.URI
         }
         if (ei.packageName == context.packageName) return FieldClass.OWN_APP
         // private fields: the machinery runs, nothing is kept (Keep)

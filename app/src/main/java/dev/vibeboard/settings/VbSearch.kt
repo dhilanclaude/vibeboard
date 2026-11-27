@@ -84,6 +84,8 @@ object VbSearch {
             "key targets labels letters move draw", VbScreen.DATA),
         VbEntry(KeyPriors.LABELS_FREE_PREF, R.string.vb_key_labels_free_title, R.string.vb_key_labels_free_summary,
             "key targets labels letters move draw", VbScreen.DATA),
+        VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
+            "hint symbols letters follow move labels corner long press", VbScreen.DATA),
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
             "key targets language model llm next letter", VbScreen.DATA),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
