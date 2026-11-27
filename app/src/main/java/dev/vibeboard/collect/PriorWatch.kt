@@ -32,6 +32,9 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         } else if (tap.priorModel != 0) {
             count(week, MODEL_FIRST); count(week, b + "model_first")
             if (tap.priorModel == 2) { count(week, MODEL_FIRST_READY); count(week, b + "model_first_ready") }
+            // schema 39: the age of the table's request at this first tap, with the table there (R) or not (P), by who asked: commit, speculative, strip, other; N: nothing asked
+            if (tap.priorAgeBin == dev.vibeboard.engine.ModelKeyPriors.AGE_NEVER) count(week, FIRST_AGE + "N")
+            else count(week, FIRST_AGE + KIND_NAMES[tap.priorKind and 3] + (if (tap.priorModel == 2) ".R." else ".P.") + tap.priorAgeBin)
         }
         if (st == KeyPriors.NOT_IN_PLAY) return
         if (tap.priorSecond) {
@@ -91,6 +94,9 @@ class PriorWatch(private val count: (Int, String) -> Unit) {
         const val AHEAD = "prior.ahead"
         /** first presses of a word with the model-mixed prior wanted (a model loaded), and of those with the model's letter table of the word there */
         const val MODEL_FIRST = "prior.model_first"
+        /** schema 39: prior.first_age.KIND.R|P.BIN (bins: ModelKeyPriors.AGE_EDGES lower edges in ms) and prior.first_age.N */
+        const val FIRST_AGE = "prior.first_age."
+        val KIND_NAMES = arrayOf("start", "spec", "strip", "other")
         const val MODEL_FIRST_READY = "prior.model_first_ready"
     }
 }
