@@ -32,6 +32,14 @@ class VbCompletePlaceTest {
         assertEquals(listOf("tomo", "tomo", "tomb", "tomorrow", "tome"), words(l))
     }
 
+    @Test fun aGuardedDecoderAlternativeKeepsTheRightSlot() {
+        val l = list("tomo", "tomo", "tomb", "tom", "tome")
+        assertEquals(emptyList(), VbComplete.place(l, listOf("tomorrow"), false, false, setOf("tom")))
+        assertEquals(listOf("tomo", "tomo", "tomb", "tom", "tome"), words(l))
+        assertEquals(listOf("tomorrow"), VbComplete.place(l, listOf("tomorrow"), false, false, setOf("tomb")), "the guard is for the word at index 3 only")
+        assertEquals(listOf("tomo", "tomo", "tomb", "tomorrow", "tome"), words(l))
+    }
+
     @Test fun correctionPendingKeepsTheTypedStringAtIndex2() {
         for (two in listOf(true, false)) {
             val l = list("tpmo", "tomo", "tpmo", "tomb", "tom")
