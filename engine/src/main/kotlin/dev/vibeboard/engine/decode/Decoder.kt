@@ -359,7 +359,11 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private fun chInsT(t: Int, last: Int): Double = chIns(t, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
     /** ln P(an extra tap [t] after [last]) of the letter-blind component: a tap not meant as any letter, at its own key (or a repeat of [last]) */
     private fun chInsB(t: Int, last: Int): Double = if (!bX) Double.NEGATIVE_INFINITY else lse(lBIns + best[t], if (last >= 0) lBInsD + ll[t * 26 + last] else Double.NEGATIVE_INFINITY)
-    private fun chInsAll(t: Int, last: Int): Double = lse(chInsT(t, last), chInsB(t, last))
+    /** the price of an extra tap [t] after [last] with the thumbs' own term [motor]: the sum of the three, or (SpellingChannel.blindApart) the stray tap as a move of its own */
+    private fun chInsWith(t: Int, last: Int, motor: Double): Double {
+        val s = lse(motor, chInsT(t, last)); val b = chInsB(t, last)
+        return if (chOf?.blindApart == true) max(s, b) else lse(s, b)
+    }
     private fun chSubAll(t: Int, x: Int, last: Int): Double {
         val c = chSub(t, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
         return if (bS) lse(c, (if (isVowel[x] && isVowel[bestKey[t]]) lBSubV else lBSubO) + best[t]) else c
@@ -561,7 +565,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (strayIns > Double.NEGATIVE_INFINITY) sets[i + 1].add(node, e, sc + strayIns, g)
         } else if (i < m && e < e0) {
             val motorIns = lIns + insDensity(i, last)
-            val ins = if (chOn) lse(motorIns, chInsAll(i, last)) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
+            val ins = if (chOn) chInsWith(i, last, motorIns) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
             sets[i + 1].add(node, e + 1, sc + ins, g)
         }
         // a word ends here and another may follow: a boundary candidate of this layer (a word before it, a tap after it)
@@ -1095,7 +1099,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 val motor = if (chOn) lse(lIns + insDensity(i, last), chInsB(i, last)) else lIns + insDensity(i, last)
                 val sp = if (chOn) chInsT(i, last)
                     else if (spOn) lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else NEG) else NEG
-                relax(a, ix(j, i + 1, e + 1), v + lse(motor, sp), SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, lse(motor, sp) - best[i]))
+                val c = if (chOn) chInsWith(i, last, lIns + insDensity(i, last)) else lse(motor, sp)
+                relax(a, ix(j, i + 1, e + 1), v + c, SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, c - best[i]))
             }
             if (j + 1 < n && i + 1 < m && w[j] != w[j + 1]) {
                 val sp = if (chOn) chSwapAll(w[j], w[j + 1], last) else if (spOn) (if ((w[j] == IDX_I && w[j + 1] == IDX_E) || (w[j] == IDX_E && w[j + 1] == IDX_I)) lSpSwapIe else lSpSwap) else NEG
