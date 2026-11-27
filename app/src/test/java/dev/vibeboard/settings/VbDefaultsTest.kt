@@ -291,4 +291,23 @@ class VbDefaultsTest {
         assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, false))
         assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false))
     }
+
+    @Test
+    fun keyTargetsAreOneMasterAndOneDependentSwitchOverTheOldMode() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_keytargets_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val mode = { prefs.getString(dev.vibeboard.engine.KeyPriors.MODE_PREF, null) }
+        // nothing stored: the mode is what it was on main (off); the remembered Protected position starts on
+        assertEquals(false, KeyTargetsRow.master(prefs)); assertEquals(true, KeyTargetsRow.protected(prefs)); assertEquals(true, KeyTargetsRow.DEFAULT_PROTECTED)
+        KeyTargetsRow.setMaster(prefs, true); assertEquals("protected", mode())
+        KeyTargetsRow.setProtected(prefs, false); assertEquals("free", mode())
+        KeyTargetsRow.setMaster(prefs, false); assertEquals("off", mode()); assertEquals(false, KeyTargetsRow.protected(prefs), "the position is remembered while the master is off")
+        KeyTargetsRow.setProtected(prefs, true); assertEquals("off", mode(), "the dependent switch does not turn the master on")
+        KeyTargetsRow.setMaster(prefs, true); assertEquals("protected", mode())
+        // every stored mode reads as one combination
+        for ((m, on, p) in listOf(Triple("off", false, true), Triple("protected", true, true), Triple("free", true, false))) {
+            prefs.edit().clear().putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, m).commit()
+            assertEquals(on, KeyTargetsRow.master(prefs), m); if (on) assertEquals(p, KeyTargetsRow.protected(prefs), m)
+        }
+    }
 }

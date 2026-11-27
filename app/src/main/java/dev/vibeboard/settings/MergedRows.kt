@@ -120,3 +120,42 @@ fun PickSpaceStyleRow(setting: Setting) = MultiKeyListPreference(
     ),
     PickSpaceStyle::read, PickSpaceStyle::write,
 )
+
+/**
+ * The key targets mode (stored as [dev.vibeboard.engine.KeyPriors.MODE_PREF]: "off", "protected" or "free") as two rows: a master switch (key targets on) and
+ * a "Protected" switch that is grayed while the master is off. Master on and Protected on is "protected", master on and Protected off is "free", master off is
+ * "off": the mode is the only thing the keyboard reads, so "both" cannot be represented. While the master is off the position of the Protected switch is
+ * remembered in [PREF_PROTECTED] (a new preference, default on) and comes back when the master is switched on.
+ */
+object KeyTargetsRow {
+    const val PREF_PROTECTED = "vb_key_targets_protected"
+    const val DEFAULT_PROTECTED = true
+    private const val OFF = "off"; private const val PROTECTED = "protected"; private const val FREE = "free"
+
+    private fun mode(prefs: SharedPreferences): String = dev.vibeboard.engine.KeyPriors.modeFrom(prefs).pref
+
+    fun master(prefs: SharedPreferences): Boolean = mode(prefs) != OFF
+
+    /** the Protected switch: the mode while the master is on, the remembered position while it is off */
+    fun protected(prefs: SharedPreferences): Boolean = when (mode(prefs)) {
+        PROTECTED -> true
+        FREE -> false
+        else -> prefs.getBoolean(PREF_PROTECTED, DEFAULT_PROTECTED)
+    }
+
+    fun setMaster(prefs: SharedPreferences, on: Boolean) {
+        val p = protected(prefs)
+        prefs.edit {
+            putBoolean(PREF_PROTECTED, p)
+            putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, if (!on) OFF else if (p) PROTECTED else FREE)
+        }
+    }
+
+    fun setProtected(prefs: SharedPreferences, protected: Boolean) {
+        val on = master(prefs)
+        prefs.edit {
+            putBoolean(PREF_PROTECTED, protected)
+            if (on) putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, if (protected) PROTECTED else FREE)
+        }
+    }
+}

@@ -87,6 +87,8 @@ object VbSearch {
             "spacebar space bar top edge reach letter keys", VbScreen.TYPING),
         VbEntry(KeyPriors.MODE_PREF, R.string.vb_key_targets_title, R.string.vb_key_targets_summary,
             "key targets context aware protected free off hit regions decoder touch keyboard", VbScreen.TYPING),
+        VbEntry(KeyTargetsRow.PREF_PROTECTED, R.string.vb_key_targets_protected_row, R.string.vb_key_targets_protected_summary,
+            "key targets protected free middle of the key borders", VbScreen.TYPING),
         VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_title, R.string.vb_key_labels_summary,
             "key targets labels letters move draw protected free", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
