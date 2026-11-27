@@ -1350,6 +1350,8 @@ New dictionary:
     <string name="vb_key_labels_protected_summary">With key targets on Protected: draw each letter at the middle of the area its key has right now, moving as you type. The keys themselves stay where they are.</string>
     <string name="vb_key_labels_free_title">Move key labels (Free)</string>
     <string name="vb_key_labels_free_summary">With key targets on Free: draw each letter at the middle of the area its key has right now, moving as you type. The keys themselves stay where they are.</string>
+    <string name="vb_hints_follow_title">Hint symbols follow the letters</string>
+    <string name="vb_hints_follow_summary">When the letters move (Move key labels), the small symbols at the top right of the keys move with them, a little up and to the right of their letter. Off: the symbols stay at the corner of the printed key</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. Off by default; while off, the data collection only counts what it would have changed</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>

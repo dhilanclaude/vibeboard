@@ -2946,7 +2946,7 @@ same decisions within noise, so the simpler rule ships. `KeyPriors.Snapshot.fiel
 
 **Shadow** (counters, no schema change): `posture.taps.two|right|left` (most probable posture after each tap), `posture.switches` (changes of
 it), `posture.deciding.right|left` (taps whose decision would use a one-thumb posture), `posture.live_taps` (it did: switch on),
-`posture.swipes`; section 80 adds the state "one thumb, side unknown"; for labeled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centers
+`posture.swipes`; section 81 adds the state "one thumb, side unknown"; for labeled taps with a one-thumb deciding posture `posture.shadow.taps`, `.decided`, `.differs` (the posture's centers
 and the pooled ones, both without context, give different keys), `.posture_right` and `.pooled_right` (which of the two was the final
 text's key). The debug overlay's third line shows the posterior and which centers decide.
 
@@ -2957,7 +2957,7 @@ order) are held in memory and kept, in the collector's encrypted store, only whe
 redone and replaces the earlier one; at most 400 taps a round; not with incognito on). Erased with the collected data, left out of the backup
 copy like the tap samples, exported with the numbers. Nothing needs it: it is evidence for evaluating the detector on labeled sequences.
 
-**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior ("one": one thumb, side unknown, section 80; the emulator cannot make thumb ellipses or
+**Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior ("one": one thumb, side unknown, section 81; the emulator cannot make thumb ellipses or
 two-thumb timing); nothing in the UI sets it.
 
 **Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
@@ -3969,7 +3969,13 @@ Real typing of a person who misspells (the user types accurately: the counters w
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
 
-## 80. Posture: one thumb, side unknown (branch p2-posture2; no schema change, counters only)
+## 80. Small items: settings placement, hint symbols that follow the letters (branch p2-smallitems)
+
+- "Show key shapes" and "Glide between key shapes" sit on the Vibeboard data screen right after the "Key targets" setting (they were at its end). Both stay findable by title and in the settings search.
+- The width sliders of the 123 key and the comma key were checked in one-handed mode: the bottom row fills the narrower keyboard at every slider position tried (no change needed).
+- "Hint symbols follow the letters" (`vb_hints_follow_labels`, off by default): with moving key labels on, the small symbol at a key's top right is drawn moved by the same amount as the letter ([KeyLabels.followDelta] shortens the common move so that the symbol's box stays inside the key, so the symbol and its letter keep their printed distance and cannot cover a neighbor's label). One arithmetic call per hinted key while drawing, only when the setting and moving labels are on. Off: drawing is exactly as before.
+
+## 81. Posture: one thumb, side unknown (branch p2-posture2; no schema change, counters only)
 
 Section 63's detector tells one thumb from two by timing and rollover; it tells the right thumb from the left only by the angles of the touches on
 the far half, and only to the extent those angles differ from what the two-thumb halves taught it. So there are stretches in which one thumb is
