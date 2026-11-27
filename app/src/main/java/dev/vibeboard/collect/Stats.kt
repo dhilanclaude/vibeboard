@@ -182,6 +182,8 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun setCalibration(posture: Int, rows: List<IntArray>) { changes++; calibration[posture] = rows.map { it.clone() } }
     @Synchronized fun clearCalibration() { changes++; calibration.clear() }
     @Synchronized fun calibrationCount(posture: Int) = calibration[posture]?.size ?: 0
+    /** the stored calibration rows of a posture (0 two thumbs, 1 right, 2 left), null if none; the list is replaced, never changed, when a round is redone */
+    @Synchronized fun calibrationRows(posture: Int): List<IntArray>? = calibration[posture]
     /** per key of the profiles of [signature]: (weight, sum dx, sum dy) in key pitches of [posture] */
     @Synchronized fun postureSums(signature: String, posture: Int): Map<Int, DoubleArray> {
         val ids = profiles.indices.filter { profiles[it].signature == signature }.toSet()

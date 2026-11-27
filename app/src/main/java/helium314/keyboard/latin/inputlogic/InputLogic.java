@@ -161,6 +161,7 @@ public final class InputLogic {
         mInputLogicHandler = new InputLogicHandler(mLatinIME.mHandler, this);
         // vibeboard: when the model's answer for the cascade arrives, the suggestions of the composing word are computed again (which uses it)
         dev.vibeboard.shadow.CascadeLive.refresh = () -> mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.TYPING);
+        dev.vibeboard.predict.VbPredict.specHook = this::vbSpeculateAtDown; // vibeboard: the model's letter table of the next word, asked at the touch-down of Space or a mark
         mSuggest = new Suggest(dictionaryFacilitator);
         mDictionaryFacilitator = dictionaryFacilitator;
     }
@@ -446,6 +447,20 @@ public final class InputLogic {
         } catch (final Throwable ignored) { }
     }
 
+    // vibeboard: a finger went down on Space or a mark that ends a word (VbTouch -> VbPredict.specAtDown, main thread): the model's letter table of the word that follows is asked for
+    // now, for the text the key will leave when it is released (the strip's automatic correction in place of the typed word, else the typed word, then the key's character), instead
+    // of at the commit (dev.vibeboard.engine.ModelKeyPriors.speculate / adoptSpeculation, docs section 82)
+    private void vbSpeculateAtDown(final int code) {
+        try {
+            if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode() || mWordComposer.isCursorFrontOrMiddleOfComposingWord()) return;
+            final String typed = mWordComposer.getTypedWord();
+            if (typed.isEmpty()) return;
+            final SuggestedWordInfo auto = mWordComposer.getAutoCorrectionOrNull();
+            dev.vibeboard.predict.VbPredict.keyTableSpeculate(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0), typed,
+                    auto != null ? auto.getWord() : typed, new String(Character.toChars(code)));
+        } catch (final Throwable ignored) { }
+    }
+
     // vibeboard: what produced the state after this key (counters prior.ws.cause.*, KeyPriors.CAUSE_*)
     private static int vbKeyPriorCause(final Event event, final InputTransaction transaction) {
         final int code = event.getCodePoint();
@@ -473,7 +488,14 @@ public final class InputLogic {
             prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations,
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
-        if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", prev);
+        String vbTyped = mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "";
+        if (prior && mWordComposer.isComposingWord() && mWordComposer.isCursorFrontOrMiddleOfComposingWord()) { // a re-opened word with the cursor inside it: the next key goes there (the letters before the cursor, as after the move)
+            final int c = mWordComposer.getVbCursorPositionWithinWord();
+            if (c >= 0 && c < vbTyped.codePointCount(0, vbTyped.length())) vbTyped = vbTyped.substring(0, vbTyped.offsetByCodePoints(0, c));
+        }
+        if (prior) dev.vibeboard.engine.KeyPriors.stateChanged(vbTyped, prev);
+        // vibeboard: a key was handled and the word goes on: a request made at the touch-down of Space or a mark did not come out (docs section 82)
+        if (mWordComposer.isComposingWord()) dev.vibeboard.engine.ModelKeyPriors.discardSpeculation("moved");
         // vibeboard: a word was committed: the model's letter table for the word that follows is asked for now, not by the strip's prediction 100 ms later (which a quick first letter makes moot)
         // (every cause: a Backspace that empties the word, a text input, a correction have a word start too; asking twice for the same text is skipped by ModelKeyPriors.alreadyAsked)
         if (prior && !mWordComposer.isComposingWord())

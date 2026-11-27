@@ -38,7 +38,7 @@ class BuildMarkExportTest {
         assertEquals(listOf(121, 122), back.tuning.ring.toList().map { it.decoder!!.build })
         assertEquals(listOf(0xDEADBEEFL, 0L), back.tuning.ring.toList().map { it.decoder!!.modelMarker })
         assertEquals(CollectCodec.toText(d), CollectCodec.toText(back))
-        assertTrue("\"build\",\"model_marker\"]" in text.replace(" ", ""), "the fields are named")
+        assertTrue("\"build\",\"model_marker\",\"dual\"]" in text.replace(" ", ""), "the fields are named")
     }
 
     @Test fun aSampledTapCarriesTheVersionCodeTheReasonAndTheCause() {

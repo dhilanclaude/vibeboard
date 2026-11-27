@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.glue
+
+import dev.vibeboard.collect.DualLog
+import dev.vibeboard.collect.Keep
+import dev.vibeboard.collect.Quiet
+import dev.vibeboard.engine.decode.DecodeResult
+import dev.vibeboard.engine.decode.Hypothesis
+import dev.vibeboard.llm.FakeBackend
+import dev.vibeboard.llm.LlmEngine
+import dev.vibeboard.llm.ScoreRequest
+import dev.vibeboard.llm.ShadowScorer
+import dev.vibeboard.predict.DualPredict
+import dev.vibeboard.shadow.CascadeLive
+import dev.vibeboard.shadow.DualModel
+import java.io.File
+import java.util.Random
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Two models at once on the glue side: the comparison model never changes a decision (a large random sample, comparison on and off), it is skipped and counted as skipped
+ * while the live model has work, and a private field or quiet mode asks and records nothing.
+ */
+class DualModelTest {
+    private lateinit var model: File
+    private lateinit var live: LlmEngine
+    private lateinit var cmp: LlmEngine
+    private val liveBackend = FakeBackend()
+    private val cmpBackend = FakeBackend()
+    private val settings = CascadeLive.Settings(2.5, 40)
+
+    private fun waitFor(cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + 8000
+        while (!cond() && System.currentTimeMillis() < end) Thread.sleep(3)
+        assertTrue(cond())
+    }
+
+    private fun core() = LlmGlueCore({ true }, { 0L }, { l -> ShadowScorer(live, l) }, object : GlueSink {
+        override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) = false
+        override fun attachStage(eventId: Long, stage: String, ms: Float) = false
+        override fun timing(stage: String, ms: Float, n: Int) {}
+        override fun overlay(line: String) {}
+    }, modelReady = { live.state == LlmEngine.State.Ready || live.state == LlmEngine.State.Unloaded })
+
+    @BeforeTest fun setUp() {
+        Keep.resetForTest(); Quiet.on = false
+        model = File.createTempFile("vb-dualglue", ".gguf").apply { writeText("GGUF") }
+        live = LlmEngine(liveBackend).also { it.setModel(model.path) }
+        cmp = LlmEngine(cmpBackend, threadName = "vb-llm2").also { it.setModel(model.path) }
+        live.peer = cmp
+        waitFor { live.state != LlmEngine.State.NoModel && cmp.state != LlmEngine.State.NoModel }
+        val a = java.util.concurrent.CountDownLatch(2)
+        live.preload { _, _ -> a.countDown() }; cmp.preload { _, _ -> a.countDown() }
+        assertTrue(a.await(8, java.util.concurrent.TimeUnit.SECONDS))
+        CascadeLive.resetForTest(); CascadeLive.askEveryWord = true
+        DualModel.onForTest = true; DualModel.comparisonEngineForTest = cmp; DualModel.liveEngineForTest = live
+        LlmGlue.setCoreForTest(core().also { it.warmForTest() })
+    }
+
+    @AfterTest fun tearDown() {
+        live.shutdown(); cmp.shutdown(); model.delete()
+        CascadeLive.resetForTest(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null)
+        DualModel.onForTest = null; DualModel.comparisonEngineForTest = null; DualModel.liveEngineForTest = null
+        Keep.resetForTest(); Quiet.on = false; DualPredict.reset()
+    }
+
+    private fun result(literal: String, vararg hyp: Pair<String, Double>) = DecodeResult(
+        literal, hyp.map { (t, s) -> Hypothesis(t, -1.0, -5.0, s, t == literal, 1) }, hyp.first().first)
+
+    /** one word through the live path: the decoder's decision, the request, the model's answer, the decision again; returns the final output and the ticket */
+    private fun decide(word: String, vararg alts: String): Pair<String?, CascadeLive.Ticket?> {
+        val r = result(word, *(listOf(word to -1.0) + alts.mapIndexed { i, a -> a to -1.5 - i }).toTypedArray())
+        val first = CascadeLive.evaluate(word, r, false, settings)
+        val t = first.ticket ?: return first.output to null
+        CascadeLive.submitPending(word) { "I wrote " }
+        waitFor { t.finished }
+        val e = CascadeLive.evaluate(word, r, false, settings)
+        return e.output to t
+    }
+
+    @Test fun theComparisonNeverChangesADecisionOverARandomSample() {
+        val rnd = Random(11)
+        val words = List(300) { i -> "w" + rnd.nextInt(100000) + "x".repeat(rnd.nextInt(3)) + i }
+        val alts = words.map { w -> Array(1 + rnd.nextInt(3)) { k -> w + "abc".substring(0, k + 1) } }
+        val off = ArrayList<String?>(); val on = ArrayList<String?>()
+        DualModel.onForTest = false
+        for ((i, w) in words.withIndex()) off += decide(w, *alts[i]).first
+        CascadeLive.resetForTest(); CascadeLive.askEveryWord = true
+        DualModel.onForTest = true
+        // the comparison model answers differently (its fake scores are scrambled), so a change of a decision could not hide
+        cmpBackend.scoreOf = { _, w -> -1f - (w.reversed().hashCode() and 0xff) / 20f }
+        var compared = 0
+        for ((i, w) in words.withIndex()) {
+            val (out, t) = decide(w, *alts[i]); on += out
+            if (t != null) { val end = System.currentTimeMillis() + 2000; while (t.cmpStatus == DualLog.NO_ANSWER && System.currentTimeMillis() < end) Thread.sleep(2); if (t.cmpStatus == DualLog.COMPARED) compared++ }
+        }
+        assertEquals(off, on, "300 words: the live decisions are the same with the comparison on and off")
+        assertTrue(compared > 100, "the comparison really ran on the sample: $compared")
+    }
+
+    @Test fun whileTheLiveModelHasWorkTheComparisonIsSkippedAndCounted() {
+        val (_, t) = decide("tehx", "thex")
+        val ticket = assertNotNull(t)
+        waitFor { ticket.cmpStatus != DualLog.NO_ANSWER && ticket.cmpStatus != 0 }
+        assertEquals(DualLog.COMPARED, ticket.cmpStatus, "idle live engine: the comparison runs")
+        // a live engine that stays busy: its queue is never empty during the gate's grace
+        liveBackend.stepDelayMs = 80
+        val keepBusy = Thread { repeat(12) { live.score(ScoreRequest("busy ", listOf("w$it"), 0L)) {}; Thread.sleep(10) } }
+        val t2 = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
+        keepBusy.start(); Thread.sleep(30)
+        DualModel.afterLive(t2, "I wrote ")
+        waitFor { t2.cmpStatus != DualLog.NO_ANSWER && t2.cmpStatus != 0 }
+        assertEquals(DualLog.SKIPPED_BUSY, t2.cmpStatus)
+        assertEquals(null, t2.cmpScores)
+        liveBackend.stepDelayMs = 0
+        keepBusy.join()
+    }
+
+    @Test fun aPrivateFieldOrQuietModeAsksNothingAndRecordsNothing() {
+        val t = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
+        Keep.setPrivate(true)
+        val n = cmpBackend.contexts.size
+        DualModel.afterLive(t, "secret words ")
+        Thread.sleep(150)
+        assertEquals(0, t.cmpStatus, "private field: no record")
+        assertEquals(n, cmpBackend.contexts.size, "private field: the comparison model was not even asked")
+        Keep.setPrivate(false)
+        val t2 = CascadeLive.Ticket("k2", "teh", listOf("the", "teh"), 40, true)
+        Quiet.on = true
+        DualModel.afterLive(t2, "quiet words ")
+        Thread.sleep(150)
+        assertEquals(0, t2.cmpStatus, "quiet mode: no record"); assertEquals(n, cmpBackend.contexts.size)
+        Quiet.on = false
+        DualModel.onForTest = false
+        val t3 = CascadeLive.Ticket("k3", "teh", listOf("the", "teh"), 40, true)
+        DualModel.afterLive(t3, "off words ")
+        Thread.sleep(150)
+        assertEquals(0, t3.cmpStatus, "switch off: nothing"); assertEquals(n, cmpBackend.contexts.size)
+    }
+
+    @Test fun anUnloadedComparisonModelIsSkippedAsNotReady() {
+        val un = java.util.concurrent.CountDownLatch(1)
+        cmp.unloadNow("test"); Thread.sleep(100)
+        val t = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
+        DualModel.afterLive(t, "hello ")
+        assertEquals(DualLog.SKIPPED_NOT_READY, t.cmpStatus)
+        un.countDown()
+    }
+}

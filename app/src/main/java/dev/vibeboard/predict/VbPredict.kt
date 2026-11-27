@@ -22,6 +22,7 @@ import dev.vibeboard.llm.LlmRuntime
 import dev.vibeboard.llm.PredictResult
 import dev.vibeboard.llm.TokenScore
 import dev.vibeboard.shadow.FacilitatorUserDict
+import dev.vibeboard.shadow.DualModel
 import dev.vibeboard.shadow.UserDict
 import dev.vibeboard.typing.Truecase
 import dev.vibeboard.typing.VbTypingSettings
@@ -80,6 +81,7 @@ object VbPredict {
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
         override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
+        override fun dualRequest(text: String) { try { if (DualModel.on()) DualPredict.onRequest(text, engine(), shadowDraw(prefs)) } catch (_: Throwable) {} }
         override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             val e = engine() ?: return done(LlmOutcome.NoModel)
             e.predictLow(text, 50, gather, done)
@@ -260,12 +262,52 @@ object VbPredict {
      */
     @JvmStatic fun keyTableAtWordStart(sv: SettingsValues, source: TextSource) = keyTableNow(sv, source, 0, "pred.key_table_start")
 
+    /** hidden preference (no setting, not in the search): false = no request at the touch-down of Space or a mark (docs section 82); default true */
+    const val PREF_TABLE_SPECULATE = "vb_table_speculate"
+    /** the hook of the input logic for [specAtDown] (set by InputLogic; one per keyboard service) */
+    fun interface SpecHook { fun down(code: Int) }
+    @Volatile @JvmField var specHook: SpecHook? = null
+
+    /**
+     * A finger went down on the key [code] (main thread, VbTouch): on Space or a mark that ends a sentence or a clause the input logic asks for the model's letter table of the
+     * word that follows, before the key is released and commits ([keyTableSpeculate]). A speculation that no commit has taken up by now is dropped first.
+     */
+    @JvmStatic fun specAtDown(code: Int) {
+        try {
+            dev.vibeboard.engine.ModelKeyPriors.expireSpeculation()
+            if (code == 32 || code == '.'.code || code == ','.code || code == ';'.code || code == ':'.code || code == '!'.code || code == '?'.code) specHook?.down(code)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Space or a mark is going down with [typed] being composed and [word] what the commit would leave in its place (the strip's automatic correction, else the typed word): the
+     * table for the text before the cursor as it will be after the commit ([word] and [sep], the key's character) is asked for now, about the press time (40 to 100 ms) before the
+     * commit asks for it; [dev.vibeboard.engine.ModelKeyPriors.adoptSpeculation] takes it over at the commit when the text is the same, drops it when it is not (docs section 82).
+     */
+    @JvmStatic fun keyTableSpeculate(sv: SettingsValues, source: TextSource, typed: String, word: String, sep: String) {
+        try {
+            if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
+            if (prefs?.getBoolean(PREF_TABLE_SPECULATE, true) == false) return   // hidden switch (adb): measure with and without
+            val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
+            if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
+            val t0 = System.nanoTime()
+            val text = LlmGlueCoreText.readAfter(source, typed, word + sep) ?: return
+            val e = engine() ?: return
+            dev.vibeboard.engine.ModelKeyPriors.speculate(e, text)
+            Timing.recordHist("key_spec_main", (System.nanoTime() - t0) / 1e6f, 1)   // the main thread's share (reading the text, the request)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun keyTableNow(sv: SettingsValues, source: TextSource, wordChars: Int, counter: String) {
         try {
             if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
             if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val text = LlmGlueCoreText.readBefore(source, wordChars) ?: return
+            // a speculative request made at the touch-down of the key that committed (docs section 82) for this very text is this commit's request: nothing is asked again
+            if (wordChars == 0 && text.isNotEmpty() && dev.vibeboard.engine.ModelKeyPriors.adoptSpeculation(text)) { VbCollect.countArm("pred.key_table_spec"); return }
             if (text.isEmpty() || dev.vibeboard.engine.ModelKeyPriors.alreadyAsked(text)) return   // nothing to read, or this very text is being read already
             val e = engine() ?: return
             val slot = dev.vibeboard.engine.KeyPriors.slot()
@@ -309,7 +351,7 @@ object VbPredict {
     }
 
     /** The user committed the word [word] (InputLogic, after the commit): the previous-message shadow comparison counts it (numbers only). */
-    @JvmStatic fun onWordCommitted(word: String) { try { controller.shadow.onCommitted(word) } catch (_: Throwable) {} }
+    @JvmStatic fun onWordCommitted(word: String) { try { controller.shadow.onCommitted(word) } catch (_: Throwable) {}; try { DualPredict.onCommitted(word) } catch (_: Throwable) {} }
 
     /** A field change, a cursor move or a send: a pending shadow sample is void. */
     @JvmStatic fun shadowReset() { try { controller.shadow.reset() } catch (_: Throwable) {} }
@@ -329,6 +371,18 @@ object VbPredict {
             val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS)?.toString() } catch (_: Throwable) { null } ?: return null
             if (dropChars < 0 || raw.length < dropChars) return null
             return Truecase.apply(raw.substring(0, raw.length - dropChars), raw.length < LlmGlueCore.READ_CHARS, prefs?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
+        }
+        /**
+         * The text before the cursor as the model will read it after the composing word [typed] (the last characters of the text before the cursor) has been replaced by [append]
+         * (the word that will be committed and the separator): the same form as [read] gives at the commit; null if the text does not end with [typed] or cannot be read.
+         */
+        fun readAfter(source: TextSource, typed: String, append: String): String? {
+            val raw = try { source.textBeforeCursor(LlmGlueCore.READ_CHARS + 64)?.toString() } catch (_: Throwable) { null } ?: return null
+            if (typed.isEmpty() || !raw.endsWith(typed)) return null
+            val whole = raw.substring(0, raw.length - typed.length) + append
+            val complete = whole.length < LlmGlueCore.READ_CHARS && raw.length < LlmGlueCore.READ_CHARS + 64
+            return Truecase.apply(if (whole.length > LlmGlueCore.READ_CHARS) whole.substring(whole.length - LlmGlueCore.READ_CHARS) else whole, complete,
+                prefs?.getBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, VbTypingSettings.DEFAULT_LEARNED_CAPITALS) ?: false)
         }
         /** a whole earlier message in the form the model reads */
         fun form(message: String): String =

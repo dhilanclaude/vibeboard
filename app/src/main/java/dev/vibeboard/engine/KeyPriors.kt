@@ -311,6 +311,28 @@ object KeyPriors {
     const val URL_DEFAULT = true
     /** the open field is a web address and the setting is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
     @Volatile @JvmField var urlField = false
+    /** the setting is on and the open field is a web address: the zero-prior regions decide there (and are drawn) */
+    @JvmStatic fun urlWanted(): Boolean = enabled && urlField && !oldRule
+
+    /** builds the ordinary letters layout of the current subtype and width (set by the keyboard switcher at every keyboard load; any thread) */
+    @Volatile @JvmField var ordinaryProvider: (() -> Keyboard?)? = null
+    private val primedUrl = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** an address field with no ordinary layout used yet in this process: its touch model is made here, off the main thread, so that the first address field gets the learned centers too */
+    private fun requestPrime(urlSig: String) {
+        if (!primedUrl.add(urlSig)) return
+        runner(Runnable { try {
+            val kb = ordinaryProvider?.invoke() ?: return@Runnable
+            if (!applicable(kb)) return@Runnable
+            val g = VbTouch.geometryUncached(kb) ?: return@Runnable
+            val st = DecoderShadow.liveState(g) ?: return@Runnable
+            val sig = g.profile.signature
+            touchOf[sig] = st.touch.model
+            if (!oldRule) zeroField(sig)
+            KeyViz.changed()
+        } catch (_: Throwable) {} })
+    }
+    @JvmStatic fun ordinaryProviderSet(p: (() -> Keyboard?)?) { ordinaryProvider = p; primedUrl.clear() }
 
     /** the decision function without context of the ordinary letters layout whose letters sit where this (address field) layout's do, and the codes whose cell is the same on both */
     class AliasField(val urlSignature: String, val field: TapField, val same: Set<Int>)
@@ -343,6 +365,7 @@ object KeyPriors {
                 val kg = dev.vibeboard.shadow.ShadowTouch.keyboardGeometry(g)
                 val memo = aliasMemo
                 val src = touchOf.entries.firstOrNull { it.key != sig && sameLetterCells(it.value.geometry, kg) }
+                if (src == null) requestPrime(sig)
                 val f = src?.let { zeroField(it.key) }
                 if (src == null || f == null) null
                 else if (memo != null && memo.urlSignature == sig && memo.field === f) memo
@@ -582,6 +605,21 @@ object KeyPriors {
         return givenTaps(t, e, shownGeometry)
     }
 
+    /** why the collector has no taps for the composing word (dev.vibeboard.collect.TapsWhy); replaced by tests */
+    @Volatile var tapsWhyOf: (String) -> Int = { VbCollect.composingTapsWhy(it).second }
+
+    /**
+     * Letters typed into a word that was re-opened by a cursor move (docs section 82): the collector keeps no taps for it (the word's letters were typed earlier, or by another app), so
+     * the next key had no prior for the rest of the word, only the first tap after the move had ([stateAfterReset]). The letters of such a word are taken as tapped at the key centers
+     * of the layout shown, as the state after the move already does; the same for a word the collector lost the positions of (tainted: reverted commit, pending word not found). Null for
+     * every other reason a word has no taps (no taps at all, taps that do not spell the text).
+     */
+    private fun reopenedTaps(t: String): List<Tap>? {
+        val why = try { tapsWhyOf(t) } catch (_: Throwable) { return null }
+        if (why != dev.vibeboard.collect.TapsWhy.RESUMED && !(why == dev.vibeboard.collect.TapsWhy.NON_TAP && entriesOf(t) == null)) return null
+        return centreTaps(t)
+    }
+
     private fun centreTaps(word: String): List<Tap>? {
         val g = shownGeometry ?: return null
         if (word.isEmpty() || word.length > 40) return null
@@ -604,7 +642,11 @@ object KeyPriors {
         synchronized(publishLock) {
             id = state.incrementAndGet()
             val t = typed?.toString()
-            slot = if (t == null || ctxKey == null || ctxKey != lastCtxKey || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
+            // the first character of a word keeps the slot of the word start before it even when the previous words read differently with the word composing (after a line break the words
+            // before it count at the start and not once a letter is composing; a first character from a popup or a text input has no start state of its own): the model's table asked at
+            // the word start is the table of that word (docs section 82; before, the slot changed at the first character and the table's answer was thrown away as stale)
+            val firstChar = t != null && ctxKey != null && lastCtxKey != null && lastTyped.isEmpty() && t.isNotEmpty() && t.codePointCount(0, t.length) == 1
+            slot = if (t == null || ctxKey == null || (ctxKey != lastCtxKey && !firstChar) || (t.isEmpty() && lastTyped.isNotEmpty())) slotCounter.incrementAndGet().also { slotStartNs = clock() } else slotCounter.get()
             lastCtxKey = if (t == null) null else ctxKey; lastTyped = t ?: ""
             noRequest = NoRequest(id, whyIfNone); typedNow = t
             causeNow = if (cause >= 0) cause else if (approx) (if (whyIfNone == WHY_FIELD) CAUSE_FIELD else CAUSE_MOVED) else pendingCause
@@ -631,7 +673,7 @@ object KeyPriors {
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else {
-                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx) centreTaps(t) else null) ?: run { noTapsWhy = try { VbCollect.composingTapsWhy(t).second } catch (_: Throwable) { -1 }; return }
+                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx) centreTaps(t) else reopenedTaps(t)) ?: run { noTapsWhy = try { tapsWhyOf(t) } catch (_: Throwable) { -1 }; return }
                 if (taps.isEmpty()) return; geometry = taps[0].geometry
             }
             if (taps.any { it.geometry.profile != geometry.profile }) return
@@ -1037,7 +1079,7 @@ object KeyPriors {
     @JvmStatic fun takeDownState(): Int { val s = downState; downState = NOT_IN_PLAY; return s }
     @JvmStatic fun takeDownStatic(): Int { val s = downStatic; downStatic = dev.vibeboard.collect.Tap.NO_CODE; return s }
     @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
-    /** why (bits 0-4), second finger (5), word start (6), ahead (7), model table at a word start (8-9: 0 not wanted, 1 missing, 2 there) */
+    /** why (bits 0-4), second finger (5), word start (6), ahead (7), model table at a word start (8-9: 0 not wanted, 1 missing, 2 there), cause (10-13), re-opened (14), age bin of the table's request (15-18), its kind (19-20) */
     @JvmStatic fun takeDownInfo(): Int { val s = downInfo; downInfo = 0; return s }
     /** [takeDownInfo] without taking it (the test hook) */
     @JvmStatic fun peekDownInfo(): Int = downInfo
@@ -1046,6 +1088,7 @@ object KeyPriors {
         tap.priorModel = (info shr 8) and 3
         tap.priorCause = (info shr 10) and 15
         tap.priorResumed = info and (1 shl 14) != 0
+        tap.priorAgeBin = (info shr 15) and 15; tap.priorKind = (info shr 19) and 3
     }
 
     /**
@@ -1064,6 +1107,8 @@ object KeyPriors {
             if (wordStart) info = info or 64 else info = info or (1 shl 14)
             val model = try { if (ModelKeyPriors.shadowWanted()) (if (ModelKeyPriors.tableFor(slot()) != null) 2 else 1) else 0 } catch (_: Throwable) { 0 }
             info = info or (model shl 8) or ((causeNow and 15) shl 10)
+            // the age of the table's request at this first tap and who asked (bits 15-18, 19-20): the export's histogram of the table's age (docs section 82)
+            if (wordStart && model != 0) info = info or (ModelKeyPriors.firstTapAgeBin(slot(), now) shl 15) or (ModelKeyPriors.firstTapKind(slot()) shl 19)
         }
         if (snap != null) {
             if (snap.ahead) info = info or 128

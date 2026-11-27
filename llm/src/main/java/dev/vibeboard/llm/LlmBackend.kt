@@ -92,6 +92,8 @@ interface LlmBackend {
     /** Thread-safe: aborts the running call as soon as possible. */
     fun cancel()
     fun clearCancel()
+    /** Called once on the engine's worker thread before anything else: the thread belongs to this backend's native model (two models can be loaded at once). */
+    fun bindThread() {}
     fun setContext(text: String): ContextInfo
     fun scoreWords(words: List<String>): ScoreInfo
     fun nextWords(k: Int, prefix: String): List<WordScore>
@@ -121,7 +123,9 @@ interface LlmBackend {
     fun setMemo(contexts: Int) {}
 }
 
-class NativeBackend : LlmBackend {
+/** [slot]: which of the two native models this backend drives (0 live, 1 comparison); the engine's worker thread binds itself to it ([bindThread]) */
+class NativeBackend(private val slot: Int = 0) : LlmBackend {
+    override fun bindThread() { if (NativeLlm.ensureLibrary()) NativeLlm.select(slot) }
     override fun init(libDir: String): String =
         if (NativeLlm.ensureLibrary()) NativeLlm.init(libDir) else ""
 
@@ -130,8 +134,8 @@ class NativeBackend : LlmBackend {
 
     override fun unload() { if (NativeLlm.ensureLibrary()) NativeLlm.unload() }
     override fun setThreads(threads: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setThreads(threads) }
-    override fun cancel() { if (NativeLlm.ensureLibrary()) NativeLlm.cancel() }
-    override fun clearCancel() { if (NativeLlm.ensureLibrary()) NativeLlm.clearCancel() }
+    override fun cancel() { if (NativeLlm.ensureLibrary()) NativeLlm.cancelSlot(slot) }
+    override fun clearCancel() { if (NativeLlm.ensureLibrary()) NativeLlm.clearCancelSlot(slot) }
 
     override fun setContext(text: String): ContextInfo {
         val a = NativeLlm.setContext(text)

@@ -136,22 +136,32 @@ class DecoderCandidate(
 internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, model: (Int) -> Double?): Int? = mixtureIndex(cands, strings, idx, lit, false, model)
 
 /** [mixtureIndex] for a typed string the lexicon does not know when [unknown] (the learned weights have a margin per class) */
-internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, unknown: Boolean, model: (Int) -> Double?): Int? {
+internal fun mixtureIndex(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, unknown: Boolean, model: (Int) -> Double?): Int? =
+    mixtureDecision(cands, strings, idx, lit, unknown, model = model)?.index
+
+/** [mixtureIndex] with the number it turned on: [over] is the best other reading'"'"'s mixture score minus the literal'"'"'s minus the margin it needed ([dev.vibeboard.engine.decode.CascadeRule.decideLead]; null: no other reading). [profile]: the catalog entry whose weights the rule reads (the live model'"'"'s by default); [learned]: the weights learned on the phone apply (they are the live model'"'"'s) */
+internal class MixDecision(val index: Int, val over: Double?)
+
+internal fun mixtureDecision(cands: List<DecoderCandidate>, strings: List<String>, idx: List<Int>, lit: Int, unknown: Boolean,
+                             profile: dev.vibeboard.llm.ModelProfile = dev.vibeboard.llm.ModelProfiles.active, learned: Boolean = true, model: (Int) -> Double?): MixDecision? {
     val litText = strings.getOrNull(lit) ?: return null
     val set = idx.map { j ->
         val c = cands[j]; val lm = (c.ngramLp ?: c.uniLp).toDouble()
         dev.vibeboard.engine.decode.Hypothesis(strings.getOrNull(j) ?: "\u0000$j", c.touchLl.toDouble(), lm, 0.0, j == lit, c.words, lm - (c.userLp ?: 0f).toDouble(), c.userWord)
     }
     val m = DoubleArray(idx.size) { model(idx[it]) ?: Double.NEGATIVE_INFINITY }
-    val mp = dev.vibeboard.llm.ModelProfiles.active
-    // with the switch vb_learned_weights on and something learned: the learned weights, as the live decision (CascadeLive.evaluate)
-    val lw = VbLearner.liveWord(mp)
-    val out = (if (lw == null) dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp), margin = dev.vibeboard.llm.MixWeights.margin(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN))
-        else dev.vibeboard.engine.decode.CascadeRule.decide(set, litText, m, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(litText), unknown),
+    val mp = profile
+    val CR = dev.vibeboard.engine.decode.CascadeRule
+    // with the switch vb_learned_weights on and something learned: the learned weights, as the live decision (CascadeLive.evaluate); the user's custom weights are the live model's too
+    val lw = if (learned) VbLearner.liveWord(mp) else null
+    val r = (if (lw == null) {
+        if (learned) CR.decideLead(set, litText, m, ngramWeight = dev.vibeboard.llm.MixWeights.ngram(mp), modelWeight = dev.vibeboard.llm.MixWeights.model(mp), margin = dev.vibeboard.llm.MixWeights.margin(CR.MIX_MARGIN))
+        else CR.decideLead(set, litText, m, ngramWeight = mp.ngramWeight, modelWeight = mp.modelWeight)
+    } else CR.decideLead(set, litText, m, ngramWeight = lw.ngram, modelWeight = lw.model, margin = lw.margin(dev.vibeboard.engine.learn.WordWeights.letters(litText), unknown),
             userWeight = lw.user, shortMargins = lw.shortMargins())) ?: return null
-    if (out == litText) return lit
-    val k = set.indexOfFirst { !it.isLiteral && it.text == out }
-    return if (k < 0) lit else idx[k]
+    if (r.text == litText) return MixDecision(lit, r.over)
+    val k = set.indexOfFirst { !it.isLiteral && it.text == r.text }
+    return MixDecision(if (k < 0) lit else idx[k], r.over)
 }
 
 /**
@@ -210,10 +220,74 @@ class DecoderEvent(
     var modelMarker: Long = 0L,
     /** memory only, never stored: the typed string is not a word of the lexicon (DecodeResult.literalUnknown), for the learner's class margins */
     var literalUnknown: Boolean = false,
+    /** schema 40: the head-to-head of the live model and the comparison model on this word (see [DualLog]); null: the comparison was off or no comparison was made */
+    var dual: DualLog? = null,
     /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
     var learnRow: LearnRow? = null,
 )
 
+
+/**
+ * Schema 40, `dual` of the decoder element: the head-to-head of the live model and the comparison model on this word (docs/engine-decoder.md, "Two models at once"), numbers only.
+ * Present only while the comparison model is switched on and the live model was asked about the word; the comparison model scores exactly the candidates the live model was asked
+ * about, after the same text, in shadow (nothing the user sees depends on it).
+ * [status]: 1 compared (both answered), 2 skipped because the live model had work, 3 skipped because the comparison model was not loaded, 4 asked but no answer by the time the event closed
+ * (aborted by live work, failed, or still on its way). [liveIndex] / [cmpIndex]: the index among the decoder's candidates of the reading each model's rule would commit (the typed string
+ * included; -1 none), from the models' scores whenever they arrived; [liveOver] / [cmpOver]: how far the best other reading is past the margin its rule needed (nats, 0.25 steps; positive: the
+ * typed string is replaced; null: no other reading or no score). [liveInTime] / [cmpInTime]: the model's answer was there by the commit plus the wait budget (1 / 0, -1 unknown); the comparison
+ * model's is the time it would have had in the live model's place (the live model's turnaround with its own call time replaced by the comparison model's). [liveMs] / [cmpMs]: each model's own call
+ * time (5 ms steps). [matched]: which reading is the text the user finally kept: 0 neither, 1 the live model's, 2 the comparison model's, 3 both (they agree), -1 the final text is not known.
+ * [how]: how the word ended: 0 kept as committed, 1 restored (undone), 2 fixed later, 3 taught on the review screen, -1 not known.
+ */
+class DualLog(var status: Int, var liveIndex: Int = -1, var cmpIndex: Int = -1, var liveOver: Float? = null, var cmpOver: Float? = null,
+              var liveInTime: Int = -1, var cmpInTime: Int = -1, var liveMs: Float? = null, var cmpMs: Float? = null, var matched: Int = -1, var how: Int = -1) {
+    companion object {
+        const val COMPARED = 1
+        const val SKIPPED_BUSY = 2
+        const val SKIPPED_NOT_READY = 3
+        const val NO_ANSWER = 4
+        const val STEP = 0.25f
+        fun round(x: Double?): Float? = x?.takeIf { it.isFinite() }?.let { Math.round(it / STEP) * STEP }
+        fun roundMs(x: Double): Float? = if (x > 0.0) Math.round(x / 5.0).toFloat() * 5f else null
+    }
+}
+
+/** Schema 40: fills [DualLog] when the word's event is completed (pure, for tests). */
+object DualLook {
+    fun fill(d: DecoderEvent, a: ModelAnswer, strings: List<String>) {
+        val st = a.cmpStatus
+        if (st == 0) return
+        val cands = d.candidates
+        val lit = cands.indexOfFirst { it.isLiteral }
+        if (lit < 0) return
+        val log = DualLog(st)
+        // the two readings, each by its own model's scores and its own catalog weights (the live reading as the live rule reads it, with the learned weights where they are on)
+        fun reading(scores: DoubleArray?, profile: dev.vibeboard.llm.ModelProfile?, live: Boolean): MixDecision? {
+            val lm = scores ?: return null
+            fun modelOf(j: Int): Double? { val k = a.answerStrings.indexOf(strings.getOrNull(j) ?: return null); return if (k < 0) null else lm.getOrNull(k)?.takeIf { it.isFinite() } }
+            modelOf(lit) ?: return null
+            return mixtureDecision(cands, strings, cands.indices.toList(), lit, d.literalUnknown, profile ?: dev.vibeboard.llm.ModelProfiles.active, live) { j -> modelOf(j) }
+        }
+        val lr = reading(a.scores, a.liveProfile, true)
+        val cr = if (st == DualLog.COMPARED) reading(a.cmpScores, a.cmpProfile ?: dev.vibeboard.llm.ModelProfiles.LFM_350M, false) else null
+        log.liveIndex = lr?.index ?: -1; log.liveOver = DualLog.round(lr?.over)
+        log.cmpIndex = cr?.index ?: -1; log.cmpOver = DualLog.round(cr?.over)
+        log.liveMs = DualLog.roundMs(a.liveModelMs); log.cmpMs = DualLog.roundMs(a.cmpModelMs)
+        val asked = a.askedNs; val ans = a.answeredNs; val com = a.committedNs
+        if (asked != 0L && ans != 0L && com != 0L) {
+            val limit = com + a.budgetMs * 1_000_000L
+            log.liveInTime = if (ans <= limit) 1 else 0
+            if (st == DualLog.COMPARED) log.cmpInTime = if (ans - (a.liveModelMs * 1e6).toLong() + (a.cmpModelMs * 1e6).toLong() <= limit) 1 else 0
+        }
+        d.dual = log
+    }
+
+    /** [matched] and [how] once the final text is known: [finalIndex] is [DecoderEvent.finalIndex] (-2 unknown, -1 not among the candidates) */
+    fun settle(log: DualLog, finalIndex: Int, undone: Boolean, fixedLater: Boolean) {
+        log.matched = if (finalIndex == -2) -1 else (if (log.liveIndex >= 0 && log.liveIndex == finalIndex) 1 else 0) or (if (log.cmpIndex >= 0 && log.cmpIndex == finalIndex) 2 else 0)
+        log.how = if (undone) 1 else if (fixedLater) 2 else 0
+    }
+}
 /**
  * Schema 19, `prev_check` of the decoder element: the right-context check of the word (shadow; dev.vibeboard.engine.decode.PrevWordRule), numbers only.
  * [status]: 1 checked (the model answered while the event was open); 2 asked, no answer while the event was open (canceled by other requests, or late);
@@ -270,6 +344,15 @@ interface ModelAnswer {
     val committedNs: Long
     val budgetMs: Long
     val scores: DoubleArray?
+    /** the comparison model (two models at once, see [DualLog]); 0 = no comparison was made for this word (switch off, private field, no answer of the live model) */
+    val cmpStatus: Int get() = 0
+    val cmpScores: DoubleArray? get() = null
+    /** the models' own call times (ms; 0 unknown), for the time each would have answered in the live model's place */
+    val liveModelMs: Double get() = 0.0
+    val cmpModelMs: Double get() = 0.0
+    /** the catalog entries the two rules read when the word was asked (null: the live model's / the first model's) */
+    val liveProfile: dev.vibeboard.llm.ModelProfile? get() = null
+    val cmpProfile: dev.vibeboard.llm.ModelProfile? get() = null
 }
 
 /**
@@ -498,6 +581,7 @@ class TuningLog(private val day: () -> Long) {
         try { countWordToWord(o.typed, o.committed, o.typedValid, d, outcome) } catch (_: Throwable) {}
         try { for (c in spellingCounters(o.typed, o.committed, d, outcome)) VbCollect.countOnly(c) } catch (_: Throwable) {}
         if (d != null) completeDecoder(o, d, finalWord)
+        if (d != null) try { d.dual?.let { DualLook.settle(it, d.finalIndex, outcome.undone, outcome.fixedLater); countDual(it) } } catch (_: Throwable) {}
         if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         val ev = TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred)
@@ -524,9 +608,27 @@ class TuningLog(private val day: () -> Long) {
         if (ref == 0) return false
         val e = ring.toList().lastOrNull { it.ref == ref } ?: return false
         e.taught = taught
+        try { settleTaught(e.decoder, taught) } catch (_: Throwable) {}
         try { VbLearner.onTaught(e.decoder, taught) } catch (_: Throwable) {}
         changes++
         return true
+    }
+
+    /** the review screen's lesson names the final word: the comparison's [DualLog.matched] and [DualLog.how] follow it (3 taught); a lesson about nothing but the block changes nothing */
+    private fun settleTaught(d: DecoderEvent?, taught: IntArray?) {
+        val l = d?.dual ?: return
+        if (taught == null || taught.size < TaughtOutcome.SIZE || taught[0] == TaughtOutcome.NONE) return
+        val fin = taught[3]
+        if (fin == -3) return
+        l.matched = (if (l.liveIndex >= 0 && l.liveIndex == fin) 1 else 0) or (if (l.cmpIndex >= 0 && l.cmpIndex == fin) 2 else 0)
+        l.how = 3
+    }
+
+    /** the counters of one finished word of the comparison (numbers only; the per-word record is the export's `dual` element) */
+    private fun countDual(l: DualLog) {
+        VbCollect.countOnly("dual.words")
+        VbCollect.countOnly(when (l.status) { DualLog.COMPARED -> "dual.compared"; DualLog.SKIPPED_BUSY -> "dual.skipped_busy"; DualLog.SKIPPED_NOT_READY -> "dual.skipped_not_ready"; else -> "dual.no_answer" })
+        if (l.status == DualLog.COMPARED && l.liveIndex >= 0 && l.cmpIndex >= 0) VbCollect.countOnly(if (l.liveIndex == l.cmpIndex) "dual.agree" else "dual.disagree")
     }
 
     private fun completeDecoder(o: Open, d: DecoderEvent, finalWord: String?) {
@@ -555,6 +657,7 @@ class TuningLog(private val day: () -> Long) {
         } }
         if (d.live) lateLook(d)
         try { cascadeLook(d, o.decoderStrings) } catch (_: Throwable) {}
+        try { d.cascade?.answer?.let { DualLook.fill(d, it, o.decoderStrings) } } catch (_: Throwable) {}
         // schema 17: every-word asking, from in-time scores only (the decoder does not decide would_kind 3 tokens: nothing to compute)
         try { d.cascade?.let { c -> if (d.wouldKind in 0..2) InTimeLook.fill(c, d.candidates, o.decoderStrings, if (d.wouldKind == 0) d.candidates.indexOfFirst { it.isLiteral } else d.wouldIndex) } } catch (_: Throwable) {}
     }

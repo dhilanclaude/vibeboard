@@ -561,7 +561,7 @@ object LlmGlue {
     /** the model is installed and on: a wake or a prefetch would be accepted */
     @JvmStatic fun canWake(): Boolean = try { core.canWake() } catch (_: Throwable) { false }
     /** A field started or the keyboard was shown (from VbCollect): wakes an unloaded model and primes its context, off the main thread; see [LlmGlueCore.wake]. */
-    @JvmStatic fun wake() { try { core.wake() } catch (_: Throwable) {} }
+    @JvmStatic fun wake() { try { core.wake() } catch (_: Throwable) {}; try { dev.vibeboard.shadow.DualModel.wake() } catch (_: Throwable) {} }
     /** the model is installed and on but the engine does not use it (a failed load, a block, the load guard): the strip says so */
     @JvmStatic fun installedButUnused(): Boolean = try { app?.let { LlmRuntime.modelInstalled(it) && LlmPrefs.shadowEnabled(prefs ?: return false, true) && engine().let { e -> e.lastLoadDidNotFinish() || e.state == LlmEngine.State.Unavailable } } == true } catch (_: Throwable) { false }
     /** swipes: the model may be asked (on and loaded) */
@@ -611,6 +611,7 @@ object LlmGlue {
     @JvmStatic fun init(context: Context) {
         try { app = context.applicationContext; prefs = context.applicationContext.prefs() } catch (_: Throwable) {}
         LlmRuntime.modelListener = modelEvents
+        try { dev.vibeboard.shadow.DualModel.init(context, prefs) } catch (_: Throwable) {}
     }
 
     /** Next to VbCollect.onSuggestions, with its result. Keystroke path (any thread): remembers references only. */
@@ -628,7 +629,7 @@ object LlmGlue {
 
     /** Field start and end (from VbCollect): forgets the last word's candidate references. */
     @JvmStatic fun fieldChanged() {
-        try { core.clearSeen(); dev.vibeboard.shadow.CascadeLive.reset() } catch (_: Throwable) {}
+        try { core.clearSeen(); dev.vibeboard.shadow.CascadeLive.reset(); dev.vibeboard.predict.DualPredict.reset() } catch (_: Throwable) {}
         // a model imported or deleted by another process (the settings) since this process looked: the same change as an import here
         try { app?.let { LlmRuntime.refreshIfFileChanged(it) } } catch (_: Throwable) {}
     }

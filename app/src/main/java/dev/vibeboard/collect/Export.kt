@@ -56,7 +56,9 @@ object CollectCodec {
     /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
     /** 34: battery.model (what the model cost per build and thread setting: calls, wall and CPU time, CPU time outside calls, words; docs/engine-decoder.md section 71) and counters cpu.m.BUILD.tN.wW.*; the thread settings in effect */
     /** 37: export-only keys learner_word{i}_review (per learned weight: estimate, range over the two label models, standard error, applied; then words not learned and the rule and key decision versions of the block), learner_word_review_fields and learner_word_resets; the margins in learner_word{i}_applied/_estimate are always the defaults (docs/engine-decoder.md section 75) */
-    const val SCHEMA = 38
+    /** 39: counters prior.first_age.KIND.R|P.BIN and prior.first_age.N (the age of the model table's request at the first tap of a word, a small histogram, numbers only) and the export-only key key_table_first_age_edges (the bins' lower edges in ms; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 82) */
+    /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
+    const val SCHEMA = 40
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -67,7 +69,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class") + TapTerms.FIELDS
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind", "build", "model_marker")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind", "build", "model_marker", "dual")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp", "user_lp", "user_word")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -255,6 +257,7 @@ object CollectCodec {
                     raw(","); dec.segment.let { sl -> if (sl == null) raw("null") else { raw("["); i(sl.words); raw(","); i(sl.tapBounds); raw(","); i(sl.omitBounds); raw(","); f(sl.leadOne); raw(","); f(sl.leadTyped); raw(","); i(sl.rank); raw(","); i(sl.committed); raw(","); i(sl.finalIs); raw("]") } }
                     raw(","); i(dec.shortKind)
                     raw(","); i(dec.build); raw(","); l(dec.modelMarker)
+                    raw(","); dec.dual.let { dl -> if (dl == null) raw("null") else { raw("["); i(dl.status); raw(","); i(dl.liveIndex); raw(","); i(dl.cmpIndex); raw(","); f(dl.liveOver); raw(","); f(dl.cmpOver); raw(","); i(dl.liveInTime); raw(","); i(dl.cmpInTime); raw(","); f(dl.liveMs); raw(","); f(dl.cmpMs); raw(","); i(dl.matched); raw(","); i(dl.how); raw("]") } }
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -531,6 +534,7 @@ object CollectCodec {
                             var shortKind = 0
                             var build = 0
                             var modelMarker = 0L
+                            var dualLog: DualLog? = null
                             var prevLog: PrevLog? = null
                             var segLog: SegLog? = null
                             val dc = ArrayList<DecoderCandidate>()
@@ -641,10 +645,30 @@ object CollectCodec {
                                     26 -> shortKind = p.int()
                                     27 -> build = p.int()
                                     28 -> modelMarker = p.long()
+                                    29 -> if (!p.isNull()) {
+                                        val dl = DualLog(0)
+                                        p.array { m ->
+                                            when (m) {
+                                                0 -> dl.status = p.int()
+                                                1 -> dl.liveIndex = p.int()
+                                                2 -> dl.cmpIndex = p.int()
+                                                3 -> dl.liveOver = if (p.isNull()) null else p.float()
+                                                4 -> dl.cmpOver = if (p.isNull()) null else p.float()
+                                                5 -> dl.liveInTime = p.int()
+                                                6 -> dl.cmpInTime = p.int()
+                                                7 -> dl.liveMs = if (p.isNull()) null else p.float()
+                                                8 -> dl.cmpMs = if (p.isNull()) null else p.float()
+                                                9 -> dl.matched = p.int()
+                                                10 -> dl.how = p.int()
+                                                else -> p.skip()
+                                            }
+                                        }
+                                        dualLog = dl
+                                    }
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind; it.build = build; it.modelMarker = modelMarker }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind; it.build = build; it.dual = dualLog; it.modelMarker = modelMarker }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1

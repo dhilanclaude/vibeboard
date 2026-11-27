@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.InfoDialog
 import java.io.IOException
@@ -26,8 +27,15 @@ import kotlinx.coroutines.withContext
  * while hashing it (progress in [copiedBytes]), verifies size and SHA-256 against the pinned values, asks before
  * installing an unknown file, and tells the engine about the result. All state is Compose state.
  */
-class ModelImport(private val ctx: Context, private val scope: CoroutineScope, private val store: ModelStore) {
-    var installed by mutableStateOf(store.installed())
+class ModelImport(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    private val storeOf: () -> ModelStore,
+    /** what to tell the runtime after a model was installed or deleted (the main model by default; the comparison slot passes its own) */
+    private val onChanged: () -> Unit = { LlmRuntime.modelChanged(ctx) },
+) {
+    private val store get() = storeOf()
+    var installed by mutableStateOf(storeOf().installed())
         private set
     var copiedBytes by mutableStateOf<Long?>(null)
         private set
@@ -86,14 +94,14 @@ class ModelImport(private val ctx: Context, private val scope: CoroutineScope, p
     fun dismissMessage() { message = null }
 
     /** after the model file was deleted elsewhere (the settings screen) */
-    fun deleted() { store.delete(); installed = null; justImported = null; LlmRuntime.modelChanged(ctx) }
+    fun deleted() { store.delete(); installed = null; justImported = null; onChanged() }
 
     private fun fail(reason: String) { message = reason; failure = reason }
 
     private fun install(s: StagedModel) {
         installed = store.install(s)
         if (installed == null) fail(ctx.getString(R.string.vb_llm_import_failed)) else justImported = installed
-        LlmRuntime.modelChanged(ctx)
+        onChanged()
     }
 }
 
@@ -101,7 +109,29 @@ class ModelImport(private val ctx: Context, private val scope: CoroutineScope, p
 fun rememberModelImport(store: ModelStore): ModelImport {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    return remember(store) { ModelImport(ctx.applicationContext, scope, store) }
+    return remember(store) { ModelImport(ctx.applicationContext, scope, { store }) }
+}
+
+/** The import into the comparison slot of the second model; it follows the slot when the roles are swapped. */
+@Composable
+fun rememberComparisonImport(): ModelImport {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember {
+        val app = ctx.applicationContext
+        ModelImport(app, scope, { LlmRuntime.comparisonStoreFor(app) }, { LlmRuntime.comparisonChanged(app) })
+    }
+}
+
+/** The import of the main model that follows the live slot when the roles are swapped. */
+@Composable
+fun rememberLiveImport(): ModelImport {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember {
+        val app = ctx.applicationContext
+        ModelImport(app, scope, { LlmRuntime.get(app, app.prefs()).store })
+    }
 }
 
 /** The "use anyway" question and the failure message of [import]. */
