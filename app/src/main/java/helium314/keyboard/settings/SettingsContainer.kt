@@ -17,7 +17,17 @@ import helium314.keyboard.settings.screens.createPreferencesSettings
 import helium314.keyboard.settings.screens.createToolbarSettings
 
 class SettingsContainer(context: Context) {
-    private val list = createSettings(context)
+    // vibeboard: the settings by the screen that shows them, so that a search result can be opened there ("show in settings")
+    private val groups = createGroups(context)
+    private val list = groups.flatMap { it.second }
+    private val routes: Map<String, String> = HashMap<String, String>().apply {
+        groups.forEach { (route, settings) -> settings.forEach { put(it.key, route) } }
+        VbSearch.entries.forEach { put(it.key, it.screen.route) }
+        putAll(VbSearch.routeOverrides) // Vibeboard rows that HeliBoard's screen code defines but a Vibeboard screen shows
+    }
+
+    /** the route of the screen that shows the setting [key], null when unknown */
+    fun routeOf(key: String): String? = routes[key]
     private val map: Map<String, Setting> = HashMap<String, Setting>(list.size).apply {
         list.forEach {
             if (put(it.key, it) != null)
@@ -76,11 +86,17 @@ class Setting(
 }
 
 // intentionally not putting individual debug settings in here so user knows the context
-private fun createSettings(context: Context) = createAboutSettings(context) + createAppearanceSettings(context) +
-        createCorrectionSettings(context) + createPreferencesSettings(context) + createToolbarSettings(context) +
-        createLayoutSettings(context) + createAdvancedSettings(context) +
-        (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()) +
-        VbSearch.createSettings(context) // vibeboard: the settings that live on Vibeboard's own screens
+private fun createGroups(context: Context): List<Pair<String, List<Setting>>> = listOf(
+    SettingsDestination.About to createAboutSettings(context),
+    SettingsDestination.Appearance to createAppearanceSettings(context),
+    SettingsDestination.TextCorrection to createCorrectionSettings(context),
+    SettingsDestination.Preferences to createPreferencesSettings(context),
+    SettingsDestination.Toolbar to createToolbarSettings(context),
+    SettingsDestination.Layouts to createLayoutSettings(context),
+    SettingsDestination.Advanced to createAdvancedSettings(context),
+    SettingsDestination.GestureTyping to (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()),
+    SettingsDestination.Settings to VbSearch.createSettings(context), // vibeboard: the settings that live on Vibeboard's own screens (their routes are in [routes])
+)
 
 object SettingsWithoutKey {
     const val EDIT_PERSONAL_DICTIONARY = "edit_personal_dictionary"

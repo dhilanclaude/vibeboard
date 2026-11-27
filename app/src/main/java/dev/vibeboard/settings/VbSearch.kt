@@ -19,6 +19,7 @@ import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.settings.LocalCloseSearch
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SettingsDestination
 import helium314.keyboard.settings.preferences.Preference
@@ -38,7 +39,13 @@ import helium314.keyboard.settings.preferences.Preference
  */
 enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val summary: Int?, val keywords: String) {
     DATA(SettingsDestination.VibeboardData, R.string.vb_data_title, R.string.vb_data_summary,
-        "privacy statistics collect logging debug export erase delete personal learned key targets decoder backup"),
+        "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data"),
+    TYPING(SettingsDestination.TypingAccuracy, R.string.vb_typing_accuracy_title, R.string.vb_typing_accuracy_summary,
+        "key targets protected free labels hints hit regions space bar edge posture calibration key centers thumbs accuracy typos"),
+    SWIPE(SettingsDestination.SwipeTyping, R.string.vb_swipe_screen_title, R.string.vb_swipe_screen_summary,
+        "swipe gesture typing slide word shape preview bubble"),
+    DEVELOPER(SettingsDestination.Developer, R.string.vb_developer_title, R.string.vb_developer_summary,
+        "debug developer overlay trace inspector correction log key shapes tuning context weight gamma benchmark comparison model compatibility"),
     CORRECTION_LOG(SettingsDestination.CorrectionLog, R.string.vb_corrlog_title, R.string.vb_corrlog_view_summary,
         "view review corrections autocorrect debug export clear"),
     START(SettingsDestination.StartSuggestions, R.string.vb_start_title, R.string.vb_start_enabled_summary,
@@ -75,29 +82,27 @@ object VbSearch {
     val entries: List<VbEntry> = VbScreen.values().map { VbEntry(it.entryKey, it.title, it.summary, it.keywords, it) } + listOf(
         // Vibeboard data
         VbEntry(HitEngine.PREF, R.string.vb_hit_title, R.string.vb_hit_summary,
-            "touch tap thumb accuracy keys typos learn regions", VbScreen.DATA),
+            "touch tap thumb accuracy keys typos learn regions", VbScreen.TYPING),
         VbEntry(HitEngine.SPACE_PREF, R.string.vb_hit_space_title, R.string.vb_hit_space_summary,
-            "spacebar space bar top edge reach letter keys", VbScreen.DATA),
+            "spacebar space bar top edge reach letter keys", VbScreen.TYPING),
         VbEntry(KeyPriors.MODE_PREF, R.string.vb_key_targets_title, R.string.vb_key_targets_summary,
-            "key targets context aware protected free off hit regions decoder touch keyboard", VbScreen.DATA),
-        VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_protected_title, R.string.vb_key_labels_protected_summary,
-            "key targets labels letters move draw", VbScreen.DATA),
-        VbEntry(KeyPriors.LABELS_FREE_PREF, R.string.vb_key_labels_free_title, R.string.vb_key_labels_free_summary,
-            "key targets labels letters move draw", VbScreen.DATA),
+            "key targets context aware protected free off hit regions decoder touch keyboard", VbScreen.TYPING),
+        VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_title, R.string.vb_key_labels_summary,
+            "key targets labels letters move draw protected free", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
-            "hint symbols letters follow move labels corner long press", VbScreen.DATA),
+            "hint symbols letters follow move labels corner long press", VbScreen.TYPING),
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
-            "key targets language model llm next letter", VbScreen.DATA),
+            "key targets language model llm next letter", VbScreen.TYPING),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
-            "key targets overlay regions visualize draw $DEBUG", VbScreen.DATA),
+            "key targets overlay regions visualize draw $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
-            "key targets overlay language model compare $DEBUG", VbScreen.DATA),
+            "key targets overlay language model compare $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_SHAPES, R.string.vb_show_key_shapes_title, R.string.vb_show_key_shapes_summary,
-            "key targets shapes borders regions lines draw show visualize", VbScreen.DATA),
+            "key targets shapes borders regions lines draw show visualize", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
-            "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DATA),
+            "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyPriors.URL_PREF, R.string.vb_offsets_in_url_title, R.string.vb_offsets_in_url_summary,
-            "key targets address url web browser field centers offsets learned", VbScreen.DATA),
+            "key targets address url web browser field centers offsets learned", VbScreen.TYPING),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
             "$COLLECT thumbs taps keys", VbScreen.DATA),
         VbEntry(CollectPrefs.TUNING, R.string.vb_collect_tuning_title, R.string.vb_collect_tuning_summary,
@@ -111,21 +116,21 @@ object VbSearch {
         VbEntry(CollectPrefs.WARNINGS, R.string.vb_collect_warnings_title, R.string.vb_collect_warnings_summary,
             "saving problems storage errors message suggestion strip", VbScreen.DATA),
         VbEntry(CollectPrefs.DEBUG_OVERLAY, R.string.vb_debug_overlay_title, R.string.vb_debug_overlay_summary,
-            "overlay key cells tap points candidate scores draw $DEBUG", VbScreen.DATA),
+            "overlay key cells tap points candidate scores draw $DEBUG", VbScreen.DEVELOPER),
         VbEntry(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, R.string.vb_debug_editor_trace_title, R.string.vb_debug_editor_trace_summary,
-            "trace editor calls record text field log $DEBUG", VbScreen.DATA),
+            "trace editor calls record text field log $DEBUG", VbScreen.DEVELOPER),
         VbEntry(VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, R.string.vb_debug_trace_private_title, R.string.vb_debug_trace_private_summary,
-            "trace editor private incognito no learning no suggestions search field record $DEBUG", VbScreen.DATA),
+            "trace editor private incognito no learning no suggestions search field record $DEBUG", VbScreen.DEVELOPER),
         VbEntry("vb_debug_editor_trace_copy", R.string.vb_debug_editor_trace_copy, R.string.vb_debug_editor_trace_copy_summary,
-            "trace editor clipboard export $DEBUG", VbScreen.DATA),
+            "trace editor clipboard export $DEBUG", VbScreen.DEVELOPER),
         VbEntry("vb_debug_editor_trace_file", R.string.vb_debug_editor_trace_file, null,
-            "trace editor export save file $DEBUG", VbScreen.DATA),
+            "trace editor export save file $DEBUG", VbScreen.DEVELOPER),
         VbEntry("vb_debug_editor_trace_clear", R.string.vb_debug_editor_trace_clear, R.string.vb_debug_editor_trace_clear_summary,
-            "trace editor delete $DEBUG", VbScreen.DATA),
+            "trace editor delete $DEBUG", VbScreen.DEVELOPER),
         VbEntry(CorrLog.PREF, R.string.vb_corrlog_title, R.string.vb_corrlog_summary,
-            "correction log corrections autocorrect text store review $DEBUG", VbScreen.DATA),
+            "correction log corrections autocorrect text store review $DEBUG", VbScreen.DEVELOPER),
         VbEntry("vb_corrlog_view", R.string.vb_corrlog_view, R.string.vb_corrlog_view_summary,
-            "correction log corrections review export clear", VbScreen.DATA, opens = VbScreen.CORRECTION_LOG),
+            "correction log corrections review export clear", VbScreen.DEVELOPER, opens = VbScreen.CORRECTION_LOG),
         VbEntry("vb_data_export", R.string.vb_data_export, R.string.vb_data_export_summary,
             "export save file json statistics share $COLLECT", VbScreen.DATA),
         VbEntry("vb_data_erase", R.string.vb_data_erase, R.string.vb_data_erase_summary,
@@ -151,15 +156,15 @@ object VbSearch {
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
             "learner learned decision weights decoder defaults delete", VbScreen.DATA),
         VbEntry(dev.vibeboard.collect.VbPosture.PREF, R.string.vb_posture_touch_title, R.string.vb_posture_touch_summary,
-            "posture one handed thumb hand key centers centres targets two thumbs", VbScreen.DATA),
+            "posture one handed thumb hand key centers centres targets two thumbs", VbScreen.TYPING),
         VbEntry("vb_posture_calibrate", R.string.vb_posture_calibrate, R.string.vb_posture_calibrate_summary,
-            "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.DATA),
+            "posture one handed thumb hand calibrate calibration $COLLECT", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.PostureBadge.PREF, R.string.vb_show_posture_title, R.string.vb_show_posture_summary,
-            "posture detected two thumbs left right handed one hand badge debug show", VbScreen.DATA),
+            "posture detected two thumbs left right handed one hand badge debug show", VbScreen.DEVELOPER),
         VbEntry("vb_posture_calibration_delete", R.string.vb_posture_calibration_delete, R.string.vb_posture_calibration_delete_summary,
-            "posture calibration delete erase", VbScreen.DATA),
+            "posture calibration delete erase", VbScreen.TYPING),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
-            "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DATA),
+            "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DEVELOPER),
         VbEntry("vb_slips_title", R.string.vb_slips_title, R.string.vb_slips_summary,
             "slips learned words typos clean up cleanup forget keep check personal store fragments", VbScreen.DATA),
         VbEntry(dev.vibeboard.collect.Quiet.PREF, R.string.vb_quiet_title, R.string.vb_quiet_summary,
@@ -169,17 +174,17 @@ object VbSearch {
         VbEntry("vb_battery", R.string.vb_battery_title, R.string.vb_battery_none,
             "battery cpu time per 100 words processor power quiet model decisions predictions measuring", VbScreen.DATA),
         VbEntry(dev.vibeboard.engine.ContextWeight.PREF, R.string.vb_gamma_title, R.string.vb_gamma_summary,
-            "key targets context weight gamma custom own number tuning protected free decision touch", VbScreen.DATA),
+            "key targets context weight gamma custom own number tuning protected free decision touch", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.engine.ContextWeight.PREF_VALUE, R.string.vb_gamma_value, null,
-            "key targets context weight gamma custom own number tuning", VbScreen.DATA),
+            "key targets context weight gamma custom own number tuning", VbScreen.DEVELOPER),
         VbEntry("vb_gamma_reset", R.string.vb_gamma_reset, R.string.vb_gamma_reset_summary,
-            "key targets context weight gamma custom reset default", VbScreen.DATA),
+            "key targets context weight gamma custom reset default", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, R.string.vb_learn_gamma_title, R.string.vb_learn_gamma_summary,
-            "key targets context weight gamma learn learned learning automatic my typing estimate protected free", VbScreen.DATA),
+            "key targets context weight gamma learn learned learning automatic my typing estimate protected free", VbScreen.DEVELOPER),
         VbEntry("vb_learned_gamma", R.string.vb_learned_gamma_title, R.string.vb_learned_gamma_summary,
-            "key targets context weight gamma learned value estimate interval evidence taps default in effect", VbScreen.DATA),
+            "key targets context weight gamma learned value estimate interval evidence taps default in effect", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_MOTION, R.string.vb_shape_glide_title, R.string.vb_shape_glide_summary,
-            "key targets shapes borders lines glide motion animation smooth move", VbScreen.DATA),
+            "key targets shapes borders lines glide motion animation smooth move", VbScreen.DEVELOPER),
         // Correction log
         VbEntry("vb_corrlog_export", R.string.vb_corrlog_export, null,
             "correction log corrections export save file jsonl", VbScreen.CORRECTION_LOG),
@@ -205,7 +210,7 @@ object VbSearch {
         VbEntry("vb_llm_download", R.string.vb_llm_category_download, R.string.vb_llm_download_explainer,
             "model language llm gguf get internet browser licence license", VbScreen.MODEL),
         VbEntry(LlmPrefs.SHADOW, R.string.vb_llm_shadow, R.string.vb_llm_shadow_summary,
-            "model language llm measure evaluation background", VbScreen.MODEL),
+            "model language llm measure evaluation background", VbScreen.DATA),
         VbEntry(LlmPrefs.PREDICTIONS, R.string.vb_llm_predictions, R.string.vb_llm_predictions_summary,
             "model language llm next word predictions suggestions", VbScreen.MODEL),
         VbEntry(LlmPrefs.RERANK, R.string.vb_llm_rerank, R.string.vb_llm_rerank_summary,
@@ -221,7 +226,7 @@ object VbSearch {
         VbEntry(LlmPrefs.THREAD_PRESET, R.string.vb_llm_thread_setup, null,
             "model language llm threads cpu cores speed performance", VbScreen.MODEL),
         VbEntry("vb_llm_benchmark", R.string.vb_llm_benchmark, R.string.vb_llm_benchmark_summary,
-            "model language llm speed performance test timing", VbScreen.MODEL),
+            "model language llm speed performance test timing", VbScreen.DEVELOPER),
         VbEntry(LlmPrefs.CUSTOM_MIX, R.string.vb_llm_custom_mix, R.string.vb_llm_custom_mix_summary,
             "model language llm advanced mixture weights custom own n-gram ngram balance correction autocorrect tuning", VbScreen.MODEL),
         VbEntry(LlmPrefs.CUSTOM_MIX_NGRAM, R.string.vb_llm_mix_ngram, null,
@@ -233,24 +238,36 @@ object VbSearch {
         VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
             "model language llm advanced mixture weights custom catalog default undo", VbScreen.MODEL),
         VbEntry(LlmPrefs.COMPARE, R.string.vb_llm_compare, R.string.vb_llm_compare_summary,
-            "model language llm comparison compare second two models shadow background memory battery", VbScreen.MODEL),
+            "model language llm comparison compare second two models shadow background memory battery", VbScreen.DEVELOPER),
         VbEntry("vb_llm_cmp_import", R.string.vb_llm_cmp_import, R.string.vb_llm_cmp_import_summary,
-            "model language llm comparison compare second gguf file import load add", VbScreen.MODEL),
+            "model language llm comparison compare second gguf file import load add", VbScreen.DEVELOPER),
         VbEntry("vb_llm_cmp_remove", R.string.vb_llm_cmp_remove, null,
-            "model language llm comparison compare second gguf delete erase", VbScreen.MODEL),
+            "model language llm comparison compare second gguf delete erase", VbScreen.DEVELOPER),
         VbEntry("vb_llm_cmp_swap", R.string.vb_llm_cmp_swap, R.string.vb_llm_cmp_swap_summary,
-            "model language llm comparison compare second swap switch exchange main roles", VbScreen.MODEL),
+            "model language llm comparison compare second swap switch exchange main roles", VbScreen.DEVELOPER),
+    )
+
+    /** Vibeboard rows that are created with HeliBoard's screens (createCorrectionSettings) but shown on a screen of their own: where "show in settings" goes */
+    val routeOverrides: Map<String, String> = mapOf(
+        VbTypingSettings.PREF_SWIPE_TYPING to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_SWIPE_PERSONAL to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN to VbScreen.DEVELOPER.route,
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */
     fun createSettings(context: Context): List<Setting> = entries.map { entry ->
         Setting(context, entry.key, entry.title, entry.summary, entry.keywords, visibleWhen = entry.appliesWhen?.let { f -> { showStateRowsForTest || f(context) } }) { setting ->
             val target = entry.opens ?: entry.screen
+            val closeSearch = LocalCloseSearch.current
             val where = if (entry.key == entry.screen.entryKey) null else stringResource(entry.screen.title)
             Preference(
                 name = setting.title,
                 description = listOfNotNull(where, setting.description).joinToString("\n").ifEmpty { null },
-                onClick = { SettingsDestination.navigateTo(target.route) },
+                onClick = {
+                    closeSearch()
+                    SettingsDestination.navigateTo(target.route, jumpTo = if (entry.opens != null || entry.key == entry.screen.entryKey) null else setting.title)
+                },
             )
         }
     }

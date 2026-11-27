@@ -82,15 +82,11 @@ fun TextCorrectionScreen(
         if (suggestionsEnabled) Settings.PREF_ALWAYS_SHOW_SUGGESTIONS else null,
         if (suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS))
             Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT else null,
-        if (suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS))
-            VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN else null, // vibeboard
         if (suggestionsEnabled) Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER else null,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
         Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
         Settings.PREF_BIGRAM_PREDICTIONS,
-        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PERSONAL_PREDICTIONS else null, // vibeboard
-        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT else null, // vibeboard
         Settings.PREF_SUGGEST_PUNCTUATION,
         if (prefs.getBoolean(Settings.PREF_SUGGEST_PUNCTUATION, Defaults.PREF_SUGGEST_PUNCTUATION))
             Settings.PREF_PUNCTUATION_SUGGESTIONS else null,
@@ -101,43 +97,44 @@ fun TextCorrectionScreen(
             Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             Settings.PREF_SPELLCHECK_SUGGEST else null,
-        VbTypingSettings.PREF_SPELLCHECK_UNDERLINE,
-        // vibeboard typing
-        R.string.vb_settings_category_typing,
+        // vibeboard: the typing rules of Vibeboard in short categories (everyday first); the key targets are on "Typing accuracy", swipe typing on "Swipe typing"
+        R.string.vb_tc_cat_caps,
         VbTypingSettings.PREF_AUTO_I,
         VbTypingSettings.PREF_KEEP_LOWERCASE,
         VbTypingSettings.PREF_LEARNED_CAPITALS,
-        VbTypingSettings.PREF_LEARNED_CORRECTIONS,
-        VbTypingSettings.KEY_LEARNED_CORRECTIONS_LIST,
-        VbTypingSettings.PREF_BEST_IN_MIDDLE,
-        VbTypingSettings.PREF_EXPAND_SHORTCUTS,
-        VbTypingSettings.PREF_WORD_MEMORY,
-        VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
-        VbTypingSettings.PREF_BACKSPACE_ON_PRESS,
-        VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE,
-        VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT,
-        VbTypingSettings.PREF_AUTOCORRECT_INDICATOR,
-        VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
-        VbTypingSettings.PREF_SPACE_AFTER_PICK,
-        VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK,
+        VbTypingSettings.PREF_SPELLCHECK_UNDERLINE,
+        VbTypingSettings.PREF_SPELLING_CHANNEL,
+        R.string.vb_tc_cat_spacing,
+        VbTypingSettings.PREF_SPACE_AFTER_PICK, // one row for it and the absorbing of a typed space (MergedRows.kt)
         VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE,
-        VbTypingSettings.PREF_DIGITS_IN_WORDS,
-        VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
         VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE,
         VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER,
         VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS,
+        VbTypingSettings.PREF_DIGITS_IN_WORDS,
+        VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
         VbTypingSettings.PREF_REPAIR_MISSING_SPACES,
+        VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
+        VbTypingSettings.PREF_BEST_IN_MIDDLE,
+        R.string.vb_tc_cat_learning,
+        VbTypingSettings.PREF_LEARNED_CORRECTIONS,
+        VbTypingSettings.KEY_LEARNED_CORRECTIONS_LIST,
+        VbTypingSettings.PREF_LEARN_ON_RESTORE,
+        VbTypingSettings.PREF_EXPAND_SHORTCUTS,
+        VbTypingSettings.PREF_WORD_MEMORY,
+        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PERSONAL_PREDICTIONS else null,
+        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT else null,
+        VbTypingSettings.PREF_COMPLETIONS,
+        VbTypingSettings.PREF_STRIP_PASTE,
+        VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
+        R.string.vb_tc_cat_underline,
+        VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, // one row for it and "only in text fields" (MergedRows.kt)
+        VbTypingSettings.PREF_AUTOCORRECT_INDICATOR,
+        VbTypingSettings.PREF_BACKSPACE_ON_PRESS,
+        VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS,
+        R.string.vb_tc_cat_experimental,
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_DECODER_CASCADE,
         VbTypingSettings.PREF_MODEL_EVERY_WORD,
-        VbTypingSettings.PREF_LEARN_ON_RESTORE,
-        VbTypingSettings.PREF_SWIPE_TYPING,
-        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
-        VbTypingSettings.PREF_SWIPE_PERSONAL,
-        VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
-        VbTypingSettings.PREF_COMPLETIONS,
-        VbTypingSettings.PREF_SPELLING_CHANNEL,
-        VbTypingSettings.PREF_STRIP_PASTE, // last: rows added above move the others' switches down
     )
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -392,16 +389,11 @@ fun createCorrectionSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR)
     },
+    // vibeboard: "no underline while typing" and "underline only in text fields" are one choice (both preferences stay)
     Setting(context, VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE,
-        R.string.vb_hide_composing_underline, R.string.vb_hide_composing_underline_summary
-    ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
-    },
-    Setting(context, VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT,
-        R.string.vb_underline_only_in_text, R.string.vb_underline_only_in_text_summary
-    ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT)
-    },
+        R.string.vb_underline_style, R.string.vb_underline_style_summary,
+        "underline composing word hide no underline only text fields address bar email number filter everywhere never"
+    ) { dev.vibeboard.settings.UnderlineStyleRow(it) },
     Setting(context, VbTypingSettings.PREF_BACKSPACE_ON_PRESS,
         R.string.vb_backspace_on_press, R.string.vb_backspace_on_press_summary
     ) {
@@ -417,16 +409,11 @@ fun createCorrectionSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE)
     },
+    // vibeboard: "real space after a tapped suggestion" and "absorb a space typed after it" are one choice (both preferences stay)
     Setting(context, VbTypingSettings.PREF_SPACE_AFTER_PICK,
-        R.string.vb_space_after_pick, R.string.vb_space_after_pick_summary
-    ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK)
-    },
-    Setting(context, VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK,
-        R.string.vb_absorb_space_after_pick, R.string.vb_absorb_space_after_pick_summary
-    ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
-    },
+        R.string.vb_pick_space, R.string.vb_pick_space_summary,
+        "space after tapped picking suggestion real absorb swallow typed space automatic autospace"
+    ) { dev.vibeboard.settings.PickSpaceStyleRow(it) },
     Setting(context, VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE,
         R.string.vb_punct_eats_typed_space, R.string.vb_punct_eats_typed_space_summary
     ) {

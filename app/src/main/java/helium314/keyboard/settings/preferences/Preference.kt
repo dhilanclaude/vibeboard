@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import helium314.keyboard.latin.R
 import helium314.keyboard.settings.IconOrImage
+import helium314.keyboard.settings.jumpModifier
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.previewDark
 
@@ -60,7 +61,8 @@ fun Preference(
     value: @Composable (RowScope.() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier
+        modifier = jumpModifier(name) // vibeboard: "show in settings"
+            .then(modifier)
             .fillMaxWidth()
             .clickable { onClick() }
             .heightIn(min = 44.dp)

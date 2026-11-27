@@ -61,23 +61,17 @@ internal fun shownMixMargin(prefs: android.content.SharedPreferences): Double =
 @Composable
 fun LanguageModelScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
-    var swapTick by remember { mutableStateOf(0) }      // bumped when the main and the comparison model swap roles, so that everything is read again
-    val runtime = remember(swapTick) { LlmRuntime.get(ctx, ctx.prefs()) }
+    val runtime = remember { LlmRuntime.get(ctx, ctx.prefs()) }
     val import = rememberLiveImport()
-    val cmpImport = rememberComparisonImport()
-    var confirmDeleteCmp by remember { mutableStateOf(false) }
     val installed = import.installed
     val copiedBytes = import.copiedBytes
     var confirmDelete by remember { mutableStateOf(false) }
-    var benchmark by remember { mutableStateOf<String?>(null) }
-    var benchmarkRunning by remember { mutableStateOf(false) }
     var threads by remember { mutableStateOf(runtime.engine.threads()) }
     val prefs = ctx.prefs()
     var mixTick by remember { mutableStateOf(0) }       // bumped when the custom mixture weights change, so that their rows are read again
     var editingMix by remember { mutableStateOf(0) }    // 0 none, 1 the n-gram weight, 2 the model weight
 
     val picker = filePicker { uri -> import.start(uri) }
-    val cmpPicker = filePicker { uri -> cmpImport.start(uri) }
 
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -142,12 +136,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
 
             PreferenceCategory(stringResource(R.string.vb_llm_category_switches))
             SwitchPreference(
-                name = stringResource(R.string.vb_llm_shadow),
-                key = LlmPrefs.SHADOW,
-                default = inst != null,
-                description = stringResource(R.string.vb_llm_shadow_summary),
-            )
-            SwitchPreference(
                 name = stringResource(R.string.vb_llm_predictions),
                 key = LlmPrefs.PREDICTIONS,
                 default = true,
@@ -159,6 +147,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 default = false,
                 description = stringResource(R.string.vb_llm_rerank_summary),
             )
+            PreferenceCategory(stringResource(R.string.vb_llm_category_advanced))
             var strategy by remember { mutableStateOf(runtime.engine.strategy()) }
             Preference(
                 name = stringResource(R.string.vb_llm_strategy),
@@ -183,66 +172,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
-            PreferenceCategory(stringResource(R.string.vb_llm_category_benchmark))
-            Preference(
-                name = stringResource(R.string.vb_llm_benchmark),
-                description = if (benchmarkRunning) stringResource(R.string.vb_llm_benchmark_running)
-                else stringResource(if (inst == null) R.string.vb_llm_benchmark_needs_model else R.string.vb_llm_benchmark_summary),
-                onClick = {
-                    if (inst != null && !benchmarkRunning) {
-                        benchmarkRunning = true
-                        benchmark = null
-                        Benchmark.run(runtime.engine) { r ->
-                            benchmark = r.format()
-                            benchmarkRunning = false
-                        }
-                    }
-                },
-            )
-            benchmark?.let {
-                SelectionContainer {
-                    Text(it, Modifier.padding(16.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                }
-            }
-
-            // advanced, last on the screen: the user's own mixture weights (dev.vibeboard.llm.MixWeights); nothing is stored until something is changed here
-            val tick = mixTick
-            val catalogue = ModelProfiles.active
-            PreferenceCategory(stringResource(R.string.vb_llm_category_mix))
-            key(tick) {
-                SwitchPreference(
-                    name = stringResource(R.string.vb_llm_custom_mix),
-                    key = LlmPrefs.CUSTOM_MIX,
-                    default = false,
-                    description = stringResource(R.string.vb_llm_custom_mix_summary),
-                ) { MixWeights.load(prefs); mixTick++ }
-            }
-            Preference(
-                name = stringResource(R.string.vb_llm_mix_ngram),
-                description = stringResource(R.string.vb_llm_mix_ngram_summary, MixWeights.format(shownMixNgram(prefs, catalogue)), MixWeights.format(catalogue.ngramWeight)),
-                onClick = { editingMix = 1 },
-            )
-            Preference(
-                name = stringResource(R.string.vb_llm_mix_model),
-                description = stringResource(R.string.vb_llm_mix_model_summary, MixWeights.format(shownMixModel(prefs, catalogue)), MixWeights.format(catalogue.modelWeight)),
-                onClick = { editingMix = 2 },
-            )
-            Preference(
-                name = stringResource(R.string.vb_llm_mix_margin),
-                description = stringResource(R.string.vb_llm_mix_margin_summary, MixWeights.format(shownMixMargin(prefs)), MixWeights.format(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN)),
-                onClick = { editingMix = 3 },
-            )
-            Preference(
-                name = stringResource(R.string.vb_llm_mix_reset),
-                description = stringResource(R.string.vb_llm_mix_reset_summary),
-                onClick = {
-                    prefs.edit { remove(LlmPrefs.CUSTOM_MIX); remove(LlmPrefs.CUSTOM_MIX_NGRAM); remove(LlmPrefs.CUSTOM_MIX_MODEL); remove(LlmPrefs.CUSTOM_MIX_MARGIN) }
-                    MixWeights.load(prefs)
-                    mixTick++
-                },
-            )
-            // advanced, last on the screen: the two thread settings of the model (docs/engine-decoder.md, section 71)
-            PreferenceCategory(stringResource(R.string.vb_llm_category_threads))
             var threadChoice by remember { mutableStateOf(LlmPrefs.threadChoice(prefs)) }
             Preference(
                 name = stringResource(R.string.vb_llm_threads),
@@ -282,57 +211,43 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     LlmRuntime.idleSettingChanged(ctx, prefs)   // the comparison model follows the same setting (by its own size)
                 },
             )
-            // last on the screen: a second model that scores the same words in the background (dev.vibeboard.shadow.DualModel), so that the two can be compared
-            PreferenceCategory(stringResource(R.string.vb_llm_category_compare))
-            Text(
-                stringResource(R.string.vb_llm_compare_explainer),
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            val cmp = cmpImport.installed
-            val cmpLoaded = LlmRuntime.comparisonEngineIfCreated()?.state == LlmEngine.State.Ready
-            Preference(
-                name = if (cmp == null) stringResource(R.string.vb_llm_cmp_none)
-                else cmp.known?.title ?: cmp.displayName ?: stringResource(R.string.vb_llm_unverified_model),
-                onClick = {},
-                description = if (cmp == null) stringResource(R.string.vb_llm_cmp_none_summary)
-                else stringResource(
-                    R.string.vb_llm_cmp_status,
-                    mb(cmp.sizeBytes),
-                    stringResource(if (cmpLoaded) R.string.vb_llm_cmp_loaded else R.string.vb_llm_cmp_not_loaded),
-                ) + (if (!cmp.verified) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") +
-                    "\n" + stringResource(
-                        if (cmp.profile.known && cmp.profile.experimental) R.string.vb_llm_profile_known_experimental else if (cmp.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
-                        "%.2f".format(cmp.profile.ngramWeight), "%.2f".format(cmp.profile.modelWeight),
-                    ),
-            )
-            SwitchPreference(
-                name = stringResource(R.string.vb_llm_compare),
-                key = LlmPrefs.COMPARE,
-                default = false,
-                description = stringResource(if (cmp == null) R.string.vb_llm_compare_needs_model else R.string.vb_llm_compare_summary),
-                allowCheckedChange = { cmp != null },
-            ) { on -> LlmRuntime.comparisonSwitched(on) }
-            Preference(
-                name = stringResource(R.string.vb_llm_cmp_import),
-                description = cmpImport.copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }
-                    ?: stringResource(R.string.vb_llm_cmp_import_summary),
-                onClick = { if (cmpImport.copiedBytes == null) cmpPicker.launch(pickModelIntent) },
-            )
-            if (cmp != null) {
-                Preference(name = stringResource(R.string.vb_llm_cmp_remove), onClick = { confirmDeleteCmp = true })
-                Preference(
-                    name = stringResource(R.string.vb_llm_cmp_swap),
-                    description = stringResource(R.string.vb_llm_cmp_swap_summary),
-                    onClick = {
-                        if (LlmRuntime.swapRoles(ctx)) {
-                            import.refresh()
-                            cmpImport.refresh()
-                            swapTick++
-                        }
-                    },
-                )
+            // advanced, last on the screen: the user's own mixture weights (dev.vibeboard.llm.MixWeights); nothing is stored until something is changed here
+            val tick = mixTick
+            val catalogue = ModelProfiles.active
+            PreferenceCategory(stringResource(R.string.vb_llm_category_mix))
+            key(tick) {
+                SwitchPreference(
+                    name = stringResource(R.string.vb_llm_custom_mix),
+                    key = LlmPrefs.CUSTOM_MIX,
+                    default = false,
+                    description = stringResource(R.string.vb_llm_custom_mix_summary),
+                ) { MixWeights.load(prefs); mixTick++ }
             }
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_ngram),
+                description = stringResource(R.string.vb_llm_mix_ngram_summary, MixWeights.format(shownMixNgram(prefs, catalogue)), MixWeights.format(catalogue.ngramWeight)),
+                onClick = { editingMix = 1 },
+            )
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_model),
+                description = stringResource(R.string.vb_llm_mix_model_summary, MixWeights.format(shownMixModel(prefs, catalogue)), MixWeights.format(catalogue.modelWeight)),
+                onClick = { editingMix = 2 },
+            )
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_margin),
+                description = stringResource(R.string.vb_llm_mix_margin_summary, MixWeights.format(shownMixMargin(prefs)), MixWeights.format(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN)),
+                onClick = { editingMix = 3 },
+            )
+            Preference(
+                name = stringResource(R.string.vb_llm_mix_reset),
+                description = stringResource(R.string.vb_llm_mix_reset_summary),
+                onClick = {
+                    prefs.edit { remove(LlmPrefs.CUSTOM_MIX); remove(LlmPrefs.CUSTOM_MIX_NGRAM); remove(LlmPrefs.CUSTOM_MIX_MODEL); remove(LlmPrefs.CUSTOM_MIX_MARGIN) }
+                    MixWeights.load(prefs)
+                    mixTick++
+                },
+            )
+            // advanced, last on the screen: the two thread settings of the model (docs/engine-decoder.md, section 71)
         }
     }
 
@@ -365,17 +280,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
     }
 
     ModelImportDialogs(import)
-    ModelImportDialogs(cmpImport)
-    if (confirmDeleteCmp)
-        ConfirmationDialog(
-            onDismissRequest = { confirmDeleteCmp = false },
-            onConfirmed = {
-                confirmDeleteCmp = false
-                cmpImport.deleted()
-            },
-            title = { Text(stringResource(R.string.vb_llm_cmp_remove)) },
-            content = { Text(stringResource(R.string.vb_llm_cmp_remove_message)) },
-        )
     if (confirmDelete)
         ConfirmationDialog(
             onDismissRequest = { confirmDelete = false },
