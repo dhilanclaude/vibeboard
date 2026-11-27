@@ -107,7 +107,7 @@ object VbCollect {
             Timing.log = r.data.timing
             dev.vibeboard.llm.LlmRuntime.cpuListener = { purpose, nanos -> Cpu.add(when (purpose) { dev.vibeboard.llm.Purpose.DECISION, dev.vibeboard.llm.Purpose.CONTEXT -> Cpu.Stage.LLM_DECISION
                 dev.vibeboard.llm.Purpose.PREDICT -> Cpu.Stage.LLM_PREDICT; else -> Cpu.Stage.LLM_SHADOW }, nanos) }
-            dev.vibeboard.llm.LlmRuntime.callListener = { _, wall, cpu, threads, poll -> Cpu.modelCall(wall, cpu, threads, poll) }
+            dev.vibeboard.llm.LlmRuntime.callListener = { _, wall, cpu, threads, poll -> Cpu.modelCall(wall, cpu, threads, poll); dev.vibeboard.shadow.DualModel.liveCall(wall, cpu) }
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())

@@ -22,6 +22,7 @@ import dev.vibeboard.llm.LlmRuntime
 import dev.vibeboard.llm.PredictResult
 import dev.vibeboard.llm.TokenScore
 import dev.vibeboard.shadow.FacilitatorUserDict
+import dev.vibeboard.shadow.DualModel
 import dev.vibeboard.shadow.UserDict
 import dev.vibeboard.typing.Truecase
 import dev.vibeboard.typing.VbTypingSettings
@@ -80,6 +81,7 @@ object VbPredict {
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
         override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
+        override fun dualRequest(text: String) { try { if (DualModel.on()) DualPredict.onRequest(text, engine(), shadowDraw(prefs)) } catch (_: Throwable) {} }
         override fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) {
             val e = engine() ?: return done(LlmOutcome.NoModel)
             e.predictLow(text, 50, gather, done)
@@ -349,7 +351,7 @@ object VbPredict {
     }
 
     /** The user committed the word [word] (InputLogic, after the commit): the previous-message shadow comparison counts it (numbers only). */
-    @JvmStatic fun onWordCommitted(word: String) { try { controller.shadow.onCommitted(word) } catch (_: Throwable) {} }
+    @JvmStatic fun onWordCommitted(word: String) { try { controller.shadow.onCommitted(word) } catch (_: Throwable) {}; try { DualPredict.onCommitted(word) } catch (_: Throwable) {} }
 
     /** A field change, a cursor move or a send: a pending shadow sample is void. */
     @JvmStatic fun shadowReset() { try { controller.shadow.reset() } catch (_: Throwable) {} }

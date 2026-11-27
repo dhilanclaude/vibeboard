@@ -100,6 +100,30 @@ object CascadeRule {
         return pick(set, literal, lm, sc, li, margin + shortMargin(literal, shortMargins), apostropheMargin)
     }
 
+
+    /** What [decideLead] found: the text [decide] returns and how far the best other reading is past the margin it needed (positive: it replaced the typed string; null: there was no other reading). */
+    class Lead(val text: String, val over: Double?)
+
+    /**
+     * [decide] with the number the decision turned on, for the comparison of two models (numbers only): the mixture score of the best other reading minus that of the
+     * literal minus the margin it needed. Same weights, same rule, the same text as [decide] (which returns this text).
+     */
+    fun decideLead(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
+                   margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER,
+                   shortMargins: DoubleArray = SHORT_MARGINS): Lead? {
+        val li = set.indexOfFirst { it.isLiteral }
+        if (li < 0 || !lm[li].isFinite()) return null
+        val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
+        var bi = -1
+        for (i in set.indices) {
+            if (set[i].isLiteral || set[i].text == literal || !lm[i].isFinite()) continue
+            if (bi < 0 || sc[i] > sc[bi]) bi = i
+        }
+        if (bi < 0) return Lead(literal, null)
+        val need = if (norm(set[bi].text) == norm(literal)) apostropheMargin else margin + shortMargin(literal, shortMargins)
+        val over = sc[bi] - sc[li] - need
+        return Lead(if (over > 0) set[bi].text else literal, over)
+    }
     /**
      * The model's own operating point (rule versions up to 3): model log probability + [alpha] x touch, margin [margin]; kept for comparisons
      * (it is worse than [decide] on public text when the model is asked for every word, and no better where the decoder is unsure).

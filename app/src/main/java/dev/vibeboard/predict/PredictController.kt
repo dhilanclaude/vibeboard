@@ -57,6 +57,8 @@ interface PredictEnv {
     fun display(word: String, capitalize: Boolean): String = if (capitalize) word.replaceFirstChar { it.uppercaseChar() } else word
     /** the shadow comparison of the previous message draws this request (one in vb_shadow_sample_every; [PrevMessageShadow]); default never */
     fun shadowSampled(): Boolean = false
+    /** two models at once: the model was asked for the next word after [text] (a sampled share is put to both models, see [DualPredict]); default nothing */
+    fun dualRequest(text: String) {}
     /** one model request at the lowest priority (only when nothing else waits, never loads the model); the default has no model */
     fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { done(LlmOutcome.NoModel) }
 }
@@ -192,6 +194,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         if (req.messageId != 0L && req.messageId != lastMessageId) { lastMessageId = req.messageId; sink.countPrev("msgs"); if (req.prefix.isNotEmpty()) sink.countPrev("msgs_with_prev") }
         askModel(req, id, predictor, shape, ctx, modelText, if (modelCap && !req.capitalize) START_LOWER else 0)
         if (!dev.vibeboard.collect.Quiet.on) shadow.onRequest(req, predictor, ctx)   // the previous-message comparison is measuring only
+        if (!dev.vibeboard.collect.Quiet.on) env.dualRequest(modelText)   // so is the comparison of the two models
         return true
     }
 

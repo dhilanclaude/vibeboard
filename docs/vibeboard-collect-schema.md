@@ -705,3 +705,25 @@ Analysis: `--tableage` of scripts/vibeboard_decoder_shadow_analysis.py (section 
 5 the engine gave up on it (failed load, block, load guard), -1 not recorded; it is the state at the word's last live decision (at the commit for a word the decoder did
 not decide). New timing stages: `llm_wake` (n 1: the wake had to load the model), `llm_wake_ready` (ms from the wake to the warm mark), `llm_load_unfinished`,
 `llm_load_auto_retry`, `llm_load_refused` (counts of load-guard events; ms = the count in the marker).
+
+**Schema 40: two models at once** (docs/engine-decoder.md section 84). The decoder row's last element `dual` (named in `tuning.decoder_fields`; it follows
+the elements of the earlier schemas) is null where the comparison model was off or nothing was recorded for the word, otherwise an array of eleven numbers
+`[status, live_index, cmp_index, live_over, cmp_over, live_in_time, cmp_in_time, live_ms, cmp_ms, matched, how]`:
+`status` 1 compared (both models answered), 2 skipped because the live model had work queued, 3 skipped because the comparison model was not loaded, 4 asked but no
+answer when the event closed (fields the model did not produce are -1 or null). `live_index` / `cmp_index`: index in the decoder row's
+`candidates` list (the typed string is the candidate with `is_literal` 1) of the reading each model's rule would commit, -1 none. `live_over` / `cmp_over`: how far the
+best other reading is past the margin that model's rule needed, in nats at 0.25 steps; above 0 the typed string is replaced; null unknown. `live_in_time` /
+`cmp_in_time`: 1 the model's answer was there by the commit plus the wait budget, 0 not, -1 unknown; the comparison model's flag is hypothetical, as if it had been the
+live model (the live turnaround with its own call time replaced by the comparison model's). `live_ms` / `cmp_ms`: each model's own call time in ms, null unknown.
+`matched`: which reading equals the text the user finally kept: 0 neither, 1 the live model's, 2 the comparison model's, 3 both (the two agree), -1 final unknown.
+`how`: how the word ended: 0 kept, 1 restored (undone), 2 fixed later, 3 taught, -1 unknown. Only words the live model was asked about carry the element. Numbers only:
+no strings. Readers of older documents find no `dual` name in `decoder_fields` and treat it as null.
+
+New counters (numbers only; counted like every counter while taps are collected): `dual.words` (words with a dual element), `dual.compared`, `dual.skipped_busy`,
+`dual.skipped_not_ready`, `dual.no_answer` (the four statuses), `dual.agree` / `dual.disagree` (compared words with the same / a different reading);
+the comparison worker's own requests `dual.asked`, `dual.answered`, `dual.busy`, `dual.not_ready`, `dual.failed`, `dual.preempted` (aborted by a live request);
+the cost of each model's calls `dual.live.calls`, `dual.live.wall_us`, `dual.live.cpu_us` and `dual.cmp.calls`, `dual.cmp.wall_us`, `dual.cmp.cpu_us` (CPU = the CPU time
+of that model's threads, microseconds); and the next word on a sample, each model's own top words after the same text: `dual.pred.sampled`, `answered`, `late`,
+`unused`, `dropped`, `n` (compared samples), `live1`, `live3`, `cmp1`, `cmp3` (the actual next word was the model's top 1 / among its top 3), `only_live1`, `only_cmp1`,
+`only_live3`, `only_cmp3` (hit by one model only); same layout as `prevmsg.*`. New timing stages (numbers only; the mean is `sum_ms / count`, the value is in the ms
+field): `dual_pss_both_mb`, `dual_pss_one_mb`, `dual_rss_both_mb`, `dual_rss_one_mb` (process memory in MB with both models loaded / only one).

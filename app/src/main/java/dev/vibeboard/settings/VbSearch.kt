@@ -232,6 +232,14 @@ object VbSearch {
             "model language llm advanced mixture custom own replacement margin threshold lead number tuning", VbScreen.MODEL),
         VbEntry("vb_llm_mix_reset", R.string.vb_llm_mix_reset, R.string.vb_llm_mix_reset_summary,
             "model language llm advanced mixture weights custom catalog default undo", VbScreen.MODEL),
+        VbEntry(LlmPrefs.COMPARE, R.string.vb_llm_compare, R.string.vb_llm_compare_summary,
+            "model language llm comparison compare second two models shadow background memory battery", VbScreen.MODEL),
+        VbEntry("vb_llm_cmp_import", R.string.vb_llm_cmp_import, R.string.vb_llm_cmp_import_summary,
+            "model language llm comparison compare second gguf file import load add", VbScreen.MODEL),
+        VbEntry("vb_llm_cmp_remove", R.string.vb_llm_cmp_remove, null,
+            "model language llm comparison compare second gguf delete erase", VbScreen.MODEL),
+        VbEntry("vb_llm_cmp_swap", R.string.vb_llm_cmp_swap, R.string.vb_llm_cmp_swap_summary,
+            "model language llm comparison compare second swap switch exchange main roles", VbScreen.MODEL),
     )
 
     /** the entries as search results: a result shows where the setting is and opens that screen */

@@ -11,37 +11,41 @@ import java.io.File
  */
 object ThreadCpu {
     const val NAME = "vb-llm"
+    /** the comparison model's worker (and its compute pool) is named so: its CPU is told apart from the live model's */
+    const val NAME2 = "vb-llm2"
     const val REFRESH_MS = 30_000L
 
-    /** test hook: the sum of the model threads' CPU time in ns (null: read /proc) */
+    /** test hook: the sum of the model threads' CPU time in ns (null: read /proc); the comparison model's threads count nothing there */
     @Volatile @JvmField var override: (() -> Long)? = null
 
-    @Volatile private var tids = IntArray(0)
-    @Volatile private var listedAt = 0L
+    private class Listed(@Volatile var tids: IntArray = IntArray(0), @Volatile var at: Long = 0L)
+    private val listed = java.util.concurrent.ConcurrentHashMap<String, Listed>()
     @Volatile private var usable = true
 
-    @JvmStatic fun forget() { listedAt = 0L }
+    @JvmStatic fun forget() { for (l in listed.values) l.at = 0L }
 
-    /** the sum over the model's threads, in ns; 0 when it cannot be read */
-    @JvmStatic fun modelNanos(): Long {
-        override?.let { return it() }
+    /** the sum over the threads named [name] (the live model's by default), in ns; 0 when it cannot be read */
+    @JvmStatic @JvmOverloads fun modelNanos(name: String = NAME): Long {
+        if (name == NAME) override?.let { return it() }
+        if (override != null) return 0L
         if (!usable) return 0L
         try {
+            val l = listed.getOrPut(name) { Listed() }
             val now = System.nanoTime() / 1_000_000L
-            if (now - listedAt > REFRESH_MS || listedAt == 0L) { tids = list(); listedAt = now }
+            if (now - l.at > REFRESH_MS || l.at == 0L) { l.tids = list(name); l.at = now }
             var sum = 0L
-            for (t in tids) sum += threadNanos(t)
+            for (t in l.tids) sum += threadNanos(t)
             return sum
         } catch (_: Throwable) { usable = false; return 0L }
     }
 
-    private fun list(): IntArray {
+    private fun list(name: String): IntArray {
         val dir = File("/proc/self/task").list() ?: return IntArray(0)
         val out = ArrayList<Int>()
         for (d in dir) {
             val tid = d.toIntOrNull() ?: continue
             val comm = try { File("/proc/self/task/$d/comm").readText().trim() } catch (_: Throwable) { continue }
-            if (comm == NAME) out.add(tid)
+            if (comm == name) out.add(tid)
         }
         return out.toIntArray()
     }

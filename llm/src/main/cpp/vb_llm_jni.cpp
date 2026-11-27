@@ -14,9 +14,14 @@
 
 namespace {
 
-vb::Llm g_llm;
-std::mutex g_mutex;
-std::vector<vb::NextWord> g_next;
+// Two model slots: the live model (0) and the comparison model (1). The slot a call uses is the calling thread's (NativeLlm.select, set once by each engine's worker thread); cancel and clearCancel name the slot.
+struct Slot { vb::Llm llm; std::mutex mu; std::vector<vb::NextWord> next; };
+Slot g_slots[2];
+thread_local int t_slot = 0;
+std::mutex g_init_mutex;
+#define g_llm (g_slots[t_slot].llm)
+#define g_mutex (g_slots[t_slot].mu)
+#define g_next (g_slots[t_slot].next)
 
 std::string to_utf8(JNIEnv *env, jstring s) {
     if (!s) return std::string();
@@ -76,7 +81,7 @@ extern "C" {
 // Returns llama.cpp's CPU feature string, or "" if no ggml CPU backend could be loaded.
 JNIEXPORT jstring JNICALL Java_dev_vibeboard_llm_NativeLlm_init(JNIEnv *env, jclass, jstring libDir) {
     try {
-        std::lock_guard<std::mutex> lock(g_mutex);
+        std::lock_guard<std::mutex> lock(g_init_mutex);
         return from_utf8(env, vb::Llm::init_backends(to_utf8(env, libDir)));
     } catch (...) {
         return from_utf8(env, std::string());
@@ -129,6 +134,9 @@ JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_setThreads(JNIEnv *, jcl
 // Lock-free on purpose: called from other threads while a long operation holds the mutex.
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_cancel(JNIEnv *, jclass) { g_llm.request_cancel(); }
 JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_clearCancel(JNIEnv *, jclass) { g_llm.clear_cancel(); }
+JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_select(JNIEnv *, jclass, jint slot) { t_slot = slot == 1 ? 1 : 0; }
+JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_cancelSlot(JNIEnv *, jclass, jint slot) { g_slots[slot == 1 ? 1 : 0].llm.request_cancel(); }
+JNIEXPORT void JNICALL Java_dev_vibeboard_llm_NativeLlm_clearCancelSlot(JNIEnv *, jclass, jint slot) { g_slots[slot == 1 ? 1 : 0].llm.clear_cancel(); }
 
 // [status, ms, msTokenize, nTokens, nEvaluated, nReused, restored, fresh, windowJump, windowReset]
 JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_setContext(JNIEnv *env, jclass, jstring text) {
