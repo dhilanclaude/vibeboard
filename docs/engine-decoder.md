@@ -2960,7 +2960,7 @@ copy like the tap samples, exported with the numbers. Nothing needs it: it is ev
 **Test hook.** A stored preference `vb_posture_test` ("two", "right", "left") forces the posterior ("one": one thumb, side unknown, section 81; the emulator cannot make thumb ellipses or
 two-thumb timing); nothing in the UI sets it.
 
-**Not yet.** The calibration is not used to seed the detector; the far-half angle of a thumb is assumed to be the angle it has on its own half;
+**Not yet.** (The calibration now seeds the side evidence: section 82.) The far-half angle of a thumb was assumed to be the angle it has on its own half (replaced, section 82);
 the swipe evidence is a generic constant; per-posture widths; the overlay's region view does not show the posture's map separately.
 
 
@@ -4014,3 +4014,33 @@ never is), `PostureStoreTest` (the table between the two one-thumb tables and sh
 **Not verified.** On a phone with real one-handed typing: the shadow counters above are the measure. The angle evidence itself is a separate
 weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.
 - Address fields (web-address fields covered by `vb_offsets_in_url_fields`): the key shapes and the overlay show the regions that decide there (the learned centers of the ordinary layout without context, the zero-prior regions); the overlay line says "address field". A Firefox address bar is recognized as an address field whatever variation it declares (a text field of an `org.mozilla.*` app with the Go action, single line; password and e-mail fields are decided first). The ordinary layout's touch model is made on demand (off the main thread) when an address field opens before any ordinary field, so the first address field has the learned centers too. The test hook's log line also appears in address fields (`url=1 alias=0|1`). Nothing typed there is learned or stored.
+
+## 82. Posture: which thumb (branch p2-posture2, second step; no schema change, counters only)
+
+Sections 63 and 81 left a weakness: the right thumb and the left thumb were told apart by comparing a far-half touch's angle with the angles
+learned for the two halves under two thumbs, on the assumption that a thumb keeps its angle when it reaches across. Calibration rounds showed the
+assumption fails for some grips: a thumb reaching across spreads its angle, and the near half's angle can change in a one-handed grip. The half
+whose two-thumb angles are broad then makes every tap look like "the other thumb", and the more taps were learned the more confidently the detector
+named the wrong side. (Not a sign or axis convention: the angles of the thumb's own half agree between two-thumb typing and its round.)
+
+**Which thumb, now.** The side evidence only splits the one-thumb probability between right and left (`PostureDetector.splitOneThumb`: the odds
+change, P(one thumb) does not), so one thumb versus two stays decided by timing and rollover alone and a wrong side can no longer make two-thumb
+typing look like one thumb.
+- With the person's calibration rounds (a right-thumb and a left-thumb round, each with at least 8 letter taps on each half, touch ellipse reported):
+  `SideModel`, built by `VbPosture.buildSide` from the stored rows (nothing new is stored; rebuilt when a round is redone or deleted). Per thumb and
+  half: the angle (12 bins over the half turn, smoothed around the circle), the minor axis and the pressure (normal distributions, spread shrunk
+  toward both thumbs' spread on that half). A tap's evidence is the log likelihood ratio of right over left, times 0.5, at most 2 nats.
+- Without them: only a tap on the right half counts, its angle compared with the two halves' learned angles as before; a tap on the left half
+  gives no side evidence. The calibration data showed the right-half comparison to be reliable and the left-half one not, so the detector stays
+  "side unknown" (section 81) rather than guess.
+Counters: `posture.one_side_calibrated` / `posture.one_side_proxy` (taps with one thumb likely, by the source of the side evidence).
+
+**Evaluation** (one person's calibration rounds, held out by blocks, aggregates only in the project notes): the side is called correctly far more
+often with the model than with the old comparison, and two-thumb taps are never taken for one thumb by it. Landing offsets were tried and not
+used (they need the intended key and added little); about 30 taps per thumb are enough for the model, more do not help within a session.
+
+**Tests.** `SideModelTest`, `PostureTest` (each thumb named with a model, two thumbs stay two, the side evidence leaves P(one thumb) as it is, no
+calibration: a spread right-thumb angle on the left half is never called left), `PostureStoreTest` (the model from stored rows, the store's rows).
+
+**Not verified.** Real one-handed typing: the shadow split of section 81 shows it. The calibration is one session; a different grip on another day
+may need a redo.
