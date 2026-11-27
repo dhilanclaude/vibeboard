@@ -112,7 +112,8 @@ object LiveDecoder {
     /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
     /** 23: the model is asked about a lone letter where the decoder is unsure (6 nats; section "The model for one-letter words"): single letters typed as meant (variables, initials) stay, slips of a / I are still repaired */
     /** 24: a single Backspace tap inside a word may be read at the word's decision as a tap aimed at a letter, the letter it deleted restored (DecoderParams.pBkspLetter; acts only with the switch vb_bksp_missed_letter, off by default; docs section "A Backspace tap read as a missed letter") */
-    const val RULE_VERSION = 24
+    /** 25: the spelling channel is a mixture: an extra letter is priced by the flat letter-blind model (a stray tap at any key, rate 0.03) plus the letter tables (rate 0.2), not the tables alone; an extra letter far from its neighbors costs no more than before the channel (docs section "The spelling channel as a mixture") */
+    const val RULE_VERSION = 25
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
@@ -125,7 +126,7 @@ object LiveDecoder {
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = 0.03
     /** the spelling channel (dev.vibeboard.engine.decode.SpellingChannel, docs/engine-decoder.md section "Spelling mistakes as edits of the channel"), setting
-     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data; off, the flat model of [SPELLING_RATE] as before */
+     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 24); off, the flat model of [SPELLING_RATE] alone as before */
     const val PREF_SPELLING_CHANNEL = "vb_spelling_channel"
     const val DEFAULT_SPELLING_CHANNEL = true
     @Volatile @JvmStatic var spellingChannel = DEFAULT_SPELLING_CHANNEL
