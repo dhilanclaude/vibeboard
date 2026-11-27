@@ -284,6 +284,26 @@ the lift) and of those `longpress.letter.slid1` / `slid2` (the finger then went 
 `longpress.letter.down1` (at least one key width downward: the popup opens above the key, so this is no choice among its entries: most likely a swipe
 that the long press took).
 
+### touch.bksp_log
+
+Schema 43. `{"fields": [...], "rows": [...]}`: one row of integers per qualifying Backspace tap inside a committed word (docs/engine-decoder.md, "A
+Backspace tap read as a missed letter": one press that deleted one letter of a word typed here, not its first letter, no repeat, not one of a run of
+deletions; at most the last two of a word), oldest first, at most 500 (the oldest goes), same gating as the taps, left out with the tap samples
+(backup copy, "Only what typing needs"). The privacy class of `touch.sample`: key codes and offsets of single taps, no text. The outcome is filled in
+when the word is final.
+
+- `day`, `build` (versionCode), `profile` (keyboard profile index).
+- `pos`: where the deleted letter stood in the word (0 = first); `letters`: letters of the word as committed by the taps.
+- `deleted`: key code the deleted tap typed; `next`: key code of the first tap after the Backspace (-1: the word ended there).
+- `bk_dx_100`, `bk_dy_100`: the Backspace tap's offset from Backspace's center; `del_dx_100`, `del_dy_100`: the deleted tap's from the center of the
+  key it typed (hundredths of the letter pitch, y down; -9999 unknown).
+- `gap_before_ms` (deleted tap's touch-down to the Backspace's), `gap_after_ms` (Backspace's to the next tap's; -1 none), `duration_ms` (the
+  Backspace's own; -1 unknown).
+- `considered`, `in_reach`: the word's qualifying taps given to the decoder and searched (-1: the decoder did not decide the word).
+- `lead_4`: the best letter reading's lead over the typed string in quarter nats (-9999: none); `wins`: it won (or, setting off, would have won) the
+  decision; `live`: the setting `vb_bksp_missed_letter` was on.
+- `outcome`: 0 kept, 1 changed by hand to the letter reading's word, 2 changed by hand to another word, 3 restored to the typed string, -1 not known.
+
 ### tuning
 
 `events`: ring of the last 5000 word-boundary events, oldest first. Row fields (`tuning.fields`): `day, field_class`

@@ -137,6 +137,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
         VbTypingSettings.PREF_COMPLETIONS,
         VbTypingSettings.PREF_SPELLING_CHANNEL,
+        VbTypingSettings.PREF_BKSP_LETTER,
         VbTypingSettings.PREF_STRIP_PASTE, // last: rows added above move the others' switches down
     )
     SearchSettingsScreen(
@@ -471,6 +472,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_spelling_channel, R.string.vb_spelling_channel_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SPELLING_CHANNEL)
+    },
+    Setting(context, VbTypingSettings.PREF_BKSP_LETTER,
+        R.string.vb_bksp_missed_letter, R.string.vb_bksp_missed_letter_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_BKSP_LETTER)
     },
     Setting(context, VbTypingSettings.PREF_STRIP_PASTE,
         R.string.vb_strip_paste, R.string.vb_strip_paste_summary
