@@ -35,7 +35,7 @@ class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profi
  * (Enter, period, space, ...) are what layout changes move, and nothing says where they were.
  *
  * Only letters and digits get an offset: function and punctuation keys (123, comma, period, space, Enter, Shift, backspace, ...)
- * keep their stock cells, so their rows in the table are zero (with the number of taps seen). Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins; taps counted as "far" are not in the sums)
+ * keep their stock cells, so their rows in the table are zero (with the number of taps seen). Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins, older weeks weighed down by [HALF_LIFE_WEEKS]; taps counted as "far" are not in the sums)
  * is shrunk toward the mean of its group (same row, same half of the keyboard) with weight n/(n+[KEY_PRIOR]); the group mean, taken
  * over all taps of the group, is shrunk toward zero with weight n/(n+[GROUP_PRIOR]); keys without data get their group's value; the
  * length of an offset is clamped to half the smaller side of the key's cell.
@@ -46,9 +46,16 @@ object OffsetBuilder {
     const val CENTRE_TOLERANCE_PX = 2f
     const val SIZE_TOLERANCE_PX = 3f
     const val SCALAR_TOLERANCE_PX = 0.5f
+    /**
+     * The landing offsets of older weeks count less: a week's taps weigh 0.5^(age / [HALF_LIFE_WEEKS]), age = how many weeks with data are newer.
+     * A person's mean landing point drifts (grip, posture, a new phone case); with every stored week weighing the same the centers lag behind
+     * it. With the half-life they follow. Counts ([KeyMean.n], the shrinkage) stay the plain tap counts.
+     */
+    const val HALF_LIFE_WEEKS = 1.0
 
     /** What the shrinkage does; the defaults are what the keyboard uses. [perKey] false gives every key its group's value (no key level). */
-    class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true, val space: SpaceParams = SpaceParams())
+    class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true, val space: SpaceParams = SpaceParams(),
+                 /** [HALF_LIFE_WEEKS]; infinity: every week weighs the same (before) */ val halfLifeWeeks: Double = HALF_LIFE_WEEKS)
 
     /** The mean landing point of the taps of a key, in px from the center of its cell, and how many taps there are. */
     class KeyMean(val n: Double, val mx: Double, val my: Double)
@@ -71,7 +78,11 @@ object OffsetBuilder {
             matchers.add(matcher)
         }
 
-        val n = HashMap<Int, Double>(); val sx = HashMap<Int, Double>(); val sy = HashMap<Int, Double>()
+        // how old each week's data is: the number of newer weeks with data (weeks are yyyyww numbers: their order is time order)
+        val weeks = stats.cells.keys.map { it.week }.distinct().sortedDescending()
+        val weekWeight = HashMap<Int, Double>()
+        for ((age, wk) in weeks.withIndex()) weekWeight[wk] = Math.pow(0.5, age / params.halfLifeWeeks)
+        val n = HashMap<Int, Double>(); val wn = HashMap<Int, Double>(); val sx = HashMap<Int, Double>(); val sy = HashMap<Int, Double>()
         val vsy = HashMap<Int, Double>(); val vsyy = HashMap<Int, Double>()   // vertical sums of the letters, for the space boundary
         var spN = 0.0; var spX = 0.0; var spXX = 0.0; var spY = 0.0; var spYY = 0.0 // taps that registered as Space
         val usedProfiles = HashSet<Int>()
@@ -81,6 +92,7 @@ object OffsetBuilder {
             val taps = c.v[TouchCell.N]
             if (taps <= 0.0) continue
             val pitch = stats.profiles[k.profile].pitch.toDouble()
+            val ww = weekWeight[k.week] ?: 1.0
             if (Keys.isAlignable(k.target)) {
                 vsy.merge(k.target, c.v[TouchCell.SDY] * pitch, Double::plus)
                 vsyy.merge(k.target, c.v[TouchCell.SDYY] * pitch * pitch, Double::plus)
@@ -90,13 +102,14 @@ object OffsetBuilder {
                 spY += c.v[TouchCell.SDY] * pitch; spYY += c.v[TouchCell.SDYY] * pitch * pitch
             }
             n.merge(k.target, taps, Double::plus)
-            sx.merge(k.target, c.v[TouchCell.SDX] * pitch, Double::plus)
-            sy.merge(k.target, c.v[TouchCell.SDY] * pitch, Double::plus)
+            wn.merge(k.target, ww * taps, Double::plus)
+            sx.merge(k.target, ww * c.v[TouchCell.SDX] * pitch, Double::plus)
+            sy.merge(k.target, ww * c.v[TouchCell.SDY] * pitch, Double::plus)
             usedProfiles.add(k.profile)
         }
         used.addAll(usedProfiles.sorted())
         val means = HashMap<Int, KeyMean>()
-        for ((code, taps) in n) means[code] = KeyMean(taps, sx[code]!! / taps, sy[code]!! / taps)
+        for ((code, taps) in n) { val w = wn[code]!!; means[code] = KeyMean(taps, sx[code]!! / w, sy[code]!! / w) }
         val letters = HashMap<Int, KeyVar>()
         for ((code, taps) in n) if (Keys.isAlignable(code)) letters[code] = KeyVar(taps, vsy[code] ?: 0.0, vsyy[code] ?: 0.0)
         return fromMeans(means, g, params, used, SpaceInput(letters, if (spN > 0) SpaceSums(spN, spX, spXX, spY, spYY) else null), columnsOut)

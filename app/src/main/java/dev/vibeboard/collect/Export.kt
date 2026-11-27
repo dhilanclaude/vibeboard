@@ -58,7 +58,8 @@ object CollectCodec {
     /** 37: export-only keys learner_word{i}_review (per learned weight: estimate, range over the two label models, standard error, applied; then words not learned and the rule and key decision versions of the block), learner_word_review_fields and learner_word_resets; the margins in learner_word{i}_applied/_estimate are always the defaults (docs/engine-decoder.md section 75) */
     /** 39: counters prior.first_age.KIND.R|P.BIN and prior.first_age.N (the age of the model table's request at the first tap of a word, a small histogram, numbers only) and the export-only key key_table_first_age_edges (the bins' lower edges in ms; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 82) */
     /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
-    const val SCHEMA = 40
+    /** 41: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
+    const val SCHEMA = 41
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -221,6 +222,9 @@ object CollectCodec {
             raw(","); name("rows"); list(pcells) { (k, a) -> raw("["); i(k.profile); raw(","); i(k.posture); raw(","); i(k.target); for (v in a) { raw(","); d(v) }; raw("]") }
             raw("}")
             raw(","); name("posture_model"); list((s.postureModel ?: DoubleArray(0)).asList()) { d(it) }
+            raw(","); name("swipe_log"); raw("{"); name("fields"); strs(dev.vibeboard.swipe.SwipeLog.FIELDS)
+            raw(","); name("rows"); list(s.swipeLog) { r -> ints(*r) }
+            raw("}")
             raw(","); name("calibration"); raw("{"); name("fields"); strs(VbPosture.CALIB_FIELDS)
             raw(","); name("rows"); list(s.calibration.entries.sortedBy { it.key }.flatMap { it.value }) { r -> ints(*r) }
             raw("}")
@@ -472,6 +476,15 @@ object CollectCodec {
                 "posture_model" -> {
                     val v = ArrayList<Double>(); p.array { v += p.double() }
                     if (v.size == dev.vibeboard.engine.decode.PostureLearned.SIZE) stats.postureModel = v.toDoubleArray()
+                }
+                "swipe_log" -> p.obj { m ->
+                    if (m == "rows") {
+                        val nf = dev.vibeboard.swipe.SwipeLog.FIELDS.size
+                        p.array {
+                            val r = ArrayList<Int>(); p.array { _ -> r += p.int() }
+                            if (r.size == nf) stats.swipeLog.add(r.toIntArray())
+                        }
+                    } else p.skip()
                 }
                 "calibration" -> p.obj { m ->
                     if (m == "rows") {

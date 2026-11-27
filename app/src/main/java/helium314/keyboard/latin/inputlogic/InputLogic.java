@@ -717,6 +717,7 @@ public final class InputLogic {
     private void vbCommitAtEnd() {
         final String typed = mWordComposer.getTypedWord();
         dev.vibeboard.glue.LlmGlue.onCommit(typed, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
+        dev.vibeboard.swipe.SwipeTyping.wordCommitted(typed, mWordComposer.isBatchMode()); // vibeboard: a deleted swipe's row learns what came in its place
         VbCollect.onCommit(typed, typed, LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD, LastComposedWord.NOT_A_SEPARATOR,
                 null, null, mWordComposer.isBatchMode());
     }
@@ -3362,6 +3363,7 @@ public final class InputLogic {
         // what user typed. Note: currently this is done much later in
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
+        dev.vibeboard.swipe.SwipeTyping.wordCommitted(chosenWord, mWordComposer.isBatchMode()); // vibeboard: a deleted swipe's row learns what came in its place
         VbCollect.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", chosenWord, commitType, // vibeboard
                 separatorString, chosenWordInfo, mSuggestedWords, mWordComposer.isBatchMode());
         dev.vibeboard.shadow.PrevCheck.afterCommit(chosenWord, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: shadow right-context check of the word before (lowest model priority, nothing visible)

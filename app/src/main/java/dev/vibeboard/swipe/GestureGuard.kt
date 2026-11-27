@@ -22,12 +22,16 @@ class GestureGuard {
     private var downCode = 0
     private var guarded = false
     private var maxDistSq = 0.0
+    private var downTime = 0L
+    private var downPopup = false
+    private var atTimer = false
     // the recent positions (ring), for the speed at the timeout
     private val xs = IntArray(RING); private val ys = IntArray(RING); private val ts = LongArray(RING)
     private var n = 0; private var at = 0
 
     /** the finger went down at ([x], [y]) on the key [code] (0: no key) at [time] */
-    fun down(x: Int, y: Int, code: Int, time: Long = 0L) {
+    fun down(x: Int, y: Int, code: Int, time: Long = 0L, popup: Boolean = false) {
+        downTime = time; downPopup = popup; atTimer = false
         longPressed = false; swipeStarted = false; downX = x; downY = y; downCode = code
         guarded = code > 0 && Character.isLetterOrDigit(code)
         maxDistSq = 0.0; n = 0; at = 0
@@ -38,10 +42,33 @@ class GestureGuard {
         xs[at] = x; ys[at] = y; ts[at] = time; at = (at + 1) % RING; if (n < RING) n++
         val dx = (x - downX).toDouble(); val dy = (y - downY).toDouble()
         maxDistSq = maxOf(maxDistSq, dx * dx + dy * dy)
+        if (longPressed) { lpMaxDown = maxOf(lpMaxDown, y - lpY); lpMaxDist = maxOf(lpMaxDist, Math.hypot((x - lpX).toDouble(), (y - lpY).toDouble())) }
     }
 
     /** the long press fired (its popup opened, or its single popup character was typed); from then on, a lift after the popup went away types nothing */
-    fun longPressFired() { if (!swipeStarted && guarded) longPressed = true }
+    fun longPressFired() {
+        if (!swipeStarted && guarded) {
+            longPressed = true
+            val last = (at - 1 + RING) % RING
+            lpX = xs[last]; lpY = ys[last]; lpMaxDown = 0; lpMaxDist = 0.0
+        }
+    }
+
+    // after a long press on a letter or digit: how far the finger went from where the press fired (the popup opens above the key: a slide down is no choice
+    // among its entries), counted at the lift (numbers only) so that the export shows how often a long press took what was meant as a swipe
+    private var lpX = 0; private var lpY = 0; private var lpMaxDown = 0; private var lpMaxDist = 0.0
+
+    /** a move while the long press's popup is showing (the popup takes the moves; this only follows the finger) */
+    fun movedOnPopup(x: Int, y: Int, time: Long) = sample(x, y, time)
+
+    /** the finger lifted: counts what a long press on a letter or digit was followed by ([keyWidth] the keyboard's common key width) */
+    fun lifted(keyWidth: Int) {
+        if (!guarded || !longPressed || keyWidth <= 0) return
+        count(C_LP)
+        if (lpMaxDist >= keyWidth) count(C_LP_SLID1)
+        if (lpMaxDist >= 2.0 * keyWidth) count(C_LP_SLID2)
+        if (lpMaxDown >= keyWidth) count(C_LP_DOWN1)
+    }
 
     /**
      * A move to ([x], [y]) at [time] while no word swipe runs; [gestures]: gestures are handled for this finger now. True when this move starts the swipe
@@ -76,7 +103,8 @@ class GestureGuard {
             val d = Math.hypot((xs[last] - xs[j]).toDouble(), (ys[last] - ys[j]).toDouble())
             moving = d / dt * 1000.0 >= SPEED_KEY_WIDTHS_PER_S * keyWidth
         }
-        if (moving) swipeStarted = true
+        if (moving) { swipeStarted = true; atTimer = true }
+        count(if (moving) C_TIMER_MOVING else C_TIMER_RESTING)
         return !moving
     }
 
@@ -88,6 +116,15 @@ class GestureGuard {
 
     /** whether the word swipe starts now without HeliBoard's fast-move detection: the swipe has clearly started and the finger is on another key [code] */
     fun forceStart(code: Int): Boolean = swipeStarted && !longPressed && code != downCode
+
+    /**
+     * The word swipe started at [time] ([forced]: by [forceStart], else by HeliBoard's own detection); [longPressMs] the configured long-press timeout.
+     * Noted for the swipe's row of numbers ([SwipeLog]): how it started, how long after the touch-down, whether the key under the touch-down has a popup.
+     */
+    fun swipeBegan(time: Long, forced: Boolean, longPressMs: Int) {
+        val kind = if (!forced) SwipeLog.START_DETECTED else if (atTimer) SwipeLog.START_GUARD_TIMER else SwipeLog.START_GUARD_MOVED
+        SwipeLog.started(kind, time - downTime, downPopup, longPressMs)
+    }
 
     companion object {
         /** before the timer fires, this far from the start is a swipe at once (phase2a-82's only criterion) */
@@ -101,5 +138,15 @@ class GestureGuard {
         const val SPEED_KEY_WIDTHS_PER_S = 1.5
         const val SPEED_WINDOW_MS = 40L
         private const val RING = 16
+
+        // counters (numbers only): what the long-press timer found on a guarded key while gestures were handled, and what followed a long press there
+        const val C_TIMER_MOVING = "swipe.guard.timer_moving"
+        const val C_TIMER_RESTING = "swipe.guard.timer_resting"
+        const val C_LP = "longpress.letter"
+        const val C_LP_SLID1 = "longpress.letter.slid1"
+        const val C_LP_SLID2 = "longpress.letter.slid2"
+        const val C_LP_DOWN1 = "longpress.letter.down1"
+        /** where the counts go (tests replace it) */
+        @JvmField var count: (String) -> Unit = { try { dev.vibeboard.collect.VbCollect.countOnly(it) } catch (_: Throwable) {} }
     }
 }

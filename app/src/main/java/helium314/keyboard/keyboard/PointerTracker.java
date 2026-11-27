@@ -728,7 +728,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mVbBackspaceSent = false; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
-        mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime); // vibeboard
+        mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime, key != null && key.getPopupKeys() != null); // vibeboard
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
         // pointer's KeyDetector always allows key selection by dragging finger, such as
@@ -819,11 +819,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (isShowingPopupKeysPanel()) {
             return;
         }
-        if (!sInGesture && key != null && Character.isLetter(key.getCode()) && mVbGuard.mayStartSwipe() // vibeboard: never after a long press
-                && (mBatchInputArbiter.mayStartBatchInput(this)
-                    || (mVbGuard.forceStart(key.getCode()) && mBatchInputArbiter.forceStartBatchInput(this)))) { // vibeboard: a slow but clear swipe
-            sListener.resetMetaState(); // avoid metaState getting stuck, doesn't work with gesture typing anyway
-            sInGesture = true;
+        if (!sInGesture && key != null && Character.isLetter(key.getCode()) && mVbGuard.mayStartSwipe()) { // vibeboard: never after a long press
+            final boolean detected = mBatchInputArbiter.mayStartBatchInput(this);
+            if (detected || (mVbGuard.forceStart(key.getCode()) && mBatchInputArbiter.forceStartBatchInput(this))) { // vibeboard: a slow but clear swipe
+                mVbGuard.swipeBegan(eventTime, !detected, Settings.getValues().mKeyLongpressTimeout); // vibeboard: how it started (SwipeLog)
+                sListener.resetMetaState(); // avoid metaState getting stuck, doesn't work with gesture typing anyway
+                sInGesture = true;
+            }
         }
         if (sInGesture) {
             if (key != null) {
@@ -857,6 +859,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             final int translatedX = mPopupKeysPanel.translateX(x);
             final int translatedY = mPopupKeysPanel.translateY(y);
             mPopupKeysPanel.onMoveEvent(translatedX, translatedY, mPointerId, eventTime);
+            mVbGuard.movedOnPopup(x, y, eventTime); // vibeboard: where the finger goes after a long press (counted at the lift)
             onMoveKey(x, y);
             if (mIsInSlidingKeyInput) {
                 sDrawingProxy.showSlidingKeyInputPreview(this);
@@ -1144,6 +1147,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         sTimerProxy.cancelKeyTimersOf(this);
+        mVbGuard.lifted(mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0); // vibeboard: what followed a long press on a letter (counters)
         final boolean isInDraggingFinger = mIsInDraggingFinger;
         final boolean isInSlidingKeyInput = mIsInSlidingKeyInput;
         resetKeySelectionByDraggingFinger();

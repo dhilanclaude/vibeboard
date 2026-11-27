@@ -54,6 +54,11 @@ object SwipeModel {
     /** tests: what the last [rerank] did (one of the timing names below) */
     @Volatile @JvmField var lastOutcomeForTest: String? = null
 
+    /** What the model did for the last swipe ([SwipeLog]): [status] one of SwipeLog.MODEL_*, the wait in ms, the scores of the first candidates in time (else null). */
+    class Info(val status: Int, val waitMs: Float, val scores: DoubleArray?)
+    /** set by [rerank] on its thread before it returns; read right after by the same thread */
+    @Volatile @JvmStatic var lastInfo: Info? = null; private set
+
     // timing entries (numbers only)
     const val T_USED = "swipe_model_used"          // ms = the wait (0: the answer was there), n = 1 if it changed the first word
     const val T_TIMEOUT = "swipe_model_timeout"    // ms = the wait
@@ -89,7 +94,7 @@ object SwipeModel {
     @JvmStatic fun rerank(cands: List<SwipeCandidate>, collecting: Boolean): List<SwipeCandidate> {
         val ctx = context
         context = null
-        if (cands.size < 2 || ctx == null || !ready()) { outcome(T_NONE, 0f, 0, collecting); return cands }
+        if (cands.size < 2 || ctx == null || !ready()) { lastInfo = Info(SwipeLog.MODEL_NONE, 0f, null); outcome(T_NONE, 0f, 0, collecting); return cands }
         val set = cands.take(SwipeMix.CANDIDATES)
         val words = set.map { it.word }
         val ask = Ask(Keep.ticket())
@@ -102,15 +107,16 @@ object SwipeModel {
         val plan = if (forced > 0L) AdaptiveWait.Plan(AdaptiveWait.Kind.WAIT, forced, 0, 0) else answerTimes.plan(0f, WAIT_MS)
         var waited = 0f
         if (ask.latch.count > 0L) {
-            if (plan.waitMs <= 0L) { ask.committedAt = System.nanoTime(); outcome(T_SKIPPED, 0f, 0, collecting); return cands }
+            if (plan.waitMs <= 0L) { ask.committedAt = System.nanoTime(); lastInfo = Info(SwipeLog.MODEL_SKIPPED, 0f, null); outcome(T_SKIPPED, 0f, 0, collecting); return cands }
             val t0 = System.nanoTime()
             val ok = try { ask.latch.await(plan.waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
             waited = (System.nanoTime() - t0) / 1e6f
-            if (!ok) { ask.committedAt = System.nanoTime(); outcome(T_TIMEOUT, waited, 0, collecting); return cands }
+            if (!ok) { ask.committedAt = System.nanoTime(); lastInfo = Info(SwipeLog.MODEL_TIMEOUT, waited, null); outcome(T_TIMEOUT, waited, 0, collecting); return cands }
         }
         val sc = ask.scores
         val out = if (sc == null) null else SwipeMix.rerank(set, sc, profileNgram(), profileModel())
-        if (out == null) { outcome(T_NONE, waited, 0, collecting); return cands }
+        if (out == null) { lastInfo = Info(SwipeLog.MODEL_NONE, waited, null); outcome(T_NONE, waited, 0, collecting); return cands }
+        lastInfo = Info(if (out[0] !== set[0]) SwipeLog.MODEL_CHANGED else SwipeLog.MODEL_KEPT, waited, sc?.clone())
         outcome(T_USED, waited, if (out[0] !== set[0]) 1 else 0, collecting)
         return out + cands.drop(set.size)
     }
@@ -135,5 +141,5 @@ object SwipeModel {
     private fun profileNgram(): Double = try { dev.vibeboard.llm.ModelProfiles.active.swipeNgramWeight } catch (_: Throwable) { SwipeMix.NGRAM_WEIGHT }
     private fun profileModel(): Double = try { dev.vibeboard.llm.ModelProfiles.active.swipeModelWeight } catch (_: Throwable) { SwipeMix.MODEL_WEIGHT }
 
-    fun reset() { context = null; answerTimes.reset(); answerForTest = null; answerDelayMsForTest = 0L; readyForTest = null; lastOutcomeForTest = null; forcedWaitMs = 0L }
+    fun reset() { context = null; answerTimes.reset(); answerForTest = null; answerDelayMsForTest = 0L; readyForTest = null; lastOutcomeForTest = null; forcedWaitMs = 0L; lastInfo = null }
 }

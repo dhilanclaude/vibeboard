@@ -188,13 +188,10 @@ finite is not added).
 
 **What one row can and cannot reveal.** Every number is a sum over swipes of a quantity that does not depend on which keys the path visits: offsets and spreads are
 averages over the whole trace, the move counts only say how long the path was, the end terms are distances from whatever the first and last keys were. No key code,
-no letter, no order, no time and no text is in a row. The sums are stored only in **batches of at least 10 kept swipes**: they are added up in memory and reach the
-statistics store (and so the export) only as a whole batch; a partial batch is lost when the keyboard process ends and is never written. So the smallest change
-anyone can see between two stored states is a batch of ten swipes, which reveals ten swipes' average offset and sloppiness and their total path length, never one
-swipe, one word or one path. Per-key offsets are deliberately not collected (per-key sums would tell which keys the words used).
+no letter, no order, no time and no text is in a row. Until schema 40 the sums were stored only in batches of at least 10 kept swipes of one keyboard profile and week (a partial batch was lost when the keyboard process ended), so that no stored difference isolated one swipe; someone who swipes a few words a day never filled a batch and the personal fit never started. **Schema 41 stores a kept swipe's sums at once** (one swipe per row change): each swiped word has its own row of numbers in `touch.swipe_log` anyway. Per-key offsets are deliberately not collected (per-key sums would tell which keys the words used).
 
 Same gating as the taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off, nothing
-while the incognito switch is on). "Erase collected data" removes the rows, the batch in memory and the parameters fitted from them. The fit (`SwipePersonal`) runs off
+while the incognito switch is on). "Erase collected data" removes the rows and the parameters fitted from them. The fit (`SwipePersonal`) runs off
 the main thread at idle moments (field end, keyboard hidden) from all rows added up; the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
 shows how many kept swipes are behind the current fit (0 below 10: the defaults).
 
@@ -250,6 +247,42 @@ many taps were offered. Row fields (`touch.sample.fields`): `profile, tier, targ
 `prev_same_dx_100`, `prev_same_dy_100` (that touch's offset from its own key), `prev_key` (0 none), `major_100`, `minor_100`
 (in P x 100), `orientation_100` (rad x 100), `swapped`, `position` (0 first, 1 inner, 2 last letter of the word),
 `length_class` (0 <=3, 1 4-6, 2 7+ letters). Taps with |d| > 2.5 are not sampled.
+
+### touch.swipe_log
+
+Schema 41. `{"fields": [...], "rows": [...]}`: one row of integers per swiped word, oldest first, at most 500 (the oldest goes), same gating as the
+taps (nothing from password, incognito or no-learning fields, nothing with collection off). Left out of the backup copy with the tap samples. A row is
+written when the word's outcome is known. **No letter, word, key code or trace point is in a row**: the candidates are rows of scores in the
+decoder's order and the final word is a rank. Scores are natural logs x 100; `-99999` means "not computed" (no model answer, a fifth candidate that
+does not exist, a word without a path).
+
+- `day` (local day number), `build` (versionCode), `cands` (candidates the decoder returned, at most 64), `listed` (the same; the whole ranked list is
+  kept in memory until the outcome).
+- `model`: 0 no model, no context or no answer; 1 skipped (the wait plan expected the answer too late); 2 timeout; 3 answered in time, order kept;
+  4 answered in time and changed the first word. `model_wait_ms`: how long the swipe waited for it.
+- `committed`: the decoder's rank of the word that was committed (the strip's first word; above 0 when the model reordered).
+- `outcome`: 1 kept; 2 replaced by a strip word (`outcome_slot` 2 or 3); 3 deleted by Backspace right after, with nothing (no word) typed in its
+  place before the field ended or the next swipe; 4 deleted and a word typed by taps in its place; 5 deleted and swiped again.
+- `final_rank`: the final word's place in the decoder's whole ranked list (0 = the decoder's first word; -1 not found by the search at all;
+  -2 unknown). For outcome 4 and 5 the final word is the next word committed after the delete. `final_strip`: its place in the strip (0..2; -1 not
+  shown). For a final word the search did not find (`final_rank` -1): `final_in_lexicon` (1 in the main or the user's lexicon), `final_shape_100`
+  (its shape log-likelihood for this trace: `-99999` when its path cannot be aligned) and `final_lm_100` (its n-gram score in the swipe's context);
+  these tell a word the search missed (shape close to the candidates') from a word the trace never drew.
+- the trace: `len_100` (drawn length, key pitches x 100), `duration_ms`, `speed_100` (pitches per second x 100) and the speeds of its first and last
+  third of time, `points`; `start_edge`, `end_edge` (0 inside, 1 within half a key of the letters' left edge, 2 of the right edge).
+- the start: `start_popup` (1 the key under the touch-down has a long-press popup), `start_kind` (0 HeliBoard's own gesture detection, 1 the guard:
+  moved half a key before the long-press timer, 2 the guard: still moving when the timer fired, -1 unknown), `start_ms` (touch-down to the swipe's
+  start), `longpress_ms` (the configured long-press timeout); `trimmed` (0 whole trace, 1 a run-on to the space bar cut, 2 cut at the bar).
+- `posture` (0 two thumbs, 1 right thumb, 2 left thumb: what the touch model decides with) and `posture_one_100` (P(one thumb) x 100);
+  `personal` (kept swipes behind the personal swipe parameters in use, 0 the defaults); `user_cands` (candidates from the user's words).
+- per candidate `c0` .. `c4` in the decoder's order: `shape_100` (shape log-likelihood), `lm_100` (the decoder's language-model score),
+  `model_100` (the model's whole-word log probability when it answered in time), `user` (1 from the user's words), `strip` (place in the strip, -1).
+
+Counters (no schema change): `swipe.guard.timer_moving` / `swipe.guard.timer_resting` (what the long-press timer found on a letter or digit while
+gestures were handled: a swipe starting, or a long press); `longpress.letter` (long presses on a letter or digit that stayed long presses, counted at
+the lift) and of those `longpress.letter.slid1` / `slid2` (the finger then went at least one / two key widths from where the press fired) and
+`longpress.letter.down1` (at least one key width downward: the popup opens above the key, so this is no choice among its entries: most likely a swipe
+that the long press took).
 
 ### tuning
 

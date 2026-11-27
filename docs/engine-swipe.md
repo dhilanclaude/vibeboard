@@ -410,7 +410,7 @@ the population values as prior (section 4.5: helps from about 20 kept swipes).
 
 - **Collection.** `SwipeTyping` holds the last swipe's trace in memory until its outcome is known; for a kept swipe (first word stayed, or the strip's second or
   third replaced it, for the picked word) `SwipeSums.of` reduces it to the 25 sums on the collection thread and the trace is dropped; a deleted swipe adds nothing.
-  `Collector` adds the sums per profile and ISO week in memory and writes them to the statistics store only as a batch of 10 (`SwipeFitStore.BATCH`). Same gating as
+  `Collector` adds the sums per profile and ISO week in memory and writes them to the statistics store once `SwipeFitStore.BATCH` swipes have come together (10 until schema 40, now 1: at once). Same gating as
   the tap statistics; schema 13 (`touch.swipe_fit`); "Erase collected data" clears rows, batch and fit.
 - **Fit.** `SwipePersonal.fit(sums, defaults)` at idle moments, off the main thread: one closed-form step of `SwipeFit` on the sums; every estimate is then
   shrunk toward the default: `theta = (n x estimate + 20 x default) / (n + 20)` (spreads as variances; n = kept swipes; 20 from section 4.5); then clamped:

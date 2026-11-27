@@ -235,6 +235,16 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
     private fun lexOf(key: Long): Lexicon = tries[(key ushr 32).toInt()].lex
 
     /** Stage 2 likelihood: log P(trace | word) for each word of the shortlist (-inf where the word cannot be aligned). */
+    /**
+     * The shape log-likelihood of [word] for [trace] as [rescore] gives it to a listed word, whether or not the search found the word; null when the
+     * trace is a tap or the word has no path (a character outside a..z and the apostrophe); -infinity when its path cannot be aligned to the trace.
+     */
+    fun shapeOf(trace: SwipeTrace, word: String): Double? {
+        val r = Resampled.of(trace, pitch, params.step, params.minPoints, params.maxPoints, params.minLength) ?: return null
+        val k = SwipeKeys.pathKeys(word) ?: return null
+        return scorer.logLik(r, k)
+    }
+
     fun rescore(sl: Shortlist): DoubleArray = DoubleArray(sl.words.size) { scorer.logLik(sl.trace, SwipeKeys.pathKeys(sl.words[it])!!) }
 
     /**

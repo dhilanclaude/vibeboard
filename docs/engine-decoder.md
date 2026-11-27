@@ -4192,3 +4192,34 @@ letter other than a / i is never replaced) was worse than the model's own contex
 margin 0.5 + 2.5 as for two-letter words. Cost: 0.4 to 2.7 requests per 100 words in ordinary text, 0.7 to 9 in mathematical prose (the model costs about 30 to 45 ms
 a request on the phone, against 80 to 90 requests per 100 words today). Rule version 23. Variables inside a formula are not evaluated (the corpus has no formulas:
 sentences with symbols were dropped), nor are initials (not identifiable in the dump).
+
+## 87. One row of numbers per swiped word; one-thumb swipes; the personal swipe fit stored at once (schema 41, branch p2-swipethumb)
+
+Why: what goes wrong with swiped words could not be read from an export (swipe events carried no candidates and no outcome). Now each swiped word leaves a row of numbers (`touch.swipe_log`, docs/vibeboard-collect-schema.md): the five best candidates' shape,
+n-gram, model and user terms, whether the model answered in time and reordered, the outcome (kept, replaced from the strip, deleted, deleted and
+retyped by taps, deleted and swiped again), the rank of the word that finally stood in the decoder's whole list (or "not found by the search", with
+that word's own shape and n-gram scores), the trace's length, time, speeds, edges, how the swipe started and the posture. With it the next exports
+separate candidate generation (the right word never proposed), the weights (proposed but outranked), the model and the start of the swipe.
+
+One-thumb swipes on public data (How-We-Swipe, whose participants state their swipe finger and hand): test users swiping with one thumb (6,709
+swipes) are decoded right first 78.3% of the time (n-gram, no model), index-finger swipers (5,296) 80.2%; the search misses the right word for 10.0% and
+9.4%. Their traces barely differ (drawn length over the word's path 1.15 against 1.19, 17% less time per swipe, corner cutting toward the neighbors' chord
+3.4% against 2.6% of the way), the likelihood fitted to one-thumb users alone sets no corner cutting (kappa 0, as for every group) and decodes their
+test users no better than the shipped parameters (77.6% against 78.3%). So no separate thumb shape model is built; the per-user fit, which already
+estimates corner cutting, offsets and spreads from kept swipes, is what adapts to one swiper's thumb.
+
+That fit rarely ran: kept swipes' sums were stored only in batches of ten of one keyboard profile and week, held in memory until
+then and lost with the keyboard process, so someone who swipes a few words a day rarely completed a batch. Each kept swipe's sums are now stored at once
+(`SwipeFitStore.BATCH` 1); the fit starts after 10 kept swipes as before.
+
+The long-press guard (sections on long press or swipe) is unchanged; counters now show what it does on the phone: `swipe.guard.timer_moving` /
+`timer_resting` and, after a long press on a letter, `longpress.letter.slid1` / `slid2` / `down1` (a slide down from a popup that opens upward is
+most likely a swipe the press took).
+
+Learned key centers follow a drift (`OffsetBuilder.HALF_LIFE_WEEKS`, 1): a stored week's taps weigh 0.5^(age), age = the number of newer weeks with
+data, when the per-key landing offsets are averaged (the counts behind the shrinkage stay plain tap counts). A person's landing point drifts with
+grip, posture or a new phone case, and with every stored week weighing the same the centers lag behind it; a directional lean of the wrong keys
+(pressed key left of or below the target more often than the other way) is not by itself a sign of an offset the centers failed to absorb: it also
+follows from where the learned centers of neighboring keys sit (rows whose taps land low have the row below closer) and from taps decided by
+builds before the learned offsets reached every decision. Check against the residual of the taps from the learned centers instead.
+

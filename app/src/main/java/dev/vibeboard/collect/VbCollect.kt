@@ -640,10 +640,18 @@ object VbCollect {
     /** InputLogic: a Backspace press is being handled ([repeat]: a key repeat of a held Backspace); what it did is counted when the event is done. */
     @JvmStatic fun backspaceKey(repeat: Boolean) = safe { it.collector.backspaceKey(repeat) }
 
-    /** The sums of one kept swipe (any thread): handed to the collector on the main thread, which keeps them for a whole batch. */
+    /** The sums of one kept swipe (any thread): handed to the collector on the main thread, which stores them ([dev.vibeboard.swipe.SwipeFitStore.BATCH]). */
     @JvmStatic fun swipeKept(g: KeyGeometry, sums: DoubleArray, direct: Boolean = false) = safe { r ->
         if (direct) r.collector.swipeKept(g, sums) else r.main.post { try { r.collector.swipeKept(g, sums) } catch (_: Throwable) {} }
     }
+
+    /** One swiped word's row of numbers (any thread): handed to the collector on the main thread. */
+    @JvmStatic fun swipeLogRow(row: IntArray, direct: Boolean = false) = safe { r ->
+        if (direct) r.collector.swipeLogRow(row) else r.main.post { try { r.collector.swipeLogRow(row) } catch (_: Throwable) {} }
+    }
+
+    /** the local day number (days since 1970 in the phone's time zone), as the tuning events' day */
+    @JvmStatic fun dayNumber(): Int = today().toInt()
 
     /** tests: kept swipes waiting for their batch */
     @JvmStatic fun swipeBatchSizeForTest(): Int = rt?.collector?.swipeBatchSize() ?: 0
