@@ -350,6 +350,7 @@ object KeyViz {
         // what the "static" decision is (no prior): the personal hit regions when they are on, else the printed keys
         val stat = if (b.zero != null) "the same function without context" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
+            KeyPriors.paused && prior == null -> "Key targets $on, key resizing paused: $stat in effect"
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
             priorInEffect && prior != null && compareModel -> "Key targets $on, context in effect; no model prior for this word; dashed: $stat"
@@ -508,6 +509,7 @@ object KeyViz {
         val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
         val stat = if (zero != null) "the same function without context" else if (alias != null) "the learned key centers without context (address field)" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
+            KeyPriors.paused && prior == null -> "Key targets $on, key resizing paused: $stat in effect"
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
             priorInEffect && prior != null && compareModel -> "Key targets $on, context in effect; no model prior for this word; dashed: $stat"
@@ -555,7 +557,10 @@ object KeyViz {
 
     /** what the last picture was made from (render thread): an identical request draws nothing new */
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
-                       val hitId: Any? = null, val compareModel: Boolean = false)
+                       val hitId: Any? = null, val compareModel: Boolean = false) {
+        /** the rule the regions were made under (mode, its parameters, the hold state): a picture is reused only under the same rule */
+        val rule: String = ruleKey()
+    }
 
     /** pictures reused without rendering; pictures kept while a new state's prior was pending (tests) */
     val reused = java.util.concurrent.atomic.AtomicInteger()
@@ -580,7 +585,11 @@ object KeyViz {
     }
 
     /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
+    /** the decision rule in force: switching Protected and Free, a new context weight or holding the key targets must redraw the shapes even when the prior is the same */
+    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${KeyPriors.isStatic}|${KeyPriors.enabled}" } catch (_: Throwable) { "" }
+
     private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
+        if (l.rule != ruleKey()) return false
         if (l.inEffect != r.inEffect || l.expected != r.expected || l.w != r.w || l.h != r.h || l.cx != r.cx || l.cy != r.cy || l.compareModel != compareModel) return false
         if ((l.hit == null) != (r.hit == null) || l.hitId != hitId) return false
         if (l.keyboard !== r.keyboard && fingerprint(l.keyboard) != fingerprint(r.keyboard)) return false
@@ -623,7 +632,7 @@ object KeyViz {
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
-                KeyPriors.wanted(), KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))
+                KeyPriors.wanted() && !KeyPriors.paused, KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
         } catch (_: Throwable) {}
     }

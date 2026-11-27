@@ -169,6 +169,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
                 pinnedKeyInToolbar.background = enabledToolKeyBackground
         }
         updateInspectorKey() // vibeboard: the decision inspector's key at the right end, with the setting on
+        updatePauseKey() // vibeboard: the "pause key resizing" button at the very right, with its setting on and key targets not off
         toolbarContainer.doOnNextLayout {
             // set min with of the toolbar so the weight of the toolbar keys actually does something
             // todo: results in requestLayout() improperly called by android.widget.LinearLayout during layout: running second layout pass
@@ -312,6 +313,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
         if (key == dev.vibeboard.inspect.DecisionInspector.PREF) updateInspectorKey() // vibeboard
+        if (key == dev.vibeboard.engine.KeyPriors.PAUSE_KEY_PREF || key == dev.vibeboard.engine.KeyPriors.MODE_PREF || key == dev.vibeboard.engine.KeyPriors.PREF) updatePauseKey() // vibeboard
         setToolbarButtonsActivatedStateOnPrefChange(pinnedKeys, key)
         setToolbarButtonsActivatedStateOnPrefChange(toolbar, key)
         if (key == Settings.PREF_ALWAYS_INCOGNITO_MODE)
@@ -325,8 +327,15 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestionsStrip.visibility = visibility
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        dev.vibeboard.engine.KeyPriors.addPauseListener(pauseListener) // vibeboard
+        updatePauseKey()
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        dev.vibeboard.engine.KeyPriors.removePauseListener(pauseListener) // vibeboard
         dismissMoreSuggestionsPanel()
     }
 
@@ -358,6 +367,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             dev.vibeboard.inspect.InspectorUi.toggle(this)
             return
         }
+        if (tag == ToolbarKey.KEY_TARGETS_PAUSE) { // vibeboard: pause / resume the context of the key targets (the listener redraws the button)
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
+            dev.vibeboard.engine.KeyPriors.tapPauseButton()
+            return
+        }
         if (tag is ToolbarKey) {
             onClickToolbarKey(view) { listener.onCodeInput(it, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false) }
             return
@@ -378,6 +392,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     override fun onLongClick(view: View): Boolean {
+        if (view.tag == ToolbarKey.KEY_TARGETS_PAUSE) { // vibeboard: say what the button does and its state
+            AudioAndHapticFeedbackManager.getInstance().performHapticFeedback(this, HapticEvent.KEY_LONG_PRESS)
+            android.widget.Toast.makeText(context, pauseKeyText(), android.widget.Toast.LENGTH_SHORT).show()
+            return true
+        }
         if (view.tag is ToolbarKey) {
             onLongClickToolbarKey(view)
             return true
@@ -563,10 +582,52 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             button.layoutParams = LinearLayout.LayoutParams(toolbarKeyLayoutParams)
             setupKey(button, Settings.getValues().mColors)
             pinnedKeys.addView(button)
+            keepVibeboardKeysLast()
         } else if (!want && existing != null) {
             pinnedKeys.removeView(existing)
             dev.vibeboard.inspect.InspectorUi.remove(this)
         }
+    }
+
+    /** runs when the state of the key-target hold changes (from any thread): the button follows on the main thread */
+    private val pauseListener = Runnable { post { updatePauseKey() } }
+
+    private fun pauseKeyText() = resources.getString(dev.vibeboard.engine.PauseButton.text(dev.vibeboard.engine.KeyPriors.pauseState))
+
+    /**
+     * vibeboard: the button that holds the key targets still is the very last of the pinned keys (the inspector key just left of it) with the setting
+     * vb_key_targets_pause_button on and key targets not off. Like Shift it has three looks, [dev.vibeboard.engine.PauseButton]: the arrows (dimmed: the key
+     * targets move), the pause bars (still for the next key), the pause bars with a bar under them (still until tapped again).
+     */
+    private fun updatePauseKey() {
+        val prefs = context.prefs()
+        val want = prefs.getBoolean(dev.vibeboard.engine.KeyPriors.PAUSE_KEY_PREF, dev.vibeboard.engine.KeyPriors.PAUSE_KEY_DEFAULT)
+            && dev.vibeboard.engine.KeyPriors.modeFrom(prefs) != dev.vibeboard.engine.decode.TapMode.OFF
+        val existing = pinnedKeys.findViewWithTag<ImageButton>(ToolbarKey.KEY_TARGETS_PAUSE)
+        if (!want) {
+            if (existing != null) pinnedKeys.removeView(existing)
+            return
+        }
+        val button = existing ?: createToolbarKey(context, ToolbarKey.KEY_TARGETS_PAUSE).also {
+            it.layoutParams = LinearLayout.LayoutParams(toolbarKeyLayoutParams)
+            setupKey(it, Settings.getValues().mColors)
+            pinnedKeys.addView(it)
+            keepVibeboardKeysLast()
+        }
+        val s = dev.vibeboard.engine.KeyPriors.pauseState
+        button.setImageDrawable(androidx.core.content.ContextCompat.getDrawable(context, dev.vibeboard.engine.PauseButton.icon(s))?.mutate())
+        Settings.getValues().mColors.setColor(button, ColorType.TOOL_BAR_KEY)
+        button.isActivated = dev.vibeboard.engine.PauseButton.bright(s)
+        button.contentDescription = pauseKeyText()
+    }
+
+    /** vibeboard: keys the user pins come before the inspector key, which comes before the hold button at the far right (at most those two keys' widths are ours) */
+    private fun keepVibeboardKeysLast() {
+        val ours = listOf(ToolbarKey.INSPECTOR, ToolbarKey.KEY_TARGETS_PAUSE).mapNotNull { pinnedKeys.findViewWithTag<View>(it) }
+        val n = pinnedKeys.childCount
+        if (ours.isEmpty() || ours.indices.all { pinnedKeys.getChildAt(n - ours.size + it) === ours[it] }) return
+        for (v in ours) pinnedKeys.removeView(v)
+        for (v in ours) pinnedKeys.addView(v)
     }
 
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {
@@ -583,6 +644,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         copy.isActivated = original.isActivated
         setupKey(copy, Settings.getValues().mColors)
         pinnedKeys.addView(copy)
+        keepVibeboardKeysLast() // vibeboard
     }
 
     private fun setupKey(view: ImageButton, colors: Colors) {
