@@ -220,7 +220,7 @@ class DecoderEvent(
     var modelMarker: Long = 0L,
     /** memory only, never stored: the typed string is not a word of the lexicon (DecodeResult.literalUnknown), for the learner's class margins */
     var literalUnknown: Boolean = false,
-    /** schema 39: the head-to-head of the live model and the comparison model on this word (see [DualLog]); null: the comparison was off or no comparison was made */
+    /** schema 40: the head-to-head of the live model and the comparison model on this word (see [DualLog]); null: the comparison was off or no comparison was made */
     var dual: DualLog? = null,
     /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
     var learnRow: LearnRow? = null,
@@ -228,7 +228,7 @@ class DecoderEvent(
 
 
 /**
- * Schema 39, `dual` of the decoder element: the head-to-head of the live model and the comparison model on this word (docs/engine-decoder.md, "Two models at once"), numbers only.
+ * Schema 40, `dual` of the decoder element: the head-to-head of the live model and the comparison model on this word (docs/engine-decoder.md, "Two models at once"), numbers only.
  * Present only while the comparison model is switched on and the live model was asked about the word; the comparison model scores exactly the candidates the live model was asked
  * about, after the same text, in shadow (nothing the user sees depends on it).
  * [status]: 1 compared (both answered), 2 skipped because the live model had work, 3 skipped because the comparison model was not loaded, 4 asked but no answer by the time the event closed
@@ -252,7 +252,7 @@ class DualLog(var status: Int, var liveIndex: Int = -1, var cmpIndex: Int = -1, 
     }
 }
 
-/** Schema 39: fills [DualLog] when the word's event is completed (pure, for tests). */
+/** Schema 40: fills [DualLog] when the word's event is completed (pure, for tests). */
 object DualLook {
     fun fill(d: DecoderEvent, a: ModelAnswer, strings: List<String>) {
         val st = a.cmpStatus

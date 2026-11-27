@@ -4015,7 +4015,65 @@ never is), `PostureStoreTest` (the table between the two one-thumb tables and sh
 weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.
 - Address fields (web-address fields covered by `vb_offsets_in_url_fields`): the key shapes and the overlay show the regions that decide there (the learned centers of the ordinary layout without context, the zero-prior regions); the overlay line says "address field". A Firefox address bar is recognized as an address field whatever variation it declares (a text field of an `org.mozilla.*` app with the Go action, single line; password and e-mail fields are decided first). The ordinary layout's touch model is made on demand (off the main thread) when an address field opens before any ordinary field, so the first address field has the learned centers too. The test hook's log line also appears in address fields (`url=1 alias=0|1`). Nothing typed there is learned or stored.
 
-## 82. Two models at once (schema 39)
+## 82. The model's letter table, asked at the touch-down of Space (branch p2-spacetouch, export schema 39)
+
+The model's letter table for the next word (sections 38, 76) was asked when the previous word committed, that is when the finger left Space (or a mark). On a phone the table is ready at
+about 69 to 72 % of word starts: the gap before the first letter is under 125 ms for about 30 % of them and the table arrives about 123 ms after its request.
+
+**Speculative request.** `VbTouch.downKey` tells `VbPredict.specAtDown` which key went down. For Space and the marks that end a sentence or a clause (`. , ; : ! ?`) with a word composing, the input
+logic (`InputLogic.vbSpeculateAtDown`) asks `VbPredict.keyTableSpeculate` for the table of the text the key will leave: the text before the composing word, the word the commit would leave there
+(the strip's automatic correction when the suggestions of the word's last letter are in, else the typed word), and the key's character. `ModelKeyPriors.speculate` makes the request as a
+table job (purpose CONTEXT: it runs before the prefetches and after a pending decision, a running decision is never aborted, a running prediction or shadow job yields as for every table request)
+about the press time of the key earlier than the commit. The answer is built into a table and kept with the speculation, not in the word slot (the slot of the word being typed is not the next one).
+
+**At the commit.** `keyTableAtWordStart` reads the real text and first asks `ModelKeyPriors.adoptSpeculation`. Same text (up to trailing spaces: a mark and the space after it read the same words):
+the speculation becomes the request of the new slot, its ledger starts at the speculative request (so `tblage` in the hook counts from the touch-down and `lead=` says by how much), a table that has
+arrived is held at once, and nothing is asked again (no extra request when the speculation is right). Different text, which is what a correction does (the strip changed the word, the cascade's
+decision came late, a pick, another mark, a join of stray spaces): the speculation is dropped and aborted in the engine (`LlmEngine.cancelTable(job)`: a waiting job is answered "superseded",
+a running one is canceled; no other job is touched) and the commit asks for the real text as before. A table job that is newer than a running table job aborts it too (only the newest
+slot can use an answer). A speculation that no commit takes up (the finger slid off, a long press on Space, the word went on with another key: `discardSpeculation("moved")` at the next
+input event, or after 700 ms at the next touch) is dropped the same way. A late answer to a dropped speculation is nobody's: it is not counted as stale for the word slot now.
+The context the model reads for the next word depends on the committed previous word, hence the comparison of the whole text; the table of a corrected word is never taken from the
+speculation about the typed one.
+
+**Two gaps of section 76 closed.** (1) Slot of the first character: a word's table belongs to its slot (`KeyPriors.slot`), which changed whenever the previous words read differently. They read
+differently between the state of a word start and the state with its first character after a line break (three words before the break at the start, none once a letter is composing), and a first
+character from a long-press popup or a text input has no start state of its own: the slot changed at the first character, the table's answer was thrown away as stale and the rest of the word had no table. The
+first character of a word now keeps the slot of the word start (a later change of the words before still starts a slot). (2) Letters typed into a re-opened word: the collector keeps no taps for it
+(`TapsWhy.RESUMED`, or `NON_TAP` without entries for a word whose positions were lost), so only the first tap after the cursor move had a prior; the letters are now taken as tapped at the key centers
+of the layout shown, as the state after the move already did (`KeyPriors.reopenedTaps`), and with the cursor inside the word the state is that of the letters before it (`InputLogic.vbKeyPrior`).
+
+**Test hook line**: ` lead=` (ms by which the first request preceded the slot's start; the speculative request), and ` kind=spec`.
+
+**Export (schema 39)**: counters `prior.first_age.KIND.R|P.BIN` (the age of the table's request at the first tap of a word, bins from the export key `key_table_first_age_edges`, table there or not,
+by who asked) and `prior.first_age.N`; `pred.spec.*` (asked, hit, hit_ready, wasted with its reason, wasted_ran, canceled, failed), `pred.key_table_spec`; timing stage `key_spec_main`. See
+docs/vibeboard-collect-schema.md; analysis `--tableage`. RULE_VERSION and the key decision's version are unchanged (when the table is there changes, not the rule).
+
+**Tests**: ModelKeyPriorsSpecTest (taken over with an answer before and after the commit, dropped on a correction without a stale mark, replaced, moved, expired, failed job, age bins, the first
+character's slot), KeyPriorsCtxGapsTest (letters typed into a re-opened word), EngineTableTest (a newer table request aborts a running one; `cancelTable` drops a waiting and aborts a running request and
+touches nothing else, a pending decision included).
+
+**Hidden switch** `vb_table_speculate` (adb; default true): false asks nothing at the touch-down (the behavior of section 76), for measuring on a phone with and without.
+
+**Emulator** (synthetic typing, the driver of section 76, 100 or 50 words of the same script, press 45 ms, tap cycles 220 to 450 ms; the emulator's model needs about 270 ms per table request, ten times a phone's,
+and its word decisions about 1 s, so the model is the bottleneck below about 450 ms per tap and the numbers are NOT the phone's):
+* Speculation made: 712 requests over six installs of the same script (about 119 different words), all taken over by the commit (2 or 3 of every 118 with the answer already there), 0 dropped; corrected words (typos
+  the strip corrected) were asked for with the strip's correction, so the committed text was the speculated one every time. The commit's own request was needed only for the 48 word starts where no
+  speculation had been made (after Enter, a pick, a cursor move). Lead of the request before the commit: p50 55 to 58 ms (the press time of the driver, 45 ms, plus the key release's handling). The main
+  thread's share of one request (`key_spec_main`): mean 0.1 ms. A dropped speculation (the correction path) is covered by the unit tests only: this typing never produced one.
+* Word starts with the table at the first tap: not resolved. Same build, different installs: up to 17 points apart at a tap cycle of 300 ms (34.1 and 17.4 % for the baseline with the cascade off, 16.3 and 18.5 %
+  with it on; at 450 ms 85.9 to 91.3 %, except one install with a model 45 % slower: 39 %). Baseline (phase2a-112) against this branch, pooled over the runs at 300 ms: about 20 % against 15 %; at 450 ms 86 to 91 % for both:
+  within that spread, not shown to be an effect either way. The request-to-arrival time of a speculative table was longer by about its lead (p50 324 ms against 269 to 273 ms at a 450 ms cycle), that is: the table
+  was there at the same time after the commit as before. Not explained: the first candidate is the model's job competing with the key prior's computation ahead, which starts at the same touch-down
+  (8 vCPUs shared by a four-thread model, the key prior, the typing driver and the emulator itself). On a phone, where a table takes 30 to 60 ms and the queue is idle, the lead should count in full; that is
+  to be read from the user's next export (`--tableage`), not from this emulator.
+* From the distributions of the earlier export (aggregates, section 76: gap before the first letter under 125 ms for 30 % of word starts, table 123 ms after the slot start, p90 about 220 ms), a table that arrives
+  60 ms earlier leaves about 14 % of word starts without it instead of 30 %, so about 86 % with it instead of 70 %. An estimate from two marginal distributions, not a measurement.
+* Model time per 100 words (`battery.model`, same script, same pace, cascade off, 128 words): baseline 459 and 470 s CPU, 173 and 177 s wall; this branch 468 and 540 s CPU, 177 and 199 s wall; table requests
+  per 100 words 547/501 against 448/463 calls: no more calls because a speculation replaces the commit's request and none was wasted; the spread between installs (the model's speed) is larger than the difference.
+* Words after a line break, a popup character or a cursor move: word slots changed at the first character in the baseline, the table was asked for but never used (`tbl=never` at 293 of 8,440 taps in 18 baseline runs, 3.5 %; for example 51 of 639 in a run with long presses and cursor moves, and `stale` 30) against 18 of 7,740 taps in 17 runs of this branch (0.2 %; all after a cursor move into a word: a word re-opened by several moves in a row is asked for only at the last, not looked into). Taps without a prior in the run with cursor moves 41 -> 28 of 639 (letters typed into a re-opened word or a word with lost positions 18 -> 0; the rest: running or locked computations and apostrophe words).
+* Crashes: 0 in every run.
+## 83. Two models at once (schema 40)
 
 **Purpose.** To judge a candidate language model, the user wants to test it against the current one directly, on the same words, instead of switching models and comparing different stretches of typing.
 
@@ -4023,7 +4081,7 @@ weakness (a grip whose angles resemble the other half's is called with confidenc
 
 **How it asks.** Once the live model has answered for a word, the comparison model is asked the same candidates after the same text. It runs at the lowest priority on its own worker thread and starts only when the live model has nothing queued; otherwise the word is counted as skipped (status 2). Any live request aborts a running comparison call; that word is counted as not answered (status 4). A comparison model that is not loaded gives status 3. Each model uses its own catalog weights; the comparison model's rule never uses the user's custom or learned weights.
 
-**The per-word record.** The decoder row's `dual` element (see the collect schema, schema 39) holds numbers only: the reading each model's rule would commit, its margin in 0.25 nat steps, whether its answer was there in time, each model's call time, which reading matched the text the user finally kept, and how the word ended (kept, restored, fixed later, taught). It covers only words the live model was asked about, because the comparison model is asked only after the live one has answered. "In time" for the live model is the wait budget as before; for the comparison model it is hypothetical: the live turnaround with the live model's own call time replaced by the comparison model's.
+**The per-word record.** The decoder row's `dual` element (see the collect schema, schema 40) holds numbers only: the reading each model's rule would commit, its margin in 0.25 nat steps, whether its answer was there in time, each model's call time, which reading matched the text the user finally kept, and how the word ended (kept, restored, fixed later, taught). It covers only words the live model was asked about, because the comparison model is asked only after the live one has answered. "In time" for the live model is the wait budget as before; for the comparison model it is hypothetical: the live turnaround with the live model's own call time replaced by the comparison model's.
 
 **Next word.** On a sample of words both models are also asked for the next word after the same text. This is each model's own top words, not what the strip shows (which is the live model's, mixed with the other sources). The export counts the actual next word being the top 1 or among the top 3 for each model and the words only one model got right (`dual.pred.*`).
 

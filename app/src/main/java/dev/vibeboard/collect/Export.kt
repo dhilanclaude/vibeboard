@@ -56,8 +56,9 @@ object CollectCodec {
     /** 33: export-only keys key_gamma_in_effect (the key decision's context weight gamma in effect, three decimals), key_gamma_custom (1 when it is the user's own, switch vb_custom_gamma), key_decision_version (the version of the key decision's touch term, KeyDecision.VERSION) and learner_gamma_resets */
     /** 34: battery.model (what the model cost per build and thread setting: calls, wall and CPU time, CPU time outside calls, words; docs/engine-decoder.md section 71) and counters cpu.m.BUILD.tN.wW.*; the thread settings in effect */
     /** 37: export-only keys learner_word{i}_review (per learned weight: estimate, range over the two label models, standard error, applied; then words not learned and the rule and key decision versions of the block), learner_word_review_fields and learner_word_resets; the margins in learner_word{i}_applied/_estimate are always the defaults (docs/engine-decoder.md section 75) */
-    /** 39: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
-    const val SCHEMA = 39
+    /** 39: counters prior.first_age.KIND.R|P.BIN and prior.first_age.N (the age of the model table's request at the first tap of a word, a small histogram, numbers only) and the export-only key key_table_first_age_edges (the bins' lower edges in ms; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 82) */
+    /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
+    const val SCHEMA = 40
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",

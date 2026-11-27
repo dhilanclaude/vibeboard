@@ -161,6 +161,9 @@ class LlmEngine(
     private val waiting = Array(Purpose.COUNT) { ArrayDeque<Job>() }
     /** the purpose of the running job, -1 when none runs or the running task is a control task */
     private var runningPurpose = -1
+    /** the running job is a key-target table request (a newer one aborts it: only the newest word slot can use its answer) */
+    private var runningTable = false
+    private var runningRef: Job? = null
     /** a job of a higher priority aborted the running log-only job: if it stops because of that, it is put back instead of being answered */
     private var preempting = false
     /** set by the running job when it stopped because of [preempting] */
@@ -394,11 +397,28 @@ class LlmEngine(
      * [Purpose.CONTEXT]. The next-word prediction of the suggestion strip comes only after the strip's delay and not at all when a letter is typed first; this request does
      * not wait for it, is not aborted by it (a prediction of the same text then finds the context ready), and needs no candidates.
      */
-    fun predictTable(textBeforeCursor: String, callback: (LlmOutcome<PredictResult>) -> Unit = {}) =
+    fun predictTable(textBeforeCursor: String, callback: (LlmOutcome<PredictResult>) -> Unit = {}): Any =
         predictAs(Purpose.CONTEXT, textBeforeCursor, 1, { emptyList() }, callback, isTable = true)
 
-    private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit, isTable: Boolean = false) =
-        enqueue(object : JobBase() {
+    /**
+     * The key-target table request [job] (what [predictTable] returned) is dropped when it waits (answered "superseded") and aborted when it runs: a speculative request
+     * (docs section 82) whose word did not come out as asked. No other request is touched. True if it was waiting or running.
+     */
+    fun cancelTable(job: Any?): Boolean {
+        var found = false
+        val dropped = ArrayList<Job>(1)
+        if (job == null) return false
+        lock.withLock {
+            val q = waiting[Purpose.CONTEXT]
+            q.firstOrNull { it === job }?.let { q.remove(it); dropped.add(it); found = true }
+            if (!found && running && runningTable && runningRef === job) { backend.cancelSafely(); found = true }
+        }
+        dropped.forEach { it.drop("superseded") }
+        return found
+    }
+
+    private fun predictAs(forPurpose: Int, textBeforeCursor: String, topK: Int, gather: (List<TokenScore>) -> List<String>, callback: (LlmOutcome<PredictResult>) -> Unit, isTable: Boolean = false): Any =
+        enqueueJob(object : JobBase() {
             override val purpose: Int get() = forPurpose
             override val table: Boolean get() = isTable
             override fun run(): Boolean {
@@ -509,6 +529,9 @@ class LlmEngine(
      * running job is aborted when it is out of date (a newer prediction or shadow request of its own purpose) or when a decision, a prediction or a
      * shadow request arrives while a job of a lower priority from PREDICT down runs: a prediction then ends as superseded, a log-only job is put back.
      */
+    /** [enqueue] returning the job (the handle of [cancelTable]) */
+    private fun enqueueJob(job: Job): Job { enqueue(job); return job }
+
     private fun enqueue(job: Job) {
         val p = job.purpose
         job.epoch = generation
@@ -524,7 +547,7 @@ class LlmEngine(
                 else { q.firstOrNull { it.table == job.table }?.let { q.remove(it); replaced.add(it) }; if (job.table) q.addFirst(job) else q.addLast(job) }
                 val r = runningPurpose
                 if (running && r >= 0) {
-                    if (r == p && (p == Purpose.PREDICT || p == Purpose.SHADOW)) backend.cancelSafely()
+                    if (r == p && (p == Purpose.PREDICT || p == Purpose.SHADOW || (job.table && runningTable))) backend.cancelSafely()
                     else if (p < r && r >= Purpose.PREDICT && (p != Purpose.CONTEXT || r == Purpose.LOW || job.table)) {
                         if (r == Purpose.SHADOW) preempting = true   // put back; a prediction or a LOW job ends as superseded
                         backend.cancelSafely()
@@ -583,7 +606,7 @@ class LlmEngine(
                     task = controls.poll()
                     if (task != null) { running = true; break }
                     val next = nextWaiting()
-                    if (next != null) { job = next; running = true; runningPurpose = next.purpose; break }
+                    if (next != null) { job = next; running = true; runningPurpose = next.purpose; runningTable = next.table; runningRef = next; break }
                     if (loaded) {
                         val idle = settings.idleUnloadMs
                         if (idle <= 0L) wake.await()   // never unload by idle (the setting): the loaded model stays; the worker sleeps until a request comes
@@ -606,7 +629,7 @@ class LlmEngine(
             } catch (_: Throwable) {
                 // a callback threw: the engine must survive it
             } finally {
-                lock.withLock { running = false; runningPurpose = -1; preempting = false; yielded = false }
+                lock.withLock { running = false; runningPurpose = -1; runningTable = false; runningRef = null; preempting = false; yielded = false }
             }
         }
         unloadModel("shutdown")
