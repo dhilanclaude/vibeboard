@@ -279,6 +279,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     idleChoice = next
                     prefs.edit { putString(LlmPrefs.IDLE_UNLOAD, next) }
                     runtime.engine.setIdleUnload(LlmPrefs.idleUnloadMs(prefs, modelBytes))
+                    LlmRuntime.idleSettingChanged(ctx, prefs)   // the comparison model follows the same setting (by its own size)
                 },
             )
             // last on the screen: a second model that scores the same words in the background (dev.vibeboard.shadow.DualModel), so that the two can be compared

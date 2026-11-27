@@ -310,6 +310,13 @@ object LlmRuntime {
      */
     fun comparisonSwitched(on: Boolean) { if (!on) instances[1 - liveSlotCache.coerceAtLeast(0)]?.engine?.unloadNow("comparison_off") }
 
+    /** The idle-unload row changed (the Language model screen sets the live engine itself): the comparison model, if its engine exists, follows the same setting by its own file size. */
+    fun idleSettingChanged(context: Context, prefs: SharedPreferences) {
+        val app = context.applicationContext
+        val e = instances[1 - liveSlot(app)]?.engine ?: return
+        e.setIdleUnload(LlmPrefs.idleUnloadMs(prefs, comparisonModel(app)?.file?.length() ?: 0L))
+    }
+
     /** Call after importing or deleting a model in the comparison slot. */
     fun comparisonChanged(context: Context) {
         comparisonCache = null

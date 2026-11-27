@@ -4029,11 +4029,11 @@ weakness (a grip whose angles resemble the other half's is called with confidenc
 
 **Swap.** The swap action exchanges the roles: the comparison model becomes the live one and the live model the comparison one. Both stay loaded and nothing restarts. If the comparison switch is off, the old live model unloads after the swap.
 
-**Memory.** The second model is resident while the switch is on. It unloads per the idle-unload setting, like the live model, and is unloaded at once when the switch is turned off. Measured process memory (PSS) with both loaded / one loaded: TBD-measured / TBD-measured MB.
+**Memory.** The second model is resident while the switch is on. It unloads per the idle-unload setting, like the live model, and is unloaded at once when the switch is turned off. Measured on the emulator (x86, distilgpt2 live 91 MB file, a 41 MB model as the comparison model): process PSS 275 MB with one model loaded and 314 to 319 MB with both, resident set 406 MB and 445 to 447 MB; after the switch is turned off the second model is unloaded again (406 MB). The comparison model costs about its file size plus its compute buffers.
 
 **Private fields and quiet mode.** In private fields and in quiet mode nothing is asked and nothing is recorded for the comparison model.
 
-**Native slots and CPU.** The engine has two native model slots, one per role. CPU is accounted per model by thread name (`dual.live.cpu_us`, `dual.cmp.cpu_us`); the comparison model's CPU per 100 words is TBD-measured ms, the live model's TBD-measured ms.
+**Native slots and CPU.** The engine has two native model slots, one per role. CPU is accounted per model by thread name (`dual.live.cpu_us`, `dual.cmp.cpu_us`); on the emulator (150-word windows, predictions on, every-word asking on) the comparison model used 9.5 s of CPU per 100 words against 73 s for the live model (per call 121 ms against 302 ms; the guest does not speed up with threads, so only ratios carry over), and the whole process 222.4 s per 100 words with the comparison on against 220.1 s with it off (within the noise between two windows). On the same run 258 of 681 comparison requests were skipped because the live model had work (the emulator's live calls are slow: a phone leaves more idle gaps), 11 were aborted by live work, none failed.
 
 **Reading the result.** The analysis (section 26 of the export analysis, `--dual`) prints coverage by status, how often the two readings agree, among the disagreements who matched the final text (with a 95 % interval and the net), the same by how the word ended, by word length and by in-time cell, how often each model would replace the typed string and how often that replacement was right, the cost per model, and the next-word hits with the paired difference.
 
