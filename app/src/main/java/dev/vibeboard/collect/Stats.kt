@@ -144,8 +144,10 @@ class StatsStore(private val random: Random = Random()) {
     val hists = HashMap<HistKey, LongArray>()
     /** near-edge counts: [0] taps, [1] of those whose character was deleted within the next two key presses */
     val edge = HashMap<EdgeKey, LongArray>()
-    /** personal swipe statistics (schema 13): per profile and week the 25 sums of [dev.vibeboard.engine.swipe.SwipeSums], whole batches only */
+    /** personal swipe statistics (schema 13): per profile and week the 25 sums of [dev.vibeboard.engine.swipe.SwipeSums], added as kept swipes come (schema 42: at once) */
     val swipeSums = HashMap<SwipeSumKey, DoubleArray>()
+    /** one row of numbers per swiped word (schema 42, [dev.vibeboard.swipe.SwipeLog.FIELDS]), oldest first, at most [dev.vibeboard.swipe.SwipeLog.MAX_ROWS]; per-swipe rows like the tap samples */
+    val swipeLog = ArrayList<IntArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
     /**
@@ -237,6 +239,14 @@ class StatsStore(private val random: Random = Random()) {
         changes++
         val a = swipeSums.getOrPut(SwipeSumKey(profile, week)) { DoubleArray(sums.size) }
         for (i in sums.indices) a[i] += sums[i]
+    }
+
+    /** One swiped word's row of numbers ([dev.vibeboard.swipe.SwipeLog]); the oldest row goes when the log is full. */
+    @Synchronized fun addSwipeLog(row: IntArray) {
+        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+        changes++
+        swipeLog.add(row.clone())
+        while (swipeLog.size > dev.vibeboard.swipe.SwipeLog.MAX_ROWS) swipeLog.removeAt(0)
     }
 
     /** All swipe sums added up (every profile and week: the sums are in key pitches, the same on every layout); null if there are none. */
@@ -464,6 +474,8 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
             for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
+            for (r in o.swipeLog) swipeLog.add(r.clone())
+            while (swipeLog.size > dev.vibeboard.swipe.SwipeLog.MAX_ROWS) swipeLog.removeAt(0)
             for ((k, a) in o.swipeSums) { val mine = swipeSums.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
             for ((k, a) in o.edge) { val mine = edge.getOrPut(k.copy(profile = map[k.profile])) { LongArray(2) }; mine[0] += a[0]; mine[1] += a[1] }
             for ((k, a) in o.postureCells) { val mine = postureCells.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
@@ -531,6 +543,7 @@ class StatsStore(private val random: Random = Random()) {
         s.postureModel = postureModel?.clone()
         if (withSample) { // vibeboard: the backup copy leaves the tap samples out (sampleSeen stays 0 with them)
             for ((p, rows) in calibration) s.calibration[p] = rows   // the calibration rounds are per-tap rows too: left out with the samples
+            for (r in swipeLog) s.swipeLog.add(r.clone())             // per-swipe rows: left out with the samples
             s.sample.addAll(sample)
             s.sampleSeen = sampleSeen
             s.sampleSpace.addAll(sampleSpace)
@@ -541,11 +554,11 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); swipeLog.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
         postureCells.clear(); postureModel = null; calibration.clear(); postureChanges++
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
+    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && swipeLog.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
         postureCells.isEmpty() && postureModel == null && calibration.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */

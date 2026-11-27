@@ -23,6 +23,7 @@ import kotlin.math.hypot
  *   hws       real swipes of the How-We-Swipe data set: hws=DIR (the unzipped swipelogs), split=test|dev|fit, max, + system keys
  *   hwsfit    fits the likelihood parameters to the fit users of How-We-Swipe: out=FILE, max, rounds
  *   hwsadapt  per-user adaptation on the test users: first half of each user's swipes to fit, second half to test; ks=5,10,20,40
+ *   hwsfeat   trace features per user group (meta=metadata.tsv; group=thumb1,thumb2,index,other filters every hws mode)
  *   hwsdump   per swipe, the best candidates with shape, n-gram and model scores (SwipeDump.kt)
  *   speed     single-thread time per swipe on simulated swipes: beams=..., userwords=N (adds a user lexicon of N corpus words outside the lexicon)
  *   merge     FILE...: adds RESULT lines up and prints the tables
@@ -37,6 +38,7 @@ fun main(args: Array<String>) {
         "hwsfit" -> SwipeEval(a).hwsFit()
         "hwsadapt" -> SwipeEval(a).hwsAdapt()
         "hwsdump" -> SwipeEval(a).hwsDump()
+        "hwsfeat" -> SwipeEval(a).hwsFeat()
         "spacetail" -> SwipeEval(a).spaceTail()
         "speed" -> SwipeEval(a).speed()
         "merge" -> SwipeEval.merge(args.drop(1).filter { '=' !in it }, a)
@@ -126,6 +128,7 @@ class SwipeEval(val a: Map<String, String>) {
             tags += "L" + lenBucket(w)
             if (isTwin(w)) tags += "twin"
             if (isInline(w)) tags += "inline"
+            if (item.user.isNotEmpty() && groups.isNotEmpty()) tags += "G" + groupOf(item.user)
             for ((bi, dec) in decs.withIndex()) {
                 val t0 = System.nanoTime()
                 val sl = dec.shortlist(item.trace)
@@ -137,7 +140,9 @@ class SwipeEval(val a: Map<String, String>) {
                     val mx = ll.maxOrNull() ?: Double.NEGATIVE_INFINITY
                     val lb = "search b=${betas[bi]}"
                     acc.add(lb, "n")
-                    acc.add(lb, if (lt == Double.NEGATIVE_INFINITY) "miss_inf" else if (lt >= mx) "miss_best" else if (lt >= mx - 5) "miss_close" else "miss_low")
+                    val kind = if (lt == Double.NEGATIVE_INFINITY) "miss_inf" else if (lt >= mx) "miss_best" else if (lt >= mx - 5) "miss_close" else "miss_low"
+                    acc.add(lb, kind)
+                    for (t in tags) if (t.startsWith("G")) { acc.add(lb, "n_" + t); acc.add(lb, kind + "_" + t) }
                 }
                 for ((lmName, lm) in lms) {
                     val lp = if (sl == null) DoubleArray(0) else lm.score(item.context, sl.words)
@@ -243,6 +248,21 @@ class SwipeEval(val a: Map<String, String>) {
 
     // ---- How-We-Swipe
     /** Strokes of correctly swiped words, mapped to this keyboard: x in key widths (W / 10), y in rows (H / 3.7, the canvas has 3 rows + a 0.7 row). */
+    /** How-We-Swipe user groups from metadata.tsv (swipe_finger, swipe_hand): thumb1 = one thumb (right or left hand), thumb2 = thumb with both hands, index, other */
+    val groups: Map<String, String> by lazy {
+        val m = HashMap<String, String>()
+        val f = File(a["meta"] ?: "${System.getProperty("user.home")}/data/hws/metadata.tsv")
+        if (f.exists()) {
+            val lines = f.readLines(); val h = lines[0].split('\t')
+            val iu = h.indexOf("uid"); val iF = h.indexOf("swipe_finger"); val iH = h.indexOf("swipe_hand")
+            for (l in lines.drop(1)) { val t = l.split('\t'); if (t.size <= maxOf(iu, iF, iH)) continue
+                m[t[iu]] = when { t[iF] == "thumb" && t[iH] == "both" -> "thumb2"; t[iF] == "thumb" -> "thumb1"; t[iF] == "index" -> "index"; else -> "other" } }
+        }
+        m
+    }
+    fun groupOf(uid: String) = groups[uid] ?: "unknown"
+    private val groupFilter: Set<String>? = a["group"]?.split(',')?.toSet()
+
     fun hwsItems(split: String): List<Item> {
         val dir = a["hws"] ?: "${System.getProperty("user.home")}/data/hws/swipelogs/swipelogs"
         val files = File(dir).listFiles { f -> f.name.endsWith(".log") }!!.sortedBy { it.name }
@@ -253,6 +273,7 @@ class SwipeEval(val a: Map<String, String>) {
             val bucket = abs(uid.hashCode()) % 10
             val s = when (bucket) { 0, 1 -> "test"; 2 -> "dev"; else -> "fit" }
             if (s != split && split != "all") continue
+            if (groupFilter != null && groupOf(uid) !in groupFilter) continue
             val xs = ArrayList<Int>(); val ys = ArrayList<Int>(); val ts = ArrayList<Int>()
             var word = ""; var sentence = ""; var isErr = "1"; var order = 0
             fun flush() {
@@ -290,6 +311,53 @@ class SwipeEval(val a: Map<String, String>) {
         }
         System.err.println("hws $split: ${out.size} swipes of lexicon words; skipped $err marked as errors, $pseudo not in the lexicon (pseudo-words etc.), $short single-key")
         return out
+    }
+
+    /** Trace features per user group (hwsfeat): lengths in pitches, speeds in pitches per second. */
+    fun hwsFeat() {
+        val items = hwsItems(a["split"] ?: "all")
+        val p = geo.pitch
+        val names = listOf("len_ratio", "dur_ms", "speed", "speed_first", "speed_last", "last_over_first", "start_d", "start_dx", "start_dy", "end_d", "end_dx", "end_dy",
+            "int_d", "int_dx", "int_dy", "cut_frac", "letters", "path_len")
+        val sums = java.util.TreeMap<String, DoubleArray>(); val sq = java.util.TreeMap<String, DoubleArray>(); val cnt = java.util.TreeMap<String, DoubleArray>()
+        for (it in items) {
+            val ks = SwipeKeys.pathKeys(it.word) ?: continue
+            if (ks.size < 2) continue
+            val cx = DoubleArray(ks.size) { i -> geo.byCode['a'.code + ks[i]]!!.cx / p }; val cy = DoubleArray(ks.size) { i -> geo.byCode['a'.code + ks[i]]!!.cy / p }
+            var pathLen = 0.0; for (i in 1 until ks.size) pathLen += hypot(cx[i] - cx[i - 1], cy[i] - cy[i - 1])
+            if (pathLen < 0.5) continue
+            val t = it.trace; val n = t.size; if (n < 3) continue
+            val xs = DoubleArray(n) { i -> t.xs[i] / p }; val ys = DoubleArray(n) { i -> t.ys[i] / p }
+            val cum = DoubleArray(n); for (i in 1 until n) cum[i] = cum[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+            val len = cum[n - 1]; val dur = (t.times[n - 1] - t.times[0]).coerceAtLeast(1).toDouble()
+            fun posAt(tm: Double): Double { var i = 0; while (i < n - 1 && t.times[i + 1] - t.times[0] <= tm) i++; return cum[i] }
+            val third = dur / 3.0
+            val sF = posAt(third) / third * 1000; val sL = (len - posAt(2 * third)) / third * 1000
+            val v = DoubleArray(names.size) { Double.NaN }
+            v[0] = len / pathLen; v[1] = dur; v[2] = len / dur * 1000; v[3] = sF; v[4] = sL; v[5] = if (sF > 0.05) sL / sF else Double.NaN
+            v[6] = hypot(xs[0] - cx[0], ys[0] - cy[0]); v[7] = xs[0] - cx[0]; v[8] = ys[0] - cy[0]
+            val l = ks.size - 1
+            v[9] = hypot(xs[n - 1] - cx[l], ys[n - 1] - cy[l]); v[10] = xs[n - 1] - cx[l]; v[11] = ys[n - 1] - cy[l]
+            var dS = 0.0; var dxS = 0.0; var dyS = 0.0; var ni = 0; var cutS = 0.0; var nc = 0
+            for (k in 1 until l) {
+                var best = 1e9; var bx = 0.0; var by = 0.0
+                for (i in 0 until n) { val d = hypot(xs[i] - cx[k], ys[i] - cy[k]); if (d < best) { best = d; bx = xs[i] - cx[k]; by = ys[i] - cy[k] } }
+                dS += best; dxS += bx; dyS += by; ni++
+                val mx = (cx[k - 1] + cx[k + 1]) / 2 - cx[k]; val my = (cy[k - 1] + cy[k + 1]) / 2 - cy[k]; val ml = hypot(mx, my)
+                if (ml > 0.5) { cutS += (bx * mx + by * my) / (ml * ml); nc++ }
+            }
+            if (ni > 0) { v[12] = dS / ni; v[13] = dxS / ni; v[14] = dyS / ni }
+            if (nc > 0) v[15] = cutS / nc
+            v[16] = ks.size.toDouble(); v[17] = pathLen
+            for (g in listOf(groupOf(it.user), "all")) {
+                val su = sums.getOrPut(g) { DoubleArray(names.size) }; val s2 = sq.getOrPut(g) { DoubleArray(names.size) }; val c = cnt.getOrPut(g) { DoubleArray(names.size) }
+                for (j in v.indices) if (!v[j].isNaN() && v[j].isFinite()) { su[j] += v[j]; s2[j] += v[j] * v[j]; c[j] += 1.0 }
+            }
+        }
+        for ((g, su) in sums) {
+            val s2 = sq[g]!!; val c = cnt[g]!!
+            println("FEAT\t$g\t" + names.indices.joinToString(";") { j -> val m = su[j] / c[j]; "${names[j]}=${"%.3f".format(m)}~${"%.3f".format(Math.sqrt(maxOf(0.0, s2[j] / c[j] - m * m)))}/${c[j].toInt()}" })
+        }
     }
 
     fun hws() {

@@ -4291,3 +4291,40 @@ and `.fixed_later.s|o|x|w` (the user did not undo but edited or retyped the word
 
 Engine: `CompletionRankTest` (benefit order, miss cost, guard threshold, `DecodeResult.share`). App: `VbCompletePlaceTest` (a guarded alternative keeps the
 slot, only at index 3), `VbSpellingTest` (restored and fixed-later counters by kind).
+
+## 89. One row of numbers per swiped word; one-thumb swipes; the personal swipe fit stored at once (schema 42, branch p2-swipethumb)
+
+Why: what goes wrong with swiped words could not be read from an export (swipe events carried no candidates and no outcome). Now each swiped word leaves a row of numbers (`touch.swipe_log`, docs/vibeboard-collect-schema.md): the five best candidates' shape,
+n-gram, model and user terms, whether the model answered in time and reordered, the outcome (kept, replaced from the strip, deleted, deleted and
+retyped by taps, deleted and swiped again), the rank of the word that finally stood in the decoder's whole list (or "not found by the search", with
+that word's own shape and n-gram scores), the trace's length, time, speeds, edges, how the swipe started and the posture. With it the next exports
+separate candidate generation (the right word never proposed), the weights (proposed but outranked), the model and the start of the swipe.
+
+One-thumb swipes on public data (How-We-Swipe, whose participants state their swipe finger and hand): test users swiping with one thumb (6,709
+swipes) are decoded right first 78.3% of the time (n-gram, no model), index-finger swipers (5,296) 80.2%; the search misses the right word for 10.0% and
+9.4%. Their traces barely differ (drawn length over the word's path 1.15 against 1.19, 17% less time per swipe, corner cutting toward the neighbors' chord
+3.4% against 2.6% of the way), the likelihood fitted to one-thumb users alone sets no corner cutting (kappa 0, as for every group) and decodes their
+test users no better than the shipped parameters (77.6% against 78.3%). So no separate thumb shape model is built; the per-user fit, which already
+estimates corner cutting, offsets and spreads from kept swipes, is what adapts to one swiper's thumb.
+
+That fit rarely ran: kept swipes' sums were stored only in batches of ten of one keyboard profile and week, held in memory until
+then and lost with the keyboard process, so someone who swipes a few words a day rarely completed a batch. Each kept swipe's sums are now stored at once
+(`SwipeFitStore.BATCH` 1); the fit starts after 10 kept swipes as before.
+
+The long-press guard (sections on long press or swipe) is unchanged; counters now show what it does on the phone: `swipe.guard.timer_moving` /
+`timer_resting` and, after a long press on a letter, `longpress.letter.slid1` / `slid2` / `down1` (a slide down from a popup that opens upward is
+most likely a swipe the press took).
+
+Measured on the emulator with 400 public one-thumb test swipes (How-We-Swipe test users who swipe with one thumb, injected with their recorded
+timing; no model): with a 300 ms long-press timeout 296 were typed right (an offline decode of the same traces: 300); with 100 ms only 216: 99
+became long presses (a popup character or nothing: at 100 ms the guard finds 102 of these traces resting, 25.5%), and 8 more came out as a wrong
+word where the offline decode was right (12 against 4 at 300 ms: the start of the trace is cut). Of the traces resting at 100 ms, 46 slide down a
+key or more afterwards, which no choice in a popup above the key does. Whether a phone's swipes rest like these is what the counters will show.
+
+Learned key centers follow a drift (`OffsetBuilder.HALF_LIFE_WEEKS`, 1): a stored week's taps weigh 0.5^(age), age = the number of newer weeks with
+data, when the per-key landing offsets are averaged (the counts behind the shrinkage stay plain tap counts). A person's landing point drifts with
+grip, posture or a new phone case, and with every stored week weighing the same the centers lag behind it; a directional lean of the wrong keys
+(pressed key left of or below the target more often than the other way) is not by itself a sign of an offset the centers failed to absorb: it also
+follows from where the learned centers of neighboring keys sit (rows whose taps land low have the row below closer) and from taps decided by
+builds before the learned offsets reached every decision. Check against the residual of the taps from the learned centers instead.
+

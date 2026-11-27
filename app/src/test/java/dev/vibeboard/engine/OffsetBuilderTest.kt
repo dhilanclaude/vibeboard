@@ -107,4 +107,19 @@ class OffsetBuilderTest {
         assertEquals(400, o.n)
         assertTrue(o.x > 12.4f && o.x < 12.5f, "${o.x}")                                  // (300*10 + 100*20)/400 = 12.5, a little shrunk
     }
+
+    @Test fun olderWeeksCountLessSoTheCenterFollowsADrift() {
+        val g = testGeometry()
+        val stats = StatsStore()
+        feed(stats, g, f, 0f, 0f, 400, week = 202647); feed(stats, g, f, 0f, 12f, 400, week = 202648)   // the newer week lands 12 px lower
+        val t = OffsetBuilder.build(stats, g)
+        // weights 0.5 (older) and 1 (newer): (0.5 x 0 + 1 x 12) / 1.5 = 8 px, a little shrunk; equal weights would give 6
+        assertTrue(t[f]!!.y > 7.5f && t[f]!!.y < 8f, "${t[f]!!.y}")
+        assertEquals(800, t[f]!!.n)                                                        // the count is the plain number of taps
+        val flat = OffsetBuilder.build(stats, g, OffsetBuilder.Params(halfLifeWeeks = Double.POSITIVE_INFINITY))
+        assertTrue(flat[f]!!.y > 5.5f && flat[f]!!.y < 6f, "${flat[f]!!.y}")
+        // one week only: the same table as without the decay
+        val one = StatsStore(); feed(one, g, f, 3f, -9f, 50)
+        assertEquals(OffsetBuilder.build(one, g)[f]!!.y, OffsetBuilder.build(one, g, OffsetBuilder.Params(halfLifeWeeks = Double.POSITIVE_INFINITY))[f]!!.y)
+    }
 }

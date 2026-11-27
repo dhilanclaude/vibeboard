@@ -12,6 +12,7 @@ import dev.vibeboard.engine.swipe.SwipeKeys
 import dev.vibeboard.engine.swipe.SwipeSums
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.ShadowTouch
+import dev.vibeboard.swipe.SwipeLog
 import dev.vibeboard.swipe.SwipeTyping
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
@@ -34,8 +35,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The personal swipe statistics through the real input path: kept swipes are reduced to the 25 sums, held in memory, and stored only as
- * whole batches of 10; deleted swipes add nothing; nothing in password or incognito fields; erase clears them and the fit; the export
+ * The personal swipe statistics through the real input path: kept swipes are reduced to the 25 sums and stored at once (schema 42: no batch of
+ * ten); each swiped word also leaves its row of numbers (touch.swipe_log); deleted swipes add no sums; nothing in password or incognito fields; erase clears them and the fit; the export
  * carries them (schema 13) and a schema 12 document still loads.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -98,10 +99,12 @@ class VbSwipeFitTest : VbInputHarness() {
 
     private fun storedSwipes() = stats.swipeSumsTotal()?.get(SwipeSums.N)?.toInt() ?: 0
 
-    @Test fun nothingIsWrittenBelowABatchOfTen() {
+    @Test fun eachKeptSwipeIsStoredAtOnce() {
         keptSwipes(9)
-        assertEquals(0, storedSwipes())
-        assertEquals(9, VbCollect.swipeBatchSizeForTest())
+        assertEquals(9, storedSwipes())
+        assertEquals(0, VbCollect.swipeBatchSizeForTest())
+        assertEquals(9, stats.swipeLog.size)
+        assertTrue(stats.swipeLog.all { it.size == SwipeLog.FIELDS.size && it[SwipeLog.ix("outcome")] == SwipeLog.OUT_KEPT })
         swipe("hello"); type("x")                                         // the tenth
         assertEquals(10, storedSwipes())
         assertEquals(0, VbCollect.swipeBatchSizeForTest())
@@ -111,8 +114,8 @@ class VbSwipeFitTest : VbInputHarness() {
     @Test fun aDeletedSwipeContributesNothing() {
         repeat(9) { swipe(words[it]) }
         swipe("world"); backspace()                                       // the ninth is kept by this swipe; this one is deleted
-        assertEquals(9, VbCollect.swipeBatchSizeForTest())
-        assertEquals(0, storedSwipes())
+        assertEquals(0, VbCollect.swipeBatchSizeForTest())
+        assertEquals(9, storedSwipes())
         swipe("money"); type("x")
         assertEquals(10, storedSwipes())
     }
@@ -122,18 +125,21 @@ class VbSwipeFitTest : VbInputHarness() {
         val s = strip
         assertTrue(s.size >= 2, "$s")
         pick(s[1])
-        assertEquals(1, VbCollect.swipeBatchSizeForTest())
+        assertEquals(1, storedSwipes())
+        assertEquals(SwipeLog.OUT_REPLACED, stats.swipeLog.single()[SwipeLog.ix("outcome")])
     }
 
     @Test fun nothingInPasswordOrIncognitoFields() {
         setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         keptSwipes(12)
         assertEquals(0, VbCollect.swipeBatchSizeForTest() + storedSwipes())
+        assertEquals(0, stats.swipeLog.size)
         setInputType(InputType.TYPE_CLASS_TEXT)
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
         setText("")
         keptSwipes(12)
         assertEquals(0, VbCollect.swipeBatchSizeForTest() + storedSwipes())
+        assertEquals(0, stats.swipeLog.size)
     }
 
     @Test fun decodeTimingOnlyWhereDataIsCollected() {
@@ -188,6 +194,9 @@ class VbSwipeFitTest : VbInputHarness() {
         assertTrue("\"swipe_fit\"" in doc && "\"schema\":${CollectCodec.SCHEMA}" in doc.replace(" ", ""))
         val back = CollectCodec.fromText(doc) { 0L }
         assertEquals(10, back.stats.swipeSumsTotal()!![SwipeSums.N].toInt())
+        assertTrue("\"swipe_log\"" in doc)
+        assertEquals(stats.swipeLog.map { it.toList() }, back.stats.swipeLog.map { it.toList() })
+        assertEquals(10, back.stats.swipeLog.size)
         // the document of the previous schema: no swipe_fit section; everything else loads as before
         val old = doc.replace(Regex("\"schema\"\\s*:\\s*${CollectCodec.SCHEMA}"), "\"schema\":12").replace(Regex(",\"swipe_fit\":\\{\"fields\":\\[[^]]*],\"rows\":\\[.*?]]}"), "")
         assertFalse("swipe_fit" in old)

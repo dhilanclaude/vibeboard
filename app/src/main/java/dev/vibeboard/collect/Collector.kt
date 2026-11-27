@@ -283,16 +283,22 @@ class Collector(
     }
 
     /** Counts something that is not a tap record (popup long-press, key repeat, swipe, tap outside the alphabet layout). */
-    /** kept swipes not yet stored, per (profile, week): in memory only, written as one batch once it holds [dev.vibeboard.swipe.SwipeFitStore.BATCH]; lost with the process */
+    /** kept swipes not yet stored, per (profile, week): in memory only, written once they number [dev.vibeboard.swipe.SwipeFitStore.BATCH] (now 1: at once) */
     private val swipeBatch = HashMap<SwipeSumKey, DoubleArray>()
 
-    /** The sums of one kept swipe on the keyboard [g] (same gating as the taps); stored only as part of a whole batch. */
+    /** The sums of one kept swipe on the keyboard [g] (same gating as the taps); stored once [dev.vibeboard.swipe.SwipeFitStore.BATCH] have come together (now at once). */
     fun swipeKept(g: KeyGeometry, sums: DoubleArray) {
         if (!collectingTaps) return
         val k = SwipeSumKey(store.profileId(g), week())
         val b = swipeBatch.getOrPut(k) { DoubleArray(sums.size) }
         for (i in sums.indices) b[i] += sums[i]
         if (b[dev.vibeboard.engine.swipe.SwipeSums.N] >= dev.vibeboard.swipe.SwipeFitStore.BATCH) { store.addSwipeSums(k.profile, k.week, b); swipeBatch.remove(k) }
+    }
+
+    /** One swiped word's row of numbers ([dev.vibeboard.swipe.SwipeLog]), same gating as the taps. */
+    fun swipeLogRow(row: IntArray) {
+        if (!collectingTaps) return
+        store.addSwipeLog(row)
     }
 
     /** tests: kept swipes waiting for their batch */
