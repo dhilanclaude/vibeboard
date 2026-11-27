@@ -116,10 +116,22 @@ object KeyViz {
     class Base(val keyboard: Keyboard, val hit: KeyHit?, val cx: Int, val cy: Int, val w: Int, val h: Int, val keys: Array<Key>,
                val index: IdentityHashMap<Key, Int>, val stock: Labels, val static: Labels, val nx: Int, val ny: Int, val mixed: BooleanArray,
                /** the decision function without context the static map was made with (Protected, Free), null: the hit regions or the printed cells */
-               val zero: dev.vibeboard.engine.decode.TapField? = null) {
+               val zero: dev.vibeboard.engine.decode.TapField? = null,
+               /** the address-field alias function when it decides (no zero field of its own), see [KeyPriors.aliasFor] */
+               val alias: KeyPriors.AliasField? = null) {
         fun matches(keyboard: Keyboard, hit: KeyHit?, cx: Int, cy: Int, w: Int, h: Int) =
-            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h && KeyPriors.zeroFor(keyboard) === zero
+            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h && KeyPriors.zeroFor(keyboard) === zero && (zero != null || KeyPriors.aliasFor(keyboard) === alias)
     }
+
+    /** the key a touch at ([x], [y]) gets with no prior: the zero function or the hit regions, and in an address field the learned centers of the ordinary layout ([alias]) */
+    private fun vizAt(keyboard: Keyboard, hit: KeyHit?, prior: KeyPriors.Snapshot?, zero: dev.vibeboard.engine.decode.TapField?, alias: KeyPriors.AliasField?, x: Int, y: Int): Key? {
+        val s = KeyDetector.vbDecideAt(keyboard, hit, prior, zero, x, y, null) ?: return null
+        if (alias == null || prior != null || zero != null) return s
+        val stock = KeyDetector.stockKeyAt(keyboard, x, y) ?: return s
+        return KeyPriors.decideAlias(alias, keyboard, x, y, s, stock)
+    }
+    private fun machineryOrUrl() = VbCollect.machinery() || KeyPriors.urlWanted()
+    private fun wantedOrUrl() = KeyPriors.wanted() || KeyPriors.urlWanted()
 
     fun base(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, w: Int, h: Int): Base {
         val keys = keysOf(keyboard)
@@ -127,11 +139,12 @@ object KeyViz {
         for (i in keys.indices) index[keys[i]] = i + 1
         val stock = IntArray(maxOf(0, w * h)); val static = IntArray(maxOf(0, w * h))
         val zero = KeyPriors.zeroFor(keyboard)
+        val alias = if (zero == null) KeyPriors.aliasFor(keyboard) else null
         for (y in 0 until h) for (x in 0 until w) {
             val p = y * w + x
             val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
             stock[p] = if (s == null) 0 else index[s] ?: 0
-            val d = KeyDetector.vbDecideAt(keyboard, hit, null, zero, x + cx, y + cy, null)
+            val d = vizAt(keyboard, hit, null, zero, alias, x + cx, y + cy)
             static[p] = if (d == null) 0 else index[d] ?: 0
         }
         val nx = maxOf(0, (w + STEP - 1) / STEP); val ny = maxOf(0, (h + STEP - 1) / STEP)
@@ -143,7 +156,7 @@ object KeyViz {
             for (y in y0 until y1) { for (x in x0 until x1) { val p = y * w + x; if (stock[p] != a || static[p] != b) { m = true; break } }; if (m) break }
             mixed[j * nx + i] = m
         }
-        return Base(keyboard, hit, cx, cy, w, h, keys, index, Labels(w, h, keys, stock), Labels(w, h, keys, static), nx, ny, mixed, zero)
+        return Base(keyboard, hit, cx, cy, w, h, keys, index, Labels(w, h, keys, stock), Labels(w, h, keys, static), nx, ny, mixed, zero, alias)
     }
 
     /**
@@ -379,7 +392,8 @@ object KeyViz {
     /** the real decision of a new touch at view pixel (x, y) with [prior] (null: none in play) as a label: index + 1 into the keys, 0 for none */
     private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex): Decision {
         val zero = KeyPriors.zeroFor(keyboard)
-        return Decision { x, y -> val k = KeyDetector.vbDecideAt(keyboard, hit, prior, zero, x + cx, y + cy, null); if (k == null) 0 else ki.index[k] ?: 0 }
+        val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
+        return Decision { x, y -> val k = vizAt(keyboard, hit, prior, zero, alias, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }
     }
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
@@ -491,7 +505,8 @@ object KeyViz {
         fun f(v: Int) = "%dpx (%.2f key)".format(v, v.toDouble() / kw)
         val on = KeyPriors.mode.name + (if (KeyLabels.enabled) " (labels move)" else "")
         val zero = KeyPriors.zeroFor(keyboard)
-        val stat = if (zero != null) "the same function without context" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
+        val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
+        val stat = if (zero != null) "the same function without context" else if (alias != null) "the learned key centers without context (address field)" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
@@ -502,7 +517,7 @@ object KeyViz {
             priorExpected -> "Key targets OFF; no prior for this state"
             else -> "No prior in this field: $stat"
         }
-        val fw = try { prior?.field(KeyPriors.mode) ?: zero } catch (_: Throwable) { null }
+        val fw = try { prior?.field(KeyPriors.mode) ?: zero ?: alias?.field } catch (_: Throwable) { null }
         val text = "Key-target overlay (lines): $mode" + KeyPriors.gammaNote() + (if (fw != null) " (widths %.2f x %.2f key)".format(fw.sigma, fw.sigmaY) else "") + " | bold = in effect now: reach ${f(r[0])}, space ${f(r[1])}" + (if (alt != null) "; dashed: reach ${f(ra[0])}, space ${f(ra[1])}" else "")
         var tb: Bitmap? = null
         try {
@@ -604,7 +619,7 @@ object KeyViz {
             val d = detector ?: return
             val kb = d.keyboard ?: return
             askedFor = kb
-            if (!KeyPriors.applicable(kb) || !fieldOpen || !VbCollect.machinery() || (!enabled && !KeyPriors.wanted())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
+            if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
@@ -658,7 +673,7 @@ object KeyViz {
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
             android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
-            main.post { if (active() && mayShow(r.gen, VbCollect.machinery())) {
+            main.post { if (active() && mayShow(r.gen, machineryOrUrl())) {
                 val old = picture; val ol = old?.lines; val nl = pic.lines
                 if (motion && pic.shapesOnly && old != null && ol != null && nl != null && old.w == pic.w && old.h == pic.h) { pic.from = ol; pic.animStart = SystemClock.uptimeMillis() }
                 picture = pic; r.view.get()?.invalidate() } }
@@ -687,8 +702,8 @@ object KeyViz {
         val bmp = p.bitmap
         // the last line of defense, for the debug overlay and the key shapes alike: nothing where the machinery is off (password, e-mail, address, the lock screen),
         // and nothing of another field's picture
-        if (!mayShow(p.gen, VbCollect.machinery())) return
-        if (p.shapesOnly && !KeyPriors.wanted()) return                    // the key targets were switched off: nothing
+        if (!mayShow(p.gen, machineryOrUrl())) return
+        if (p.shapesOnly && !wantedOrUrl()) return                    // the key targets were switched off: nothing
         if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
         else if (p.shapesOnly) {
             val cols = Settings.getValues().mColors

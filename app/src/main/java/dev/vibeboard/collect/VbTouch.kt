@@ -171,6 +171,9 @@ object VbTouch {
         else -> Keys.OTHER
     }
 
+    /** the geometry of [kb] without touching the one-keyboard cache of [geometryFor] (any thread) */
+    @JvmStatic fun geometryUncached(kb: Keyboard): KeyGeometry? = try { buildGeometry(kb) } catch (_: Throwable) { null }
+
     @JvmStatic fun geometryFor(kb: Keyboard): KeyGeometry? {
         if (kb === cachedKeyboard) return cachedGeometry
         val g = buildGeometry(kb)

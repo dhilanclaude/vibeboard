@@ -106,10 +106,11 @@ object TestHook {
 
     @JvmStatic fun tap(keyboard: Keyboard, out: Key, prior: Boolean, why: Int, info: Int, extra: String = "") {
         try {
-            if (!on || !VbCollect.machinery() || Keep.isPrivate()) return
+            val url = KeyPriors.urlWanted()   // an address field: no machinery, but the learned centers may decide (the line says so)
+            if (!on || (!url && (!VbCollect.machinery() || Keep.isPrivate()))) return
             val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature
             val synthetic = sig != null && tableFor(sig) != null
-            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource() + extra)   // the source of the context weight (docs section 73)
+            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource() + extra + (if (url) " url=1 alias=" + (if (KeyPriors.aliasFor(keyboard) != null) "1" else "0") else ""))   // the source of the context weight (docs section 73)
         } catch (_: Throwable) {}
     }
 }

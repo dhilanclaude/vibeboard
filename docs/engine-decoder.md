@@ -4013,6 +4013,7 @@ never is), `PostureStoreTest` (the table between the two one-thumb tables and sh
 
 **Not verified.** On a phone with real one-handed typing: the shadow counters above are the measure. The angle evidence itself is a separate
 weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.
+- Address fields (web-address fields covered by `vb_offsets_in_url_fields`): the key shapes and the overlay show the regions that decide there (the learned centers of the ordinary layout without context, the zero-prior regions); the overlay line says "address field". A Firefox address bar is recognized as an address field whatever variation it declares (a text field of an `org.mozilla.*` app with the Go action, single line; password and e-mail fields are decided first). The ordinary layout's touch model is made on demand (off the main thread) when an address field opens before any ordinary field, so the first address field has the learned centers too. The test hook's log line also appears in address fields (`url=1 alias=0|1`). Nothing typed there is learned or stored.
 
 ## 82. Two models at once (schema 39)
 
