@@ -347,6 +347,15 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         was && !knownSlot(s)
     }
 
+    /**
+     * The store's entry for [w] as numbers, for the fix log (never exported with the word): [kept uses (capped at 15), fixes against it, status], status 0 kept fewer than twice,
+     * 1 known, 2 doubted (kept twice or more, not known), 3 vouched; null: no entry (or busy).
+     */
+    fun entryOf(w: String): IntArray? = read { ids[w]?.let { id -> t.find(wordKey(id)).takeIf { it >= 0 }?.let { s ->
+        val u = t.uses[s]
+        intArrayOf(min(nUses(u), 15), nFix(u), if (vouched(u)) 3 else if (knownSlot(s)) 1 else if (nUses(u) >= KNOWN_USES) 2 else 0)
+    } } }
+
     /** The store has [w] and kept it at least twice, but its evidence is against it (slip-like, or fixed by hand more often than kept): it is not known. */
     fun doubts(w: String): Boolean = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); s >= 0 && nUses(t.uses[s]) >= KNOWN_USES && !knownSlot(s) } ?: false } ?: false
 

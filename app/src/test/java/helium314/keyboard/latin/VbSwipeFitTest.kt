@@ -35,7 +35,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The personal swipe statistics through the real input path: kept swipes are reduced to the 25 sums and stored at once (schema 41: no batch of
+ * The personal swipe statistics through the real input path: kept swipes are reduced to the 25 sums and stored at once (schema 42: no batch of
  * ten); each swiped word also leaves its row of numbers (touch.swipe_log); deleted swipes add no sums; nothing in password or incognito fields; erase clears them and the fit; the export
  * carries them (schema 13) and a schema 12 document still loads.
  */

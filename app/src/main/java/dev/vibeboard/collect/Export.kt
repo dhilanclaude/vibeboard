@@ -58,8 +58,9 @@ object CollectCodec {
     /** 37: export-only keys learner_word{i}_review (per learned weight: estimate, range over the two label models, standard error, applied; then words not learned and the rule and key decision versions of the block), learner_word_review_fields and learner_word_resets; the margins in learner_word{i}_applied/_estimate are always the defaults (docs/engine-decoder.md section 75) */
     /** 39: counters prior.first_age.KIND.R|P.BIN and prior.first_age.N (the age of the model table's request at the first tap of a word, a small histogram, numbers only) and the export-only key key_table_first_age_edges (the bins' lower edges in ms; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 82) */
     /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
-    /** 41: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
-    const val SCHEMA = 41
+    /** 41: the decoder row gains a 31st element, fix (numbers about a word the user changed by hand afterwards or whose correction was restored: the final word's rank and lead in the decoder's full ranking, the edit classes, dictionary membership, length, the typed string's store status, model asked and in time, posture; docs/engine-decoder.md "What the user fixes by hand"); counters personal.fix_pending, personal.fix_pending_known */
+    /** 42: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
+    const val SCHEMA = 42
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -70,7 +71,7 @@ object CollectCodec {
         "major_100", "minor_100", "orientation_100", "swapped", "position", "length_class") + TapTerms.FIELDS
     val TUNING_FIELDS = listOf("day", "field_class", "typed_length", "chosen_index", "commit_kind", "autocorrected",
         "undone", "fixed_later", "stage_ms", "candidates", "decoder", "model_ctx", "pred", "ref", "taught")
-    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind", "build", "model_marker", "dual")
+    val DECODER_FIELDS = listOf("ms", "lexicon_size", "personal", "taps", "hidden_space", "final_index", "committed_is_final", "final_is_typed", "candidates", "live_decision", "live_reason", "late_change", "late_gain", "lm_kind", "ngram_status", "known_user", "would_kind", "would_index", "stock_autocorrect", "stock_index", "live_index", "cascade", "personal_store", "rule_version", "prev_check", "segment", "short_kind", "build", "model_marker", "dual", "fix")
     val DECODER_CANDIDATE_FIELDS = listOf("touch_ll", "uni_lp", "lm_whole_word_logprob", "letters", "words", "is_literal", "equals_typed", "equals_committed", "hb_index", "ngram_lp", "user_lp", "user_word")
     val KEY_FIELDS = listOf("code", "cx", "cy", "cell_width", "cell_height")
     val HIT_FIELDS = listOf("code", "offset_x_px", "offset_y_px", "n", "space_edge_px")
@@ -262,6 +263,7 @@ object CollectCodec {
                     raw(","); i(dec.shortKind)
                     raw(","); i(dec.build); raw(","); l(dec.modelMarker)
                     raw(","); dec.dual.let { dl -> if (dl == null) raw("null") else { raw("["); i(dl.status); raw(","); i(dl.liveIndex); raw(","); i(dl.cmpIndex); raw(","); f(dl.liveOver); raw(","); f(dl.cmpOver); raw(","); i(dl.liveInTime); raw(","); i(dl.cmpInTime); raw(","); f(dl.liveMs); raw(","); f(dl.cmpMs); raw(","); i(dl.matched); raw(","); i(dl.how); raw("]") } }
+                    raw(","); dec.fix.let { fl -> if (fl == null) raw("null") else { raw("["); i(fl.how); raw(","); i(fl.rank); raw(","); f(fl.lead); raw(","); i(fl.cls); raw(","); i(fl.corrCls); raw(","); i(fl.dict); raw(","); i(fl.len); raw(","); i(fl.typedStatus); raw(","); i(fl.typedUses); raw(","); i(fl.typedFixes); raw(","); i(fl.asked); raw(","); i(fl.inTime); raw(","); i(fl.posture); raw("]") } }
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -548,6 +550,7 @@ object CollectCodec {
                             var build = 0
                             var modelMarker = 0L
                             var dualLog: DualLog? = null
+                            var fixLog: FixLog? = null
                             var prevLog: PrevLog? = null
                             var segLog: SegLog? = null
                             val dc = ArrayList<DecoderCandidate>()
@@ -678,10 +681,15 @@ object CollectCodec {
                                         }
                                         dualLog = dl
                                     }
+                                    30 -> if (!p.isNull()) {
+                                        val v = IntArray(FixLog.SIZE); var lead: Float? = null
+                                        p.array { m -> when (m) { 2 -> lead = if (p.isNull()) null else p.float(); in 0 until FixLog.SIZE -> v[m] = p.int(); else -> p.skip() } }
+                                        fixLog = FixLog(v[0], v[1], lead, v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12])
+                                    }
                                     else -> p.skip()
                                 }
                             }
-                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind; it.build = build; it.dual = dualLog; it.modelMarker = modelMarker }
+                            decoder = DecoderEvent(ms, lex, personal, taps, hidden, dc, fin, cif, fit, live, liveReason, lateChange, lateGain, lmKind, ngramStatus, knownUser, wouldKind, wouldIndex, stockAuto, stockIndex, liveIndex, cascade) .also { it.personalStore = personalStore; it.ruleVersion = ruleVersion; it.prev = prevLog; it.segment = segLog; it.shortKind = shortKind; it.build = build; it.dual = dualLog; it.fix = fixLog; it.modelMarker = modelMarker }
                         }
                         11 -> if (!p.isNull()) p.array {
                             val v = IntArray(7).also { it[6] = 1 }   // the sample weight came with schema 21: older rows weigh 1

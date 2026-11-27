@@ -144,9 +144,9 @@ class StatsStore(private val random: Random = Random()) {
     val hists = HashMap<HistKey, LongArray>()
     /** near-edge counts: [0] taps, [1] of those whose character was deleted within the next two key presses */
     val edge = HashMap<EdgeKey, LongArray>()
-    /** personal swipe statistics (schema 13): per profile and week the 25 sums of [dev.vibeboard.engine.swipe.SwipeSums], added as kept swipes come (schema 41: at once) */
+    /** personal swipe statistics (schema 13): per profile and week the 25 sums of [dev.vibeboard.engine.swipe.SwipeSums], added as kept swipes come (schema 42: at once) */
     val swipeSums = HashMap<SwipeSumKey, DoubleArray>()
-    /** one row of numbers per swiped word (schema 41, [dev.vibeboard.swipe.SwipeLog.FIELDS]), oldest first, at most [dev.vibeboard.swipe.SwipeLog.MAX_ROWS]; per-swipe rows like the tap samples */
+    /** one row of numbers per swiped word (schema 42, [dev.vibeboard.swipe.SwipeLog.FIELDS]), oldest first, at most [dev.vibeboard.swipe.SwipeLog.MAX_ROWS]; per-swipe rows like the tap samples */
     val swipeLog = ArrayList<IntArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
