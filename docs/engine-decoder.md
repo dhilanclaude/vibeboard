@@ -4127,3 +4127,68 @@ may need a redo.
 
 **Limits.** The CPU time of the two models can overlap for a few milliseconds when live work arrives while a comparison call is still running. The comparison model's weights are the catalog's and were never fitted on this phone, so a comparison model that decides differently may do so partly because of its weights rather than its text model.
 
+
+## 85. Paste in the suggestion strip (setting `vb_strip_paste`, branch p2-paste)
+
+**What HeliBoard does.** After a copy, `ClipboardHistoryManager.getClipboardSuggestionView` builds a chip that replaces the whole strip (`setExternalSuggestionView`)
+whenever the strip is made "neutral" (`setNeutralSuggestionStrip`, the first strip of a field) and for 3 minutes after the clip's timestamp. Vibeboard's strip
+fights it in three ways: the sentence-start predictions of an empty field arrive a moment after the field opens and are set straight into the strip
+(`vbPredictAfterStrip`, no clipboard check), so they replace the chip; completions and predictions replace it from the first letter; and with "Auto show toolbar"
+the toolbar takes the row at a line start.
+
+**The setting** "Paste button in the suggestions" (`vb_strip_paste`, Text correction, last row, in the settings search, default on). With it on HeliBoard's chip is
+never built (one paste affordance only) and a paste chip takes the RIGHT slot of the strip (the third suggestion's; the two other slots keep their suggestions; with
+one suggestion it keeps two thirds, with none or punctuation the right third is the chip). The chip is a paste icon and a preview of the clip (whitespace collapsed,
+at most 40 characters, ellipsized to the slot); an image clip shows "Image". Tapping it pastes exactly as HeliBoard's chip does (`onTextInput`, or the paste key
+for an image). Never in password fields (also not masked); a clip whose description carries `android.content.extra.IS_SENSITIVE` shows the icon and four dots,
+never any of its text or its length.
+
+**The life of the chip is a function of events on the clip, not of time** (`PasteOffer`, unit tests one per event):
+- a copy (a different clip timestamp than the offer's) creates an offer; a newer copy replaces the offer;
+- the offer is shown whenever a text field is open, no word is being composed and nothing is selected, and nothing was typed in the field since it opened (or since
+  the copy: a copy made inside the app while the keyboard is open shows it at once, in the strip on screen);
+- it ends when the clip is pasted (the chip, the paste key, a pick from the clipboard history of the same text), when a character is typed or a swipe is started
+  while the chip is visible (the user chose not to paste: not offered again for that clip, also not when the field is emptied), when the chip is swiped sideways
+  or long-pressed away;
+- typing while the chip was NOT visible (another word being composed, another field) does not end it: it is there again when the next field opens;
+- nothing is removed by time. The only thing kept is the timestamp of the last ended offer (`vb_strip_paste_ended`, a number, no text), so a restart of the
+  keyboard does not bring an ended offer back. A clip that was never offered (copied while the keyboard was not running) is offered at first sight.
+
+**HeliBoard's own 3-minute limit is not used.** Public documentation of Microsoft SwiftKey says only that the last copied clip can be shown as a quick paste
+option in the prediction bar (Rich input, Clipboard, "Show last copied clip as quick paste option in prediction bar"), that unpinned clips expire after 1 hour
+and that a newer copy replaces the clip; it says nothing about when the shortcut leaves the bar and nothing about sensitive clips or password fields. Differences:
+here no expiry at all, and typing with the chip visible ends the offer.
+
+**Counters** (no schema change): `strip.paste.pasted`, `strip.paste.dismissed`, `strip.paste.typed_instead`. **Not verified:** a paste made by the editor's own
+menu (long press in the text) is invisible to the keyboard, so that offer stays until the next event; apps that restart input on every keystroke reset the "typed
+since the field opened" count each time (the chip is hidden by composing then anyway).
+
+## 86. The model for one-letter words (rule version 23, branch p2-paste)
+
+**Today.** A one-letter token is decoded (one tap is enough since rule 8) and the cascade never asked the model about it (`MIN_LETTERS` 2): the decoder alone decides
+with the extra margin `SHORT_MARGINS[1]` 2.5 and the protection of the chat letters u r y k n c b. The model was never asked, not outweighed.
+
+**Evaluation** (public text, the typist's touch statistics from an export on the simulator only, model in the loop, `TailDump` with `ctxtext=1`; 39 shards,
+201,000 tokens; the replay reproduces the decoder's own decision for all but 0.007 % of tokens). Must-stay sets: mathematical abstracts (arXiv) and Mathematics
+Stack Exchange text (CC BY-SA, evaluation only) cleaned to lower-case prose with lone-letter variables kept, 17,298 one-letter tokens (6,365 variables, 4,114
+chat letters, 4,943 a / i, 350 slips of a / i). Rows: today (decoder alone) against asking the model at every one-letter token with extra margin g, against
+asking only where the decoder is unsure within t nats:
+
+| rule (MATHVAR, 17,298 one-letter tokens) | slips repaired /350 | variables changed /6,365 | chat letters changed /4,114 | wrong tokens vs today |
+|---|---|---|---|---|
+| today, decoder alone | 320 | 287 (4.5 %) | 9 | 0 |
+| model at every lone letter, g 2.5 | 292 | 26 (0.4 %) | 4 | -214 |
+| g 3.5 | 273 | 12 (0.2 %) | 2 | -181 |
+| g 5 | 229 | 3 (0.05 %) | 1 | -132 |
+| model only where unsure, t 6, g 2.5 (shipped) | 299 | 34 (0.5 %) | 4 | -213 |
+| t 4 | 313 | 107 (1.7 %) | 4 | -171 |
+| t 2.5 | 320 | 265 | 10 | -24 |
+
+Today's harm is mostly f to "of" (55 of 1,038 f), s to a (69 of 430), q to a, m to "me", t to "it". Other sets (wrong tokens vs today, t 6): own text -0 (of 20,027
+words), casual +3, casual with must-stay strings +4, the held-out mathematical test text -4. A hand-made context rule (after let, for each, where, if, then ... a lone
+letter other than a / i is never replaced) was worse than the model's own context: it removed 40 % of the repaired slips and kept the harm at 160 variables.
+
+**Shipped.** `CascadeRule.asks`: a lone letter is asked about only where the decoder is unsure with `ONE_LETTER_THRESHOLD` 6 nats; the decision is the mixture with the
+margin 0.5 + 2.5 as for two-letter words. Cost: 0.4 to 2.7 requests per 100 words in ordinary text, 0.7 to 9 in mathematical prose (the model costs about 30 to 45 ms
+a request on the phone, against 80 to 90 requests per 100 words today). Rule version 23. Variables inside a formula are not evaluated (the corpus has no formulas:
+sentences with symbols were dropped), nor are initials (not identifiable in the dump).

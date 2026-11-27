@@ -277,6 +277,29 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
     }
 
+    /** vibeboard: the paste chip (setting vb_strip_paste, dev.vibeboard.strip.PasteStrip) in the last slot of the strip, the third suggestion's. A strip of three suggestions
+     *  keeps its first two; one suggestion keeps two thirds; an empty or punctuation strip keeps only the left two thirds blank. */
+    fun vbSetPasteChip(chip: View) {
+        val n = suggestionsStrip.childCount
+        fun params(weight: Float) = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight)
+        if (n == 5) {
+            val w = (suggestionsStrip.getChildAt(4).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 0f
+            suggestionsStrip.removeViewAt(4)
+            suggestionsStrip.addView(chip, params(if (w > 0f) w else 0.32f))
+        } else if (n == 1 && suggestionsStrip.getChildAt(0) is TextView) {
+            suggestionsStrip.getChildAt(0).layoutParams = params(2f)
+            suggestionsStrip.addView(chip, params(1f))
+        } else {
+            suggestionsStrip.removeAllViews()
+            suggestionsStrip.addView(View(context), params(2f))
+            suggestionsStrip.addView(chip, params(1f))
+        }
+        if (!toolbarContainer.isVisible) suggestionsStrip.isVisible = true
+    }
+
+    /** vibeboard: the suggestions (not the toolbar) are on screen */
+    fun vbStripShown() = suggestionsStrip.isVisible
+
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
         layoutHelper.setMoreSuggestionsHeight(remainingHeight)
     }

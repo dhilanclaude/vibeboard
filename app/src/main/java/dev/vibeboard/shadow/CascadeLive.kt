@@ -45,7 +45,7 @@ object CascadeLive {
     @Volatile @JvmField var debounceMs = DEBOUNCE_MS
 
     /**
-     * a word with fewer letters is not asked about. 2 since rule version 8 (section "Short words" of docs/engine-decoder.md): two-letter words are a sixth of
+     * a word with fewer letters is not asked about at every word (a lone letter only where the decoder is unsure since rule version 23, CascadeRule.asks). 2 since rule version 8 (section "Short words" of docs/engine-decoder.md): two-letter words are a sixth of
      * what is typed and a large share of what goes wrong ("us" for "is", "bt" for "by"). One-letter words gained nothing measurable from the model on public text
      * (their candidates are few: the decoder with its short margin decides), so they are not asked about: every request at a word's first letter would be work
      * for nothing on most words. A request costs about one decode (whole-word scores need the row after the word: the context's next-token distribution alone
@@ -140,7 +140,9 @@ object CascadeLive {
         // mixture (CascadeRule.decide) exactly as for an unsure word; otherwise only where the decoder is unsure
         val unsure = letters >= MIN_LETTERS && CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, s.threshold, unknownMarginFor(ngram))
         // without a ready model a word the decoder is sure of stays NOT_NEEDED (log and text as without every-word asking)
-        val sure = letters < MIN_LETTERS || (!unsure && !(askEveryWord && LlmGlue.cascadeReady()))
+        // vibeboard rule 23: a lone letter is asked about too, but only where the decoder is unsure (CascadeRule.ONE_LETTER_THRESHOLD), never for every word
+        val unsureOne = letters == 1 && CascadeRule.unsure(r, marginFor(ngram), LiveDecoder.APOSTROPHE_MARGIN, CascadeRule.ONE_LETTER_THRESHOLD, unknownMarginFor(ngram))
+        val sure = !CascadeRule.asks(letters, unsure, unsureOne, askEveryWord && LlmGlue.cascadeReady())
         if (sure) { pending = null; return Eval(NOT_NEEDED, null, null) }
         if (!LlmGlue.cascadeReady()) return Eval(UNAVAILABLE, null, null)
         val set = CascadeRule.candidateSet(r)

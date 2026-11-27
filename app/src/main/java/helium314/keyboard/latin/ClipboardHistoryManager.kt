@@ -23,6 +23,10 @@ import helium314.keyboard.event.Event
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+import android.os.Build
+import android.view.MotionEvent
+import dev.vibeboard.strip.PasteStrip
+import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.isValidNumber
@@ -60,6 +64,7 @@ class ClipboardHistoryManager(
     }
 
     override fun onPrimaryClipChanged() {
+        vbOnCopy() // vibeboard
         // Make sure we read clipboard content only if history settings is set
         if (latinIME.mSettings.current.mClipboardHistoryEnabled) {
             fetchPrimaryClip()
@@ -182,6 +187,7 @@ class ClipboardHistoryManager(
         // maybe no need to create a new view
         // but a cache has to consider a few possible changes, so better don't implement without need
         clipboardSuggestionView = null
+        if (vbPasteOn()) return null // vibeboard: the strip's paste chip (vbPasteChip) is the only paste affordance while its setting is on
 
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
@@ -252,6 +258,127 @@ class ClipboardHistoryManager(
 
         clipboardSuggestionView = binding.root
         return clipboardSuggestionView
+    }
+
+    // vibeboard: the paste chip of the suggestion strip (setting vb_strip_paste; the rule, the events and their documentation are in dev.vibeboard.strip.PasteStrip
+    // and PasteOffer). With the setting on, HeliBoard's own chip above is never built, so the strip never offers two pastes; LatinIME.vbApplyPasteChip puts this
+    // one in the third slot. The clip is identified by its timestamp; nothing of its content is stored (the number of the last ended offer is the only thing kept).
+    private var vbChangedAt = 1L // when the clipboard last changed in this process: the clip's identity where Android gives no timestamp
+    private var vbEndedLoaded = false
+
+    fun vbPasteOn(): Boolean = latinIME.prefs().getBoolean(PasteStrip.PREF, PasteStrip.DEFAULT)
+
+    private fun vbStamp(clipData: ClipData): Long {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val t = clipData.description?.timestamp ?: 0L
+            if (t > 0) return t
+        }
+        return vbChangedAt
+    }
+
+    /** reads the clipboard and lets the offer see which clip is on it (a different timestamp = a new copy = a new offer) */
+    private fun vbSync(): ClipData? {
+        if (!vbEndedLoaded) { vbEndedLoaded = true; PasteStrip.offer.endedStamp = latinIME.prefs().getLong(PasteStrip.PREF_ENDED, 0L) }
+        val clipData = try { clipboardManager.primaryClip } catch (e: Exception) { null } ?: return null
+        PasteStrip.offer.sync(vbStamp(clipData))
+        return clipData
+    }
+
+    private fun vbSaveEnded() { latinIME.prefs().edit().putLong(PasteStrip.PREF_ENDED, PasteStrip.offer.endedStamp).apply() }
+
+    /** a field opened or restarted: typing is counted from here */
+    fun vbFieldStart() = PasteStrip.offer.onFieldStart()
+
+    /** a character was typed ([chipVisible]: the chip is on screen, which makes it the user's choice not to paste) */
+    fun vbTyped(chipVisible: Boolean) {
+        val wasLive = PasteStrip.offer.live
+        PasteStrip.offer.onTyped(chipVisible)
+        if (wasLive && !PasteStrip.offer.live) { vbSaveEnded(); dev.vibeboard.collect.VbCollect.countOnly("strip.paste.typed_instead") }
+    }
+
+    /** the keyboard pasted the clipboard (its paste key, the toolbar's, the chip's) */
+    fun vbPasted() {
+        if (!vbPasteOn()) return
+        vbSync()
+        if (PasteStrip.offer.live) { PasteStrip.offer.onPasted(); vbSaveEnded() }
+    }
+
+    /** text was entered as a block (a pick from the clipboard history, the chip): when it is the clip's text, the clip was pasted */
+    fun vbTextPasted(text: CharSequence?) {
+        if (text.isNullOrEmpty() || !PasteStrip.offer.live || !vbPasteOn()) return
+        val clip = vbSync() ?: return
+        if (PasteStrip.offer.live && clip.itemCount > 0 && clip.getItemAt(0)?.coerceToText(latinIME)?.toString() == text.toString()) {
+            PasteStrip.offer.onPasted(); vbSaveEnded()
+        }
+    }
+
+    private fun vbDismiss() {
+        if (PasteStrip.offer.live) { PasteStrip.offer.onDismissed(); vbSaveEnded() }
+        dev.vibeboard.collect.VbCollect.countOnly("strip.paste.dismissed")
+        latinIME.setNeutralSuggestionStrip()
+        latinIME.mHandler.postResumeSuggestions(false)
+    }
+
+    /** a copy (first thing in onPrimaryClipChanged) */
+    private fun vbOnCopy() {
+        vbChangedAt = System.currentTimeMillis()
+        if (vbPasteOn()) latinIME.vbClipChanged()
+    }
+
+    /** [blocked]: a word is being composed or text is selected (no chip then) */
+    fun vbPasteChip(editorInfo: EditorInfo?, blocked: Boolean, parent: ViewGroup?): View? {
+        if (parent == null || blocked || !vbPasteOn()) return null
+        val inputType = editorInfo?.inputType ?: InputType.TYPE_NULL
+        if (InputTypeUtils.isPasswordInputType(inputType)) return null
+        val clipData = vbSync() ?: return null
+        if (!PasteStrip.offer.visible() || clipData.itemCount == 0) return null
+        val clipItem = clipData.getItemAt(0) ?: return null
+        val description = clipData.description
+        val hasText = description?.hasMimeType("text/*") == true
+        val hasImage = !hasText && description?.hasMimeType("image/*") == true && clipItem.uri != null
+        val content: CharSequence = if (hasText) clipItem.coerceToText(latinIME) ?: "" else ""
+        val inputs = PasteStrip.Inputs(
+            on = true, passwordField = false, offerVisible = true, clipHasText = hasText, clipHasImage = hasImage, clipTextBlank = content.isBlank(),
+            numberField = InputTypeUtils.isNumberInputType(inputType), clipIsNumber = hasText && content.isValidNumber(), composing = false, hasSelection = false,
+        )
+        if (!PasteStrip.show(inputs)) return null
+        val sensitive = ClipboardManagerCompat.getClipSensitivity(description) == true
+
+        val binding = ClipboardSuggestionBinding.inflate(LayoutInflater.from(latinIME), parent, false)
+        val textView = binding.clipboardSuggestionText
+        val clipIcon = KeyboardIconsSet.instance.getIconDrawable(ToolbarKey.PASTE.name.lowercase())
+        clipIcon?.setBounds(0, 0, textView.lineHeight, textView.lineHeight)
+        textView.setCompoundDrawablesRelative(clipIcon, null, null, null)
+        KeyboardTypeface.applyToTextView(textView)
+        textView.text = if (hasText) PasteStrip.preview(content, sensitive) else latinIME.getString(R.string.vb_strip_paste_image)
+        binding.clipboardSuggestionClose.isGone = true
+        binding.root.setPaddingRelative(0, 0, 0, 0)
+        val onClick = View.OnClickListener {
+            PasteStrip.offer.onPasted(); vbSaveEnded() // first: the paste below must not be seen as a second event
+            if (hasText) latinIME.onTextInput(content.toString())
+            else latinIME.onEvent(Event.createSoftwareKeypressEvent(KeyCode.CLIPBOARD_PASTE, 0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, it, HapticEvent.KEY_PRESS)
+            dev.vibeboard.collect.VbCollect.countOnly("strip.paste.pasted")
+            binding.root.isGone = true
+        }
+        val slop = 48 * latinIME.resources.displayMetrics.density
+        var downX = 0f; var downY = 0f
+        val onTouch = View.OnTouchListener { _, e -> // a horizontal swipe dismisses the clip
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; false }
+                MotionEvent.ACTION_UP ->
+                    if (Math.abs(e.rawX - downX) > slop && Math.abs(e.rawX - downX) > 2 * Math.abs(e.rawY - downY)) { vbDismiss(); true } else false
+                else -> false
+            }
+        }
+        val onLongClick = View.OnLongClickListener { vbDismiss(); true } // a long press does too
+        for (v in listOf<View>(binding.root, textView)) { v.setOnClickListener(onClick); v.setOnLongClickListener(onLongClick); v.setOnTouchListener(onTouch) }
+
+        val colors = latinIME.mSettings.current.mColors
+        textView.setTextColor(colors.get(ColorType.KEY_TEXT))
+        clipIcon?.let { colors.setColor(it, ColorType.CLIPBOARD_SUGGESTION_ICON) }
+        colors.setBackground(binding.root, ColorType.CLIPBOARD_SUGGESTION_BACKGROUND)
+        return binding.root
     }
 
     private fun removeClipboardSuggestion() {

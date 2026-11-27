@@ -853,6 +853,7 @@ public final class InputLogic {
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mVbNumberSymbol = dev.vibeboard.layout.VbLayout.takeNumberSymbol(); // vibeboard
         mJustRevertedACommit = false;
+        if (event.getCodePoint() > 0) mLatinIME.vbTyped(); // vibeboard: a character is typed (the paste chip's offer)
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
         mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
@@ -921,6 +922,7 @@ public final class InputLogic {
 
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
         mInputLogicHandler.onStartBatchInput();
+        mLatinIME.vbTyped(); // vibeboard: a swipe is typing
         vbSwipeSettled(); // vibeboard
         if (settingsValues.mVbTyping.getSwipeTyping()) dev.vibeboard.swipe.SwipeModel.swipeStarted(n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the model evaluates the context during the swipe
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
@@ -1182,7 +1184,8 @@ public final class InputLogic {
                 // is being handled in {@link KeyboardState#onEvent(Event,int)}.
                 // If disabled, current clipboard content is committed.
                 if (!sv.mClipboardHistoryEnabled) {
-                    paste(mLatinIME.getCurrentInputEditorInfo().packageName);
+                    mLatinIME.getClipboardHistoryManager().vbPasted(); // vibeboard: the clip is pasted
+                paste(mLatinIME.getCurrentInputEditorInfo().packageName);
                 }
                 break;
             case KeyCode.CLIPBOARD_PASTE:
@@ -2475,6 +2478,11 @@ public final class InputLogic {
             if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
             vbPredictAfterStrip(settingsValues, true);
         } catch (final Throwable ignored) { }
+    }
+
+    // vibeboard: no paste chip in the strip while a word is being composed or text is selected (dev.vibeboard.strip.PasteStrip)
+    public boolean vbPasteBlocked() {
+        return mWordComposer.isComposingWord() || mConnection.hasSelection();
     }
 
     // vibeboard: the text before the cursor ends at a sentence or line start (dev.vibeboard.engine.personal.Boundary) and predictions are on

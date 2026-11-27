@@ -106,7 +106,8 @@ object LiveDecoder {
     /** 19: the word before a comma, colon, semicolon, closing bracket or quote is the context of the next word (NgramContextUtils; before, a word after such a mark had no previous word; docs section 68) */
     /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
     /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
-    const val RULE_VERSION = 22
+    /** 23: the model is asked about a lone letter where the decoder is unsure (6 nats; section "The model for one-letter words"): single letters typed as meant (variables, initials) stay, slips of a / I are still repaired */
+    const val RULE_VERSION = 23
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
