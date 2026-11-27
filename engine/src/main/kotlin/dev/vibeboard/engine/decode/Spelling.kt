@@ -62,8 +62,8 @@ class SpellingModel(
  *
  * The channel is a mixture, not a replacement of the letter-blind model of section 10 ([blind], operations [blindOps]): the tables above describe
  * a speller's mistakes, whose letters carry information (an extra "e" is common, an extra "k" is not), while a tap that was not meant as any letter
- * (a thumb brushing a key, two keys hit at once) lands on whatever key it lands on, so its price cannot depend on that key's letter. An edit is
- * priced by the sum of both components (docs/engine-decoder.md, section "The spelling channel as a mixture").
+ * (a thumb brushing a key, two keys hit at once) lands on whatever key it lands on, so its price cannot depend on that key's letter. The edits of [blindOps] (by
+ * default the extra letter) are priced by the sum of both components (docs/engine-decoder.md, section "The spelling channel as a mixture").
  */
 class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArray, val delDbl: DoubleArray, val ins: DoubleArray, val insDbl: DoubleArray,
                       val swap: Double, val swapIe: Double, val first: DoubleArray, val lastDel: Double = 1.0,
@@ -120,8 +120,9 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
         const val DEFAULT_RATE = 0.2
         /** the rate of the letter-blind component: the flat model of section 10 at its shipped rate (Wikipedia shares, public) */
         const val BLIND_RATE = 0.03
-        /** the edits the letter-blind component prices (see [blindOps]): all four */
-        const val BLIND_OPS = "sxow"
+        /** the edits the letter-blind component prices (see [blindOps]): the extra letter only, the one edit that is also a touch event (a stray tap at any key); the
+         *  flat model of the other edits is a letter-blind copy of the speller tables (chosen on the train split, docs section "The spelling channel as a mixture") */
+        const val BLIND_OPS = "x"
         val DEFAULT: SpellingChannel by lazy { fromCounts(DEFAULT_RATE) }
     }
 }

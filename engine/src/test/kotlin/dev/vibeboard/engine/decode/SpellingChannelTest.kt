@@ -115,11 +115,11 @@ class SpellingChannelTest {
     @Test fun theChannelIsAMixtureWithTheLetterBlindModel() {
         val flat = SpellingModel.default(SpellingChannel.BLIND_RATE)
         val mix = SpellingChannel.fromCounts(0.2)
-        assertNotNull(mix.blind); assertEquals(flat.pInsert, mix.blind!!.pInsert, 1e-15); assertEquals("sxow", mix.blindOps)
+        assertNotNull(mix.blind); assertEquals(flat.pInsert, mix.blind!!.pInsert, 1e-15); assertEquals("x", mix.blindOps)
         assertNull(SpellingChannel.fromCounts(0.2, blindRate = 0.0).blind, "blind rate 0: the tables alone")
         // the speller's tables price an extra consonant far below the letter-blind model (an extra f: 2 of 462 insertions in the list) ...
         assertTrue(ln(mix.ins['f' - 'a']) < ln(flat.pInsert) - 3, "${ln(mix.ins['f' - 'a'])} vs ${ln(flat.pInsert)}")
-        // ... so the mixture's price of every edit is at least the larger of its two parts: never below the flat model alone or the tables alone
+        // ... so the mixture never prices a reading below the tables alone, and a reading by an extra letter alone never below the flat model alone
         val dMix = dec(mix); val dTab = dec(SpellingChannel.fromCounts(0.2, blindRate = 0.0)); val dFlat = dec(null, flat)
         val rnd = java.util.Random(5)
         for ((typed, word) in listOf("thkat" to "that", "fthe" to "the", "thef" to "the", "tomorow" to "tomorrow", "cst" to "cat", "teh" to "the",
@@ -128,7 +128,8 @@ class SpellingChannelTest {
             for (i in x.indices) { x[i] += rnd.nextGaussian() * 8; y[i] += rnd.nextGaussian() * 8 }
             val m = dMix.alignTouch(x, y, listOf(word))!!.first
             val t = dTab.alignTouch(x, y, listOf(word))!!.first; val f = dFlat.alignTouch(x, y, listOf(word))!!.first
-            assertTrue(m >= maxOf(t, f) - 1e-9, "$typed -> $word: mixture $m, tables $t, flat $f")
+            assertTrue(m >= t - 1e-9, "$typed -> $word: mixture $m, tables $t")
+            if (typed.length == word.length + 1) assertTrue(m >= f - 1e-9, "$typed -> $word: mixture $m, flat $f")
         }
     }
 
