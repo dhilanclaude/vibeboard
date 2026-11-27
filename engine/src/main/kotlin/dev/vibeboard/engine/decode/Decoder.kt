@@ -71,7 +71,7 @@ class DecoderParams(
     var spelling: SpellingModel? = null,
     /**
      * mistakes of spelling as edits by letter and context ([SpellingChannel], docs/engine-decoder.md section "Spelling mistakes as edits of the channel"); when set it
-     * replaces [spelling] (null: [spelling] as before)
+     * is used instead of [spelling] (it carries its own letter-blind part, SpellingChannel.blind, by default the same flat model; null: [spelling] as before)
      */
     var channel: SpellingChannel? = null,
     /**
