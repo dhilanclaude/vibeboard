@@ -181,8 +181,8 @@ object ModelKeyPriors {
         s.ended = true
         VbCollect.countArm("pred.spec.wasted"); VbCollect.countArm("pred.spec.wasted_$why")
         if (s.table != null || s.failed) { if (s.table != null) VbCollect.countArm("pred.spec.wasted_ran"); return }
-        val cancelled = try { s.engine.cancelTable(s.job) } catch (_: Throwable) { false }
-        if (cancelled) VbCollect.countArm("pred.spec.cancelled")
+        val aborted = try { s.engine.cancelTable(s.job) } catch (_: Throwable) { false }
+        if (aborted) VbCollect.countArm("pred.spec.aborted")
     }
 
     /** Main thread, at any touch or input event: a speculation that no commit has taken up in [SPEC_LIFE_MS] is dead */

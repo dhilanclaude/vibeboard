@@ -696,7 +696,7 @@ undoable from the entry, and the learned-corrections list (Text correction scree
 (`P`); `KIND` is who asked first: `start` (the commit of the word before), `spec` (the touch-down of Space or a mark), `strip` (the strip's next-word prediction), `other`; `prior.first_age.N`
 counts first taps where nothing had been asked in the word's slot. The export-only key `key_table_first_age_edges` lists the bins' lower edges in milliseconds ("0,25,50,75,100,150,200,300,500";
 the last bin is open). New counters (no schema change): `pred.spec.asked` (requests at the touch-down), `pred.spec.hit` / `pred.spec.hit_ready` (taken over by the commit; the answer already there),
-`pred.spec.wasted` with `pred.spec.wasted_differs|moved|expired|replaced` (the reason), `pred.spec.wasted_ran` (the model had answered before it was dropped), `pred.spec.cancelled` (aborted in the engine
+`pred.spec.wasted` with `pred.spec.wasted_differs|moved|expired|replaced` (the reason), `pred.spec.wasted_ran` (the model had answered before it was dropped), `pred.spec.aborted` (aborted in the engine
 before it ran or while it ran), `pred.spec.failed`, `pred.key_table_spec` (commits that found their request already made); timing stage `key_spec_main` (the main thread's share of one request at a touch-down).
 Analysis: `--tableage` of scripts/vibeboard_decoder_shadow_analysis.py (section 25).
 

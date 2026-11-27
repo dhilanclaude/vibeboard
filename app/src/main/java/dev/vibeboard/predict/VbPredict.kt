@@ -260,6 +260,8 @@ object VbPredict {
      */
     @JvmStatic fun keyTableAtWordStart(sv: SettingsValues, source: TextSource) = keyTableNow(sv, source, 0, "pred.key_table_start")
 
+    /** hidden preference (no setting, not in the search): false = no request at the touch-down of Space or a mark (docs section 80); default true */
+    const val PREF_TABLE_SPECULATE = "vb_table_speculate"
     /** the hook of the input logic for [specAtDown] (set by InputLogic; one per keyboard service) */
     fun interface SpecHook { fun down(code: Int) }
     @Volatile @JvmField var specHook: SpecHook? = null
@@ -284,6 +286,7 @@ object VbPredict {
     @JvmStatic fun keyTableSpeculate(sv: SettingsValues, source: TextSource, typed: String, word: String, sep: String) {
         try {
             if (!enabled() || !sv.needsToLookupSuggestions() || !dev.vibeboard.engine.ModelKeyPriors.wanted() || !env.modelReady()) return
+            if (prefs?.getBoolean(PREF_TABLE_SPECULATE, true) == false) return   // hidden switch (adb): measure with and without
             val fieldClass = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
             if (FieldClass.values().firstOrNull { it.id == fieldClass }?.machinery != true) return
             val t0 = System.nanoTime()
