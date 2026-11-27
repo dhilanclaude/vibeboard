@@ -132,6 +132,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     default = dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT, description = stringResource(R.string.vb_key_labels_protected_summary))
                 SwitchPreference(stringResource(R.string.vb_key_labels_free_title), key = dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF,
                     default = dev.vibeboard.engine.KeyPriors.LABELS_FREE_DEFAULT, description = stringResource(R.string.vb_key_labels_free_summary))
+                SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
+                    description = stringResource(R.string.vb_hints_follow_summary))
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
                     description = stringResource(R.string.vb_key_priors_model_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_title), key = dev.vibeboard.engine.KeyViz.PREF, default = dev.vibeboard.engine.KeyViz.DEFAULT,
