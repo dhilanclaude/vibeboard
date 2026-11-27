@@ -26,11 +26,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
 /**
  * "Show in settings" (vibeboard): a settings search result can be opened on the screen that shows the setting, scrolled to
@@ -41,15 +38,19 @@ import kotlinx.coroutines.launch
 object SettingsJump {
     /** the title of the row to show; null: none */
     val target = MutableStateFlow<String?>(null)
-    private val scope = CoroutineScope(Dispatchers.Default)
 
     /** how long a request stays valid when no row shows it (the screen does not have it, or it is hidden) */
     private const val EXPIRES_MS = 6000L
 
+    private var requestedAt = 0L
+
     fun request(title: String?) {
+        requestedAt = android.os.SystemClock.elapsedRealtime()
         target.value = title
-        if (title != null) scope.launch { delay(EXPIRES_MS); target.compareAndSet(title, null) }
     }
+
+    /** false once the request is older than [EXPIRES_MS] */
+    fun fresh() = android.os.SystemClock.elapsedRealtime() - requestedAt < EXPIRES_MS
 
     fun done(title: String) { target.compareAndSet(title, null) }
 }
@@ -68,7 +69,7 @@ val LocalCloseSearch = compositionLocalOf<() -> Unit> { {} }
 fun jumpModifier(name: String): Modifier {
     if (LocalInSearchResults.current) return Modifier
     val target by SettingsJump.target.collectAsState()
-    if (target != name) return Modifier
+    if (target != name || !SettingsJump.fresh()) return Modifier
     return highlightModifier(name)
 }
 
