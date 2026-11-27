@@ -155,6 +155,54 @@ class PostureTest {
         assertTrue(wrong <= 15, "two-thumb taps decided as one thumb: $wrong of 3000")
     }
 
+    /** a side model whose right thumb leans one way and whose left thumb the other (as [seq] draws them) */
+    private fun sideModel(rnd: Random): SideModel {
+        val n = 60
+        val thumb = IntArray(2 * n) { if (it < n) 0 else 1 }; val half = IntArray(2 * n) { rnd.nextInt(2) }
+        val th = DoubleArray(2 * n) { ((if (thumb[it] == 0) 1.0 else -1.0) * (0.9 + 0.25 * rnd.nextGaussian())).coerceIn(-1.5, 1.5) }
+        return SideModel.build(thumb, half, th, DoubleArray(2 * n), DoubleArray(2 * n))!!
+    }
+
+    @Test fun withACalibratedSideModelEachThumbIsNamedAndTwoThumbsStayTwo() {
+        for ((post, seed) in listOf(Posture.RIGHT to 21L, Posture.LEFT to 22L)) {
+            val rnd = Random(seed)
+            val d = trained(rnd); d.side = sideModel(rnd)
+            val p = run(d, seq(rnd, post, 200)).drop(40)
+            val named = p.count { PostureDetector.deciding(it) == post }
+            val wrong = p.count { PostureDetector.deciding(it) != post && PostureDetector.deciding(it) != Posture.TWO }
+            assertTrue(named >= 140, "$post named on $named of 160")
+            assertTrue(wrong <= 5, "the other thumb named on $wrong of 160")
+        }
+        val rnd = Random(23)
+        val d = trained(rnd); d.side = sideModel(rnd)
+        val two = run(d, seq(rnd, Posture.TWO, 3000))
+        assertTrue(two.count { PostureDetector.oneSideUnknown(it) || PostureDetector.deciding(it) != Posture.TWO } <= 15)
+    }
+
+    @Test fun sideEvidenceOnlySplitsTheOneThumbProbability() {
+        val rnd = Random(24)
+        val s = seq(rnd, Posture.LEFT, 120)
+        val a = PostureDetector(learn = false); a.side = sideModel(rnd)
+        val b = PostureDetector(learn = false)                               // no side evidence at all (nothing learned)
+        for (f in s) {
+            val pa = a.tap(f.half, f.theta, true, f.ws, f.gap, f.cross, f.dist, f.roll); val pb = b.tap(f.half, f.theta, true, f.ws, f.gap, f.cross, f.dist, f.roll)
+            assertEquals(pb[0], pa[0], 1e-9, "P(two thumbs) is timing alone")
+        }
+        assertTrue(a.posterior()[2] > 0.6 && b.posterior()[2] == b.posterior()[1], "the side model names the left thumb, the detector without it cannot")
+    }
+
+    @Test fun withoutCalibrationOnlyTheRightHalfSaysWhichThumb() {
+        // a right thumb whose angles on the left half (far) are spread over the whole half turn must never be taken for the left thumb
+        val rnd = Random(25)
+        val d = trained(rnd)
+        val s = seq(rnd, Posture.RIGHT, 300).map { if (it.half == 0) F(0, (rnd.nextDouble() - 0.5) * PI * 0.98, it.ws, it.gap, it.cross, it.dist, it.roll) else it }
+        val p = run(d, s).drop(40)
+        assertTrue(p.count { PostureDetector.deciding(it) == Posture.LEFT } == 0, "the right thumb called left")
+        // while a left thumb reaching to the right half (angles unlike the right half's) is found
+        val q = run(trained(Random(26)), seq(Random(27), Posture.LEFT, 300)).drop(40)
+        assertTrue(q.count { PostureDetector.deciding(it) == Posture.LEFT } >= 140, "left thumb found on ${q.count { PostureDetector.deciding(it) == Posture.LEFT }} of 260")
+    }
+
     @Test fun cheap() {
         val rnd = Random(6); val s = seq(rnd, Posture.TWO, 20000); val d = PostureDetector()
         run(d, s.take(2000))
