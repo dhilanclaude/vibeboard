@@ -4192,3 +4192,61 @@ letter other than a / i is never replaced) was worse than the model's own contex
 margin 0.5 + 2.5 as for two-letter words. Cost: 0.4 to 2.7 requests per 100 words in ordinary text, 0.7 to 9 in mathematical prose (the model costs about 30 to 45 ms
 a request on the phone, against 80 to 90 requests per 100 words today). Rule version 23. Variables inside a formula are not evaluated (the corpus has no formulas:
 sentences with symbols were dropped), nor are initials (not identifiable in the dump).
+
+## 87. Completions: one slot by expected benefit (branch p2-complete2, rule version unchanged: no decision rule of the decoder or cascade changes; counters only)
+
+Section 78 gave the right slot of the strip to the likeliest candidate of one list: completions and near words of the same length ranked together by the
+score of the taps and the word. With the decoder acting that ranking cost the strip some of its correction reach: when the decoder's main guess was wrong, the
+intended word was in a side slot less often than before. This section changes how the slot is decided; the setting, the layout (left slot, center slot,
+what Space commits) and the pick behavior are those of section 78.
+
+### 87.1 The rule
+
+1. Candidates: the words `Decoder.completions` returns with no minimum of extra letters (up to 8: near words of the same length and longer completions).
+   Their scores are log probabilities of the taps and the word together, so the softmax over the list reads as the chance that each word is the one meant.
+2. Benefit of a candidate = its chance times what it gives the user: the letters not yet typed for a completion (a pick commits the word and a space, so the
+   saving is the length minus the taps), plus `CompletionRank.MISS_COST` (14 keystrokes: deleting the typed string and typing the word again, about a long
+   word's worth) when the candidate's first letters differ from the typed string, which makes it a correction. `CompletionRank.byBenefit` sorts by it.
+3. Guard: the decoder's own alternative that would stand in the right slot is kept there, with no completion, when its share of the decoder's readings
+   (`DecodeResult.share`, the softmax over the readings' scores) is at least `CompletionRank.ALT_GUARD` = 1 %.
+4. Otherwise the first candidate of the benefit order that is not the typed string, the center word or the left word takes the slot.
+
+Only the choice of the word for the right slot changes: `LiveDecoder.complete` returns its list in benefit order, `LiveDecision.guarded()` names the protected
+alternatives, `VbComplete.place` keeps index 3 when it holds one.
+
+### 87.2 Measurement
+
+Same simulation as section 78 (public text, two kinds of text, three simulated typists, the bundled model in the loop, the decoder acting; strips computed after
+every tap of a word that is in the lexicon). The first 18 runs (seeds 1,000k + 41 and 1,000k + 541) were used to choose the rule; 18 further runs with new
+seeds (1,000k + 7,041 and + 7,541) are held out. Saved = keystrokes saved per word, all words / words of 8 or more letters; reach = how often the intended word
+is in a side slot after the last tap when the decoder's main guess was wrong (75,524 words in all, 2,145 of them wrong).
+
+| strip (decoder acting)                              | saved all | saved long | reach, choice seeds | reach, held out | reach, both |
+|-----------------------------------------------------|----------:|-----------:|--------------------:|----------------:|------------:|
+| today without completions (the decoder's 2 others)  | 0.83 | 1.10 | 76.9 | 75.8 | 76.4 |
+| section 78 (one shared ranking, no guard)           | 2.17 | 4.38 | 72.8 | 70.8 | 71.8 |
+| benefit order only, miss cost 6                     | 2.15 | 4.42 | 72.2 | 70.4 | 71.3 |
+| benefit order, miss cost 14, guard 1 % (this rule)  | 1.75 | 3.99 | 76.9 | 74.6 | 75.8 |
+| same, guard 3 %                                     | 1.87 | 4.13 | 76.3 | 73.5 | 74.9 |
+
+The cost fell from 4.6 points of reach (1 word in about 770) to 0.6 points (12 words in 75,524, 1 in about 6,300); the keystroke saving fell from 2.17 to
+1.75 keystrokes per word (long words 4.38 to 3.99), which is 70 % of the gain over today's strip for all words and 88 % for long ones. Intended word shown after
+3 letters 21.7 % (today) to 36.7 %. With the keyboard's own corrector acting nothing of this changes the numbers of section 78 materially (2.53 to 2.51).
+What did not work: giving the slot to a completion only when the decoder is confident in its main guess (0.5 to 0.999: reach 61 to 76 % at a saving of 2.0
+to 1.3); asking for completions of at least 3, 4, 5 letters more than typed (the loss is not in the short ones); replacing the decoder's second alternative by a completion or by the unified list's near word without the guard (the unified list's near words alone reach 78.0 % against 76.9 % for the decoder's second alternative, so the guard keeps the decoder's only where it has a real chance).
+
+Remaining trade: with the setting on, in about 1 word in 6,000 (decoder acting, simulation) the intended correction is not in the strip where it was before;
+the held-out seeds put it at 1.2 points rather than 0.0. The setting therefore stays off by default.
+
+### 87.3 Counters of the spelling channel (section 79)
+
+`decoder.spelling.repaired` (the live decision committed a reading with a spelling edit) and `.repaired.s|o|x|w` existed; `decoder.spelling.restored` counted
+only the immediate undo. Added, numbers only: `decoder.spelling.restored.s|o|x|w` (the restore, by the kind of the first edit), `decoder.spelling.fixed_later`
+and `.fixed_later.s|o|x|w` (the user did not undo but edited or retyped the word afterward). Exclusive: a repair is restored, fixed later, or stayed
+(repaired minus the other two). The analysis script (section 13, week counters) prints the three shares and the kinds, and the completion counters
+(`complete.shown`, `.taken`, `.saved_letters`, `.taken_long`).
+
+### 87.4 Tests
+
+Engine: `CompletionRankTest` (benefit order, miss cost, guard threshold, `DecodeResult.share`). App: `VbCompletePlaceTest` (a guarded alternative keeps the
+slot, only at index 3), `VbSpellingTest` (restored and fixed-later counters by kind).
