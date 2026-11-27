@@ -317,7 +317,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             try {
                 val completed = LiveDecoder.complete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED, 0)
-                dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbWillAutoCorrect)
+                dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbWillAutoCorrect, decoderDecision?.guarded() ?: emptySet())
             } catch (_: Throwable) {}
         }
         // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)

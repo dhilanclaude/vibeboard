@@ -200,6 +200,14 @@ class DecodeResult(
 ) {
     val changed get() = output != literal
     fun top(k: Int): List<String> = ranked.take(k).map { it.text }
+    /** the share of reading [text] in the softmax over all readings (scores read as log probabilities): about the chance that it is the word meant; 0 when it is no reading */
+    fun share(text: String): Double {
+        if (ranked.isEmpty()) return 0.0
+        val top = ranked.maxOf { it.score }
+        var z = 0.0; var o = 0.0
+        for (h in ranked) { val e = Math.exp(h.score - top); z += e; if (h.text == text) o = maxOf(o, e) }
+        return o / z
+    }
     /** the best reading as two or more words (null: none was generated) */
     val bestMulti: Hypothesis? get() = ranked.firstOrNull { it.words > 1 }
     /** the best reading as one word that is not the literal */
