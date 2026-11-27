@@ -153,7 +153,20 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
             }
         }
         body.addView(note("$who; rule version ${s.ruleVersion}$model.", small = true))
+        bkspNote(s)?.let { body.addView(note(it, small = true)) }
     }
+
+    /** the readings with a Backspace tap as the missed letter (docs section "A Backspace tap read as a missed letter"): what they did, one line; null when none qualified */
+    private fun bkspNote(s: Snap): String? {
+        val b = s.r?.bksp ?: return null
+        val live = s.params?.bkspLive == true
+        val best = b.best?.text
+        return "Backspace taps inside the word that may be a missed letter: ${b.considered} (${b.inReach} within reach); " + (if (best == null) "no reading found" else
+            "best reading \"$best\", ${nats(b.lead, true)} against the typed string; " + (if (b.wins) (if (live) "it won" else "it would win (shadow: setting off)") else if (live) "it did not win" else "it would not win (shadow: setting off)"))
+    }
+
+    /** ln(p / (1 - p)) of the missed-letter prior, divided by alpha as it enters the touch term, times alpha as the table shows it: ln(p / (1 - p)) */
+    private val BKSP_PRIOR = Math.log(dev.vibeboard.shadow.LiveDecoder.P_BKSP_LETTER / (1 - dev.vibeboard.shadow.LiveDecoder.P_BKSP_LETTER))
 
     private fun lateText(t: dev.vibeboard.shadow.CascadeLive.Ticket): String {
         val c = t.committedAt; val a = t.answeredAt
@@ -174,6 +187,7 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
                 isBest -> "→ ${r.text}"
                 else -> r.text
             } + (if (r.words > 1) when { r.bounds.isEmpty() -> ""; else -> "  (" + r.bounds.map { if (it == 't') "tap = space" else "space omitted" }.joinToString(", ") + ")" } else "") +
+                (if (r.bksp) "  (a Backspace tap read as the missed letter: prior ${nats(BKSP_PRIOR)} in the touch term)" else "") +
                 (if (r.isLiteral) "" else s.edits[r.text]?.takeIf { it.isNotEmpty() }?.let { "  (" + it.joinToString(", ") { e -> e.describe() } + ")" } ?: "")
             val cells = ArrayList<TextView>()
             cells += cell(label, bold = r.isLiteral || isBest, align = Gravity.START, minDp = 110)

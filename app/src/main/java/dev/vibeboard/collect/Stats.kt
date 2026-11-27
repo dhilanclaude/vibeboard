@@ -148,6 +148,8 @@ class StatsStore(private val random: Random = Random()) {
     val swipeSums = HashMap<SwipeSumKey, DoubleArray>()
     /** one row of numbers per swiped word (schema 42, [dev.vibeboard.swipe.SwipeLog.FIELDS]), oldest first, at most [dev.vibeboard.swipe.SwipeLog.MAX_ROWS]; per-swipe rows like the tap samples */
     val swipeLog = ArrayList<IntArray>()
+    /** one row of numbers per qualifying Backspace tap inside a committed word (schema 43, [BkspLog.FIELDS]), oldest first, at most [BkspLog.MAX_ROWS]; per-tap rows like the tap samples */
+    val bkspLog = ArrayList<IntArray>()
     val sample = ArrayList<TapSample>()
     var sampleSeen = 0L; private set
     /**
@@ -239,6 +241,14 @@ class StatsStore(private val random: Random = Random()) {
         changes++
         val a = swipeSums.getOrPut(SwipeSumKey(profile, week)) { DoubleArray(sums.size) }
         for (i in sums.indices) a[i] += sums[i]
+    }
+
+    /** One qualifying Backspace tap's row of numbers ([BkspLog]); kept as given (its outcome is filled in when the word is final); the oldest row goes when the log is full. */
+    @Synchronized fun addBkspLog(row: IntArray) {
+        if (!Keep.allowed()) return
+        changes++
+        bkspLog.add(row)
+        while (bkspLog.size > BkspLog.MAX_ROWS) bkspLog.removeAt(0)
     }
 
     /** One swiped word's row of numbers ([dev.vibeboard.swipe.SwipeLog]); the oldest row goes when the log is full. */
@@ -475,6 +485,8 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
             for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
             for (r in o.swipeLog) swipeLog.add(r.clone())
+            for (r in o.bkspLog) bkspLog.add(r.clone())
+            while (bkspLog.size > BkspLog.MAX_ROWS) bkspLog.removeAt(0)
             while (swipeLog.size > dev.vibeboard.swipe.SwipeLog.MAX_ROWS) swipeLog.removeAt(0)
             for ((k, a) in o.swipeSums) { val mine = swipeSums.getOrPut(k.copy(profile = map[k.profile])) { DoubleArray(a.size) }; for (i in a.indices) mine[i] += a[i] }
             for ((k, a) in o.edge) { val mine = edge.getOrPut(k.copy(profile = map[k.profile])) { LongArray(2) }; mine[0] += a[0]; mine[1] += a[1] }
@@ -544,6 +556,7 @@ class StatsStore(private val random: Random = Random()) {
         if (withSample) { // vibeboard: the backup copy leaves the tap samples out (sampleSeen stays 0 with them)
             for ((p, rows) in calibration) s.calibration[p] = rows   // the calibration rounds are per-tap rows too: left out with the samples
             for (r in swipeLog) s.swipeLog.add(r.clone())             // per-swipe rows: left out with the samples
+            for (r in bkspLog) s.bkspLog.add(r.clone())               // per-tap rows: left out with the samples
             s.sample.addAll(sample)
             s.sampleSeen = sampleSeen
             s.sampleSpace.addAll(sampleSpace)
@@ -554,11 +567,11 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); swipeLog.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); swipeLog.clear(); bkspLog.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
         postureCells.clear(); postureModel = null; calibration.clear(); postureChanges++
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && swipeLog.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
+    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && swipeLog.isEmpty() && bkspLog.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
         postureCells.isEmpty() && postureModel == null && calibration.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */

@@ -48,7 +48,9 @@ object DecisionBreakdown {
     class Row(val text: String, val words: Int, val isLiteral: Boolean, val bounds: String, val touch: Double, val ngram: Double, val user: Double,
               val model: Double, val modelState: ModelState, val rule: Rule, val total: Double, val lead: Double, val modelMs: Double = Double.NaN,
               /** the margin this reading needs over the typed string, and what it is made of (NaN, "" for the typed string itself) */
-              val need: Double = Double.NaN, val needText: String = "") {
+              val need: Double = Double.NaN, val needText: String = "",
+              /** a reading in which a Backspace tap inside the word is the missed letter (Hypothesis.bksp): its touch term includes that prior over alpha */
+              val bksp: Boolean = false) {
         val touchW get() = rule.touchW * touch
         val ngramW get() = rule.ngramW * ngram
         val userW get() = rule.userW * user
@@ -84,11 +86,11 @@ object DecisionBreakdown {
             val userPart = h.lmLogProb - h.lmBase
             val total = if (!rule.mixture) h.score else if (st != ModelState.USED) Double.NaN else rule.total(h.touchLogLik, ngramBase, userPart, mv)   // the decoder's own score as it computed it
             raw += Row(h.text, h.words, h.isLiteral, h.bounds, h.touchLogLik, ngramBase, userPart, mv, st, rule, total, Double.NaN, modelMs,
-                if (h.isLiteral) Double.NaN else rule.needFor(h, r.literal), if (h.isLiteral) "" else rule.partsFor(h, r.literal))
+                if (h.isLiteral) Double.NaN else rule.needFor(h, r.literal), if (h.isLiteral) "" else rule.partsFor(h, r.literal), h.bksp)
         }
         val order = raw.withIndex().sortedWith(compareByDescending<IndexedValue<Row>> { if (it.value.total.isNaN()) Double.NEGATIVE_INFINITY else it.value.total }.thenBy { it.index }).map { it.value }
         val lit = raw.firstOrNull { it.isLiteral }
-        val rows = order.map { Row(it.text, it.words, it.isLiteral, it.bounds, it.touch, it.ngram, it.user, it.model, it.modelState, rule, it.total, if (lit != null) it.total - lit.total else Double.NaN, modelMs, it.need, it.needText) }
+        val rows = order.map { Row(it.text, it.words, it.isLiteral, it.bounds, it.touch, it.ngram, it.user, it.model, it.modelState, rule, it.total, if (lit != null) it.total - lit.total else Double.NaN, modelMs, it.need, it.needText, it.bksp) }
         val literal = rows.firstOrNull { it.isLiteral }
         // the replacement candidate: mixture = the best-scoring other reading the model scored (first of the set wins a tie, like CascadeRule); decoder = the best other reading
         var best: Row? = null
