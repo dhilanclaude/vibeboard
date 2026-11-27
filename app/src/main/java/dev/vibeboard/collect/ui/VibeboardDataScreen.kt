@@ -123,6 +123,11 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 ListPreference(keyTargetsSetting,
                     listOf(stringResource(R.string.vb_key_targets_off) to "off", stringResource(R.string.vb_key_targets_protected) to "protected", stringResource(R.string.vb_key_targets_free) to "free"),
                     keyTargetsNow, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
+                SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
+                    description = stringResource(R.string.vb_show_key_shapes_summary))
+                // vibeboard: the glide between key shapes (next to the key targets setting)
+                SwitchPreference(stringResource(R.string.vb_shape_glide_title), key = dev.vibeboard.engine.KeyViz.PREF_MOTION, default = dev.vibeboard.engine.KeyViz.DEFAULT_MOTION,
+                    description = stringResource(R.string.vb_shape_glide_summary))
                 SwitchPreference(stringResource(R.string.vb_key_labels_protected_title), key = dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF,
                     default = dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT, description = stringResource(R.string.vb_key_labels_protected_summary))
                 SwitchPreference(stringResource(R.string.vb_key_labels_free_title), key = dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF,
@@ -255,8 +260,6 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     onClick = { confirmLearnerReset = true })
                 // vibeboard: the key shapes (display only; at the end of the screen so that the rows above keep their places)
                 PreferenceCategory(stringResource(R.string.vb_shapes_header))
-                SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
-                    description = stringResource(R.string.vb_show_key_shapes_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
                     description = stringResource(R.string.vb_show_key_targets_exact_summary))
                 SwitchPreference(stringResource(R.string.vb_offsets_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_PREF, default = dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
@@ -315,9 +318,6 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     }
                 }
                 Preference(name = stringResource(R.string.vb_learned_gamma_title), description = learnedGamma, onClick = { gammaTick++ })
-                // vibeboard: the glide between key shapes (at the end of the screen so that the rows above keep their places)
-                SwitchPreference(stringResource(R.string.vb_shape_glide_title), key = dev.vibeboard.engine.KeyViz.PREF_MOTION, default = dev.vibeboard.engine.KeyViz.DEFAULT_MOTION,
-                    description = stringResource(R.string.vb_shape_glide_summary))
             }
         }
     }
