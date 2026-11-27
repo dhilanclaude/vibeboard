@@ -290,6 +290,21 @@ public class PopupKeysKeyboardView extends KeyboardView implements PopupKeysPane
         mController.onDismissPopupKeysPanel();
     }
 
+    /** vibeboard: the popup keys' rectangles (x, y, width, height for each, in this panel's coordinates), for GestureGuard.headingToPopup */
+    @Override
+    public int[] getVbKeyRects() {
+        final Keyboard keyboard = getKeyboard();
+        if (keyboard == null) return null;
+        final java.util.List<Key> keys = keyboard.getSortedKeys();
+        final int[] r = new int[keys.size() * 4];
+        int i = 0;
+        for (final Key key : keys) {
+            if (key.isSpacer()) continue;
+            r[i++] = key.getX(); r[i++] = key.getY(); r[i++] = key.getWidth(); r[i++] = key.getHeight();
+        }
+        return java.util.Arrays.copyOf(r, i);
+    }
+
     @Override
     public int translateX(final int x) {
         return x - mOriginX;
