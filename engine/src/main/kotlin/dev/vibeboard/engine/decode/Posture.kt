@@ -173,6 +173,17 @@ class PostureDetector(val learned: PostureLearned = PostureLearned(), private va
     companion object {
         /** the posterior a decision may act on: the most probable posture when it has at least this much */
         const val DECIDE_MIN = 0.6
+        /**
+         * One thumb is likely but neither side reaches [DECIDE_MIN] (right and left are told apart only by the angles of the far half's touches,
+         * which say little for some grips): the decision then uses the mixture of both one-thumb models ([PostureCentres.mixUnknown]).
+         */
+        fun oneSideUnknown(post: DoubleArray): Boolean = deciding(post) == Posture.TWO && post[1] + post[2] >= ONE_MIN
+        /** the share of the right thumb among the one-thumb postures (0.5 when neither has any weight) */
+        fun rightShare(post: DoubleArray): Double { val one = post[1] + post[2]; return if (one <= 1e-9) 0.5 else post[1] / one }
+        /** the one-thumb probability the side-unknown centers need */
+        const val ONE_MIN = 0.75
+        /** how far the side-unknown centers move from the two-thumb ones toward the right/left mixture (0: two thumbs, 1: the full mixture) */
+        const val UNKNOWN_SHRINK = 0.75
         private fun sq(x: Double) = x * x
         private fun log2p1(d: Double) = ln(1 + max(0.0, d)) / ln(2.0)
         /** the posture a decision uses for a posterior: one-thumb postures only when they are at least [DECIDE_MIN], else two thumbs (today's model) */
@@ -191,6 +202,9 @@ class PostureDetector(val learned: PostureLearned = PostureLearned(), private va
 object PostureCentres {
     const val KEY_PRIOR = 8.0
     const val GROUP_PRIOR = 20.0
+
+    /** one coordinate of the side-unknown centers: the two-thumb value moved [shrink] of the way to the mix of the right-thumb and left-thumb values weighted [wRight] / 1 - [wRight] */
+    fun mixUnknown(two: Double, right: Double, left: Double, wRight: Double, shrink: Double): Double = two + shrink * (wRight * right + (1 - wRight) * left - two)
 
     /**
      * [codes] the keys; [pooled] their pooled offsets (px, x then y per key, 2*n), [group] their group, [n], [sx], [sy] the posture's soft

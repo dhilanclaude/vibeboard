@@ -121,6 +121,40 @@ class PostureTest {
         assertEquals(Posture.LEFT, PostureDetector.deciding(doubleArrayOf(0.1, 0.2, 0.7)))
     }
 
+    @Test fun oneThumbWithTheSideUnknownIsItsOwnState() {
+        // one thumb likely, neither side at the threshold: the mixture state; a side past the threshold or two thumbs: not
+        assertTrue(PostureDetector.oneSideUnknown(doubleArrayOf(0.2, 0.4, 0.4)))
+        assertTrue(PostureDetector.oneSideUnknown(doubleArrayOf(0.2, 0.5, 0.3)))
+        assertTrue(!PostureDetector.oneSideUnknown(doubleArrayOf(0.2, 0.7, 0.1)), "a side past DECIDE_MIN decides as that thumb")
+        assertTrue(!PostureDetector.oneSideUnknown(doubleArrayOf(0.5, 0.25, 0.25)), "one thumb not likely enough")
+        assertTrue(!PostureDetector.oneSideUnknown(doubleArrayOf(0.4, 0.3, 0.3)))
+        assertEquals(0.5, PostureDetector.rightShare(doubleArrayOf(1.0, 0.0, 0.0)), 1e-12)
+        assertEquals(0.75, PostureDetector.rightShare(doubleArrayOf(0.2, 0.6, 0.2)), 1e-12)
+    }
+
+    @Test fun sideUnknownMixtureIsBetweenTheOneThumbCentresAndShrunkTowardTwoThumbs() {
+        assertEquals(10.0, PostureCentres.mixUnknown(10.0, 30.0, -10.0, 0.5, 0.0), 1e-12)        // no shrink room: two thumbs
+        assertEquals(30.0, PostureCentres.mixUnknown(10.0, 30.0, -10.0, 1.0, 1.0), 1e-12)        // full weight on the right thumb
+        assertEquals(-10.0, PostureCentres.mixUnknown(10.0, 30.0, -10.0, 0.0, 1.0), 1e-12)
+        assertEquals(15.0, PostureCentres.mixUnknown(10.0, 30.0, 0.0, 0.5, 1.0), 1e-12)         // equal weights: their mean
+        assertEquals(10.0 + PostureDetector.UNKNOWN_SHRINK * (20.0 - 10.0), PostureCentres.mixUnknown(10.0, 30.0, -10.0, 0.75, PostureDetector.UNKNOWN_SHRINK), 1e-12)
+        // identical one-thumb centers (no side evidence in the data): the same as that posture, whatever the weights
+        assertEquals(10.0 + 0.75 * 15.0, PostureCentres.mixUnknown(10.0, 25.0, 25.0, 0.3, 0.75), 1e-12)
+    }
+
+    @Test fun withoutLearnedAnglesOneThumbIsDecidedWithTheMixtureAndTwoThumbsAreLeftAlone() {
+        val rnd = Random(11)
+        val d = PostureDetector(learn = false)
+        val one = run(d, seq(rnd, Posture.RIGHT, 300)).drop(40)
+        val unknown = one.count { PostureDetector.oneSideUnknown(it) }
+        assertTrue(unknown >= one.size * 9 / 10, "side unknown on $unknown of ${one.size}")
+        assertTrue(one.none { PostureDetector.deciding(it) != Posture.TWO }, "no side can be named without angle evidence")
+        val t = trained(Random(12))
+        val two = run(t, seq(Random(13), Posture.TWO, 3000))
+        val wrong = two.count { PostureDetector.oneSideUnknown(it) || PostureDetector.deciding(it) != Posture.TWO }
+        assertTrue(wrong <= 15, "two-thumb taps decided as one thumb: $wrong of 3000")
+    }
+
     @Test fun cheap() {
         val rnd = Random(6); val s = seq(rnd, Posture.TWO, 20000); val d = PostureDetector()
         run(d, s.take(2000))
