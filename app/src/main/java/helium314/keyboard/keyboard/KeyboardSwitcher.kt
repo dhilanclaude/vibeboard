@@ -280,7 +280,7 @@ class KeyboardSwitcher private constructor() {
             try {
                 val plain = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT; packageName = editorInfo?.packageName }
                 KeyboardLayoutSet.Builder(themeContext, plain, settingsValues).setKeyboardGeometry(keyboardWidth, keyboardHeight).setSubtype(vbSubtype).build()
-                    .getKeyboard(KeyboardId.ELEMENT_ALPHABET)
+                    .getKeyboard(KeyboardElement.ALPHABET)
             } catch (_: Throwable) { null }
         }
         try {
