@@ -359,11 +359,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private fun chInsT(t: Int, last: Int): Double = chIns(t, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
     /** ln P(an extra tap [t] after [last]) of the letter-blind component: a tap not meant as any letter, at its own key (or a repeat of [last]) */
     private fun chInsB(t: Int, last: Int): Double = if (!bX) Double.NEGATIVE_INFINITY else lse(lBIns + best[t], if (last >= 0) lBInsD + ll[t * 26 + last] else Double.NEGATIVE_INFINITY)
-    /** the price of an extra tap [t] after [last] with the thumbs' own term [motor]: the thumbs' term plus the tables and the letter-blind part summed, or (SpellingChannel.blindFloor) the larger of those two */
-    private fun chInsWith(t: Int, last: Int, motor: Double): Double {
-        val s = chInsT(t, last); val b = chInsB(t, last)
-        return lse(motor, if (chOf?.blindFloor == true) max(s, b) else lse(s, b))
-    }
+    /** the price of an extra tap [t] after [last] with the thumbs' own term [motor]: the sum of the thumbs' term, the tables and the letter-blind part */
+    private fun chInsWith(t: Int, last: Int, motor: Double): Double = lse(motor, lse(chInsT(t, last), chInsB(t, last)))
     private fun chSubAll(t: Int, x: Int, last: Int): Double {
         val c = chSub(t, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
         return if (bS) lse(c, (if (isVowel[x] && isVowel[bestKey[t]]) lBSubV else lBSubO) + best[t]) else c
