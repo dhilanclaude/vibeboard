@@ -330,6 +330,11 @@ object VbCollect {
         hideNow(r)
     }
 
+    /** a single-line text field of a Mozilla browser with the Go action: its address bar (web page fields use the other actions or a multi-line type) */
+    internal fun isMozillaAddressBar(ei: EditorInfo): Boolean =
+        ei.packageName?.startsWith("org.mozilla.") == true && (ei.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_GO &&
+            (ei.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0
+
     private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
         if (ei == null) return FieldClass.UNKNOWN
         val ia = sv.mInputAttributes
@@ -343,6 +348,8 @@ object VbCollect {
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return FieldClass.PASSWORD
             if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
             if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
+            // Firefox's address bar, whatever variation it declares (not a password or e-mail field, which are above): its package and the Go action of a single line
+            if (isMozillaAddressBar(ei)) return FieldClass.URI
         }
         if (ei.packageName == context.packageName) return FieldClass.OWN_APP
         // private fields: the machinery runs, nothing is kept (Keep)

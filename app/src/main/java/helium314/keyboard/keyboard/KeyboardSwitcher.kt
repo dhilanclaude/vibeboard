@@ -274,6 +274,15 @@ class KeyboardSwitcher private constructor() {
             .setSubtype(richImm.currentSubtype)
             .setInternalAction(internalAction)
             .build()
+        // vibeboard: the ordinary letters layout on demand, for the key centers in a web-address field (KeyPriors.aliasFor): same subtype and width, a plain text field
+        val vbSubtype = richImm.currentSubtype
+        dev.vibeboard.engine.KeyPriors.ordinaryProviderSet {
+            try {
+                val plain = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT; packageName = editorInfo?.packageName }
+                KeyboardLayoutSet.Builder(themeContext, plain, settingsValues).setKeyboardGeometry(keyboardWidth, keyboardHeight).setSubtype(vbSubtype).build()
+                    .getKeyboard(KeyboardId.ELEMENT_ALPHABET)
+            } catch (_: Throwable) { null }
+        }
         try {
             state.onLoadKeyboard(currentAutoCapsState, currentRecapitalizeState, settingsValues.mOneHandedModeEnabled)
         } catch (e: KeyboardLayoutSetException) {
