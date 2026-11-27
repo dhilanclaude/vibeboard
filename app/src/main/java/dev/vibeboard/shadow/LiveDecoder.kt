@@ -27,7 +27,10 @@ import dev.vibeboard.engine.personal.PersonalLm
  * What the word decoder decided for the composing token: [keep] the typed string, or replace it by [word] (one word, or two with a space when it
  * hypothesizes a hidden space); [alternatives] are its next-best words for the strip.
  */
-class LiveDecision(val keep: Boolean, val word: String?, val alternatives: List<String>)
+class LiveDecision(val keep: Boolean, val word: String?, val alternatives: List<String>, /** the decoder's share for each alternative ([dev.vibeboard.engine.decode.DecodeResult.share]); empty: unknown */ val shares: List<Double> = emptyList()) {
+    /** the alternatives (lower case) that keep their strip slot against a completion ([dev.vibeboard.engine.decode.CompletionRank.ALT_GUARD]) */
+    fun guarded(): Set<String> = alternatives.filterIndexed { i, _ -> shares.getOrElse(i) { 0.0 } >= dev.vibeboard.engine.decode.CompletionRank.ALT_GUARD }.map { it.lowercase() }.toSet()
+}
 
 /** State of the bundled n-gram (logged as `ngram_status`). */
 object NgramStatus {
@@ -303,8 +306,9 @@ object LiveDecoder {
             // the decision inspector (setting off: this line is one volatile read): the decision's own objects, no copy, no arithmetic
             if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false, edits) }
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
-            if (output == r.literal) return LiveDecision(true, null, others)
-            return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) })
+            val shares = others.map { r.share(it) }
+            if (output == r.literal) return LiveDecision(true, null, others, shares)
+            return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) }, shares)
         } catch (_: Throwable) {
             Timing.record("decoder_live_failed", 0f, 1)
             return note(typed, LiveWhy.OTHER)
@@ -336,7 +340,8 @@ object LiveDecoder {
                     dev.vibeboard.engine.decode.CompletionParams(results = k, minExtra = minExtra))
             }
             Timing.record("complete", (System.nanoTime() - t0) / 1e6f, taps.size)
-            return found.map { CaseUtil.apply(typed, it.word) }
+            val ordered = if (minExtra == 0) dev.vibeboard.engine.decode.CompletionRank.byBenefit(found, taps.size, lower) else found
+            return ordered.map { CaseUtil.apply(typed, it.word) }
         } catch (_: Throwable) {
             VbCollect.countOnly("complete.failed")
             return emptyList()
@@ -488,8 +493,9 @@ object LiveDecoder {
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, allKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1)
             VbCollect.countOnly(if (allKnown) "hyphen.kept_known" else if (output != r.literal) "hyphen.corrected" else "hyphen.kept")
             val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
-            if (output == r.literal) return LiveDecision(true, null, others.map { caseLike(typed, it) })
-            return LiveDecision(false, caseLike(typed, output), others.map { caseLike(typed, it) })
+            val shares = others.map { r.share(it) }
+            if (output == r.literal) return LiveDecision(true, null, others.map { caseLike(typed, it) }, shares)
+            return LiveDecision(false, caseLike(typed, output), others.map { caseLike(typed, it) }, shares)
         } catch (_: Throwable) {
             Timing.record("decoder_compound_failed", 0f, 1)
             return note(typed, LiveWhy.OTHER)

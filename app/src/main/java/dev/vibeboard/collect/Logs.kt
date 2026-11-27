@@ -791,6 +791,11 @@ const val SPELLING_REPAIRED = "decoder.spelling.repaired"
 const val SPELLING_REPAIRED_BY = "decoder.spelling.repaired."
 /** ... and the user restored the typed string (undo through Backspace or the strip). */
 const val SPELLING_RESTORED = "decoder.spelling.restored"
+/** ... by the kind of its first spelling edit (decoder.spelling.restored.s|o|x|w), */
+const val SPELLING_RESTORED_BY = "decoder.spelling.restored."
+/** ... the user did not restore it at once but edited or retyped the word later (the repaired word was changed back or into another), and by kind (decoder.spelling.fixed_later.s|o|x|w). repaired minus both is what stayed. */
+const val SPELLING_FIXED_LATER = "decoder.spelling.fixed_later"
+const val SPELLING_FIXED_LATER_BY = "decoder.spelling.fixed_later."
 
 /** The counters a finished word bumps when the live decision's output used a spelling edit ([DecoderEvent.spellEdit]) and that output was committed. */
 fun spellingCounters(typed: String?, committed: String?, d: DecoderEvent?, outcome: TuningOutcome): List<String> {
@@ -798,6 +803,7 @@ fun spellingCounters(typed: String?, committed: String?, d: DecoderEvent?, outco
     if (!d.live || typed == null || committed == null || k.isEmpty()) return emptyList()
     if (committed.replace("'", "").equals(typed.replace("'", ""), ignoreCase = true)) return emptyList()
     val out = arrayListOf(SPELLING_REPAIRED, SPELLING_REPAIRED_BY + k[0])
-    if (outcome.undone) out += SPELLING_RESTORED
+    if (outcome.undone) { out += SPELLING_RESTORED; out += SPELLING_RESTORED_BY + k[0] }
+    else if (outcome.fixedLater) { out += SPELLING_FIXED_LATER; out += SPELLING_FIXED_LATER_BY + k[0] }
     return out
 }
