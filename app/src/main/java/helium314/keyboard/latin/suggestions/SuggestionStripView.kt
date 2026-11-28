@@ -618,6 +618,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         button.setImageDrawable(androidx.core.content.ContextCompat.getDrawable(context, dev.vibeboard.engine.PauseButton.icon(s))?.mutate())
         Settings.getValues().mColors.setColor(button, ColorType.TOOL_BAR_KEY)
         button.isActivated = dev.vibeboard.engine.PauseButton.bright(s)
+        button.alpha = if (dev.vibeboard.engine.PauseButton.bright(s)) 1f else 0.5f   // dimmed while the key targets move: clearly less than the held look
         // the icon stays the arrows; a held-until-tapped state adds a filled background (the Shift key's locked look), the others have the strip's own
         if (dev.vibeboard.engine.PauseButton.highlighted(s)) {
             val c = Settings.getValues().mColors.get(ColorType.TOOL_BAR_KEY)
