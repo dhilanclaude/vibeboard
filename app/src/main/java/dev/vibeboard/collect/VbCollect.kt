@@ -197,6 +197,7 @@ object VbCollect {
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.KeyLabels.hintsFollow = p.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT)
+        dev.vibeboard.engine.SymbolPos.load(p)   // "Long-press symbols use"
         dev.vibeboard.engine.ModelKeyPriors.live = p.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT)
         VbPosture.live = p.getBoolean(VbPosture.PREF, VbPosture.DEFAULT)
         dev.vibeboard.engine.PostureBadge.enabled = !quiet && p.getBoolean(dev.vibeboard.engine.PostureBadge.PREF, dev.vibeboard.engine.PostureBadge.DEFAULT)

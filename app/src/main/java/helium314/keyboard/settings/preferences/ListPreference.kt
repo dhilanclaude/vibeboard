@@ -21,6 +21,9 @@ fun <T: Any> ListPreference(
     default: T,
     onDefault: (() -> Unit)? = null,
     description: String? = null,
+    /** vibeboard: the row is shown grayed (not hidden) and does not open while false; [note] is a line under the chosen value (why, or what applies instead) */
+    enabled: Boolean = true,
+    note: String? = null,
     onChanged: (T) -> Unit = { }
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
@@ -28,8 +31,9 @@ fun <T: Any> ListPreference(
     val selected = items.firstOrNull { it.second == getPrefOfType(prefs, setting.key, default) }
     Preference(
         name = setting.title,
-        description = selected?.first,
-        onClick = { showDialog = true }
+        description = if (note != null) (selected?.first ?: "") + "\n" + note else selected?.first,
+        enabled = enabled,
+        onClick = { if (enabled) showDialog = true }
     )
     if (showDialog) {
         ListPickerDialog(

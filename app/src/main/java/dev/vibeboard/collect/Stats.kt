@@ -102,6 +102,10 @@ object Counter {
     const val CHARS = "chars_typed"
     const val BACKSPACES = "backspaces"
     const val POPUP_LONGPRESS = "popup_longpress"
+    /** "Long-press symbols use" (docs/engine-decoder.md): long presses on a letter, digit, comma or period key of the main keyboard, per choice in effect (moving, learned, printed): total; those where the choice moved the symbol to another key than the tap's (learned, printed); and, while the choice is moving, those where each rule would have (shadow) */
+    const val SYMBOL_LP_TOTAL = "symbol_lp.total."
+    const val SYMBOL_LP_DIFFERS = "symbol_lp.differs."
+    const val SYMBOL_LP_SHADOW = "symbol_lp.shadow_differs."
     const val KEY_REPEAT = "key_repeat"
     const val SWIPE_SPACE = "swipe_space"
     const val SWIPE_BACKSPACE = "swipe_backspace"

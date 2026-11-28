@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import androidx.core.content.edit
+import dev.vibeboard.collect.Counter
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.collect.VbTouch
+import dev.vibeboard.engine.decode.KeyPrior
+import dev.vibeboard.engine.decode.TapMode
+import dev.vibeboard.engine.decode.TouchModel
+import dev.vibeboard.shadow.ShadowTouch
+import helium314.keyboard.ShadowInputMethodService
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * "Long-press symbols use": taps are decided as ever; a long press takes its symbol from the key the chosen rule gives for the touch-down point: the moving keys (the tap's
+ * key; the default), the learned key positions without context (the decision function with the context term zero) or the printed cell. Checked at every pixel of the keyboard
+ * with a prior that is sure of one letter, so that the context decision and the static decision differ near the borders. Synthetic numbers only.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])
+class SymbolPosTest {
+    private val latinIME = Robolectric.setupService(LatinIME::class.java)
+    private val ks = KeyboardSwitcher.getInstance()
+
+    init { ks.onCreateInputView(latinIME, true); ks.reloadMainKeyboard() }
+
+    @BeforeTest fun reset() {
+        ks.reloadMainKeyboard()
+        ShadowInputMethodService.reset()
+        VbCollect.data()!!.clear()
+        HitEngine.reset(); HitEngine.enabled = true
+        KeyPriors.resetForTest(); KeyViz.resetForTest(); KeyLabels.resetForTest(); SymbolPos.resetForTest()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false); putString(KeyPriors.MODE_PREF, "free") }
+        VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
+    }
+
+    @AfterTest fun after() {
+        latinIME.prefs().edit { remove(KeyPriors.MODE_PREF) }
+        KeyPriors.resetForTest(); KeyPriors.setMode(KeyPriors.DEFAULT_MODE); KeyPriors.mode = TapMode.PROTECTED
+        KeyViz.resetForTest(); KeyLabels.resetForTest(); SymbolPos.resetForTest(); HitEngine.reset()
+    }
+
+    private val kb: Keyboard get() = ks.keyboard!!
+    private val sig get() = VbTouch.geometryFor(kb)!!.profile.signature
+    private val kg get() = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)
+
+    private fun sure(code: Int) = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == code) 0.99 else 0.0 }, 0.0, 1)
+
+    /** Free, a touch model, learned centers up to 4 px off the printed ones, and a prior sure of 's' published */
+    private fun setUp(mode: TapMode = TapMode.FREE) {
+        HitEngine.install(OffsetTable(sig, kg.keys.map {
+            val al = Character.isLetterOrDigit(it.code)
+            KeyOffset(it.code, if (al) ((it.code % 5) - 2) * 2f else 0f, if (al) ((it.code % 3) - 1) * 2f else 0f, 50, 0f)
+        }, emptyList()))
+        KeyPriors.setMode(mode)
+        val touch = TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
+        KeyPriors.setTouchForTest(sig, touch)
+        KeyPriors.publishForTest(KeyPriors.Snapshot(KeyPriors.currentState(), sig, sure('s'.code), touch, kg, offsets = HitEngine.tableFor(sig)))
+    }
+
+    private class Spot(val x: Int, val y: Int, val tap: Key, val learned: Key?, val printed: Key?)
+
+    /** every pixel of the main area: the tap decision (the real touch path), the static decision and the printed cell */
+    private fun spots(): List<Spot> {
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val hit = HitEngine.keyHitFor(kb); val zero = KeyPriors.zeroFor(kb)
+        val out = ArrayList<Spot>()
+        for (y in 0 until kb.mOccupiedHeight step 2) for (x in 0 until kb.mOccupiedWidth step 2) {
+            d.vbRefresh()
+            val tap = d.detectHitKey(x, y) ?: continue
+            out += Spot(x, y, tap, KeyDetector.vbDecideAt(kb, hit, null, zero, x, y, null), KeyDetector.stockKeyAt(kb, x, y))
+        }
+        return out
+    }
+
+    private fun swappable(k: Key?) = SymbolPos.swappable(k)
+
+    @Test fun theLongPressKeyUnderEachChoiceAndTapsUnchanged() {
+        setUp()
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val tapsMoving = spots().map { it.tap }
+        var contextVsStatic = 0; var staticVsPrinted = 0; var tapVsPrinted = 0
+        for (choice in SymbolKeys.entries) {
+            SymbolPos.choice = choice
+            assertEquals(choice, SymbolPos.effective())
+            val s = spots()
+            assertEquals(tapsMoving.size, s.size)
+            for (i in s.indices) assertSame(tapsMoving[i], s[i].tap, "$choice: the tap decision at (${s[i].x}, ${s[i].y}) must not depend on the choice")
+            for (p in s) {
+                if (!swappable(p.tap)) { assertNull(d.vbSymbolPick(p.x, p.y, p.tap), "a key that cannot change hands: no pick"); continue }
+                val pick = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap))
+                val want = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { swappable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { swappable(it) } ?: p.tap }
+                assertSame(want, pick.applied, "$choice at (${p.x}, ${p.y}): ${p.tap.code.toChar()} tapped")
+                if (choice == SymbolKeys.MOVING) {
+                    if (p.learned != null && swappable(p.learned) && p.learned !== p.tap) contextVsStatic++
+                    if (p.learned != null && p.printed != null && swappable(p.learned) && swappable(p.printed) && p.learned !== p.printed) staticVsPrinted++
+                    if (p.printed != null && swappable(p.printed) && p.printed !== p.tap) tapVsPrinted++
+                }
+            }
+        }
+        println("SYMBOLPOS pixels where the context decision and the static decision differ: $contextVsStatic, static vs printed: $staticVsPrinted, tap vs printed: $tapVsPrinted")
+        assertTrue(contextVsStatic > 0, "the test needs touch points where the context decision and the static one differ")
+        assertTrue(tapVsPrinted > 0)
+    }
+
+    @Test fun theContextFreeKeyDoesNotDependOnTheContext() {
+        setUp()
+        SymbolPos.choice = SymbolKeys.LEARNED
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val a = spots().map { p -> d.vbSymbolPick(p.x, p.y, p.tap)?.applied }
+        val touch = TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
+        KeyPriors.publishForTest(KeyPriors.Snapshot(KeyPriors.currentState(), sig, sure('e'.code), touch, kg, offsets = HitEngine.tableFor(sig)))
+        val b = spots().map { p -> d.vbSymbolPick(p.x, p.y, p.tap)?.applied }
+        // the tap key may differ with the new context; the pick for the same tap key and point is the same
+        var differ = 0
+        val s = spots()
+        for (i in s.indices) if (swappable(s[i].tap) && d.vbSymbolPick(s[i].x, s[i].y, s[i].tap)!!.applied !== (s[i].learned?.takeIf { swappable(it) } ?: s[i].tap)) differ++
+        assertEquals(0, differ)
+        assertTrue(b.isNotEmpty())
+    }
+
+    @Test fun offAndPrivateFieldsKeepTheTapsKey() {
+        setUp()
+        SymbolPos.choice = SymbolKeys.PRINTED
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val s = spots().first { swappable(it.tap) }
+        assertNotNull(d.vbSymbolPick(s.x, s.y, s.tap))
+        KeyPriors.setMode(TapMode.OFF)
+        assertEquals(SymbolKeys.MOVING, SymbolPos.effective(), "key targets off: the choice is not in play")
+        assertNull(d.vbSymbolPick(s.x, s.y, s.tap))
+        assertTrue(SymbolPos.hintsMayFollow())
+        KeyPriors.setMode(TapMode.FREE)
+        VbCollect.startField(latinIME, EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }, Settings.getValues())
+        KeyPriors.setMode(TapMode.FREE)
+        assertEquals(SymbolKeys.MOVING, SymbolPos.effective(), "a password field: as before")
+        assertNull(d.vbSymbolPick(s.x, s.y, s.tap))
+    }
+
+    @Test fun countersPerChoiceAndInShadow() {
+        setUp()
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val stats = VbCollect.data()!!.stats
+        val s = spots().filter { swappable(it.tap) }
+        val diffLearned = s.first { it.learned != null && swappable(it.learned) && it.learned !== it.tap }
+        // moving: the total counts, and the shadow of each rule
+        SymbolPos.choice = SymbolKeys.MOVING
+        SymbolPos.count(assertNotNull(d.vbSymbolPick(diffLearned.x, diffLearned.y, diffLearned.tap)), diffLearned.tap)
+        assertEquals(1L, stats.counterTotal(Counter.SYMBOL_LP_TOTAL + "moving"))
+        assertEquals(1L, stats.counterTotal(Counter.SYMBOL_LP_SHADOW + "learned"))
+        assertEquals(0L, stats.counterTotal(Counter.SYMBOL_LP_DIFFERS + "learned"))
+        // learned: the total and the difference
+        SymbolPos.choice = SymbolKeys.LEARNED
+        SymbolPos.count(assertNotNull(d.vbSymbolPick(diffLearned.x, diffLearned.y, diffLearned.tap)), diffLearned.tap)
+        assertEquals(1L, stats.counterTotal(Counter.SYMBOL_LP_TOTAL + "learned"))
+        assertEquals(1L, stats.counterTotal(Counter.SYMBOL_LP_DIFFERS + "learned"))
+        assertEquals(1L, stats.counterTotal(Counter.SYMBOL_LP_SHADOW + "learned"), "no shadow count while the choice is in effect")
+    }
+
+    @Test fun holdFlagFollowsStartAndEndWithoutAView() {
+        setUp()
+        SymbolPos.choice = SymbolKeys.PRINTED
+        assertNull(SymbolPos.hold)
+        SymbolPos.holdStart(SymbolKeys.PRINTED); assertEquals(SymbolKeys.PRINTED, SymbolPos.hold)
+        SymbolPos.holdEnd(); assertNull(SymbolPos.hold)
+        SymbolPos.holdStart(SymbolKeys.MOVING); assertNull(SymbolPos.hold, "moving has no picture of its own")
+    }
+}

@@ -728,6 +728,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
         mVbBackspaceSent = false; // vibeboard
+        mVbDownKey = null; mVbSymbolKey = null; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
         mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime, key != null && key.getPopupKeys() != null); // vibeboard
@@ -751,13 +752,15 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             // {@link #setKeyboard}. In those cases, we should update key according to the new
             // keyboard layout.
             // Also height difference between keyboards needs to be considered.
+            int vbSymY = y;
             if (callListenerOnPressAndCheckKeyboardLayoutChange(key, 0)) {
                 final int yOffset = keyboardChangeOccupiedHeightDifference;
                 keyboardChangeOccupiedHeightDifference = 0;
                 CoordinateUtils.set(mDownCoordinates, x, y + yOffset);
                 key = onDownKey(x, y + yOffset, eventTime);
+                vbSymY = y + yOffset;
             }
-
+            mVbDownKey = key; mVbSymbolKey = null; mVbSymCounted = false; mVbSymX = x; mVbSymY = vbSymY; // vibeboard: where the tap decision went down
             startRepeatKey(key);
             startLongPressTimer(key);
             setPressedKeyGraphics(key, eventTime);
@@ -1002,6 +1005,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private static final int VB_STEP_Y = KtxKt.dpToPx(28, Resources.getSystem()); // one line per this much vertical travel after that
 
     private int mVbDownX, mVbTravel; // horizontal travel of a touch on the space bar (counter space_slide_typed_space)
+    // vibeboard: "Long-press symbols use" (dev.vibeboard.engine.SymbolPos): the key the tap decision picked at touch-down, where the touch went down, the key the press was moved to at the long-press timeout, whether the pick was counted, whether this finger started the long-press picture
+    private Key mVbDownKey = null, mVbSymbolKey = null;
+    private int mVbSymX, mVbSymY;
+    private boolean mVbSymCounted = false, mVbHold = false;
     private boolean mVbCursorMoved; // the cursor really moved during this touch (counter space_swipe_cursor_moved)
 
     // the sensitivity mode of the space bar swipe; the horizontal action None (cursor movement off) turns all of Vibeboard's handling off
@@ -1175,6 +1182,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         // vibeboard: a lift while a deferred long press waits for the allowance is that long press (a deliberate rest of at least the timeout)
         if (mVbGuard.takeDeferPending() && !isShowingPopupKeysPanel() && !mIsTrackingForActionDisabled) onLongPressed();
+        vbHoldEnd(); // vibeboard: the long-press picture ends with the finger
         sTimerProxy.cancelKeyTimersOf(this);
         mVbGuard.lifted(mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0); // vibeboard: what followed a long press on a letter (counters)
         final boolean isInDraggingFinger = mIsInDraggingFinger;
@@ -1276,12 +1284,35 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         return !mIsTrackingForActionDisabled;
     }
 
+    // vibeboard: "Long-press symbols use" (dev.vibeboard.engine.SymbolPos). The pick of a long press on [key] (the tap key, or the key the press was already moved to): where the choice is
+    // not in play, or the finger has left the key it went down on, null. Counted once per press.
+    private dev.vibeboard.engine.SymbolPos.Pick vbSymbolPick(final Key key) {
+        if (key == null || mVbDownKey == null || (key != mVbDownKey && key != mVbSymbolKey)) return null;
+        final dev.vibeboard.engine.SymbolPos.Pick pick = mKeyDetector.vbSymbolPick(mVbSymX, mVbSymY, mVbDownKey);
+        if (pick != null && !mVbSymCounted) { mVbSymCounted = true; dev.vibeboard.engine.SymbolPos.count(pick, mVbDownKey); }
+        return pick;
+    }
+
+    // vibeboard: the key whose symbol the long-press timer of a press on [key] is about: the other key, when the choice gives one that has a symbol (the timer must start for it)
+    private Key vbSymbolKeyForTimer(final Key key) {
+        if (key == null || key != mVbDownKey || dev.vibeboard.engine.SymbolPos.INSTANCE.effective() == dev.vibeboard.engine.SymbolKeys.MOVING) return key;
+        final dev.vibeboard.engine.SymbolPos.Pick pick = mKeyDetector.vbSymbolPick(mVbSymX, mVbSymY, key);
+        return pick != null && pick.applied != key && pick.applied.getPopupKeys() != null ? pick.applied : key;
+    }
+
+    // vibeboard: the long-press picture ends with the finger (the moved letters and key shapes return to the moving picture)
+    private void vbHoldEnd() {
+        if (!mVbHold) return;
+        mVbHold = false;
+        dev.vibeboard.engine.SymbolPos.holdEnd();
+    }
+
     public void onLongPressed() {
         sTimerProxy.cancelLongPressTimersOf(this);
         if (isShowingPopupKeysPanel()) {
             return;
         }
-        final Key key = getKey();
+        Key key = getKey();
         if (key == null) {
             return;
         }
@@ -1289,6 +1320,20 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (!mVbGuard.restingAt(SystemClock.uptimeMillis(), mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0,
                 sGestureEnabler.shouldHandleGesture() && mIsDetectingGesture && !sInGesture)) {
             return;
+        }
+        // vibeboard: "Long-press symbols use": the key whose symbol / popup this long press uses is chosen from the touch-down point by the rule (the tap itself was decided as always).
+        // Another key than the tap's: the highlight moves to it, nothing of the tap's key is typed; one that has no symbol: no popup opens, the press stays a tap of its own key.
+        final dev.vibeboard.engine.SymbolPos.Pick vbPick = vbSymbolPick(key);
+        if (vbPick != null && vbPick.choice != dev.vibeboard.engine.SymbolKeys.MOVING) {
+            final Key lp = vbPick.applied;
+            if (lp != key) {
+                if (lp.getPopupKeys() == null) return;
+                setReleasedKeyGraphics(key, false);
+                mCurrentKey = lp;
+                mVbSymbolKey = lp;
+                key = lp;
+                setPressedKeyGraphics(key, SystemClock.uptimeMillis());
+            }
         }
         // vibeboard: swipe start allowance: a key that types its single popup character at once waits for the allowance (the timer starts again)
         final int vbAllowance = vbSwipeStartMs();
@@ -1299,6 +1344,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 return;
             }
         }
+        // vibeboard: the long press is going to happen: what is drawn switches to the rule's picture for as long as it lasts (the moved letters, the key shapes)
+        if (vbPick != null && vbPick.choice != dev.vibeboard.engine.SymbolKeys.MOVING && !mVbHold && key.getPopupKeys() != null) { mVbHold = true; dev.vibeboard.engine.SymbolPos.holdStart(vbPick.choice); }
         final int code = key.getCode();
         // vibeboard: holding the space bar does nothing (the finger may go on to slide: the cursor swipe takes over without a jump, and a release
         // types one space, as for a tap). The input method picker only with vb_space_long_press = picker. A space bar with popup keys keeps them.
@@ -1366,6 +1413,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onCancelEventInternal() {
+        vbHoldEnd(); // vibeboard
         mVbStaticDown = false; // vibeboard: a canceled touch is no completed press
         sTimerProxy.cancelKeyTimersOf(this);
         setReleasedKeyGraphics(mCurrentKey, true);
@@ -1407,6 +1455,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void startLongPressTimer(Key key) {
+        key = vbSymbolKeyForTimer(key); // vibeboard: the key whose symbol the long press is about (SymbolPos)
         // Note that we need to cancel all active long press shift and symbol key timers if
         // any whenever we start a new long press timer for both non-shift and shift keys.
         sTimerProxy.cancelLongPressShiftKeyTimer();

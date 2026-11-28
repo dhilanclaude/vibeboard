@@ -1374,6 +1374,13 @@ New dictionary:
     <string name="vb_key_targets_free">Free</string>
     <string name="vb_hints_follow_title">Hint symbols follow the letters</string>
     <string name="vb_hints_follow_summary">When the letters move (Move key labels), the small symbols at the top right of the keys move with them, a little up and to the right of their letter. Off: the symbols stay at the corner of the printed key</string>
+    <string name="vb_symbol_keys_title">Long-press symbols use</string>
+    <string name="vb_symbol_keys_summary">Which key a long press takes its symbol from (the small symbol at the top right of a key, or its popup). A tap is decided as always. Only when a press becomes a long press, the key is chosen from the spot where the finger went down. The moving keys: the key a tap there gets, so the symbols move with the key targets (as before). Learned key positions, without context: the key regions around your learned key centers, with no help from the language model, so the symbol does not depend on what you typed. Printed keys: the key printed under the finger. If that is another key than the tap picked, the long press opens the popup of that key and types nothing of the tap\'s key. With the second and third choice the small symbols are drawn where the long press will find them, and while you hold a key the moved letters and key shapes show that rule\'s regions.</string>
+    <string name="vb_symbol_keys_moving">The moving keys</string>
+    <string name="vb_symbol_keys_learned">Learned key positions, without context</string>
+    <string name="vb_symbol_keys_printed">Printed keys</string>
+    <string name="vb_symbol_keys_off_note">Key targets are off: nothing changes. A long press uses the key a tap on that spot gets (the printed keys, or your learned key regions when the personal hit regions are on).</string>
+    <string name="vb_symbol_keys_follow_note">Only with "Long-press symbols use" set to the moving keys: with the other choices the symbols stay where a long press finds them.</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. Off by default; while off, the data collection only counts what it would have changed</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>

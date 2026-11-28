@@ -2,6 +2,7 @@
 package dev.vibeboard.engine
 
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.view.Choreographer
 import dev.vibeboard.collect.Timing
@@ -41,7 +42,7 @@ object KeyLabels {
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
-        if (!on) post { setTargets(null, null) }
+        if (!on) post { liveSet(null, null) }
     }
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -77,8 +78,8 @@ object KeyLabels {
     private fun request() {
         val view = viewRef?.get() ?: return
         val keyboard = view.keyboard ?: return
-        if (!wanted(keyboard)) { setTargets(null, null); return }
-        val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { setTargets(null, null); return }
+        if (!wanted(keyboard)) { liveSet(null, null); return }
+        val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { liveSet(null, null); return }
         val sig = g.profile.signature
         val st = KeyPriors.currentState()
         val snap = KeyPriors.snapshotFor(st, sig)
@@ -87,7 +88,7 @@ object KeyLabels {
         val zero = if (snap != null) null else {
             if (!KeyPriors.paused && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come
             val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
-            zf ?: run { setTargets(null, null); return }
+            zf ?: run { liveSet(null, null); return }
         }
         if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode) return
         computedMode = KeyPriors.mode
@@ -104,7 +105,7 @@ object KeyLabels {
             val cov = try { if (fld == null || zero != null) emptySet() else coveredOf(keyboard, fld, dx, dy) } catch (_: Throwable) { emptySet<Int>() }
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
-            if (res != null && generation.get() == gen) post { if (generation.get() == gen) { covered = cov; setTargets(sig, res) } }
+            if (res != null && generation.get() == gen) post { if (generation.get() == gen) { liveCovered = cov; liveSet(sig, res) } }
         }
     }
 
@@ -177,6 +178,40 @@ object KeyLabels {
         return Grid(keyboard, cx, cy, xs.size, xs.toIntArray(), ys.toIntArray(), cs.toIntArray(), printed).also { grid = it }
     }
 
+    // ---- "Long-press symbols use": while a long press lasts the letters show the rule's positions (SymbolPos.hold), then return to the live ones
+
+    /** the live targets and covered keys (what the state asks for), kept while a long press shows the rule's picture */
+    private var holding = false
+    private var liveSig: String? = null
+    private var liveTarget = HashMap<Int, FloatArray>()
+    private var liveCovered: Set<Int> = emptySet()
+    /** when the last switch of the letters was asked for (uptime ms; 0: its timing was logged) */
+    private var holdLog = 0L
+
+    /** the live targets are new (main thread): drawn at once unless a long press is showing the rule's picture */
+    private fun liveSet(sig: String?, t: HashMap<Int, FloatArray>?) {
+        liveSig = sig; liveTarget = t ?: HashMap()
+        if (t == null) liveCovered = emptySet()
+        if (!holding) { if (t == null) covered = emptySet() else covered = liveCovered; setTargets(sig, t) }
+    }
+
+    /**
+     * A long press began or ended under "Long-press symbols use" (main thread, [SymbolPos.hold]): the letters glide (the usual [FRAMES] frames) to the context-free learned
+     * positions (the cached ones, [SymbolPos.staticOffsets]; none are made at this moment) or the printed ones, and back to the live ones when it ends. Nothing to do while no
+     * letter has moved.
+     */
+    @JvmStatic fun holdChanged() {
+        val h = SymbolPos.hold
+        if (h != null) {
+            if (!enabled && current.isEmpty()) return
+            val kb = viewRef?.get()?.keyboard ?: return
+            val tg: HashMap<Int, FloatArray> = when (h) { SymbolKeys.PRINTED -> HashMap(); SymbolKeys.LEARNED -> SymbolPos.staticOffsets(kb)?.let { HashMap(it) } ?: return; else -> return }
+            holding = true; holdLog = SymbolPos.holdAt; covered = emptySet(); setTargets(liveSig, tg)
+        } else if (holding) {
+            holding = false; holdLog = SystemClock.uptimeMillis(); covered = liveCovered; setTargets(liveSig, liveTarget)
+        }
+    }
+
     /** main thread: new targets ([sig] null: back to the printed places) */
     private fun setTargets(sig: String?, t: HashMap<Int, FloatArray>?) {
         targetSig = sig
@@ -214,6 +249,7 @@ object KeyLabels {
         framesLeft--
         if (framesLeft > 0 && changedCodes.isNotEmpty()) try { Choreographer.getInstance().postFrameCallback(frameCallback) } catch (_: Throwable) {}
         else framesLeft = 0
+        if (framesLeft <= 0 && holdLog != 0L) { android.util.Log.d("VbSymbolPos", "letters settled ${android.os.SystemClock.uptimeMillis() - holdLog} ms after the switch (${if (holding) "to the rule" else "back"}, ${changedCodes.size} moved)"); holdLog = 0L }
         try { Timing.recordHist("key_label_frame", (System.nanoTime() - t0) / 1e6f, changedCodes.size) } catch (_: Throwable) {}
     }
 
@@ -275,6 +311,6 @@ object KeyLabels {
     }
 
     /** tests */
-    fun resetForTest() { enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }
