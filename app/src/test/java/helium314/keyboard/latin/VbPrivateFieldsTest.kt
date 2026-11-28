@@ -119,7 +119,9 @@ class VbPrivateFieldsTest : VbInputHarness() {
         drain()
         val out = java.io.ByteArrayOutputStream()
         assertTrue(VbCollect.export(out, mapOf("test" to "1")))
-        val sb = StringBuilder("export=").append(sha(out.toByteArray()))
+        // without the settings block (schema 44): it holds the keyboard's own switches, which a test changes on purpose, not anything kept
+        val doc = java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(out.toByteArray())).readBytes().toString(Charsets.UTF_8).trimEnd().replace(Regex(",\"settings\":[{].*[}]\$", RegexOption.DOT_MATCHES_ALL), "}")
+        val sb = StringBuilder("export=").append(sha(doc.toByteArray()))
         val roots = listOf(latinIME.filesDir.parentFile!!, VbCollect.credentialFilesDir(latinIME)).distinct()
         for (root in roots) root.walkTopDown().filter { it.isFile && !it.path.contains("shared_prefs") && !(it.path.contains("/dicts/") && it.name == "main.dict") }  // the main dictionary is not typing data.sortedBy { it.path }
             .forEach { sb.append('\n').append(it.path.removePrefix(root.path)).append('=').append(sha(it.readBytes())) }

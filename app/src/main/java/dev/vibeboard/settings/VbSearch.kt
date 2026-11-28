@@ -39,7 +39,7 @@ import helium314.keyboard.settings.preferences.Preference
  */
 enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val summary: Int?, val keywords: String) {
     DATA(SettingsDestination.VibeboardData, R.string.vb_data_title, R.string.vb_data_summary,
-        "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data"),
+        "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data settings configuration review"),
     TYPING(SettingsDestination.TypingAccuracy, R.string.vb_typing_accuracy_title, R.string.vb_typing_accuracy_summary,
         "key targets protected free labels hints hit regions space bar edge posture calibration key centers thumbs accuracy typos"),
     SWIPE(SettingsDestination.SwipeTyping, R.string.vb_swipe_screen_title, R.string.vb_swipe_screen_summary,

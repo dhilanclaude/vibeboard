@@ -60,7 +60,8 @@ object CollectCodec {
     /** 40: the decoder row gains a 30th element, dual (the head-to-head of the live and the comparison model on the word: status, the readings each rule would commit, margins, in-time flags, call times, which reading the final text matched, how the word ended; docs/engine-decoder.md "Two models at once"); counters dual.* */
     /** 41: the decoder row gains a 31st element, fix (numbers about a word the user changed by hand afterwards or whose correction was restored: the final word's rank and lead in the decoder's full ranking, the edit classes, dictionary membership, length, the typed string's store status, model asked and in time, posture; docs/engine-decoder.md "What the user fixes by hand"); counters personal.fix_pending, personal.fix_pending_known */
     /** 42: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
-    const val SCHEMA = 44
+    /** 45: the top-level settings block (the preferences in effect: key, type, value, default, changed; text settings only as key names in omitted; docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 45
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -80,8 +81,8 @@ object CollectCodec {
 
     // ---- writing
 
-    fun toText(data: CollectData, meta: Map<String, String> = emptyMap()): String =
-        StringWriter().also { write(data, meta, it) }.toString()
+    fun toText(data: CollectData, meta: Map<String, String> = emptyMap(), settings: String? = null): String =
+        StringWriter().also { write(data, meta, it, settings) }.toString()
 
     /** gzip of the document, as stored on disk and exported. */
     fun toGzip(data: CollectData, meta: Map<String, String> = emptyMap()): ByteArray {
@@ -91,16 +92,16 @@ object CollectCodec {
     }
 
     /** Writes the gzip document to [out] and closes it. */
-    fun writeGzip(data: CollectData, meta: Map<String, String>, out: OutputStream) {
-        BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it) }
+    fun writeGzip(data: CollectData, meta: Map<String, String>, out: OutputStream, settings: String? = null) {
+        BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it, settings) }
     }
 
-    fun write(data: CollectData, meta: Map<String, String>, out: Writer) {
+    fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null) {
         val stats = data.stats.snapshot()
         val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
         val timingRing = data.timing.ring.toList()
         val tuningEvents = data.tuning.ring.toList()
-        Enc(out).document(stats, stages, timingRing, tuningEvents, meta)
+        Enc(out).document(stats, stages, timingRing, tuningEvents, meta, settings)
     }
 
     private class Enc(val w: Writer) {
@@ -132,7 +133,7 @@ object CollectCodec {
         /** a row of integers */
         fun ints(vararg v: Int) { w.write("["); for (k in v.indices) { if (k > 0) w.write(","); w.write(v[k].toString()) }; w.write("]") }
 
-        fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>) {
+        fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>, settings: String? = null) {
             val keyCodes = sortedSetOf<Int>()
             val cells = s.cells.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.ctx.ordinal }, { it.key.speed }))
             val conf = s.confusion.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.pressed }))
@@ -320,6 +321,8 @@ object CollectCodec {
             raw(","); name("threads"); i(eff?.first ?: 0); raw(","); name("wait"); i(eff?.second ?: -1); raw(","); name("cpus"); i(Runtime.getRuntime().availableProcessors()); raw("}")
             raw("}")
             raw("}")
+            // schema 44: the settings in effect (SettingsBlock): switches, numbers and choices; the keys of text settings only, in "omitted"
+            if (settings != null) { raw(","); name("settings"); raw(settings) }
             raw("}")
             w.flush()
         }

@@ -4634,3 +4634,13 @@ Section 93's limits become their own mode and Free returns to its earlier rule. 
 - **Settings.** Rows that act only with another switch are grayed, not hidden: the key-target pause button and the model key table (without key targets), the cascade, the spelling channel and Backspace as a letter (without the word decoder correcting), the context-weight number rows (without the custom switch), the comparison-model switch (without a comparison model). The key-targets summary is shown once. The default marker of the space-bar edge choices is derived from the constant. The "Use the model to order suggestions" row, which had no reader, is gone. The decoder, swipe and model summaries say English only; the automatic "I" is English only in swipe typing as it is in typing (`SwipeLanguageTest`). A settings backup file never restores `vb_test_*` and `vb_debug_*` (`RestorableTest`).
 - **Left for decisions** (see the audit of 2026-11-28): the history of the repository, the spelling channel default, the stored form of addresses, the backup exclusions, the key decision's tails and widths, the label defaults.
 
+
+
+## 100. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+
+So that a configuration can be reviewed from an export, schema 45 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
+with its value in effect, its default and whether it differs. Booleans, integers, longs and floats always; strings only for the closed-choice settings on
+`SettingsBlock.CHOICES` (themes, swipe actions, haptic style and profile, number keys, key targets, space bar edge, toolbar mode, language key); all other
+strings and string sets are left out and only their key goes into `omitted`. The defaults of the `vb_` preferences come from `VbSettingDefaults`
+(VbDefaultsTest compares it to its table). `scripts/vibeboard_decoder_shadow_analysis.py --settings` prints the block as a table. The export screen
+and its search entry say that the settings are included.
