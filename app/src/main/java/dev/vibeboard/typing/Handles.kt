@@ -70,9 +70,42 @@ object Handles {
      * its own kind: it is only ever corrected toward other hashtags the user typed, a handle only toward handles.
      */
     @JvmStatic fun kindOf(textBefore: CharSequence?, word: CharSequence?): Char {
-        if (follows(textBefore)) return '@'
+        if (follows(textBefore)) return if (textBefore!!.isNotEmpty() && textBefore[textBefore.length - 1] == '\\') '\\' else '@'
         if (word.isNullOrEmpty() || !Character.isLetter(word[0])) return NONE
-        return if (hashtagPrefix(textBefore) != null) '#' else NONE
+        return if (hashtagPrefix(textBefore) != null) '#' else sigilBefore(textBefore)
+    }
+
+    /** the signs, besides "@" and "#", after which a word is kept by the personal store as the word of that sign ("/" and "!" commands, "$", ":", "." and "-" names) */
+    const val LEARN_SIGILS = "/!$:.-"
+
+    /** whether a token of [kind] is protected from correction, splitting and learned capitals: handles, hashtags and TeX commands (other signs only get learned words) */
+    @JvmStatic fun isProtected(kind: Char): Boolean = kind == '@' || kind == '#' || kind == '\\'
+
+    /**
+     * The sign of one of the [LEARN_SIGILS] that starts the token a word starting after [textBefore] belongs to (the sign stands after whitespace, an opening
+     * bracket or quote, or at the start, with only letters, digits and "_" between it and the word), else [NONE]. "and/or", "www.x", "...word" have none.
+     */
+    @JvmStatic fun sigilBefore(textBefore: CharSequence?): Char {
+        if (textBefore == null) return NONE
+        var i = textBefore.length - 1
+        while (i >= 0) {
+            val c = textBefore[i]
+            if (LEARN_SIGILS.indexOf(c) >= 0) {
+                val before = if (i > 0) textBefore[i - 1] else ' '
+                return if (Character.isWhitespace(before) || before in "([{\"'“‘") c else NONE
+            }
+            if (!(Character.isLetterOrDigit(c) || c in HASHTAG_INSIDE)) return NONE
+            i--
+        }
+        return NONE
+    }
+
+    /** the part of the token already typed after its sign [kind] in front of a word that starts after [textBefore] (like [hashtagPrefix] for any of the [LEARN_SIGILS]) */
+    @JvmStatic fun sigilPrefix(textBefore: CharSequence?, kind: Char): String? {
+        if (textBefore == null || sigilBefore(textBefore) != kind) return null
+        var i = textBefore.length - 1
+        while (i >= 0 && textBefore[i] != kind) i--
+        return if (i >= 0) textBefore.subSequence(i + 1, textBefore.length).toString() else null
     }
 
     /** the part of a hashtag already typed in front of a word that starts after [textBefore] ("" right after the "#"), or null if the word is no part of a hashtag */
@@ -92,9 +125,45 @@ object Handles {
     }
 
     /** the name part typed in front of the word for a token of [kind] ('@': [usernamePrefix], '#': [hashtagPrefix]) */
-    @JvmStatic fun namePrefix(textBefore: CharSequence?, kind: Char): String? = if (kind == '#') hashtagPrefix(textBefore) else usernamePrefix(textBefore)
+    @JvmStatic fun namePrefix(textBefore: CharSequence?, kind: Char): String? = when {
+        kind == '#' -> hashtagPrefix(textBefore)
+        kind == '@' -> usernamePrefix(textBefore)
+        kind == '\\' -> backslashPrefix(textBefore)
+        else -> sigilPrefix(textBefore, kind)
+    }
+
+    /** a TeX command: "" right after a backslash that starts a token (after whitespace, a bracket or the start), else null */
+    @JvmStatic fun backslashPrefix(textBefore: CharSequence?): String? {
+        if (textBefore == null) return null
+        var i = textBefore.length - 1
+        while (i >= 0 && textBefore[i] != '\\') { if (!(Character.isLetterOrDigit(textBefore[i]) || textBefore[i] in HASHTAG_INSIDE)) return null; i-- }
+        if (i < 0) return null
+        val before = if (i > 0) textBefore[i - 1] else ' '
+        return if (Character.isWhitespace(before) || before in "([{\"'“‘$") textBefore.subSequence(i + 1, textBefore.length).toString() else null
+    }
 
     /** whether committing with [separator] ends a token of [kind] rather than continuing it ('@': "_.-" continue, '#': only "_") */
     @JvmStatic fun endsToken(separator: String?, kind: Char): Boolean =
-        if (kind == '#') separator == null || separator.isEmpty() || !(separator.length == 1 && separator[0] in HASHTAG_INSIDE) else endsHandle(separator)
+        if (kind != '@') separator == null || separator.isEmpty() || !(separator.length == 1 && separator[0] in HASHTAG_INSIDE) else endsHandle(separator)
+
+    /** the characters after the last whitespace of [textBefore] (at most 200): the token in front of a word that starts there */
+    @JvmStatic fun tokenBefore(textBefore: CharSequence?): String {
+        if (textBefore == null) return ""
+        var i = textBefore.length
+        val stop = maxOf(0, i - 200)
+        while (i > stop && !Character.isWhitespace(textBefore[i - 1])) i--
+        return textBefore.subSequence(i, textBefore.length).toString()
+    }
+
+    /**
+     * The sign right before the cursor when it starts a token (after whitespace, an opening bracket or quote, or at the start of the text): one of "@", "#", a
+     * backslash or the [LEARN_SIGILS]; [NONE] otherwise. There the strip offers the words the user has kept after that sign.
+     */
+    @JvmStatic fun signBeforeCursor(textBefore: CharSequence?): Char {
+        if (textBefore == null || textBefore.isEmpty()) return NONE
+        val c = textBefore[textBefore.length - 1]
+        if (c != '@' && c != '＠' && c != '#' && c != '\\' && LEARN_SIGILS.indexOf(c) < 0) return NONE
+        val before = if (textBefore.length > 1) textBefore[textBefore.length - 2] else ' '
+        return if (Character.isWhitespace(before) || before in "([{\"'“‘") (if (c == '＠') '@' else c) else NONE
+    }
 }

@@ -1203,6 +1203,12 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return dev.vibeboard.typing.AddressRule.isAddress(sb, withEmail);
     }
 
+    /** vibeboard: the form in which the address before the cursor (the composing word included) is kept, or null (dev.vibeboard.typing.AddressRule.storedForm) */
+    public String addressFormBeforeCursor() {
+        final CharSequence before = getTextBeforeCursor(200, 0); // the composing word included (the cache of the committed text alone is not relied on here)
+        return before == null ? null : dev.vibeboard.typing.AddressRule.storedForm(before);
+    }
+
     public boolean nonWordCodePointAndNoSpaceBeforeCursor(final SpacingAndPunctuations spacingAndPunctuations) {
         return StringUtilsKt.nonWordCodePointAndNoSpaceBeforeCursor(mCommittedTextBeforeComposingText, spacingAndPunctuations);
     }

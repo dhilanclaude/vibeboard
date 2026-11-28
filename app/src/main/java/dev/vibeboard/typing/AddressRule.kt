@@ -37,6 +37,40 @@ object AddressRule {
         return withEmail && emailStarted(run)
     }
 
+
+    /**
+     * The form in which an address typed by the user is kept (VbPersonal.onAddress), or null when none is: scheme, host and path only. The run is the token
+     * before the cursor (see [isAddress]); closing punctuation after it is dropped, and so is everything from the first "?" or "#" (queries and fragments
+     * carry tokens and personal data). An address with user-info in front of the host (name:secret@host) is never kept; neither is one without a host
+     * of the shape label(.label)+ with a last label of two or more letters. The scheme and the host are lower case, the path as typed.
+     */
+    @JvmStatic fun storedForm(text: CharSequence): String? {
+        var start = text.length
+        val stop = maxOf(0, start - MAX_RUN)
+        while (start > stop && !Character.isWhitespace(text[start - 1])) start--
+        var run = text.subSequence(start, text.length).toString()
+        run = run.trimStart { OPENERS.indexOf(it) >= 0 }.trimEnd { it in ".,;:!?)]}>\"'" }
+        if (run.length < 6 || !isAddress(run, false)) return null
+        val cut = run.indexOfFirst { it == '?' || it == '#' }
+        if (cut >= 0) run = run.substring(0, cut)
+        val schemeEnd = run.indexOf("://")
+        val scheme = if (schemeEnd >= 0) run.substring(0, schemeEnd + 3) else ""
+        val rest = run.substring(scheme.length)
+        val slash = rest.indexOf('/')
+        val authority = if (slash >= 0) rest.substring(0, slash) else rest
+        if (authority.contains('@')) return null
+        val path = if (slash >= 0) rest.substring(slash) else ""
+        var host = authority
+        val colon = host.lastIndexOf(':')
+        if (colon > 0 && host.substring(colon + 1).all { it in '0'..'9' }) host = host.substring(0, colon)
+        val labels = host.split('.')
+        if (labels.size < 2 || labels.any { it.isEmpty() || it.startsWith('-') || it.endsWith('-') || !it.all { c -> c.isLetterOrDigit() || c == '-' } }) return null
+        if (labels.last().length < 2 || !labels.last().all { it.isLetter() }) return null
+        if (scheme.isNotEmpty() && !scheme.dropLast(3).all { it.isLetterOrDigit() || it in "+.-" }) return null
+        val form = scheme.lowercase() + authority.lowercase() + path
+        return if (form.length in 6..200 && form.none { Character.isISOControl(it) }) form else null
+    }
+
     // label(.label)+ , the last label of two or more letters, an optional :port, then a slash
     private fun domainWithPath(run: String): Boolean {
         val slash = run.indexOf('/')

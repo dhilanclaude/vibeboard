@@ -643,7 +643,14 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         const val HANDLE_PREFIX = "@"
         /** the key prefix of a hashtag or channel name (a token that starts with "#"): its own class, like a handle */
         const val HASHTAG_PREFIX = "#"
-        @JvmStatic fun isHandle(w: String): Boolean = w.startsWith(HANDLE_PREFIX) || w.startsWith(HASHTAG_PREFIX)
+        /**
+         * The signs a token can start with, each its own class of the store (one table: key = sign + name, counted, faded and known like words, no pairs or
+         * triples): "@" handles, "#" hashtags, "/" and "!" commands, a backslash (TeX commands), "$", ":" shortcodes, "." and "-" names. [ADDRESS_PREFIX] is the
+         * class of web addresses typed in ordinary fields (key = "~" + scheme, host and path). No ordinary word starts with any of these.
+         */
+        const val SIGILS = "@#/!\\$:.-"
+        const val ADDRESS_PREFIX = "~"
+        @JvmStatic fun isHandle(w: String): Boolean = w.isNotEmpty() && (SIGILS.indexOf(w[0]) >= 0 || w[0] == ADDRESS_PREFIX[0])
         private const val MAGIC = 0x56425053   // "VBPS"
         private const val VERSION = 3
         /** key tags: 0 word, 1 pair, 2 triple, then the start entries (boundary, word) and (word before, boundary, word); from [TAG_BCTX] on context slots of starts (never stored in files) */

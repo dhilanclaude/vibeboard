@@ -31,4 +31,18 @@ class PersonalHandlesTest {
         assertEquals(listOf("johnsmith"), handles(c))
         assertTrue(c.removeWord("@johnsmith")); assertEquals(emptyList(), handles(c))
     }
+
+    @Test fun everySignIsItsOwnClassOfOneTable() {
+        val m = PersonalModel()
+        repeat(2) { m.observe("hello", null, null, 1) }
+        for (key in listOf("/test", "!help", "\\alpha", "\$x", ":smile", ".env", "-v", "@jane", "#tag", "~https://example.org/page")) repeat(2) { m.observe(key, "hello", null, 1) }
+        for (kind in "/!\\\$:.-@#~") assertEquals(1, ArrayList<String>().also { l -> m.forEachHandle(kind) { h, _ -> l += h } }.size, "kind $kind")
+        val l = ArrayList<String>(); m.forEachHandle('/') { h, _ -> l += h }; assertEquals(listOf("test"), l)
+        assertEquals(2, m.handleUses('/', "test")); assertEquals(0, m.handleUses('!', "test"))
+        assertEquals(emptyList(), words(m).filter { it != "hello" }, "no sign entry is a word")
+        assertEquals(0.0, m.countOf("/test", "hello"), "no pairs")
+        assertTrue(m.removeWord("/test")); assertEquals(0, m.handleUses('/', "test"))
+        val c = PersonalModel(); assertTrue(c.mergeOlder(m.encode(withBuckets = false)))
+        assertEquals(2, c.handleUses('~', "https://example.org/page"))
+    }
 }

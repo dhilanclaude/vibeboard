@@ -42,4 +42,26 @@ class AddressRuleTest {
         assertEquals(true, AddressRule.isAddress("https://example.org", false))
         assertEquals(true, AddressRule.isAddress("example.org/x", false))
     }
+
+    @Test fun storedForm() {
+        val cases = listOf(
+            "https://example.org/page" to "https://example.org/page",
+            "see https://example.org/page?token=abc#top" to "https://example.org/page",
+            "https://Example.ORG/Page/Two." to "https://example.org/Page/Two",
+            "(https://example.org/a)" to "https://example.org/a",
+            "www.example.org" to "www.example.org",
+            "WWW.Example.org/x#y" to "www.example.org/x",
+            "example.org/page" to "example.org/page",
+            "example.org:8080/x" to "example.org:8080/x",
+            "http://example.org" to "http://example.org",
+            "https://medium.com/@user/post" to "https://medium.com/@user/post",
+            "https://user:secret@example.org/page" to null,
+            "https://user@example.org/" to null,
+            "ftp://name:pw@host.example.org/f" to null,
+            "https://example.org/page?" to "https://example.org/page",
+            "https://x" to null, "https://localhost/a" to null, "www." to null, "/test" to null, "and/or" to null, "john@example.org" to null,
+            "mail.example.org" to null, "" to null,
+        )
+        for ((s, want) in cases) assertEquals("storedForm(\"$s\")", want, AddressRule.storedForm(s))
+    }
 }

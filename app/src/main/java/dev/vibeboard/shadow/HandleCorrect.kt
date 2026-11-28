@@ -8,6 +8,7 @@ import dev.vibeboard.engine.decode.Decoder
 import dev.vibeboard.engine.decode.DecoderParams
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
+import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.personal.VbPersonal
 import kotlin.math.ln
 import kotlin.math.pow
@@ -94,6 +95,30 @@ object HandleCorrect {
             Result(correction?.let { CaseUtil.apply(typed, it) }, comp.filter { it != correction }.take(MAX_COMPLETIONS).map { CaseUtil.apply(typed, it) })
         }
     } catch (_: Throwable) { null }
+
+
+    /** the known tokens of [kind] (the word after the sign, or "~" addresses) that begin with [prefix], most used first; the store fades old counts, so a recent use counts more */
+    @JvmStatic fun learned(kind: Char, prefix: String, max: Int): List<String> = try {
+        val k = knownHandles(kind)
+        val p = prefix.lowercase()
+        if (k == null) emptyList() else k.all.asSequence().map { it.first }.filter { it.length > p.length && it.startsWith(p) }.take(max).toList()
+    } catch (_: Throwable) { emptyList() }
+
+    private fun bare(a: String): String = a.substringAfter("://", a).removePrefix("www.")
+
+    /** the addresses the strip offered last (InputLogic replaces the whole typed token, not only the composing word, when one of them is picked) */
+    @Volatile @JvmField var offeredAddresses: Set<String> = emptySet()
+
+    /**
+     * The known addresses that complete [run] (the token typed so far, the composing word included): the run is a prefix of the address, or of the address
+     * without its scheme and "www." when the run has none. Most used first. Nothing for a run shorter than 3 characters after the scheme.
+     */
+    @JvmStatic fun addressCompletions(run: String, max: Int): List<String> = try {
+        val k = knownHandles(PersonalModel.ADDRESS_PREFIX[0])
+        val r = run.lowercase(); val rb = bare(r)
+        if (k == null || rb.length < 3) emptyList()
+        else k.all.asSequence().map { it.first }.filter { it.length > run.length && (it.lowercase().startsWith(r) || bare(it.lowercase()).startsWith(rb)) }.take(max).toList()
+    } catch (_: Throwable) { emptyList() }
 
     /** tests: forget the cached handles */
     fun resetForTest() { knownByKind.clear() }

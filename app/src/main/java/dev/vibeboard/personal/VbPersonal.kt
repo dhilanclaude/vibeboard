@@ -220,11 +220,12 @@ object VbPersonal {
     @JvmStatic fun onHandle(sv: SettingsValues, kind: Char, name: String, restored: Boolean) {
         try {
             if (!allowed(sv)) return
-            val key = (if (kind == '#') PersonalModel.HASHTAG_PREFIX else PersonalModel.HANDLE_PREFIX) + name.lowercase()
+            if (PersonalModel.SIGILS.indexOf(kind) < 0) return
+            val key = kind + name.lowercase()
             if (key.length < 2 || key.length > 64 || key.any { it.isWhitespace() }) return
             recorder.endOfField()   // the pending word is kept with what it had: the handle is no context for it, nor it for the handle
             kept(key, null, null, restored)
-            VbCollect.countOnly(if (kind == '#') (if (restored) "hashtags.restored" else "hashtags.kept") else if (restored) "handles.restored" else "handles.kept")
+            VbCollect.countOnly(when (kind) { '#' -> if (restored) "hashtags.restored" else "hashtags.kept"; '@' -> if (restored) "handles.restored" else "handles.kept"; else -> if (restored) "sigils.restored" else "sigils.kept" })
         } catch (_: Throwable) {}
     }
 
@@ -238,6 +239,39 @@ object VbPersonal {
     @JvmStatic fun handleUses(name: String): Int = modelForUse()?.handleUses(name.lowercase()) ?: 0
 
     @JvmStatic fun handleUses(kind: Char, name: String): Int = modelForUse()?.handleUses(kind, name.lowercase()) ?: 0
+
+    /**
+     * A web address typed in an ordinary field (dev.vibeboard.typing.AddressRule): kept as one entry of its own class ("~" + [form]), with the same gate
+     * and the same skeptical rule as words (known from the second use). [form] is the stored form from AddressRule.storedForm: scheme, host and path only.
+     */
+    @JvmStatic fun onAddress(sv: SettingsValues, form: String, restored: Boolean) {
+        try {
+            if (!allowed(sv)) return
+            if (form.length < 6 || form.length > 200 || form.any { it.isWhitespace() }) return
+            recorder.endOfField()
+            kept(PersonalModel.ADDRESS_PREFIX + form, null, null, restored)
+            VbCollect.countOnly(if (restored) "addresses.restored" else "addresses.kept")
+        } catch (_: Throwable) {}
+    }
+
+    /** how often the token [key] (sign + name, or "~" + address) was kept and whether it is known (kept twice or restored): used by the correctors (0: not kept) */
+    @JvmStatic fun tokenUses(kind: Char, name: String): Int = modelForUse()?.handleUses(kind, name) ?: 0
+
+    /** The known addresses (without the "~"), most used first. */
+    @JvmStatic fun knownAddresses(): List<String> {
+        val l = ArrayList<Pair<String, Int>>()
+        forEachHandle(PersonalModel.ADDRESS_PREFIX[0]) { a, f -> l += a to f }
+        return l.sortedByDescending { it.second }.map { it.first }
+    }
+
+    /** "Remove suggestion" on a learned token: the entry [kind] + [name] (or "~" + address) is forgotten. */
+    @JvmStatic fun forgetToken(kind: Char, name: String) {
+        val r = rt ?: return
+        run { if (model.removeWord(kind + name.lowercase()) || (kind == PersonalModel.ADDRESS_PREFIX[0] && model.removeWord(kind + name))) rewrite(r) }
+    }
+
+    /** the kind of token the strip is working on now (the composing word's or the sign before the cursor): "Remove suggestion" then also forgets that token */
+    @Volatile @JvmField var currentKind: Char = '\u0000'
 
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }

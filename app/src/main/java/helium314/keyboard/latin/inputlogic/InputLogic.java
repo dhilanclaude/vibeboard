@@ -107,6 +107,7 @@ public final class InputLogic {
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
+    private boolean mVbAddrPick = false; // vibeboard: a learned address is being picked (it replaces the whole token and is kept as an address)
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     private int mVbAutoIEnd = -1; // vibeboard: where the word after the period of an automatic I starts
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -401,9 +402,21 @@ public final class InputLogic {
             if (mVbWordMemory.isRestore(mWordComposer, suggestion)) dev.vibeboard.shadow.SpaceRepair.onRestore(suggestion, true);
         } else if (vbMemoryRestore) unlearnWord(mWordComposer.getTypedWord(), settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
         mVbRestoring = vbRestore;
+        // vibeboard: a learned address picked while its first part is typed replaces the whole token: the composing region is widened over the part before the
+        // composing word (kept as an address when the Space after it comes, never as a word); a word picked right after a sign (/ @ # ...) is kept as that sign's word
+        final boolean vbAddrPick = mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !vbUriOrEmailField(settingsValues)
+                && mWordComposer.getVbTokenBefore() != null && dev.vibeboard.shadow.HandleCorrect.offeredAddresses.contains(suggestion);
+        if (vbAddrPick && !mWordComposer.getVbTokenBefore().isEmpty()) {
+            final int vbEnd = mConnection.getExpectedSelectionStart();
+            mConnection.setComposingRegion(vbEnd - mWordComposer.getTypedWord().length() - mWordComposer.getVbTokenBefore().length(), vbEnd);
+        }
+        final char vbPickSign = (!mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !vbUriOrEmailField(settingsValues) && suggestion.length() > 0
+                && Character.isLetter(suggestion.codePointAt(0))) ? dev.vibeboard.typing.Handles.signBeforeCursor(mConnection.getTextBeforeCursor(8, 0)) : dev.vibeboard.typing.Handles.NONE;
+        mVbAddrPick = vbAddrPick;
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
-        } finally { mVbRestoring = false; }
+        } finally { mVbRestoring = false; mVbAddrPick = false; }
+        if (vbPickSign != dev.vibeboard.typing.Handles.NONE) dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, vbPickSign, suggestion, false);
         if (vbRestore) dev.vibeboard.shadow.DecoderShadow.userWordLearned(); // vibeboard: the decoder's small trie of user words is read again soon
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
@@ -1566,9 +1579,11 @@ public final class InputLogic {
                 mWordComposer.setCapitalizedModeAtStartComposingTime(inputTransaction.getShiftState());
                 { final CharSequence vbBefore = mConnection.getTextBeforeCursor(dev.vibeboard.typing.Handles.WINDOW, 0); // vibeboard: a word right after "@" is a handle
                   final char vbKind = dev.vibeboard.typing.Handles.kindOf(vbBefore, mWordComposer.getTypedWord()); // vibeboard: "@" or "#" before the word
-                  mWordComposer.setVbHandle(vbKind != dev.vibeboard.typing.Handles.NONE);
+                  mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.isProtected(vbKind));
                   mWordComposer.setVbHandleKind(vbKind);
-                  mWordComposer.setVbHandlePrefix(vbKind == dev.vibeboard.typing.Handles.NONE ? null : dev.vibeboard.typing.Handles.namePrefix(vbBefore, vbKind)); }
+                  mWordComposer.setVbHandlePrefix(vbKind == dev.vibeboard.typing.Handles.NONE ? null : dev.vibeboard.typing.Handles.namePrefix(vbBefore, vbKind));
+                  mWordComposer.setVbTokenBefore(dev.vibeboard.typing.Handles.tokenBefore(vbBefore));
+                  dev.vibeboard.personal.VbPersonal.currentKind = vbKind; }
             }
             setComposingTextInternal(getTextWithUnderline(mWordComposer.getTypedWord()), 1);
         } else {
@@ -1606,6 +1621,11 @@ public final class InputLogic {
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
         final boolean wasComposingWord = mWordComposer.isComposingWord();
         final String vbTypedWord = mWordComposer.getTypedWord(); // vibeboard
+        // vibeboard: a Space or Enter after a web address typed in an ordinary field keeps the address (scheme, host and path only; the Keep gate and the skeptical rule are the store's)
+        if (Character.isWhitespace(codePoint) && !vbUriOrEmailField(settingsValues) && !settingsValues.mIncognitoModeEnabled) {
+            final String vbForm = mConnection.addressFormBeforeCursor();
+            if (vbForm != null) dev.vibeboard.personal.VbPersonal.onAddress(settingsValues, vbForm, false);
+        }
         // vibeboard: a number (digits only) is no word: no automatic space after a mark that follows it (3.14, 10.30)
         final boolean vbDigitsOnly = !vbTypedWord.isEmpty() && vbTypedWord.codePoints().allMatch(Character::isDigit);
         // We avoid sending spaces in languages without spaces if we were composing.
@@ -1756,6 +1776,7 @@ public final class InputLogic {
                 // Set punctuation right away. onUpdateSelection will fire but tests whether it is
                 // already displayed or not, so it's okay.
                 mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+                vbShowSignWords(settingsValues); // vibeboard: right after a sign that starts a token the learned words of that sign replace the punctuation
             }
         }
 
@@ -2365,11 +2386,13 @@ public final class InputLogic {
         final int timeStampInSeconds = (int)TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
         // vibeboard: a handle (a word typed right after "@") is never a word of HeliBoard's history or of the personal store; a username is kept as a handle when
         // it ends (not at the "_" or "." inside it), with what was typed of it before this word (dev.vibeboard.typing.Handles, VbPersonal.onHandle)
-        if (mWordComposer.isComposingWord() && mWordComposer.isVbHandle()) {
+        if (mVbAddrPick) return; // vibeboard: a picked address is kept as an address (below), never as a word
+        if (mWordComposer.isComposingWord() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE) {
             final String vbPrefix = mWordComposer.getVbHandlePrefix();
             if (vbPrefix != null && dev.vibeboard.typing.Handles.endsToken(mVbCommitSeparator, mWordComposer.getVbHandleKind()))
                 dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, mWordComposer.getVbHandleKind(), vbPrefix + word, mVbRestoring);
-            return;
+            // vibeboard: the word after a handle, hashtag or TeX command is no word of the store or the history; after any other sign (/test) it is one as before
+            if (mWordComposer.isVbHandle()) return;
         }
         dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
@@ -2417,6 +2440,9 @@ public final class InputLogic {
             return;
         }
 
+        // vibeboard: right after a sign that starts a token (/ @ # a backslash, $ ! : . -) the strip offers the words the user has kept after that sign, most used
+        // (and most recent: the store fades old counts) first; where none is known the usual predictions show
+        if (vbShowSignWords(settingsValues)) return;
         if (!mWordComposer.isComposingWord() && !settingsValues.mBigramPredictionEnabled) {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
             return;
@@ -2622,8 +2648,10 @@ public final class InputLogic {
             final CharSequence vbBefore = mConnection.getTextBeforeCursor(numberOfCharsInWordBeforeCursor + dev.vibeboard.typing.Handles.WINDOW, 0);
             final char vbKind = vbBefore != null && vbBefore.length() >= numberOfCharsInWordBeforeCursor
                     ? dev.vibeboard.typing.Handles.kindOf(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor), typedWordString) : dev.vibeboard.typing.Handles.NONE;
-            mWordComposer.setVbHandle(vbKind != dev.vibeboard.typing.Handles.NONE);
+            mWordComposer.setVbHandle(dev.vibeboard.typing.Handles.isProtected(vbKind));
             mWordComposer.setVbHandleKind(vbKind);
+            mWordComposer.setVbTokenBefore(vbBefore == null ? null : dev.vibeboard.typing.Handles.tokenBefore(vbBefore.subSequence(0, Math.max(0, vbBefore.length() - numberOfCharsInWordBeforeCursor))));
+            dev.vibeboard.personal.VbPersonal.currentKind = vbKind;
             mWordComposer.setVbHandlePrefix(vbKind == dev.vibeboard.typing.Handles.NONE ? null
                     : dev.vibeboard.typing.Handles.namePrefix(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor), vbKind));
         }
@@ -3105,6 +3133,22 @@ public final class InputLogic {
         return false;
     }
 
+    // vibeboard: right after a sign that starts a token (/ @ # a backslash, $ ! : . -) the strip offers the words the user has kept after that sign: most used (and
+    // most recent: the store fades old counts) first. False where none is known (the usual strip shows); nothing in URI and e-mail fields or private modes.
+    private boolean vbShowSignWords(final SettingsValues settingsValues) {
+        if (mWordComposer.isComposingWord() || vbUriOrEmailField(settingsValues) || settingsValues.mIncognitoModeEnabled || mConnection.hasSelection()) return false;
+        final char vbSign = dev.vibeboard.typing.Handles.signBeforeCursor(mConnection.getTextBeforeCursor(8, 0));
+        dev.vibeboard.personal.VbPersonal.currentKind = vbSign;
+        if (vbSign == dev.vibeboard.typing.Handles.NONE) return false;
+        final java.util.List<String> learned = dev.vibeboard.shadow.HandleCorrect.learned(vbSign, "", 3);
+        if (learned.isEmpty()) return false;
+        final ArrayList<SuggestedWordInfo> list = new ArrayList<>();
+        for (int i = 0; i < learned.size(); i++) list.add(new SuggestedWordInfo(learned.get(i), "", SuggestedWordInfo.MAX_SCORE - i, SuggestedWordInfo.KIND_PREDICTION,
+                Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null));
+        mLatinIME.mHandler.setSuggestions(new SuggestedWords(list, null, null, false, false, false, InputStyle.NONE, SuggestedWords.NOT_A_SEQUENCE_NUMBER));
+        return true;
+    }
+
     // vibeboard: whether the field is a URI or e-mail field, which keeps HeliBoard's broad address heuristics (everywhere else AddressRule decides)
     private static boolean vbUriOrEmailField(final SettingsValues settingsValues) {
         return InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType);
@@ -3253,6 +3297,13 @@ public final class InputLogic {
         }
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;
+        // vibeboard: a word the user kept after a sign (/test) is not corrected away, whichever corrector acted
+        if (autoCorrectionOrNull != null && !mWordComposer.isVbHandle() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE
+                && mWordComposer.getVbHandlePrefix() != null && !mWordComposer.isBatchMode() && !typedWord.isEmpty()
+                && dev.vibeboard.personal.VbPersonal.tokenUses(mWordComposer.getVbHandleKind(), (mWordComposer.getVbHandlePrefix() + typedWord).toLowerCase()) > 0) {
+            autoCorrectionOrNull = null;
+            stringToCommit = typedWord;
+        }
         // vibeboard: stray spaces (dev.vibeboard.shadow.StrayJoin): the token before the Space in front of this word and this word read as ONE word with a stray
         // Space tap between them, by the decoder's score, whichever corrector acts: both are replaced by it like an autocorrection (the composing region is
         // widened over the token and its Space); the strip restores the two tokens after Backspace re-opens the word, as for a split
