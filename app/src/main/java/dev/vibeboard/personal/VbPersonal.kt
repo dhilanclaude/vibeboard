@@ -103,6 +103,7 @@ object VbPersonal {
         val st = r.store()
         if (st.load() != SecureStore.State.READY) return
         loaded = true
+        if (model.renameAddresses { dev.vibeboard.typing.AddressRule.storedForm(it) }) scheduleSave(r) // vibeboard: addresses kept in an older, longer form are cut to the stored form
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
             for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long, e[5] as Int, e[6] as String?, e[7] == true); if (e[4] == true) model.markKnown(e[0] as String) }
@@ -476,7 +477,7 @@ object VbPersonal {
     @JvmStatic fun canImport(): Boolean = try { rt?.store()?.load() == SecureStore.State.READY } catch (_: Throwable) { false }
 
     @JvmStatic fun importOlder(bytes: ByteArray): SecureStore.ImportResult = try {
-        rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.importOlder(bytes) } else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
+        rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.importOlder(bytes).also { _ -> if (model.renameAddresses { a -> dev.vibeboard.typing.AddressRule.storedForm(a) }) rt?.let { r -> scheduleSave(r) } } } else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
     } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
 
     /** tests: forget the runtime (the model is cleared too) */
