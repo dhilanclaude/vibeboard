@@ -154,7 +154,7 @@ fun decoderCorrectsOn(prefs: SharedPreferences): Boolean = prefs.getBoolean(VbTy
  * that act only with another switch on: the row stays findable and says by its look that it does nothing yet.
  */
 @Composable
-fun DependentSwitch(setting: Setting, default: Boolean, enabledWhen: (SharedPreferences) -> Boolean) {
+fun DependentSwitchPreference(setting: Setting, default: Boolean, enabledWhen: (SharedPreferences) -> Boolean) {
     val ctx = LocalContext.current
     val changed = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // read: composed again when a preference changed
     SwitchPreference(

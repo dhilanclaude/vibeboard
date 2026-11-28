@@ -142,7 +142,7 @@ class VbDefaultsTest {
     }.joinToString("\n")
 
     private val switchRow = Regex("""SwitchPreference\(\s*(?:name\s*=\s*)?stringResource\(R\.string\.\w+\),\s*(?:modifier\s*=[^,]*,\s*)?key\s*=\s*([\w.]+),\s*default\s*=\s*([^,\n)]+)""")
-    private val settingRow = Regex("""Setting\(context,\s*([\w.]+),(?:[^{}]|\n)*?\)\s*\{\s*(?:dev\.vibeboard\.\w+\.)?SwitchPreference\(\s*(?:it|setting),\s*([\w.]+)""")
+    private val settingRow = Regex("""Setting\(context,\s*([\w.]+),(?:[^{}]|\n)*?\)\s*\{\s*(?:dev\.vibeboard\.\w+\.)?(?:Dependent)?SwitchPreference\(\s*(?:it|setting),\s*([\w.]+)""")
     private fun norm(s: String) = s.replace(Regex("""dev\.vibeboard\.[a-z]+\."""), "")
 
     /** key expression -> default expression, as written in the sources now */
@@ -178,7 +178,6 @@ class VbDefaultsTest {
         LlmPrefs.COMPARE=false
         LlmPrefs.CUSTOM_MIX=false
         LlmPrefs.PREDICTIONS=true
-        LlmPrefs.RERANK=false
         LlmPrefs.SHADOW=inst != null
         LlmPrefs.WAIT=true
         ModelKeyPriors.PREF=ModelKeyPriors.DEFAULT

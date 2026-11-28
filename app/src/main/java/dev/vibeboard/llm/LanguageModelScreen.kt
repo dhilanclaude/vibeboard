@@ -86,6 +86,18 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 LlmEngine.State.Unavailable -> stringResource(R.string.vb_llm_state_unavailable, runtime.engine.lastError)
                 else -> stringResource(R.string.vb_llm_state_idle)
             }
+            // what the load guard says (docs/engine-decoder.md, "Audit fixes"): the wait after a load that did not finish, and the file against the memory free now
+            val notices = buildString {
+                if (inst != null) {
+                    val wait = runtime.engine.loadWaitMs()
+                    if (wait > 0L && !runtime.engine.lastLoadDidNotFinish()) append("\n" + stringResource(R.string.vb_llm_waiting_summary, ((wait + 59_999L) / 60_000L).toInt()))
+                    when (LlmRuntime.memoryVerdict(ctx, inst.sizeBytes)) {
+                        dev.vibeboard.llm.ModelMemory.Verdict.REFUSE -> append("\n" + stringResource(R.string.vb_llm_memory_refuse_summary, mb(inst.sizeBytes)))
+                        dev.vibeboard.llm.ModelMemory.Verdict.WARN -> append("\n" + stringResource(R.string.vb_llm_memory_warn_summary, mb(inst.sizeBytes)))
+                        else -> {}
+                    }
+                }
+            }
             Preference(
                 name = if (inst == null) stringResource(R.string.vb_llm_no_model)
                 else inst.known?.title ?: inst.displayName ?: stringResource(R.string.vb_llm_unverified_model),
@@ -98,7 +110,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     "\n" + stringResource(
                         if (inst.profile.known && inst.profile.experimental) R.string.vb_llm_profile_known_experimental else if (inst.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
                         "%.2f".format(inst.profile.ngramWeight), "%.2f".format(inst.profile.modelWeight),
-                    ) + "\n" + state,
+                    ) + "\n" + state + notices,
             )
             var retries by remember { mutableStateOf(0) }
             if (inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish())
@@ -107,21 +119,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_llm_interrupted_summary),
                     onClick = { runtime.engine.retryAfterInterruption(); retries++ },
                 )
-            if (inst != null) {
-                // the last load did not finish: the keyboard waits before it tries again (not at every key press); and the file against the memory free now
-                val wait = runtime.engine.loadWaitMs()
-                if (wait > 0L && !runtime.engine.lastLoadDidNotFinish())
-                    Preference(
-                        name = stringResource(R.string.vb_llm_waiting),
-                        description = stringResource(R.string.vb_llm_waiting_summary, ((wait + 59_999L) / 60_000L).toInt()),
-                        onClick = { runtime.engine.retryAfterInterruption(); retries++ },
-                    )
-                when (LlmRuntime.memoryVerdict(ctx, inst.sizeBytes)) {
-                    dev.vibeboard.llm.ModelMemory.Verdict.REFUSE -> Preference(name = stringResource(R.string.vb_llm_memory_refuse), description = stringResource(R.string.vb_llm_memory_refuse_summary, mb(inst.sizeBytes)), onClick = {})
-                    dev.vibeboard.llm.ModelMemory.Verdict.WARN -> Preference(name = stringResource(R.string.vb_llm_memory_warn), description = stringResource(R.string.vb_llm_memory_warn_summary, mb(inst.sizeBytes)), onClick = {})
-                    else -> {}
-                }
-            }
             Preference(
                 name = stringResource(R.string.vb_llm_import),
                 description = copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }

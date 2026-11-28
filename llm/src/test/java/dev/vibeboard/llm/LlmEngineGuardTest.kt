@@ -25,7 +25,7 @@ class LlmEngineGuardTest {
     @AfterTest fun tearDown() { engines.forEach { it.shutdown() }; File(model.path + LlmEngine.LOAD_MARKER).delete(); model.delete() }
 
     private fun marker() = File(model.path + LlmEngine.LOAD_MARKER)
-    private fun engine(b: FakeBackend, s: LlmEngine.Settings = LlmEngine.Settings()) = LlmEngine(b, "", s) { now }.also { engines += it }
+    private fun engine(b: FakeBackend, s: LlmEngine.Settings = LlmEngine.Settings()) = LlmEngine(b, "", s, nowMs = { now }).also { engines += it }
 
     private fun LlmEngine.scoreAndWait(text: String, words: List<String>): LlmOutcome<ScoreResult> {
         val latch = CountDownLatch(1)

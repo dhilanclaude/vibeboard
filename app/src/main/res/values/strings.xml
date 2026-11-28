@@ -1141,11 +1141,8 @@ New dictionary:
     <string name="vb_warn_model_unused">Vibeboard: the language model is installed but not in use right now. Tap to see why and try again.</string>
     <string name="vb_llm_interrupted">The last load of the model did not finish</string>
     <string name="vb_llm_interrupted_summary">The keyboard stopped while it was loading the model, so the model is not used. Tap to try again; if it keeps happening, delete the model and import it again.</string>
-    <string name="vb_llm_waiting">The last load of the model did not finish</string>
-    <string name="vb_llm_waiting_summary">The keyboard stopped while it was loading the model, perhaps for lack of memory. It waits about %1$d minutes before it tries again, so that a load that keeps failing is not repeated at every key press. Tap to try now.</string>
-    <string name="vb_llm_memory_refuse">Not enough free memory for this model</string>
+    <string name="vb_llm_waiting_summary">The last load of the model did not finish: the keyboard stopped while it was loading it, perhaps for lack of memory. It waits about %1$d minutes before it tries again, so that a load that keeps failing is not repeated at every key press.</string>
     <string name="vb_llm_memory_refuse_summary">The model file (%1$s) needs more memory than this phone has free right now, so it is not loaded. The keyboard asks again every few minutes; closing other apps helps, and so does a smaller model.</string>
-    <string name="vb_llm_memory_warn">Little free memory for this model</string>
     <string name="vb_llm_memory_warn_summary">The model file (%1$s) fits in the memory this phone has free now, but not by much. If the keyboard stops while it loads, use a smaller model.</string>
     <string name="vb_llm_import">Import model file</string>
     <string name="vb_llm_import_summary">Choose the .gguf file you downloaded. It is copied into the app and checked.</string>
