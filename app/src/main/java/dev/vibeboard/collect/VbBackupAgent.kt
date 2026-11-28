@@ -71,15 +71,13 @@ class VbBackupAgent : BackupAgent() {
 
     /** files, databases and shared preferences, of the credential-protected and of the device-protected storage */
     private fun roots(): List<File> {
-        val contexts = ArrayList<Context>()
-        contexts.add(this)
-        if (Build.VERSION.SDK_INT >= 24) {
-            try { contexts.add(createCredentialProtectedStorageContext()) } catch (_: Throwable) {}
-            try { contexts.add(createDeviceProtectedStorageContext()) } catch (_: Throwable) {}
-        }
+        // the default storage (device protected here: android:defaultToDeviceProtectedStorage), its device-protected twin, and the credential-protected one (no public API for it)
+        val dirs = ArrayList<File>()
+        filesDir?.let { dirs.add(it) }
+        if (Build.VERSION.SDK_INT >= 24) try { createDeviceProtectedStorageContext().filesDir?.let { dirs.add(it) } } catch (_: Throwable) {}
+        try { dirs.add(VbCollect.credentialFilesDir(this)) } catch (_: Throwable) {}
         val roots = ArrayList<File>()
-        for (c in contexts) {
-            val files = c.filesDir ?: continue
+        for (files in dirs) {
             roots.add(files)
             roots.add(File(files.parentFile, "databases"))
             roots.add(File(files.parentFile, "shared_prefs"))
