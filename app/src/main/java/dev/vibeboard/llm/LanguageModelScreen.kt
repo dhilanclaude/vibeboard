@@ -139,6 +139,8 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            // the files the project recommends (the catalog's published entries), first
+            for (o in ModelAdvisor.offers()) Preference(name = o.profile.title, description = offerLine(o) + "\n" + o.obtainUrl, onClick = { openInBrowser(ctx, o.obtainUrl!!) })
             for (m in ModelCatalog.all)
                 Preference(
                     name = m.title,
