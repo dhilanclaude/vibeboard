@@ -39,6 +39,16 @@ class PersonalPredictParams(
      * known words. With the model the mixture measured no better than the weight (offline, held-out writers), so the model's pipeline keeps the weight.
      */
     val blend: Boolean = true,
+    /**
+     * With the model ([Predictor.rank]): ONE ranking of the candidates as the mixture P(w) = (1 - lambda) P_bg(w) + lambda P_user(w), where P_bg is the
+     * pipeline's own ranking (model, n-gram, personal weight) turned into probabilities over the candidates and lambda = [lambdaMax] c / (c + [k]) grows
+     * with c, the count of the last word as a context in the store (docs/engine-decoder.md, section on one ranking of the next word). False: as before.
+     */
+    val mix: Boolean = false,
+    /** the background of the mixture: 0 the pipeline's score with the store's personal weight (shipped), 1 the model and the n-gram alone (evaluation) */
+    val mixBg: Int = 0,
+    /** the mixture's share counts the context's different followers: lambda = [lambdaMax] c / (c + [k] t) (Witten-Bell), else c / (c + [k]) */
+    val mixPerType: Boolean = false,
 )
 
 /** ln f of each candidate, whether the store lifted it (it has a count for it and a share), and the context level of the store (see [PersonalModel.UserNext]). */
@@ -57,7 +67,10 @@ class TableRanked(val key: String, val score: Double, val lnF: Double, val lifte
 object PersonalPredict {
     /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 22 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
-    val WITH_MODEL = PersonalPredictParams(blend = false)
+    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true)
+    /** the mixture with the model: lambda = MIX_LAMBDA_MAX c / (c + MIX_K t), c the count of the last word as a context, t its different followers (chosen on public chat writers, docs/engine-decoder.md) */
+    const val MIX_LAMBDA_MAX = 0.7
+    const val MIX_K = 4.0
     private const val MIN_LP = -27.0
     /** ln probability given to a candidate the background cannot score */
     private const val OOV_LP = -20.0

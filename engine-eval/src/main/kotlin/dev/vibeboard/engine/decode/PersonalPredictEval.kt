@@ -52,6 +52,9 @@ fun ppredEval(args: List<String>) {
         val f = s.split(":").map { it.toDouble() }
         s to PersonalPredictParams(lambdaMax = f[0], k = f[1], lambdaWords = f[2], cands = f[3].toInt(), topWords = f.getOrElse(4) { 0.0 }.toInt())
     }
+    // mix=L:K:B,...: the one ranking with the model (PersonalPredictParams.mix): lambda = L c / (c + K), background B (0 with the personal weight, 1 without), T 1: lambda = L c / (c + K t), t the different followers
+    val mixes = (a["mix"] ?: "").split(",").filter { it.isNotEmpty() }.map { s -> val f = s.split(":").map { it.toDouble() }
+        s to PersonalPredictParams(lambdaMax = f[0], k = f[1], blend = false, mix = true, mixBg = f.getOrElse(2) { 0.0 }.toInt(), mixPerType = f.getOrElse(3) { 0.0 } > 0) }
     val out = a["out"]?.let { java.io.PrintWriter(File(it)) } ?: java.io.PrintWriter(System.out)
     val status = a["status"]?.let { File(it) }
 
@@ -95,8 +98,16 @@ fun ppredEval(args: List<String>) {
 
     class Acc { var n = 0; var h1 = 0; var h3 = 0; var ks = 0L; var kt = 0L }
     val acc = HashMap<String, Acc>()
+    // the store's evidence for the context at this position: c = the count of the last word as a context (e0: none, e1: under 3, e3: 3 or more)
+    var curCtx: List<String> = emptyList()
+    val evCache = HashMap<Int, String>()
+    fun evOf(hist: Int): String = evCache.getOrPut(hist) {
+        val l = hs[hist]?.m?.userNext(curCtx, listOf("the"), 1.0, 1.0, 0.0, -1.0)?.lambda ?: 0.0
+        val c = if (l >= 1.0) 1e9 else l / (1 - l)
+        if (c <= 0.0) "e0" else if (c < 3.0) "e1" else "e3"
+    }
     fun rec(hist: Int, sys: String, i: Int, target: String, top: List<String>) {
-        for (b in listOf(if (i == 0) "0" else if (i == 1) "1" else "2+", "all")) {
+        for (b in listOf(if (i == 0) "0" else if (i == 1) "1" else "2+", "all", evOf(hist))) {
             val x = acc.getOrPut("$hist\t$sys\t$b") { Acc() }
             x.n++; x.kt += target.length + 1
             if (top.firstOrNull() == target) x.h1++
@@ -129,6 +140,8 @@ fun ppredEval(args: List<String>) {
         done++
         val target = s[i]
         val ctx = s.subList(maxOf(0, i - 2), i)
+        curCtx = ctx; evCache.clear()
+        if (useModel) for ((hist, h) in hs) rec(hist, "hist", i, target, h.m.continuations(ctx, 3, knownOnly = true))   // the store alone
         // without the model
         val noModel = HashMap<String, List<String>>()   // hist\tsys -> top
         for ((hist, h) in hs) {
@@ -149,7 +162,7 @@ fun ppredEval(args: List<String>) {
         // with the model
         if (useModel && done % pipeEvery == 0) {
             if (i == 0) {
-                for (hist in hists) { rec(hist, "pipe", i, target, noModel["$hist\thb"]!!); for ((name, _) in cfgs) rec(hist, "pipe+pp:$name", i, target, noModel["$hist\thbpp:$name"]!!) }
+                for (hist in hists) { rec(hist, "pipe", i, target, noModel["$hist\thb"]!!); for ((name, _) in cfgs) rec(hist, "pipe+pp:$name", i, target, noModel["$hist\thbpp:$name"]!!); rec(hist, "model", i, target, noModel["$hist\thb"]!!); for ((name, _) in mixes) rec(hist, "mix:$name", i, target, noModel["$hist\thbpp:${cfgs.first().first}"]!!) }
             } else {
                 val text = s.subList(0, i).mapIndexed { k, w -> if (w == "i" || w.startsWith("i'")) "I" + w.substring(1) else if (k == 0) w.replaceFirstChar { it.uppercaseChar() } else w }.joinToString(" ") + " "
                 val st = NativeLlm.setContext(text)
@@ -162,6 +175,12 @@ fun ppredEval(args: List<String>) {
                         val hb = hbList(h, ctx)
                         val p0 = Predictor(idx!!, bgLm, followers, pcfg, { h.m }) { disp(it, false) }
                         jobs.add(Job(hist, "pipe", p0, p0.gather(ctx, hb, top)))
+                        val pm0 = Predictor(idx, bgLm, followers, pcfg) { disp(it, false) }
+                        jobs.add(Job(hist, "model", pm0, pm0.gather(ctx, emptyList(), top)))   // the model and the n-gram alone
+                        for ((name, mp) in mixes) {
+                            val p = Predictor(idx, bgLm, followers, pcfg, { h.m }, { mp }) { disp(it, false) }
+                            jobs.add(Job(hist, "mix:$name", p, p.gather(ctx, hb, top)))
+                        }
                         for ((name, pp) in cfgs) {
                             val p = Predictor(idx, bgLm, followers, pcfg, { h.m }, { pp }) { disp(it, false) }
                             jobs.add(Job(hist, "pipe+pp:$name", p, p.gather(ctx, hb, top)))
