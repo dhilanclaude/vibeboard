@@ -90,6 +90,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 }
                 SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
                     description = stringResource(R.string.vb_hints_follow_summary), enabled = keyOn && labelsOn)
+                // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
+                SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
+                    description = stringResource(R.string.vb_key_targets_pause_summary))
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
                     description = stringResource(R.string.vb_key_priors_model_summary))
                 PreferenceCategory(stringResource(R.string.vb_cat_touch_learning))
