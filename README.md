@@ -5,11 +5,17 @@ fork of [HeliBoard](https://github.com/Helium314/HeliBoard): everything HeliBoar
 learns where your thumbs actually land, learns your words and corrections, can use a small language model that you import yourself,
 and shows you what it has learned and lets you delete it.
 
-**Status: experimental.** It is a personal project with no store listing, no releases and no support. It can change or break at any
-time; do not rely on it as your only keyboard.
+It took its inspiration from [Lokey](https://github.com/Ninnix/lokey), an open-source AI keyboard by Nicolò D'Evangelista. This
+project began as an evaluation of Lokey, and two of its starting ideas come from there: keys that adapt to the likely next letter,
+and a small language model running on the phone. Some of Lokey's code is used here under its MIT license (see [Credits](#credits)).
 
-**Built with heavy AI assistance.** Most of the code, tests and documents were written by an AI coding assistant, directed and
-reviewed by the maintainer. The commit history shows this (the commits are authored by the assistant with a noreply address).
+**Status: experimental.** It is a personal project with no store listing and no support; releases are occasional. It can change or
+break at any time; do not rely on it as your only keyboard.
+
+**Fully vibecoded.** Everything this project adds to HeliBoard (the code, the tests and the documents) was written by an AI coding
+assistant. The maintainer directed the work in conversation, tested the builds on their own phone and made the decisions, but did
+not write the code or review it line by line. The commit history shows this: the commits are authored by the assistant with a
+noreply address. Read the code with that in mind.
 
 - Package name: `dev.vibeboard.keyboard` (debug builds: `dev.vibeboard.keyboard.debug`). Android 5.0 and newer (minSdk 21).
 - **No INTERNET permission.** The app cannot connect to the network. See [Privacy](#privacy).
