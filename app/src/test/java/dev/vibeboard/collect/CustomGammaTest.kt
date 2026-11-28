@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
+import dev.vibeboard.settings.oldDefaults
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import dev.vibeboard.engine.ContextWeight
@@ -24,7 +25,7 @@ class CustomGammaTest {
 
     @BeforeTest fun setUp() {
         Keep.resetForTest(); VbLearner.resetForTest(); VbLearner.inlineForTest = true; VbLearner.lockedForTest = false
-        ContextWeight.setCustom(null); ctx.prefs().edit { clear() }; KeyPriors.mode = TapMode.FREE
+        ContextWeight.setCustom(null); ctx.prefs().edit { clear(); oldDefaults() }; KeyPriors.mode = TapMode.FREE
     }
     @AfterTest fun tearDown() { ContextWeight.setCustom(null); VbLearner.live = false; VbLearner.resetForTest(); KeyPriors.mode = TapMode.PROTECTED }
 

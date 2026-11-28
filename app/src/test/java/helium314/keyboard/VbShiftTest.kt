@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard
 
+import dev.vibeboard.settings.oldDefaults
 import android.text.InputType
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
@@ -56,7 +57,7 @@ class VbShiftTest {
         lastTouch = ""
         keyboardSwitcher.reloadMainKeyboard()
         ShadowInputMethodService.reset()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
     }
 
     @Test fun `sentence capitalisation is off by default and does not shift the keyboard`() {

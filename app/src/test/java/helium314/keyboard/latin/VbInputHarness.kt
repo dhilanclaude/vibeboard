@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
+import dev.vibeboard.settings.oldDefaults
 import android.os.Handler
 import android.os.Message
 import android.text.InputType
@@ -75,7 +76,7 @@ abstract class VbInputHarness {
         dev.vibeboard.personal.VbPersonal.resetForTest() // the personal store is not in use in these tests (VbPersonalStoreTest switches it on): a word typed once would be known at once
         FakeKeyboard.element = KeyboardElement.ALPHABET
         latinIME.prefs().edit {
-            clear()
+            clear(); oldDefaults()   // the tests of this harness were written for the defaults of the builds before generation 1
             putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) // autocorrection on in every field, unless a test says otherwise
             putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // HeliBoard behavior; VbBackspaceAutocorrectTest and VbHeldBackspaceTest use Vibeboard's default (off)
         }

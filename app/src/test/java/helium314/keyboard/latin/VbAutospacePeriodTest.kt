@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
+import dev.vibeboard.settings.oldDefaults
 import androidx.core.content.edit
 import dev.vibeboard.typing.AutospaceExceptions
 import dev.vibeboard.typing.VbTypingSettings
@@ -37,7 +38,7 @@ class VbAutospacePeriodTest : VbInputHarness() {
     private fun switchTo(on: Boolean) = latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER, on) }
 
     @Test fun `on by default`() {
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         assertTrue(Settings.getValues().mVbTyping.autospaceSkipSingleLetter)
     }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.predict
 
+import dev.vibeboard.settings.oldDefaults
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
@@ -75,7 +76,7 @@ class PredictGatingTest {
 
     @BeforeTest fun setUp() {
         ShadowInputMethodService.reset()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         VbPredict.setControllerForTest(PredictController(env, sink))
         VbPredict.fieldClassForTest = { 0 }
         VbPredict.init(latinIME)

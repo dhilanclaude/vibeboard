@@ -83,6 +83,7 @@ class KeepGateTest {
         "collect/ui/VibeboardDataScreen.kt" to "exception: settings screen (a preference switch of the editor trace, set after its confirmation dialog)",
         "collect/ui/DeveloperScreen.kt" to "exception: settings screen (the editor trace switch set after its confirmation dialog, the context weight)",
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
+        "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",

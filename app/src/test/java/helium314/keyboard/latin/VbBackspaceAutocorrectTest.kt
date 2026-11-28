@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
+import dev.vibeboard.settings.oldDefaults
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
@@ -41,7 +42,7 @@ class VbBackspaceAutocorrectTest : VbInputHarness() {
     }
 
     @Test fun `off by default`() {
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         assertFalse(Settings.getValues().mBackspaceRevertsAutocorrect)
     }
 
