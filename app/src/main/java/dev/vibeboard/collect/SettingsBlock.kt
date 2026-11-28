@@ -7,7 +7,6 @@ import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.feedback.HapticPlanner
 import helium314.keyboard.keyboard.KeyboardActionListener
 import helium314.keyboard.keyboard.KeyboardTheme
-import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.ToolbarMode
 
@@ -50,18 +49,7 @@ object SettingsBlock {
     /** every preference the code defines, with its default where the code supplies one: HeliBoard's (the `PREF_` constants of Settings, defaults of the same name in Defaults) and Vibeboard's ([VbSettingDefaults]) */
     fun known(): Map<String, Any?> {
         val out = LinkedHashMap<String, Any?>()
-        try {
-            val dflt = Defaults::class.java
-            for (f in Settings::class.java.declaredFields) {
-                if (!java.lang.reflect.Modifier.isStatic(f.modifiers) || f.type != String::class.java || !f.name.startsWith("PREF_")) continue
-                try {
-                    f.isAccessible = true
-                    val key = f.get(null) as? String ?: continue
-                    val d = try { dflt.getDeclaredField(f.name).also { it.isAccessible = true }.get(dflt.getField("INSTANCE").get(null)) } catch (_: Throwable) { null }
-                    out[key] = d
-                } catch (_: Throwable) {}
-            }
-        } catch (_: Throwable) {}
+        for ((k, v) in HeliSettingDefaults.all()) out[k] = v
         for ((k, v) in VbSettingDefaults.all()) out[k] = v
         return out
     }
