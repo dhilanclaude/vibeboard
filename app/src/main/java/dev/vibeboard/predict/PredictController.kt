@@ -305,7 +305,10 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 try {
                     val t0 = System.nanoTime()
                     val stats = IntArray(1)
-                    val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    var ranked0 = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    // a neutral strip whose words the table does not know as a context (names, a language it has no n-gram for): the sentence starts are the fallback, as after a sign
+                    if (ranked0.isEmpty() && req.neutral && !Boundary.endsAtBoundary(ctx)) ranked0 = PersonalPredict.rankTable(listOf(Boundary.marker(Boundary.SENTENCE)), hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    val ranked = ranked0
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
                     if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots, atStart = atStart) }
