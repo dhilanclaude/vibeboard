@@ -25,7 +25,7 @@ object VbOverlay {
         try {
             canvas.save()
             canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
-            // the personal hit regions if they are in use: the cells moved to where this user's thumbs land
+            // the personal hit regions if they are in use: the cells moved to where the typist's thumbs land
             val hit = dev.vibeboard.engine.HitEngine.keyHitFor(keyboard)
             if (hit != null) {
                 for (i in 0 until hit.size) canvas.drawRect(hit.left(i).toFloat(), hit.top(i).toFloat(), hit.right(i).toFloat(), hit.bottom(i).toFloat(), cellPaint)

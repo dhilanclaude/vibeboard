@@ -9,7 +9,7 @@ import helium314.keyboard.keyboard.PopupKeysKeyboard
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Personal hit regions: which key a touch is assigned to follows where this user's thumbs land (see [OffsetBuilder]), not the
+ * Personal hit regions: which key a touch is assigned to follows where the typist's thumbs land (see [OffsetBuilder]), not the
  * printed cells. HeliBoard's [helium314.keyboard.keyboard.KeyDetector] asks [keyHitFor] when a keyboard is set and when a new
  * touch begins with no other finger down, and keeps what it got for the whole touch, so press, move and release agree.
  *

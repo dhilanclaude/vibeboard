@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.typing
 
 import helium314.keyboard.latin.CapsMode

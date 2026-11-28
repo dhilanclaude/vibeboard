@@ -6,9 +6,9 @@ ngram-en.bin: counts of word pairs and word triples (no sentences, no text) deri
 2. Anthropic hh-rlhf, helpful-base only (the red-team harmless-base is not used): the human turns of the "chosen" transcripts. MIT License.
    https://huggingface.co/datasets/Anthropic/hh-rlhf
 
-Both licences allow redistribution of derived data, also in a GPL-3.0 application, with this attribution. The asset is built by
+Both licenses allow redistribution of derived data, also in a GPL-3.0 application, with this attribution. The asset is built by
 engine-eval/tools/ngram-asset.sh (see docs/engine-decoder.md, section 11). It is used only by the experimental word decoder (vb_decoder_corrects).
 
 chars-extra-en.txt: a list of strings (names, slang, product names, jargon, frequent typos; no sentences) that occur at least twice in the training text of the same two datasets
 (same filters) and are not words of the keyboard's English dictionary. The word decoder's character model learns from it, next to the dictionary's own words, what an unknown word looks
-like (section 14 of docs/engine-decoder.md). Same licences and attribution as above. Built by `EvalMain buildchars` (engine-eval).
+like (section 14 of docs/engine-decoder.md). Same licenses and attribution as above. Built by `EvalMain buildchars` (engine-eval).

@@ -52,7 +52,7 @@ Booleans are 0/1.
 **Personal hit regions** (phase 2). `hit_fields` = `["code", "offset_x_px", "offset_y_px", "n", "space_edge_px"]` (the fifth column was added with the
 movable space-bar edge; readers that know four columns ignore it) and `hit_offsets` hold, per profile, the table of landing
 offsets the engine last built for that geometry and used to decide which key a touch belongs to: for each key the offset (px, x to the right,
-y down) of where this user's thumbs land relative to the center of the key's cell, shrunk toward the key's row/half-keyboard group, and
+y down) of where the typist's thumbs land relative to the center of the key's cell, shrunk toward the key's row/half-keyboard group, and
 the number of taps behind it. Empty if the engine never built a table for the profile (switched off, no statistics, old data). Counters
 `engine_taps.row<N>` (taps whose key was decided by the engine) and `engine_differs.row<N>` (of those, the key differed from the stock
 decision at the same touch point), N = row of the registered key, 0 = top row (the number row if shown).
