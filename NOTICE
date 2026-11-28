@@ -2,21 +2,32 @@ Vibeboard third-party notices
 
 Vibeboard as a whole is GPL-3.0-only (LICENSE). It is a fork of HeliBoard; everything below is in addition to HeliBoard's own notices
 (README-HeliBoard.md, LICENSE, LICENSE-Apache-2.0, LICENSE-CC-BY-SA-4.0). The module notices are also in llm/NOTICE and
-app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to the items marked MIT is at the end of this file.
+app/src/main/assets/ngram-en.NOTICE.txt. The MIT license text that applies to the items marked MIT is at the end of this file.
 
 1. Upstream
    HeliBoard (https://github.com/Helium314/HeliBoard), GPL-3.0, Copyright by Helium314 and the HeliBoard contributors.
    OpenBoard (https://github.com/openboard-team/openboard), GPL-3.0.
    AOSP Keyboard / LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), Apache-2.0, Copyright The Android
-   Open Source Project. Files that come from it keep their Apache-2.0 headers; the licence text is LICENSE-Apache-2.0.
+   Open Source Project. Files that come from it keep their Apache-2.0 headers; the license text is LICENSE-Apache-2.0.
    Other projects that HeliBoard credits (LineageOS, Simple Keyboard, Indic Keyboard, FlorisBoard): see README-HeliBoard.md.
    HeliBoard's store listing (text, screenshots, icon and feature graphic under fastlane/) and its icon sources (art/) are not part of this
    repository; they were CC BY-SA 4.0 (LICENSE-CC-BY-SA-4.0) and are still in the git history.
    Vibeboard's launcher icon (a V of keys; app/src/main/res/drawable/ic_launcher_foreground.xml, ic_launcher_monochrome.xml,
    drawable-v24/ic_launcher_background.xml, mipmap-anydpi-v26/ic_launcher*.xml and mipmap-*/ic_launcher*.png) is original work for this
    project, drawn from plain shapes with no font or third-party artwork, and is licensed GPL-3.0-only like the rest of Vibeboard.
-   Dictionaries: the app/src/main/assets/dicts/main_*.dict word lists and dictionaries_in_dict_repo.txt are HeliBoard's, which took them from
-   AOSP LatinIME, OpenBoard and https://codeberg.org/Helium314/aosp-dictionaries. Their sources and licences are those given there.
+   The toolbar icons app/src/main/res/drawable/ic_vb_inspector.xml and ic_vb_key_targets.xml are original simple shapes, GPL-3.0-only.
+   Dictionaries: app/src/main/assets/dicts/main_*.dict and dictionaries_in_dict_repo.txt are HeliBoard's files, unchanged; HeliBoard took
+   them from https://codeberg.org/Helium314/aosp-dictionaries, whose wordlists/main_XX.source files name each word list's source:
+   - bg, en-GB, en-US, es, fr, hu, it, nl, pl, pt-PT, ro, ru, sv: the AOSP/OpenBoard word lists (OpenBoard v1.4.5 dictionaries/, which
+     come from AOSP LatinIME, Apache-2.0). A per-language license is not stated in those .source files.
+   - bn (Bangla) and de (German): built from Leipzig Corpora Collection / Wortschatz Leipzig word lists, source lists under CC BY 4.0
+     (https://creativecommons.org/licenses/by/4.0/), credit to the Leipzig Corpora Collection (https://wortschatz.uni-leipzig.de).
+   - el (Greek): https://github.com/dim-geo/greekdictionary, GPL-3.0.
+   - pt-BR: the AOSP Portuguese dictionary as patched in https://github.com/joaohcopetti/aosp-dict-pt-br-patched (license not stated there).
+   - tr (Turkish): the source is a comment in an issue of the aosp-dictionaries repository (license not stated).
+   Where a license is "not stated", it could not be established from the sources; HeliBoard ships the same files.
+
+   Input method table app/src/main/assets/bn-khipro.mim (Bengali Khipro): MIT License, Copyright (c) 2024 rank_coder (kept in the file header), as shipped by HeliBoard.
 
 2. Lokey, MIT
    https://github.com/Ninnix/lokey (app/src/main/java/org/lokey/app/Feedback.kt, Switches.kt, app/src/main/c/lokey.c)
@@ -36,7 +47,7 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to th
    - OpenAssistant Conversations (oasst1), English messages, https://huggingface.co/datasets/OpenAssistant/oasst1, Apache License 2.0,
      Copyright the Open-Assistant contributors, LAION. Messages that are deleted, synthetic or rejected in review, or whose crowd labels or
      detoxify scores are 0.5 or more for spam, toxicity, hate speech, violence, sexual content or not-appropriate, were left out.
-     The data was modified: only derived counts and strings are included. Licence: https://www.apache.org/licenses/LICENSE-2.0
+     The data was modified: only derived counts and strings are included. License: https://www.apache.org/licenses/LICENSE-2.0
    - Anthropic hh-rlhf, the helpful-base split only, human turns of the "chosen" transcripts,
      https://huggingface.co/datasets/Anthropic/hh-rlhf, MIT License (as stated by the dataset). The harmless-base split is not used.
    Details and the filters: app/src/main/assets/ngram-en.NOTICE.txt and docs/engine-decoder.md (sections 11 and 14).
@@ -45,6 +56,9 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to th
    The default parameters of the swipe likelihood (engine/.../swipe/SwipeParams.kt) are a population fit to the "How We Swipe" shape-writing
    data set (L. A. Leiva, S. Kim, W. Cui, X. Bi, A. Oulasvirta, MobileHCI 2021, https://osf.io/sj67f/), MIT License, Copyright (c) 2021 the
    authors. The data set is not included; only fitted parameters (numbers) are. Details: docs/engine-swipe.md, section 2.
+   "How We Type" (Jiang et al., "How We Type: Eye and Finger Movement Strategies in Mobile Typing", CHI 2020,
+   https://userinterfaces.aalto.fi/how-we-type-mobile/): a set of constants of the touch model (the width and weight of the tail of the tap distribution, the space-bar edge prior) was fitted on its tap data. The data set is not included; only fitted numbers
+   are, listed in docs/constants-provenance.md. The data set's page does not state a license; the constants are numbers derived from it, with credit.
 
 6. Statistics derived from Wikipedia
    The shares of spelling-mistake kinds used by the experimental decoder (engine/.../decode/Spelling.kt) were computed from Wikipedia's
@@ -53,16 +67,16 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to th
 
 7. Language model (not bundled)
    LFM2.5 350M (https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF), LFM Open License v1.0, Liquid AI, Inc. The model file is not part of this
-   repository or of the app; the user downloads it in a browser and imports it. The licence applies to the file and to its use; it allows
-   commercial use only below US$10 million annual revenue. The app links the licence text on its Language model screen.
+   repository or of the app; the user downloads it in a browser and imports it. The license applies to the file and to its use; it allows
+   commercial use only below US$10 million annual revenue. The app links the license text on its Language model screen.
 
 8. Build tools and libraries
    The app uses AndroidX and Jetpack Compose (Apache-2.0), kotlinx.serialization (Apache-2.0), `sh.calvin.reorderable:reorderable` (Apache-2.0)
    and `com.github.skydoves:colorpicker-compose` (Apache-2.0), and other libraries under their own licenses (mostly Apache-2.0), as declared in the
    Gradle files. The license text of Apache-2.0 is LICENSE-Apache-2.0.
-   Unicode emoji data used by tools/make-emoji-keys is under the Unicode licence.
+   Unicode emoji data used by tools/make-emoji-keys is under the Unicode license.
 
-MIT License (applies to items 2, 3, 4 (hh-rlhf) and 5, with the copyright lines given there)
+MIT License (applies to items 1 (the Khipro table), 2, 3, 4 (hh-rlhf) and 5, with the copyright lines given there)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

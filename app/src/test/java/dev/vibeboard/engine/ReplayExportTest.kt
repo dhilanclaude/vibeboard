@@ -39,7 +39,7 @@ import kotlin.math.sqrt
 import kotlin.test.Test
 
 /**
- * Replays a real export (path in the environment variable VB_REPLAY_EXPORT or the system property vb.replay.export; skipped when
+ * Replays an export from a phone (path in the environment variable VB_REPLAY_EXPORT or the system property vb.replay.export; skipped when
  * there is none, so it never runs in the normal suite) on the real layout and the real engine code, and prints how many letters
  * the stock detection and the personal hit regions get wrong. The export is read from the path only; nothing of it is printed
  * except aggregates.
@@ -237,7 +237,7 @@ class ReplayExportTest {
     }
 
     /**
-     * The movable top edge of the space bar on a real export: the shift each column above the bar would get, and what it costs, measured
+     * The movable top edge of the space bar on an export from a phone: the shift each column above the bar would get, and what it costs, measured
      * on the labeled taps that were aimed at the letters above the bar (those the stock detection gave to the letter). Prints aggregates only.
      * The benefit (missed spaces recovered) cannot be measured here: the export has no label for a tap that was aimed at the bar and landed on a
      * letter before the build that labels them.

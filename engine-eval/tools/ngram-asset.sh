@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
 # Builds app/src/main/assets/ngram-en.bin (the bundled background n-gram of the word decoder). Run from the repository root after
 # `./gradlew :engine-eval:installDist`. Needs curl, Python 3 and a JDK (JAVA_HOME or java on PATH) and about 12 GB of memory (JAVA_OPTS to change).
 # Downloads the two corpora into $NGRAM_DATA (default build/ngram-data, never committed), cleans them (clean_corpus.py: filters, split by source

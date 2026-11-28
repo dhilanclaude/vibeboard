@@ -665,11 +665,11 @@ Reading it: the gain is large and comes with the second use; what it costs is a 
 
 **Task K (review of phase2a-21).** (1) The walk of the user dictionaries (it holds a dictionary's read lock) no longer starts from a decision: a decision only marks the user-word trie stale; the walk happens when no key has been pressed for 3 s, or at field start, field end or keyboard hidden, in collected fields only, and at most every 60 s (`DecoderShadow.userWords`, `markUserStale`, `idleMoment`, `fieldStarted`; section 12 gave 60 s and 15 s). A decision before the first walk has no user-word candidates; the per-word lookup of the typed string (literal protection) stays direct and always fresh. The duration of a walk is the timing stage `decoder_user_words`. (2) The n-gram asset follows the lexicon's language: a rebuilt non-English lexicon drops it (`ngram_status` 3), a return to English loads it again at the next need. (3) Scores whose reference is not finite are stored as null, never as absolute values.
 
-## 14. Round 3: the first real export, chat abbreviations and rare dictionary entries, one restore protects a word
+## 14. Round 3: the first export from a phone, chat abbreviations and rare dictionary entries, one restore protects a word
 
 Branch `p2-decoder3`. Three pieces of work, each with its measurement. Simulation numbers below use the lexicon the phone builds from its bundled English dictionary (`EvalMain phonelex`, section 14.2), not the subtitle word list of sections 2 to 11, so they differ from those tables.
 
-### 14.1 What the first real export said (schema 10)
+### 14.1 What the first export from a phone said (schema 10)
 
 (Numbers from the maintainer's export are not recorded in this repository.) The analysis report of the first export with shadow-decoder data contradicted itself: section 2 counted the decoder's output as "same as HeliBoard" for almost every word the user typed and kept, while section 3 said the decoder would change about a third of them and the replay of section 7 agreed with section 3. **Section 2 was right; sections 3 and 7 counted something that changes no text.**
 
@@ -755,7 +755,7 @@ Task: with the switch on, out-of-lexicon words of 4+ letters typed in casual tex
 
 The raw casual figure stays near 18 % because 12 points of it are the apostrophe repairs (kept by design) and the rest are real typos and British spellings that are corrected; the target of about 10 % is met without them (7.6 %, own text 7.5 %) but not on the raw count. Words wrong casual rises 0.08 points (within the 0.3 allowed); the four-gram would have lowered it by 0.2 at the price of misspellings. The frontier of the same change: no bonus: casual 3.61 wrong, 0.649 false, 22.9 % raw; 1.5 nats: 3.78, 0.577, 20.0 %; 2.5 nats: 3.86, 0.537, 18.2 %.
 
-**What the shadow said (a correction to section 13).** The shadow decoder scored every token as if the live path would decide it, including numbers, tokens with a digit where slips are not fixed, tokens in a field the decoder does not decide, and tokens of a single tap, which `LiveDecoder.decide` never decides (`MIN_TAPS` 2, `NOT_ELIGIBLE`). Their would-be replacements were counted as false corrections: in a real export a share of the would-be changes of out-of-lexicon strings were numbers and one-letter strings. The shadow now logs `would_kind` 3 for such tokens ("the keyboard's own rules decide"; `Suggest` hands it the eligibility in the `ShadowNote`), and the analysis script counts the keyboard's decision for them (for logs without the value: a literal without a letter or a token of one tap). Where HeliBoard's correction is a whitelist or shortcut one (`KIND_WHITELIST`, `KIND_SHORTCUT`, logged as `source_kind` 3 or 7 of the committed candidate) the live path lets it through when the decoder keeps the typed string (`live_reason` 13); the logs show whether any such event exists, and in the exports so far the decoder's "keep" never met one: the events where the decoder would keep and HeliBoard corrected were plain corrections (kind 1), which the decoder genuinely does not make.
+**What the shadow said (a correction to section 13).** The shadow decoder scored every token as if the live path would decide it, including numbers, tokens with a digit where slips are not fixed, tokens in a field the decoder does not decide, and tokens of a single tap, which `LiveDecoder.decide` never decides (`MIN_TAPS` 2, `NOT_ELIGIBLE`). Their would-be replacements were counted as false corrections: in an export from a phone a share of the would-be changes of out-of-lexicon strings were numbers and one-letter strings. The shadow now logs `would_kind` 3 for such tokens ("the keyboard's own rules decide"; `Suggest` hands it the eligibility in the `ShadowNote`), and the analysis script counts the keyboard's decision for them (for logs without the value: a literal without a letter or a token of one tap). Where HeliBoard's correction is a whitelist or shortcut one (`KIND_WHITELIST`, `KIND_SHORTCUT`, logged as `source_kind` 3 or 7 of the committed candidate) the live path lets it through when the decoder keeps the typed string (`live_reason` 13); the logs show whether any such event exists, and in the exports so far the decoder's "keep" never met one: the events where the decoder would keep and HeliBoard corrected were plain corrections (kind 1), which the decoder genuinely does not make.
 
 Rebuild: `eval-data.sh` (section 14), then `EvalMain buildchars data=~/data/phone-sim-new min=2 out=app/src/main/assets/chars-extra-en.txt`; the experiments are `EvalMain run` with `chars=lexcorp charmin=2` and `ushort=2.5` in the system line, `EvalMain touchcurve` for (c), `EvalMain buildextra` for (b); `OOVDUMP=file` makes `run` write every out-of-lexicon word typed right with its output and its largest tap deviation.
 
@@ -884,7 +884,7 @@ floor of 1 instead of 0.5 gives +0.4 top-1 at 1,000 words but 0.3 points more wr
 over weeks. Size after 45,000 kept words (a heavy month): 4,600-5,300 words, about 8,000 pairs and 7,000-8,600 triples, 210-220 KB on
 disk (about 100,000 entries per MB), encode about 80 ms on the VM.
 
-**Not measured:** the effect of the kept-word rule on real typing (deleted words), the store on a phone (memory, save time), drift
+**Not measured:** the effect of the kept-word rule on typing on a phone (deleted words), the store on a phone (memory, save time), drift
 over months.
 
 ## 20. Context-aware key targets (`vb_key_priors`, off by default)
@@ -895,7 +895,7 @@ Each key's touch region grows or shrinks with how likely that key is next. The k
 
 **The decision** (`PriorRule`). Only letters, digits and the space bar can be chosen. A tap that the stock cells give to a function or punctuation key is never touched, and such a key is never chosen. The score of key k is ln P(touch | k) + max(gamma (ln pi_k - ln pi_max), -cap). The prior acts only where it changes the touch model's own choice. With a flat prior, or where prior and touch model agree, the static decision stands (personal hit regions, space edge, or the stock cells when those are off), so the rule composes with whatever the static regions are. Safeguards: (1) the cap bounds what the prior can contribute, so only a key whose touch likelihood is within `cap` nats of the best can win; (2) a tap inside the inner `core` fraction (half width and half height) of its printed cell always keeps the static decision; (3) the unknown-word floor keeps every letter at a minimum probability, which with gamma 0.5 already bounds the prior at about 3 nats, so the cap is a second, rarely binding guard. Operating point: gamma 0.5, cap 3 nats, core 0.5, floor 0.05 (generic values, `KeyPriors`).
 
-**Measured** (`EvalMain keyprior`, merge `keyprior-merge`: simulated typing tap by tap, the decision of every tap under each rule, the decoder at the live operating point on the phone lexicon with the bundled n-gram; letters may land on the space bar and spaces on letters; dev text for the choice, test text for the final table; standard errors over independent shards, differences paired). Systems compared: printed cells, static personal regions, static plus an approximation of the space edge (the baseline), the touch model's own argmax, and the prior at several gamma, cap and core values, all on the same taps. The results are kept outside the repository because the simulated typist is fitted to one user's statistics. Qualitatively: the prior removes a large share of the wrong letters left by the static regions in dictionary words. Out-of-lexicon words come out slightly better on net, but with a small number of correct taps flipped to a wrong key (the worst case; gamma 0.5 halves it against gamma 1 at equal gain). Spaces lost to the bottom row and letters lost to the space both fall. Words wrong after the decoder's correction change very little, as the plan expected, because the decoder re-reads the raw touch points at the space. A core of 0.5 costs almost nothing against no core; larger cores cost visibly. Cost: well under a millisecond per keystroke on a server core (median); the first tap of a word costs most, because of the context pass.
+**Measured** (`EvalMain keyprior`, merge `keyprior-merge`: simulated typing tap by tap, the decision of every tap under each rule, the decoder at the live operating point on the phone lexicon with the bundled n-gram; letters may land on the space bar and spaces on letters; dev text for the choice, test text for the final table; standard errors over independent shards, differences paired). Systems compared: printed cells, static personal regions, static plus an approximation of the space edge (the baseline), the touch model's own argmax, and the prior at several gamma, cap and core values, all on the same taps. The results are kept outside the repository because the simulated typist is fitted to one writer's statistics. Qualitatively: the prior removes a large share of the wrong letters left by the static regions in dictionary words. Out-of-lexicon words come out slightly better on net, but with a small number of correct taps flipped to a wrong key (the worst case; gamma 0.5 halves it against gamma 1 at equal gain). Spaces lost to the bottom row and letters lost to the space both fall. Words wrong after the decoder's correction change very little, as the plan expected, because the decoder re-reads the raw touch points at the space. A core of 0.5 costs almost nothing against no core; larger cores cost visibly. Cost: well under a millisecond per keystroke on a server core (median); the first tap of a word costs most, because of the context pass.
 
 **In the keyboard** (`dev.vibeboard.engine.KeyPriors`, `PriorTouch`; hooks in `InputLogic.vbKeyPrior`, `KeyDetector`, `PointerTracker`). After every input event (and after a strip pick) the main thread gives the composing state a new id and hands the composing word, its taps (the collector's immutable snapshot) and the previous words to a latest-wins job on its own thread. That job works on the live decoder's instance (`LiveDecoder.priorFor`: same lexicon, touch model, n-gram, user words). With `vb_decoder_corrects` on and at least two taps, it decodes the word and reads the prior from the same search. The decode is kept, and the suggestion pass takes it instead of decoding again when it asks for the same word (same taps snapshot, context and user words). The result is published as one immutable snapshot carrying the state id. When the first finger goes down, the key detector takes the snapshot only if its id is the current one and its geometry is the keyboard's. A cursor move, field change, restarted word or newer event makes it stale. Without a current snapshot, for a second finger while another is down, in fields whose taps are not collected (password, incognito, no-learning, e-mail, URI, lock screen), and on any exception (`HitGuard`), the static decision stands. Nothing waits for the prior. The first decision of a touch is kept while the finger stays within a quarter key of where it went down, so press, small moves and release agree.
 
@@ -1032,9 +1032,9 @@ weak with a short history, which flatters the gain at 100 and 1,000 words), a ph
 thread, the strip in use), the store's fading over months (the test text follows its history directly), sentences after the first
 in a message as context (each sentence starts afresh here), and any writer other than these 24 chat writers.
 
-## 23. Context-aware key targets judged in shadow on real typing (counters `keyshadow.*`, branch p2-keyshadow)
+## 23. Context-aware key targets judged in shadow on a phone (counters `keyshadow.*`, branch p2-keyshadow)
 
-The simulation cannot say how the prior does on a person's real typing, and with the switch off nothing about it was logged; the exports hold no text and no per-tap context, so it cannot be replayed afterwards. The phone therefore judges it in shadow, as the word decoder was judged (section 13); the prior itself is section 20.
+The simulation cannot say how the prior does on a person's typing on a phone, and with the switch off nothing about it was logged; the exports hold no text and no per-tap context, so it cannot be replayed afterwards. The phone therefore judges it in shadow, as the word decoder was judged (section 13); the prior itself is section 20.
 
 **What is compared.** Every labeled tap of a word whose final text is known, with the labels the touch statistics get (tiers plain, auto, pick, gold, the gold mid-word fixes included): the intended key (the label's target) against (a) the key the keyboard assigned and (b) the key the other rule would have assigned. Switch off: b is the context-aware key, from the prior the switch would have used for that tap (the taps of the word before it, the previous words Suggest noted for the word, the live decoder's lexicon, n-gram, touch model and user words, `KeyPriors.PARAMS` and `KeyPriors.RULE`, the printed key the touch landed on, the static key). Switch on: the roles swap; b is the static key, which the touch remembers where the prior changed it (`Tap.staticCode`). Counters `keyshadow.MODE.TIER.ZONE.WHAT`, MODE `off` or `on`, ZONE `core` (inside the prior rule's core of the printed cell, where the prior never acts: with the switch off a == b there by construction, a built-in check) or `edge`, WHAT `taps`, `a_wrong_only`, `b_wrong_only`, `both_wrong`, `differ`; per word `keyshadow.MODE.words`, and `keyshadow.off.no_state` (no lexicon yet, layout not usable), `keyshadow.off.no_note` (evaluated without the previous words), `keyshadow.off.failed`. The verdict is a sign test of `a_wrong_only` against `b_wrong_only`.
 
@@ -1174,7 +1174,7 @@ answer is there in time, and elsewhere the decoder's own decision stands. The sh
 replay the every-word rule exactly.
 
 **Limits.** Simulated typing is independent noise drawn from the same touch model the decoder uses, so the touch likelihood is calibrated here
-(s about 1). On real typing it need not be: if the touch is over-confident, the best weights of both language models relative to touch are larger. The margin of 0
+(s about 1). On typing on a phone it need not be: if the touch is over-confident, the best weights of both language models relative to touch are larger. The margin of 0
 gives the typed string no prior beyond the language models; real typists may keep unusual strings more or less often than the simulated 2.5 % out-of-lexicon words.
 Judge both on exports, by rule version.
 
@@ -1716,7 +1716,7 @@ carries the flag, `WordComposer.isVbHandle`, set when it starts or is resumed); 
 hashtag is not protected: "#" commits and the word after it is an ordinary word (stock HeliBoard already split "#throwbackthursday" into two words before
 this branch). A bare run-on in a plain field ("johnsmith") is judged like any other token; one restore protects it.
 
-**Real typing.** The exports have no taps, only the decoder's logged rows, so readings with an omitted space or with three or four words cannot be generated from them. The decoder element of the export gains `segment` (schema 22) with the boundary kinds, and counters count splits and restores by kind, so that later exports can confirm or correct the omission prior. No numbers from real typing are recorded in this repository.
+**Typing on a phone.** The exports have no taps, only the decoder's logged rows, so readings with an omitted space or with three or four words cannot be generated from them. The decoder element of the export gains `segment` (schema 22) with the boundary kinds, and counters count splits and restores by kind, so that later exports can confirm or correct the omission prior. No numbers from typing on a phone are recorded in this repository.
 
 **How it acts and how it is undone.** With the keyboard's own corrector acting (the decoder switch off), `vb_repair_missing_spaces` commits the decoder's
 decision whenever it is a multi-word reading, exactly like an autocorrection: the same strip position, the same flash, the same commit path, so the
@@ -1731,7 +1731,7 @@ their word count and boundary kinds. Counters: `spacefix.split.{tap,omit,mixed}`
 `spacefix.restored.*` (either), with `spacefix.offered`, `spacefix.split_3plus`, `spacefix.split_omitted`.
 
 **Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect); the share
-of glued look-alikes in real typing; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
+of glued look-alikes in typing on a phone; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
 `space_repair` stages will show it).
 
 ## 37. Review my corrections: the correction log teaches (branch p2-review)
@@ -1857,7 +1857,7 @@ standard error over shards:
 
 The model adds about a tenth to what the n-gram rule removes (1.3-1.4 of 14), most at word starts (2 of 6 there); the space bar's region at word
 ends barely changes (the n-gram already knows most word ends; the model's word-end evidence is weak by construction: a token equal to the prefix may
-continue). The proposal's estimate of 2-5 per 1,000 on real typing assumed a larger share of context-dependent slips; real typing differs from the
+continue). The proposal's estimate of 2-5 per 1,000 on typing on a phone assumed a larger share of context-dependent slips; typing on a phone differs from the
 simulated typist (and the model's context in the simulation is the intended text, a little optimistic). The shadow counters decide.
 
 ## 39. Enter key width (setting `vb_enter_width`, branch p2-enterwidth)
@@ -2097,7 +2097,7 @@ stores refuse and the source scan above.
 the space branch of `handleSeparatorEvent` updates the strip only after a word or when the strip is empty, a line break sets the neutral strip, and
 with `suggest_punctuation` off (the default) that strip is empty; and when the strip was updated there, HeliBoard's dictionary has no sentence
 starts, its empty list becomes the neutral strip again, which is not a prediction strip, so the prediction hook (`VbPredict.onStripShown`) returned
-at once. Neither the model nor the personal table was asked (a real typing log showed model requests with no word before them in their
+at once. Neither the model nor the personal table was asked (a log of typing on a phone showed model requests with no word before them in their
 sentence). In an empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was
 never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (auto-capitalization off): empty strip after
 ". ", "? ", a line break and "thanks," + line break; the hint in an empty field; only words of HeliBoard's own history where it had learned some.
@@ -2842,7 +2842,7 @@ Tests: `VbViewRestartTest` (7 tests, all failing before). Existing tests for fas
 **Why.** The touch term of the decoder is a Gaussian per key (with a 4 % wide component) and that of the tap decision a Gaussian with two
 widths (section 58). A tap at the center of one key then counts 8 to 11 nats against the neighboring key at the usual widths (0.2 to 0.24 of a key), so
 replacing a typed word by another word that differs in one such letter needs the language models to prefer it by a factor of thousands to hundreds of
-thousands. Real typing has slips: taps that land squarely on the wrong key. A Gaussian calls them nearly impossible; the decision weights were fitted on
+thousands. Typing on a phone has slips: taps that land squarely on the wrong key. A Gaussian calls them nearly impossible; the decision weights were fitted on
 simulated typists whose taps were drawn from that same Gaussian, so the simulation could not see the cost.
 
 **The model.** `TouchModel` gains a slip share `slip` (`FitOptions.slip`): a share `slip` of the taps aimed at a letter lands on an adjacent letter
@@ -3138,7 +3138,7 @@ the fourth; after four uses 98.8 % / 98.7 % are known, as before. The parts alon
 evidence only: -30 % / -29 %; neighbors or fragments alone plus fixes: -31 % / -39 % and -29 % / -35 %. Slips that stay known are the ones no common word is
 near (typos of rare words, strings under four letters) and the habitual ones used four times. Divisor 3 or 4 cut a little more (-43 % / -48 %) but delay the
 slip-like genuine words to six or eight uses. The simulated slips and their rates are assumptions; the numbers say how the rule behaves, not how many slips the
-phone's store holds (the real export had no counter for that: schema 30 adds them).
+phone's store holds (the export had no counter for that: schema 30 adds them).
 
 **The one-time clean-up** (data screen, at its end: "Check learned words that look like slips"): lists, on the phone only, the words kept 2 or 3 times that no
 dictionary knows and that look like a slip now (the ones the rule would not have learned); all are checked to be forgotten; the user unchecks what they meant,
@@ -3249,7 +3249,7 @@ shows them as known and does not ask "Unknown model file"). CPU time per 100 wor
 | distilgpt2 Q8_0 | 101,857 | 36,127 | 11,949 | 223,959 (-34%) | 69.5 s (-38%) |
 | pythia-70m Q8_0 | 93,998 | 28,897 | 5,348 | 206,977 (-39%) | 62.1 s (-44%) |
 
-Not checked: that the decisions equal the evaluation tool's for the same inputs (only that the corrections above come out), the quality of the suggestions on real typing, and the phone's speed
+Not checked: that the decisions equal the evaluation tool's for the same inputs (only that the corrections above come out), the quality of the suggestions on typing on a phone, and the phone's speed
 (survey: about 35% and 57% less time per call on x86). Memory held by the loaded model (the process on the emulator): resident 201 MB with no model, 519 MB with the first model loaded (its 229 MB file is mapped), 261 MB after the
 10-minute idle unload.
 
@@ -3958,7 +3958,7 @@ the panel's chosen row reads "→ definitely  (a for i (spelling))". 0 crashes.
 
 ### 79.6 Not verified
 
-Real typing of a person who misspells (the counters will say how often the channel acts and is undone); the priors come
+Typing on a phone by a person who misspells (the counters will say how often the channel acts and is undone); the priors come
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
 
@@ -4060,7 +4060,7 @@ and its word decisions about 1 s, so the model is the bottleneck below about 450
   was there at the same time after the commit as before. Not explained: the first candidate is the model's job competing with the key prior's computation ahead, which starts at the same touch-down
   (8 vCPUs shared by a four-thread model, the key prior, the typing driver and the emulator itself). On a phone, where a table takes 30 to 60 ms and the queue is idle, the lead should count in full; that is
   to be read from the user's next export (`--tableage`), not from this emulator.
-* From the distribution of gaps between a word's first tap and the slot start in simulated typing, a table that arrives 60 ms earlier leaves fewer word starts without it. An estimate from marginal distributions, not a measurement; no real typing numbers are recorded here.
+* From the distribution of gaps between a word's first tap and the slot start in simulated typing, a table that arrives 60 ms earlier leaves fewer word starts without it. An estimate from marginal distributions, not a measurement; no numbers from typing on a phone are recorded here.
 * Model time per 100 words (`battery.model`, same script, same pace, cascade off, 128 words): baseline 459 and 470 s CPU, 173 and 177 s wall; this branch 468 and 540 s CPU, 177 and 199 s wall; table requests
   per 100 words 547/501 against 448/463 calls: no more calls because a speculation replaces the commit's request and none was wasted; the spread between installs (the model's speed) is larger than the difference.
 * Words after a line break, a popup character or a cursor move: word slots changed at the first character in the baseline, the table was asked for but never used (`tbl=never` at 293 of 8,440 taps in 18 baseline runs, 3.5 %; for example 51 of 639 in a run with long presses and cursor moves, and `stale` 30) against 18 of 7,740 taps in 17 runs of this branch (0.2 %; all after a cursor move into a word: a word re-opened by several moves in a row is asked for only at the last, not looked into). Taps without a prior in the run with cursor moves 41 -> 28 of 639 (letters typed into a re-opened word or a word with lost positions 18 -> 0; the rest: running or locked computations and apostrophe words).
@@ -4601,7 +4601,7 @@ Show in settings: a long press on a search result, or the arrow at the end of it
 
 Not verified: the layout on a phone (only the emulator), small screens, right-to-left, and TalkBack for the new arrow.
 
-**Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open. The settings audit of 2026-11-28 adds three more: the spelling channel (DONE in section 99: off by default), the swipe start allowance (200 ms, section 90) and the per-mode label defaults. The touch term with a tail (section 102, `vb_touch_tail`, off) is a further candidate: to be turned on if its shadow counters (`touch_tail.off.*`) show the tail right more often than the single Gaussian on the user's own typing, outside the plain tier. `VbDefaultsTest` now pins `KeyPriors.DEFAULT_MODE` and the label defaults as well as the legacy on/off switch.
+**Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open. The settings audit of 2026-11-28 adds three more: the spelling channel (DONE in section 99: off by default), the swipe start allowance (200 ms, section 90) and the per-mode label defaults. The touch term with a tail (section 102, `vb_touch_tail`, off) is a further candidate: to be turned on if its shadow counters (`touch_tail.off.*`) show the tail right more often than the single Gaussian on a writer's own typing, outside the plain tier. `VbDefaultsTest` now pins `KeyPriors.DEFAULT_MODE` and the label defaults as well as the legacy on/off switch.
 
 Checked for the mode: a change of `vb_key_targets` in the settings reaches the live decision at once (the selector calls `VbCollect.refreshConfig`, which every field start runs as well; the decision reads `KeyPriors.mode` per tap and builds one decision function per mode), `KeyTargetsLiveTest`. The reports that switching Protected and Free "did not work" came from the two per-mode label switches of builds up to 125, which only choose where letters are drawn and never the mode.
 

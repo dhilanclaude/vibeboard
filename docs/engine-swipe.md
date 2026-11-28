@@ -298,7 +298,7 @@ shorter and cleaner (names and slang the user actually kept) than this corpus li
 
 ## 6. What the phone must log to fit the personal parameters
 
-Per gesture that produced a committed word (numbers only, as for the tap logs; nothing leaves the phone without the user's export):
+Per gesture that produced a committed word (numbers only, as for the tap logs; nothing leaves the phone without an export that you make by hand):
 the resampled trace or the raw points (x, y, t relative to the touch-down, in keyboard px), the keyboard geometry id (layout, width, key
 rectangles, as the tap logs already record), the word that was finally committed for it, and how it was committed: first choice accepted,
 picked from the strip (which rank), corrected afterwards (backspace + retype or a later edit of that word), or deleted. Only swipes whose word
