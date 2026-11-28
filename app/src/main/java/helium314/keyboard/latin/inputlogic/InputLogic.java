@@ -360,6 +360,13 @@ public final class InputLogic {
                 insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
             }
         }
+        // vibeboard: a picked next-word prediction (nothing is being typed) never joins the text before the cursor: where no separator stands there
+        // (the automatic space was refused: an address, or the cursor sits right after a word) the space is inserted here
+        if (!mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && suggestion.length() > 0 && Character.isLetterOrDigit(suggestion.codePointAt(0))
+                && !suggestionInfo.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED) && !vbUriOrEmailField(settingsValues)
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces && Character.isLetterOrDigit(mConnection.getCodePointBeforeCursor())) {
+            mConnection.commitCodePoint(Constants.CODE_SPACE);
+        }
         mJustRevertedACommit = false;
 
         // TODO: We should not need the following branch. We should be able to take the same
@@ -1420,7 +1427,7 @@ public final class InputLogic {
                 || (Character.getType(codePoint) == Character.UNASSIGNED && StringUtils.mightBeEmoji(codePoint)) // outdated java doesn't detect some emojis
                 || (sv.isWordSeparator(codePoint)
                     && (Character.isWhitespace(codePoint) // whitespace is always a separator
-                        || !textBeforeCursorMayBeUrlOrSimilar(sv, false) // if text before is not URL or similar, it's a separator
+                        || !textBeforeCursorMayBeUrlOrSimilar(sv, false, codePoint) // if text before is not URL or similar, it's a separator
                         || (codePoint == '/' && mWordComposer.lastChar() == '/') // break composing at 2 consecutive slashes
                     )
                 )
@@ -2414,6 +2421,15 @@ public final class InputLogic {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
             return;
         }
+        // vibeboard: right after an address (nothing being typed, no space after it) a next-word prediction would not belong: the strip offers completions of the
+        // token instead, by re-opening its last word, the way it does where the cursor touches a word; right after a "/" or "." there is no word to complete
+        if (!mWordComposer.isComposingWord() && !vbUriOrEmailField(settingsValues) && vbAddressRefusesSpace(settingsValues)) {
+            if (!mConnection.hasSelection() && mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) {
+                mSpaceState = SpaceState.NONE;
+                restartSuggestionsOnWordTouchedByCursor(settingsValues);
+            } else mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            return;
+        }
 
         AsyncResultHolder<SuggestedWords> holder = new AsyncResultHolder<>("Suggest");
         TextAtCursor textAtCursor = mConnection.getTextAtCursor(); // get it now, because in callback we time out (thread issue with InputConnection?)
@@ -3080,9 +3096,7 @@ public final class InputLogic {
     private boolean insertAutomaticSpaceIfOptionsAndTextAllow(final SettingsValues settingsValues) { // vibeboard: true if the space was committed
         if (settingsValues.shouldInsertSpacesAutomatically()
                 && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
-                && !textBeforeCursorMayBeUrlOrSimilar(settingsValues, true)
-                && !mConnection.textBeforeCursorLooksLikeURL() // adding this check to textBeforeCursorMayBeUrlOrSimilar might not be wanted for word continuation (see effect on unit tests)
-                && !(mConnection.getCodePointBeforeCursor() == Constants.CODE_PERIOD && mConnection.wordBeforeCursorMayBeEmail())
+                && !vbAddressRefusesSpace(settingsValues) // vibeboard: HeliBoard's three address tests in URI and e-mail fields, dev.vibeboard.typing.AddressRule in ordinary fields
         ) {
             mConnection.commitCodePoint(Constants.CODE_SPACE);
             // todo: why not remove phantom space state?
@@ -3091,7 +3105,23 @@ public final class InputLogic {
         return false;
     }
 
-    private boolean textBeforeCursorMayBeUrlOrSimilar(final SettingsValues settingsValues, final Boolean forAutoSpace) {
+    // vibeboard: whether the field is a URI or e-mail field, which keeps HeliBoard's broad address heuristics (everywhere else AddressRule decides)
+    private static boolean vbUriOrEmailField(final SettingsValues settingsValues) {
+        return InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType);
+    }
+
+    // vibeboard: the automatic space is withheld because the text before the cursor is an address. URI and e-mail fields: the three tests as before.
+    // Ordinary fields: AddressRule (positive evidence only: a scheme, www., a domain with a path, an e-mail address after a period).
+    private boolean vbAddressRefusesSpace(final SettingsValues settingsValues) {
+        final boolean period = mConnection.getCodePointBeforeCursor() == Constants.CODE_PERIOD;
+        if (vbUriOrEmailField(settingsValues))
+            return textBeforeCursorMayBeUrlOrSimilar(settingsValues, true, -1) || mConnection.textBeforeCursorLooksLikeURL()
+                    || (period && mConnection.wordBeforeCursorMayBeEmail());
+        return mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), -1, period);
+    }
+
+    // nextCodePoint: the separator about to be typed (-1 for none), part of the text the address test sees
+    private boolean textBeforeCursorMayBeUrlOrSimilar(final SettingsValues settingsValues, final Boolean forAutoSpace, final int nextCodePoint) {
         // URL / mail field and no space -> may be URL
         if (InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType) &&
                 // we never want to commit the first part of the url, but we want to insert autospace if text might be a normal word
@@ -3099,7 +3129,10 @@ public final class InputLogic {
                 : !mConnection.spaceBeforeCursor()))
             return true;
         // already contains a SometimesWordConnector -> may be URL (not so sure, only do with detection enabled
-        if (settingsValues.mUrlDetectionEnabled && settingsValues.mSpacingAndPunctuations.containsSometimesWordConnector(mWordComposer.getTypedWord()))
+        // vibeboard: in ordinary fields the word with such a connector is kept together only where the text is an address (AddressRule), not for any "e.g" or "a.m"
+        if (settingsValues.mUrlDetectionEnabled && (vbUriOrEmailField(settingsValues)
+                ? settingsValues.mSpacingAndPunctuations.containsSometimesWordConnector(mWordComposer.getTypedWord())
+                : mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), nextCodePoint, true)))
             return true;
         // "://" before typed word -> very much looks like URL
         final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(mWordComposer.getTypedWord().length() + 3, 0);
