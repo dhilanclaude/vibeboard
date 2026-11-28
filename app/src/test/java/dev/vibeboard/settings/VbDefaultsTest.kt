@@ -31,7 +31,7 @@ class VbDefaultsTest {
         D("vb_autospace_keep_domains", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_KEEP_DOMAINS, true),
         D("vb_autospace_skip_single_letter", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER, true),
         D("vb_backspace_on_press", dev.vibeboard.typing.VbTypingSettings.PREF_BACKSPACE_ON_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BACKSPACE_ON_PRESS, true),
-        D("vb_backup_learned", dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT, false),
+        D("vb_backup_learned", dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT, true),   // on by default since 2026-11-28 (the user asked: a lost phone must not lose the learning; the switch turns it off)
         D("vb_best_in_middle", dev.vibeboard.typing.VbTypingSettings.PREF_BEST_IN_MIDDLE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE, true),
         D("vb_cascade_threshold", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_THRESHOLD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD, 2.5),
         D("vb_cascade_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS, 40L),
@@ -91,7 +91,7 @@ class VbDefaultsTest {
         D("vb_space_long_press", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS, "nothing"),
         D("vb_space_swipe_vertical", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL, true),
         D("vb_spellcheck_underline", dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
-        D("vb_spelling_channel", dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, true),
+        D("vb_spelling_channel", dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, false),   // the one default changed on purpose (2026-11-28: the user asked for it off)
         D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_swipe_personal", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PERSONAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PERSONAL, true),

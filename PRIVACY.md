@@ -12,9 +12,9 @@ page is a bug.
   logic did with each word, as numbers. It does not store the text you type, with these exceptions: the word store of "learned capitals", the
   **personal language store** (your words and frequent word pairs and triples, with counts, and also words typed after a leading sign such as `@`, `#` or `/`, and web addresses; below), the
   **learned corrections** (a typed string and the word you corrected it to, with counts; below) and the **correction log**, a debug aid that is off by default and does keep text (below).
-- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself, **or you switch on "Include learned
-  data in Android backup"** (off by default; see "Backup of learned data"), which puts a plain copy of the learned data into the app's
-  Android backup, **or you make a backup file** with a passphrase and move it somewhere yourself.
+- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself, **or you leave "Include learned
+  data in Android backup" on** (it is on by default; see "Backup of learned data"), which puts your settings, typing history, clipboard and a plain copy of the learned data into the app's
+  Android backup (Google backup and phone-to-phone transfer), **or you make a backup file** with a passphrase and move it somewhere yourself.
 - The exported file is **not anonymous and not free of information about what you wrote**: see "What an export contains and what it reveals".
 - You can turn each part off and erase everything from Settings > Your data and privacy.
 
@@ -57,11 +57,7 @@ suggestions of recent words until the field changes or the keyboard closes. Neit
   private storage (the credential-protected area, not the device-protected one). All are encrypted with AES-256-GCM using a key in the
   Android Keystore that needs an unlocked device. If the phone has no screen lock the Keystore refuses that key, a second key without the
   unlocked-device requirement is used, and the data screen and the suggestion strip say so.
-- The folder `vibeboard/` and the folder of the language model `llm/` are **excluded from cloud backup and from device transfer**
-  (`res/xml/vb_backup_rules.xml`, `vb_data_extraction_rules.xml`), always, whatever the backup setting says. Only these folders are
-  excluded; the one way learned data can still reach a backup is the opt-in copy described under "Backup of learned data". The app has `allowBackup="true"`, so data kept by
-  the inherited HeliBoard code (its settings, the learned-word and user dictionaries, clipboard history and its database) follows Android's
-  normal backup rules and is **not** covered by these exclusions.
+- The folder `vibeboard/` (the encrypted stores), the folder of the language model `llm/` and `gesture_data/` are **never** in an Android backup or a device transfer, whatever the switch says; the backup agent `VbBackupAgent` (`dev.vibeboard.collect`, rules in `BackupPolicy`) decides at backup time what else goes, following the one switch "Include learned data in Android backup" (`vb_backup_learned`, **on by default**). **On:** everything else the app has, as `allowBackup="true"` always meant: the settings, the typing history the inherited HeliBoard code keeps (its history and user dictionaries), the clipboard history and its database, custom layouts, and the plain copy of the learned data in `vb_backup/` (below). **Off:** the settings only, with no typing history, no user dictionaries, no clipboard and no learned data. The imported language model is in neither position (it is hundreds of megabytes: import it again on the new phone).
 - Encryption protects the files at rest from other apps and from someone reading the storage. It does not protect against code running
   inside the app, a rooted device, or a person using your unlocked phone and the export button.
 
@@ -85,9 +81,9 @@ factor), never the word. It is read and written only while the phone is unlocked
 ## Backup of learned data
 
 The encrypted files cannot be backed up as they are (their Keystore keys never leave the phone, so a copy would be unreadable on a new
-phone). What the keyboard learned can be carried to a new phone in two ways, both **off until you use them**.
+phone). What the keyboard learned can be carried to a new phone in two ways: the Android backup (on by default, switch below) and a backup file you make yourself (off until you use it).
 
-**1. "Include learned data in Android backup" (`vb_backup_learned`, default OFF).** While it is on, after the stores are saved (at most
+**1. "Include learned data in Android backup" (`vb_backup_learned`, default ON).** While it is on, after the stores are saved (at most
 once an hour) the keyboard writes a copy of the learned data to `files/vb_backup/` (`stats.vbt`, `caps.vbt`, `personal.vbt`, `corrections.vbt`, `learner.vbt`), a folder that is *not*
 excluded from backup, so Android's normal backup (Google backup, phone-to-phone transfer) includes it. The copy contains:
 the touch statistics (numbers per key and keyboard geometry: offsets, spreads, counters, near-edge counts, the personal swipe sums; no text, no tap sample, no logs) and the learned
@@ -114,6 +110,8 @@ header authenticated. The passphrase is stored nowhere and cannot be recovered. 
 protects the file against guessing. "Restore from a backup file" adds the file's data to the phone (never overwriting; a wrong
 passphrase or a damaged file changes nothing). Importing the same file twice counts its statistics twice.
 
+**3. The settings backup file** (the inherited "Backup and restore" in the Advanced settings). A zip file written to a place you choose, **not encrypted**: the settings, custom layouts and dictionaries, the typing history and the clipboard (as in HeliBoard) and, while the switch above is on, the plain copies of the learned data (`vb_backup/*.vbt`, the same files the Android backup carries: **your words, pairs, triples, handles and addresses in readable form**). Restoring it brings the settings, history and clipboard back at once and merges the learned data into the keyboard's encrypted stores at its next start; what is on the phone is never overwritten, and the encrypted stores and the model already on the phone stay. A file from an earlier version has no learned data and restores as before. Settings named `vb_test_*` and `vb_debug_*` are not restored.
+
 ## Inherited HeliBoard features
 
 Vibeboard still contains HeliBoard's own features, and they are not changed by the statements above. One matters for privacy:
@@ -125,7 +123,7 @@ to share them) is removed from this fork: it has no screens or strings, nothing 
 
 ## What leaves the device
 
-Nothing, unless you act (or switch on the backup copy, see "Backup of learned data"):
+Nothing, unless you act (or leave the Android backup on, which it is by default: see "Backup of learned data"):
 
 - **Export logs** (Settings > Your data and privacy) writes one gzip-compressed JSON file through the system file picker, to a place you choose.
   What happens to the file afterwards is up to you.
