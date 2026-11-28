@@ -175,7 +175,7 @@ class PostureStoreTest {
     @Test fun theBackupCopyKeepsTheCalibrationRoundsAndRestoresThemIntoAFreshStore() {
         val stats = StatsStore(Random(1))
         val rows = (0 until 6).map { calRow(1, "abcdef"[it].code, 100 + it, 150, 100, 90, 50) }
-        stats.setCalibration(1, rows); stats.setCalibration(2, rows.take(3))
+        stats.setCalibration(1, rows); stats.setCalibration(2, rows.take(3).map { calRow(2, it[VbPosture.CALIB_FIELDS.indexOf("key")], 300, 150, 100, 90, 50) })
         // the transport copy (no tap samples, see Stats.snapshot) carries the rounds; the codec and the merge into a fresh store (a restore after a reinstall) keep them
         val bytes = CollectCodec.toGzip(CollectData(stats.snapshot(withSample = false), TimingLog { 20779L }, TuningLog { 20779L }))
         val fresh = CollectData(StatsStore(Random(2)), TimingLog { 20779L }, TuningLog { 20779L })
