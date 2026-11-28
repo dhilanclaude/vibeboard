@@ -292,4 +292,20 @@ class VbDefaultsTest {
         assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false))
     }
 
+    /**
+     * The table above pins the legacy on/off switch (KeyPriors.DEFAULT), not the key-target mode the keyboard actually starts in, nor the per-mode label
+     * switches: flipping the mode default would have passed unnoticed. These are the values now; changing one is a decision, made with this test edited.
+     */
+    @Test
+    fun theKeyTargetModeAndLabelDefaultsArePinned() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_defaults_pin_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertEquals(dev.vibeboard.engine.decode.TapMode.OFF, dev.vibeboard.engine.KeyPriors.DEFAULT_MODE)
+        assertEquals(dev.vibeboard.engine.decode.TapMode.OFF, dev.vibeboard.engine.KeyPriors.modeFrom(prefs), "a fresh install starts with key targets off")
+        assertEquals(false, dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT)
+        assertEquals(true, dev.vibeboard.engine.KeyPriors.LABELS_FREE_DEFAULT)
+        assertEquals(false, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.PROTECTED))
+        assertEquals(true, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.FREE))
+        assertEquals(false, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.OFF))
+    }
 }

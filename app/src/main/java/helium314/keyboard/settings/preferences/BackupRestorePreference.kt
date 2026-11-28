@@ -310,12 +310,12 @@ private fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences
     try {
         while (i.hasNext()) {
             when (i.next()) {
-                "boolean settings" -> Json.decodeFromString<Map<String, Boolean>>(i.next()).forEach { e.putBoolean(it.key, it.value) }
-                "int settings" -> Json.decodeFromString<Map<String, Int>>(i.next()).forEach { e.putInt(it.key, it.value) }
-                "long settings" -> Json.decodeFromString<Map<String, Long>>(i.next()).forEach { e.putLong(it.key, it.value) }
-                "float settings" -> Json.decodeFromString<Map<String, Float>>(i.next()).forEach { e.putFloat(it.key, it.value) }
-                "string settings" -> Json.decodeFromString<Map<String, String>>(i.next()).forEach { e.putString(it.key, it.value) }
-                "string set settings" -> Json.decodeFromString<Map<String, Set<String>>>(i.next()).forEach { e.putStringSet(it.key, it.value) }
+                "boolean settings" -> Json.decodeFromString<Map<String, Boolean>>(i.next()).filter { restorable(it.key) }.forEach { e.putBoolean(it.key, it.value) }
+                "int settings" -> Json.decodeFromString<Map<String, Int>>(i.next()).filter { restorable(it.key) }.forEach { e.putInt(it.key, it.value) }
+                "long settings" -> Json.decodeFromString<Map<String, Long>>(i.next()).filter { restorable(it.key) }.forEach { e.putLong(it.key, it.value) }
+                "float settings" -> Json.decodeFromString<Map<String, Float>>(i.next()).filter { restorable(it.key) }.forEach { e.putFloat(it.key, it.value) }
+                "string settings" -> Json.decodeFromString<Map<String, String>>(i.next()).filter { restorable(it.key) }.forEach { e.putString(it.key, it.value) }
+                "string set settings" -> Json.decodeFromString<Map<String, Set<String>>>(i.next()).filter { restorable(it.key) }.forEach { e.putStringSet(it.key, it.value) }
             }
         }
         e.apply()
@@ -349,3 +349,9 @@ private val backupFilePatterns by lazy { listOf(
     "custom_emoji_font".toRegex(),
     "clipboard/.*".toRegex(),
 ) }
+
+/**
+ * Whether a setting of a backup file may be restored. The hidden test hooks and the debug switches of Vibeboard (vb_test_*, vb_debug_*) are never restored: a
+ * settings file from elsewhere must not be able to switch on a hook that logs taps or an editor trace.
+ */
+fun restorable(key: String): Boolean = !key.startsWith("vb_test_") && !key.startsWith("vb_debug_")

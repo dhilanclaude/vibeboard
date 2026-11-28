@@ -107,6 +107,21 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_llm_interrupted_summary),
                     onClick = { runtime.engine.retryAfterInterruption(); retries++ },
                 )
+            if (inst != null) {
+                // the last load did not finish: the keyboard waits before it tries again (not at every key press); and the file against the memory free now
+                val wait = runtime.engine.loadWaitMs()
+                if (wait > 0L && !runtime.engine.lastLoadDidNotFinish())
+                    Preference(
+                        name = stringResource(R.string.vb_llm_waiting),
+                        description = stringResource(R.string.vb_llm_waiting_summary, ((wait + 59_999L) / 60_000L).toInt()),
+                        onClick = { runtime.engine.retryAfterInterruption(); retries++ },
+                    )
+                when (LlmRuntime.memoryVerdict(ctx, inst.sizeBytes)) {
+                    dev.vibeboard.llm.ModelMemory.Verdict.REFUSE -> Preference(name = stringResource(R.string.vb_llm_memory_refuse), description = stringResource(R.string.vb_llm_memory_refuse_summary, mb(inst.sizeBytes)), onClick = {})
+                    dev.vibeboard.llm.ModelMemory.Verdict.WARN -> Preference(name = stringResource(R.string.vb_llm_memory_warn), description = stringResource(R.string.vb_llm_memory_warn_summary, mb(inst.sizeBytes)), onClick = {})
+                    else -> {}
+                }
+            }
             Preference(
                 name = stringResource(R.string.vb_llm_import),
                 description = copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }
@@ -140,12 +155,6 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 key = LlmPrefs.PREDICTIONS,
                 default = true,
                 description = stringResource(R.string.vb_llm_predictions_summary),
-            )
-            SwitchPreference(
-                name = stringResource(R.string.vb_llm_rerank),
-                key = LlmPrefs.RERANK,
-                default = false,
-                description = stringResource(R.string.vb_llm_rerank_summary),
             )
             PreferenceCategory(stringResource(R.string.vb_llm_category_advanced))
             var strategy by remember { mutableStateOf(runtime.engine.strategy()) }

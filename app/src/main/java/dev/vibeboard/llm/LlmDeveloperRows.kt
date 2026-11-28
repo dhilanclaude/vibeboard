@@ -99,6 +99,7 @@ fun LlmDeveloperSection() {
             key = LlmPrefs.COMPARE,
             default = false,
             description = stringResource(if (cmp == null) R.string.vb_llm_compare_needs_model else R.string.vb_llm_compare_summary),
+            enabled = cmp != null,
             allowCheckedChange = { cmp != null },
         ) { on -> LlmRuntime.comparisonSwitched(on) }
         Preference(

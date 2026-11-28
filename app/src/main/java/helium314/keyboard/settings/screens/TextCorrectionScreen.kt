@@ -459,12 +459,12 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_SPELLING_CHANNEL,
         R.string.vb_spelling_channel, R.string.vb_spelling_channel_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_SPELLING_CHANNEL)
+        dev.vibeboard.settings.DependentSwitch(it, VbTypingSettings.DEFAULT_SPELLING_CHANNEL, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) })
     },
     Setting(context, VbTypingSettings.PREF_BKSP_LETTER,
         R.string.vb_bksp_missed_letter, R.string.vb_bksp_missed_letter_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_BKSP_LETTER)
+        dev.vibeboard.settings.DependentSwitch(it, VbTypingSettings.DEFAULT_BKSP_LETTER, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) })
     },
     Setting(context, VbTypingSettings.PREF_STRIP_PASTE,
         R.string.vb_strip_paste, R.string.vb_strip_paste_summary
@@ -479,7 +479,7 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_DECODER_CASCADE,
         R.string.vb_decoder_cascade, R.string.vb_decoder_cascade_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CASCADE)
+        dev.vibeboard.settings.DependentSwitch(it, VbTypingSettings.DEFAULT_DECODER_CASCADE, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) })
     },
     Setting(context, VbTypingSettings.PREF_MODEL_EVERY_WORD,
         R.string.vb_model_every_word, R.string.vb_model_every_word_summary

@@ -81,7 +81,6 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     "balanced" -> R.string.vb_key_targets_balanced; else -> R.string.vb_key_targets_other }, m) to m }
                 val keyMode = KeyTargets.mode(prefs)
                 ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
-                Text(stringResource(R.string.vb_key_targets_summary), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 val keyOn = keyMode != "off"
                 val labelsOn = KeyTargets.labelsOn(prefs)
                 Preference(name = stringResource(R.string.vb_key_labels_title), description = stringResource(R.string.vb_key_labels_summary), enabled = keyOn,
@@ -92,15 +91,17 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_hints_follow_summary), enabled = keyOn && labelsOn)
                 // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
-                    description = stringResource(R.string.vb_key_targets_pause_summary))
+                    description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
-                    description = stringResource(R.string.vb_key_priors_model_summary))
+                    description = stringResource(R.string.vb_key_priors_model_summary), enabled = keyOn)
                 PreferenceCategory(stringResource(R.string.vb_cat_touch_learning))
                 SwitchPreference(stringResource(R.string.vb_hit_title), key = dev.vibeboard.engine.HitEngine.PREF, default = dev.vibeboard.engine.HitEngine.DEFAULT,
                     description = stringResource(R.string.vb_hit_summary))
                 val spaceEdgeSetting = remember { Setting(ctx, dev.vibeboard.engine.HitEngine.SPACE_PREF, R.string.vb_hit_space_title) { } }
                 ListPreference(spaceEdgeSetting,
-                    listOf(stringResource(R.string.vb_hit_space_off) to "off", stringResource(R.string.vb_hit_space_cautious) to "cautious", stringResource(R.string.vb_hit_space_bold) to "bold"),
+                    listOf("off", "cautious", "bold").map { k -> // the default is marked from the constant, not from the text
+                        (stringResource(when (k) { "off" -> R.string.vb_hit_space_off; "cautious" -> R.string.vb_hit_space_cautious; else -> R.string.vb_hit_space_bold }) +
+                            if (k == dev.vibeboard.engine.HitEngine.SPACE_DEFAULT) " " + stringResource(R.string.vb_default_marker) else "") to k },
                     dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
                 SwitchPreference(stringResource(R.string.vb_offsets_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_PREF, default = dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
                     description = stringResource(R.string.vb_offsets_in_url_summary))
