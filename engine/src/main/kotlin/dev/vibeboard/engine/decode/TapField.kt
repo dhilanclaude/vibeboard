@@ -12,7 +12,7 @@ enum class TapMode {
     OFF,
     /** the single decision function with the protected core and the cap as limits on its prior term */
     PROTECTED,
-    /** the single decision function without core and cap; the one-pitch neighborhood and the space bar's floor stay */
+    /** the single decision function with looser limits than Protected (cap 5 nats, core: the central 40 % of a key); the one-pitch neighborhood and the space bar's floor stay */
     FREE;
 
     /** the stored value of the setting */
@@ -25,8 +25,8 @@ enum class TapMode {
 
 /**
  * The parameters of [TapField]. [gamma]: the exponent of the next-key probability. [capNats]: the prior term of a key is never more than this many nats
- * below that of the most likely candidate (Protected; infinite: no limit). [core]: inside this central fraction of the printed key's cell
- * ([PriorRule.inCore]) no other key's prior term may exceed the printed key's (Protected; 0: no core). [reach]: only the printed key and keys whose cell
+ * below that of the most likely candidate (Protected 3, Free 5; infinite: no limit). [core]: inside this central fraction of the printed key's cell
+ * ([PriorRule.inCore]) no other key's prior term may exceed the printed key's (Protected 0.5, Free 0.4; 0: no core). [reach]: only the printed key and keys whose cell
  * lies within this many letter pitches of the touch can be chosen. [minProb]: every candidate's probability is floored at this inside the prior term.
  * [spaceFloor]: the space bar's probability is floored at this inside the prior term (Free: the bar can never vanish). [minSigma], [maxSigma]: the range
  * (letter pitches) of the shared touch width. Generic values, not fitted to anyone's typing.
@@ -48,8 +48,20 @@ class TapFieldParams(
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
         fun protected(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0)
-        /** the operating point of "Free": no core, no cap; reach 1; the space bar's probability floored at 2 % */
-        fun free(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
+        /**
+         * The operating point of "Free": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [FREE_CAP] nats; and a
+         * small core, [FREE_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
+         * key for the context. Without the two limits, a context weight above about 0.65 let a confidently predicted key take whole neighbors (up to the
+         * hard one-pitch reach, leaving slivers where it cut): the slip tail holds the touch evidence of a clean hit to about 5-6 nats, while the context
+         * term opened gamma x ln 10^4 (9.2 nats at gamma 1, 18 at 2). Section "Free keeps every key's middle" of docs/engine-decoder.md.
+         */
+        fun free(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = FREE_CAP, core = FREE_CORE, reach = 1.0, spaceFloor = 0.02)
+        /** Free as it was before the cap and the core (tests and the simulation: the state that let a key cover its neighbors) */
+        fun freeWithoutCore(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
+        /** the central fraction of a printed key that Free keeps for that key (see [free]) */
+        const val FREE_CORE = 0.4
+        /** the largest lead of one key's context term over another's in Free (nats; about 150 to 1): below the evidence of a clean hit (see [free]) */
+        const val FREE_CAP = 5.0
         fun of(mode: TapMode, gamma: Double = 0.5): TapFieldParams? = when (mode) {
             TapMode.OFF -> null
             TapMode.PROTECTED -> protected(gamma)
@@ -70,7 +82,7 @@ class TapFieldParams(
  * [TapFieldParams.maxAxisRatio] of the horizontal one) around the key's center moved by the user's learned offset; a key wider than a letter (the space
  * bar, a wide period) has its center stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys
  * of a row, or between two rows of equal height, is the printed border. Equal shapes make every border a straight line (a parabola between a letter and
- * the bar) that slides with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighborhood and, in Protected,
+ * the bar) that slides with the difference of the two keys' prior terms: the regions are convex pieces cut only by the neighborhood and
  * by the core.
  *
  * The space bar's learned top edge ([spaceEdge], px per letter above the bar, from the personal hit regions' statistics) is part of the bar's touch term:
@@ -308,8 +320,9 @@ class TapField(
     companion object {
         /**
          * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
-         * nats below the letter's own (a neighbor's share is at most a half), above the widest gap the context term can open (Free: 0.5 x ln 10^4 = 4.6), so
-         * no context makes a key lose its own center.
+         * nats below the letter's own (a neighbor's share is at most a half), above the widest gap the context term could open at the first context weight (0.5 x ln 10^4 = 4.6). A
+         * learned context weight goes up to 2 (18 nats), so the slip tail alone no longer protects a center: Free and Protected keep every key's middle
+         * with their core ([TapFieldParams.FREE_CORE], 0.5).
          */
         const val MAX_SLIP = 0.015
 

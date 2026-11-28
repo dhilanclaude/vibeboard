@@ -4531,3 +4531,53 @@ differences from the build before the channel with 95 % jackknife intervals over
 The extra letter is back (and the plain-text words with it, decoder only); the price is the one the flat model always had: a tap of a word typed
 right is read as a stray tap a little more often (+0.3 per 1,000 against the build before the channel, +0.5 against the tables alone). With the
 model, plain text stays 0.06 points above the build before the channel (the tables' missing letters, above), half of the regression of the tables alone.
+
+## 93. Free keeps every key's middle; the key-resizing hold key (branch p2-bigkeys)
+
+**What went wrong.** In Free the context term was `gamma ln P(k)` with no limit but the one-pitch reach and the 1e-4 floor. The slip tail
+(section "Slips") holds the touch evidence of a clean hit on a key against an adjacent letter to about `ln(1 / (slip x share))`: 5.3 to 6.4 nats
+at a slip share of 0.01, 4.9 at the largest share the function takes (0.015, two adjacent letters). At the first context weight (0.5) the
+context could open at most `0.5 x ln 10^4 = 4.6` nats, below that, which is why the slip tail's cap was chosen as it was. Once the context
+weight is learned (section 72) it can reach 2 (18 nats); above about 0.65 a letter the model's table is sure of (others at the floor) took the
+whole of its adjacent letters, centers included, up to where the hard one-pitch reach cut it off, which left slivers of a third key along the
+cut. Synthetic check (standard phone geometry, slip 0.01, widths 0.22 x 0.25 key): a prior sure of `e` takes the centers of `w r s d` at every
+gamma from 0.8 on, a prior sure of `v` those of `b c g` (and `f h` at 2); over 52 priors x 3 gammas x 3 widths, 125 of 468 maps had extra pieces
+or slivers and 995 letters had no area at all.
+
+**The rule now (part of Free's definition, not a new default).** `TapFieldParams.free`: the context term's lead is capped at `FREE_CAP` = 5 nats
+(about 150 to 1), and a core `FREE_CORE` = 0.4: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center)
+keeps the decision without context (inside the core no other key's context term may exceed the printed key's, as in Protected, whose core is the
+central half and whose cap is 3 nats). The cap keeps a sure key from going past the evidence of a clean hit, so it grows into its neighbors' edges
+but not over them; the core is the guarantee where the cap alone is not enough (the largest slip share, a learned center moved toward a neighbor,
+wide touch widths). The gamma learner's margin uses the same cap (`GammaEstimator(cap = FREE_CAP)`). RULE_VERSION is bumped.
+
+Tests: `FreeCoreTest` (engine): with the cap and core no center is lost and no letter covers more than half of a neighbor's cell at gamma 0.2 to 2;
+every tap in a core keeps the decision without context (187,200 points, random priors, offsets, widths, slip shares); 468 maps (sure and random
+priors, gamma 0.5 / 1 / 2, widths 0.18 / 0.22 / 0.3, slip 0.01): every letter one piece holding its own center (raster crumbs of up to 4 cells of
+2 px aside); at the largest slip share the cores still hold every center and 54 of 468 maps keep an extra piece where a core binds.
+`SlipTest` runs its center check at gamma 0.5 to 2 in both modes. `RegionBordersTest.coveredKeysAreDrawnAsTheDecisionHasThem`: 432 maps with sure
+priors in Protected and Free (gamma 0.5 / 1 / 2, two width settings including the floor): the fast lines stay within the usual tolerance of the
+pixel-exact borders and draw no key without area. App: `KeyCoreLiveTest` taps the center of every letter through the key detector with sure
+priors (Protected and Free, gamma default to 2): every tap keeps its letter.
+
+**Simulation** (public text, n-gram prior, typist fitted to an export, test split, 12 x 1,500 words; wrong letters per 1,000, +- standard error over
+shards; difference to the former Free at the same gamma): gamma 1.0: former 12.95, cap and core 14.78 (+1.60 +- 0.30); gamma 1.2: 13.18 v 14.99
+(+1.82 +- 0.26); gamma 1.5: 15.95 v 15.69 (-0.26); gamma 2: 23.80 v 17.06 (-6.7). No context 39.61, gamma 0.5 18.41: the limits keep about 93 % of
+the context's gain at gamma 1 to 1.2 and remove most of the loss of an overconfident gamma. Confidently wrong prior (0.9999 on the aimed key's
+nearest neighbor), taps within 0.2 key widths of the aimed center: wrong 1,000 per 1,000 before at gamma 1.2, 0 after.
+
+**Key shapes in these states.** The fast borders (section 60) draw these states as the decision has them: in the sure states above the lines
+stay within the usual tolerance of the pixel-exact map in Protected and in Free with the limits; a covered key was a real decision of the former Free,
+not a missing line (a key with no area has no border to draw). The former Free also gave the tracer states it could not follow (a few maps at gamma 2
+on the squat and tablet layouts), which the limits remove. One drawing fault is fixed: a picture was reused when the prior was the same even if the
+mode, the context weight or the hold state had changed (`KeyViz.sameRegions` now compares the rule too), so after switching from Free to Protected the
+shapes could keep showing Free's regions until the prior changed. What Protected guarantees, unchanged: a tap within the central half of a printed
+key's width and height (0.25 key widths from the printed center, the printed cell, not the learned center) keeps the decision without context, and
+no key's context term is more than 3 nats above another's.
+
+**Hold key resizing** (toolbar key `KEY_TARGETS_PAUSE`, setting "Show the hold key resizing button", off by default, in the settings search). It
+works like Shift: one tap = static key targets (the decision function without context: printed / learned centers) for the next key press only,
+long presses and symbol hints included; a double tap within the system's double-tap timeout = static until the key is tapped again (also across
+fields; not stored: a restart of the keyboard ends it); a tap in either state returns to moving targets. Three icons (outline, filled, filled
+with a bar). It sits at the right end of the suggestion strip, to the right of the decision inspector's key when both are shown. The key shapes
+and the moving labels show the static layout at once.

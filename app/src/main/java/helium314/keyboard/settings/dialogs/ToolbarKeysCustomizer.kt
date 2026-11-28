@@ -30,6 +30,7 @@ import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.getCodeForToolbarKey
 import helium314.keyboard.latin.utils.getCodeForToolbarKeyLongClick
 import helium314.keyboard.latin.utils.getStringResourceOrName
+import helium314.keyboard.latin.utils.isVibeboardPinned
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.readCustomKeyCodes
 import helium314.keyboard.latin.utils.writeCustomKeyCodes
@@ -60,7 +61,7 @@ fun ToolbarKeysCustomizer(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(ToolbarKey.entries.filter { it != ToolbarKey.BACKGROUND_GATHERING && it != ToolbarKey.INSPECTOR }) { // vibeboard: upstream gesture data gathering is off
+                items(ToolbarKey.entries.filter { it != ToolbarKey.BACKGROUND_GATHERING && !it.isVibeboardPinned }) { // vibeboard: upstream gesture data gathering is off
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable { showKeyCustomizer = it }.fillParentMaxWidth()

@@ -277,7 +277,7 @@ object VbCollect {
 
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
-        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.engine.KeyPriors.fieldIdentity(editorInfo?.let { "${it.packageName}/${it.fieldId}/${it.fieldName}/${it.inputType}/${it.imeOptions}" }) /* "Pause key resizing" ends with another field */; dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) // the hidden test hook (off by default)
         SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
         readConfig(r, context.prefs())

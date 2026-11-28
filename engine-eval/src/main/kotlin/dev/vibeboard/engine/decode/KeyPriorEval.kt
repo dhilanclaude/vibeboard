@@ -45,6 +45,8 @@ fun keyPriorEval(args: List<String>) {
     val decJ = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
         spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, pStraySpace = 0.001, joinMargin = 5.0, pDoubleSpace = 0.0005, endMargin = 5.0))
     val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
+    // `advfloor=F`: the floor of the confidently wrong prior of `adv=1` systems (default: the same as floor=, i.e. 0.95 on the neighbor)
+    val advKp = a["advfloor"]?.let { KeyPriorParams(unknownFloor = it.toDouble()) } ?: kp
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
     val rnd = Random(seed * 7919 + 17)
@@ -111,7 +113,8 @@ fun keyPriorEval(args: List<String>) {
         val t = l.split(Regex("\\s+")); val o = t.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
             o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
-            o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble()) },
+            o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble())!!.let { p ->
+                TapFieldParams(p.gamma, o["fcap"]?.toDouble() ?: p.capNats, o["fcore"]?.toDouble() ?: p.core, p.reach, o["fmin"]?.toDouble() ?: p.minProb, p.spaceFloor, p.minSigma, p.maxSigma, p.walls, p.maxAxisRatio) } },
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
             (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }
@@ -150,7 +153,7 @@ fun keyPriorEval(args: List<String>) {
     fun advPrior(aim: Int, x: Double, y: Double): KeyPrior {
         var nb = -1; var bd = Double.MAX_VALUE
         for (k in letterKeys) if (k.code != aim) { val d = (k.cx - x) * (k.cx - x) + (k.cy - y) * (k.cy - y); if (d < bd) { bd = d; nb = k.code } }
-        return peakedPrior(nb, kp)
+        return peakedPrior(nb, advKp)
     }
     val whyOld = IntArray(2)
     /** compares the field's decision [kNew] with the old rule's at (x, y); counters with suffix [sfx] */
