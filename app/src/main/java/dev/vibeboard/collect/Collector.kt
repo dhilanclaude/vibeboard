@@ -116,8 +116,8 @@ class Collector(
     /** the typing machinery runs in the field ([FieldClass.machinery]): the composing word's taps are followed in memory for it, also where nothing is kept */
     val seeing get() = fieldClass.machinery
     val seeingTaps get() = seeing && config.touch
-    /** nothing may be kept from the open field, yet the machinery may run there ([Keep]): private fields, and every field while incognito is on */
-    val keepsNothing get() = !active && (seeing || suspended)
+    /** nothing may be kept from the open field, yet the machinery may run there ([Keep]): private fields, and every field while incognito is on, and a password field (where the machinery does not run either) */
+    val keepsNothing get() = !active && (seeing || suspended || fieldClass == FieldClass.PASSWORD)
 
     private val linker = TapLinker()
     /** the near-edge log (see [NearEdge]); the edge setting active now comes from the engine */
@@ -653,7 +653,8 @@ class Collector(
     fun onCommit(finalText: CharSequence, source: CommitSource, autocorrected: Boolean, pickSlot: Int = -1, outcome: TuningOutcome? = null,
                  typed: CharSequence? = null, corrKind: Int = if (autocorrected) CorrKind.HB else CorrKind.NONE) {
         if (!active) {
-            store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass)) // refused by the store where nothing is kept ([Keep])
+            // a password field: not even a count (and the gate is closed there too, [Keep]); the other fields that keep nothing are counted by class, refused by the store where the gate is closed
+            if (fieldClass != FieldClass.PASSWORD) store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass))
             // a private field: the word's taps were followed for the machinery only; they are dropped with the commit, no pending word is made
             buf = null; currentTuningId = 0; composingLettersLeft = 0; lastCommit = null; lastCommitAuto = false; lastCommitKind = CorrKind.NONE
             return

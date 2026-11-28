@@ -133,10 +133,13 @@ object VbCollect {
         VbLearner.backupPrefChanged() // the learned decision weights' copy
     }
 
+    /** sets the gate from the open field: closed where nothing may be kept (private fields, incognito, and every password field, [Keep.isPassword]) */
+    private fun closeGate(r: Rt) = Keep.setPrivate(r.collector.keepsNothing, r.collector.fieldClass == FieldClass.PASSWORD)
+
     private fun applyIncognito(r: Rt, p: SharedPreferences) {
         val on = p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)
         r.collector.setSuspended(on)
-        Keep.setPrivate(r.collector.keepsNothing)
+        closeGate(r)
         if (on) { latest?.let { r.data.tuning.discard(it.id) }; latest = null }
         forgetWordState() // either way: what was held for the word typed before the switch does not cross it
     }
@@ -176,7 +179,7 @@ object VbCollect {
         if (quiet != wasQuiet) flushCpu(r, wasQuiet)   // what was measured so far belongs to the old state
         Quiet.on = quiet
         r.collector.setSuspended(p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE))
-        Keep.setPrivate(r.collector.keepsNothing)
+        closeGate(r)
         r.config.touch = p.getBoolean(CollectPrefs.TOUCH, CollectPrefs.DEF_TOUCH)
         r.config.tuningPref = p.getBoolean(CollectPrefs.TUNING, CollectPrefs.DEF_TUNING)
         r.config.tuning = r.config.tuningPref && !quiet
@@ -250,12 +253,12 @@ object VbCollect {
 
     /**
      * onStartInput, before the keyboard view starts for the field (and before anything of that start is timed): a field that will be private
-     * (asks for no personalized learning or for no suggestions, or the incognito switch is on; not a password, e-mail or address field, not the
-     * keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
+     * (a password field of any kind, one that asks for no personalized learning or for no suggestions, or the incognito switch is on; not an e-mail or
+     * address field, not the keyboard's own app) closes the gate already. The previous field's words were finished at onFinishInput. [startField] decides for good.
      */
     @JvmStatic fun fieldStarting(context: Context, ei: EditorInfo?) = safe { _ ->
         dev.vibeboard.engine.KeyViz.fieldClosed() // the field that follows may be of another kind: nothing is shown until its class is known
-        if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true)
+        if (ei != null && willBePrivate(context, ei)) Keep.setPrivate(true, isPasswordEditor(ei))
     }
 
     /**
@@ -271,13 +274,16 @@ object VbCollect {
         Timing.record(stage, ms, 1)
     }
 
+    /** a password field of any variation (text, visible, web, number): nothing at all is recorded there ([Keep.isPassword]) */
+    internal fun isPasswordEditor(ei: EditorInfo): Boolean = helium314.keyboard.latin.utils.InputTypeUtils.isAnyPasswordInputType(ei.inputType)
+
     private fun willBePrivate(context: Context, ei: EditorInfo): Boolean {
+        if (isPasswordEditor(ei)) return true // before the own-app check: a password field of the keyboard's own app is a password field
         if (context.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)) return true
         if (ei.packageName == context.packageName) return false
         if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val v = ei.inputType and InputType.TYPE_MASK_VARIATION
-            if (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-                || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI) return false
+            if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI) return false
         }
         return (ei.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0 || (ei.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
     }
@@ -291,7 +297,7 @@ object VbCollect {
         val cls = fieldClassOf(context, editorInfo, sv)
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
-        Keep.setPrivate(r.collector.keepsNothing) // ... then the gate is set for this one
+        closeGate(r) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
         dev.vibeboard.engine.KeyPriors.urlField = cls == FieldClass.URI && context.prefs().getBoolean(dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.URL_DEFAULT) // an address field: the learned key centers are read, nothing is kept
         maybeWarn(r, cls)
@@ -346,14 +352,12 @@ object VbCollect {
     private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
         if (ei == null) return FieldClass.UNKNOWN
         val ia = sv.mInputAttributes
+        // a password field is one before everything else, the lock screen included: not even a count is kept there ([Keep.isPassword])
+        if (ia.mIsPasswordField || isPasswordEditor(ei)) return FieldClass.PASSWORD
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
-        // where the machinery stays off (a language prior is wrong for what is typed there) comes first, whatever the privacy flags say
-        if (ia.mIsPasswordField) return FieldClass.PASSWORD
         if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val variation = ei.inputType and InputType.TYPE_MASK_VARIATION
-            if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return FieldClass.PASSWORD
             if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
             if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
             // Firefox's address bar, whatever variation it declares (not a password or e-mail field, which are above): its package and the Go action of a single line

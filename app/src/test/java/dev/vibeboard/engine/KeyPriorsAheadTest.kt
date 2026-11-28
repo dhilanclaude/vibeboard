@@ -55,6 +55,7 @@ class KeyPriorsAheadTest {
     @BeforeTest fun reset() {
         ShadowInputMethodService.reset()
         VbCollect.data()!!.clear()
+        dev.vibeboard.collect.Keep.resetForTest()   // a gate left open by an earlier test class would refuse timing entries for its first seconds (Keep.allowedLate)
         KeyPriors.resetForTest(); LiveDecoder.reset()
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
         VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())

@@ -36,10 +36,12 @@ class SpaceParams(
     val keyPrior: Double = OffsetBuilder.KEY_PRIOR,
     /** weight (in taps) of the prior spread and of zero offset in the space statistics, as the group prior of the offsets */
     val spacePrior: Double = OffsetBuilder.GROUP_PRIOR,
+    /** smallest vertical spread of the Space taps, in P: about the smallest of one person on public taps (How We Type, robust spread of the taps aimed at Space, 54 typists: min 0.12, median 0.24) */
     val sigmaSpaceFloorP: Double = 0.12,
+    /** smallest vertical spread of a letter's taps, in P: about the smallest of one person on public taps (How We Type, 60 typists: min 0.14, median 0.23) */
     val sigmaLetterFloorP: Double = 0.15,
-    /** spread assumed with no data, in P */
-    val sigmaPriorP: Double = 0.25,
+    /** spread assumed with no data, in P: the median vertical spread of one person's letter taps on public taps (How We Type: 0.232; Space taps 0.235) */
+    val sigmaPriorP: Double = 0.23,
     /** factor on the ratio of how often a Space and the letter are typed: below 1 moves the boundary less */
     val priorScale: Double = 1.0,
     /** correct the Space statistics for being cut off at the stock edge of the bar */
@@ -69,7 +71,11 @@ class SpaceParams(
         const val MIN_LETTER_TAPS = 60.0
         const val MIN_KEY_TAPS = 8.0
         const val TAIL_K = 4.5
-        /** the guard of the "bold" setting */
+        /**
+         * the guard of the "bold" setting: the letter keeps its taps down to two of its own spreads below its landing point. On public taps (How We Type,
+         * bottom-row letters, 2,545 taps, each in its typist's own spread) 2.1 % lie beyond that (a normal distribution: 2.3 %), so the guard gives away
+         * what a normal distribution says; beyond 4.5 spreads ([TAIL_K]) 0.04 %
+         */
         const val TAIL_K_BOLD = 2.0
         const val MIN_COLUMN_SPACE_TAPS = 5.0
     }

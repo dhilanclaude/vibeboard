@@ -23,8 +23,9 @@ The text in the app's data screen says that mostly numbers are stored and lists 
 
 ## What is recorded, and when
 
-Recording happens only while you type in an ordinary text field. **Nothing is recorded** (the words are only counted by field type, without
-their text) in password fields, fields that ask for no personalized learning, incognito mode (also the keyboard's "always incognito"
+Recording happens only while you type in an ordinary text field. **Nothing at all is recorded in password fields** (every kind, PIN and visible-password fields
+included, also while the device is locked): not the text, not a count of words, not a timing, not a log line. **Nothing is recorded** (the words are only counted by field type, without
+their text) in fields that ask for no personalized learning, incognito mode (also the keyboard's "always incognito"
 setting), e-mail-address and web-address fields, the keyboard's own settings fields, and while the device is locked.
 In fields where an app asked for no suggestions the keyboard may show suggestions (the "Always show suggestions" setting, on by default) but learns and records nothing there.
 

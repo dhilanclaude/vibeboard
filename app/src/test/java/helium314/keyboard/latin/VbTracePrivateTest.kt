@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  * events were not recorded; with the switch, entries without fingerprints marked priv=1; password-like fields never.
  */
 class VbTracePrivateTest : VbInputHarness() {
-    @AfterTest fun off() { EditorTrace.start(false, false, null, 0, 0, false); Keep.setPrivate(false) }
+    @AfterTest fun off() { EditorTrace.start(false, false, null, 0, 0, false); Keep.resetForTest() }
 
     private fun privateField(switch: Boolean) {
         EditorTrace.start(true, false, true, switch, "com.example.search", 0x80001, 0xe000003, false)
@@ -72,6 +72,24 @@ class VbTracePrivateTest : VbInputHarness() {
         Keep.setPrivate(true)
         type("secret")
         assertEquals(0, EditorTrace.size())
+    }
+
+    @Test fun `a password field records nothing with the private switch on, even where only the gate says it is a password field`() {
+        // the editor info says nothing about a password (hard-off false), the collection runtime closed the gate for one: the second layer
+        EditorTrace.start(true, false, true, true, "p", 0x81, 0, false)
+        Keep.setPrivate(true, true)
+        val refused = Keep.refusedCount()
+        val before = EditorTrace.size()
+        type("secret qzx")
+        assertEquals(before, EditorTrace.size(), "no entry")
+        assertFalse(EditorTrace.export().contains("private-gap"), "not even a gap marker: the count of events is not recorded")
+        assertTrue(Keep.refusedCount() > refused, "only the in-memory refusal count advanced")
+        // a password field of the next kind does the same, and a field after it records again
+        Keep.setPrivate(false)
+        EditorTrace.start(true, false, false, false, "p", 0x24001, 0x6, false)
+        type("b")
+        assertTrue(EditorTrace.size() > before, "an ordinary field after it records")
+        assertFalse(EditorTrace.export().contains("private-gap"), "the password field left no gap entry behind")
     }
 
     @Test fun `the switch does nothing while the editor trace itself is off`() {

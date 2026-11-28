@@ -24,7 +24,9 @@ fun strayEval(args: List<String>) {
     fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
     val ref = ex.referenceProfile()
     val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = (a["spread"] ?: "0.9").toDouble()))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
     val chars = charModel(a, lex, dataDir)
@@ -46,8 +48,8 @@ fun strayEval(args: List<String>) {
         it.pDoubleSpace = (a["pds"] ?: LiveParams.P_DOUBLE_SPACE.toString()).toDouble(); it.endMargin = (a["em"] ?: LiveParams.END_MARGIN.toString()).toDouble()
     }
     class Sys(val label: String, val ps: Double, val hb: Boolean, val hold: Boolean, val join: Boolean) {
-        val dec = Decoder(lex, truth, lm, params(ps))
-        val ref0 = if (hb && hold) Decoder(lex, truth, lm, params(0.0)) else null
+        val dec = Decoder(lex, dtruth, lm, params(ps))
+        val ref0 = if (hb && hold) Decoder(lex, dtruth, lm, params(0.0)) else null
         val m = Metrics()
         val lead = HashMap<String, Int>()
         var fj = 0

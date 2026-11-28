@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object Keep {
     @Volatile private var privateField = false
+    /** the closed gate is a password field's (any variation): no timing, no counter, no trace line, nothing at all is recorded; it also reads true until the next field that may be collected from starts */
+    @Volatile private var passwordField = false
     /** bumped whenever the gate closes: a ticket from before is void */
     @Volatile private var epoch = 0
     private val refused = AtomicLong()
@@ -60,12 +62,16 @@ object Keep {
     /** writes refused since the process started (in memory only) */
     @JvmStatic fun refusedCount(): Long = refused.get()
 
-    /** Set by the collection runtime when a field starts and when the user's incognito switch changes (main thread). */
-    @JvmStatic fun setPrivate(private: Boolean) {
+    /** the closed gate belongs to a password field (see [passwordField]) */
+    @JvmStatic fun isPassword(): Boolean = passwordField
+
+    /** Set by the collection runtime when a field starts and when the user's incognito switch changes (main thread). [password]: the field is a password field. */
+    @JvmStatic @JvmOverloads fun setPrivate(private: Boolean, password: Boolean = false) {
+        passwordField = private && password
         if (private && !privateField) epoch++
         if (!private && privateField) openedAtNs = System.nanoTime()
         privateField = private
     }
 
-    fun resetForTest() { privateField = false; epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
+    fun resetForTest() { privateField = false; passwordField = false; epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
 }

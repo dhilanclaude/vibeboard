@@ -59,7 +59,7 @@ fun Preference(
     modifier: Modifier = Modifier,
     description: String? = null,
     @DrawableRes icon: Int? = null,
-    enabled: Boolean = true, // vibeboard: false greys the row and ignores clicks
+    enabled: Boolean = true, // vibeboard: false grays the row and ignores clicks
     value: @Composable (RowScope.() -> Unit)? = null,
 ) {
     Row(

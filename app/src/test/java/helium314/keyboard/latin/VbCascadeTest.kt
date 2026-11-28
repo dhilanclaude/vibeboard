@@ -86,6 +86,7 @@ class VbCascadeTest : VbInputHarness() {
         core = LlmGlueCore({ true }, VbCollect::currentEventId, { l -> ShadowScorer(engine, l) }, sink, hook = DecoderShadow, modelReady = { true })
         LlmGlue.setCoreForTest(core)
         VbCollect.data()?.clear()
+        dev.vibeboard.collect.Keep.resetForTest()   // a gate left closed by an earlier test class (a password field) would refuse the model's late answer
         setText("")
     }
 

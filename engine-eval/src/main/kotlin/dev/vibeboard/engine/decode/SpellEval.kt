@@ -70,14 +70,16 @@ fun spellEval(args: List<String>) {
     val dataDir = a["data"] ?: error("data=DIR")
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "100000").toInt(), 0.02)
     val chars = charModel(a, lex, dataDir)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val all = readPairs(a["pairs"] ?: error("pairs=FILE"))
     val partIdx = if ((a["part"] ?: "B") == "A") 0 else 1
     val pairs = all.filterIndexed { i, _ -> i % 2 == partIdx }.filter { (t, r) -> r in lex && t !in lex }.distinct()
-    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val moves = textStats("$dataDir/train.txt", 50000).let { (l, d) -> MoveModel.fromCounters(ex::counter, l, d) }
     val rnd = Random((a["seed"] ?: "5").toLong())
     class Sys(val label: String, val run: (DoubleArray, DoubleArray, List<String>) -> String)
     val plain1 = PlainCorrector(lex, 1); val plain2 = PlainCorrector(lex, 2)
@@ -97,7 +99,7 @@ fun spellEval(args: List<String>) {
             lmName.startsWith("asset:") -> AssetLm(NgramAsset.read(File(lmName.substring(6)).readBytes()), lex, chars)
             else -> error("lm=$lmName")
         }
-        val d = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
+        val d = Decoder(lex, dtruth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.0").toDouble(), apostropheMargin = (a["apos"] ?: "3.0").toDouble(), beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
             spelling = if (rate > 0 && !chan) SpellingModel.default(rate, (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null,
             channel = if (rate > 0 && chan) SpellingChannel.fromCounts(rate) else null))
         systems += Sys("decoder %s, %s %.3f".format(lmName.substringAfterLast('/'), if (chan) "channel" else "flat", rate)) { x, y, ctx -> d.decode(x, y, ctx).output }
@@ -139,13 +141,15 @@ fun spellDiag(args: List<String>) {
     val dataDir = a["data"] ?: error("data=DIR")
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
     val chars = CharModel(lex.words)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val partIdx = if ((a["part"] ?: "A") == "A") 0 else 1
     val pairs = readPairs(a["pairs"]!!).filterIndexed { i, _ -> i % 2 == partIdx }.filter { (t, r) -> r in lex && t !in lex }.distinct()
-    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val moves = textStats("$dataDir/train.txt", 50000).let { (l, d) -> MoveModel.fromCounters(ex::counter, l, d) }
     val rnd = Random(5)
     val byWord = HashMap<String, MutableList<List<String>>>()
     val anyCtx = ArrayList<List<String>>()
@@ -153,7 +157,7 @@ fun spellDiag(args: List<String>) {
     val contexts = pairs.map { (_, r) -> byWord[r]?.let { it[rnd.nextInt(it.size)] } ?: anyCtx[rnd.nextInt(anyCtx.size)] }
     val asset = NgramAsset.read(File(a["asset"]!!).readBytes())
     val uniLm = UnigramLm(lex, chars); val ngLm = AssetLm(asset, lex, chars)
-    fun dec(lm: LanguageModel) = Decoder(lex, truth, lm, DecoderParams(alpha = 1.6, margin = 3.0, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03)))
+    fun dec(lm: LanguageModel) = Decoder(lex, dtruth, lm, DecoderParams(alpha = 1.6, margin = 3.0, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03)))
     val du = dec(uniLm); val dn = dec(ngLm)
     val taps = pairs.map { (t, _) -> sim.typeLetters(t, rnd, true) }
     val words = asset.words().toHashSet()
@@ -195,16 +199,19 @@ fun spellShow(args: List<String>) {
     val dataDir = a["data"] ?: error("data=DIR")
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = if (a["touch"] == "generic") TouchModel.simple(geometry, 0.30, tailWeight = 0.04, tailScale = 3.0) else TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val generic = a["touch"] == "generic"
+    val truth = if (generic) tp.genericTypist(geometry) else tp.typist(geometry, touchSums)   // the simulated typist
+    val dtruth = if (generic) tp.genericDecoder(geometry) else tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
     val chars = charModel(a, lex, dataDir)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
-    val moves = if (a["touch"] == "generic") MoveModel() else MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val moves = if (a["touch"] == "generic") MoveModel() else textStats("$dataDir/train.txt", 50000).let { (l, d) -> MoveModel.fromCounters(ex::counter, l, d) }
     val lm: LanguageModel = a["lm"]?.takeIf { it.startsWith("asset:") }?.let { AssetLm(NgramAsset.read(File(it.substring(6)).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
     val ctx = a["ctx"]?.split('_') ?: emptyList()
     for (spec in (a["rates"] ?: "0.03,c0.06").split(',')) {
         val chan = spec.startsWith("c"); val rate = spec.removePrefix("c").toDouble()
-        val d = Decoder(lex, truth, lm, DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0,
+        val d = Decoder(lex, dtruth, lm, DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0,
             spelling = if (!chan) SpellingModel.default(rate) else null, channel = if (chan) SpellingChannel.fromCounts(rate) else null))
         for (w in (a["words"] ?: "tommorow,definately").split(',')) {
             val (x, y) = sim.typeLetters(w, java.util.Random(1), true)
@@ -226,15 +233,17 @@ fun spellSpeed(args: List<String>) {
     val dataDir = a["data"] ?: error("data=DIR")
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
     val chars = charModel(a, lex, dataDir)
     val lm: LanguageModel = a["lm"]?.takeIf { it.startsWith("asset:") }?.let { AssetLm(NgramAsset.read(File(it.substring(6)).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
-    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val moves = textStats("$dataDir/train.txt", 50000).let { (l, d) -> MoveModel.fromCounters(ex::counter, l, d) }
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     fun p(ch: SpellingChannel?) = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = 2.5, shortUnknownMaxLen = 3,
         unknownMargin = 2.0, spelling = SpellingModel.default(0.03), channel = ch)
-    val decs = listOf("flat 0.03" to Decoder(lex, truth, lm, p(null)), "channel ${a["rate"] ?: "0.3"}" to Decoder(lex, truth, lm, p(SpellingChannel.fromCounts((a["rate"] ?: "0.3").toDouble()))))
+    val decs = listOf("flat 0.03" to Decoder(lex, dtruth, lm, p(null)), "channel ${a["rate"] ?: "0.3"}" to Decoder(lex, dtruth, lm, p(SpellingChannel.fromCounts((a["rate"] ?: "0.3").toDouble()))))
     val rnd = java.util.Random(7)
     val n = (a["words"] ?: "3000").toInt()
     val toks = ArrayList<SimToken>()

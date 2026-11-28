@@ -48,7 +48,7 @@ fun SwitchPreference(
     key: String,
     default: Boolean,
     description: String? = null,
-    enabled: Boolean = true, // vibeboard: false greys the row
+    enabled: Boolean = true, // vibeboard: false grays the row
     allowCheckedChange: (Boolean) -> Boolean = { true }, // true means ok, usually for showing some dialog
     onCheckedChange: (Boolean) -> Unit = { },
 ) {

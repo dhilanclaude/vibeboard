@@ -32,10 +32,10 @@ Booleans are 0/1.
   `-1` for ctx `first`.
 * A tap is labeled only once its word is final (two further words committed, field left, keyboard hidden, cursor moved
   by the user, or 30 s idle).
-* **Never collected**: password fields, fields with no-personalized-learning, fields that ask for no suggestions, incognito mode,
+* **Never collected**: password fields (every variation, also on a locked device: nothing at all is recorded there, not even a count, no timing, no trace line), fields with no-personalized-learning, fields that ask for no suggestions, incognito mode,
   email-address and URI fields, the app's own fields, a locked device. Private fields (no-personalized-learning, no suggestions
   asked for, incognito; engine-decoder.md section 43) follow the composing word in memory for the typing machinery and keep nothing,
-  not even a count. Words typed in the others (password, e-mail, URI, own app, locked) are only counted in
+  not even a count. Words typed in the others (e-mail, URI, own app, locked) are only counted in
   `words_skipped.<class>`.
 
 ## Document
@@ -616,8 +616,7 @@ thread), `key_shadow_modes`.
 * P is the median over letter keys of (key width + horizontal gap); "keyboard width" is the keyboard's occupied width (the
   view is narrower than the screen in one-handed mode).
 * Words typed in fields without a composing word (suggestions off, as in password fields) produce no word events: their
-  letters are not buffered at all and `words_skipped.*` only counts words of fields that do compose (incognito, no-learning,
-  email, URI, the app's own fields, locked device).
+  letters are not buffered at all and `words_skipped.*` only counts words of fields that do compose (email, URI, the app's own fields, locked device; never password, incognito or no-learning fields).
 * Stages recorded: `suggest` (every suggestion computation, n = typed length), `keyboard_start` (onStartInputView),
   `keyboard_show` (onWindowShown), `store_load`, `store_save`. Other code adds stages with `Timing.record(stage, ms, n)`, and
   adds a stage to one tuning event with `VbCollect.attachStage(eventId, stage, ms)`.

@@ -42,7 +42,7 @@ java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt merge --csv shard*.res   #
 
 `SYSFILE` has one system per line: `label kind key=value ...` with kind `literal`, `hit`, `plain1`, `plain2` or `dec` (keys: `lm=uni|ngram|real`,
 `alpha`, `margin`, `beam`, `prune`, `edits`, `topk`, `tk`, `moves`, `touch=personal|half|group|printed|printedL`, `tscale`, `hidden`, `hsprior`, `pot`,
-`ooctx`); global keys `tail=W,S`, `spread`, `unk`, `charw`, `ool`, `lexicon`. The real model needs
+`ooctx`); global keys `tail=W,S` (the typist's wide component), `dtail=W,S` (the decoding systems' touch models'; both default to the app's 4 % at 4 times), `spread` (default 1), `unk`, `charw`, `ool`, `lexicon`. The real model needs
 `-Dvb.llm.lib=<libvb_llm.so> -Dvb.llm.model=<gguf>`. Shards with different `seed=` are independent and run in parallel (one JVM each).
 The seeds used for tuning (dev text) and for the final table (test text) are disjoint.
 
@@ -75,7 +75,7 @@ a core Gaussian, 4 % a wide Gaussian (3 times the covariance), 0.2 % uniform; th
 toward the key's row-and-hand group (10 pseudo-taps for the mean, 15 for the covariance) and the groups toward the pooled letters (30). Keys without
 data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at truncation-corrected values
 estimated from the export (not published), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
-scaled by 0.9 (section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
+scaled by `spread` (default 1: as fitted; section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
 printed centers. Digits are keys like any other, so "5 for t" is an ordinary touch whose density under `t` is small but not negligible
 (the wide component and the uniform share provide the tail).
 
@@ -137,7 +137,7 @@ seed sets of the two are disjoint). For each word:
 - substitutions by a neighboring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
   literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
 - between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
-  (a missed space: 2.8 % of tokens, an assumption); a space that lands on any other
+  (a missed space; how often depends on the typist's space model: on public taps, How We Type, 2.6 % of the taps aimed at Space land on a letter key); a space that lands on any other
   key is drawn again;
 - words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
   of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
@@ -145,9 +145,14 @@ seed sets of the two are disjoint). For each word:
 - the language model sees the words committed so far in the sentence by the system under test (its own mistakes included); `ctx-true` in section 5.3
   uses the true words instead.
 
-**Calibration.** Drawn from the fitted model (covariance as fitted) the simulated typist's nearest-printed-key error rate came out higher than in the real
-tap sample of the export, so the simulated typist uses the covariance scaled by 0.9 (`spread=0.9`); with it the simulated text is a little noisier
-than the labeled sample, which is biased toward correct taps (plain tier). The rates of the sample itself are not published here (section 5.1). The decoder gets the same model.
+**Calibration.** The simulated typist is drawn from the fitted model with the covariance as fitted (`spread=1`, the default: nothing is calibrated in the
+code). Whether drawn taps are noisier than the labeled tap sample of an export can be checked with `EvalMain selfcheck` (the wrong-key rate of the sample
+against that of taps drawn from the fitted model; `spread=A,B,...` scans several factors); an operator who finds the drawn taps noisier than their own
+sample may pass a `spread` below 1 on the command line. That is the operator's choice against their own data, and no such value is built into the code or
+published here (the rates of the sample are not published either, section 5.1). The decoder gets the same model by default. `tail=W,S` sets the
+typist's wide component (share, variance factor) and `dtail=W,S` that of every decoding system's touch model; both default to the app's tail
+(`TapFieldParams.TOUCH_TAIL_WEIGHT` x `TOUCH_TAIL_SCALE`: 4 % at 4 times the covariance, fitted on public How We Type taps), so a run can give the
+typist a different tail from the one the decoder assumes.
 
 ## 5. Results
 
@@ -165,7 +170,7 @@ intended words. Time = decoder milliseconds per token, JVM 17 on a 30-core x86 s
 The touch model was validated against the uniform reservoir of labeled taps in one typist's export (the maintainer's, taken on one phone and one key
 geometry): five folds, each fold fitted from the other four (the statistics cells contain the sample's taps and are not used here); held-out log-likelihood
 per tap, split by thumb. The variants compared were: an isotropic Gaussian at the printed key centers; the row-and-hand group only (mean and covariance);
-per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 % at 3 times the covariance), which is the model used; and
+per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 %; the factor is the `tail=` option, default the app's), which is the model used; and
 heavier tails (10 % and 20 % at 5 times). The personal model beat the printed isotropic one clearly; most of the gain was already in the row-and-hand
 group, the per-key part added a little, and the heavier tails were worse. The key decision on the same folds was also compared (nearest printed
 center, nearest shifted center as in the personal hit-region rule, most likely key under the model): the shifted center and the model both made
@@ -2077,7 +2082,7 @@ starts persisting something without being one of the gated stores or a reviewed 
 **What is not covered.** HeliBoard's own learning (user history dictionary) keeps HeliBoard's own gating (`mIncognitoModeEnabled`), which
 already learns nothing in these fields. A key-target job that finishes after the next ordinary field has started, more than 2 s after the private
 field ended, could still record its timing entry (the jobs take milliseconds). Counters `words_skipped.incognito` and `words_skipped.no_learning`
-stop counting (nothing is kept from those fields); `words_skipped.password/email/uri/...` count as before. No export field and no decision
+stop counting (nothing is kept from those fields); `words_skipped.email/uri/...` count as before; a password field keeps nothing at all (the gate is closed for it, [Keep.isPassword]: no counter, timing entry or trace line), and a password field on the lock screen is a password field. No export field and no decision
 rule changed (no schema or rule-version bump).
 
 **Tests.** `VbPrivateFieldsTest` types a scripted session (slips, a decoder correction, a missed space, Backspace, a pick, a capital, an
@@ -4694,3 +4699,48 @@ With the learned decision weights acting, `WordWeights.margin` gave a literal of
 - **Learned entries list** (Your data and privacy, "What the keyboard has learned"; in the settings search): the personal store's words, the learned capitals, the sign words, the addresses and the learned corrections, each kind with its count, searchable, each entry with "Forget". It reads the existing stores on a background thread, stores nothing new, is shown on the device only and lists nothing from private fields (nothing from them is stored).
 - Key-shape caches are released on trim memory and destroy (audit finding 31). Benchmark: the regression benchmark now also has "app defaults" rows (decoder options read from the build's own constants, so a changed default is seen).
 - While Backspace is held the refresh is shown though a finger is down (`StripRequest.held`: the finger is the Backspace's, no key is under it); with no context the table knows (names, other languages) the neutral fill falls back to the sentence starts. Digit slips ("5he") are read only where the QWERTY top row sits under the digits of the layout shown (`DigitSlips.rowIsQwerty`, audit finding 29); other layouts get no digit-to-letter reading.
+
+## 104. Constants from public data (branch p2-publicconst, rule version 29; export schema unchanged)
+
+**Rule.** A constant, default or bound in the code is justified by public data, by geometry or a derivation, by the public-text simulation (section 4), or
+it is a stated assumption or design choice. What is specific to one person is learned on that person's phone from its own counters, with the constant only
+as the starting point. `docs/constants-provenance.md` is the registry for the touch and decision files (ShadowTouch, TapField, SpaceEdge, HitOffsets,
+LiveParams): every `const val` there has a row with its value, its class and its source, and `PrivateDataGuardTest` fails when a constant is missing,
+when its value differs, or when a row names no source.
+
+**Public data.** How We Type (Jiang et al., CHI 2020): the mobile typing log of 30 people in two postures (one finger, two thumbs), 28,111 taps labeled by
+the target sentence (so the labels do not depend on any decision rule), key pitch P = 130 px. Used for research only and not redistributed; only the
+numbers below are quoted. The text statistics come from the evaluation's public text (oasst1 and hh-rlhf human turns, train split).
+
+**What changed.**
+
+| constant | before | now | source |
+|---|---|---|---|
+| decoder touch tail (ShadowTouch.TAIL_WEIGHT x TAIL_SCALE) | 4 % x 3 | 4 % x 4 (the key decision's TapFieldParams.TOUCH_TAIL_*) | How We Type letter taps, decision log-loss: Gaussian 0.148, 4 % x 3 0.102, 4 % x 4 0.095, 4 % x 8 0.089 (section 102; x 4 for the reasons given there) |
+| letters per word for the move rates (ShadowTouch.AVG_LETTERS) | 4.3 | 4.8 | public text: 4.82 letters per word |
+| doubled-letter positions per word (ShadowTouch.AVG_DOUBLES) | 0.3 | 0.09 | public text: 0.093; the simulation has always used these two values (engine-eval textStats) |
+| space edge: spread with no data (SpaceParams.sigmaPriorP) | 0.25 | 0.23 | median vertical spread of one person's letter taps 0.232 P (60 typist-postures; Space taps, robust: 0.235) |
+| simulated typist's covariance factor (engine-eval `spread`) | 0.9 | 1 | no calibration by default; an operator may calibrate against their own labeled sample on the command line |
+| simulated typist's tail (engine-eval `tail`) and the decoders' tail (`dtail`, new) | 4 % x 3, one option | both 4 % x 4 by default, separate options | as the app |
+
+Kept, now with a public source: the space edge's floors (Space 0.12 P: the smallest robust spread of one person's Space taps is 0.12; letters 0.15 P: the
+smallest letter spread is 0.14) and the "bold" guard of two spreads (bottom-row letter taps beyond two of their typist's own spreads: 2.1 % of 2,545, a
+normal distribution 2.3 %; beyond 4.5, the "cautious" guard, 0.04 %). Kept as assumptions, said so in their comments: the half-life of the learned key
+centers (one week: no public data follows one person's taps over weeks; where the centers go is learned on the device), the generic slip share 0.01 (How
+We Type puts at most 1.5 % of letter taps in another letter's central half, an upper bound because labels come from aligning the final text). For
+comparison, How We Type has 2.6 % of the taps aimed at Space landing on a letter key and 3.5 % above the bar's top edge.
+
+**Learned on the device, unchanged.** The touch model's per-key centers and spreads (ShadowTouch fits the phone's own cell sums once it has 300 labeled
+letter taps), the slip share (the phone's own core slips against the generic share), the per-word mistake rates behind the move model
+(MoveModel.fromCounters on the phone's own counters, the defaults only before 50 labeled words), the learned key centers and the space edge, the context
+weight and the decision weights. Rule 29 changes no stored format, and the word features are kept (the touch term differs only beyond about six spreads
+from a key; the edit prices by 0.1 to 0.2 nats): LearnerMigrationTest checks that what rule 28 learned is in effect after the upgrade.
+
+**Password fields record nothing.** A password field of any kind, including number, visible and web passwords and a password field on the lock screen,
+keeps nothing at all: no statistic, no count of words, no timing, no trace line (even with the private-field trace on) and no learned value; typing in one
+leaves every store byte for byte unchanged. The gate closes as the field's input starts and stays closed until the next ordinary field begins, so a late
+result from a password field is refused. Other fields that keep nothing (e-mail and web-address fields) still count words by field type, without their text.
+Tests: VbPrivateFieldsTest (every password variation closes the gate; nothing kept, not even a count; nothing typed there lands later), VbTracePrivateTest.
+
+**Not verified.** The effect of the new tail and move rates on a phone (the simulation's numbers are in the change's notes); How We Type is Finnish
+transcription typing on one phone model, so its numbers are a reference, not every typist.
