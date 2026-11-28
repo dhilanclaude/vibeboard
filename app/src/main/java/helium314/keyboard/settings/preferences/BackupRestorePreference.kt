@@ -73,6 +73,7 @@ fun BackupRestorePreference(setting: Setting) {
                 restoreLauncher.launch(intent)
             },
             onConfirmed = {
+                dev.vibeboard.collect.VbCollect.refreshBackupCopies() // vibeboard: the learned data goes into the file as the plain copies in vb_backup/, written now (switch "Include learned data in Android backup" on)
                 val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Calendar.getInstance().time)
                 val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
                     .setAction(Intent.ACTION_CREATE_DOCUMENT)
@@ -136,6 +137,14 @@ private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLaun
                         fileStream.close()
                         zipStream.closeEntry()
                     }
+                    // vibeboard: the plain copies of the learned data (BackupTransport; they exist while "Include learned data in Android backup" is on)
+                    dev.vibeboard.collect.BackupZip.copies(ctx).forEach {
+                        val fileStream = FileInputStream(it).buffered()
+                        zipStream.putNextEntry(ZipEntry(dev.vibeboard.collect.BackupZip.ENTRY_DIR + it.name))
+                        fileStream.copyTo(zipStream, 1024)
+                        fileStream.close()
+                        zipStream.closeEntry()
+                    }
                     val dbFile = ctx.getDatabasePath(Database.NAME)
                     if (dbFile.exists()) {
                         val fileStream = FileInputStream(dbFile).buffered()
@@ -194,6 +203,9 @@ private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLau
                                     }
                                 }
                                 anyMatch = true
+                            } else if (entry.name.startsWith(dev.vibeboard.collect.BackupZip.ENTRY_DIR)) {
+                                if (!dev.vibeboard.collect.BackupZip.restore(ctx, entry.name, zip)) Log.w("AdvancedScreen", "skipping backup entry ${entry.name}")
+                                anyMatch = true
                             } else if (backupFilePatterns.any { entry.name.matches(it) }) {
                                 if (!restoreEntryToDir(zip, filesDir, entry.name)) {
                                     Log.w("AdvancedScreen", "skipping unsafe backup entry ${entry.name}")
@@ -224,6 +236,8 @@ private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLau
                     throw Exception("nothing to restore in the given file")
 
                 Database.copyFromDb(restoredDb, ctx)
+                // vibeboard: what the file does not carry stays: the encrypted learned data and the imported model (restoring replaced the whole files folder before)
+                for (keep in listOf("vibeboard", "llm")) { val old = File(filesDir2, keep); if (old.exists() && !File(filesDir, keep).exists()) old.renameTo(File(filesDir, keep)) }
                 filesDir2.deleteRecursively()
                 deviceProtectedFilesDir2.deleteRecursively()
                 if (Looper.myLooper() == null)

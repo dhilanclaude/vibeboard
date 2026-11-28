@@ -19,12 +19,12 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * The backup copy of the learned data (preference [LearnedBackup.PREF], off by default).
+ * The backup copy of the learned data (preference [LearnedBackup.PREF], on by default).
  *
  * The encrypted stores cannot go into an Android backup: their Keystore keys stay on the phone (and the key that protects them
  * cannot be used while the phone is locked, which is when the nightly backup runs). So while the preference is on, every time a
  * store has been saved a plain, compressed copy of its learned part is written to `files/vb_backup/` (not excluded from backup,
- * so the normal backup rules carry it; no BackupAgent is involved). The statistics part holds numbers only (no tap sample, no
+ * so the normal backup rules carry it;, with the switch on the agent [VbBackupAgent] lets the framework take them). The statistics part holds numbers only (no tap sample, no
  * logs); the capitals part holds the learned words.
  *
  * After a restore or a phone-to-phone transfer the framework puts the files back before the keyboard starts. A copy is told
@@ -164,7 +164,7 @@ class BackupTransport(
 /** Preference of the backup copy and the shared instance. */
 object LearnedBackup {
     const val PREF = "vb_backup_learned"
-    const val DEFAULT = false
+    const val DEFAULT = true   // on by default (2026-11-28, the user: everything is backed up unless switched off); off leaves the settings only, see BackupPolicy
 
     private var instance: BackupTransport? = null
 

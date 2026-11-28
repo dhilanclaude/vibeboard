@@ -621,6 +621,13 @@ object KeyViz {
     /** the prior for the current state was published (prior thread) */
     @JvmStatic fun published() = changed()
 
+    /**
+     * Whether a prior is on its way for the current state (the picture may wait for it a moment, and holds the last one on screen up to [HOLD_MS] meanwhile). Never while the key targets
+     * are held still: no prior is computed then, the picture is the decision without context and is drawn at once (it used to wait for a prior that could not come: 150 ms,
+     * and 1.5 s more when the last picture had one).
+     */
+    internal fun priorExpected(): Boolean = KeyPriors.computeWanted() && !KeyPriors.paused
+
     private fun request() {
         if (!active()) return
         try {
@@ -631,8 +638,9 @@ object KeyViz {
             if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
+            android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
-                KeyPriors.wanted() && !KeyPriors.paused, KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
+                KeyPriors.wanted() && !KeyPriors.paused, priorExpected(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
         } catch (_: Throwable) {}
     }
@@ -656,6 +664,7 @@ object KeyViz {
             if (snap == null && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
                 l0.prior.signature == r.signature && lp0.w == r.w && lp0.h == r.h &&
                 (lp0.keyboard === r.keyboard || fingerprint(lp0.keyboard) == fingerprint(r.keyboard))) {
+                android.util.Log.d("VbKeyViz", "waits for a prior: the last picture stays, asked again in $HOLD_MS ms (hold ${KeyPriors.pauseState})")
                 heldFor = r.state
                 held.incrementAndGet()
                 main.postDelayed(requestRunnable, HOLD_MS)
@@ -675,6 +684,7 @@ object KeyViz {
                 return
             }
             val t0 = SystemClock.uptimeMillis()
+            android.util.Log.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
             val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt)
             if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)

@@ -21,6 +21,8 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             android:roundIcon="@mipmap/ic_launcher_round"
             android:supportsRtl="true"
             android:allowBackup="true"
+            android:backupAgent="dev.vibeboard.collect.VbBackupAgent"
+            android:fullBackupOnly="true"
             android:fullBackupContent="@xml/vb_backup_rules"
             android:dataExtractionRules="@xml/vb_data_extraction_rules"
             android:defaultToDeviceProtectedStorage="true"

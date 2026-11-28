@@ -86,7 +86,8 @@ object KeyLabels {
         // context (KeyPriors.zeroField), or the printed places if there is none
         val zero = if (snap != null) null else {
             if (!KeyPriors.paused && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come
-            KeyPriors.zeroFor(keyboard) ?: run { setTargets(null, null); return }
+            val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
+            zf ?: run { setTargets(null, null); return }
         }
         if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode) return
         computedMode = KeyPriors.mode
