@@ -93,7 +93,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // corrector replaces (the other signs only get learned words: dev.vibeboard.typing.Handles.isProtected)
         val vbTokenKind = wordComposer.vbHandleKind
         val vbHandle = wordComposer.isVbHandle || (vbTokenKind != dev.vibeboard.typing.Handles.NONE && wordComposer.vbHandlePrefix != null && !wordComposer.isBatchMode
-            && typedWordString.isNotEmpty() && dev.vibeboard.personal.VbPersonal.tokenUses(vbTokenKind, (wordComposer.vbHandlePrefix + typedWordString).lowercase()) > 0)
+            && typedWordString.isNotEmpty() && dev.vibeboard.personal.VbPersonal.tokenKnown(vbTokenKind, (wordComposer.vbHandlePrefix + typedWordString).lowercase()))
         val isCorrectionEnabled = vbCorrectionSwitch && !vbHandle
         val resultsArePredictions = !wordComposer.isComposingWord
         val capsMode = getCapsModeForTyping(wordComposer, keyboard)
@@ -244,7 +244,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: what the shadow decoder needs for this word (it scores as the live rule would, switch or not): references only, nothing is computed here
         if (DecoderShadow.wanted() && typedWordString.isNotEmpty() && !resultsArePredictions && dev.vibeboard.collect.VbCollect.collecting())
             LiveDecoder.noteForShadow(LiveDecoder.ShadowNote(typedWordString, ngramContext, FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), decoderEligible,
-                if (vb.decoderCorrects) (if (hasAutoCorrection) 1 else 0) else -1, if (vb.decoderCorrects && hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null))
+                if (vb.decoderCorrects) (if (hasAutoCorrection) 1 else 0) else -1, if (vb.decoderCorrects && hasAutoCorrection) suggestionsList.getOrNull(1)?.word else null,
+                if (decoderEligible) LiveDecoder.extrasFor(typedWordString, learnedPair?.let { Pair(it.decoderWord, it.prior) }) else LiveDecoder.DecodeExtras.NONE))
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
         val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true
         val decoderDecision = if (rawDecoderDecision != null && rawDecoderDecision.keep && stockExplicit) { LiveDecoder.deferToStock(typedWordString); null } else rawDecoderDecision

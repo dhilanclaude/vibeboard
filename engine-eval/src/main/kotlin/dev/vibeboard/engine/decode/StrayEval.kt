@@ -39,12 +39,12 @@ fun strayEval(args: List<String>) {
         it.strayWhere = a["where"] ?: "edge"; it.strayNatural = a["natural"] == "1"
         it.strayLast = (a["last"] ?: "0").toDouble(); it.strayLastSpace = (a["lastsp"] ?: "0.5").toDouble()
     }
-    val jm = (a["jm"] ?: "4.0").toDouble()
-    // the phone's live parameters (LiveDecoder, with the n-gram)
-    fun params(ps: Double) = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03),
-        shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0,
-        shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0, pStraySpace = ps, joinMargin = jm,
-        joinSplit = a["jsplit"] != "0", pDoubleSpace = (a["pds"] ?: "0.05").toDouble(), endMargin = (a["em"] ?: "5.0").toDouble())
+    val jm = (a["jm"] ?: LiveParams.JOIN_MARGIN.toString()).toDouble()
+    // the phone's live parameters (LiveParams, the one definition LiveDecoder builds its options from; keys: channel=0 flat spelling model, jm, jsplit, pds, em vary the stray-space options)
+    fun params(ps: Double) = LiveParams.decoderParams(ngram = (a["lm"] ?: "ngram") == "ngram", moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT).also {
+        it.pStraySpace = ps; it.joinMargin = jm; it.joinSplit = a["jsplit"] != "0"
+        it.pDoubleSpace = (a["pds"] ?: LiveParams.P_DOUBLE_SPACE.toString()).toDouble(); it.endMargin = (a["em"] ?: LiveParams.END_MARGIN.toString()).toDouble()
+    }
     class Sys(val label: String, val ps: Double, val hb: Boolean, val hold: Boolean, val join: Boolean) {
         val dec = Decoder(lex, truth, lm, params(ps))
         val ref0 = if (hb && hold) Decoder(lex, truth, lm, params(0.0)) else null

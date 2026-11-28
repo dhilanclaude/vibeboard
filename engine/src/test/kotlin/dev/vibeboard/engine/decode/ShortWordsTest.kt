@@ -4,6 +4,7 @@ package dev.vibeboard.engine.decode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Short words (docs/engine-decoder.md, section "Short words"): one-tap tokens, the extra margin for one- and two-letter literals. Synthetic words. */
 class ShortWordsTest {
@@ -34,6 +35,25 @@ class ShortWordsTest {
         assertEquals("j", kept.output, "an extra margin just above the lead keeps it")
         val still = decoder(DecoderParams(alpha = 1.6, margin = 3.5, unknownMargin = 2.0, shortMargins = doubleArrayOf(0.0, lead - 2.0 - 0.5))).decode(x, y, emptyList(), literalText = "j")
         assertEquals("i", still.output)
+    }
+
+    @Test fun theUnsureWindowSitsOnTheMarginPlusTheShortMarginOfTheLiteral() {
+        // the lead of "i" over the typed "j" is exactly the decision's need: margin + short margin. The window must be centered there, not on the margin alone.
+        val (x, y) = between('j', 'i', 0.45)
+        val p = DecoderParams(alpha = 1.6, margin = 3.5, unknownMargin = 2.0)
+        val r = decoder(p).decode(x, y, emptyList(), literalText = "j")
+        val lead = r.ranked.first { it.text == "i" }.score - r.ranked.first { it.isLiteral }.score
+        val runner = r.ranked[0].score - r.ranked[1].score
+        val t = minOf(0.3, runner / 2)
+        val shorts = doubleArrayOf(0.0, 2.0, 1.0)
+        assertTrue(CascadeRule.unsure(r, lead - 2.0, 2.0, t, lead - 2.0, shorts), "the lead sits on margin + short margin: unsure")
+        assertTrue(!CascadeRule.unsure(r, lead - 2.0, 2.0, t, lead - 2.0, doubleArrayOf(0.0, 0.0, 0.0)), "without the short margin the same numbers are 2 nats away: sure")
+        assertTrue(!CascadeRule.unsure(r, lead, 2.0, t, lead, shorts), "the margin alone (the old window) is 2 nats away from the need: sure")
+        // the decision agrees: with margin lead - 2 and short margin 2.1 the lead is just short of the need, with 1.9 just past it
+        val keeps = decoder(DecoderParams(alpha = 1.6, margin = lead - 2.0, unknownMargin = lead - 2.0, shortMargins = doubleArrayOf(0.0, 2.1))).decode(x, y, emptyList(), literalText = "j")
+        assertEquals("j", keeps.output)
+        val moves = decoder(DecoderParams(alpha = 1.6, margin = lead - 2.0, unknownMargin = lead - 2.0, shortMargins = doubleArrayOf(0.0, 1.9))).decode(x, y, emptyList(), literalText = "j")
+        assertEquals("i", moves.output)
     }
 
     @Test fun aLetterTappedAtItsCentreIsKept() {

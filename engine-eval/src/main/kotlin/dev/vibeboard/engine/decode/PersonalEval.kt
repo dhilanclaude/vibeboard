@@ -129,8 +129,8 @@ fun personalEval(args: List<String>) {
             val sim = Simulator(geometry, touch, SimRates(), lex)
             val rnd = Random(seed * 7919 + 17)
             val toks = test.map { s -> sim.type(s, BooleanArray(s.size) { lex.indexOf(s[it]) < 0 }, rnd) }
-            fun params() = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, spelling = SpellingModel.default(0.03),
-                shortUnknownBonus = 2.5, shortUnknownMaxLen = 3)
+            // the live decoder's options (LiveParams, shared with LiveDecoder), with the n-gram
+            fun params() = LiveParams.decoderParams(ngram = true, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT)
             class Sys(val name: String, val dec: Decoder, val m: PersonalModel?, val cfg: PersonalParams?)
             val systems = ArrayList<Sys>()
             systems.add(Sys("dec", Decoder(lex, touch, bgLm, params()), null, null))

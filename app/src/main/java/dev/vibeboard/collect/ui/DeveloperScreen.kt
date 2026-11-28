@@ -148,6 +148,13 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                     }
                 }
                 Preference(name = stringResource(R.string.vb_learned_gamma_title), description = learnedGamma, onClick = { gammaTick++ })
+                // vibeboard: the touch term with a tail (off by default; docs/engine-decoder.md "A touch term with a tail"): its own learned context weight, the other term in shadow
+                androidx.compose.runtime.key(gTick) {
+                    SwitchPreference(stringResource(R.string.vb_touch_tail_title), key = dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, description = stringResource(R.string.vb_touch_tail_summary)) { on ->
+                        dev.vibeboard.engine.KeyPriors.touchTail = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
+                }
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_model))
                 LlmDeveloperSection()
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_compat))

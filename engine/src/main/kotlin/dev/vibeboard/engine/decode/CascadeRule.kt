@@ -25,15 +25,16 @@ object CascadeRule {
 
     /**
      * Is the decoder's decision for [r] unsure? Either the best hypothesis is less than [t] nats above the runner-up, or the best non-literal hypothesis is
-     * within [t] nats of the margin that decides about the literal, on either side ([margin], [unknownMargin] for a literal outside the lexicon (DecodeResult.literalUnknown), [apostropheMargin]: the decoder's own).
+     * within [t] nats of the margin that decides about the literal, on either side ([margin], [unknownMargin] for a literal outside the lexicon (DecodeResult.literalUnknown), [apostropheMargin]: the decoder's own). The window sits on the margin the decision uses: for a literal of one or two letters it includes [shortMargins] (not for an apostrophe-only form), as in the decoder.
      */
-    fun unsure(r: DecodeResult, margin: Double, apostropheMargin: Double, t: Double, unknownMargin: Double = margin): Boolean {
+    fun unsure(r: DecodeResult, margin: Double, apostropheMargin: Double, t: Double, unknownMargin: Double = margin, shortMargins: DoubleArray = SHORT_MARGINS): Boolean {
         val h = r.ranked
         if (h.size < 2) return false
         val lit = h.firstOrNull { it.isLiteral } ?: return false
         if (h[0].score - h[1].score < t) return true
         val bestOther = h.firstOrNull { !it.isLiteral && it.text != r.literal } ?: return false
-        val need = if (norm(bestOther.text) == norm(r.literal)) apostropheMargin else if (r.literalUnknown) unknownMargin else margin
+        val need = if (norm(bestOther.text) == norm(r.literal)) apostropheMargin
+            else (if (r.literalUnknown) unknownMargin else margin) + shortMargin(r.literal, shortMargins)
         return abs(bestOther.score - lit.score - need) < t
     }
 

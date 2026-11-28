@@ -29,7 +29,12 @@ fun keyPriorEval(args: List<String>) {
     val spread = (a["spread"] ?: "0.9").toDouble()
     // the typist (and the keyboard's model of them): `typist=iso` lands at the printed centers with one isotropic spread (where the earlier one-width assumption is exact)
     val typist = a["typist"] ?: "perkey"
-    val tm = TouchModel.fit(geometry, sums, FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
+    // `typtail=P,S`: the typist's tail (weight, variance factor; default the decoder's 0.04 x 3); `typsd=SX,SY`: a public typist instead of the export's statistics:
+    // printed centers, one width across and one up and down for every letter (pitches; the bar 1.5 x), e.g. the How We Type medians 0.21,0.232
+    val typTail = a["typtail"]?.split(',')?.map { it.toDouble() } ?: listOf(0.04, 3.0)
+    val tm = a["typsd"]?.split(',')?.map { it.toDouble() }?.let { sd ->
+        TouchModel(geometry, geometry.keys.map { k -> val f = if (k.code == 32) 1.5 else 1.0; KeyParams(k.code, 0.0, 0.0, Cov2(f * f * sd[0] * sd[0], 0.0, f * f * sd[1] * sd[1]), 100.0) }, typTail[0], typTail[1], 0.002)
+    } ?: TouchModel.fit(geometry, sums, FitOptions(tailWeight = typTail[0], tailScale = typTail[1], covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", Int.MAX_VALUE, 0.02)
     val chars = CharModel(lex.words, 1.0, 3)
@@ -38,12 +43,11 @@ fun keyPriorEval(args: List<String>) {
     val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
     val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
     val rates = SimRates.fromCounters(ex::counter)
-    // the live decoder's operating point (app LiveDecoder: alpha 1.6, margin 3.5 with the n-gram, apostrophe margin 2, beam 32, spelling 0.03, short unknown bonus 2.5 up to 3 letters)
-    val dec = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
-        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3))
-    // the same decoder with the keyboard's stray-space joins (LiveDecoder: P_STRAY_SPACE 0.001, JOIN_MARGIN 5, P_DOUBLE_SPACE 0.0005, END_MARGIN 5): `join=1`
-    val decJ = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
-        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, pStraySpace = 0.001, joinMargin = 5.0, pDoubleSpace = 0.0005, endMargin = 5.0))
+    // the live decoder's operating point (LiveParams, the one definition LiveDecoder builds its options from; channel=0: the flat spelling model), without the stray-space joins
+    val liveChannel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT
+    val dec = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel).also { it.pStraySpace = 0.0 })
+    // the same decoder with the keyboard's stray-space joins (LiveParams: P_STRAY_SPACE, JOIN_MARGIN, P_DOUBLE_SPACE, END_MARGIN): `join=1`
+    val decJ = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel))
     val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
     // `advfloor=F`: the floor of the confidently wrong prior of `adv=1` systems (default: the same as floor=, i.e. 0.95 on the neighbor)
     val advKp = a["advfloor"]?.let { KeyPriorParams(unknownFloor = it.toDouble()) } ?: kp
@@ -114,7 +118,9 @@ fun keyPriorEval(args: List<String>) {
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
             o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
             o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble())!!.let { p ->
-                TapFieldParams(p.gamma, o["fcap"]?.toDouble() ?: p.capNats, o["fcore"]?.toDouble() ?: p.core, p.reach, o["fmin"]?.toDouble() ?: p.minProb, p.spaceFloor, p.minSigma, p.maxSigma, p.walls, p.maxAxisRatio, softReach = o["fsoft"]?.toDouble() ?: p.softReach, taper = o["ftaper"]?.toDouble() ?: p.taper, taperEnd = o["ftend"]?.toDouble() ?: p.taperEnd) } },
+                TapFieldParams(p.gamma, o["fcap"]?.toDouble() ?: p.capNats, o["fcore"]?.toDouble() ?: p.core, p.reach, o["fmin"]?.toDouble() ?: p.minProb, p.spaceFloor, p.minSigma, p.maxSigma, p.walls, p.maxAxisRatio, softReach = o["fsoft"]?.toDouble() ?: p.softReach, taper = o["ftaper"]?.toDouble() ?: p.taper, taperEnd = o["ftend"]?.toDouble() ?: p.taperEnd,
+                    tailWeight = o["ttail"]?.let { t -> if (t == "1") TapFieldParams.TOUCH_TAIL_WEIGHT else t.substringBefore(',').toDouble() } ?: 0.0,
+                    tailScale = o["ttail"]?.takeIf { ',' in it }?.substringAfter(',')?.toDouble() ?: TapFieldParams.TOUCH_TAIL_SCALE) } },
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
             (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }

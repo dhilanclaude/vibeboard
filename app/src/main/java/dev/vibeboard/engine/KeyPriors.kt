@@ -163,24 +163,53 @@ object KeyPriors {
     val FIELD_PROTECTED = TapFieldParams.protected(0.5)
     val FIELD_FREE = TapFieldParams.free(0.5)
     val FIELD_BALANCED = TapFieldParams.balanced(0.5)
-    fun fieldParams(m: TapMode): TapFieldParams {
+    /**
+     * "Touch term with a tail" (off by default; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
+     * a wide Gaussian ([TapFieldParams.TOUCH_TAIL_WEIGHT]) instead of the single Gaussian. Either way the other term is compared tap by tap in shadow
+     * (dev.vibeboard.collect.TailShadow) and has its own learned context weight (dev.vibeboard.collect.VbLearner), so switching loses nothing.
+     */
+    const val PREF_TOUCH_TAIL = "vb_touch_tail"
+    const val DEFAULT_TOUCH_TAIL = false
+    /** that switch (read at the start of a field and when the settings change it) */
+    @Volatile @JvmField var touchTail = DEFAULT_TOUCH_TAIL
+    /**
+     * The default context weight of the touch term with the tail, per mode: the weight the public simulation finds best with that term, scaled by the ratio
+     * today's default (0.5) has to the best weight with the single Gaussian there, so that the tail starts as conservative as the term it replaces
+     * (docs/engine-decoder.md "A touch term with a tail"). Also the center the learner of that term's weight shrinks toward.
+     */
+    const val GAMMA_TAIL_PROTECTED = 0.5
+    const val GAMMA_TAIL_BALANCED = 0.5
+    const val GAMMA_TAIL_FREE = 0.5
+    val FIELD_PROTECTED_TAIL = TapFieldParams.protected(GAMMA_TAIL_PROTECTED).withTail(true)
+    val FIELD_FREE_TAIL = TapFieldParams.free(GAMMA_TAIL_FREE).withTail(true)
+    val FIELD_BALANCED_TAIL = TapFieldParams.balanced(GAMMA_TAIL_BALANCED).withTail(true)
+    /** the default context weight of mode [m] with or without the tail */
+    @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) GAMMA else when (m) {
+        TapMode.FREE -> GAMMA_TAIL_FREE; TapMode.BALANCED -> GAMMA_TAIL_BALANCED; else -> GAMMA_TAIL_PROTECTED
+    }
+    /** the parameters of mode [m] with the touch term in effect */
+    fun fieldParams(m: TapMode): TapFieldParams = fieldParams(m, touchTail)
+    /** the parameters of mode [m] with the touch term [tail] (the shadow compares the term that is not in effect) */
+    fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
-        ContextWeight.custom()?.let { c -> paramsOf(m, c)?.let { return it } }
+        ContextWeight.custom()?.let { c -> paramsOf(m, c, tail)?.let { return it } }
         // "Learn the context weight from my typing" (vb_learn_gamma, off by default): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
-        // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay
-        dev.vibeboard.collect.VbLearner.learnedGamma(m)?.let { g -> paramsOf(m, g)?.let { return it } }
-        return when (m) { TapMode.FREE -> FIELD_FREE; TapMode.BALANCED -> FIELD_BALANCED; else -> FIELD_PROTECTED }
+        // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay. Each touch term has its own learned value.
+        dev.vibeboard.collect.VbLearner.learnedGamma(m, tail)?.let { g -> paramsOf(m, g, tail)?.let { return it } }
+        return if (tail) when (m) { TapMode.FREE -> FIELD_FREE_TAIL; TapMode.BALANCED -> FIELD_BALANCED_TAIL; else -> FIELD_PROTECTED_TAIL }
+        else when (m) { TapMode.FREE -> FIELD_FREE; TapMode.BALANCED -> FIELD_BALANCED; else -> FIELD_PROTECTED }
     }
     /**
-     * [TapFieldParams.of] for a custom or learned weight, made once per mode and weight: the caches of the no-context field and of the key-shape map compare the
-     * params by identity, so a new object per call (the state before) made every draw rebuild them while such a weight was in effect.
+     * [TapFieldParams.of] for a custom or learned weight, made once per mode, touch term and weight: the caches of the no-context field and of the key-shape map
+     * compare the params by identity, so a new object per call (the state before) made every draw rebuild them while such a weight was in effect.
      */
-    private val paramsMemo = arrayOfNulls<TapFieldParams>(TapMode.values().size)
-    private fun paramsOf(m: TapMode, gamma: Double): TapFieldParams? {
-        val c = paramsMemo[m.ordinal]
+    private val paramsMemo = arrayOfNulls<TapFieldParams>(TapMode.values().size * 2)
+    private fun paramsOf(m: TapMode, gamma: Double, tail: Boolean = false): TapFieldParams? {
+        val i = m.ordinal * 2 + (if (tail) 1 else 0)
+        val c = paramsMemo[i]
         if (c != null && c.gamma == gamma) return c
-        val p = TapFieldParams.of(m, gamma) ?: return null
-        paramsMemo[m.ordinal] = p
+        val p = TapFieldParams.of(m, gamma, tail) ?: return null
+        paramsMemo[i] = p
         return p
     }
     /** the context weight (gamma) the decision uses now in the mode in effect: the user's own, else the learned one while it acts, else the default */
@@ -188,7 +217,7 @@ object KeyPriors {
     /** where the context weight in effect comes from: "custom" (the user's number), "learned" (the learner's value, its switch on), "default" */
     @JvmStatic fun gammaSource(m: TapMode = mode): String = when {
         ContextWeight.custom() != null && m != TapMode.OFF -> "custom"
-        dev.vibeboard.collect.VbLearner.learnedGamma(m) != null -> "learned"
+        dev.vibeboard.collect.VbLearner.learnedGamma(m, touchTail) != null -> "learned"
         else -> "default"
     }
     /** the overlay's and the inspector's words for it: " | gamma 0.50 (default)", " | gamma 0.87 (learned)", " | gamma 1.00 (custom)" */
@@ -248,22 +277,23 @@ object KeyPriors {
         @Volatile var publishedNs = 0L
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
-        @Volatile private var fieldP: TapField? = null
-        @Volatile private var fieldF: TapField? = null
-        @Volatile private var fieldB: TapField? = null
+        /** the built functions per mode and touch term (index mode x 2 + tail) */
+        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2)
         @Volatile private var postureField: PostureField? = null
-        /** the single decision function of [m] for this state (built once per mode, any thread; immutable) */
-        fun field(m: TapMode): TapField {
+        /** the single decision function of [m] for this state with the touch term in effect (built once per mode, any thread; immutable) */
+        fun field(m: TapMode): TapField = field(m, touchTail)
+        /** the same with the touch term [tail] (the shadow of the term not in effect) */
+        fun field(m: TapMode, tail: Boolean): TapField {
             // vibeboard: the posture-conditional centers (switch vb_posture_touch, off by default; docs/engine-decoder.md "Posture"): only for a
             // one-thumb posture the detector is sure enough of; two thumbs (and the switch off) keep the function below exactly
             dev.vibeboard.collect.VbPosture.decidingTable(signature, offsets)?.let { pt ->
-                postureField?.let { if (it.table === pt && it.mode == m) return it.field }
-                return buildField(geometry, touch, pt, prior, m).also { postureField = PostureField(pt, m, it) }
+                postureField?.let { if (it.table === pt && it.mode == m && it.field.params.tail == tail) return it.field }
+                return buildField(geometry, touch, pt, prior, m, tail).also { postureField = PostureField(pt, m, it) }
             }
-            val f = when (m) { TapMode.FREE -> fieldF; TapMode.BALANCED -> fieldB; else -> fieldP }
-            if (f != null) return f
-            val built = buildField(geometry, touch, offsets, prior, m)
-            when (m) { TapMode.FREE -> fieldF = built; TapMode.BALANCED -> fieldB = built; else -> fieldP = built }
+            val i = m.ordinal * 2 + (if (tail) 1 else 0)
+            fields.get(i)?.let { return it }
+            val built = buildField(geometry, touch, offsets, prior, m, tail)
+            fields.set(i, built)
             return built
         }
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
@@ -335,13 +365,13 @@ object KeyPriors {
     /**
      * The decision function of [m] for a state: the touch term from the user's touch model ([TapField.sharedSigmas]: one width across, one up and
      * down, the same for every key), the learned centers and the space bar's learned edge of the personal hit regions ([offsets], null when they are
-     * off; with a [prior] the edge without the base rate, [KeyOffset.spaceEdgeContext]), and the context term from [prior] (null: zero, the same function without context).
+     * off; with a [prior] the edge without the base rate, [KeyOffset.spaceEdgeContext]), and the context term from [prior] (null: zero, the same function without context). [tail]: the touch term with the tail (default: the one in effect).
      */
-    fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode): TapField {
+    fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode, tail: Boolean = touchTail): TapField {
         val sg = TapField.sharedSigmas(touch)
         return TapField(geometry, TapField.candidates(geometry), { code ->
             if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
-        }, sg[0], prior, fieldParams(m), sigmaYP = sg[1],
+        }, sg[0], prior, fieldParams(m, tail), sigmaYP = sg[1],
             spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.let { o -> if (prior != null) o.spaceEdgeContext else o.spaceEdge } ?: 0f).toDouble() },
             slip = touch.slip, slipDirections = touch.slipDirections)
     }

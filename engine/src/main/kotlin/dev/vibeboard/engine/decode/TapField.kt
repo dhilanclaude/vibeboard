@@ -60,7 +60,22 @@ class TapFieldParams(
     val taper: Double = 0.0,
     /** where the smooth core reaches its full weight (u; at most 1, on the cell's edge midpoints) */
     val taperEnd: Double = 1.0,
+    /**
+     * The touch term's tail (the option "Touch term with a tail", off by default; docs/engine-decoder.md "A touch term with a tail"). 0: one Gaussian per
+     * key with the shared widths (the function before). Above 0: a key's touch term is the mixture of a narrow Gaussian (weight 1 - [tailWeight]) and a
+     * wide one (weight [tailWeight], variance [tailScale] times the shared one), the narrow variance chosen so that the mixture keeps the shared variance
+     * (the touch model's parametrization, [TouchModel.tailWeight] / [TouchModel.tailScale]). At most [MAX_TAIL_WEIGHT].
+     */
+    val tailWeight: Double = 0.0,
+    val tailScale: Double = TOUCH_TAIL_SCALE,
 ) {
+    /** whether the touch term has the tail */
+    val tail: Boolean get() = tailWeight > 0.0
+
+    /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
+    fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
+        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE)
+
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
         fun protected(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0)
@@ -86,11 +101,25 @@ class TapFieldParams(
         const val FREE_SOFT_REACH = 0.25
         /** beyond this reach penalty (nats) a key is not looked at */
         const val SOFT_MAX = 40.0
-        fun of(mode: TapMode, gamma: Double = 0.5): TapFieldParams? = when (mode) {
+        /**
+         * The tail of the touch term ([TapFieldParams.tailWeight], [TapFieldParams.tailScale]): 4 % of the taps from a component whose variance is 4 times the
+         * shared one (sd 2 times; the narrow part's sd then 0.94 times). Public tap data (How We Type, Jiang et al. CHI 2020: 30 people, one finger and two
+         * thumbs, about 25,000 letter taps labeled by the target sentence, so the labels do not depend on any decision rule) have heavy tails (kurtosis 7
+         * against 3) that a width depending on the time since the previous tap does not explain (0.0005 nats per tap); predicting the aimed key against its
+         * touch-nearest neighbor (base rates as the prior), the single Gaussian scores 0.148 nats per tap, this tail 0.095, the best fit (4 % x 8) 0.089 (held
+         * out by person the best fit gains 0.059). The lighter scale is chosen for robustness and shape: in the public simulation it is better than the single
+         * Gaussian, or within noise of it, for each of three simulated typists (heavy-tailed, Gaussian, moderate), where 4 % x 8 loses for the Gaussian typist, and it leaves Balanced's regions
+         * in one piece in nearly every synthetic layout (docs/engine-decoder.md "A touch term with a tail").
+         */
+        const val TOUCH_TAIL_WEIGHT = 0.04
+        const val TOUCH_TAIL_SCALE = 4.0
+        /** the largest tail weight the function takes */
+        const val MAX_TAIL_WEIGHT = 0.2
+        fun of(mode: TapMode, gamma: Double = 0.5, tail: Boolean = false): TapFieldParams? = when (mode) {
             TapMode.OFF -> null
-            TapMode.PROTECTED -> protected(gamma)
-            TapMode.FREE -> free(gamma)
-            TapMode.BALANCED -> balanced(gamma)
+            TapMode.PROTECTED -> protected(gamma).withTail(tail)
+            TapMode.FREE -> free(gamma).withTail(tail)
+            TapMode.BALANCED -> balanced(gamma).withTail(tail)
         }
     }
 }
@@ -102,7 +131,7 @@ class TapFieldParams(
  *
  * among P and the candidate keys whose cell lies within [TapFieldParams.reach] pitches of the touch (with [TapFieldParams.walls], an experiment left off:
  * if that key lies past a function key (no shared border
- * with P's cell, and a function key among their common neighbors: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is a Gaussian with
+ * with P's cell, and a function key among their common neighbors: m beside Backspace, l above Backspace), P keeps the touch). p(x | k) is a Gaussian (with the option [TapFieldParams.tailWeight]: a narrow and a wide Gaussian mixed, the same shared variance) with
  * the shared widths [sigmaP] across and [sigmaYP] up and down (letter pitches; the same for every key, the vertical one kept within
  * [TapFieldParams.maxAxisRatio] of the horizontal one) around the key's center moved by the user's learned offset; a key wider than a letter (the space
  * bar, a wide period) has its center stretched into a horizontal segment (its width minus one pitch), so that with no prior the border between two keys
@@ -146,6 +175,15 @@ class TapField(
     private val slipTo: Array<IntArray>
     private val slipLn: Array<DoubleArray>
     private val lnStay: Double = ln(1 - this.slip)
+    // the touch term's tail (TapFieldParams.tailWeight; 0: the single Gaussian): weights and variance factors of the narrow and the wide part
+    private val tailW: Double = params.tailWeight.coerceIn(0.0, TapFieldParams.MAX_TAIL_WEIGHT)
+    private val tailS: Double = max(1.0, params.tailScale)
+    private val coreV: Double = if (tailW > 0) max(0.15, (1 - tailW * tailS) / (1 - tailW)) else 1.0
+    private val lnCoreV = ln(coreV); private val lnTailS = ln(tailS)
+    private val lnTailW = if (tailW > 0) ln(tailW) else Double.NEGATIVE_INFINITY
+    /** ln of the narrow part's weight: for a key without slips and for one with them (the slip share comes out of the narrow part, as in TouchModel) */
+    private val lnCoreW0 = ln(1 - tailW)
+    private val lnCoreWSlip = ln(max(1e-12, 1 - tailW - this.slip))
     /** the horizontal touch width (letter pitches) */
     val sigma: Double = sigmaP.coerceIn(params.minSigma, params.maxSigma)
     /** the vertical touch width (letter pitches) */
@@ -200,7 +238,7 @@ class TapField(
                 val shift = spaceEdge(codes[i]).coerceIn(0.0, 0.30 * pitch)
                 // and never closer than a quarter pitch below the letter's learned center: the letter keeps its own center and the taps around it
                 val yb = max(barTop - shift, yc[i] + 0.25 * pitch)
-                val add = if (shift > 0.0 && yb < barTop) max(0.0, rawTouch(i, k.cx, yb) - rawTouch(spaceIdx, k.cx, yb)) else 0.0
+                val add = if (shift > 0.0 && yb < barTop) max(0.0, ownTouch(rawTouch(i, k.cx, yb)) - ownTouch(rawTouch(spaceIdx, k.cx, yb))) else 0.0
                 cols += doubleArrayOf(k.cx, add, l, r)
             }
             cols.sortBy { it[0] }
@@ -253,9 +291,30 @@ class TapField(
         return -dx * dx * inv - dy * dy * invY
     }
 
+    /** a key's own touch term from its Gaussian exponent [l]: [l] itself without the tail, else the narrow and the wide part mixed (narrow weight ln [lnCore]) */
+    private fun ownTouch(l: Double, lnCore: Double = lnCoreW0): Double {
+        if (tailW <= 0) return l
+        val a = lnCore - lnCoreV + l / coreV; val b = lnTailW - lnTailS + l / tailS
+        return if (a >= b) a + Math.log1p(Math.exp(b - a)) else b + Math.log1p(Math.exp(a - b))
+    }
+
     private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
         val l = rawTouch(i, x, y)
         val to = slipTo[i]
+        if (tailW > 0) {
+            // with the tail: the key's narrow and wide parts and, with the slip share, its adjacent letters' narrow parts (TouchModel's composition)
+            var m = ownTouch(l, if (to.isEmpty()) lnCoreW0 else lnCoreWSlip)
+            if (to.isNotEmpty()) {
+                var s = 1.0
+                val sl = slipLn[i]
+                for (k in to.indices) {
+                    val t = sl[k] - lnCoreV + rawTouch(to[k], x, y) / coreV
+                    if (t > m) { s = s * Math.exp(m - t) + 1.0; m = t } else s += Math.exp(t - m)
+                }
+                return m + ln(s)
+            }
+            return withEdge(i, x, m)
+        }
         if (to.isNotEmpty()) {
             // the letter's own Gaussian and, with the slip share, its adjacent letters' (the same widths, so the shared constant cancels)
             var m = lnStay + l; var s = 1.0
@@ -266,6 +325,11 @@ class TapField(
             }
             return m + ln(s)
         }
+        return withEdge(i, x, l)
+    }
+
+    /** [l] plus the space bar's learned edge term at [x] when [i] is the bar (the knots' linear interpolation), else [l] */
+    private fun withEdge(i: Int, x: Double, l: Double): Double {
         if (i != spaceIdx || colL.isEmpty() || x <= colL[0] || x >= colL[colL.size - 1]) return l
         var c = 1
         while (x > colL[c]) c++

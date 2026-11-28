@@ -255,8 +255,8 @@ object VbPersonal {
         } catch (_: Throwable) {}
     }
 
-    /** how often the token [key] (sign + name, or "~" + address) was kept and whether it is known (kept twice or restored): used by the correctors (0: not kept) */
-    @JvmStatic fun tokenUses(kind: Char, name: String): Int = modelForUse()?.handleUses(kind, name) ?: 0
+    /** whether the token [name] after the sign [kind] (sign + name, or "~" + address) is known: kept twice or restored, as a word is (docs/engine-decoder.md, section "Words after a sign"); the correctors leave a known one as typed */
+    @JvmStatic fun tokenKnown(kind: Char, name: String): Boolean = modelForUse()?.handleKnown(kind, name) ?: false
 
     /** The known addresses (without the "~"), most used first. */
     @JvmStatic fun knownAddresses(): List<String> {

@@ -99,6 +99,7 @@ class VbDefaultsTest {
         D("vb_swipe_typing", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING, false),
         D("vb_test_hook", dev.vibeboard.engine.TestHook.PREF, dev.vibeboard.engine.TestHook.DEFAULT, false),
         D("vb_test_offsets.txt", dev.vibeboard.engine.TestHook.OFFSETS_FILE, dev.vibeboard.engine.TestHook.DEFAULT, false),
+        D("vb_touch_tail", dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, false),
         D("vb_underline_only_in_text", dev.vibeboard.typing.VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT, true),
         D("vb_url_field_search_mode", dev.vibeboard.typing.VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE, true),
         D("vb_word_memory", dev.vibeboard.typing.VbTypingSettings.PREF_WORD_MEMORY, dev.vibeboard.typing.VbTypingSettings.DEFAULT_WORD_MEMORY, true),

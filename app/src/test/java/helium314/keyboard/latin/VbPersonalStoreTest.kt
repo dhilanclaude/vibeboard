@@ -11,6 +11,8 @@ import dev.vibeboard.personal.PersonalPrefs
 import dev.vibeboard.personal.VbPersonal
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.LiveDecoder
+import dev.vibeboard.typing.CorrectionTracker
+import dev.vibeboard.typing.LearnedCorrections
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodManager2
@@ -286,4 +288,20 @@ class VbPersonalStoreTest : VbInputHarness() {
         endField()
         assertEquals(0, fixes("blargh"))
     }
+    @Test fun aLearnedCorrectionDoesNotTakeATargetTheStoreDoubts() {
+        DecoderShadow.installLexiconForTest(lexicon)
+        repeat(3) { type("ca is zorblat it "); endField() }
+        assertTrue(m.doubts("ca"), "a fragment kept three times is doubted")
+        assertTrue(m.userF("zorblat") >= 100)
+        LearnedCorrections.resetForTest()
+        assertFalse(LearnedCorrections.acceptsTarget("ca")); assertFalse(LearnedCorrections.acceptsTarget("Ca"), "by the normalized form")
+        assertTrue(LearnedCorrections.acceptsTarget("zorblat")); assertTrue(LearnedCorrections.acceptsTarget("never-seen"))
+        // the user's own correction to the fragment makes no pair; one to a word the store knows does
+        LearnedCorrections.finished(CorrectionTracker.Outcome("cst", "ca", 0, true, null, "pick"))
+        assertEquals(0, LearnedCorrections.pairCount())
+        LearnedCorrections.finished(CorrectionTracker.Outcome("zorblta", "zorblat", 0, true, null, "pick"))
+        assertEquals(1, LearnedCorrections.pairCount())
+        LearnedCorrections.resetForTest()
+    }
+
 }
