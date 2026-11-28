@@ -1364,7 +1364,7 @@ New dictionary:
     <string name="vb_hit_space_cautious">Cautious</string>
     <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_key_targets_title">Key targets (experimental)</string>
-    <string name="vb_key_targets_summary">Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
+    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
     <string name="vb_key_targets_off">Off</string>
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
@@ -1508,7 +1508,7 @@ New dictionary:
     <string name="vb_cat_key_targets">Key targets</string>
     <string name="vb_cat_touch_learning">Learned from your taps</string>
     <string name="vb_key_labels_title">Move key labels</string>
-    <string name="vb_key_labels_summary">With key targets on Protected or Free: draw each letter at the middle of the area its key has right now, moving as you type. The keys themselves stay where they are. Each mode remembers its own choice.</string>
+    <string name="vb_key_labels_summary">Only changes where the letters are drawn (each at the middle of the area its key has right now, moving as you type), not which key a tap goes to. Needs key targets on Protected or Free; applies to the mode in use.</string>
     <string name="vb_swipe_screen_title">Swipe typing</string>
     <string name="vb_swipe_screen_summary">Vibeboard\'s own swipe typing; while it is on it reads swipes in place of Gesture Typing\'s decoding</string>
     <string name="vb_swipe_cat_own">Vibeboard swipe typing</string>
@@ -1540,8 +1540,6 @@ New dictionary:
     <string name="vb_pick_space_real">Real space</string>
     <string name="vb_pick_space_real_absorb">Real space, swallow a typed space</string>
     <string name="vb_key_targets_master_summary">Near the border between two keys the tap goes to the key that fits the word better. Off: the printed keys.</string>
-    <string name="vb_key_targets_rule_row">Key target rule</string>
-    <string name="vb_key_targets_rule_summary">Protected: the middle of every key always stays that key. Free: the borders move all the way.</string>
     <string name="vb_key_targets_balanced">Balanced</string>
     <string name="vb_key_targets_other">%1$s</string>
 </resources>

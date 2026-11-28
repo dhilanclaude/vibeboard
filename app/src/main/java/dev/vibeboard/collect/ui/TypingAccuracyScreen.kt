@@ -51,8 +51,7 @@ import helium314.keyboard.settings.preferences.PreferenceCategory
 import helium314.keyboard.settings.preferences.SwitchPreference
 import kotlinx.coroutines.delay
 import dev.vibeboard.engine.KeyPriors
-import dev.vibeboard.settings.KeyTargetsRow
-import helium314.keyboard.settings.dialogs.ListPickerDialog
+import dev.vibeboard.settings.KeyTargets
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.collectAsState
 import helium314.keyboard.latin.utils.getActivity
@@ -74,35 +73,23 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()).then(Modifier.padding(innerPadding))) {
                 Text(stringResource(R.string.vb_typing_accuracy_intro), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 PreferenceCategory(stringResource(R.string.vb_cat_key_targets))
-                // "Key targets": a master switch and a "Protected" switch that is grayed while the master is off; one stored mode (off / protected / free), see KeyTargetsRow
+                // "Key targets": which key a tap goes to. One selector for the mode; "Move key labels" is one switch for whichever mode is active (see KeyTargets)
                 val prefs = ctx.prefs()
                 @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value // composed again when a preference changed
-                val keyOn = KeyTargetsRow.master(prefs)
-                val keyChoice = KeyTargetsRow.choice(prefs)
-                Preference(name = stringResource(R.string.vb_key_targets_title), description = stringResource(R.string.vb_key_targets_master_summary),
-                    onClick = { KeyTargetsRow.setMaster(prefs, !keyOn); VbCollect.refreshConfig(ctx) }) {
-                    Switch(checked = keyOn, onCheckedChange = { KeyTargetsRow.setMaster(prefs, it); VbCollect.refreshConfig(ctx) })
-                }
-                var pickRule by remember { mutableStateOf(false) }
-                val ruleNames = KeyTargetsRow.choices().map { c -> stringResource(when (c) { "protected" -> R.string.vb_key_targets_protected; "free" -> R.string.vb_key_targets_free; "balanced" -> R.string.vb_key_targets_balanced; else -> R.string.vb_key_targets_other }, c) to c }
-                Preference(name = stringResource(R.string.vb_key_targets_rule_row), description = ruleNames.firstOrNull { it.second == keyChoice }?.first, enabled = keyOn,
-                    onClick = { pickRule = true })
-                if (pickRule)
-                    ListPickerDialog(
-                        onDismissRequest = { pickRule = false }, items = ruleNames, selectedItem = ruleNames.firstOrNull { it.second == keyChoice },
-                        onItemSelected = { KeyTargetsRow.setChoice(prefs, it.second); VbCollect.refreshConfig(ctx) },
-                        title = { Text(stringResource(R.string.vb_key_targets_rule_row)) }, getItemName = { it.first }, description = stringResource(R.string.vb_key_targets_rule_summary),
-                    )
+                val keyTargetsSetting = remember { Setting(ctx, KeyPriors.MODE_PREF, R.string.vb_key_targets_title) { } }
+                val modeNames = KeyTargets.modes().map { m -> stringResource(when (m) { "off" -> R.string.vb_key_targets_off; "protected" -> R.string.vb_key_targets_protected; "free" -> R.string.vb_key_targets_free
+                    "balanced" -> R.string.vb_key_targets_balanced; else -> R.string.vb_key_targets_other }, m) to m }
+                val keyMode = KeyTargets.mode(prefs)
+                ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
                 Text(stringResource(R.string.vb_key_targets_summary), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                // "Move key labels": one row for the active mode (Protected or Free); each mode keeps its own stored switch (vb_key_labels_protected / vb_key_labels_free)
-                if (keyOn && keyChoice == "protected")
-                    SwitchPreference(stringResource(R.string.vb_key_labels_title), key = KeyPriors.LABELS_PROTECTED_PREF,
-                        default = KeyPriors.LABELS_PROTECTED_DEFAULT, description = stringResource(R.string.vb_key_labels_protected_summary))
-                else if (keyOn)
-                    SwitchPreference(stringResource(R.string.vb_key_labels_title), key = KeyPriors.LABELS_FREE_PREF,
-                        default = KeyPriors.LABELS_FREE_DEFAULT, description = stringResource(R.string.vb_key_labels_free_summary))
+                val keyOn = keyMode != "off"
+                val labelsOn = KeyTargets.labelsOn(prefs)
+                Preference(name = stringResource(R.string.vb_key_labels_title), description = stringResource(R.string.vb_key_labels_summary), enabled = keyOn,
+                    onClick = { KeyTargets.setLabels(prefs, !labelsOn); VbCollect.refreshConfig(ctx) }) {
+                    Switch(checked = labelsOn, enabled = keyOn, onCheckedChange = { KeyTargets.setLabels(prefs, it); VbCollect.refreshConfig(ctx) })
+                }
                 SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
-                    description = stringResource(R.string.vb_hints_follow_summary))
+                    description = stringResource(R.string.vb_hints_follow_summary), enabled = keyOn && labelsOn)
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
                     description = stringResource(R.string.vb_key_priors_model_summary))
                 PreferenceCategory(stringResource(R.string.vb_cat_touch_learning))

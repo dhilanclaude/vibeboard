@@ -237,7 +237,7 @@ class VbDefaultsTest {
 
     /** merged into one row (MergedRows.kt): the row reads and writes both preferences, its own test is below */
     private val merged = setOf("VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE", "VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT",
-        "VbTypingSettings.PREF_SPACE_AFTER_PICK", "VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK")
+        "VbTypingSettings.PREF_SPACE_AFTER_PICK", "VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK", "KeyPriors.LABELS_PROTECTED_PREF", "KeyPriors.LABELS_FREE_PREF")
 
     @Test
     fun screensWriteTheDefaultsTheyHadOnMain() {
@@ -292,23 +292,4 @@ class VbDefaultsTest {
         assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false))
     }
 
-    @Test
-    fun keyTargetsAreOneMasterAndOneRuleChoiceOverTheOldMode() {
-        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_keytargets_test", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-        val mode = { prefs.getString(dev.vibeboard.engine.KeyPriors.MODE_PREF, null) }
-        assertTrue(KeyTargetsRow.choices().first() == "protected" && KeyTargetsRow.choices().last() == "free", "Protected first, Free last: ${KeyTargetsRow.choices()}")
-        // nothing stored: the mode is what it was on main (off); the remembered choice starts at protected
-        assertEquals(false, KeyTargetsRow.master(prefs)); assertEquals("protected", KeyTargetsRow.choice(prefs)); assertEquals("protected", KeyTargetsRow.DEFAULT_CHOICE)
-        KeyTargetsRow.setMaster(prefs, true); assertEquals("protected", mode())
-        KeyTargetsRow.setChoice(prefs, "free"); assertEquals("free", mode())
-        KeyTargetsRow.setMaster(prefs, false); assertEquals("off", mode()); assertEquals("free", KeyTargetsRow.choice(prefs), "the choice is remembered while the master is off")
-        KeyTargetsRow.setChoice(prefs, "protected"); assertEquals("off", mode(), "the choice does not turn the master on")
-        KeyTargetsRow.setMaster(prefs, true); assertEquals("protected", mode())
-        // every stored mode reads as one combination
-        for (m in listOf("off", "protected", "free")) {
-            prefs.edit().clear().putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, m).commit()
-            assertEquals(m != "off", KeyTargetsRow.master(prefs), m); if (m != "off") assertEquals(m, KeyTargetsRow.choice(prefs), m)
-        }
-    }
 }

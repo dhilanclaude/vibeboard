@@ -122,47 +122,25 @@ fun PickSpaceStyleRow(setting: Setting) = MultiKeyListPreference(
 )
 
 /**
- * The key targets mode (stored as [dev.vibeboard.engine.KeyPriors.MODE_PREF]: "off" or one of the engine's modes) as two rows: a master switch (key targets on) and
- * a choice of the rule (Protected, Balanced when the engine has it, Free) that is grayed while the master is off. Master off is "off"; master on is the chosen rule.
- * The mode is the only thing the keyboard reads, so two rules can never be on together. While the master is off the choice is remembered in [PREF_CHOICE]
- * (a new preference, default "protected") and comes back when the master is switched on. The choices are the modes the engine reports ([choices]): a new engine
- * mode appears here without a settings change.
+ * The key targets rows. One selector for the mode (stored as [dev.vibeboard.engine.KeyPriors.MODE_PREF]: "off" or one of the modes the engine reports, in
+ * the order Off, Protected, the others, Free: a mode the engine adds appears without a settings change) and ONE switch "Move key labels" for whichever mode
+ * is active. The two stored label switches of the old rows (vb_key_labels_protected, vb_key_labels_free) stay: the row shows the value of the active mode's
+ * key (so the picture at an upgrade is the one the old rows gave) and writes all of them, so that switching the mode later does not change the labels.
  */
-object KeyTargetsRow {
-    const val PREF_CHOICE = "vb_key_targets_choice"
-    const val DEFAULT_CHOICE = "protected"
-    private const val OFF = "off"
-
-    /** the stored values of the rules in order: Protected first, Free last, the modes between them as the engine lists them */
-    fun choices(): List<String> {
+object KeyTargets {
+    /** the stored values of the modes, in order */
+    fun modes(): List<String> {
         val on = dev.vibeboard.engine.decode.TapMode.values().filter { it != dev.vibeboard.engine.decode.TapMode.OFF }.map { it.pref }
-        return listOf("protected").filter { it in on } + on.filter { it != "protected" && it != "free" } + listOf("free").filter { it in on }
+        return listOf("off") + listOf("protected").filter { it in on } + on.filter { it != "protected" && it != "free" } + listOf("free").filter { it in on }
     }
 
-    private fun mode(prefs: SharedPreferences): String = dev.vibeboard.engine.KeyPriors.modeFrom(prefs).pref
+    fun mode(prefs: SharedPreferences): String = dev.vibeboard.engine.KeyPriors.modeFrom(prefs).pref
 
-    fun master(prefs: SharedPreferences): Boolean = mode(prefs) != OFF
+    /** the Move key labels switch: the stored switch of the active mode (off while key targets are off) */
+    fun labelsOn(prefs: SharedPreferences): Boolean = dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.KeyPriors.modeFrom(prefs))
 
-    /** the chosen rule: the mode while the master is on, the remembered choice while it is off */
-    fun choice(prefs: SharedPreferences): String {
-        val m = mode(prefs)
-        val c = if (m != OFF) m else prefs.getString(PREF_CHOICE, DEFAULT_CHOICE) ?: DEFAULT_CHOICE
-        return if (c in choices()) c else DEFAULT_CHOICE
-    }
-
-    fun setMaster(prefs: SharedPreferences, on: Boolean) {
-        val c = choice(prefs)
-        prefs.edit {
-            putString(PREF_CHOICE, c)
-            putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, if (on) c else OFF)
-        }
-    }
-
-    fun setChoice(prefs: SharedPreferences, c: String) {
-        val on = master(prefs)
-        prefs.edit {
-            putString(PREF_CHOICE, c)
-            if (on) putString(dev.vibeboard.engine.KeyPriors.MODE_PREF, c)
-        }
+    fun setLabels(prefs: SharedPreferences, on: Boolean) = prefs.edit {
+        putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, on)
+        putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, on)
     }
 }
