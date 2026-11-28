@@ -55,7 +55,7 @@ class KeyShapesSureTest {
 
     @Test fun everyKeptCenterHasItsRegionAndALineAroundIt() {
         val problems = ArrayList<String>(); var states = 0
-        for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (g in listOf<Double?>(null, 1.2)) for (c in "sevh") for (narrow in listOf(true, false)) for (p in listOf(0.99, 0.9999)) {
+        for (mode in listOf(TapMode.PROTECTED, TapMode.BALANCED)) for (g in listOf<Double?>(null, 1.2)) for (c in "sevh") for (narrow in listOf(true, false)) for (p in listOf(0.99, 0.9999)) {
             KeyPriors.resetForTest(); KeyViz.resetForTest(); KeyPriors.setMode(mode); ContextWeight.setCustom(g)
             val touch = if (narrow) TouchModel.simple(kg, 0.15, tailWeight = 0.04, tailScale = 3.0, slip = 0.015) else TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
             KeyPriors.setTouchForTest(sig, touch)

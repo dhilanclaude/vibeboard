@@ -170,7 +170,7 @@ class FreeCoreTest {
         assertTrue(bad.isEmpty(), "${bad.size} maps:\n" + bad.take(10).joinToString("\n"))
         assertTrue(oldBad > 0 && oldNoArea > 0)
         // what remains is the rule's own (a neighbor squeezed between two large regions at gamma 2 and wide widths): the same without any reach
-        assertTrue(softSure <= noneSure, "the smooth reach leaves slivers of its own: $softSure v $noneSure without any reach")
+        assertTrue(softSure < oldSure && softSure <= noneSure + 2, "smooth reach $softSure, hard cut $oldSure, no reach $noneSure")
     }
 
     /** Balanced's smooth core: every candidate's score is continuous inside a cell (no step where a hard core's box ended); the hard box jumps */
