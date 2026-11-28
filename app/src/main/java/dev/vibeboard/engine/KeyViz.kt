@@ -631,6 +631,7 @@ object KeyViz {
             if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
+            android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
                 KeyPriors.wanted() && !KeyPriors.paused, KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
@@ -656,6 +657,7 @@ object KeyViz {
             if (snap == null && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
                 l0.prior.signature == r.signature && lp0.w == r.w && lp0.h == r.h &&
                 (lp0.keyboard === r.keyboard || fingerprint(lp0.keyboard) == fingerprint(r.keyboard))) {
+                android.util.Log.d("VbKeyViz", "waits for a prior: the last picture stays, asked again in $HOLD_MS ms (hold ${KeyPriors.pauseState})")
                 heldFor = r.state
                 held.incrementAndGet()
                 main.postDelayed(requestRunnable, HOLD_MS)
