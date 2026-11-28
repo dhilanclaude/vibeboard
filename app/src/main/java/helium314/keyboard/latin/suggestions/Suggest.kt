@@ -88,8 +88,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                       settingsValuesForSuggestion: SettingsValuesForSuggestion, inputStyleIfNotPrediction: InputStyle,
                       vbCorrectionSwitch: Boolean, sequenceNumber: Int): SuggestedWords {
         // vibeboard: a handle (a word right after "@") is never corrected toward words; it may be corrected toward handles the user typed before (below)
-        val isCorrectionEnabled = vbCorrectionSwitch && !wordComposer.isVbHandle
         val typedWordString = wordComposer.typedWord
+        // vibeboard: a handle, hashtag or TeX command is protected; so is a word the user has learned after another sign ("/test": kept before), which no
+        // corrector replaces (the other signs only get learned words: dev.vibeboard.typing.Handles.isProtected)
+        val vbTokenKind = wordComposer.vbHandleKind
+        val vbHandle = wordComposer.isVbHandle || (vbTokenKind != dev.vibeboard.typing.Handles.NONE && wordComposer.vbHandlePrefix != null && !wordComposer.isBatchMode
+            && typedWordString.isNotEmpty() && dev.vibeboard.personal.VbPersonal.tokenUses(vbTokenKind, (wordComposer.vbHandlePrefix + typedWordString).lowercase()) > 0)
+        val isCorrectionEnabled = vbCorrectionSwitch && !vbHandle
         val resultsArePredictions = !wordComposer.isComposingWord
         val capsMode = getCapsModeForTyping(wordComposer, keyboard)
         // vibeboard: everything below (suggestions, autocorrection, typed word validity) works on lower-cased suggestions
@@ -198,13 +203,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         // vibeboard: automatic I and text replacements are always autocorrections, shown in the middle with the typed word next to it
-        val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || wordComposer.isVbHandle
+        val vbForcedBase = if (isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || vbHandle
                 || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else VbTyping.forcedCorrection(typedWordString, vb, mDictionaryFacilitator.mainLocale.language == "en", capsMode == CapsMode.OFF)
                 ?.takeUnless { LearnedCorrections.blocks(typedWordString, it.word, "forced") } // vibeboard: blocked on the review screen
         // vibeboard: a learned correction of the typed string (dev.vibeboard.typing.LearnedCorrections): automatic for this position -> applied like a
         // text replacement (autocorrection switch on); weaker -> offered in the strip and given to the decoder with its prior
-        val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || wordComposer.isVbHandle
+        val learnedPair = if (vbForcedBase != null || isNumber || resultsArePredictions || wordComposer.isResumed || wordComposer.isCursorFrontOrMiddleOfComposingWord || vbHandle
                 || wordComposer.isBatchMode || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)) null
             else LearnedCorrections.lookup(typedWordString, ngramContext.isBeginningOfSentenceContext, vb, mDictionaryFacilitator.mainLocale.language == "en")
         val learnedPairAuto = learnedPair?.takeIf { it.automatic && isCorrectionEnabled }
@@ -288,9 +293,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // (dev.vibeboard.shadow.HandleCorrect; whichever corrector acts: both leave handles alone)
         var handleCorrection: String? = null
         val vbHandlePrefix = wordComposer.vbHandlePrefix   // null: not a username (the part after the @ of an address): protected, nothing offered
-        if (wordComposer.isVbHandle && vbHandlePrefix != null && !resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled) {
+        if (vbTokenKind != dev.vibeboard.typing.Handles.NONE && vbHandlePrefix != null && !resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled) {
             val hs = dev.vibeboard.shadow.HandleCorrect.suggest(typedWordString, vbHandlePrefix,
-                vbCorrectionSwitch && vbHandlePrefix == "" && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord, wordComposer.vbHandleKind)
+                vbCorrectionSwitch && dev.vibeboard.typing.Handles.isProtected(vbTokenKind) && vbHandlePrefix == "" && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord, wordComposer.vbHandleKind)
             if (hs != null) {
                 val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
                     SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -298,22 +303,30 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 VbDecoderStrip.putAlternatives(suggestionsList, hs.completions, if (handleCorrection != null) 2 else 1)
             }
         }
+        // vibeboard: addresses the user typed before (kept twice): offered while the token typed so far is a prefix of one (with or without the scheme and "www.");
+        // a pick replaces the whole token (InputLogic), not only the composing word
+        if (!resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled && typedWordString.isNotEmpty()) {
+            val run = (wordComposer.vbTokenBefore ?: "") + typedWordString
+            val addr = dev.vibeboard.shadow.HandleCorrect.addressCompletions(run, 2)
+            dev.vibeboard.shadow.HandleCorrect.offeredAddresses = addr.toSet()
+            if (addr.isNotEmpty()) VbDecoderStrip.putAlternatives(suggestionsList, addr, if (run.contains("://") || run.startsWith("www.")) 1 else 2)
+        }
         // vibeboard: completions of a compound's last side ("non-kube" -> "non-kubectl"), the user's words first (section "Hyphens")
         if (vbSides != null && !Settings.getValues().mIncognitoModeEnabled)
             try { VbDecoderStrip.putFirst(suggestionsList, LiveDecoder.compoundCompletions(typedWordString, vbSides,
                 FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive)), if (decoderDecision?.word != null) 3 else 2) } catch (_: Throwable) {}
         // vibeboard: a learned form of a word the user types both ways is offered, not applied (LearnedCapitals.offeredFor)
-        if (keepLowercase && vb.learnedCapitalsActive && !wordComposer.isVbHandle && !resultsArePredictions && !wordComposer.isBatchMode)
+        if (keepLowercase && vb.learnedCapitalsActive && !vbHandle && !resultsArePredictions && !wordComposer.isBatchMode)
             dev.vibeboard.typing.LearnedCapitals.offeredFor(typedWordString)?.let { VbDecoderStrip.putOffer(suggestionsList, it, 2) }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         // vibeboard: words the user has learned to capitalize are shown and inserted in that form; everything above ranked and decided on lower-case words
         val vbWillAutoCorrect = if (decoderDecision != null) (decoderDecision.word != null || correctToCapitalizedWord) else hasAutoCorrection || correctToCapitalizedWord || forced != null || repairSplit != null || handleCorrection != null
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
-        if (keepLowercase && vb.learnedCapitals && !wordComposer.isVbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
+        if (keepLowercase && vb.learnedCapitals && !vbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
         // vibeboard: completions (vb_completions): the words the user is heading for go into indexes 2 and 3 only; the center, the decision and what Space commits are as without them
         if (vb.completions && typedWordString.length >= 2 && !resultsArePredictions && !isNumber && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord
-            && !wordComposer.isBatchMode && !wordComposer.isVbHandle && !Settings.getValues().mIncognitoModeEnabled && dev.vibeboard.collect.VbCollect.machinery()) {
+            && !wordComposer.isBatchMode && !vbHandle && !Settings.getValues().mIncognitoModeEnabled && dev.vibeboard.collect.VbCollect.machinery()) {
             try {
                 val completed = LiveDecoder.complete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED, 0)
@@ -321,7 +334,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             } catch (_: Throwable) {}
         }
         // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)
-        if (!wordComposer.isVbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1)
+        if (!vbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
             vbWillAutoCorrect,
