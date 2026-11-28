@@ -237,11 +237,11 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SWIPE_PREVIEW_TEXT = "vb_swipe_preview_text"
         const val PREF_SWIPE_START_MS = "vb_swipe_start_ms"
         const val SWIPE_START_OFF = "off"
-        const val DEFAULT_SWIPE_START = SWIPE_START_OFF
+        const val DEFAULT_SWIPE_START = "200"
         /** the choices of the swipe start allowance (ms): [PREF_SWIPE_START_MS] stores "off" or one of these */
         val SWIPE_START_CHOICES = listOf(150, 200, 300)
 
-        /** Swipe start allowance in ms: 0 (off, the default) or one of [SWIPE_START_CHOICES]; anything else stored reads as off. */
+        /** Swipe start allowance in ms: 0 (off) or one of [SWIPE_START_CHOICES]; anything else stored reads as off. */
         @JvmStatic fun swipeStartMs(prefs: android.content.SharedPreferences): Int {
             val v = try { prefs.getString(PREF_SWIPE_START_MS, DEFAULT_SWIPE_START) } catch (_: ClassCastException) { null }
             return v?.toIntOrNull()?.takeIf { it in SWIPE_START_CHOICES } ?: 0
@@ -273,10 +273,10 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_SPACE_LONG_PRESS = SPACE_LONG_PRESS_NOTHING
 
         const val DEFAULT_AUTO_I = true
-        const val DEFAULT_KEEP_LOWERCASE = true
+        const val DEFAULT_KEEP_LOWERCASE = false
         const val DEFAULT_BEST_IN_MIDDLE = true
         const val DEFAULT_PERSONAL_PREDICTIONS = true
-        const val DEFAULT_COMPLETIONS = false
+        const val DEFAULT_COMPLETIONS = true
         const val DEFAULT_LEARNED_CAPITALS = true
         const val DEFAULT_EXPAND_SHORTCUTS = true
         const val DEFAULT_WORD_MEMORY = true

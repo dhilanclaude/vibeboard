@@ -11,7 +11,7 @@ package dev.vibeboard.swipe
  *    no other long-press timer starts for this finger, and the word swipe starts as soon as the finger is on another letter key, however slowly it
  *    moved (HeliBoard's own start needs a fast move first). A finger that is still at the timeout gets its popup and is a long press for good;
  *  - a finger that went [START_KEY_WIDTHS] of a key from where it went down before the timer fired has started a swipe at once (the timer is canceled);
- *  - swipe start allowance (setting vb_swipe_start_ms, off by default; [longPressFired], [popupMoved]): the popup still opens at the timeout, but the long
+ *  - swipe start allowance (setting vb_swipe_start_ms, 200 ms by default since generation 1; [longPressFired], [popupMoved]): the popup still opens at the timeout, but the long
  *    press is final only at the later of the timeout and the allowance after the touch-down. Until then a finger that starts moving the way the rule above
  *    calls a swipe start, and not toward a popup key ([headingToPopup]), closes the popup without typing anything and goes on as a word swipe from where
  *    it went down (the trace is kept meanwhile). A single popup character that is typed at once waits for the allowance too ([deferLongPress]).

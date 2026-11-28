@@ -26,11 +26,11 @@ import java.util.concurrent.atomic.AtomicReference
  * answer for a slot that has moved on): no table for that word, the n-gram's prior stands. A table that arrives while the word is being typed serves
  * from the next state on ([KeyPriors.modelArrived] recomputes the current one). Nothing waits for the model.
  *
- * Switch [PREF] (off by default): the mixed prior decides the keys; off, it is only computed for the key-target shadow and view.
+ * Switch [PREF] (on by default since generation 1): the mixed prior decides the keys; off, it is only computed for the key-target shadow and view.
  */
 object ModelKeyPriors {
     const val PREF = "vb_key_priors_model"
-    const val DEFAULT = false
+    const val DEFAULT = true
     /** the boundary's best word-start tokens kept in the table */
     const val TOKENS = 1024
     /** the mix (generic values chosen on public text, docs section "Model-mixed key targets") */

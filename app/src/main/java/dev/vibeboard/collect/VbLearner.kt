@@ -206,7 +206,7 @@ class LearnRow(val key: Int, val w0: WordWeights, val alts: List<Alt>, val lette
 /**
  * The on-device learner of the decision weights (docs/engine-decoder.md, section "Learned decision weights"). It learns in every field where something may
  * be kept ([Keep]; never from a private field), always (shadow); the setting [PREF] (off by default) makes what it learned live for the word decision
- * (CascadeLive / the mixture); the key targets' context weight has its own switch [PREF_LEARN_GAMMA] (off by default; docs/engine-decoder.md "Learning
+ * (CascadeLive / the mixture); the key targets' context weight has its own switch [PREF_LEARN_GAMMA] (on by default since generation 1; docs/engine-decoder.md "Learning
  * the context weight"). Stored encrypted in files/vibeboard/learner.bin with its own keys (only while the phone is
  * unlocked), in the backup copy and file only when the learned-data backup is on, erased by "Reset learned weights" and with all collected data.
  */
@@ -215,9 +215,9 @@ object VbLearner {
     const val DEFAULT = false
     /** "Learn the context weight from my typing": the learned gamma of the mode in effect decides once its evidence suffices (the custom number wins) */
     const val PREF_LEARN_GAMMA = "vb_learn_gamma"
-    const val DEFAULT_LEARN_GAMMA = false
+    const val DEFAULT_LEARN_GAMMA = true
     /** that switch (read at the start of a field and when the settings change it) */
-    @Volatile @JvmField var learnGamma = false
+    @Volatile @JvmField var learnGamma = DEFAULT_LEARN_GAMMA
     val model = LearnerModel()
 
     /** the setting (set by Suggest before every decision, like the decoder's switches) */

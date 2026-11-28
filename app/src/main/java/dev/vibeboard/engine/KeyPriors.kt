@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Context-aware key targets (setting [PREF], off by default): the hit decision of a tap also weighs how likely each key is next, given the taps of
+ * Context-aware key targets (setting [PREF], Balanced by default since generation 1): the hit decision of a tap also weighs how likely each key is next, given the taps of
  * the word so far and the previous words (docs/engine-decoder.md section 20). Invisible: the keys are drawn as always.
  *
  * Consistency: every input event moves the composing state on ([stateChanged], main thread), which gets a new id. A job on its own thread then computes
@@ -48,12 +48,12 @@ object KeyPriors {
     const val DEFAULT = false
     /** the setting "Key targets": off, protected or free ([TapMode.pref]) */
     const val MODE_PREF = "vb_key_targets"
-    /** a fresh install: off, as the on/off switch was (the user's own choice is migrated by [modeOf]) */
-    val DEFAULT_MODE = TapMode.OFF
-    /** "Move key labels": one switch per mode (on in Free, off in Protected by default) */
+    /** a fresh install: Balanced (generation 1 of DefaultGenerations; an install made before keeps Off; the user's own choice is migrated by [modeOf]) */
+    val DEFAULT_MODE = TapMode.BALANCED
+    /** "Move key labels": one switch per mode (on in both by default since generation 1; Balanced follows Free) */
     const val LABELS_PROTECTED_PREF = "vb_key_labels_protected"
     const val LABELS_FREE_PREF = "vb_key_labels_free"
-    const val LABELS_PROTECTED_DEFAULT = false
+    const val LABELS_PROTECTED_DEFAULT = true
     const val LABELS_FREE_DEFAULT = true
 
     /** the mode from the stored values: [chosen] the new setting if it was ever set; [legacyOn] the old switch if it was ever set */
@@ -164,12 +164,12 @@ object KeyPriors {
     val FIELD_FREE = TapFieldParams.free(0.5)
     val FIELD_BALANCED = TapFieldParams.balanced(0.5)
     /**
-     * "Touch term with a tail" (off by default; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
+     * "Touch term with a tail" (on by default since generation 1; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
      * a wide Gaussian ([TapFieldParams.TOUCH_TAIL_WEIGHT]) instead of the single Gaussian. Either way the other term is compared tap by tap in shadow
      * (dev.vibeboard.collect.TailShadow) and has its own learned context weight (dev.vibeboard.collect.VbLearner), so switching loses nothing.
      */
     const val PREF_TOUCH_TAIL = "vb_touch_tail"
-    const val DEFAULT_TOUCH_TAIL = false
+    const val DEFAULT_TOUCH_TAIL = true
     /** that switch (read at the start of a field and when the settings change it) */
     @Volatile @JvmField var touchTail = DEFAULT_TOUCH_TAIL
     /**
@@ -193,7 +193,7 @@ object KeyPriors {
     fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> paramsOf(m, c, tail)?.let { return it } }
-        // "Learn the context weight from my typing" (vb_learn_gamma, off by default): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
+        // "Learn the context weight from my typing" (vb_learn_gamma, on by default since generation 1): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
         // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay. Each touch term has its own learned value.
         dev.vibeboard.collect.VbLearner.learnedGamma(m, tail)?.let { g -> paramsOf(m, g, tail)?.let { return it } }
         return if (tail) when (m) { TapMode.FREE -> FIELD_FREE_TAIL; TapMode.BALANCED -> FIELD_BALANCED_TAIL; else -> FIELD_PROTECTED_TAIL }
@@ -284,7 +284,7 @@ object KeyPriors {
         fun field(m: TapMode): TapField = field(m, touchTail)
         /** the same with the touch term [tail] (the shadow of the term not in effect) */
         fun field(m: TapMode, tail: Boolean): TapField {
-            // vibeboard: the posture-conditional centers (switch vb_posture_touch, off by default; docs/engine-decoder.md "Posture"): only for a
+            // vibeboard: the posture-conditional centers (switch vb_posture_touch, on by default since generation 1; docs/engine-decoder.md "Posture"): only for a
             // one-thumb posture the detector is sure enough of; two thumbs (and the switch off) keep the function below exactly
             dev.vibeboard.collect.VbPosture.decidingTable(signature, offsets)?.let { pt ->
                 postureField?.let { if (it.table === pt && it.mode == m && it.field.params.tail == tail) return it.field }
@@ -389,7 +389,7 @@ object KeyPriors {
      */
     @JvmStatic fun zeroField(signature: String): TapField? {
         if (!enabled || oldRule) return null
-        dev.vibeboard.collect.VbPosture.decidingTable(signature, offsetsFor(signature))?.let { return zeroFieldWith(signature, it) } // vibeboard: posture (off by default)
+        dev.vibeboard.collect.VbPosture.decidingTable(signature, offsetsFor(signature))?.let { return zeroFieldWith(signature, it) } // vibeboard: posture (on by default since generation 1)
         return zeroFieldPooled(signature)
     }
 

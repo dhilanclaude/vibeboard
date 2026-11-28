@@ -33,8 +33,8 @@ object CollectPrefs {
     const val WARN_STATE = "vb_collect_warn_state"
     const val WARN_LAST = "vb_collect_warn_last"
     const val DEF_TOUCH = true
-    const val DEF_TUNING = true
-    const val DEF_TIMING = true
+    const val DEF_TUNING = false
+    const val DEF_TIMING = false
     const val DEF_TAP_SAMPLE = true // the sample of taps is on by default; the data screen says what it keeps and the switch turns it off
     const val DEF_DEBUG_OVERLAY = false
     const val DEF_WARNINGS = true
@@ -192,8 +192,8 @@ object VbCollect {
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
-        VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (off by default)
-        dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default)
+        VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
+        dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (on by default since generation 1)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.KeyLabels.hintsFollow = p.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT)
@@ -780,8 +780,8 @@ object VbCollect {
             if (r.collector.active) Timing.record("suggest", ms, typed.length)
             // the scorecard: a strip of next-word predictions was shown in a collected field
             if (typed.isEmpty() && words != null && words.isPrediction && words.size > 0) r.collector.countArm("pred.shown")
-            if (words == null || !r.config.tuningPref || !r.collector.active) return 0
-            if (Quiet.on) {
+            if (words == null || !r.collector.active) return 0
+            if (Quiet.on || !r.config.tuningPref) {   // an off "Suggestion log" (the default since generation 1) must not take the number away either: the model glue follows words that have one
                 // "Only what typing needs": no record is made, but the word still gets a number (what makes the model's context requests go on exactly as without the
                 // switch: the glue follows words that have one), and it is a number no record has, so every attach to it is refused
                 val id = QUIET_ID_BASE + quietIds.incrementAndGet()

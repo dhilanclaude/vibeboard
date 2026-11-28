@@ -25,6 +25,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         app = this
+        dev.vibeboard.settings.DefaultsMigration.run(this) // vibeboard: first, before anything reads a preference: an install made before keeps its old defaults (DefaultGenerations)
         val ctx: Context = this
         DebugFlags.init(this) // needed by several other inits, so do it first
 

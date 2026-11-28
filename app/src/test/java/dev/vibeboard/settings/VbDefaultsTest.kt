@@ -14,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
+ * (generation 1, 2026-11-28: the owner decided the defaults listed in DefaultGenerations; the "expected" column below holds the decided values and stays strict.)
  * The settings were reorganized (screens, merged rows, search) with no default changed. This table has every Vibeboard preference with its default as
  * the code declares it now ([D.now]) and as it was on origin/main before the reorganization ([D.onMain]): they must be equal, and a preference key must
  * not be renamed. Rows that write their own default in a screen's source (`key = X, default = Y`) are compared to the pairs the screens had on main.
@@ -36,11 +37,11 @@ class VbDefaultsTest {
         D("vb_cascade_threshold", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_THRESHOLD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD, 2.5),
         D("vb_cascade_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS, 40L),
         D("vb_collect_tap_sample", dev.vibeboard.collect.CollectPrefs.TAP_SAMPLE, dev.vibeboard.collect.CollectPrefs.DEF_TAP_SAMPLE, true),
-        D("vb_collect_timing", dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING, true),
+        D("vb_collect_timing", dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING, false),
         D("vb_collect_touch", dev.vibeboard.collect.CollectPrefs.TOUCH, dev.vibeboard.collect.CollectPrefs.DEF_TOUCH, true),
-        D("vb_collect_tuning", dev.vibeboard.collect.CollectPrefs.TUNING, dev.vibeboard.collect.CollectPrefs.DEF_TUNING, true),
+        D("vb_collect_tuning", dev.vibeboard.collect.CollectPrefs.TUNING, dev.vibeboard.collect.CollectPrefs.DEF_TUNING, false),
         D("vb_collect_warnings", dev.vibeboard.collect.CollectPrefs.WARNINGS, dev.vibeboard.collect.CollectPrefs.DEF_WARNINGS, true),
-        D("vb_completions", dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS, false),
+        D("vb_completions", dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS, true),
         D("vb_correct_in_overridden_fields", dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN, true),
         D("vb_correction_log", dev.vibeboard.collect.CorrLog.PREF, dev.vibeboard.collect.CorrLog.DEFAULT, false),
         D("vb_debug_overlay", dev.vibeboard.collect.CollectPrefs.DEBUG_OVERLAY, dev.vibeboard.collect.CollectPrefs.DEF_DEBUG_OVERLAY, false),
@@ -55,24 +56,24 @@ class VbDefaultsTest {
         D("vb_hide_composing_underline", dev.vibeboard.typing.VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE, false),
         D("vb_hit_regions_space", dev.vibeboard.engine.HitEngine.LEGACY_SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
         D("vb_hold_backspace_words", dev.vibeboard.typing.VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_HOLD_BACKSPACE_WORDS, true),
-        D("vb_keep_lowercase", dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_KEEP_LOWERCASE, true),
-        D("vb_key_labels_free", dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
-        D("vb_key_labels_protected", dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_keep_lowercase", dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_KEEP_LOWERCASE, false),
+        D("vb_key_labels_free", dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, dev.vibeboard.engine.KeyPriors.LABELS_FREE_DEFAULT, true),   // the live default was always on; the old table said off
+        D("vb_key_labels_protected", dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT, true),   // generation 1 (was off)
         D("vb_key_priors", dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
-        D("vb_key_priors_model", dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT, false),
-        D("vb_key_targets", dev.vibeboard.engine.KeyPriors.MODE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
-        D("vb_learn_gamma", dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA, false),
+        D("vb_key_priors_model", dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT, true),
+        D("vb_key_targets", dev.vibeboard.engine.KeyPriors.MODE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref, "balanced"),   // generation 1 (was off)
+        D("vb_learn_gamma", dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA, true),
         D("vb_learn_on_restore", dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_ON_RESTORE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_ON_RESTORE, true),
         D("vb_learned_capitals", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS, true),
         D("vb_learned_corrections", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CORRECTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS, true),
         D("vb_learned_weights", dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT, false),
         D("vb_model_every_word", dev.vibeboard.typing.VbTypingSettings.PREF_MODEL_EVERY_WORD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_MODEL_EVERY_WORD, true),
-        D("vb_offsets_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_offsets_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.URL_DEFAULT, true),   // the live default was always on; the old table and the export said off
         D("vb_personal_hit_regions", dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
         D("vb_personal_predictions", dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS, true),
         D("vb_personal_store", dev.vibeboard.personal.PersonalPrefs.PREF, dev.vibeboard.personal.PersonalPrefs.DEFAULT, true),
-        D("vb_posture_test", dev.vibeboard.collect.VbPosture.PREF_TEST, dev.vibeboard.collect.VbPosture.DEFAULT, false),
-        D("vb_posture_touch", dev.vibeboard.collect.VbPosture.PREF, dev.vibeboard.collect.VbPosture.DEFAULT, false),
+        D("vb_posture_test", dev.vibeboard.collect.VbPosture.PREF_TEST, dev.vibeboard.collect.VbPosture.DEFAULT_TEST, false),
+        D("vb_posture_touch", dev.vibeboard.collect.VbPosture.PREF, dev.vibeboard.collect.VbPosture.DEFAULT, true),   // generation 1 (was off)
         D("vb_prev_message_context", dev.vibeboard.typing.VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT, true),
         D("vb_punct_eats_typed_space", dev.vibeboard.typing.VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PUNCT_EATS_TYPED_SPACE, true),
         D("vb_quiet", dev.vibeboard.collect.Quiet.PREF, dev.vibeboard.collect.Quiet.DEFAULT, false),
@@ -99,7 +100,12 @@ class VbDefaultsTest {
         D("vb_swipe_typing", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING, false),
         D("vb_test_hook", dev.vibeboard.engine.TestHook.PREF, dev.vibeboard.engine.TestHook.DEFAULT, false),
         D("vb_test_offsets.txt", dev.vibeboard.engine.TestHook.OFFSETS_FILE, dev.vibeboard.engine.TestHook.DEFAULT, false),
-        D("vb_touch_tail", dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, false),
+        D("vb_touch_tail", dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, true),
+        D("vb_prevmsg_shadow", dev.vibeboard.predict.VbPredict.PREF_PREVMSG_SHADOW, dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW, false),   // generation 1 (was on)
+        D("vb_swipe_start_ms", VbTypingSettings.PREF_SWIPE_START_MS, VbTypingSettings.DEFAULT_SWIPE_START, "200"),   // generation 1 (was off)
+        D("auto_cap", Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP, true),   // generation 1 (was off)
+        D("use_double_space_period", Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true),   // generation 1 (was off)
+        D("backspace_reverts_autocorrect", Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, Defaults.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true),   // generation 1 (was off)
         D("vb_underline_only_in_text", dev.vibeboard.typing.VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT, true),
         D("vb_url_field_search_mode", dev.vibeboard.typing.VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE, true),
         D("vb_word_memory", dev.vibeboard.typing.VbTypingSettings.PREF_WORD_MEMORY, dev.vibeboard.typing.VbTypingSettings.DEFAULT_WORD_MEMORY, true),
@@ -116,7 +122,7 @@ class VbDefaultsTest {
         D("vb_start_suggestions_enabled", Settings.PREF_VB_START_ENABLED, Defaults.PREF_VB_START_ENABLED, true),
         D("vb_symbols_width", Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH, 50),
         // defaults that are not constants of their own (read where they are used, or written in the screen)
-        D("vb_hints_follow_labels", dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT, false),
+        D("vb_hints_follow_labels", dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT, true),
         D("vb_symbol_keys", dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT, "moving"),
         D("vb_debug_editor_trace", VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, scanned("VbTypingSettings.PREF_DEBUG_EDITOR_TRACE"), "false"),
         D("vb_debug_trace_private", VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, scanned("VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE"), "false"),
@@ -125,7 +131,7 @@ class VbDefaultsTest {
 
     @Test
     fun theExportedDefaultsAreTheTableDefaults() {
-        val exported = dev.vibeboard.collect.VbSettingDefaults.all()
+        val exported = dev.vibeboard.collect.SettingsBlock.known()
         val wrong = table.filter { it.key != "vb_test_offsets.txt" && exported[it.key].toString() != it.now.toString() }.map { it.key }
         assertTrue(wrong.isEmpty() || wrong.all { it.startsWith("vb_debug_") || it == "vb_custom_gamma" }, "export defaults differ: $wrong")
     }
@@ -308,11 +314,12 @@ class VbDefaultsTest {
     fun theKeyTargetModeAndLabelDefaultsArePinned() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_defaults_pin_test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
-        assertEquals(dev.vibeboard.engine.decode.TapMode.OFF, dev.vibeboard.engine.KeyPriors.DEFAULT_MODE)
-        assertEquals(dev.vibeboard.engine.decode.TapMode.OFF, dev.vibeboard.engine.KeyPriors.modeFrom(prefs), "a fresh install starts with key targets off")
-        assertEquals(false, dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT)
+        assertEquals(dev.vibeboard.engine.decode.TapMode.BALANCED, dev.vibeboard.engine.KeyPriors.DEFAULT_MODE)
+        assertEquals(dev.vibeboard.engine.decode.TapMode.BALANCED, dev.vibeboard.engine.KeyPriors.modeFrom(prefs), "a fresh install starts with key targets on Balanced")
+        assertEquals(true, dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_DEFAULT)
         assertEquals(true, dev.vibeboard.engine.KeyPriors.LABELS_FREE_DEFAULT)
-        assertEquals(false, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.PROTECTED))
+        assertEquals(true, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.PROTECTED))
+        assertEquals(true, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.BALANCED))
         assertEquals(true, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.FREE))
         assertEquals(false, dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.decode.TapMode.OFF))
     }

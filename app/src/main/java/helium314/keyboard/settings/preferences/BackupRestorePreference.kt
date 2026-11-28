@@ -281,6 +281,7 @@ private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLau
             }
         }
         wait.await()
+        dev.vibeboard.settings.DefaultsMigration.afterRestore(ctx) // vibeboard: a backup of an install made before generations carries no marker: it keeps its old defaults
         checkVersionUpgrade(ctx)
         transferOldPinnedClips(ctx)
         Settings.getInstance().startListener()

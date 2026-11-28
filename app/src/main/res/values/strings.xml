@@ -1382,7 +1382,7 @@ New dictionary:
     <string name="vb_symbol_keys_off_note">Key targets are off: nothing changes. A long press uses the key a tap on that spot gets (the printed keys, or your learned key regions when the personal hit regions are on).</string>
     <string name="vb_symbol_keys_follow_note">Only with "Long-press symbols use" set to the moving keys: with the other choices the symbols stay where a long press finds them.</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
-    <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. Off by default; while off, the data collection only counts what it would have changed</string>
+    <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. On by default; while off, the data collection only counts what it would have changed</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_shapes_header">Key shapes</string>
@@ -1567,4 +1567,12 @@ New dictionary:
     <string name="vb_learned_kind_corrections">Corrections</string>
     <string name="vb_learned_detail_uses">Uses: %1$s</string>
     <string name="vb_learned_detail_once">Uses: %1$s (not used for suggestions yet)</string>
+    <string name="vb_recommended_title">Use the recommended defaults</string>
+    <string name="vb_recommended_summary">Settings that Vibeboard kept at their earlier values when it was updated follow the recommended defaults again, now and in later versions. What the keyboard learned stays.</string>
+    <string name="vb_recommended_none">Nothing to change: every setting already follows the recommended defaults.</string>
+    <string name="vb_recommended_done">Done: the recommended defaults apply.</string>
+    <plurals name="vb_recommended_confirm">
+        <item quantity="one">%d setting will change to the recommended default. Everything else, including what the keyboard learned, stays as it is.</item>
+        <item quantity="other">%d settings will change to the recommended defaults. Everything else, including what the keyboard learned, stays as it is.</item>
+    </plurals>
 </resources>
