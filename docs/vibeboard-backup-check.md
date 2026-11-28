@@ -6,7 +6,7 @@ Package `dev.vibeboard.keyboard`. Everything below is `adb shell` unless stated.
 1. Backup on, local transport, a lock screen (so the Keystore key that protects the stores is the unlocked-device one):
    `bmgr enable true`; `bmgr transport com.android.localtransport/.LocalTransport` (`bmgr list transports` shows the name);
    `locksettings set-pin 1234`.
-2. Install the APK, enable and select Vibeboard, open Settings > Vibeboard data and switch on **Include learned data in Android backup**.
+2. Install the APK, enable and select Vibeboard, open Settings > Your data and privacy and switch on **Include learned data in Android backup**.
 3. Teach it: in a text field type a sentence with the same capitalized word in the middle four times ("we saw NASA today"), and about 300 more
    letters. Hide the keyboard (this saves the statistics). Wait 25 s (the capitals are saved 20 s after a change). The data screen shows
    "Learned capitals: 1 words" and the tap counts; note them. Typing `nasa ` now gives `NASA `.
@@ -20,7 +20,7 @@ Package `dev.vibeboard.keyboard`. Everything below is `adb shell` unless stated.
    `ls files/vibeboard` shows nothing (the encrypted stores are not part of any backup).
 8. Unlock, enable and select the keyboard, open a text field (the import runs about 4 s after the keyboard starts; give it 10 s). Then:
    - `ls files/vb_backup` no longer shows the restored copies (they were merged and deleted; fresh ones appear after the next save);
-   - Settings > Vibeboard data shows the same learned-capitals count and the same tap counts as in step 3 (plus anything typed since);
+   - Settings > Your data and privacy shows the same learned-capitals count and the same tap counts as in step 3 (plus anything typed since);
    - typing `nasa ` gives `NASA ` again (learned capitals are back);
    - personal hit regions are back: Export logs, open the file's `profiles[].hit_offsets` (host side, after `adb pull`): non-empty with the
      same `n` as before the restore; with the debug overlay on, the key regions are the personal ones from the first tap.

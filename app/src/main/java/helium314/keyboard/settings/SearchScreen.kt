@@ -5,6 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -106,8 +111,29 @@ fun SearchSettingsScreen(
             }
         },
         filteredItems = { SettingsActivity.settingsContainer.filter(it) },
-        itemContent = { it.Preference() }
+        itemContent = { SearchResult(it) }
     )
+}
+
+/**
+ * vibeboard: a search result. A long press (and the small arrow at the end of the row) shows the setting in its screen: the screen opens
+ * scrolled to the row, which is highlighted for a moment. A tap works as before (the setting in place, or what the result opens).
+ */
+@Composable
+private fun SearchResult(setting: Setting) {
+    val closeSearch = LocalCloseSearch.current
+    val route = SettingsActivity.settingsContainer.routeOf(setting.key)
+    val show = { if (route != null) { closeSearch(); SettingsDestination.navigateTo(route, setting.title) } }
+    Row(Modifier.fillMaxWidth().onLongPress(show), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { setting.Preference() }
+        if (route != null)
+            IconButton(onClick = show) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_left), stringResource(R.string.vb_search_show_in_settings),
+                    if (LocalLayoutDirection.current == LayoutDirection.Ltr) Modifier.scale(-1f, 1f) else Modifier
+                )
+            }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,7 +216,7 @@ fun <T: Any?> SearchScreen(
                     )
                 }
             }
-            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
+            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge, LocalCloseSearch provides { setShowSearch(false) }) {
                 if (searchText.text.isBlank() && content != null) {
                     Column {
                         content()
@@ -202,7 +228,7 @@ fun <T: Any?> SearchScreen(
                     ) { innerPadding ->
                         LazyColumn(contentPadding = innerPadding) {
                             items(items) {
-                                itemContent(it)
+                                CompositionLocalProvider(LocalInSearchResults provides true) { itemContent(it) } // vibeboard
                             }
                         }
                     }

@@ -1009,7 +1009,7 @@ New dictionary:
     <string name="vb_prev_message_context">Previous message as context</string>
     <string name="vb_prev_message_context_summary">With a language model installed: when an app empties its text field after you send a message, the next message in the same field starts with the last one or two as the model\'s context (in memory only, for five minutes, never in private fields; dropped when you switch app or field or the screen turns off)</string>
     <string name="vb_expand_shortcuts">Expand text replacements</string>
-    <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it.</string>
+    <string name="vb_expand_shortcuts_summary">Replace a personal dictionary shortcut by its text when you press Space or punctuation. Backspace right after undoes it. HeliBoard\'s “Auto-correct shortcuts” (in its autocorrect group above) is a separate setting.</string>
     <string name="vb_word_memory">Remember suggestions of recent words</string>
     <string name="vb_word_memory_summary">When you go back to one of the last words you typed, the suggestion strip offers the same corrections the word had when you typed it. Kept in memory only, and forgotten when the field changes or the keyboard closes.</string>
     <string name="vb_autocorrect_indicator">Mark the word about to be corrected</string>
@@ -1220,8 +1220,8 @@ New dictionary:
     <string name="vb_llm_entry_summary_unverified">Model imported (not verified)</string>
 
     <!-- vibeboard: data collection -->
-    <string name="vb_data_title">Vibeboard data</string>
-    <string name="vb_data_summary">Typing statistics for tuning the decoder</string>
+    <string name="vb_data_title">Your data and privacy</string>
+    <string name="vb_data_summary">What is measured, learned and stored on this device, and how to erase it</string>
     <string name="vb_data_intro">Vibeboard keeps statistics about how you type on this device, mostly as numbers: sums and counts per key, timings and scores. The only words it stores are the learned capitals (words you type with a capital letter), encrypted on this device and not part of the exported logs (they leave the phone only in a backup, if you switch that on below). The suggestion and timing logs keep their order in time, as word lengths and scores, but no letters. The keyboard itself sends nothing anywhere; you decide when to export or back up. Password, email, web address, incognito and no-learning fields are never collected.</string>
     <string name="vb_collect_touch_title">Touch statistics</string>
     <string name="vb_collect_touch_summary">Where your thumbs land on each key, and how often two quick taps swap order</string>
@@ -1364,7 +1364,7 @@ New dictionary:
     <string name="vb_hit_space_cautious">Cautious</string>
     <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_key_targets_title">Key targets (experimental)</string>
-    <string name="vb_key_targets_summary">Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
+    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
     <string name="vb_key_targets_off">Off</string>
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
@@ -1422,7 +1422,7 @@ New dictionary:
     <string name="vb_slide_popup_letters">Also for letter keys</string>
 
     <!-- vibeboard: layout -->
-    <string name="vb_category_layout">Vibeboard layout</string>
+    <string name="vb_category_layout">Keys</string>
     <string name="vb_number_keys">Number key long press</string>
     <string name="vb_number_keys_summary">What a long press on a number key offers (Vibeboard layout with the number row)</string>
     <string name="vb_number_keys_none">Nothing</string>
@@ -1498,6 +1498,48 @@ New dictionary:
     <string name="vb_learned_gamma_title">Learned context weight</string>
     <string name="vb_learned_gamma_summary">What the keyboard has learned per mode, with its evidence, next to the default and the value in effect</string>
     <string name="vb_strip_paste">Paste button in the suggestions</string>
-    <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed.</string>
+    <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed. HeliBoard\'s “Suggest clipboard content” is a separate setting.</string>
     <string name="vb_strip_paste_image">Image</string>
+    <!-- settings layout (Typing accuracy, Swipe typing, Developer, merged rows, search jump) -->
+    <string name="vb_search_show_in_settings">Show in settings</string>
+    <string name="vb_typing_accuracy_title">Typing accuracy</string>
+    <string name="vb_typing_accuracy_summary">Key targets, learned key regions, how you hold the phone</string>
+    <string name="vb_typing_accuracy_intro">How Vibeboard reads where your thumbs land. It is all worked out on this phone; nothing here leaves it.</string>
+    <string name="vb_cat_key_targets">Key targets</string>
+    <string name="vb_cat_touch_learning">Learned from your taps</string>
+    <string name="vb_key_labels_title">Move key labels</string>
+    <string name="vb_key_labels_summary">Only changes where the letters are drawn (each at the middle of the area its key has right now, moving as you type), not which key a tap goes to. Needs key targets on Protected or Free; applies to the mode in use.</string>
+    <string name="vb_swipe_screen_title">Swipe typing</string>
+    <string name="vb_swipe_screen_summary">Vibeboard\'s own swipe typing; while it is on it reads swipes in place of Gesture Typing\'s decoding</string>
+    <string name="vb_swipe_cat_own">Vibeboard swipe typing</string>
+    <string name="vb_developer_title">Developer</string>
+    <string name="vb_developer_summary">Overlays, traces, tuning numbers and test tools</string>
+    <string name="vb_developer_intro">Tools for looking at what the keyboard decides and for tuning it. Nothing here is needed for everyday typing.</string>
+    <string name="vb_dev_cat_overlays">Overlays and views</string>
+    <string name="vb_dev_cat_trace">Editor trace</string>
+    <string name="vb_dev_cat_corrlog">Correction log</string>
+    <string name="vb_dev_cat_model">Language model tools</string>
+    <string name="vb_dev_cat_compat">Compatibility</string>
+    <string name="vb_data_cat_measure">Measurements for tuning</string>
+    <string name="vb_data_cat_learned">Learned from you</string>
+    <string name="vb_data_cat_erase">Erase</string>
+    <string name="vb_llm_category_advanced">Advanced</string>
+    <string name="vb_tc_cat_caps">Capitalization and spelling</string>
+    <string name="vb_tc_cat_spacing">Spacing and punctuation</string>
+    <string name="vb_tc_cat_learning">Learning and suggestions</string>
+    <string name="vb_tc_cat_underline">Underlines and deleting</string>
+    <string name="vb_tc_cat_experimental">Experimental correction</string>
+    <string name="vb_underline_style">Underline while typing</string>
+    <string name="vb_underline_style_summary">Whether apps underline the word you are typing. The keyboard asks them; apps that ignore it may still show it. Text fields only: no underline in address bars, e-mail, number and filter fields, and fields where the app turned suggestions off.</string>
+    <string name="vb_underline_style_text">Text fields only</string>
+    <string name="vb_underline_style_everywhere">Everywhere</string>
+    <string name="vb_underline_style_never">Never</string>
+    <string name="vb_pick_space">Space after a tapped suggestion</string>
+    <string name="vb_pick_space_summary">Automatic: HeliBoard\'s own automatic space (see “Autospace after picking a suggestion” above). Real space: tapping a suggestion adds a space right away, Backspace deletes just that space, and a punctuation mark typed next replaces it. Swallow: the first space you type right after it is swallowed instead of giving a second space (and never turns into a period).</string>
+    <string name="vb_pick_space_automatic">Automatic (HeliBoard)</string>
+    <string name="vb_pick_space_real">Real space</string>
+    <string name="vb_pick_space_real_absorb">Real space, swallow a typed space</string>
+    <string name="vb_key_targets_master_summary">Near the border between two keys the tap goes to the key that fits the word better. Off: the printed keys.</string>
+    <string name="vb_key_targets_balanced">Balanced</string>
+    <string name="vb_key_targets_other">%1$s</string>
 </resources>
