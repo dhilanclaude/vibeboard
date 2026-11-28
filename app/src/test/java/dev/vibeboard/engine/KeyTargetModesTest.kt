@@ -97,7 +97,7 @@ class KeyTargetModesTest {
     }
 
     @Test fun theOldSwitchIsMigrated() {
-        assertEquals(TapMode.OFF, KeyPriors.modeOf(null, null))                 // a fresh install: off, as the switch was
+        assertEquals(TapMode.BALANCED, KeyPriors.modeOf(null, null))            // a fresh install: Balanced (generation 1)
         assertEquals(TapMode.PROTECTED, KeyPriors.modeOf(null, true))           // the switch on: today's behavior
         assertEquals(TapMode.OFF, KeyPriors.modeOf(null, false))
         assertEquals(TapMode.FREE, KeyPriors.modeOf("free", false))             // the new setting wins

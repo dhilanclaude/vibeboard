@@ -138,7 +138,7 @@ class VbLearnerTest {
         val l = VbLearner.model.word(VbLearner.keyOf(mp), WordWeights.defaults(mp.ngramWeight, mp.modelWeight), create = true)!!
         l.applied = doubleArrayOf(1.0, 0.5, 0.8, mp.modelWeight + 0.3, 1.5, -0.4, 1.2)
         VbLearner.model.gammaFree.applied = 0.75
-        VbLearner.live = false
+        VbLearner.live = false; VbLearner.learnGamma = false; dev.vibeboard.engine.KeyPriors.touchTail = false   // the context weight learning and the tail are on by default since generation 1: this test is about them off
         assertNull(VbLearner.liveWord(mp)); assertNull(VbLearner.learnedGamma(TapMode.FREE))
         assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.FREE) === dev.vibeboard.engine.KeyPriors.FIELD_FREE)
         assertTrue(dev.vibeboard.engine.KeyPriors.fieldParams(TapMode.PROTECTED) === dev.vibeboard.engine.KeyPriors.FIELD_PROTECTED)

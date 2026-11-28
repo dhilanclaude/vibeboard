@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine
 
+import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,5 +32,5 @@ class KeyHintsFollowTest {
         }
     }
 
-    @Test fun offByDefault() { KeyLabels.resetForTest(); assertFalse(KeyLabels.hintsFollow) }
+    @Test fun onByDefault() { KeyLabels.resetForTest(); assertTrue(KeyLabels.hintsFollow) }
 }

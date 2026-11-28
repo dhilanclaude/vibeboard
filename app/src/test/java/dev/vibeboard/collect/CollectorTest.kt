@@ -275,8 +275,9 @@ class CollectorRevertRestartTest {
 class DefaultsTest {
     @Test fun defaultsMatchTheSpec() {
         val c = CollectConfig()
-        assertTrue(c.touch && c.tuning && c.tapSample)       // the tap sample is on by default
-        assertTrue(CollectPrefs.DEF_TOUCH && CollectPrefs.DEF_TUNING && CollectPrefs.DEF_TIMING && CollectPrefs.DEF_TAP_SAMPLE)
+        assertTrue(c.touch && c.tuning && c.tapSample)       // the tap sample is on by default (a bare CollectConfig; the two logs below are off in the settings since generation 1)
+        assertTrue(CollectPrefs.DEF_TOUCH && CollectPrefs.DEF_TAP_SAMPLE)
+        assertEquals(false, CollectPrefs.DEF_TUNING); assertEquals(false, CollectPrefs.DEF_TIMING)   // measurement only: off since generation 1
         assertEquals(false, CollectPrefs.DEF_DEBUG_OVERLAY)
         assertEquals("vb_collect_tap_sample", CollectPrefs.TAP_SAMPLE)
         assertEquals(setOf("vb_collect_touch", "vb_collect_tuning", "vb_collect_timing", "vb_collect_tap_sample", "vb_debug_overlay"),

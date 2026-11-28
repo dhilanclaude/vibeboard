@@ -171,6 +171,19 @@ class PredictGatingTest {
             null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
     }
 
+    @Test fun withTheSuggestionLogOffAWordStillGetsItsNumberButNoRecord() {
+        // the log is off by default since generation 1; the model glue and the decoder follow words that have a number, so the number stays and only the record goes
+        field(InputType.TYPE_CLASS_TEXT)
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, false) }
+        dev.vibeboard.collect.VbCollect.refreshConfig(latinIME)
+        val tuning = dev.vibeboard.collect.VbCollect.data()!!.tuning
+        val before = tuning.ring.size()
+        val id = dev.vibeboard.collect.VbCollect.onSuggestions(predictions("lol", "ok"), "", 1f)
+        assertTrue(id != 0L, "the word has a number")
+        assertEquals(id, dev.vibeboard.collect.VbCollect.currentEventId())
+        assertEquals(before, tuning.ring.size(), "nothing is recorded")
+    }
+
     @Test fun aPredictionEventIsKeptEvenWhenTheUserTypesOnWithoutPickingAndRecordsTheTappedSlotWhenTheyPick() {
         field(InputType.TYPE_CLASS_TEXT)
         val tuning = dev.vibeboard.collect.VbCollect.data()!!.tuning

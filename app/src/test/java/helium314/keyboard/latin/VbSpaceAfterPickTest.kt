@@ -132,8 +132,8 @@ class VbSpaceAfterPickTest : VbInputHarness() {
         assertEquals("hello.  ", text)
     }
 
-    @Test fun `double space period is off by default`() {
-        assertEquals(false, helium314.keyboard.latin.settings.Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD)
+    @Test fun `with double space period off two spaces stay`() {
+        assertEquals(false, latinIME.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true))   // the harness stores the setting off (it is on by default since generation 1)
         setText("")
         type("word  ")
         assertEquals("word  ", text)
