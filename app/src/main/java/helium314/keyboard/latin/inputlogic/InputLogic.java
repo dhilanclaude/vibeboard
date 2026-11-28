@@ -2514,7 +2514,7 @@ public final class InputLogic {
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
                 words -> mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.predictionsInCase(words, // vibeboard: Shift and Caps Lock set the case of the words, they do not choose them
                     getActualCapsMode(settingsValues, KeyboardSwitcher.getInstance().getKeyboardCapsMode()), mDictionaryFacilitator.getMainLocale())),
-                atFieldStart);
+                atFieldStart, asNeutral);
     }
 
     // vibeboard: a field starts, or restarts empty after a message was sent (the keyboard has just set its neutral strip, which in an empty field is the start

@@ -18,7 +18,7 @@ page is a bug.
 - The exported file is **not anonymous and not free of information about what you wrote**: see "What an export contains and what it reveals".
 - You can turn each part off and erase everything from Settings > Your data and privacy.
 
-The text in the app's data screen says that mostly numbers are stored and lists the four places that hold words (the learned capitals, the personal store, the learned corrections and the correction log); the data screen's list is meant to match this page, and if it does not, this page and the code are right.
+The text in the app's data screen says that mostly numbers are stored and lists the four places that hold words (the learned capitals, the personal store, the learned corrections and the correction log); the data screen's list is meant to match this page (the screen "What the keyboard has learned" lists the entries of the personal store, the learned capitals and the learned corrections, only on the device, and stores nothing of its own), and if it does not, this page and the code are right.
 
 
 ## What is recorded, and when
