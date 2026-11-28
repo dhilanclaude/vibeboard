@@ -102,15 +102,17 @@ class TapFieldParams(
         /** beyond this reach penalty (nats) a key is not looked at */
         const val SOFT_MAX = 40.0
         /**
-         * The tail of the touch term ([TapFieldParams.tailWeight], [TapFieldParams.tailScale]): 4 % of the taps from a component whose variance is 8 times the
-         * shared one (sd 2.8 times; the narrow part's sd then 0.84 times). Fitted on public tap data (How We Type, Jiang et al. CHI 2020: 30 people,
-         * one finger and two thumbs, about 25,000 letter taps labeled by the target sentence, so the labels do not depend on any decision rule): the shape
-         * that best predicts the aimed key against its touch-nearest neighbor (held out by person: log-loss 0.148 to 0.089 nats per tap); a single Gaussian
-         * gives a tap deep in the neighbor's cell odds of 11 nats against its aim where 7 are right. A width that depends on the time since the previous
-         * tap explained nothing there (0.0005 nats per tap).
+         * The tail of the touch term ([TapFieldParams.tailWeight], [TapFieldParams.tailScale]): 4 % of the taps from a component whose variance is 4 times the
+         * shared one (sd 2 times; the narrow part's sd then 0.94 times). Public tap data (How We Type, Jiang et al. CHI 2020: 30 people, one finger and two
+         * thumbs, about 25,000 letter taps labeled by the target sentence, so the labels do not depend on any decision rule) have heavy tails (kurtosis 7
+         * against 3) that a width depending on the time since the previous tap does not explain (0.0005 nats per tap); predicting the aimed key against its
+         * touch-nearest neighbor (base rates as the prior), the single Gaussian scores 0.148 nats per tap, this tail 0.095, the best fit (4 % x 8) 0.089 (held
+         * out by person the best fit gains 0.059). The lighter scale is chosen for robustness and shape: in the public simulation it is better than the single
+         * Gaussian, or within noise of it, for each of three simulated typists (heavy-tailed, Gaussian, moderate), where 4 % x 8 loses for the Gaussian typist, and it leaves Balanced's regions
+         * in one piece in nearly every synthetic layout (docs/engine-decoder.md "A touch term with a tail").
          */
         const val TOUCH_TAIL_WEIGHT = 0.04
-        const val TOUCH_TAIL_SCALE = 8.0
+        const val TOUCH_TAIL_SCALE = 4.0
         /** the largest tail weight the function takes */
         const val MAX_TAIL_WEIGHT = 0.2
         fun of(mode: TapMode, gamma: Double = 0.5, tail: Boolean = false): TapFieldParams? = when (mode) {

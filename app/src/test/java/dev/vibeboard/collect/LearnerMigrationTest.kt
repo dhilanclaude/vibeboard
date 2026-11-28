@@ -74,15 +74,16 @@ class LearnerMigrationTest {
         val key = VbLearner.keyOf(mp)
         val bytes = format3(listOf(key to wl), gf, gp, gb)
 
-        VbLearner.model.clear(); assertTrue(VbLearner.model.mergeOlder(bytes))
+        VbLearner.model.clear(); val resets0 = VbLearner.model.gammaResets; val wordResets0 = VbLearner.model.wordResets; val seeded0 = VbLearner.model.seeded
+        assertTrue(VbLearner.model.mergeOlder(bytes))
         VbLearner.learnGamma = true
         // the learned value is in effect, exactly, with the single Gaussian (the touch term in effect by default)
         assertEquals(gf.applied, VbLearner.learnedGamma(TapMode.FREE)!!, 1e-12)
         assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
         assertEquals("learned", KeyPriors.gammaSource(TapMode.FREE))
-        assertEquals(0, VbLearner.model.gammaResets)
+        assertEquals(resets0, VbLearner.model.gammaResets)
         // the word block of rule 27 is kept under this build's rule
-        assertEquals(1, VbLearner.model.wordCount()); assertEquals(0, VbLearner.model.wordResets)
+        assertEquals(1, VbLearner.model.wordCount()); assertEquals(wordResets0, VbLearner.model.wordResets)
         val l = VbLearner.model.word(key, w0, create = false)
         assertNotNull(l); assertEquals(wl.events, l.events)
         // the tail's blocks start empty; Free's is due for re-estimation from the tap sample (its sibling has learned; Protected and Balanced have not)
@@ -96,7 +97,7 @@ class LearnerMigrationTest {
         // the re-estimate fills the tail's Free block (once: afterwards nothing is due)
         val r = Random(9)
         VbLearner.seedBlocks(mapOf((TapMode.FREE to true) to List(9000) { synthetic(r, 1.1) to 0 }))
-        assertEquals(9000L, VbLearner.model.tailFree.taps); assertEquals(9000, VbLearner.model.seeded)
+        assertEquals(9000L, VbLearner.model.tailFree.taps); assertEquals(seeded0 + 9000, VbLearner.model.seeded)
         assertTrue(VbLearner.seedWanted().isEmpty())
         KeyPriors.touchTail = true
         assertTrue(KeyPriors.fieldParams(TapMode.FREE).gamma > KeyPriors.GAMMA_TAIL_FREE, "tail weight ${KeyPriors.fieldParams(TapMode.FREE).gamma}")

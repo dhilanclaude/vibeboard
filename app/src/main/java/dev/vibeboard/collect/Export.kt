@@ -61,7 +61,8 @@ object CollectCodec {
     /** 41: the decoder row gains a 31st element, fix (numbers about a word the user changed by hand afterwards or whose correction was restored: the final word's rank and lead in the decoder's full ranking, the edit classes, dictionary membership, length, the typed string's store status, model asked and in time, posture; docs/engine-decoder.md "What the user fixes by hand"); counters personal.fix_pending, personal.fix_pending_known */
     /** 42: touch.swipe_log (one row of numbers per swiped word: the candidates' scores, the model, the outcome and the final word's rank, the trace's length, time, speed, edges and start; docs/vibeboard-collect-schema.md); touch.swipe_fit rows now hold single kept swipes (no batch of ten) */
     /** 45: the top-level settings block (the preferences in effect: key, type, value, default, changed; text settings only as key names in omitted; docs/vibeboard-collect-schema.md) */
-    const val SCHEMA = 45
+    /** 46: the touch term with a tail: header fields key_touch_tail, key_decision_versions, learner_gamma_seeded, learn_gamma_tail_free/_protected/_balanced; counters touch_tail.* (docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 46
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
