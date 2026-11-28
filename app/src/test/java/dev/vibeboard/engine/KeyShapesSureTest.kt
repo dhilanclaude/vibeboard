@@ -94,4 +94,17 @@ class KeyShapesSureTest {
         KeyPriors.setPauseState(KeyPriors.PauseState.LOCKED); val held = KeyViz.ruleKey(); KeyPriors.setPauseState(KeyPriors.PauseState.OFF)
         assertTrue(setOf(free, prot, custom, held).size == 4, "$free $prot $custom $held")
     }
+
+    @Test fun coveredKeysAreTheOnesWhoseMiddleAnotherKeyHas() {
+        // Free with a sure prior at gamma 1.2 covers neighbors (their labels are dimmed); Balanced covers none; no prior covers none
+        val touch = TouchModel.simple(kg, 0.22, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
+        KeyPriors.setTouchForTest(sig, touch); ContextWeight.setCustom(1.2)
+        val snap = KeyPriors.Snapshot(KeyPriors.currentState(), sig, sure('s'.code, 0.9999), touch, kg)
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        KeyPriors.setMode(TapMode.FREE)
+        val free = KeyLabels.coveredOf(kb, snap.field(TapMode.FREE), d.getTouchX(0), d.getTouchY(0))
+        val bal = KeyLabels.coveredOf(kb, snap.field(TapMode.BALANCED), d.getTouchX(0), d.getTouchY(0))
+        println("KEYSHAPESSURE covered with a sure s at gamma 1.2: Free ${free.map { it.toChar() }}, Balanced ${bal.map { it.toChar() }}")
+        assertTrue(free.isNotEmpty() && 's'.code !in free); assertTrue(bal.isEmpty())
+    }
 }

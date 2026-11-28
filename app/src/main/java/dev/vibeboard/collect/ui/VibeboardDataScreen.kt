@@ -121,7 +121,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 val keyTargetsSetting = remember { Setting(ctx, dev.vibeboard.engine.KeyPriors.MODE_PREF, R.string.vb_key_targets_title) { } }
                 val keyTargetsNow = remember { dev.vibeboard.engine.KeyPriors.modeFrom(ctx.prefs()).pref }
                 ListPreference(keyTargetsSetting,
-                    listOf(stringResource(R.string.vb_key_targets_off) to "off", stringResource(R.string.vb_key_targets_protected) to "protected", stringResource(R.string.vb_key_targets_free) to "free"),
+                    listOf(stringResource(R.string.vb_key_targets_off) to "off", stringResource(R.string.vb_key_targets_protected) to "protected", stringResource(R.string.vb_key_targets_balanced) to "balanced", stringResource(R.string.vb_key_targets_free) to "free"),
                     keyTargetsNow, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
                 SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
                     description = stringResource(R.string.vb_show_key_shapes_summary))
@@ -436,7 +436,7 @@ internal fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
 internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibeboard.engine.KeyPriors.mode): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val sb = StringBuilder()
-    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
+    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Balanced" to dev.vibeboard.engine.decode.TapMode.BALANCED, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
         val s = dev.vibeboard.collect.VbLearner.gammaSummary(m) ?: continue
         if (sb.isNotEmpty()) sb.append('\n')
         sb.append(name).append(": ")

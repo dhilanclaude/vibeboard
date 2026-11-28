@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 /**
  * Free keeps every key's middle (docs/engine-decoder.md, "Free keeps every key's middle"). Without the core, a confidently predicted key covered its
  * neighbors whole once the context weight was above about 0.65: the slip tail holds the touch evidence at a key's center to about 6 nats, while the
- * context term opens gamma x ln 10^4. With [TapFieldParams.FREE_CORE] a tap in the central 40 % of a printed key keeps the decision without context,
+ * context term opens gamma x ln 10^4. With [TapFieldParams.BALANCED_CORE] a tap in the central 40 % of a printed key keeps the decision without context,
  * at any context weight and any prior. Synthetic geometry, priors and offsets.
  */
 class FreeCoreTest {
@@ -58,7 +58,7 @@ class FreeCoreTest {
         for (c in listOf('e', 'v')) {
             val lines = ArrayList<String>()
             for (g in gammas) {
-                val old = field(sharp(c.code), TapFieldParams.freeWithoutCore(g)); val new = field(sharp(c.code), TapFieldParams.free(g))
+                val old = field(sharp(c.code), TapFieldParams.freeWithoutCore(g)); val new = field(sharp(c.code), TapFieldParams.balanced(g))
                 val (_, coveredOld) = area(old, c.code); val (_, coveredNew) = area(new, c.code)
                 lines += "gamma $g: centers lost ${lostCentres(old)} cells covered over half $coveredOld | with the cap and core: ${lostCentres(new)} $coveredNew"
                 assertEquals(emptyList(), lostCentres(new), "core, $c, gamma $g"); assertEquals(0, coveredNew, "cap, $c, gamma $g")
@@ -78,12 +78,12 @@ class FreeCoreTest {
             if (trial % 2 == 1) for (k in geo.keys) if (k.isLetter || k.isDigit) offsets[k.code] = doubleArrayOf((r.nextDouble() - 0.5) * 0.3 * geo.pitch, (r.nextDouble() - 0.5) * 0.3 * geo.pitch)
             val sigma = 0.15 + 0.2 * r.nextDouble(); val slip = TapField.MAX_SLIP * r.nextDouble()
             val prior = randomPrior(r)
-            val f = field(prior, TapFieldParams.free(g), offsets, sigma, slip); val zero = field(null, TapFieldParams.free(g), offsets, sigma, slip)
+            val f = field(prior, TapFieldParams.balanced(g), offsets, sigma, slip); val zero = field(null, TapFieldParams.balanced(g), offsets, sigma, slip)
             val old = field(prior, TapFieldParams.freeWithoutCore(g), offsets, sigma, slip)
             for (k in geo.keys) {
                 if (!f.isCandidate(k.code)) continue
                 repeat(40) {
-                    val x = k.cx + (r.nextDouble() - 0.5) * TapFieldParams.FREE_CORE * k.w; val y = k.cy + (r.nextDouble() - 0.5) * TapFieldParams.FREE_CORE * k.h
+                    val x = k.cx + (r.nextDouble() - 0.5) * TapFieldParams.BALANCED_CORE * k.w; val y = k.cy + (r.nextDouble() - 0.5) * TapFieldParams.BALANCED_CORE * k.h
                     if (!f.inCore(x, y, k.code)) return@repeat
                     val z = zero.decide(x, y, k.code)
                     if (z == k.code) {
@@ -113,7 +113,7 @@ class FreeCoreTest {
         repeat(30) {
             val p = randomPrior(r)
             assertEquals(emptyList(), lostCentres(field(p, TapFieldParams.freeWithoutCore(0.5))))
-            assertEquals(emptyList(), lostCentres(field(p, TapFieldParams.free(0.5))))
+            assertEquals(emptyList(), lostCentres(field(p, TapFieldParams.balanced(0.5))))
         }
     }
 
@@ -139,8 +139,9 @@ class FreeCoreTest {
         val r = Random(77)
         val priors = letters.map { sharp(it) } + List(26) { randomPrior(r) }
         val bad = ArrayList<String>(); var oldBad = 0; var oldNoArea = 0; var maxSlipBad = 0; var maps = 0
+        val softBad = ArrayList<String>(); var softSure = 0; var oldSure = 0; var noneSure = 0; var softNoArea = 0; var softDiffer = 0L; var points = 0L
         for (g in listOf(0.5, 1.0, 2.0)) for (sg in listOf(0.18, 0.22, 0.3)) for ((pi, p) in priors.withIndex()) {
-            val f = field(p, TapFieldParams.free(g), sigma = sg, slip = 0.01)
+            val f = field(p, TapFieldParams.balanced(g), sigma = sg, slip = 0.01)
             val (m, w, h) = labelMap(f, 2)
             val res = RegionCheck.check(m, w, h, minWidth = 4, tipPx = 4, crumbsOk = true)
             val present = m.toHashSet(); maps++
@@ -149,14 +150,69 @@ class FreeCoreTest {
             if (res.problems.isNotEmpty() || lost.isNotEmpty() || noArea.isNotEmpty() || covered > 0)
                 bad += "gamma $g sigma $sg prior $pi: ${res.problems.take(3)} centers lost $lost without area $noArea covered $covered"
             val old = field(p, TapFieldParams.freeWithoutCore(g), sigma = sg, slip = 0.01); val (mo, wo, ho) = labelMap(old, 2)
-            if (RegionCheck.check(mo, wo, ho, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) oldBad++
+            if (RegionCheck.check(mo, wo, ho, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) { oldBad++; if (pi < 26) oldSure++ }
             oldNoArea += letters.count { it !in mo.toHashSet() }
-            val fx = field(p, TapFieldParams.free(g), sigma = sg, slip = TapField.MAX_SLIP); val (mx, wx, hx) = labelMap(fx, 2)
+            // Free with the smooth reach: the large regions stay (letters may have no area), but no sliver, island or second piece
+            val fs = field(p, TapFieldParams.free(g), sigma = sg, slip = 0.01); val (ms, ws, hs) = labelMap(fs, 2)
+            val rs = RegionCheck.check(ms, ws, hs, minWidth = 4, tipPx = 4, crumbsOk = true)
+            if (rs.problems.isNotEmpty() && pi < 26) softSure++
+            if (pi < 26) { val (mn, wn, hn) = labelMap(field(p, TapFieldParams(gamma = g, reach = Double.POSITIVE_INFINITY, spaceFloor = 0.02), sigma = sg, slip = 0.01), 2); if (RegionCheck.check(mn, wn, hn, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) noneSure++ }
+            if (rs.problems.isNotEmpty()) softBad += "gamma $g sigma $sg prior $pi: ${rs.problems.take(2)}"
+            softNoArea += letters.count { it !in ms.toHashSet() }
+            for (q in ms.indices) { points++; if (ms[q] != mo[q]) softDiffer++ }
+            val fx = field(p, TapFieldParams.balanced(g), sigma = sg, slip = TapField.MAX_SLIP); val (mx, wx, hx) = labelMap(fx, 2)
             if (RegionCheck.check(mx, wx, hx, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) maxSlipBad++
             assertEquals(emptyList(), lostCentres(fx), "slip ${TapField.MAX_SLIP}, gamma $g sigma $sg prior $pi")
         }
+        println("FREECORE free with the smooth reach: ${softBad.size} of $maps maps with a sliver, island or second piece ($softSure of them, hard cut $oldSure, no reach at all $noneSure, with a prior sure of one letter); letters without area $softNoArea (hard cut $oldNoArea); grid points decided otherwise than with the hard cut $softDiffer of $points")
+        softBad.take(5).forEach { println("FREECORE soft problem $it") }
         println("FREECORE shapes: $maps maps; with the cap and core ${bad.size} with a problem; without them $oldBad maps with pieces or slivers and $oldNoArea letters without any area; at slip ${TapField.MAX_SLIP} $maxSlipBad maps with an extra piece")
         assertTrue(bad.isEmpty(), "${bad.size} maps:\n" + bad.take(10).joinToString("\n"))
         assertTrue(oldBad > 0 && oldNoArea > 0)
+        // what remains is the rule's own (a neighbor squeezed between two large regions at gamma 2 and wide widths): the same without any reach
+        assertTrue(softSure <= noneSure, "the smooth reach leaves slivers of its own: $softSure v $noneSure without any reach")
+    }
+
+    /** Balanced's smooth core: every candidate's score is continuous inside a cell (no step where a hard core's box ended); the hard box jumps */
+    @Test fun balancedScoresAreContinuous() {
+        val r = Random(9)
+        val hard = { g: Double -> TapFieldParams(gamma = g, capNats = TapFieldParams.BALANCED_CAP, core = TapFieldParams.BALANCED_CORE, reach = 1.0, spaceFloor = 0.02) }
+        var jumpsSmooth = 0; var jumpsHard = 0; var pairs = 0; var worst = 0.0
+        for (trial in 0 until 60) {
+            val g = listOf(0.5, 1.0, 1.5, 2.0)[trial % 4]; val p = if (trial % 2 == 0) sharp(letters[r.nextInt(26)]) else randomPrior(r)
+            val fs = field(p, TapFieldParams.balanced(g)); val fh = field(p, hard(g))
+            repeat(4000) {
+                val k = geo.keys[r.nextInt(geo.keys.size)]; if (!fs.isCandidate(k.code)) return@repeat
+                val x = k.cx + (r.nextDouble() - 0.5) * (k.w - 2); val y = k.cy + (r.nextDouble() - 0.5) * (k.h - 2)
+                val x2 = x + (if (r.nextBoolean()) 0.5 else 0.0); val y2 = y + (if (x2 == x) 0.5 else 0.0)
+                if (geo.keyAt(x2, y2)?.code != k.code) return@repeat
+                pairs++
+                var ms = 0.0; var mh = 0.0
+                for (c in codes) {
+                    val a = fs.score(c, x, y, k.code); val b = fs.score(c, x2, y2, k.code)
+                    if (a.isFinite() && b.isFinite()) ms = maxOf(ms, Math.abs(a - b))
+                    val ah = fh.score(c, x, y, k.code); val bh = fh.score(c, x2, y2, k.code)
+                    if (ah.isFinite() && bh.isFinite()) mh = maxOf(mh, Math.abs(ah - bh))
+                }
+                worst = maxOf(worst, ms); if (ms > 0.5) jumpsSmooth++; if (mh > 0.5) jumpsHard++
+            }
+        }
+        println("FREECORE continuity: $pairs point pairs 0.5 px apart; score jumps above 0.5 nats: smooth core $jumpsSmooth (largest change %.3f), hard box $jumpsHard".format(worst))
+        assertEquals(0, jumpsSmooth); assertTrue(jumpsHard > 0)
+    }
+
+    @Test fun reachSurvey() {
+        if (System.getenv("VB_SURVEY") == null) return
+        for ((name, mk) in listOf<Pair<String, (Double) -> TapFieldParams>>("hard" to { g -> TapFieldParams.freeWithoutCore(g) }, "s.25" to { g -> TapFieldParams(gamma = g, reach = 1.0, spaceFloor = 0.02, softReach = 0.25) },
+                "s.5" to { g -> TapFieldParams(gamma = g, reach = 1.0, spaceFloor = 0.02, softReach = 0.5) }, "s1" to { g -> TapFieldParams(gamma = g, reach = 1.0, spaceFloor = 0.02, softReach = 1.0) },
+                "none" to { g -> TapFieldParams(gamma = g, reach = Double.POSITIVE_INFINITY, spaceFloor = 0.02) })) {
+            var bad = 0; var maps = 0; var ex = ""
+            for (g in listOf(1.0, 2.0)) for (sg in listOf(0.18, 0.22, 0.3)) for (c in letters) {
+                val (m, w, h) = labelMap(field(sharp(c), mk(g), sigma = sg, slip = 0.01), 2); maps++
+                val pr = RegionCheck.check(m, w, h, minWidth = 4, tipPx = 4, crumbsOk = true).problems
+                if (pr.isNotEmpty()) { bad++; if (ex.length < 300) ex += " [g$g s$sg ${c.toChar()}: ${pr.take(2)}]" }
+            }
+            println("REACHSURVEY $name: $bad of $maps sure-prior maps with a problem;$ex")
+        }
     }
 }
