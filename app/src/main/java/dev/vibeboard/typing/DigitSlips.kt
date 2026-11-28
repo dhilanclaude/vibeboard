@@ -23,6 +23,20 @@ object DigitSlips {
     class Fix(val word: String, val token: String)
 
     /**
+     * Whether the digit row sits above the QWERTY top row in the layout shown (audit finding 29): each top-row letter's key is nearest to its own digit's key. True where the layout is unknown
+     * or has no number row (nothing to check, as before); false on AZERTY, QWERTZ, Dvorak and the like, whose letter below a digit is another one, so no digit is mapped to a letter there.
+     */
+    fun rowIsQwerty(g: dev.vibeboard.collect.KeyGeometry?): Boolean {
+        if (g == null || DIGITS.any { !g.hasKey(it.code) } || TOP_ROW.any { !g.hasKey(it.code) }) return true
+        for (i in TOP_ROW.indices) {
+            val x = g.centreX(TOP_ROW[i].code)
+            val nearest = DIGITS.minByOrNull { Math.abs(g.centreX(it.code) - x) } ?: return true
+            if (nearest != DIGITS[i]) return false
+        }
+        return true
+    }
+
+    /**
      * The correction for [token] (the composing word), or null. Exactly one digit and a result of at least two letters; the digit is
      * replaced by the letter below it on the top row or by that letter's neighbors, and exactly one result has to be a word (or the
      * letter below it is clearly the most frequent). [isValid] and [frequency] ask the dictionaries (case-insensitive, user dictionary

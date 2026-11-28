@@ -271,6 +271,23 @@ object VbPersonal {
         run { if (model.removeWord(kind + name.lowercase()) || (kind == PersonalModel.ADDRESS_PREFIX[0] && model.removeWord(kind + name))) rewrite(r) }
     }
 
+
+    /** For the list on the data screen (a background thread): every word of the store with its uses and whether it is known, nothing while the switch is off or the file is not read. */
+    @JvmStatic fun listWords(): List<Triple<String, Int, Boolean>> {
+        if (!loaded || !enabled()) return emptyList()
+        val l = ArrayList<Triple<String, Int, Boolean>>()
+        model.forEachEntry { w, i -> l.add(Triple(w, i.uses, i.known)) }
+        return l
+    }
+
+    /** The same for the known tokens after the sign [kind] (without the sign) or the addresses ("~"), with their frequency. */
+    @JvmStatic fun listTokens(kind: Char): List<Pair<String, Int>> {
+        if (!loaded || !enabled()) return emptyList()
+        val l = ArrayList<Pair<String, Int>>()
+        model.forEachHandle(kind) { n, f -> l.add(n to f) }
+        return l
+    }
+
     /** the kind of token the strip is working on now (the composing word's or the sign before the cursor): "Remove suggestion" then also forgets that token */
     @Volatile @JvmField var currentKind: Char = '\u0000'
 

@@ -323,11 +323,11 @@ object VbPredict {
      * typed since; [show] puts words on the strip.
      */
     @JvmStatic @JvmOverloads fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
-                                stillCurrent: CurrentCheck, show: StripSetter, atFieldStart: Boolean = false) {
+                                stillCurrent: CurrentCheck, show: StripSetter, atFieldStart: Boolean = false, held: Boolean = false) {
         try {
             // HeliBoard shows its neutral strip instead of an empty prediction list (no sentence starts in its dictionary): at a sentence, line or field
             // start an empty neutral strip counts as an empty prediction strip, so that the table, the store and the model can fill it
-            val startEmpty = !shown.isPrediction && shown.isEmpty()
+            val startEmpty = !shown.isPrediction && (shown.isEmpty() || shown is helium314.keyboard.latin.suggestions.PunctuationSuggestions) // the neutral strip: nothing, or the punctuation list
             if (!shown.isPrediction && !startEmpty) return
             val modelOn = enabled()
             if (!modelOn && personalParams(withModel = false) == null) return
@@ -340,12 +340,12 @@ object VbPredict {
             user = facilitator?.let { FacilitatorUserDict(it, sv.mBlockPotentiallyOffensive) }
             val text = LlmGlueCoreText.read(source) ?: return
             val whole = text.length < LlmGlueCore.READ_CHARS
-            if (startEmpty) { if (dev.vibeboard.engine.personal.Boundary.at(text, whole) == null) return; sink.count("pred.start_from_neutral") }
+            if (startEmpty) { if (dev.vibeboard.engine.personal.Boundary.at(text, whole) != null) sink.count("pred.start_from_neutral") } // a boundary or not: the neutral strip is filled in both (dev.vibeboard.strip.NeverEmpty)
             val strip = if (startEmpty) SuggestedWords(ArrayList(), null, null, false, false, false, helium314.keyboard.latin.InputStyle.BEGINNING_OF_SENTENCE_PREDICTION,
                 shown.sequenceNumber) else shown
             // the previous message(s) of this field while a new message is typed (the whole field is read), only with the model and the switch on
             val prefix = if (modelOn && whole && memoryAllowed(sv) && fieldNormal()) messages.prefix(messages.currentField, now()) { m -> LlmGlueCoreText.form(m) } else ""
-            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn && !atFieldStart) // at a field start the model is never asked (no word before the cursor): not even loaded for it (modelReady preloads)
+            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messageId = messages.epoch, neutral = startEmpty || shown.isEmpty(), held = held), modelOn && !atFieldStart) // at a field start the model is never asked (no word before the cursor): not even loaded for it (modelReady preloads)
         } catch (_: Throwable) {
         }
     }

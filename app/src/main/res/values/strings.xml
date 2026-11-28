@@ -1544,4 +1544,20 @@ New dictionary:
     <string name="vb_key_targets_master_summary">Near the border between two keys the tap goes to the key that fits the word better. Off: the printed keys.</string>
     <string name="vb_key_targets_balanced">Balanced</string>
     <string name="vb_key_targets_other">%1$s</string>
+    <!-- vibeboard: the list of what the keyboard has learned (Your data and privacy) -->
+    <string name="vb_learned_list_title">What the keyboard has learned</string>
+    <string name="vb_learned_list_summary">See the words, capitals, sign words, addresses and corrections it keeps, search them and forget single entries</string>
+    <string name="vb_learned_list_intro">Kept on this device only. Nothing from private fields is stored, so nothing of it is listed.</string>
+    <string name="vb_learned_list_loading">Reading the learned entries…</string>
+    <string name="vb_learned_list_search">Search</string>
+    <string name="vb_learned_list_none">Nothing here.</string>
+    <string name="vb_learned_list_more">Showing the first %1$d of %2$d. Search to narrow the list.</string>
+    <string name="vb_learned_list_forget">Forget</string>
+    <string name="vb_learned_kind_words">Words</string>
+    <string name="vb_learned_kind_capitals">Capitals</string>
+    <string name="vb_learned_kind_signs">Sign words</string>
+    <string name="vb_learned_kind_addresses">Addresses</string>
+    <string name="vb_learned_kind_corrections">Corrections</string>
+    <string name="vb_learned_detail_uses">Uses: %1$s</string>
+    <string name="vb_learned_detail_once">Uses: %1$s (not used for suggestions yet)</string>
 </resources>
