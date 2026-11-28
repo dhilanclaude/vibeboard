@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.settings
+
+import android.content.SharedPreferences
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
+import dev.vibeboard.typing.VbTypingSettings
+import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.getActivity
+import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.SettingsActivity
+import helium314.keyboard.settings.dialogs.ListPickerDialog
+import helium314.keyboard.settings.preferences.Preference
+
+/**
+ * Settings rows that show one choice and store it in several of the preferences Vibeboard always had. No preference was renamed, removed or given
+ * another default: the row reads them as before, writes them as before, and every combination that the old rows could produce is shown as one of the choices.
+ */
+
+/** "Underline while typing": the old switches "No underline while typing" (hide) and "Underline only in text fields" (only in text) in one choice. */
+enum class UnderlineStyle {
+    TEXT_FIELDS, EVERYWHERE, NEVER;
+
+    companion object {
+        fun read(prefs: SharedPreferences): UnderlineStyle = when {
+            prefs.getBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE) -> NEVER
+            prefs.getBoolean(VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT) -> TEXT_FIELDS
+            else -> EVERYWHERE
+        }
+
+        fun write(prefs: SharedPreferences, style: UnderlineStyle) = prefs.edit {
+            when (style) {
+                NEVER -> putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, true) // the other switch is not touched: it does not matter while this is on
+                TEXT_FIELDS -> { putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, false); putBoolean(VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, true) }
+                EVERYWHERE -> { putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, false); putBoolean(VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, false) }
+            }
+        }
+    }
+}
+
+/** "Space after a tapped suggestion": the old switches "Real space after a tapped suggestion" and "Absorb a space typed after picking a suggestion" in one choice. */
+enum class PickSpaceStyle {
+    AUTOMATIC, REAL, REAL_ABSORB;
+
+    companion object {
+        fun read(prefs: SharedPreferences): PickSpaceStyle = when {
+            !prefs.getBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK) -> AUTOMATIC // (absorbing needs the real space)
+            prefs.getBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK) -> REAL_ABSORB
+            else -> REAL
+        }
+
+        fun write(prefs: SharedPreferences, style: PickSpaceStyle) = prefs.edit {
+            when (style) {
+                AUTOMATIC -> putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, false)
+                REAL -> { putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, true); putBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false) }
+                REAL_ABSORB -> { putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, true); putBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, true) }
+            }
+        }
+    }
+}
+
+/**
+ * A list row whose choice is kept in several preferences: [read] gives the choice now, [write] stores one. The row reads again when any
+ * preference changes (the settings activity counts the changes).
+ */
+@Composable
+fun <T : Any> MultiKeyListPreference(
+    setting: Setting,
+    items: List<Pair<String, T>>,
+    read: (SharedPreferences) -> T,
+    write: (SharedPreferences, T) -> Unit,
+) {
+    val prefs = LocalContext.current.prefs()
+    val changes = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val recompose = changes?.value // reads the counter, so that the row is composed again when a preference changed
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    val selected = items.firstOrNull { it.second == read(prefs) }
+    Preference(name = setting.title, description = selected?.first, onClick = { showDialog = true })
+    if (showDialog)
+        ListPickerDialog(
+            onDismissRequest = { showDialog = false },
+            items = items,
+            onItemSelected = { if (it != selected) write(prefs, it.second) },
+            selectedItem = selected,
+            title = { Text(setting.title) },
+            getItemName = { it.first },
+            description = setting.description,
+        )
+}
+
+/** the Setting rows (created in TextCorrectionScreen's createCorrectionSettings) */
+@Composable
+fun UnderlineStyleRow(setting: Setting) = MultiKeyListPreference(
+    setting,
+    listOf(
+        stringResource(R.string.vb_underline_style_text) to UnderlineStyle.TEXT_FIELDS,
+        stringResource(R.string.vb_underline_style_everywhere) to UnderlineStyle.EVERYWHERE,
+        stringResource(R.string.vb_underline_style_never) to UnderlineStyle.NEVER,
+    ),
+    UnderlineStyle::read, UnderlineStyle::write,
+)
+
+@Composable
+fun PickSpaceStyleRow(setting: Setting) = MultiKeyListPreference(
+    setting,
+    listOf(
+        stringResource(R.string.vb_pick_space_automatic) to PickSpaceStyle.AUTOMATIC,
+        stringResource(R.string.vb_pick_space_real) to PickSpaceStyle.REAL,
+        stringResource(R.string.vb_pick_space_real_absorb) to PickSpaceStyle.REAL_ABSORB,
+    ),
+    PickSpaceStyle::read, PickSpaceStyle::write,
+)
+
+/**
+ * The key targets rows. One selector for the mode (stored as [dev.vibeboard.engine.KeyPriors.MODE_PREF]: "off" or one of the modes the engine reports, in
+ * the order Off, Protected, the others, Free: a mode the engine adds appears without a settings change) and ONE switch "Move key labels" for whichever mode
+ * is active. The two stored label switches of the old rows (vb_key_labels_protected, vb_key_labels_free) stay: the row shows the value of the active mode's
+ * key (so the picture at an upgrade is the one the old rows gave) and writes all of them, so that switching the mode later does not change the labels.
+ */
+object KeyTargets {
+    /** the stored values of the modes, in order */
+    fun modes(): List<String> {
+        val on = dev.vibeboard.engine.decode.TapMode.values().filter { it != dev.vibeboard.engine.decode.TapMode.OFF }.map { it.pref }
+        return listOf("off") + listOf("protected").filter { it in on } + on.filter { it != "protected" && it != "free" } + listOf("free").filter { it in on }
+    }
+
+    fun mode(prefs: SharedPreferences): String = dev.vibeboard.engine.KeyPriors.modeFrom(prefs).pref
+
+    /** the Move key labels switch: the stored switch of the active mode (off while key targets are off) */
+    fun labelsOn(prefs: SharedPreferences): Boolean = dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.KeyPriors.modeFrom(prefs))
+
+    fun setLabels(prefs: SharedPreferences, on: Boolean) = prefs.edit {
+        putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, on)
+        putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, on)
+    }
+}

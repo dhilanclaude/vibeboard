@@ -84,6 +84,18 @@ fun MainSettingsScreen(
                     onClick = onClickTextCorrection,
                     icon = R.drawable.ic_settings_correction
                 ) { NextScreenIcon() }
+                Preference( // vibeboard
+                    name = stringResource(R.string.vb_typing_accuracy_title),
+                    description = stringResource(R.string.vb_typing_accuracy_summary),
+                    onClick = { SettingsDestination.navigateTo(SettingsDestination.TypingAccuracy) },
+                    icon = R.drawable.ic_settings_correction
+                ) { NextScreenIcon() }
+                Preference( // vibeboard
+                    name = stringResource(R.string.vb_swipe_screen_title),
+                    description = stringResource(R.string.vb_swipe_screen_summary),
+                    onClick = { SettingsDestination.navigateTo(SettingsDestination.SwipeTyping) },
+                    icon = R.drawable.ic_settings_gesture
+                ) { NextScreenIcon() }
                 Preference(
                     name = stringResource(R.string.settings_screen_secondary_layouts),
                     onClick = onClickLayouts,
@@ -115,6 +127,12 @@ fun MainSettingsScreen(
                     name = stringResource(R.string.vb_data_title),
                     description = stringResource(R.string.vb_data_summary),
                     onClick = { SettingsDestination.navigateTo(SettingsDestination.VibeboardData) },
+                    icon = R.drawable.ic_settings_advanced
+                ) { NextScreenIcon() }
+                Preference( // vibeboard
+                    name = stringResource(R.string.vb_developer_title),
+                    description = stringResource(R.string.vb_developer_summary),
+                    onClick = { SettingsDestination.navigateTo(SettingsDestination.Developer) },
                     icon = R.drawable.ic_settings_advanced
                 ) { NextScreenIcon() }
                 Preference(

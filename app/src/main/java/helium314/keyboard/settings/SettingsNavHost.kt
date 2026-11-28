@@ -88,6 +88,15 @@ fun SettingsNavHost(
         composable(SettingsDestination.CorrectionLog) { // vibeboard
             dev.vibeboard.collect.ui.CorrectionLogScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.TypingAccuracy) { // vibeboard
+            dev.vibeboard.collect.ui.TypingAccuracyScreen(onClickBack = ::goBack)
+        }
+        composable(SettingsDestination.SwipeTyping) { // vibeboard
+            dev.vibeboard.settings.SwipeTypingScreen(onClickBack = ::goBack)
+        }
+        composable(SettingsDestination.Developer) { // vibeboard
+            dev.vibeboard.collect.ui.DeveloperScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.TextCorrection) {
             TextCorrectionScreen(onClickBack = ::goBack)
         }
@@ -153,6 +162,9 @@ object SettingsDestination {
     const val About = "about"
     const val VibeboardData = "vibeboard_data" // vibeboard
     const val CorrectionLog = "vibeboard_correction_log" // vibeboard
+    const val TypingAccuracy = "typing_accuracy" // vibeboard
+    const val SwipeTyping = "swipe_typing" // vibeboard
+    const val Developer = "developer" // vibeboard
     const val TextCorrection = "text_correction"
     const val Preferences = "preferences"
     const val Toolbar = "toolbar"
@@ -173,7 +185,9 @@ object SettingsDestination {
     val navTarget = MutableStateFlow(Settings)
 
     private val navScope = CoroutineScope(Dispatchers.Default)
-    fun navigateTo(target: String) {
+    /** [jumpTo]: the title of a row to scroll to and highlight on the screen that opens ("show in settings", see [SettingsJump]) */
+    fun navigateTo(target: String, jumpTo: String? = null) {
+        SettingsJump.request(jumpTo) // vibeboard
         if (navTarget.value == target) {
             // triggers recompose twice, but that's ok as it's a rare event
             navTarget.value = Settings

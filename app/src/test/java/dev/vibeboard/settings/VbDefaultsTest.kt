@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.settings
+
+import org.robolectric.RuntimeEnvironment
+import android.content.Context
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import dev.vibeboard.typing.VbTypingSettings
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The settings were reorganized (screens, merged rows, search) with no default changed. This table has every Vibeboard preference with its default as
+ * the code declares it now ([D.now]) and as it was on origin/main before the reorganization ([D.onMain]): they must be equal, and a preference key must
+ * not be renamed. Rows that write their own default in a screen's source (`key = X, default = Y`) are compared to the pairs the screens had on main.
+ * A default is changed on purpose in a later commit that edits this table, not by a settings change.
+ */
+@RunWith(RobolectricTestRunner::class)
+class VbDefaultsTest {
+    private class D(val key: String, val keyConst: String, val now: Any?, val onMain: Any?)
+
+    private val table by lazy { listOf(
+        D("vb_absorb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK, false),
+        D("vb_auto_i", dev.vibeboard.typing.VbTypingSettings.PREF_AUTO_I, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTO_I, true),
+        D("vb_autocorrect_indicator", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR, false),
+        D("vb_autospace_immediate", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE, true),
+        D("vb_autospace_keep_domains", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_KEEP_DOMAINS, true),
+        D("vb_autospace_skip_single_letter", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER, true),
+        D("vb_backspace_on_press", dev.vibeboard.typing.VbTypingSettings.PREF_BACKSPACE_ON_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BACKSPACE_ON_PRESS, true),
+        D("vb_backup_learned", dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT, false),
+        D("vb_best_in_middle", dev.vibeboard.typing.VbTypingSettings.PREF_BEST_IN_MIDDLE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE, true),
+        D("vb_cascade_threshold", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_THRESHOLD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD, 2.5),
+        D("vb_cascade_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS, 40L),
+        D("vb_collect_tap_sample", dev.vibeboard.collect.CollectPrefs.TAP_SAMPLE, dev.vibeboard.collect.CollectPrefs.DEF_TAP_SAMPLE, true),
+        D("vb_collect_timing", dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING, true),
+        D("vb_collect_touch", dev.vibeboard.collect.CollectPrefs.TOUCH, dev.vibeboard.collect.CollectPrefs.DEF_TOUCH, true),
+        D("vb_collect_tuning", dev.vibeboard.collect.CollectPrefs.TUNING, dev.vibeboard.collect.CollectPrefs.DEF_TUNING, true),
+        D("vb_collect_warnings", dev.vibeboard.collect.CollectPrefs.WARNINGS, dev.vibeboard.collect.CollectPrefs.DEF_WARNINGS, true),
+        D("vb_completions", dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS, false),
+        D("vb_correct_in_overridden_fields", dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN, true),
+        D("vb_correction_log", dev.vibeboard.collect.CorrLog.PREF, dev.vibeboard.collect.CorrLog.DEFAULT, false),
+        D("vb_debug_overlay", dev.vibeboard.collect.CollectPrefs.DEBUG_OVERLAY, dev.vibeboard.collect.CollectPrefs.DEF_DEBUG_OVERLAY, false),
+        D("vb_debug_prior", dev.vibeboard.engine.KeyPriors.KNOB_FILE, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_decision_inspector", dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT, false),
+        D("vb_decoder_cascade", dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CASCADE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CASCADE, true),
+        D("vb_decoder_corrects", dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS, false),
+        D("vb_decoder_shadow", dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT, true),
+        D("vb_digits_in_words", dev.vibeboard.typing.VbTypingSettings.PREF_DIGITS_IN_WORDS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DIGITS_IN_WORDS, true),
+        D("vb_expand_shortcuts", dev.vibeboard.typing.VbTypingSettings.PREF_EXPAND_SHORTCUTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS, true),
+        D("vb_fix_digit_slips", dev.vibeboard.typing.VbTypingSettings.PREF_FIX_DIGIT_SLIPS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS, true),
+        D("vb_hide_composing_underline", dev.vibeboard.typing.VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE, false),
+        D("vb_hit_regions_space", dev.vibeboard.engine.HitEngine.LEGACY_SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
+        D("vb_hold_backspace_words", dev.vibeboard.typing.VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_HOLD_BACKSPACE_WORDS, true),
+        D("vb_keep_lowercase", dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_KEEP_LOWERCASE, true),
+        D("vb_key_labels_free", dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_key_labels_protected", dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_key_priors", dev.vibeboard.engine.KeyPriors.PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_key_priors_model", dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT, false),
+        D("vb_key_targets", dev.vibeboard.engine.KeyPriors.MODE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_learn_gamma", dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA, false),
+        D("vb_learn_on_restore", dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_ON_RESTORE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_ON_RESTORE, true),
+        D("vb_learned_capitals", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS, true),
+        D("vb_learned_corrections", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CORRECTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS, true),
+        D("vb_learned_weights", dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT, false),
+        D("vb_model_every_word", dev.vibeboard.typing.VbTypingSettings.PREF_MODEL_EVERY_WORD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_MODEL_EVERY_WORD, true),
+        D("vb_offsets_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT, false),
+        D("vb_personal_hit_regions", dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
+        D("vb_personal_predictions", dev.vibeboard.typing.VbTypingSettings.PREF_PERSONAL_PREDICTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS, true),
+        D("vb_personal_store", dev.vibeboard.personal.PersonalPrefs.PREF, dev.vibeboard.personal.PersonalPrefs.DEFAULT, true),
+        D("vb_posture_test", dev.vibeboard.collect.VbPosture.PREF_TEST, dev.vibeboard.collect.VbPosture.DEFAULT, false),
+        D("vb_posture_touch", dev.vibeboard.collect.VbPosture.PREF, dev.vibeboard.collect.VbPosture.DEFAULT, false),
+        D("vb_prev_message_context", dev.vibeboard.typing.VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT, true),
+        D("vb_punct_eats_typed_space", dev.vibeboard.typing.VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_PUNCT_EATS_TYPED_SPACE, true),
+        D("vb_quiet", dev.vibeboard.collect.Quiet.PREF, dev.vibeboard.collect.Quiet.DEFAULT, false),
+        D("vb_repair_missing_spaces", dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT, true),
+        D("vb_repair_stray_spaces", dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT, true),
+        D("vb_shadow_sample_every", dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY, 4),
+        D("vb_shape_legacy", dev.vibeboard.engine.KeyViz.PREF_LEGACY, dev.vibeboard.engine.KeyViz.DEFAULT, false),
+        D("vb_shape_motion", dev.vibeboard.engine.KeyViz.PREF_MOTION, dev.vibeboard.engine.KeyViz.DEFAULT_MOTION, false),
+        D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, false),
+        D("vb_show_key_targets", dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT, false),
+        D("vb_show_key_targets_exact", dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT, false),
+        D("vb_show_key_targets_model", dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL, false),
+        D("vb_show_posture", dev.vibeboard.engine.PostureBadge.PREF, dev.vibeboard.engine.PostureBadge.DEFAULT, false),
+        D("vb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_AFTER_PICK, true),
+        D("vb_space_edge", dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
+        D("vb_space_long_press", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS, "nothing"),
+        D("vb_space_swipe_vertical", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL, true),
+        D("vb_spellcheck_underline", dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
+        D("vb_spelling_channel", dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, true),
+        D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
+        D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
+        D("vb_swipe_personal", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PERSONAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PERSONAL, true),
+        D("vb_swipe_preview_text", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PREVIEW_TEXT, false),
+        D("vb_swipe_typing", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING, false),
+        D("vb_test_hook", dev.vibeboard.engine.TestHook.PREF, dev.vibeboard.engine.TestHook.DEFAULT, false),
+        D("vb_test_offsets.txt", dev.vibeboard.engine.TestHook.OFFSETS_FILE, dev.vibeboard.engine.TestHook.DEFAULT, false),
+        D("vb_underline_only_in_text", dev.vibeboard.typing.VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT, true),
+        D("vb_url_field_search_mode", dev.vibeboard.typing.VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE, true),
+        D("vb_word_memory", dev.vibeboard.typing.VbTypingSettings.PREF_WORD_MEMORY, dev.vibeboard.typing.VbTypingSettings.DEFAULT_WORD_MEMORY, true),
+        D("vb_comma_width", Settings.PREF_VB_COMMA_WIDTH, Defaults.PREF_VB_COMMA_WIDTH, 100),
+        D("vb_enter_width", Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH, 50),
+        D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),
+        D("vb_haptic_profile", Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE, "cherry_brown"),
+        D("vb_haptic_release", Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE, false),
+        D("vb_haptic_strength", Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH, 60),
+        D("vb_haptic_style", Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE, "vibeboard"),
+        D("vb_number_keys", Settings.PREF_VB_NUMBER_KEYS, Defaults.PREF_VB_NUMBER_KEYS, "none"),
+        D("vb_slide_opens_popup", Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP, true),
+        D("vb_slide_opens_popup_letters", Settings.PREF_VB_SLIDE_POPUP_LETTERS, Defaults.PREF_VB_SLIDE_POPUP_LETTERS, true),
+        D("vb_start_suggestions_enabled", Settings.PREF_VB_START_ENABLED, Defaults.PREF_VB_START_ENABLED, true),
+        D("vb_symbols_width", Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH, 50),
+        // defaults that are not constants of their own (read where they are used, or written in the screen)
+        D("vb_hints_follow_labels", dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT, false),
+        D("vb_debug_editor_trace", VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, scanned("VbTypingSettings.PREF_DEBUG_EDITOR_TRACE"), "false"),
+        D("vb_debug_trace_private", VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, scanned("VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE"), "false"),
+        D("vb_custom_gamma", dev.vibeboard.engine.ContextWeight.PREF, scanned("ContextWeight.PREF"), "false"),
+    ) }
+
+    @Test
+    fun everyDefaultIsWhatItWasOnMain() {
+        assertTrue(table.size > 90, "the table lost rows: ${table.size}")
+        val changed = table.filter { it.now.toString() != it.onMain.toString() }.map { "${it.key}: ${it.onMain} -> ${it.now}" }
+        assertTrue(changed.isEmpty(), "defaults changed: $changed")
+    }
+
+    @Test
+    fun noPreferenceKeyWasRenamed() {
+        val renamed = table.filter { it.keyConst != it.key }.map { "${it.key}: now ${it.keyConst}" }
+        assertTrue(renamed.isEmpty(), "preference keys renamed: $renamed")
+        assertEquals(table.size, table.map { it.key }.toSet().size, "a key twice in the table")
+    }
+
+    // ---- the defaults written in the screens' sources
+    private val main: File = listOf("src/main/java", "app/src/main/java").map(::File).first { it.isDirectory }
+    private fun sources(): String = listOf("dev/vibeboard", "helium314/keyboard/settings").flatMap { dir ->
+        File(main, dir).walkTopDown().filter { it.extension == "kt" }.map { it.readText() }.toList()
+    }.joinToString("\n")
+
+    private val switchRow = Regex("""SwitchPreference\(\s*(?:name\s*=\s*)?stringResource\(R\.string\.\w+\),\s*(?:modifier\s*=[^,]*,\s*)?key\s*=\s*([\w.]+),\s*default\s*=\s*([^,\n)]+)""")
+    private val settingRow = Regex("""Setting\(context,\s*([\w.]+),(?:[^{}]|\n)*?\)\s*\{\s*(?:dev\.vibeboard\.\w+\.)?SwitchPreference\(\s*(?:it|setting),\s*([\w.]+)""")
+    private fun norm(s: String) = s.replace(Regex("""dev\.vibeboard\.[a-z]+\."""), "")
+
+    /** key expression -> default expression, as written in the sources now */
+    private val scannedPairs: Map<String, String> by lazy {
+        val text = sources()
+        (switchRow.findAll(text) + settingRow.findAll(text)).associate { norm(it.groupValues[1]) to norm(it.groupValues[2]).trim() }
+    }
+    private fun scanned(keyExpr: String): String = scannedPairs[keyExpr] ?: "not found"
+
+    /** the rows that were `key = X, default = Y` (or Setting rows with a switch) on main, outside HeliBoard's own */
+    private val onMainPairs = """
+        CollectPrefs.DEBUG_OVERLAY=CollectPrefs.DEF_DEBUG_OVERLAY
+        CollectPrefs.TAP_SAMPLE=CollectPrefs.DEF_TAP_SAMPLE
+        CollectPrefs.TIMING=CollectPrefs.DEF_TIMING
+        CollectPrefs.TOUCH=CollectPrefs.DEF_TOUCH
+        CollectPrefs.TUNING=CollectPrefs.DEF_TUNING
+        CollectPrefs.WARNINGS=CollectPrefs.DEF_WARNINGS
+        ContextWeight.PREF=false
+        CorrLog.PREF=CorrLog.DEFAULT
+        DecisionInspector.PREF=DecisionInspector.DEFAULT
+        DecoderShadow.PREF=DecoderShadow.DEFAULT
+        HitEngine.PREF=HitEngine.DEFAULT
+        KeyLabels.HINTS_FOLLOW_PREF=KeyLabels.HINTS_FOLLOW_DEFAULT
+        KeyPriors.LABELS_FREE_PREF=KeyPriors.LABELS_FREE_DEFAULT
+        KeyPriors.LABELS_PROTECTED_PREF=KeyPriors.LABELS_PROTECTED_DEFAULT
+        KeyPriors.URL_PREF=KeyPriors.URL_DEFAULT
+        KeyViz.PREF=KeyViz.DEFAULT
+        KeyViz.PREF_EXACT=KeyViz.DEFAULT_EXACT
+        KeyViz.PREF_MODEL=KeyViz.DEFAULT_MODEL
+        KeyViz.PREF_MOTION=KeyViz.DEFAULT_MOTION
+        KeyViz.PREF_SHAPES=KeyViz.DEFAULT_SHAPES
+        LearnedBackup.PREF=LearnedBackup.DEFAULT
+        LlmPrefs.COMPARE=false
+        LlmPrefs.CUSTOM_MIX=false
+        LlmPrefs.PREDICTIONS=true
+        LlmPrefs.RERANK=false
+        LlmPrefs.SHADOW=inst != null
+        LlmPrefs.WAIT=true
+        ModelKeyPriors.PREF=ModelKeyPriors.DEFAULT
+        PersonalPrefs.PREF=PersonalPrefs.DEFAULT
+        PostureBadge.PREF=PostureBadge.DEFAULT
+        Quiet.PREF=Quiet.DEFAULT
+        Settings.PREF_VB_GREEK_POPUPS=Defaults.PREF_VB_GREEK_POPUPS
+        Settings.PREF_VB_HAPTIC_RELEASE=Defaults.PREF_VB_HAPTIC_RELEASE
+        Settings.PREF_VB_SLIDE_POPUP=Defaults.PREF_VB_SLIDE_POPUP
+        Settings.PREF_VB_SLIDE_POPUP_LETTERS=Defaults.PREF_VB_SLIDE_POPUP_LETTERS
+        Settings.PREF_VB_START_ENABLED=Defaults.PREF_VB_START_ENABLED
+        VbLearner.PREF=VbLearner.DEFAULT
+        VbLearner.PREF_LEARN_GAMMA=VbLearner.DEFAULT_LEARN_GAMMA
+        VbPosture.PREF=VbPosture.DEFAULT
+        VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK=VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK
+        VbTypingSettings.PREF_AUTOCORRECT_INDICATOR=VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR
+        VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE=VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE
+        VbTypingSettings.PREF_AUTOSPACE_KEEP_DOMAINS=VbTypingSettings.DEFAULT_AUTOSPACE_KEEP_DOMAINS
+        VbTypingSettings.PREF_AUTOSPACE_SKIP_SINGLE_LETTER=VbTypingSettings.DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER
+        VbTypingSettings.PREF_AUTO_I=VbTypingSettings.DEFAULT_AUTO_I
+        VbTypingSettings.PREF_BACKSPACE_ON_PRESS=VbTypingSettings.DEFAULT_BACKSPACE_ON_PRESS
+        VbTypingSettings.PREF_BEST_IN_MIDDLE=VbTypingSettings.DEFAULT_BEST_IN_MIDDLE
+        VbTypingSettings.PREF_COMPLETIONS=VbTypingSettings.DEFAULT_COMPLETIONS
+        VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN=VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN
+        VbTypingSettings.PREF_DEBUG_EDITOR_TRACE=false
+        VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE=false
+        VbTypingSettings.PREF_DECODER_CASCADE=VbTypingSettings.DEFAULT_DECODER_CASCADE
+        VbTypingSettings.PREF_DECODER_CORRECTS=VbTypingSettings.DEFAULT_DECODER_CORRECTS
+        VbTypingSettings.PREF_DIGITS_IN_WORDS=VbTypingSettings.DEFAULT_DIGITS_IN_WORDS
+        VbTypingSettings.PREF_EXPAND_SHORTCUTS=VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS
+        VbTypingSettings.PREF_FIX_DIGIT_SLIPS=VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS
+        VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE=VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE
+        VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS=VbTypingSettings.DEFAULT_HOLD_BACKSPACE_WORDS
+        VbTypingSettings.PREF_KEEP_LOWERCASE=VbTypingSettings.DEFAULT_KEEP_LOWERCASE
+        VbTypingSettings.PREF_LEARNED_CAPITALS=VbTypingSettings.DEFAULT_LEARNED_CAPITALS
+        VbTypingSettings.PREF_LEARNED_CORRECTIONS=VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS
+        VbTypingSettings.PREF_LEARN_ON_RESTORE=VbTypingSettings.DEFAULT_LEARN_ON_RESTORE
+        VbTypingSettings.PREF_MODEL_EVERY_WORD=VbTypingSettings.DEFAULT_MODEL_EVERY_WORD
+        VbTypingSettings.PREF_PERSONAL_PREDICTIONS=VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS
+        VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT=VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT
+        VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE=VbTypingSettings.DEFAULT_PUNCT_EATS_TYPED_SPACE
+        VbTypingSettings.PREF_REPAIR_MISSING_SPACES=VbTypingSettings.DEFAULT_REPAIR_MISSING_SPACES
+        VbTypingSettings.PREF_REPAIR_STRAY_SPACES=VbTypingSettings.DEFAULT_REPAIR_STRAY_SPACES
+        VbTypingSettings.PREF_SPACE_AFTER_PICK=VbTypingSettings.DEFAULT_SPACE_AFTER_PICK
+        VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL=VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL
+        VbTypingSettings.PREF_SPELLCHECK_UNDERLINE=VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE
+        VbTypingSettings.PREF_SPELLING_CHANNEL=VbTypingSettings.DEFAULT_SPELLING_CHANNEL
+        VbTypingSettings.PREF_STRIP_PASTE=VbTypingSettings.DEFAULT_STRIP_PASTE
+        VbTypingSettings.PREF_SWIPE_PERSONAL=VbTypingSettings.DEFAULT_SWIPE_PERSONAL
+        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT=VbTypingSettings.swipePreviewText
+        VbTypingSettings.PREF_SWIPE_TYPING=VbTypingSettings.DEFAULT_SWIPE_TYPING
+        VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT=VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT
+        VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE=VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE
+        VbTypingSettings.PREF_WORD_MEMORY=VbTypingSettings.DEFAULT_WORD_MEMORY
+    """.trimIndent().lines().filter { it.isNotBlank() }.map { it.trim().substringBefore("=") to it.trim().substringAfter("=") }
+
+    /** merged into one row (MergedRows.kt): the row reads and writes both preferences, its own test is below */
+    private val merged = setOf("VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE", "VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT",
+        "VbTypingSettings.PREF_SPACE_AFTER_PICK", "VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK", "KeyPriors.LABELS_PROTECTED_PREF", "KeyPriors.LABELS_FREE_PREF")
+
+    @Test
+    fun screensWriteTheDefaultsTheyHadOnMain() {
+        assertTrue(onMainPairs.size > 60, "the list of pairs from main is short: ${onMainPairs.size}")
+        val wrong = ArrayList<String>()
+        for ((key, default) in onMainPairs) {
+            if (key in merged) continue
+            val now = scannedPairs[key]
+            if (now == null) wrong.add("$key: no row writes its default any more (main: $default)")
+            else if (now != default) wrong.add("$key: $default -> $now")
+        }
+        assertTrue(wrong.isEmpty(), "defaults written in the screens changed: $wrong")
+    }
+
+    @Test
+    fun mergedRowsStartWhereTheOldRowsStarted() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_defaults_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        // nothing stored: the old rows showed "no underline" off, "only in text fields" on, "real space" on, "absorb" off
+        assertEquals(UnderlineStyle.TEXT_FIELDS, UnderlineStyle.read(prefs))
+        assertEquals(PickSpaceStyle.REAL, PickSpaceStyle.read(prefs))
+        assertEquals(false, VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
+        assertEquals(true, VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT)
+        assertEquals(true, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK)
+        assertEquals(false, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
+    }
+
+    @Test
+    fun mergedRowsKeepEveryOldState() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_merged_test", Context.MODE_PRIVATE)
+        // every combination of the old switches reads as one choice, and writing that choice gives a combination that behaves the same
+        for (hide in listOf(false, true)) for (only in listOf(false, true)) {
+            prefs.edit().clear().putBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, hide).putBoolean(VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, only).commit()
+            val style = UnderlineStyle.read(prefs)
+            assertEquals(when { hide -> UnderlineStyle.NEVER; only -> UnderlineStyle.TEXT_FIELDS; else -> UnderlineStyle.EVERYWHERE }, style)
+            UnderlineStyle.write(prefs, style)
+            assertEquals(style, UnderlineStyle.read(prefs), "hide=$hide only=$only")
+        }
+        for (after in listOf(false, true)) for (absorb in listOf(false, true)) {
+            prefs.edit().clear().putBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, after).putBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, absorb).commit()
+            val style = PickSpaceStyle.read(prefs)
+            assertEquals(when { !after -> PickSpaceStyle.AUTOMATIC; absorb -> PickSpaceStyle.REAL_ABSORB; else -> PickSpaceStyle.REAL }, style)
+            PickSpaceStyle.write(prefs, style)
+            assertEquals(style, PickSpaceStyle.read(prefs), "after=$after absorb=$absorb")
+        }
+        // choosing writes the real preferences, with the effects the old rows had
+        UnderlineStyle.write(prefs, UnderlineStyle.EVERYWHERE)
+        assertEquals(false, prefs.getBoolean(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, true))
+        assertEquals(false, prefs.getBoolean(VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT, true))
+        PickSpaceStyle.write(prefs, PickSpaceStyle.REAL_ABSORB)
+        assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_SPACE_AFTER_PICK, false))
+        assertEquals(true, prefs.getBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false))
+    }
+
+}

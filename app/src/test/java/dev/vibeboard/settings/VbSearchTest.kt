@@ -97,7 +97,7 @@ class VbSearchTest {
         for (screen in VbScreen.values()) {
             val text = screenSource(graph.getValue(screen.route))
             val rows = rowTitles.flatMap { re -> re.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
-            assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG, "no rows found on $screen (did the screen's source change?)")
+            assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.SWIPE, "no rows found on $screen (did the screen's source change?)")
             val searchable = VbSearch.entries.filter { it.screen == screen }.map { resName(it.title) }.toSet()
             assertTrue((rows - searchable).isEmpty(), "rows of $screen without a search entry (VbSearch.entries): ${rows - searchable}")
             // and no entry for something the screen does not show (a stale entry would open a screen without the setting)
@@ -110,7 +110,7 @@ class VbSearchTest {
     fun everyVibeboardSettingOfHeliBoardScreensIsInTheSearch() {
         // the keys in the `items` list of each of HeliBoard's screens are what the screen shows
         val shown = sortedSetOf<String>()
-        for (file in File(main, "helium314/keyboard/settings/screens").listFiles()!!.filter { it.extension == "kt" }) {
+        for (file in listOf("helium314/keyboard/settings/screens", "dev/vibeboard/settings").flatMap { File(main, it).listFiles()!!.filter { f -> f.extension == "kt" } }) {
             val text = file.readText()
             val start = text.indexOf("val items = listOf(")
             if (start < 0) continue
@@ -155,6 +155,16 @@ class VbSearchTest {
             "n-gram weight" to listOf(LlmPrefs.CUSTOM_MIX_NGRAM),
             "model weight" to listOf(LlmPrefs.CUSTOM_MIX_MODEL),
             "reset to the catalog" to listOf("vb_llm_mix_reset"),
+            "typing accuracy" to listOf(VbScreen.TYPING.entryKey),
+            "developer" to listOf(VbScreen.DEVELOPER.entryKey),
+            "swipe typing" to listOf(VbScreen.SWIPE.entryKey, VbTypingSettings.PREF_SWIPE_TYPING),
+            "underline" to listOf(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, VbTypingSettings.PREF_SPELLCHECK_UNDERLINE),
+            "no underline" to listOf(VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE),
+            "absorb" to listOf(VbTypingSettings.PREF_SPACE_AFTER_PICK),
+            "move key labels" to listOf(KeyPriors.LABELS_PROTECTED_PREF),
+            "benchmark" to listOf("vb_llm_benchmark"),
+            "forget" to listOf("vb_personal_forget_all", "vb_data_caps_forget"),
+            "no suggestions" to listOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN),
         )
         for ((query, keys) in expected) {
             val found = find(query)
@@ -164,7 +174,9 @@ class VbSearchTest {
         assertEquals(KeyPriors.MODE_PREF, find("key targets").first())
         assertTrue(VbScreen.MODEL.entryKey in find("language model").take(3), "the model screen is not among the first results")
         // and a result of a Vibeboard screen opens that screen
-        assertEquals(VbScreen.DATA.route, route(KeyPriors.MODE_PREF))
+        assertEquals(VbScreen.TYPING.route, route(KeyPriors.MODE_PREF))
+        assertEquals(VbScreen.DATA.route, route(CollectPrefs.TOUCH))
+        assertEquals(VbScreen.DEVELOPER.route, route(KeyViz.PREF_SHAPES))
         assertEquals(VbScreen.MODEL.route, route(LlmPrefs.THREADS))
         for (k in listOf(LlmPrefs.CUSTOM_MIX, LlmPrefs.CUSTOM_MIX_NGRAM, LlmPrefs.CUSTOM_MIX_MODEL, "vb_llm_mix_reset")) assertEquals(VbScreen.MODEL.route, route(k), k)
         assertEquals(VbScreen.START.route, route(Settings.PREF_VB_START_ENABLED))
@@ -173,6 +185,43 @@ class VbSearchTest {
         // every entry is found by its own title
         for (entry in VbSearch.entries)
             assertTrue(entry.key in find(context.getString(entry.title)), "${entry.key} is not found by its title")
+    }
+
+    @Test
+    fun everySearchResultKnowsItsScreen() {
+        // "show in settings" (a long press on a result) needs the screen of every result
+        val noRoute = container.keys.filter { container.routeOf(it) == null }
+        assertTrue(noRoute.isEmpty(), "results without a screen: $noRoute")
+        assertEquals(helium314.keyboard.settings.SettingsDestination.TextCorrection, container.routeOf(Settings.PREF_AUTO_CORRECTION))
+        assertEquals(VbScreen.SWIPE.route, container.routeOf(VbTypingSettings.PREF_SWIPE_TYPING))
+        assertEquals(VbScreen.SWIPE.route, container.routeOf(VbTypingSettings.PREF_SWIPE_PERSONAL))
+        assertEquals(VbScreen.DEVELOPER.route, container.routeOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN))
+        assertEquals(VbScreen.TYPING.route, container.routeOf(KeyPriors.MODE_PREF))
+        assertEquals(VbScreen.MODEL.route, container.routeOf(LlmPrefs.RERANK))
+        assertEquals(VbScreen.DATA.route, container.routeOf(LlmPrefs.SHADOW))
+        for (entry in VbSearch.entries) assertEquals(entry.screen.route, container.routeOf(entry.key), entry.key)
+    }
+
+    @Test
+    fun theJumpTargetIsTheTitleOfTheRow() {
+        // the row that is highlighted is found by its title: a result and its row show the same text
+        val key = KeyPriors.MODE_PREF
+        val title = context.getString(VbSearch.entries.first { it.key == key }.title)
+        helium314.keyboard.settings.SettingsJump.request(title)
+        assertEquals(title, helium314.keyboard.settings.SettingsJump.target.value)
+        helium314.keyboard.settings.SettingsJump.done("another title")
+        assertEquals(title, helium314.keyboard.settings.SettingsJump.target.value, "only the row that was asked for ends the request")
+        helium314.keyboard.settings.SettingsJump.done(title)
+        assertEquals(null, helium314.keyboard.settings.SettingsJump.target.value)
+    }
+
+    @Test
+    fun noTwoRowsOfOneScreenShareATitle() {
+        // the jump finds the row by its title: the titles on one Vibeboard screen are different
+        for (screen in VbScreen.values()) {
+            val titles = VbSearch.entries.filter { it.screen == screen && it.key != screen.entryKey }.map { context.getString(it.title) }
+            assertEquals(titles.size, titles.toSet().size, "titles of $screen: ${titles.groupBy { it }.filter { it.value.size > 1 }.keys}")
+        }
     }
 
     @Test

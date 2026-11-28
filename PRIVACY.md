@@ -16,7 +16,7 @@ page is a bug.
   data in Android backup"** (off by default; see "Backup of learned data"), which puts a plain copy of the learned data into the app's
   Android backup, **or you make a backup file** with a passphrase and move it somewhere yourself.
 - The exported file is **not anonymous and not free of information about what you wrote**: see "What an export contains and what it reveals".
-- You can turn each part off and erase everything from Settings > Vibeboard data.
+- You can turn each part off and erase everything from Settings > Your data and privacy.
 
 The text in the app's data screen says "Only numbers are stored on this device ... No typed text, no words and no touch sequences
 are ever stored". That is stronger than the code: the learned-capitals store, the personal language store and the learned corrections hold words, and the logs keep an order (all explained below).
@@ -104,7 +104,7 @@ key that stays on the old phone could not open it on the new one.
     are kept under their own keyboard profile and are used only for keys that sit at the same place on the new keyboard.
   - Switching the setting off, "Erase collected data", "Forget learned capitals" and "Forget everything I typed" delete the copy on the phone at once ("Forget the last hour / day" and removing a suggestion rewrite it). Copies already
     uploaded to Google's backup are not under the app's control and age out under Google's rules.
-**2. A backup file you make yourself** (Settings > Vibeboard data > "Make a backup file"). The same learned data (statistics without
+**2. A backup file you make yourself** (Settings > Your data and privacy > "Make a backup file"). The same learned data (statistics without
 sample and logs, learned capitals, and the personal language store: **your words and frequent word pairs and triples, readable to anyone
 with the passphrase**) is written through the system file picker to a place you choose, encrypted with a passphrase you type
 (at least 8 characters): PBKDF2-HMAC-SHA256 with 600,000 iterations and a random 16-byte salt gives an AES-256-GCM key; random 12-byte IV;
@@ -125,7 +125,7 @@ to share them) is removed from this fork: it has no screens or strings, nothing 
 
 Nothing, unless you act (or switch on the backup copy, see "Backup of learned data"):
 
-- **Export logs** (Settings > Vibeboard data) writes one gzip-compressed JSON file through the system file picker, to a place you choose.
+- **Export logs** (Settings > Your data and privacy) writes one gzip-compressed JSON file through the system file picker, to a place you choose.
   What happens to the file afterwards is up to you.
 - The editor trace can be saved to a file or copied to the clipboard. A clipboard is readable by clipboard managers and, on some Android
   versions, by other apps.
@@ -154,7 +154,7 @@ Treat an export like a recording of how you type, and do not publish or share on
 
 ## Turning it off and erasing
 
-- Settings > Vibeboard data has one switch each for touch statistics, tap sample, suggestion log, timing log and the shadow decoder. Switching
+- Settings > Your data and privacy has one switch each for touch statistics, tap sample, suggestion log, timing log and the shadow decoder. Switching
   off stops new recording; **it does not delete what is already stored**. Personal hit regions need the touch statistics to improve.
 - The "Learn capitals" switch (category "Vibeboard typing" in the Text correction settings) turns learned capitals off. "Forget learned capitals" on the data screen deletes the words.
 - "Learn my words and phrases" (section "Your words" on the data screen) turns the personal language store off: nothing is learned or used from then on, and you are asked whether to delete what is stored. The same section shows only counts (words, pairs, triples) and has "Forget about the last hour" (this clock hour and the one before), "Forget the last day" (the last 25 hours) and "Forget everything I typed"; each deletes at once, in memory and on disk. Removing a suggestion with HeliBoard's long press also removes the word from the store with every pair and triple that contains it.
