@@ -596,8 +596,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     /**
      * vibeboard: the button that holds the key targets still is the very last of the pinned keys (the inspector key just left of it) with the setting
-     * vb_key_targets_pause_button on and key targets not off. Like Shift it has three looks, [dev.vibeboard.engine.PauseButton]: the arrows (dimmed: the key
-     * targets move), the pause bars (still for the next key), the pause bars with a bar under them (still until tapped again).
+     * vb_key_targets_pause_button on and key targets not off. Like Shift it has three looks, [dev.vibeboard.engine.PauseButton], with one icon, the arrows: dimmed (the key
+     * targets move), full color (still for the next key), full color on a highlighted background (still until tapped again).
      */
     private fun updatePauseKey() {
         val prefs = context.prefs()
@@ -618,6 +618,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         button.setImageDrawable(androidx.core.content.ContextCompat.getDrawable(context, dev.vibeboard.engine.PauseButton.icon(s))?.mutate())
         Settings.getValues().mColors.setColor(button, ColorType.TOOL_BAR_KEY)
         button.isActivated = dev.vibeboard.engine.PauseButton.bright(s)
+        // the icon stays the arrows; a held-until-tapped state adds a filled background (the Shift key's locked look), the others have the strip's own
+        if (dev.vibeboard.engine.PauseButton.highlighted(s)) {
+            val c = Settings.getValues().mColors.get(ColorType.TOOL_BAR_KEY)
+            button.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12f * resources.displayMetrics.density
+                setColor((c and 0x00FFFFFF) or (dev.vibeboard.engine.PauseButton.HIGHLIGHT_ALPHA shl 24))
+            }
+        } else Settings.getValues().mColors.setBackground(button, ColorType.STRIP_BACKGROUND)
         button.contentDescription = pauseKeyText()
     }
 
