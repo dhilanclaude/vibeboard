@@ -50,6 +50,8 @@ object OffsetBuilder {
      * The landing offsets of older weeks count less: a week's taps weigh 0.5^(age / [HALF_LIFE_WEEKS]), age = how many weeks with data are newer.
      * A person's mean landing point drifts (grip, posture, a new phone case); with every stored week weighing the same the centers lag behind
      * it. With the half-life they follow. Counts ([KeyMean.n], the shrinkage) stay the plain tap counts.
+     * One week is a round value, not a fitted one: no public data follows one person's taps over weeks. Where the centers go is learned from the device's
+     * own taps; the half-life only sets how fast older weeks fade.
      */
     const val HALF_LIFE_WEEKS = 1.0
 

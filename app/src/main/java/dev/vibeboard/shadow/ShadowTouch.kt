@@ -11,6 +11,7 @@ import dev.vibeboard.engine.OffsetBuilder
 import dev.vibeboard.engine.decode.FitOptions
 import dev.vibeboard.engine.decode.Key
 import dev.vibeboard.engine.decode.KeySums
+import dev.vibeboard.engine.decode.TapFieldParams
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.MoveModel
 import dev.vibeboard.engine.decode.TouchModel
@@ -25,9 +26,13 @@ object ShadowTouch {
     const val MIN_LETTER_TAPS = 300.0
     /** generic spread of a landing point in key widths (a thumb on a key: a third of a key), the same for every key, for a typist with no data yet */
     const val DEFAULT_SD = 0.30
-    /** generic allowance for slips: 4 % of taps from a component three times as wide (a heavy tail; the fit and the printed-center model both use it) */
-    const val TAIL_WEIGHT = 0.04
-    const val TAIL_SCALE = 3.0
+    /**
+     * the heavy tail of the touch distribution (the fit and the printed-center model both use it): the same narrow + wide mixture as the key decision's touch
+     * term ([TapFieldParams.TOUCH_TAIL_WEIGHT] of taps from a component [TapFieldParams.TOUCH_TAIL_SCALE] times as wide), fitted on public taps (How We Type,
+     * docs/engine-decoder.md section "Constants from public data")
+     */
+    const val TAIL_WEIGHT = TapFieldParams.TOUCH_TAIL_WEIGHT
+    const val TAIL_SCALE = TapFieldParams.TOUCH_TAIL_SCALE
     /**
      * Slips (docs/engine-decoder.md, section "Slips"): the generic share of letter taps that land squarely on an adjacent letter (TouchModel.slip), chosen on public text with
      * simulated typists with and without slips; the evidence one tap gives against an adjacent letter saturates at about ln(1 / (SLIP x a neighbor's share)).
@@ -35,9 +40,13 @@ object ShadowTouch {
     const val SLIP = 0.01
     /** pseudo-taps of the generic share in the user's estimate ([userSlip]) */
     const val SLIP_PRIOR_TAPS = 3000.0
-    /** average letters per word and doubled-letter positions per word of ordinary English text, for turning the per-word counters into per-letter move rates */
-    private const val AVG_LETTERS = 4.3
-    private const val AVG_DOUBLES = 0.3
+    /**
+     * average letters per word and doubled-letter positions per word of ordinary English text, for turning the per-word counters into per-letter move rates:
+     * measured on the public conversational text of the evaluation (oasst1 and hh-rlhf human turns, train split, 692,363 words: 4.82 and 0.093), the same
+     * statistics the simulation computes from that text (engine-eval textStats)
+     */
+    private const val AVG_LETTERS = 4.8
+    private const val AVG_DOUBLES = 0.09
 
     /** The engine's key rectangles from the collect package's key table (cells without a size get the letter-key size). */
     fun keyboardGeometry(g: KeyGeometry): KeyboardGeometry {

@@ -115,4 +115,42 @@ class LearnerMigrationTest {
         assertEquals(3000L, g.taps); assertEquals(0.0, g.helped + g.harmed, 0.0)
         assertEquals(0L, VbLearner.model.gammaFree.taps)
     }
+
+    /** the bytes the build before this one (rule 28) writes: format 4, word blocks under rule 28, the context weight's blocks with mode, touch term and key-decision version */
+    private fun format4(words: List<Pair<Int, WordLearner>>, blocks: List<Triple<TapMode, Boolean, GammaEstimator>>): ByteArray {
+        val bo = ByteArrayOutputStream()
+        DataOutputStream(bo).use { o ->
+            o.writeInt(LearnerModel.MAGIC); o.writeInt(4); o.writeInt(words.size)
+            for ((k, l) in words) { o.writeInt(k); o.writeInt(28); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION); o.writeDouble(l.w0.ngram); o.writeDouble(l.w0.model); for (v in l.encode()) o.writeDouble(v) }
+            o.writeInt(blocks.size); o.writeInt(GammaEstimator.STORED)
+            for ((m, tail, g) in blocks) { o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail)); for (v in g.encode()) o.writeDouble(v) }
+        }
+        return bo.toByteArray()
+    }
+
+    /**
+     * Rule 29 (the decoder's touch tail and move rates from public data) changes no stored format and keeps the word features: what a phone learned under
+     * rule 28 (the context weight and the decision weights' statistics) is in effect after the upgrade exactly as before.
+     */
+    @Test fun whatRule28LearnedIsKeptUnderThisRule() {
+        assertTrue(dev.vibeboard.shadow.LiveDecoder.RULE_VERSION > 28)
+        assertTrue(VbLearner.sameWordBasis(28, dev.vibeboard.shadow.LiveDecoder.RULE_VERSION))
+        val gf = GammaEstimator(KeyPriors.GAMMA); train(gf, 1.15, 12000, 3)
+        assertTrue(gf.inEffect() != null, "ready ${gf.estimate.ready}")
+        val mp = dev.vibeboard.llm.ModelProfiles.active
+        val w0 = WordWeights.defaults(mp.ngramWeight, mp.modelWeight)
+        val wl = WordLearner(w0)
+        repeat(7) { wl.observe(listOf(Alt(-1.0, 0.5, 0.0, 2.0, false)), 4, false, -1, true, -1) }
+        val key = VbLearner.keyOf(mp)
+        val bytes = format4(listOf(key to wl), listOf(Triple(TapMode.FREE, false, gf)))
+        VbLearner.model.clear(); val resets0 = VbLearner.model.gammaResets; val wordResets0 = VbLearner.model.wordResets
+        assertTrue(VbLearner.model.mergeOlder(bytes))
+        VbLearner.learnGamma = true
+        assertEquals(gf.applied, VbLearner.learnedGamma(TapMode.FREE)!!, 1e-12)
+        assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
+        assertEquals(resets0, VbLearner.model.gammaResets)
+        assertEquals(1, VbLearner.model.wordCount()); assertEquals(wordResets0, VbLearner.model.wordResets)
+        val l = VbLearner.model.word(key, w0, create = false)
+        assertNotNull(l); assertEquals(wl.events, l.events)
+    }
 }
