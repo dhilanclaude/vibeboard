@@ -4460,12 +4460,133 @@ Backspace tap within 0.2 pitch of the top edge under l or of the left edge besid
 No mis-hit word that was right without the readings became wrong at any prior. At p = 0.9 three quarters of the mis-hit words come out right (one in
 eight without). The typist's taps land on Backspace about 0.73 times per 1,000 words, so the gain is about 0.45 words per 1,000; the damage is at most 2
 in 10,000 deliberate patterns even with every Backspace tap at the edge, under 0.01 words per 1,000 at a few dozen in-word deletions per 1,000 words.
+## 92. The spelling channel as a mixture: a stray tap is not a speller's extra letter (branch p2-chanfix, rule version 25)
 
-## 92. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed)
+**Problem.** The regression benchmark on public text (simulated typists, fixed seeds) compared the build before the channel of section 78 with the
+build after it: words wrong on plain text 3.90 -> 3.99 % (decoder only) and 2.84 -> 2.98 % (with the model); an extra letter repaired 65 -> 52 % and
+82 -> 68 %; a missing letter and real misspellings repaired more often. With the channel off, the later build gives the earlier numbers exactly, shard by shard.
+
+**Cause.** The channel replaced the flat model of section 10 instead of adding to it. For an extra letter the flat model paid one price whatever the
+letter: ln(0.03 x 0.142 / 5.3) = -7.13 nats per place, at the density of the key the tap landed on. The channel's table prices the letter, from 462
+extra letters in the misspelling list (part A): ln P(extra y) = -7.53 (e), -7.73 (i), -8.27 (a), -8.6 to -8.7 (o, n, r, t, u), -9.1 to -9.5
+(c, d, h, s, l), -10.0 to -10.7 (y, k, p, g, b, j, q, w), -11.12 (f, m, v, x, z), and 0.109 times that (-2.22 nats) at the first letter. A doubled
+letter became cheaper (an extra l after l: -5.2 against -7.65), every other extra letter 0.4 to 4 nats dearer. A speller's extra letter has a
+letter (an extra e is common, an extra k is not), but a tap the typist did not mean as any letter (a thumb brushing a key, two keys at once) lands
+on whatever key it lands on: its price cannot depend on that key's letter, and the touch model's own spurious-tap term (a repeat, a neighbor of the
+previous key, anywhere at the mean density) is small at the live touch weight.
+
+Per token (the benchmark's test shards, decoder only, channel off and on, the same taps): plain text 910 -> 930 words wrong of 23,328; lost 43,
+gained 23. Lost: an extra letter 18 (16 of them left as typed; the right word's touch term fell by 2.4 nats, median), of which far from both
+neighbors 16 (11 of them at the first or last letter), a neighbor of the previous or next key 2, a doubled letter 0; a missed space 8 (a stray
+letter where the space was); two or more edits 6; typed right 5; a missing letter 4; a replaced letter 2. Gained: typed right 8 (the flat model had
+read a tap of a word typed right as an extra letter and dropped it), a missing letter 5, a replaced letter 6, other 4. Mathematical prose 590 -> 600
+(extra letters 24 -> 31 wrong). Extra letters on a neighbor key of the previous or next letter are 29 of 130 on plain text (repaired 22 -> 20):
+the timing of the two taps would separate a double tap from a slip, but the decoder has positions only.
+
+**Change.** The channel is a mixture of the two processes ([SpellingChannel.blind], [blindOps]): an extra letter costs the sum of the
+letter-blind stray tap (the flat model's extra letter, rate 0.03, at the tap's own key; a repeat of the previous letter) and the speller's table
+(rate 0.2); the other edits keep the tables alone. The mixture never prices a reading below the tables alone, nor an extra-letter reading below
+the flat model alone (unit test). The edits found by `Decoder.editsOf` count the letter-blind part as the thumbs' (inspector, counters
+`decoder.spelling.repaired.x`): a far stray tap is "extra k (thumb)", the doubled m of "tommorow" stays a spelling edit. Constants: none new (the
+flat model's shares and the tables are part A of the Wikipedia list). Rule version 25.
+
+**Chosen on a separate split.** The train split of both public corpora (8 shards of 4,000 words, other seeds), two shards of casual train text
+with misspellings of part A injected and must-stay strings, two mathematical sets the benchmark does not use; decoder only; words wrong (false
+corrections = typed right, changed):
+
+| train split | plain (30,957) | false corr. | extra letter wrong (144) | missing letter wrong (261) | stress (7,752) | false corr. | math (7,685) | false corr. |
+|---|---|---|---|---|---|---|---|---|
+| no channel (flat, as rule 21) | 968 | 119 | 33 | 133 | 366 | 40 | 261 | 31 |
+| tables alone (rules 22, 23) | 977 | 110 | 47 | 131 | 370 | 36 | 268 | 33 |
+| mixture, extra letter (shipped) | 959 | 118 | 32 | 131 | 356 | 38 | 261 | 33 |
+| mixture, every edit | 941 | 120 | 32 | 119 | 357 | 41 | 261 | 34 |
+
+The same at 8,000 words a shard (61,950 plain tokens): no channel 1,914 wrong (247 typed right changed), tables alone 1,942 (236), the shipped
+mixture 1,899 (248), the letter-blind price as a floor under the tables instead of a sum 1,903 (248); with the model in the loop (the mixture rule,
+23,276 plain tokens of the train split): no channel 557 (64), tables alone 571 (63), the shipped mixture 564 (68), the floor 563 (67). The floor
+changes nothing that matters and is not shipped. With the model the tables alone lose missing letters (73 -> 76 wrong) and the mixture does not
+change that.
+
+Mixing every edit repairs more missing letters but changes more words typed right than the flat model did (+1, +1, +3 here; on the benchmark's
+test shards +7, +6, +4, checked once afterwards): the flat model's other edits are a letter-blind copy of the speller's tables, so mixing them counts
+the speller twice. Only the extra letter has a second process, the stray tap. In public typed chat text (the casual corpus's train split) extra
+letters left in the text are 6.0e-5 per place after filters (977 tokens per 2.87 M words; 68 % of them far from both neighbors): the flat price
+(8.0e-4) is not a measured stray-tap rate but the price the live decision (touch weight 1.6, margins) was tuned with in section 10.
+
+**Held out: the regression benchmark** (test shards of the same corpora, misspellings of part B; decoder only / with the model in the loop;
+differences from the build before the channel with 95 % jackknife intervals over shards):
+
+| row | before the channel | tables alone | mixture (rule 24) |
+|---|---|---|---|
+| words wrong, plain text % | 3.90 / 2.84 | 3.99 / 2.98 | 3.92 (+0.02 +-0.05) / 2.89 (+0.06 +-0.05) |
+| words wrong, mathematical prose % | 5.11 / 4.36 | 5.19 / 4.35 | 5.13 (+0.02 +-0.10) / 4.40 (+0.03 +-0.02) |
+| extra letter repaired % | 65.4 / 81.9 | 52.1 / 68.1 | 66.5 (+1.1 +-1.4) / 81.9 (+0.0) |
+| missing letter repaired % | 34.9 / 48.5 | 34.2 / 49.2 | 33.9 (-1.0 +-1.6) / 48.2 (-0.3 +-1.7) |
+| missed space repaired % | 85.0 / 85.3 | 84.1 / 84.1 | 84.7 (-0.3 +-0.4) / 84.8 (-0.5 +-0.3) |
+| typed right, changed, per 1,000 | 5.7 / 5.6 | 5.5 / 5.4 | 6.0 (+0.3 +-0.3) / 6.2 (+0.5 +-0.5) |
+| lone letters in mathematical prose changed % | 2.3 / 0.2 | 1.9 / 0.2 | 1.9 / 0.2 |
+| real misspellings repaired % (stress shards) | - | 81.8 / 86.6 | 83.0 / 87.1 |
+| chat words changed % (stress shards) | - | 3.8 / 3.8 | 3.8 / 4.8 |
+
+The extra letter is back (and the plain-text words with it, decoder only); the price is the one the flat model always had: a tap of a word typed
+right is read as a stray tap a little more often (+0.3 per 1,000 against the build before the channel, +0.5 against the tables alone). With the
+model, plain text stays 0.06 points above the build before the channel (the tables' missing letters, above), half of the regression of the tables alone.
+
+## 93. Free keeps every key's middle; the key-resizing hold key (branch p2-bigkeys)
+
+**What went wrong.** In Free the context term was `gamma ln P(k)` with no limit but the one-pitch reach and the 1e-4 floor. The slip tail
+(section "Slips") holds the touch evidence of a clean hit on a key against an adjacent letter to about `ln(1 / (slip x share))`: 5.3 to 6.4 nats
+at a slip share of 0.01, 4.9 at the largest share the function takes (0.015, two adjacent letters). At the first context weight (0.5) the
+context could open at most `0.5 x ln 10^4 = 4.6` nats, below that, which is why the slip tail's cap was chosen as it was. Once the context
+weight is learned (section 72) it can reach 2 (18 nats); above about 0.65 a letter the model's table is sure of (others at the floor) took the
+whole of its adjacent letters, centers included, up to where the hard one-pitch reach cut it off, which left slivers of a third key along the
+cut. Synthetic check (standard phone geometry, slip 0.01, widths 0.22 x 0.25 key): a prior sure of `e` takes the centers of `w r s d` at every
+gamma from 0.8 on, a prior sure of `v` those of `b c g` (and `f h` at 2); over 52 priors x 3 gammas x 3 widths, 125 of 468 maps had extra pieces
+or slivers and 995 letters had no area at all.
+
+**The rule now (part of Free's definition, not a new default).** `TapFieldParams.free`: the context term's lead is capped at `FREE_CAP` = 5 nats
+(about 150 to 1), and a core `FREE_CORE` = 0.4: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center)
+keeps the decision without context (inside the core no other key's context term may exceed the printed key's, as in Protected, whose core is the
+central half and whose cap is 3 nats). The cap keeps a sure key from going past the evidence of a clean hit, so it grows into its neighbors' edges
+but not over them; the core is the guarantee where the cap alone is not enough (the largest slip share, a learned center moved toward a neighbor,
+wide touch widths). The gamma learner's margin uses the same cap (`GammaEstimator(cap = FREE_CAP)`). RULE_VERSION is bumped.
+
+Tests: `FreeCoreTest` (engine): with the cap and core no center is lost and no letter covers more than half of a neighbor's cell at gamma 0.2 to 2;
+every tap in a core keeps the decision without context (187,200 points, random priors, offsets, widths, slip shares); 468 maps (sure and random
+priors, gamma 0.5 / 1 / 2, widths 0.18 / 0.22 / 0.3, slip 0.01): every letter one piece holding its own center (raster crumbs of up to 4 cells of
+2 px aside); at the largest slip share the cores still hold every center and 54 of 468 maps keep an extra piece where a core binds.
+`SlipTest` runs its center check at gamma 0.5 to 2 in both modes. `RegionBordersTest.coveredKeysAreDrawnAsTheDecisionHasThem`: 432 maps with sure
+priors in Protected and Free (gamma 0.5 / 1 / 2, two width settings including the floor): the fast lines stay within the usual tolerance of the
+pixel-exact borders and draw no key without area. App: `KeyCoreLiveTest` taps the center of every letter through the key detector with sure
+priors (Protected and Free, gamma default to 2): every tap keeps its letter.
+
+**Simulation** (public text, n-gram prior, typist fitted to an export, test split, 12 x 1,500 words; wrong letters per 1,000, +- standard error over
+shards; difference to the former Free at the same gamma): gamma 1.0: former 12.95, cap and core 14.78 (+1.60 +- 0.30); gamma 1.2: 13.18 v 14.99
+(+1.82 +- 0.26); gamma 1.5: 15.95 v 15.69 (-0.26); gamma 2: 23.80 v 17.06 (-6.7). No context 39.61, gamma 0.5 18.41: the limits keep about 93 % of
+the context's gain at gamma 1 to 1.2 and remove most of the loss of an overconfident gamma. Confidently wrong prior (0.9999 on the aimed key's
+nearest neighbor), taps within 0.2 key widths of the aimed center: wrong 1,000 per 1,000 before at gamma 1.2, 0 after.
+
+**Key shapes in these states.** The fast borders (section 60) draw these states as the decision has them: in the sure states above the lines
+stay within the usual tolerance of the pixel-exact map in Protected and in Free with the limits; a covered key was a real decision of the former Free,
+not a missing line (a key with no area has no border to draw). The former Free also gave the tracer states it could not follow (a few maps at gamma 2
+on the squat and tablet layouts), which the limits remove. One drawing fault is fixed: a picture was reused when the prior was the same even if the
+mode, the context weight or the hold state had changed (`KeyViz.sameRegions` now compares the rule too), so after switching from Free to Protected the
+shapes could keep showing Free's regions until the prior changed. What Protected guarantees, unchanged: a tap within the central half of a printed
+key's width and height (0.25 key widths from the printed center, the printed cell, not the learned center) keeps the decision without context, and
+no key's context term is more than 3 nats above another's.
+
+**Hold key resizing** (toolbar key `KEY_TARGETS_PAUSE`, setting "Show the hold key resizing button", off by default, in the settings search). It
+works like Shift: one tap = static key targets (the decision function without context: printed / learned centers) for the next key press only,
+long presses and symbol hints included; a double tap within the system's double-tap timeout = static until the key is tapped again (also across
+fields; not stored: a restart of the keyboard ends it); a tap in either state returns to moving targets. Three icons (outline, filled, filled
+with a bar). It sits at the right end of the suggestion strip, to the right of the decision inspector's key when both are shown. The key shapes
+and the moving labels show the static layout at once.
+
+## 94. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed)
 
 What moved (no preference key was renamed, removed or given another default; `VbDefaultsTest` holds every `vb_` default as it was on origin/main and fails on any change):
 - Main list: Languages and layouts, Preferences, Appearance, Toolbar, Gesture typing, Text correction, **Typing accuracy**, **Swipe typing**, Layouts, Dictionaries, Start suggestions, Language model, Advanced, **Your data and privacy** (the old "Vibeboard data"), **Developer** (last before About), About.
-- Typing accuracy: key targets as a master switch (key targets on) and a dependent "Protected" switch that is grayed while the master is off: master on and Protected on is `vb_key_targets` = protected, master on and Protected off is free, master off is off (the same stored preference and values; the position of Protected while the master is off is remembered in the new `vb_key_targets_protected`, default on, `KeyTargetsRow` in `MergedRows.kt`); "Move key labels" (one row; it switches the stored switch of the active mode, `vb_key_labels_protected` or `vb_key_labels_free`, shown while key targets are on), hint symbols, key targets with the language model; learned from your taps: personal hit regions, space bar edge, key centers in address fields; posture (key centers per posture, calibration, delete calibration).
+- Typing accuracy: key targets as a master switch (key targets on) and a dependent "Protected" switch that is grayed while the master is off: master on and Protected on is `vb_key_targets` = protected, master on and Protected off is free, master off is off (the same stored preference and values; the position of Protected while the master is off is remembered in the new `vb_key_targets_protected`, default on, `KeyTargetsRow` in `MergedRows.kt`); "Move key labels" (one row; it switches the stored switch of the active mode, `vb_key_labels_protected` or `vb_key_labels_free`, shown while key targets are on), hint symbols, key targets with the language model, the pause key resizing button; learned from your taps: personal hit regions, space bar edge, key centers in address fields; posture (key centers per posture, calibration, delete calibration).
 - Swipe typing: `vb_swipe_typing`, the preview bubble, the personal fit (the three stay Settings of the text correction code, found by the search, shown on this screen).
 - Developer: overlays and views (key targets, language model comparison, pixel-exact view, key shapes and glide, posture badge, debug overlay, decision inspector), editor trace, correction log, the key targets' context weight (custom and learned), the language model's benchmark and comparison model (moved from Language model), and `vb_correct_in_overridden` (a compatibility switch for fields that ask for no suggestions).
 - Your data and privacy: measurements for tuning (touch, suggestion log, timing log, tap sample, shadow decoder, model measurement (moved from Language model), save warnings, only what typing needs and the battery read-out), stored data and the export, what was learned from you (personal store, learned weights, backup), and one Erase category (forget last hour, day or everything, forget learned capitals, check slips, reset learned weights, erase collected data).

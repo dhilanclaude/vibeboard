@@ -250,4 +250,44 @@ class RegionBordersTest {
             assertTrue(near, "vertex $x,$y of ${l.a}|${l.b} is not on a border")
         }
     }
+
+    /**
+     * The states of "Free keeps every key's middle": a key predicted with certainty at a context weight up to 2, Free without the core (a key covers whole
+     * neighbors) and with it. The fast lines must draw what the decision does: the same tolerance as the other maps, no region of the exact map missing,
+     * and no line for a key that has no area (a covered key has no border of its own to draw).
+     */
+    @Test fun coveredKeysAreDrawnAsTheDecisionHasThem() {
+        val rnd = Random(1127)
+        var maps = 0; var farSum = 0L; var exactSum = 0L; var worst = 0.0; var gone = 0
+        var oldBad = 0
+        val bad = ArrayList<String>()
+        for ((name, geo) in layouts) for (g in listOf(0.5, 1.0, 2.0)) for (kind in listOf("free-old", "free", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b')) for (narrow in listOf(false, true)) {
+            val core = kind != "free-old"
+            val cands = TapField.candidates(geo)
+            val prior = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == c.code) 0.9999 else 0.0 }, 0.0, 1)
+            val p = when (kind) { "free" -> TapFieldParams.free(g); "protected" -> TapFieldParams.protected(g); else -> TapFieldParams.freeWithoutCore(g) }
+            val tf = if (narrow) TapField(geo, cands, { null }, 0.15, prior, p, sigmaYP = 0.15, slip = TapField.MAX_SLIP)   // an emulator's exact taps: both widths at the floor
+                else TapField(geo, cands, { null }, 0.2 + 0.05 * rnd.nextDouble(), prior, p, sigmaYP = 0.25, slip = 0.01)
+            val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()
+            val printed = printedCache.getOrPut(geo) { printedGrid(geo, w, h) }
+            val grid = IntArray(w * h) { tf.decide((it % w).toDouble(), (it / w).toDouble(), printed[it]) }
+            val set = cands.toHashSet()
+            val m = Map(geo, tf, w, h, grid) { set.contains(it) }
+            val b = fast(m); val s = score(m, b)
+            val present = grid.toHashSet()
+            if (name.startsWith("phone") && (c == 'h' || c == 'b' || c == 's') && g <= 1.0) { val rc = RegionCheck.check(grid, w, h, minWidth = 6, tipPx = 3, crumbsOk = false); println("REGIONBORDERS shape $kind gamma $g '$c': ${rc.problems.size} problems ${rc.problems.take(5)}") }
+            val drawnWithoutArea = b.labels().filter { it !in present && set.contains(it) }
+            gone += geo.keys.count { it.isLetter && it.code !in present }
+            maps++; farSum += s.farPoints; exactSum += s.exactPoints; worst = maxOf(worst, s.cover, s.spurious)
+            if (kind == "free-old" && (s.cover > HARD || s.spurious > HARD || s.missed.isNotEmpty())) oldBad++
+            else if (s.cover > HARD || s.spurious > HARD || s.missed.isNotEmpty() || !b.complete || drawnWithoutArea.isNotEmpty())
+                bad += "$name gamma $g $kind '$c' narrow $narrow: cover %.2f spurious %.2f missed ${s.missed} complete ${b.complete} drawn without area $drawnWithoutArea".format(s.cover, s.spurious)
+            if ((s.cover > HARD || s.spurious > HARD) && bad.size <= 4) println("REGIONBORDERS covered detail $name gamma $g $kind '$c' lines ${b.lines.size}: ${s.detail.take(6)}")
+            if (core) assertTrue(geo.keys.filter { it.isLetter }.all { it.code in present }, "$name gamma $g '$c': with the core every letter keeps an area")
+        }
+        bad.forEach { println("REGIONBORDERS covered BAD $it") }
+        println("REGIONBORDERS covered keys: $maps maps, exact border pixels beyond ${TOL} px: $farSum of $exactSum, worst %.2f px, letters without any area (all maps without the core): $gone; maps of the former Free (no cap, no core) the lines miss by more than ${HARD} px: $oldBad".format(worst))
+        assertTrue(gone > 0, "without the core some maps should have letters covered whole")
+        assertTrue(bad.isEmpty(), "${bad.size} of $maps maps:\n" + bad.take(8).joinToString("\n"))
+    }
 }

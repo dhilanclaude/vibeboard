@@ -62,7 +62,7 @@ class ContextGammaDecisionTest {
                 n++
             }
             // the definition's terms: Free has no cap, so each key's context term is exactly g / 0.5 times the one at 0.5 (gamma 0: none)
-            if (mode == TapMode.FREE) for (k in cands) assertEquals(g / 0.5 * half.term(k), a.term(k), 1e-9, "term of $k at gamma $g")
+            if (mode == TapMode.FREE) for (k in cands) assertEquals(maxOf(g / 0.5 * half.term(k), -TapFieldParams.FREE_CAP), a.term(k), 1e-9, "term of $k at gamma $g (Free caps the lead at FREE_CAP)")
         }
         println("CONTEXTGAMMA on: $n points equal to the brute-force argmax at gamma 0, 0.25, 1, 1.7, 2; $differFromHalf differ from gamma 0.5")
         assertTrue(differFromHalf > 0)

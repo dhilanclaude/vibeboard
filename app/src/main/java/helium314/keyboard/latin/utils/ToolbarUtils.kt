@@ -57,6 +57,7 @@ private fun setToolbarButtonActivatedState(button: ImageButton) {
         SPLIT -> Settings.getValues().mIsSplitKeyboardEnabled
         AUTOCORRECT -> Settings.getValues().mAutoCorrectionEnabledPerUserSettings
         BACKGROUND_GATHERING -> useBackgroundGathering
+        KEY_TARGETS_PAUSE -> dev.vibeboard.engine.PauseButton.bright(dev.vibeboard.engine.KeyPriors.pauseState) // vibeboard: dimmed while the key targets move, like the other toggles when off
         else -> true
     }
 }
@@ -96,6 +97,7 @@ fun getCodeForToolbarKey(key: ToolbarKey) = Settings.getInstance().getCustomTool
     FLOATING -> KeyCode.TOGGLE_FLOATING_WINDOW
     BACKGROUND_GATHERING -> KeyCode.BACKGROUND_GATHERING
     INSPECTOR -> KeyCode.UNSPECIFIED // the strip opens the panel itself
+    KEY_TARGETS_PAUSE -> KeyCode.UNSPECIFIED // the strip pauses and resumes the key targets itself
 }
 
 fun getCodeForToolbarKeyLongClick(key: ToolbarKey) = Settings.getInstance().getCustomToolbarLongpressCode(key) ?: when (key) {
@@ -124,8 +126,13 @@ enum class ToolbarKey {
     INCOGNITO, AUTOCORRECT, CLEAR_CLIPBOARD, CLOSE_HISTORY, EMOJI, LEFT, RIGHT, UP, DOWN, WORD_LEFT, WORD_RIGHT,
     PAGE_UP, PAGE_DOWN, FULL_LEFT, FULL_RIGHT, PAGE_START, PAGE_END, BACKGROUND_GATHERING,
     /** vibeboard: the decision inspector (setting vb_decision_inspector): pinned at the right end of the suggestion strip by the setting, in no list the user edits */
-    INSPECTOR
+    INSPECTOR,
+    /** vibeboard: "Pause key resizing" (setting vb_key_targets_pause_button): pinned at the right end of the suggestion strip next to the inspector key, in no list the user edits */
+    KEY_TARGETS_PAUSE
 }
+
+/** vibeboard: the keys the strip pins itself by a setting of its own: in no list the user edits and in no default list */
+val ToolbarKey.isVibeboardPinned get() = this == ToolbarKey.INSPECTOR || this == ToolbarKey.KEY_TARGETS_PAUSE
 
 enum class ToolbarMode {
     EXPANDABLE, TOOLBAR_KEYS, SUGGESTION_STRIP, HIDDEN,
@@ -135,18 +142,18 @@ val toolbarKeyStrings = entries.associateWithTo(EnumMap(ToolbarKey::class.java))
 
 val defaultToolbarPref by lazy {
     val default = listOf(SETTINGS, VOICE, CLIPBOARD, UNDO, REDO, SELECT_WORD, COPY, PASTE, LEFT, RIGHT)
-    val others = entries.filterNot { it in default || it == CLOSE_HISTORY || it == INSPECTOR }
+    val others = entries.filterNot { it in default || it == CLOSE_HISTORY || it.isVibeboardPinned }
     default.joinToString(Separators.ENTRY) { it.name + Separators.KV + true } + Separators.ENTRY +
             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }
 }
 
-val defaultPinnedToolbarPref = entries.filterNot { it == CLOSE_HISTORY || it == INSPECTOR }.joinToString(Separators.ENTRY) {
+val defaultPinnedToolbarPref = entries.filterNot { it == CLOSE_HISTORY || it.isVibeboardPinned }.joinToString(Separators.ENTRY) {
     it.name + Separators.KV + false
 }
 
 val defaultClipboardToolbarPref by lazy {
     val default = listOf(CLEAR_CLIPBOARD, UP, DOWN, LEFT, RIGHT, UNDO, CUT, COPY, PASTE, SELECT_WORD, CLOSE_HISTORY)
-    val others = entries.filterNot { it in default || it == INSPECTOR }
+    val others = entries.filterNot { it in default || it.isVibeboardPinned }
     default.joinToString(Separators.ENTRY) { it.name + Separators.KV + true } + Separators.ENTRY +
             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }
 }

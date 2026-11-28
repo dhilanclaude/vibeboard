@@ -81,7 +81,7 @@ object KeyLabels {
         // no prior for this state: one is computing (keep the labels where they are), or none will come: then the same decision function without
         // context (KeyPriors.zeroField), or the printed places if there is none
         val zero = if (snap != null) null else {
-            if (KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return
+            if (!KeyPriors.paused && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come
             KeyPriors.zeroFor(keyboard) ?: run { setTargets(null, null); return }
         }
         if (st == computedState && sig == computedSig && (zero != null) == computedZero) return

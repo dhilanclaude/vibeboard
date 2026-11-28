@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
  */
 class LearnerModel : StorePayload {
     private val words = LinkedHashMap<Int, WordLearner>(8, 0.75f, true)
-    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA)
+    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.FREE_CAP)   // the margin under the function in force (Free caps the context lead)
     val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.KeyPriors.CAP_NATS)
     fun gamma(m: TapMode): GammaEstimator? = when (m) { TapMode.FREE -> gammaFree; TapMode.PROTECTED -> gammaProtected; TapMode.OFF -> null }
     /** the learned value each mode may use now (null: the default), read without the lock by the key decision */
@@ -84,7 +84,7 @@ class LearnerModel : StorePayload {
     @Synchronized override fun mergeOlder(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return true
         val blocks = ArrayList<Pair<Int, WordLearner>>()
-        val gf = GammaEstimator(gammaFree.g0); val gp = GammaEstimator(gammaProtected.g0, gammaProtected.cap)
+        val gf = GammaEstimator(gammaFree.g0, gammaFree.cap); val gp = GammaEstimator(gammaProtected.g0, gammaProtected.cap)
         var gammaOld = false   // the copy's gamma statistics came from another version of the key decision, or from the older learner (format 1): they are dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->

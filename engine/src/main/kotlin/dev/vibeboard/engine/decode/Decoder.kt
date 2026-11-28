@@ -72,7 +72,7 @@ class DecoderParams(
     var spelling: SpellingModel? = null,
     /**
      * mistakes of spelling as edits by letter and context ([SpellingChannel], docs/engine-decoder.md section "Spelling mistakes as edits of the channel"); when set it
-     * replaces [spelling] (null: [spelling] as before)
+     * is used instead of [spelling] (it carries its own letter-blind part, SpellingChannel.blind, by default the same flat model; null: [spelling] as before)
      */
     var channel: SpellingChannel? = null,
     /**
@@ -290,6 +290,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private val lChSub = DoubleArray(26 * 26); private val lChDel = DoubleArray(26); private val lChDelD = DoubleArray(26)
     private val lChIns = DoubleArray(26); private val lChInsD = DoubleArray(26); private var lChSwap = 0.0; private var lChSwapIe = 0.0
     private val lChFirst = DoubleArray(4); private var lChLastDel = 0.0
+    // the channel's letter-blind component (SpellingChannel.blind) and the edits it prices
+    private var bX = false; private var bS = false; private var bO = false; private var bW = false
+    private var lBSubV = 0.0; private var lBSubO = 0.0; private var lBOm = 0.0; private var lBOmD = 0.0; private var lBIns = 0.0; private var lBInsD = 0.0; private var lBSwap = 0.0; private var lBSwapIe = 0.0
     private val subMemo = DoubleArray(maxTouches * 26)
     private val insMemo = DoubleArray(maxTouches * 27)
     private val isVowel = BooleanArray(27) { it == 0 || it == 4 || it == 8 || it == 14 || it == 20 }
@@ -352,6 +355,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 lChLastDel = ln(ch.lastDel)
                 chOf = ch
             }
+            val bl = ch.blind
+            bX = bl != null && 'x' in ch.blindOps; bS = bl != null && 's' in ch.blindOps; bO = bl != null && 'o' in ch.blindOps; bW = bl != null && 'w' in ch.blindOps
+            if (bl != null) {
+                lBSubV = ln(bl.pVowelSub / 4); lBSubO = ln(bl.pOtherSub / 25); lBOm = ln(bl.pOmit); lBOmD = ln(bl.pOmitDouble)
+                lBIns = ln(bl.pInsert); lBInsD = ln(bl.pInsertDouble); lBSwap = ln(bl.pSwap); lBSwapIe = lBSwap + ln(bl.ieEiFactor)
+            }
         }
     }
 
@@ -383,6 +392,22 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private fun chDel(sym: Int, last: Int, atEnd: Boolean): Double = (if (sym == last) lChDelD[sym] else lChDel[sym]) + (if (last < 0) lChFirst[SpellingChannel.DEL] else 0.0) + (if (atEnd) lChLastDel else 0.0)
     private fun chSwap(a: Int, b: Int, last: Int): Double =
         (if ((a == IDX_I && b == IDX_E) || (a == IDX_E && b == IDX_I)) lChSwapIe else lChSwap) + (if (last < 0) lChFirst[SpellingChannel.SWAP] else 0.0)
+
+    // the channel with its letter-blind component (SpellingChannel.blind): each price is the sum of the speller's tables and, for the edits in blindOps, the blind model
+    /** ln P(an extra tap [t] after [last]) of the speller's tables (with the first-letter factor) */
+    private fun chInsT(t: Int, last: Int): Double = chIns(t, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
+    /** ln P(an extra tap [t] after [last]) of the letter-blind component: a tap not meant as any letter, at its own key (or a repeat of [last]) */
+    private fun chInsB(t: Int, last: Int): Double = if (!bX) Double.NEGATIVE_INFINITY else lse(lBIns + best[t], if (last >= 0) lBInsD + ll[t * 26 + last] else Double.NEGATIVE_INFINITY)
+    /** the price of an extra tap [t] after [last] with the thumbs' own term [motor]: the sum of the thumbs' term, the tables and the letter-blind part */
+    private fun chInsWith(t: Int, last: Int, motor: Double): Double = lse(motor, lse(chInsT(t, last), chInsB(t, last)))
+    private fun chSubAll(t: Int, x: Int, last: Int): Double {
+        val c = chSub(t, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+        return if (bS) lse(c, (if (isVowel[x] && isVowel[bestKey[t]]) lBSubV else lBSubO) + best[t]) else c
+    }
+    private fun chDelAll(sym: Int, last: Int, atEnd: Boolean): Double { val c = chDel(sym, last, atEnd); return if (bO) lse(c, if (sym == last) lBOmD else lBOm) else c }
+    private fun chSwapAll(a: Int, b: Int, last: Int): Double {
+        val c = chSwap(a, b, last); return if (bW) lse(c, if ((a == IDX_I && b == IDX_E) || (a == IDX_E && b == IDX_I)) lBSwapIe else lBSwap) else c
+    }
 
     private fun lse(a: Double, b: Double): Double { val m = max(a, b); return if (m == Double.NEGATIVE_INFINITY) m else m + ln(exp(a - m) + exp(b - m)) }
 
@@ -541,7 +566,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             // omission: an intended letter with no touch
             if (e < e0) {
                 val motor = if (sym == last) lOmitDouble else lOmitOther
-                val cost = if (chOn) lse(motor, chDel(sym, last, i == m)) else if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
+                val cost = if (chOn) lse(motor, chDelAll(sym, last, i == m)) else if (spOn) lse(motor, if (sym == last) lSpOmD else lSpOm) else motor
                 if (sc + cost + off + beta * lx.maxLp[child] >= omitThr) {
                     val before = s.n
                     val idx = s.add(child, e + 1, sc + cost, g)
@@ -554,7 +579,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                     sets[i + 1].add(child, e, sc + (if (sym == last) lMatchDouble else lMatchOther) + v, g)
                 }
                 if (spOn && e < e0 && bestKey[i] != sym && i != strayRel) {   // a spelling mistake: the key meant by the touch is another, whatever its distance
-                    val cost = if (chOn) chSub(i, sym) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+                    val cost = if (chOn) chSubAll(i, sym, last)
                         else (if (isVowel[sym] && isVowel[bestKey[i]]) lSpSubV else lSpSubO) + best[i]
                     sets[i + 1].add(child, e + 1, sc + lMatchOther + cost, g)
                 }
@@ -565,7 +590,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                         if (s2 == Sym.APOS || s2 == sym) continue
                         val v2 = ll[i * 26 + s2]
                         if (v2 < best[i] - p.pruneNats) continue
-                        sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (chOn) lse(lSwap, chSwap(sym, s2, last)) else if (spOn) lse(lSwap, if ((sym == IDX_I && s2 == IDX_E) || (sym == IDX_E && s2 == IDX_I)) lSpSwapIe else lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym], g)
+                        sets[i + 2].add(lx.childNode[c2], e + 1, sc + (if (chOn) lse(lSwap, chSwapAll(sym, s2, last)) else if (spOn) lse(lSwap, if ((sym == IDX_I && s2 == IDX_E) || (sym == IDX_E && s2 == IDX_I)) lSpSwapIe else lSpSwap) else lSwap) + 2 * lMatchOther + v2 + ll[(i + 1) * 26 + sym], g)
                     }
                 }
             }
@@ -576,7 +601,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (strayIns > Double.NEGATIVE_INFINITY) sets[i + 1].add(node, e, sc + strayIns, g)
         } else if (i < m && e < e0) {
             val motorIns = lIns + insDensity(i, last)
-            val ins = if (chOn) lse(motorIns, chIns(i, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
+            val ins = if (chOn) chInsWith(i, last, motorIns) else if (!spOn) motorIns else lse(motorIns, lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else Double.NEGATIVE_INFINITY))
             sets[i + 1].add(node, e + 1, sc + ins, g)
         }
         // a word ends here and another may follow: a boundary candidate of this layer (a word before it, a tap after it)
@@ -1165,7 +1190,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 val x = w[j]
                 relax(a, ix(j + 1, i + 1, e), v + (if (x == last) lMatchDouble else lMatchOther) + ll[i * 26 + x], null)
                 if (spOn && e < E && bestKey[i] != x) {
-                    val c = if (chOn) chSub(i, x) + (if (last < 0) lChFirst[SpellingChannel.SUB] else 0.0)
+                    val c = if (chOn) chSubAll(i, x, last)
                         else (if (isVowel[x] && isVowel[bestKey[i]]) lSpSubV else lSpSubO) + best[i]
                     relax(a, ix(j + 1, i + 1, e + 1), v + lMatchOther + c, SpellEdit(SpellEdit.SUB, j, x, bestKey[i], true, c - ll[i * 26 + bestKey[i]]))
                 }
@@ -1174,17 +1199,19 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (j < n) {
                 val x = w[j]
                 val motor = if (x == last) lOmitDouble else lOmitOther
-                val sp = if (chOn) chDel(x, last, i == m) else if (spOn) (if (x == last) lSpOmD else lSpOm) else NEG
+                val sp = if (chOn) chDelAll(x, last, i == m) else if (spOn) (if (x == last) lSpOmD else lSpOm) else NEG
                 relax(a, ix(j + 1, i, e + 1), v + lse(motor, sp), SpellEdit(SpellEdit.OMIT, j, x, -1, sp > motor, lse(motor, sp)))
             }
             if (i < m) {
-                val motor = lIns + insDensity(i, last)
-                val sp = if (chOn) chIns(i, last) + (if (last < 0) lChFirst[SpellingChannel.INS] else 0.0)
+                // the channel's letter-blind part is a tap not meant as any letter: the thumbs' side when deciding which explains the edit better
+                val motor = if (chOn) lse(lIns + insDensity(i, last), chInsB(i, last)) else lIns + insDensity(i, last)
+                val sp = if (chOn) chInsT(i, last)
                     else if (spOn) lse(lSpIns + best[i], if (last >= 0) lSpInsD + ll[i * 26 + last] else NEG) else NEG
-                relax(a, ix(j, i + 1, e + 1), v + lse(motor, sp), SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, lse(motor, sp) - best[i]))
+                val c = if (chOn) chInsWith(i, last, lIns + insDensity(i, last)) else lse(motor, sp)
+                relax(a, ix(j, i + 1, e + 1), v + c, SpellEdit(SpellEdit.EXTRA, j, -1, bestKey[i], sp > motor, c - best[i]))
             }
             if (j + 1 < n && i + 1 < m && w[j] != w[j + 1]) {
-                val sp = if (chOn) chSwap(w[j], w[j + 1], last) else if (spOn) (if ((w[j] == IDX_I && w[j + 1] == IDX_E) || (w[j] == IDX_E && w[j + 1] == IDX_I)) lSpSwapIe else lSpSwap) else NEG
+                val sp = if (chOn) chSwapAll(w[j], w[j + 1], last) else if (spOn) (if ((w[j] == IDX_I && w[j + 1] == IDX_E) || (w[j] == IDX_E && w[j + 1] == IDX_I)) lSpSwapIe else lSpSwap) else NEG
                 val c = lse(lSwap, sp)
                 relax(a, ix(j + 2, i + 2, e + 1), v + c + 2 * lMatchOther + ll[i * 26 + w[j + 1]] + ll[(i + 1) * 26 + w[j]], SpellEdit(SpellEdit.SWAP, j, w[j], w[j + 1], sp > lSwap, c))
             }

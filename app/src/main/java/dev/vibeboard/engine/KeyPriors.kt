@@ -77,7 +77,83 @@ object KeyPriors {
     }
 
     /** sets the mode ([enabled] follows: on unless [TapMode.OFF]) */
-    @JvmStatic fun setMode(m: TapMode) { if (m != TapMode.OFF) mode = m; enabled = m != TapMode.OFF }
+    @JvmStatic fun setMode(m: TapMode) {
+        if (m != TapMode.OFF) mode = m
+        enabled = m != TapMode.OFF
+        if (m == TapMode.OFF) setPauseState(PauseState.OFF)   // nothing to pause with key targets off: the next time they are on, they start active
+    }
+
+    /** the setting "Show a button to hold the key targets still" (a button at the right end of the suggestion strip; off by default; only the button's visibility is stored) */
+    const val PAUSE_KEY_PREF = "vb_key_targets_pause_button"
+    const val PAUSE_KEY_DEFAULT = false
+
+    /**
+     * The strip's button that holds the key targets still, a three-state key like Shift: [PauseState.OFF] (the key targets move with the context), after one
+     * tap [PauseState.ONE_SHOT] (static for the NEXT key press only: a letter, its long press, a symbol hint; [oneShotUsed] ends it when that press is
+     * completed, and a different field ends it too), after a double tap within the system's double-tap timeout (the one Shift uses) [PauseState.LOCKED]
+     * (static until the button is tapped again, across fields; a keyboard restart ends it: it is never stored). A tap in either of the other states returns to OFF.
+     *
+     * Static means: every place that would use the context prior uses none instead, exactly as in a field where there is no prior (a password field): the tap
+     * decision ([PriorTouch]), the key shapes and overlay ([KeyViz]) and the moving labels ([KeyLabels]) all use the decision function without context
+     * ([zeroField]: the learned centers). Turning key targets off ([setMode]) ends it.
+     */
+    enum class PauseState { OFF, ONE_SHOT, LOCKED }
+
+    @Volatile var pauseState = PauseState.OFF
+        private set
+    /** true in ONE_SHOT and LOCKED: the context prior is not used (what the gates in this file, [PriorTouch], [KeyViz] and [KeyLabels] read) */
+    val paused: Boolean get() = pauseState != PauseState.OFF
+    val isStatic: Boolean get() = paused
+    /** the field that was current when ONE_SHOT began, and the current one ([fieldIdentity]) */
+    @Volatile private var pausedField: String? = null
+    @Volatile private var fieldNow: String? = null
+    /** when the tap that started ONE_SHOT happened ([clock]), for the double tap */
+    @Volatile private var oneShotAtNs = 0L
+    private val pauseListeners = java.util.concurrent.CopyOnWriteArraySet<Runnable>()
+
+    /** the double-tap window, the system's (as Shift uses it: android.view.ViewConfiguration.getDoubleTapTimeout) in ms; tests set it */
+    @Volatile @JvmField var doubleTapMs: () -> Long = { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }
+
+    /** sets the state (main thread); redraws the shapes and the labels at once and tells the listeners (the strip's button) */
+    @JvmStatic fun setPauseState(s: PauseState) {
+        if (pauseState == s) return
+        pausedField = if (s == PauseState.ONE_SHOT) fieldNow else null
+        oneShotAtNs = if (s == PauseState.ONE_SHOT) clock() else 0L
+        pauseState = s
+        KeyViz.changed(); KeyLabels.changed()
+        for (l in pauseListeners) try { l.run() } catch (_: Throwable) {}
+    }
+
+    /**
+     * The strip's button was tapped (main thread), like Shift: OFF to ONE_SHOT; ONE_SHOT to LOCKED if this tap is within the double-tap timeout of the one
+     * that started it, else back to OFF; LOCKED to OFF.
+     */
+    @JvmStatic fun tapPauseButton() {
+        setPauseState(when (pauseState) {
+            PauseState.OFF -> PauseState.ONE_SHOT
+            PauseState.ONE_SHOT -> if ((clock() - oneShotAtNs) / 1_000_000L <= doubleTapMs()) PauseState.LOCKED else PauseState.OFF
+            PauseState.LOCKED -> PauseState.OFF
+        })
+    }
+
+    /** a key press that began while ONE_SHOT: the next one in line ([PointerTracker] at the touch's start); a press began now is static */
+    @JvmStatic fun isOneShot() = pauseState == PauseState.ONE_SHOT
+
+    /** the press that began in ONE_SHOT is completed (a key was released; not a modifier or a layout switch): ONE_SHOT ends, LOCKED stays (main thread) */
+    @JvmStatic fun oneShotUsed() { if (pauseState == PauseState.ONE_SHOT) setPauseState(PauseState.OFF) }
+
+    /** [l] is run whenever [pauseState] changes (any thread of the caller of [setPauseState]) */
+    @JvmStatic fun addPauseListener(l: Runnable) { pauseListeners.add(l) }
+    @JvmStatic fun removePauseListener(l: Runnable) { pauseListeners.remove(l) }
+
+    /**
+     * A field starts ([key] identifies it: app, field id, input type; the same field started again has the same key): a ONE_SHOT that began in another
+     * field ends. LOCKED stays. Main thread.
+     */
+    @JvmStatic fun fieldIdentity(key: String?) {
+        fieldNow = key
+        if (pauseState == PauseState.ONE_SHOT && key != pausedField) setPauseState(PauseState.OFF)
+    }
 
     /** the mode in effect when [enabled] (and the one the key-target view previews when not); never OFF */
     @Volatile @JvmField var mode = TapMode.PROTECTED
@@ -971,6 +1047,7 @@ object KeyPriors {
 
     /** The snapshot a touch beginning now on [keyboard] may use: current state, same geometry; null otherwise. */
     fun usable(keyboard: Keyboard): Snapshot? {
+        if (paused) return null   // "Pause key resizing": no prior in play (PriorTouch does not even ask), so the decision without context
         val s = snapshot ?: return null
         if (s.stateId != state.get()) return null
         val g = VbTouch.geometryFor(keyboard) ?: return null
@@ -982,7 +1059,7 @@ object KeyPriors {
      * other finger's key (it is committed before this finger's key), or null. Never with [legacy].
      */
     fun usableSecond(keyboard: Keyboard): Snapshot? {
-        if (legacy) return null
+        if (legacy || paused) return null
         val g = VbTouch.geometryFor(keyboard) ?: return null
         return secondFor(g.profile.signature)
     }
@@ -1002,6 +1079,7 @@ object KeyPriors {
 
     /** The snapshot for state [stateId] of the geometry [signature] if it is published and that state is still the current one (any thread; [KeyViz]). */
     fun snapshotFor(stateId: Long, signature: String): Snapshot? {
+        if (paused) return null   // "Pause key resizing": the shapes, the overlay and the labels draw the decision without context
         val s = snapshot ?: return null
         return if (s.stateId == stateId && state.get() == stateId && s.signature == signature) s else null
     }
@@ -1136,6 +1214,7 @@ object KeyPriors {
     /** tests */
     fun resetForTest() {
         oldRule = false; mode = TapMode.PROTECTED
+        pauseState = PauseState.OFF; pausedField = null; fieldNow = null; oneShotAtNs = 0L; pauseListeners.clear(); doubleTapMs = { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
         downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; lastRequest = null; keyIndex = null; compute = ::computeLive
         runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }; entriesOf = { VbCollect.composingEntries(it) }
@@ -1171,7 +1250,7 @@ class PriorTouch {
     fun begin(keyboard: Keyboard?) {
         kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         KeyPriors.firstFinger()
-        if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
+        if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
         snap = KeyPriors.usable(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = false)
         if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31; hookExtra = KeyPriors.hookExtra(snap) }
@@ -1179,7 +1258,7 @@ class PriorTouch {
 
     fun beginSecond(keyboard: Keyboard?) {
         kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
-        if (keyboard == null || !KeyPriors.wanted() || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }
+        if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
         snap = KeyPriors.usableSecond(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = true)
         if (TestHook.on) { hookInfo = KeyPriors.peekDownInfo(); hookWhy = hookInfo and 31; hookExtra = KeyPriors.hookExtra(snap) }

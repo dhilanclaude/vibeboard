@@ -178,6 +178,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private final dev.vibeboard.swipe.GestureGuard mVbGuard = new dev.vibeboard.swipe.GestureGuard(); // vibeboard: long press or word swipe, never both
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
+    private boolean mVbStaticDown = false; // vibeboard: this touch began while the key targets were held still for one press (KeyPriors.PauseState.ONE_SHOT): its completion ends that
     private static boolean sInKeySwipe = false;
 
     // Touchpad mode for cursor control
@@ -656,6 +657,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 keyDetector.vbPointer(mPointerId); // vibeboard: the key prior of this finger
                 if (action == MotionEvent.ACTION_DOWN) keyDetector.vbRefresh(); // vibeboard: the first finger: take over a rebuilt table
                 else keyDetector.vbOtherFinger(); // vibeboard: no key prior for a second finger
+                mVbStaticDown = dev.vibeboard.engine.KeyPriors.isOneShot(); // vibeboard: this press is static, and its completion ends the one-shot
                 onDownEvent(x, y, eventTime, keyDetector);
             }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);
@@ -1180,6 +1182,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         resetKeySelectionByDraggingFinger();
         mIsDetectingGesture = false;
         final Key currentKey = mCurrentKey;
+        // vibeboard: the press that began with the key targets held still for one press is completed (a long press and a symbol hint included; not a modifier or a layout switch)
+        if (mVbStaticDown) { mVbStaticDown = false; if (currentKey != null && !currentKey.isModifier()) dev.vibeboard.engine.KeyPriors.oneShotUsed(); }
         mCurrentKey = null;
         final int currentRepeatingKeyCode = mCurrentRepeatingKeyCode;
         mCurrentRepeatingKeyCode = Constants.NOT_A_CODE;
@@ -1362,6 +1366,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onCancelEventInternal() {
+        mVbStaticDown = false; // vibeboard: a canceled touch is no completed press
         sTimerProxy.cancelKeyTimersOf(this);
         setReleasedKeyGraphics(mCurrentKey, true);
         resetKeySelectionByDraggingFinger();

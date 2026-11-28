@@ -87,6 +87,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     Switch(checked = keyProtected, enabled = keyOn, onCheckedChange = { KeyTargetsRow.setProtected(prefs, it); VbCollect.refreshConfig(ctx) })
                 }
                 Text(stringResource(R.string.vb_key_targets_summary), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
+                SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
+                    description = stringResource(R.string.vb_key_targets_pause_summary))
                 // "Move key labels": one row for the active mode (Protected or Free); each mode keeps its own stored switch (vb_key_labels_protected / vb_key_labels_free)
                 if (keyOn && keyProtected)
                     SwitchPreference(stringResource(R.string.vb_key_labels_title), key = KeyPriors.LABELS_PROTECTED_PREF,
