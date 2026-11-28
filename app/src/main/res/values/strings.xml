@@ -1570,7 +1570,7 @@ New dictionary:
 
     <!-- vibeboard: the language model suggestion (setup step, cards, recommendation, "what was turned on", speed check; docs/models.md) -->
     <string name="vb_model_card_title">Add a language model (recommended)</string>
-    <string name="vb_model_card_text">A language model is a small file that lets the keyboard read the sentence you are writing: it makes corrections smarter, helps the keys aim at the letter you most likely mean, and improves the next-word suggestions. It runs on this phone only: nothing you type is sent anywhere, and the app cannot download the file itself because it has no internet permission. Download the file in your browser, then import it here: the keyboard checks that it is the genuine file and then turns on the features that use it, and you can undo that.</string>
+    <string name="vb_model_card_text">A language model is a small file that lets the keyboard understand the sentence you are writing: it makes corrections smarter, helps the keys aim at the letter you probably mean, and improves next-word suggestions. It runs on this phone only: nothing you type is sent anywhere, and the app cannot download the file itself because it has no internet permission. Download the file in your browser and import it here: the keyboard checks that it is genuine, then turns on the features that use it, and you can undo that.</string>
     <string name="vb_model_card_download">Open the download page</string>
     <string name="vb_model_card_import">Import the downloaded file</string>
     <string name="vb_model_card_later">Not now</string>

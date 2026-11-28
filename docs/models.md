@@ -18,7 +18,7 @@ The keyboard reads the phone's total and free memory, core count, 64-bit support
 
 | Phone | Recommended file | Also |
 |---|---|---|
-| 64-bit, 6 GB or more of memory, 8 or more cores (the class the project measured) | `vibeboard-tt38m-v1-Q8_0.gguf` (41 MB) | SmolLM2-135M Q8_0 (145 MB) is optional: better next-word suggestions (about 1.5 points on the first suggestion), the same corrections, about three times the processor time |
+| 64-bit, 6 GB or more of memory, 8 or more cores (the class the project measured) | `vibeboard-tt38m-v1-Q8_0.gguf` (39 MB) | SmolLM2-135M Q8_0 (138 MB) is optional: better next-word suggestions (about 1.5 points on the first suggestion), the same corrections, about three times the processor time |
 | 64-bit, 3 GB or more, 4 or more cores | `vibeboard-tt38m-v1-Q8_0.gguf` | a larger model is unlikely to pay |
 | 64-bit, 2 GB or more, otherwise | the lightest published file (today the same tt38m; a lighter project file would lead here) | the speed check below decides |
 | not 64-bit, or under 2 GB of memory | no model: below the minimum, and the screen says why | the keyboard works as before |

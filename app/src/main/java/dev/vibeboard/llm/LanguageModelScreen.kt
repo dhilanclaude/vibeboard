@@ -81,9 +81,9 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             // the card that suggests a model while none is installed (here it returns at every visit; the main screen's card is dismissed for good)
             var cardHidden by remember { mutableStateOf(false) }
-            if (!cardHidden) ModelSuggestCard(import, dismissible = true) { cardHidden = true }
+            if (!cardHidden) ModelSuggestCard(import, dismissible = true, fullAdvice = true) { cardHidden = true }
             // the speed check: says nothing unless the model answers in time less often than ModelSpeed.MIN_IN_TIME_SHARE after a few hundred words
-            speedNotice(installed)?.let { Preference(name = stringResource(R.string.vb_speed_title), description = it, onClick = {}) }
+            speedNotice(installed)?.let { SpeedNoticeBox(it) }
             PreferenceCategory(stringResource(R.string.vb_llm_category_model))
             val inst = installed
             val state = when (runtime.engine.state) {

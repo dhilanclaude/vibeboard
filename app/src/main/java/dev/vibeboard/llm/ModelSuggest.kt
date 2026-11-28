@@ -61,14 +61,14 @@ fun offerLine(f: KnownModelFile): String = stringResource(R.string.vb_advice_fil
 
 /** The lines under the recommended file: the lighter and the larger option, and every honest note, in plain sentences. */
 @Composable
-fun adviceLines(a: ModelAdvice): List<String> = buildList {
+fun adviceLines(a: ModelAdvice, notes: Boolean = true): List<String> = buildList {
     a.primary?.let { add(stringResource(R.string.vb_advice_recommended, offerLine(it))) }
     a.belowMinimum?.let {
         add(stringResource(if (it == BelowMinimumReason.NOT_64_BIT) R.string.vb_advice_none_64 else R.string.vb_advice_none_ram))
     }
     a.lighter?.let { add(stringResource(R.string.vb_advice_lighter, offerLine(it))) }
     a.larger?.let { add(stringResource(R.string.vb_advice_larger, offerLine(it))) }
-    for (n in a.notes) add(stringResource(when (n) {
+    if (notes) for (n in a.notes) add(stringResource(when (n) {
         AdviceNote.CLASS_NOT_MEASURED -> R.string.vb_advice_not_measured
         AdviceNote.NO_LIGHTER_FILE -> R.string.vb_advice_no_lighter
         AdviceNote.LARGER_UNLIKELY_TO_PAY -> R.string.vb_advice_larger_unlikely
@@ -85,7 +85,7 @@ fun adviceLines(a: ModelAdvice): List<String> = buildList {
  * for good by [MainModelCard]) and on the model screen (dismissible for the visit only). It hides itself as soon as [import] has a model.
  */
 @Composable
-fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, onDismiss: () -> Unit = {}) {
+fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Boolean = false, onDismiss: () -> Unit = {}) {
     val ctx = LocalContext.current
     val picker = filePicker { uri -> import.start(uri) }
     val advice = rememberModelAdvice()
@@ -96,7 +96,7 @@ fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, onDismiss: () ->
         ) {
             Text(stringResource(R.string.vb_model_card_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.vb_model_card_text), style = MaterialTheme.typography.bodyMedium)
-            for (l in adviceLines(advice)) Text(l, style = MaterialTheme.typography.bodyMedium)
+            for (l in adviceLines(advice, notes = fullAdvice)) Text(l, style = MaterialTheme.typography.bodyMedium)
             val file = advice.primary
             if (file != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,4 +177,16 @@ fun speedNotice(installed: InstalledModel?): String? {
     val lighter = a.lighter?.takeIf { it.sha256 != installed.sha256 }
     return stringResource(R.string.vb_speed_slow, c.inTime, c.asked, (ModelSpeed.share(c.asked, c.inTime) * 100).toInt(), (ModelSpeed.MIN_IN_TIME_SHARE * 100).toInt()) + " " +
         if (lighter != null) stringResource(R.string.vb_speed_try_lighter, offerLine(lighter)) else stringResource(R.string.vb_speed_try_switch)
+}
+
+/** The speed check's message as a box on the model screen (a notice, not a settings row). */
+@Composable
+fun SpeedNoticeBox(text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(R.string.vb_speed_title), style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
 }

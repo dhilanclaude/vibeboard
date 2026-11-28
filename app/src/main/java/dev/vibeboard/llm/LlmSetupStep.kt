@@ -57,7 +57,7 @@ fun LlmSetupStep(onDone: () -> Unit) {
             Text(stringResource(R.string.vb_llm_setup_title))
             Text(stringResource(R.string.vb_model_card_text), style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
-            for (l in adviceLines(advice)) Text(l, style = MaterialTheme.typography.bodyLarge)
+            for (l in adviceLines(advice, notes = false)) Text(l, style = MaterialTheme.typography.bodyLarge)
         }
         if (model != null) Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, model.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
         Action(
@@ -66,7 +66,7 @@ fun LlmSetupStep(onDone: () -> Unit) {
         ) { picker.launch(pickModelIntent) }
         val result = when {
             failure != null -> stringResource(R.string.vb_llm_setup_failed, failure)
-            imported?.known != null -> stringResource(R.string.vb_llm_setup_ok, imported.known!!.title)
+            imported?.verified == true -> stringResource(R.string.vb_llm_setup_ok, imported.displayName ?: imported.known?.title ?: "")
             imported != null -> stringResource(R.string.vb_llm_setup_ok_unverified)
             else -> null
         }
