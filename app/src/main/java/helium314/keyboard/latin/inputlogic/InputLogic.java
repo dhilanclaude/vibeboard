@@ -2537,7 +2537,8 @@ public final class InputLogic {
 
     private boolean vbNeutralNow() {
         final SuggestedWords s = mSuggestedWords;
-        return s instanceof dev.vibeboard.start.StartSuggestions || s instanceof dev.vibeboard.predict.PredictedWords ? false
+        if (s instanceof dev.vibeboard.start.StartSuggestions) return ((dev.vibeboard.start.StartSuggestions) s).isHint(); // the hint to set start suggestions is the neutral strip of an empty field
+        return s instanceof dev.vibeboard.predict.PredictedWords ? false
                 : s instanceof helium314.keyboard.latin.suggestions.PunctuationSuggestions || (!s.isPrediction() && s.isEmpty());
     }
 

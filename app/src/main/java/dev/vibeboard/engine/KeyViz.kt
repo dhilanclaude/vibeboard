@@ -600,6 +600,9 @@ object KeyViz {
     }
 
     private val pending = AtomicReference<Req?>()
+
+    /** the process is trimmed or the keyboard service destroyed (audit finding 31): the kept keyboard, detector, base maps and pictures go; the next change makes them again */
+    @JvmStatic fun release() { try { pending.set(null); picture = null; last = null; baseCache = null; askedFor = null; detector = null } catch (_: Throwable) {} }
     @Volatile private var picture: Picture? = null
     @Volatile private var last: Made? = null
     /** the prior-independent maps of the last keyboard/regions (render thread) */

@@ -645,6 +645,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onDestroy() {
         dev.vibeboard.collect.SaveHub.flushAll("destroy"); // vibeboard
+        dev.vibeboard.engine.KeyViz.release(); // vibeboard
         try { unregisterReceiver(mVbShutdownReceiver); } catch (RuntimeException ignored) { }
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
@@ -1798,6 +1799,7 @@ public class LatinIME extends InputMethodService implements
         if (level > TRIM_MEMORY_BACKGROUND) {
             KeyboardLayoutSet.Companion.onSystemLocaleChanged(); // clears caches, nothing else
             mKeyboardSwitcher.trimMemory();
+            dev.vibeboard.engine.KeyViz.release(); // vibeboard: the key-shape caches (a keyboard and bitmaps) are not kept while the system is short of memory
         }
     }
 
