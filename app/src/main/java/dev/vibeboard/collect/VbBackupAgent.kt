@@ -100,6 +100,20 @@ object BackupZip {
     fun copies(ctx: Context): List<File> =
         BackupTransport.Part.values().map { File(dir(ctx), it.fileName) }.filter { it.isFile }
 
+    /**
+     * Writes a fresh plain copy of every learned store into the backup directory, right now and whatever the age of the last copy, loading stores that are not loaded
+     * (blocking: background thread, before the zip is made). With the switch off the copies are deleted (the file then holds the settings only). False: the learned
+     * data could not be read (phone locked, keyboard never started in this process): the caller must stop and say so instead of making a file without it.
+     */
+    fun refreshNow(ctx: Context): Boolean {
+        val transport = LearnedBackup.of(ctx)
+        if (!ctx.prefs().getBoolean(LearnedBackup.PREF, LearnedBackup.DEFAULT)) { transport.deleteAll(); return true }
+        VbCollect.init(ctx)
+        val parts = VbCollect.transportParts() ?: return false
+        for ((part, bytes) in parts) if (!transport.write(part, bytes)) return false
+        return true
+    }
+
     /** restores one entry, named [name] (`vb_backup/<part>.vbt`), from [input]; false: not a name of a part */
     fun restore(ctx: Context, name: String, input: java.io.InputStream): Boolean {
         val file = name.removePrefix(ENTRY_DIR)

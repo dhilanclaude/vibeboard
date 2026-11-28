@@ -561,8 +561,8 @@ class StatsStore(private val random: Random = Random()) {
         for ((k, h) in hists) s.hists[k] = h.clone()
         for ((k, a) in postureCells) s.postureCells[k] = a.clone()
         s.postureModel = postureModel?.clone()
+        for ((p, rows) in calibration) s.calibration[p] = rows   // vibeboard: the posture calibration rounds go into the backup (a few hundred taps per posture; the side model is rebuilt from them, and redoing three rounds is what a restore must not cost)
         if (withSample) { // vibeboard: the backup copy leaves the tap samples out (sampleSeen stays 0 with them)
-            for ((p, rows) in calibration) s.calibration[p] = rows   // the calibration rounds are per-tap rows too: left out with the samples
             for (r in swipeLog) s.swipeLog.add(r.clone())             // per-swipe rows: left out with the samples
             for (r in bkspLog) s.bkspLog.add(r.clone())               // per-tap rows: left out with the samples
             s.sample.addAll(sample)
