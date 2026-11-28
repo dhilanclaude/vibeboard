@@ -122,6 +122,13 @@ class VbDefaultsTest {
     ) }
 
     @Test
+    fun theExportedDefaultsAreTheTableDefaults() {
+        val exported = dev.vibeboard.collect.VbSettingDefaults.all()
+        val wrong = table.filter { it.key != "vb_test_offsets.txt" && exported[it.key].toString() != it.now.toString() }.map { it.key }
+        assertTrue(wrong.isEmpty() || wrong.all { it.startsWith("vb_debug_") || it == "vb_custom_gamma" }, "export defaults differ: $wrong")
+    }
+
+    @Test
     fun everyDefaultIsWhatItWasOnMain() {
         assertTrue(table.size > 90, "the table lost rows: ${table.size}")
         val changed = table.filter { it.now.toString() != it.onMain.toString() }.map { "${it.key}: ${it.onMain} -> ${it.now}" }

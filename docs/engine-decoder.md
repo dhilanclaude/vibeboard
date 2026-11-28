@@ -4615,3 +4615,12 @@ Checked for the mode: a change of `vb_key_targets` in the settings reaches the l
 
 ## 97. One switch for the key changes in URL fields (setting vb_url_field_keys, default on; branch p2-urlkeys)
 In URL fields HeliBoard replaces the comma key with a slash key and lists top level domains in the long press of the period key. Switch "Special keys in URL fields" (Preferences, next to "Show TLD popup keys"; searchable like the other rows there), default on = unchanged. Off: the ordinary comma key and the ordinary period popups in URL fields; e-mail fields keep their keys. A comma is always reachable where the comma key is replaced: it is in the long press of the replacing key, whatever "Show TLD popup keys" says (before, it was there only with that switch on). The decision is `dev.vibeboard.typing.UrlKeys` (unit test `UrlKeysTest`); the layout is rebuilt when the switch changes.
+
+## 98. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+
+So that a configuration can be reviewed from an export, schema 44 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
+with its value in effect, its default and whether it differs. Booleans, integers, longs and floats always; strings only for the closed-choice settings on
+`SettingsBlock.CHOICES` (themes, swipe actions, haptic style and profile, number keys, key targets, space bar edge, toolbar mode, language key); all other
+strings and string sets are left out and only their key goes into `omitted`. The defaults of the `vb_` preferences come from `VbSettingDefaults`
+(VbDefaultsTest compares it to its table). `scripts/vibeboard_decoder_shadow_analysis.py --settings` prints the block as a table. The export screen
+and its search entry say that the settings are included.

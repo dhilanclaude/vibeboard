@@ -1293,7 +1293,7 @@ New dictionary:
     <string name="vb_data_state_unreadable">The stored data could not be read. It is left untouched and new counts stay in memory; erase the data to start fresh</string>
     <string name="vb_data_key_lost">The encryption key was lost: the old file was set aside and a new one started</string>
     <string name="vb_data_export">Export logs</string>
-    <string name="vb_data_export_summary">Save one compressed JSON file of statistics. It has no typed text, but it describes how you type</string>
+    <string name="vb_data_export_summary">Save one compressed JSON file of statistics. It has no typed text, but it describes how you type. It also includes your settings in effect (switches, numbers and choices; no text settings)</string>
     <string name="vb_data_exported">Export written</string>
     <string name="vb_data_export_failed">Export failed</string>
     <string name="vb_data_erase">Erase collected data</string>
