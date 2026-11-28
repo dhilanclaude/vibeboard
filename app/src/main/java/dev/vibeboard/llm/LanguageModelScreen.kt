@@ -79,6 +79,11 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
         settings = emptyList(),
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            // the card that suggests a model while none is installed (here it returns at every visit; the main screen's card is dismissed for good)
+            var cardHidden by remember { mutableStateOf(false) }
+            if (!cardHidden) ModelSuggestCard(import, dismissible = true, fullAdvice = true) { cardHidden = true }
+            // the speed check: says nothing unless the model answers in time less often than ModelSpeed.MIN_IN_TIME_SHARE after a few hundred words
+            speedNotice(installed)?.let { SpeedNoticeBox(it) }
             PreferenceCategory(stringResource(R.string.vb_llm_category_model))
             val inst = installed
             val state = when (runtime.engine.state) {
@@ -105,7 +110,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 description = if (inst == null) stringResource(R.string.vb_llm_no_model_summary)
                 else "${mb(inst.sizeBytes)}, SHA-256 ${inst.sha256.take(12)}…" +
                     inst.gguf?.let { "\n" + stringResource(R.string.vb_llm_model_header, it.architecture, it.vocabSize) }.orEmpty() +
-                    (if (!inst.verified) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "") +
+                    (if (!inst.verified) "\n" + stringResource(R.string.vb_llm_unverified_summary) else "\n" + stringResource(R.string.vb_llm_verified_summary)) +
                     // which settings the rule uses for this model: its own (known) or the generic ones
                     "\n" + stringResource(
                         if (inst.profile.known && inst.profile.experimental) R.string.vb_llm_profile_known_experimental else if (inst.profile.known) R.string.vb_llm_profile_known else R.string.vb_llm_profile_generic,
@@ -134,6 +139,8 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            // the files the project recommends (the catalog's published entries), first
+            for (o in ModelAdvisor.offers()) Preference(name = o.profile.title, description = offerLine(o) + "\n" + o.obtainUrl, onClick = { openInBrowser(ctx, o.obtainUrl!!) })
             for (m in ModelCatalog.all)
                 Preference(
                     name = m.title,

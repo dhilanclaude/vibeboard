@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.llm
+
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The recommendation by capability, the speed check, and the catalog's recommendation fields. */
+class ModelAdvisorTest {
+    private val tt38m = ModelProfiles.files.first { it.profile == ModelProfiles.TT38M }
+    private val tt20m = ModelProfiles.files.first { it.profile == ModelProfiles.EXPERIMENTAL_20M }
+    private val smol = ModelProfiles.files.first { it.profile == ModelProfiles.SMOLLM2_135M_Q8_0 }
+
+    private fun phone(ramMb: Long, cores: Int, avail: Long = ramMb / 2, is64: Boolean = true, sdk: Int = 34) = DeviceFacts(ramMb, avail, cores, is64, sdk)
+    /** the offers as the project has decided today: tt38m and the public SmolLM2 file; tt20m not published */
+    private val today = ModelAdvisor.offers()
+    private val withLight = today + tt20m.let { KnownModelFile(it.sha256, it.sizeBytes, it.fileName, it.profile, it.obtainUrl, true, it.minTotalRamMb, it.relativeCost, it.cpuMsPerCall, it.costBasis, it.nextWordRank) }
+
+    @Test fun todaysOffersAreThePublishedFilesWithAPage() {
+        assertEquals(setOf(tt38m.sha256, smol.sha256), today.map { it.sha256 }.toSet())
+        assertTrue(today.all { it.obtainUrl!!.startsWith("https://") })
+        assertEquals(ModelSources.OWN_RELEASES_URL, tt38m.obtainUrl)
+    }
+
+    @Test fun belowTheMinimumTheAnswerIsNoModelWithTheReason() {
+        val no64 = ModelAdvisor.advise(phone(8192, 8, is64 = false))
+        assertEquals(DeviceClass.BELOW_MINIMUM, no64.deviceClass); assertNull(no64.primary); assertEquals(BelowMinimumReason.NOT_64_BIT, no64.belowMinimum)
+        val small = ModelAdvisor.advise(phone(1536, 8))
+        assertNull(small.primary); assertEquals(BelowMinimumReason.LITTLE_MEMORY, small.belowMinimum)
+        assertEquals(DeviceClass.LOW, ModelAdvisor.classOf(phone(2048, 8)))   // exactly the minimum is allowed
+    }
+
+    @Test fun strongPhoneGetsTheOwnFileAndMayTryTheLargerOne() {
+        val a = ModelAdvisor.advise(phone(8192, 9))
+        assertEquals(DeviceClass.STRONG, a.deviceClass); assertEquals(tt38m, a.primary); assertEquals(smol, a.larger)
+        assertTrue(AdviceNote.LARGER_OPTIONAL in a.notes); assertFalse(AdviceNote.CLASS_NOT_MEASURED in a.notes)
+        assertNull(a.lighter, "nothing lighter is published today")
+    }
+
+    @Test fun middlePhoneGetsTheOwnFileAndIsToldALargerOneUnlikelyPays() {
+        val a = ModelAdvisor.advise(phone(4096, 8))
+        assertEquals(DeviceClass.MIDDLE, a.deviceClass); assertEquals(tt38m, a.primary); assertNull(a.larger)
+        assertTrue(AdviceNote.LARGER_UNLIKELY_TO_PAY in a.notes && AdviceNote.CLASS_NOT_MEASURED in a.notes)
+        assertEquals(DeviceClass.MIDDLE, ModelAdvisor.classOf(phone(6144, 6)), "6 GB with 6 cores is not the measured class")
+        assertEquals(DeviceClass.MIDDLE, ModelAdvisor.classOf(phone(3072, 4)))
+    }
+
+    @Test fun weakPhoneGetsTheLighterFileWhenItIsPublishedElseTheSmallestWithTheHonestNote() {
+        val weak = phone(2560, 4)   // 2.5 GB
+        assertEquals(DeviceClass.LOW, ModelAdvisor.classOf(weak))
+        val now = ModelAdvisor.advise(weak)
+        assertEquals(tt38m, now.primary, "only tt38m is published today"); assertTrue(AdviceNote.NO_LIGHTER_FILE in now.notes && AdviceNote.LITTLE_MEMORY_FOR_FILE in now.notes)
+        val later = ModelAdvisor.advise(weak, withLight)
+        assertEquals(tt20m.sha256, later.primary!!.sha256, "the lighter file leads on a weak phone"); assertNull(later.lighter, "tt20m is the lightest there is")
+        // the middle class still gets tt38m, with the lighter file as the alternative
+        val mid = ModelAdvisor.advise(phone(4096, 6), withLight)
+        assertEquals(tt38m.sha256, mid.primary!!.sha256); assertEquals(tt20m.sha256, mid.lighter!!.sha256)
+        assertEquals(DeviceClass.LOW, ModelAdvisor.classOf(phone(8192, 2)), "plenty of memory but two cores")
+    }
+
+    @Test fun lowFreeMemoryAndOldAndroidAreSaidNotHidden() {
+        val a = ModelAdvisor.advise(phone(8192, 8, avail = 100))
+        assertTrue(AdviceNote.LITTLE_FREE_MEMORY in a.notes); assertEquals(tt38m, a.primary, "the file is still the right one; the load guard waits for memory")
+        assertFalse(AdviceNote.LITTLE_FREE_MEMORY in ModelAdvisor.advise(phone(8192, 8, avail = -1)).notes)
+        assertTrue(AdviceNote.OLD_ANDROID in ModelAdvisor.advise(phone(8192, 8, sdk = 24)).notes)
+        assertFalse(AdviceNote.OLD_ANDROID in ModelAdvisor.advise(phone(8192, 8, sdk = 26)).notes)
+    }
+
+    @Test fun anEmptyCatalogGivesNoFileAndNoCrash() {
+        val a = ModelAdvisor.advise(phone(8192, 8), emptyList())
+        assertNull(a.primary); assertNull(a.belowMinimum)
+    }
+
+    @Test fun speedCheckSaysNothingBeforeAFewHundredWordsAndWhenFastEnough() {
+        assertEquals(ModelSpeed.Verdict.TOO_FEW_WORDS, ModelSpeed.verdict(299, 0))
+        assertEquals(ModelSpeed.Verdict.SLOW, ModelSpeed.verdict(300, 200))
+        assertEquals(ModelSpeed.Verdict.FAST_ENOUGH, ModelSpeed.verdict(300, 255), "exactly 85% is fast enough")
+        assertEquals(ModelSpeed.Verdict.SLOW, ModelSpeed.verdict(300, 254))
+        assertEquals(ModelSpeed.Verdict.FAST_ENOUGH, ModelSpeed.verdict(1000, 970))
+        assertEquals(0.97, ModelSpeed.share(1000, 970), 1e-9); assertEquals(0.0, ModelSpeed.share(0, 0), 0.0)
+    }
+
+    private class MemStore : SwitchStore {
+        val m = HashMap<String, Any>()
+        override fun has(key: String) = key in m
+        override fun get(key: String, default: Boolean) = m[key] as? Boolean ?: default
+        override fun put(key: String, value: Boolean) { m[key] = value }
+        override fun remove(key: String) { m.remove(key) }
+        override fun getText(key: String) = m[key] as? String
+        override fun putText(key: String, value: String) { m[key] = value }
+    }
+
+    @Test fun speedCountsAreKeptPerFileAndSurviveAReload() {
+        val s = MemStore()
+        ModelSpeed.detach(); ModelSpeed.attach(s)
+        repeat(12) { ModelSpeed.note(7L, it % 4 != 0) }   // 9 of 12 in time; flushed at 10
+        assertEquals("7:10:7", s.getText(ModelSpeed.PREF))
+        val c = ModelSpeed.current(7L); assertEquals(12, c.asked); assertEquals(9, c.inTime)
+        assertEquals(0, ModelSpeed.current(8L).asked, "another file starts again")
+        ModelSpeed.flush(); ModelSpeed.detach(); ModelSpeed.attach(s)
+        assertEquals(12, ModelSpeed.current(7L).asked)
+        ModelSpeed.note(8L, true); assertEquals(1, ModelSpeed.current(8L).asked)
+        assertNull(ModelSpeed.Counts.decode("7:3:9")); assertNull(ModelSpeed.Counts.decode("junk")); assertNotNull(ModelSpeed.Counts.decode("1:2:2"))
+        ModelSpeed.detach()
+    }
+
+    @Test fun catalogEntriesHaveWhatARecommendationNeeds() {
+        for (f in today + tt20m) {
+            assertTrue(f.sha256.length == 64 && f.sizeBytes > 0 && f.fileName.endsWith(".gguf") && f.minTotalRamMb >= 2048 && f.relativeCost!! > 0.0, f.fileName)
+            assertTrue(f.costBasis != CostBasis.UNKNOWN, f.fileName)
+            assertEquals(f, ModelProfiles.knownFile(f.sha256, f.sizeBytes))
+        }
+        assertEquals("vibeboard-tt38m-v1-Q8_0.gguf", tt38m.fileName); assertEquals(40_862_656L, tt38m.sizeBytes)
+        assertEquals(1.0, tt38m.relativeCost!!, 0.0); assertEquals(CostBasis.MEASURED_PHONE, tt38m.costBasis)
+        assertTrue(tt38m.hasName("TT38M-500M-Q8_0-EXPERIMENTAL.gguf"))
+        assertTrue(tt38m.cpuMsPerCall!! in 40.0..60.0)
+        assertFalse(tt38m.profile.experimental); assertTrue(tt20m.profile.experimental)
+    }
+
+    @Test fun importVerifiesTheFileAndTellsAKnownFileFromAnUnknownOrDamagedOne() {
+        val dir = Files.createTempDirectory("adv").toFile()
+        try {
+            val store = ModelStore(dir)
+            // a cut-off copy of the published file, under its old name or its public name: damaged, with the size it should have
+            for (name in listOf("tt38m-500M-Q8_0-EXPERIMENTAL.gguf", "vibeboard-tt38m-v1-Q8_0.gguf")) {
+                val r = store.stage({ ByteArrayInputStream("GGUF".toByteArray() + ByteArray(5000)) }, name, 5004L)
+                assertIs<ImportResult.Corrupt>(r, name); assertTrue(r.reason.contains("40862656"), r.reason)
+            }
+            // a file that is not a GGUF at all
+            assertIs<ImportResult.NotAModel>(store.stage({ ByteArrayInputStream(ByteArray(100)) }, "x.gguf", 100L))
+        } finally { dir.deleteRecursively() }
+    }
+}

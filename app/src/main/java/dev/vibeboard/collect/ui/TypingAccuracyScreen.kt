@@ -102,7 +102,8 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
                     description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
-                    description = stringResource(R.string.vb_key_priors_model_summary), enabled = keyOn)
+                    description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_key_priors_model_summary),
+                    enabled = keyOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))
                 PreferenceCategory(stringResource(R.string.vb_cat_touch_learning))
                 SwitchPreference(stringResource(R.string.vb_hit_title), key = dev.vibeboard.engine.HitEngine.PREF, default = dev.vibeboard.engine.HitEngine.DEFAULT,
                     description = stringResource(R.string.vb_hit_summary))

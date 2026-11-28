@@ -33,6 +33,8 @@ class ModelImport(
     private val storeOf: () -> ModelStore,
     /** what to tell the runtime after a model was installed or deleted (the main model by default; the comparison slot passes its own) */
     private val onChanged: () -> Unit = { LlmRuntime.modelChanged(ctx) },
+    /** whether an installed model turns on what it needs ([ModelDependents]); the comparison slot does not */
+    private val turnOn: Boolean = true,
 ) {
     private val store get() = storeOf()
     var installed by mutableStateOf(storeOf().installed())
@@ -50,6 +52,9 @@ class ModelImport(
         private set
     /** how the last import ended: set when a model was installed, cleared when a new import starts */
     var justImported by mutableStateOf<InstalledModel?>(null)
+        private set
+    /** what the last import turned on (the screen that tells the user, with its undo); null when nothing changed or the user closed it */
+    var turnedOn by mutableStateOf<List<TurnOnResult>?>(null)
         private set
 
     val busy get() = copiedBytes != null
@@ -92,15 +97,24 @@ class ModelImport(
     fun confirmStaged() { staged?.let { staged = null; install(it) } }
     fun discardStaged() { staged?.let { store.discard(it); staged = null } }
     fun dismissMessage() { message = null }
+    fun dismissTurnedOn() { turnedOn = null }
 
     /** after the model file was deleted elsewhere (the settings screen) */
-    fun deleted() { store.delete(); installed = null; justImported = null; onChanged() }
+    fun deleted() {
+        store.delete(); installed = null; justImported = null; turnedOn = null
+        if (turnOn) ModelDependents.onModelRemoved(ctx)   // what the import turned on goes back; the user's own choices stay
+        onChanged()
+    }
 
     private fun fail(reason: String) { message = reason; failure = reason }
 
     private fun install(s: StagedModel) {
         installed = store.install(s)
-        if (installed == null) fail(ctx.getString(R.string.vb_llm_import_failed)) else justImported = installed
+        if (installed == null) fail(ctx.getString(R.string.vb_llm_import_failed))
+        else {
+            justImported = installed
+            if (turnOn) try { ModelDependents.turnOn(ctx).let { r -> if (r.any { it.newly }) turnedOn = r } } catch (_: Throwable) {}   // before the runtime is told, so that it reads the new switches
+        }
         onChanged()
     }
 }
@@ -119,7 +133,7 @@ fun rememberComparisonImport(): ModelImport {
     val scope = rememberCoroutineScope()
     return remember {
         val app = ctx.applicationContext
-        ModelImport(app, scope, { LlmRuntime.comparisonStoreFor(app) }, { LlmRuntime.comparisonChanged(app) })
+        ModelImport(app, scope, { LlmRuntime.comparisonStoreFor(app) }, { LlmRuntime.comparisonChanged(app) }, turnOn = false)
     }
 }
 
@@ -147,6 +161,7 @@ fun ModelImportDialogs(import: ModelImport) {
         )
     }
     import.message?.let { InfoDialog(it) { import.dismissMessage() } }
+    import.turnedOn?.let { ModelTurnedOnDialog(import, it) }
 }
 
 fun mb(bytes: Long) = "%.0f MB".format(bytes / 1048576.0)
