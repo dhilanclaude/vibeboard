@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  * events were not recorded; with the switch, entries without fingerprints marked priv=1; password-like fields never.
  */
 class VbTracePrivateTest : VbInputHarness() {
-    @AfterTest fun off() { EditorTrace.start(false, false, null, 0, 0, false); Keep.setPrivate(false) }
+    @AfterTest fun off() { EditorTrace.start(false, false, null, 0, 0, false); Keep.resetForTest() }
 
     private fun privateField(switch: Boolean) {
         EditorTrace.start(true, false, true, switch, "com.example.search", 0x80001, 0xe000003, false)
