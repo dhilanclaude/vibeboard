@@ -57,7 +57,9 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT licence text that applies to th
    commercial use only below US$10 million annual revenue. The app links the licence text on its Language model screen.
 
 8. Build tools and libraries
-   The app uses AndroidX, Jetpack Compose and other libraries under their own licences (mostly Apache-2.0), as declared in the Gradle files.
+   The app uses AndroidX and Jetpack Compose (Apache-2.0), kotlinx.serialization (Apache-2.0), `sh.calvin.reorderable:reorderable` (Apache-2.0)
+   and `com.github.skydoves:colorpicker-compose` (Apache-2.0), and other libraries under their own licenses (mostly Apache-2.0), as declared in the
+   Gradle files. The license text of Apache-2.0 is LICENSE-Apache-2.0.
    Unicode emoji data used by tools/make-emoji-keys is under the Unicode licence.
 
 MIT License (applies to items 2, 3, 4 (hh-rlhf) and 5, with the copyright lines given there)

@@ -1141,6 +1141,9 @@ New dictionary:
     <string name="vb_warn_model_unused">Vibeboard: the language model is installed but not in use right now. Tap to see why and try again.</string>
     <string name="vb_llm_interrupted">The last load of the model did not finish</string>
     <string name="vb_llm_interrupted_summary">The keyboard stopped while it was loading the model, so the model is not used. Tap to try again; if it keeps happening, delete the model and import it again.</string>
+    <string name="vb_llm_waiting_summary">The last load of the model did not finish: the keyboard stopped while it was loading it, perhaps for lack of memory. It waits about %1$d minutes before it tries again, so that a load that keeps failing is not repeated at every key press.</string>
+    <string name="vb_llm_memory_refuse_summary">The model file (%1$s) needs more memory than this phone has free right now, so it is not loaded. The keyboard asks again every few minutes; closing other apps helps, and so does a smaller model.</string>
+    <string name="vb_llm_memory_warn_summary">The model file (%1$s) fits in the memory this phone has free now, but not by much. If the keyboard stops while it loads, use a smaller model.</string>
     <string name="vb_llm_import">Import model file</string>
     <string name="vb_llm_import_summary">Choose the .gguf file you downloaded. It is copied into the app and checked.</string>
     <string name="vb_llm_copying">Copying and checking… <xliff:g id="size">%1$s</xliff:g></string>
@@ -1155,8 +1158,6 @@ New dictionary:
     <string name="vb_llm_shadow_summary">Scores suggestions in the background for evaluation. Nothing you see or type changes.</string>
     <string name="vb_llm_predictions">Next-word suggestions from the model</string>
     <string name="vb_llm_predictions_summary">After a space, fills the three suggestions with the words the model finds most likely. Your own habits and the keyboard\'s word pairs still count. Only works with a model installed.</string>
-    <string name="vb_llm_rerank">Use the model to order suggestions</string>
-    <string name="vb_llm_rerank_summary">Not active yet</string>
     <string name="vb_llm_threads">Model threads</string>
     <string name="vb_llm_threads_summary">Using <xliff:g id="choice">%1$s</xliff:g>. Tap to change: automatic, 1, 2, 3 or 4. More threads answer sooner; fewer leave more of the phone\'s fast cores free. The numbers export records the effect for each build.</string>
     <string name="vb_llm_threads_auto">automatic (<xliff:g id="count">%1$d</xliff:g>)</string>
@@ -1209,7 +1210,7 @@ New dictionary:
     <string name="vb_llm_benchmark_needs_model">Import a model first</string>
     <!-- setup wizard step and settings entry -->
     <string name="vb_llm_setup_title">Language model (optional)</string>
-    <string name="vb_llm_setup_text">A small language model that runs on this phone only: nothing you type leaves it. For now it is used to measure how good the suggestions are, later for better corrections.</string>
+    <string name="vb_llm_setup_text">A small language model that runs on this phone only: nothing you type leaves it. It measures how good the suggestions are, predicts the next word and, if you turn on the word decoder, can act as a second opinion on corrections. The word decoder, the n-gram tables and the recommended models know English only.</string>
     <string name="vb_llm_setup_file">File to get: <xliff:g id="file">%1$s</xliff:g> (<xliff:g id="size">%2$s</xliff:g>)</string>
     <string name="vb_llm_setup_download">Download in the browser</string>
     <string name="vb_llm_setup_import">Import the downloaded file</string>
@@ -1224,7 +1225,7 @@ New dictionary:
     <!-- vibeboard: data collection -->
     <string name="vb_data_title">Your data and privacy</string>
     <string name="vb_data_summary">What is measured, learned and stored on this device, and how to erase it</string>
-    <string name="vb_data_intro">Vibeboard keeps statistics about how you type on this device, mostly as numbers: sums and counts per key, timings and scores. The only words it stores are the learned capitals (words you type with a capital letter), encrypted on this device and not part of the exported logs (they leave the phone only in a backup, if you switch that on below). The suggestion and timing logs keep their order in time, as word lengths and scores, but no letters. The keyboard itself sends nothing anywhere; you decide when to export or back up. Password, email, web address, incognito and no-learning fields are never collected.</string>
+    <string name="vb_data_intro">Vibeboard keeps statistics about how you type on this device, mostly as numbers: sums and counts per key, timings and scores. Words are stored in four places only, each encrypted on this device and none of them part of the exported logs: the learned capitals (words you type with a capital letter), the personal store (the words you keep, the pairs and triples you repeat, the words you type after a leading sign such as @, # or /, and web addresses you type in ordinary fields, as scheme, host and path without anything after a ? or #), the learned corrections (a string you typed and the word you changed it to), and the correction log, which is off unless you switch it on in the developer settings. They leave the phone only in a backup, if you switch that on below. The suggestion and timing logs keep their order in time, as word lengths and scores, but no letters. The keyboard itself sends nothing anywhere; you decide when to export or back up. Password, email, web address, incognito and no-learning fields are never collected. Everything below can be deleted here, except the learned corrections (Text correction screen, Learned corrections) and the correction log (developer settings); Erase collected data deletes all of it.</string>
     <string name="vb_collect_touch_title">Touch statistics</string>
     <string name="vb_collect_touch_summary">Where your thumbs land on each key, and how often two quick taps swap order</string>
     <string name="vb_collect_tuning_title">Suggestion log</string>
@@ -1234,7 +1235,7 @@ New dictionary:
     <string name="vb_collect_tap_sample_title">Tap sample</string>
     <string name="vb_collect_tap_sample_summary">Keep up to 20,000 individual labeled taps (offset and gap to the previous tap) in random order, without timestamps</string>
     <string name="vb_decoder_shadow_title">Word decoder, shadow mode</string>
-    <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type</string>
+    <string name="vb_decoder_shadow_summary">Runs the experimental word decoder next to the keyboard and logs numbers only (no text) about what it would have done; changes nothing you see or type (English only)</string>
     <string name="vb_swipe_personal">Swipe typing adapts to you</string>
     <string name="vb_swipe_personal_summary">Learns how you swipe (how far from the key centers, how much you overshoot) from statistics of the swipes you keep, never from the paths themselves. Only matters with swipe typing on.</string>
     <string name="vb_data_swipe_fit">Swipe typing: personal fit from %d kept swipes (none below 10)</string>
@@ -1245,9 +1246,9 @@ New dictionary:
     <string name="vb_swipe_start_ms_summary">A press that starts moving like a swipe within this time after touching down is a swipe, not a long press: the popup closes without typing anything and the swipe goes on from where the finger went down. Sliding toward a popup key still selects it. Off: a long press is final at the long press timeout.</string>
     <string name="vb_swipe_start_off">Off</string>
     <string name="vb_swipe_start_ms_value">%d ms</string>
-    <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does).</string>
+    <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does). English only.</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
-    <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
+    <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win. English only.</string>
     <string name="vb_repair_stray_spaces">Repair stray spaces</string>
     <string name="vb_repair_stray_spaces_summary">When a thumb brushes the space bar in the middle of a word (hel lo), the two pieces are joined into one word like an autocorrection once the next word ends, if the word is clearly more likely than the two pieces. Backspace over the space after it, then tap the pieces in the suggestions, to bring them back.</string>
     <string name="vb_spelling_channel">Correct spelling mistakes</string>
@@ -1257,7 +1258,7 @@ New dictionary:
     <string name="vb_repair_missing_spaces">Repair missing spaces</string>
     <string name="vb_repair_missing_spaces_summary">When a tap meant for the space bar lands on a letter (hellobworld), the two words are inserted like an autocorrection; Backspace right after brings back what you typed. Only while the keyboard\'s own corrector decides</string>
     <string name="vb_decoder_cascade">Language model as a second opinion (experimental)</string>
-    <string name="vb_decoder_cascade_summary">With the word decoder switched on and a language model installed: where the decoder is unsure whether to correct a word, the on-device model looks at its best candidates and decides. Only has an effect together with the word decoder switch.</string>
+    <string name="vb_decoder_cascade_summary">With the word decoder switched on and a language model installed: where the decoder is unsure whether to correct a word, the on-device model looks at its best candidates and decides. Only has an effect together with the word decoder switch. English only.</string>
     <string name="vb_model_every_word">Ask the language model about every word</string>
     <string name="vb_model_every_word_summary">With a language model installed: asks it about every word of three or more letters, not only where the word decoder is unsure. With the word decoder on, its answer helps decide the correction when it comes in time; with the decoder off nothing changes on screen, the answer is only timed for the collected data. Costs some extra battery.</string>
     <string name="vb_correct_in_overridden">Also correct in fields that asked for no suggestions</string>
@@ -1293,14 +1294,14 @@ New dictionary:
     <string name="vb_data_state_unreadable">The stored data could not be read. It is left untouched and new counts stay in memory; erase the data to start fresh</string>
     <string name="vb_data_key_lost">The encryption key was lost: the old file was set aside and a new one started</string>
     <string name="vb_data_export">Export logs</string>
-    <string name="vb_data_export_summary">Save one compressed JSON file of statistics. It has no typed text, but it describes how you type</string>
+    <string name="vb_data_export_summary">Save one compressed JSON file of statistics. It has no typed text, but it describes how you type and names this phone\'s maker and model. It also includes your settings in effect (switches, numbers and choices; no text settings)</string>
     <string name="vb_data_exported">Export written</string>
     <string name="vb_data_export_failed">Export failed</string>
     <string name="vb_data_erase">Erase collected data</string>
-    <string name="vb_data_erase_summary">Delete everything collected and the learned capitals, on this device</string>
+    <string name="vb_data_erase_summary">Delete everything collected and learned on this device: statistics, logs, learned capitals, your stored words, handles and addresses, learned corrections, learned weights and the correction log</string>
     <string name="vb_data_caps_count">Learned capitals: %1$d words (encrypted on this device, not in the exported logs)</string>
     <string name="vb_backup_title">Include learned data in Android backup</string>
-    <string name="vb_backup_summary">A plain copy of your learned touch statistics and learned capitals (the words) is kept in this app\'s Android backup (Google backup and phone-to-phone transfer); on this phone it is protected only by Android\'s file encryption, not by the keyboard\'s own key. Off by default.</string>
+    <string name="vb_backup_summary">A plain copy of what was learned (touch statistics, learned capitals, your stored words, pairs, handles and addresses, learned corrections and learned weights) is kept in this app\'s Android backup (Google backup and phone-to-phone transfer); on this phone it is protected only by Android\'s file encryption, not by the keyboard\'s own key. Off by default.</string>
     <string name="vb_backup_file_make">Make a backup file</string>
     <string name="vb_backup_file_make_summary">Save the learned data to a file you choose, encrypted with a passphrase you type. The passphrase is stored nowhere: without it the file cannot be opened.</string>
     <string name="vb_backup_file_restore">Restore from a backup file</string>
@@ -1327,7 +1328,7 @@ New dictionary:
     <!-- vibeboard: personal language store -->
     <string name="vb_personal_header">Your words</string>
     <string name="vb_personal_store">Learn my words and phrases</string>
-    <string name="vb_personal_store_summary">Keeps the words you type and keep, and the word pairs and triples you repeat, encrypted on this phone, to rank suggestions and corrections; nothing from password, private, e-mail or address fields</string>
+    <string name="vb_personal_store_summary">Keeps the words you type and keep, the word pairs and triples you repeat, words typed after a leading sign such as @ or #, and web addresses typed in ordinary fields, encrypted on this phone, to rank suggestions and corrections; nothing from password, private, e-mail or address fields</string>
     <string name="vb_personal_counts">Stored: %1$d words, %2$d word pairs, %3$d word triples, %4$d first words after a sentence end, a line break or a message start</string>
     <string name="vb_personal_forget_hour">Forget about the last hour</string>
     <string name="vb_personal_forget_hour_summary">Delete what was learned in this clock hour and the one before</string>
@@ -1364,16 +1365,13 @@ New dictionary:
     <string name="vb_hit_space_summary">How far the top edge of the space bar may reach up into the letter keys above it, as your own taps say (needs personal hit regions). Bold (default) catches more spaces that land on the bottom letter row, but a few b / n taps near the bar may become spaces; Cautious reaches less.</string>
     <string name="vb_hit_space_off">Off (printed bar)</string>
     <string name="vb_hit_space_cautious">Cautious</string>
-    <string name="vb_hit_space_bold">Bold (default)</string>
+    <string name="vb_hit_space_bold">Bold</string>
+    <string name="vb_default_marker">(default)</string>
     <string name="vb_key_targets_title">Key targets (experimental)</string>
-    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
+    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Balanced: looser limits (a smaller protected middle that fades out toward the edge, and a larger cap), so keys grow and shrink more but every key keeps an area of its own. Free: no protected middle and no cap, so a key the context is sure of can cover its neighbors; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In all three, comma and period take part too.</string>
     <string name="vb_key_targets_off">Off</string>
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
-    <string name="vb_key_labels_protected_title">Move key labels (Protected)</string>
-    <string name="vb_key_labels_protected_summary">With key targets on Protected: draw each letter at the middle of the area its key has right now, moving as you type. The keys themselves stay where they are.</string>
-    <string name="vb_key_labels_free_title">Move key labels (Free)</string>
-    <string name="vb_key_labels_free_summary">With key targets on Free: draw each letter at the middle of the area its key has right now, moving as you type. The keys themselves stay where they are.</string>
     <string name="vb_hints_follow_title">Hint symbols follow the letters</string>
     <string name="vb_hints_follow_summary">When the letters move (Move key labels), the small symbols at the top right of the keys move with them, a little up and to the right of their letter. Off: the symbols stay at the corner of the printed key</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>

@@ -39,7 +39,7 @@ import helium314.keyboard.settings.preferences.Preference
  */
 enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val summary: Int?, val keywords: String) {
     DATA(SettingsDestination.VibeboardData, R.string.vb_data_title, R.string.vb_data_summary,
-        "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data"),
+        "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data settings configuration review"),
     TYPING(SettingsDestination.TypingAccuracy, R.string.vb_typing_accuracy_title, R.string.vb_typing_accuracy_summary,
         "key targets protected free labels hints hit regions space bar edge posture calibration key centers thumbs accuracy typos"),
     SWIPE(SettingsDestination.SwipeTyping, R.string.vb_swipe_screen_title, R.string.vb_swipe_screen_summary,
@@ -215,8 +215,6 @@ object VbSearch {
             "model language llm measure evaluation background", VbScreen.DATA),
         VbEntry(LlmPrefs.PREDICTIONS, R.string.vb_llm_predictions, R.string.vb_llm_predictions_summary,
             "model language llm next word predictions suggestions", VbScreen.MODEL),
-        VbEntry(LlmPrefs.RERANK, R.string.vb_llm_rerank, R.string.vb_llm_rerank_summary,
-            "model language llm order rank suggestions", VbScreen.MODEL),
         VbEntry(LlmPrefs.THREADS, R.string.vb_llm_threads, null,
             "model language llm advanced cpu cores threads speed performance battery power", VbScreen.MODEL),
         VbEntry(LlmPrefs.WAIT, R.string.vb_llm_threads_wait, R.string.vb_llm_threads_wait_summary,

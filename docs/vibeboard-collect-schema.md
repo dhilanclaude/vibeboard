@@ -792,3 +792,16 @@ decision, or known to the personal store now; never the keyboard's history). `le
 `typed_fixes`: 0..15. `asked`, `in_time`: 1 / 0, -1 not recorded. `posture`: 0 two thumbs, 1 right, 2 left, +3 one thumb assumed without knowing which. Numbers only: no strings. Readers of older
 documents find no `fix` name in `decoder_fields` and treat it as null. New counters: `personal.fix_pending` (a string was rejected right after it was typed, so no fix was counted against it),
 `personal.fix_pending_known` (the same for a string the store knows).
+
+**Schema 44: Balanced** (branch p2-bigkeys2; docs/engine-decoder.md section 96). Export-only header field `learn_gamma_balanced` (the same fields as `learn_gamma_free`, for the mode Balanced); `kt_mode` gains the value 4 (Balanced).
+
+### settings
+
+Schema 45. `{"version": 1, "entries": [...], "omitted": [...], "unlisted": N}`: the keyboard's preferences in effect, so that a configuration can be reviewed from an export.
+One entry per preference the code defines (HeliBoard's and Vibeboard's `vb_` ones; unset ones are at their default): `key`, `type` (`bool`, `int`, `long`,
+`float`, `choice`), `value` (switches 0/1), `default` (null where the code supplies none) and `changed` (1 differs from the default, 0 equal, null unknown).
+Only switches, numbers and choices are written. A string preference is written (`choice`) only when it is on the allowlist in `SettingsBlock.CHOICES`
+(a closed set of values) and holds one of them. Every other string, every string set and everything that can hold the user's text (text shortcuts,
+toolbar and key codes, pinned clipboard items, layout and file names, a model file's name) is left out: its key (never a value) is in `omitted`, so a
+reviewer knows it exists. A string setting added later is omitted until it is put on the allowlist on purpose. `unlisted` counts stored keys that are
+neither defined by the code nor start with `vb_` (their names could be typed by the user); they are not named. Older documents have no block.

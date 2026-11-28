@@ -117,8 +117,8 @@ class GammaLearnTest {
         train(TapMode.FREE, 1.2); train(TapMode.PROTECTED, 0.8, 4000, 3)
         val m = VbLearner.model
         val bytes = m.encode()
-        // numbers only: the header, no word blocks here, the key-decision version, two modes of GammaEstimator.STORED numbers
-        assertEquals(12 + 12 + 16 * GammaEstimator.STORED, bytes.size)
+        // numbers only: the header, no word blocks here, the key-decision version, three modes (Free, Protected, Balanced) of GammaEstimator.STORED numbers
+        assertEquals(12 + 12 + 24 * GammaEstimator.STORED, bytes.size)
         val taps = m.gammaFree.taps; val est = m.gammaFree.estimate.value; val resets = m.gammaResets
         m.clear(); assertTrue(m.mergeOlder(bytes))
         assertEquals(taps, m.gammaFree.taps); assertEquals(est, m.gammaFree.estimate.value, 1e-12); assertEquals(resets, m.gammaResets)

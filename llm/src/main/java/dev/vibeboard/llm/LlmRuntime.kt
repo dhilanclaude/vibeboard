@@ -112,6 +112,20 @@ object LlmRuntime {
     @Volatile var modelListener: LlmEngine.ModelListener? = null
     /** the same for the comparison model's engine (what it derived from its model: nothing beyond the native caches; the app counts it) */
     @Volatile var comparisonListener: LlmEngine.ModelListener? = null
+    /**
+     * What the device reports about memory now (ActivityManager.MemoryInfo: available memory, isLowRamDevice), for the memory rule before a load ([ModelMemory]);
+     * null when the system does not answer.
+     */
+    fun memoryProbe(context: Context): ModelMemory.Probe? = try {
+        val am = context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (am == null) null else {
+            val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+            ModelMemory.Probe(mi.availMem, am.isLowRamDevice)
+        }
+    } catch (_: Throwable) { null }
+
+    /** the memory rule's verdict on a model file of [sizeBytes] now (the model screen warns on WARN and REFUSE; the load itself refuses on REFUSE) */
+    fun memoryVerdict(context: Context, sizeBytes: Long): ModelMemory.Verdict = memoryProbe(context)?.let { ModelMemory.decide(sizeBytes, it) } ?: ModelMemory.Verdict.OK
 
     /**
      * Whether a model is imported, without creating the engine or the store. The first call in a process also removes
@@ -154,7 +168,7 @@ object LlmRuntime {
         val engine = LlmEngine(
             NativeBackend(slot),
             app.applicationInfo.nativeLibraryDir ?: "",
-            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = LlmPrefs.threadSetup(p), appVersion = appVersion(app)),
+            LlmEngine.Settings(threads = LlmPrefs.threads(p), strategy = LlmPrefs.strategy(p), thread = LlmPrefs.threadSetup(p), appVersion = appVersion(app), memoryProbe = { memoryProbe(app) }),
             threadName = if (slot == 0) ThreadCpu.NAME else ThreadCpu.NAME2,
         )
         val live = slot == liveSlot(app)

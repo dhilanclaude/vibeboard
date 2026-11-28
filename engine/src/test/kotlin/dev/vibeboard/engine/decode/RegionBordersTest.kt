@@ -261,11 +261,11 @@ class RegionBordersTest {
         var maps = 0; var farSum = 0L; var exactSum = 0L; var worst = 0.0; var gone = 0
         var oldBad = 0
         val bad = ArrayList<String>()
-        for ((name, geo) in layouts) for (g in listOf(0.5, 1.0, 2.0)) for (kind in listOf("free-old", "free", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b')) for (narrow in listOf(false, true)) {
-            val core = kind != "free-old"
+        for ((name, geo) in layouts) for (g in listOf(0.5, 1.0, 2.0)) for (kind in listOf("free-old", "free", "balanced", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b')) for (narrow in listOf(false, true)) {
+            val core = kind == "balanced" || kind == "protected"
             val cands = TapField.candidates(geo)
             val prior = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == c.code) 0.9999 else 0.0 }, 0.0, 1)
-            val p = when (kind) { "free" -> TapFieldParams.free(g); "protected" -> TapFieldParams.protected(g); else -> TapFieldParams.freeWithoutCore(g) }
+            val p = when (kind) { "free" -> TapFieldParams.free(g); "balanced" -> TapFieldParams.balanced(g); "protected" -> TapFieldParams.protected(g); else -> TapFieldParams.freeWithoutCore(g) }
             val tf = if (narrow) TapField(geo, cands, { null }, 0.15, prior, p, sigmaYP = 0.15, slip = TapField.MAX_SLIP)   // an emulator's exact taps: both widths at the floor
                 else TapField(geo, cands, { null }, 0.2 + 0.05 * rnd.nextDouble(), prior, p, sigmaYP = 0.25, slip = 0.01)
             val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()

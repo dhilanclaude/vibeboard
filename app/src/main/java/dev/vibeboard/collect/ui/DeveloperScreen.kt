@@ -120,6 +120,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                     onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.CorrectionLog) })
                 PreferenceCategory(stringResource(R.string.vb_gamma_header))
                 val gTick = gammaTick
+                val customGammaOn = ctx.prefs().getBoolean(dev.vibeboard.engine.ContextWeight.PREF, false)   // the number rows below act only with the custom switch on
                 androidx.compose.runtime.key(gTick) {
                     SwitchPreference(stringResource(R.string.vb_gamma_title), key = dev.vibeboard.engine.ContextWeight.PREF, default = false,
                         description = stringResource(R.string.vb_gamma_summary)) { on ->
@@ -129,11 +130,12 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                         dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
                     }
                 }
-                Preference(name = stringResource(R.string.vb_gamma_value),
+                Preference(name = stringResource(R.string.vb_gamma_value), enabled = customGammaOn,
                     description = stringResource(R.string.vb_gamma_value_summary, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.shown(ctx.prefs())),
                         dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.GAMMA)),
                     onClick = { editingGamma = true })
-                Preference(name = stringResource(R.string.vb_gamma_reset), description = stringResource(R.string.vb_gamma_reset_summary), onClick = {
+                Preference(name = stringResource(R.string.vb_gamma_reset), description = stringResource(R.string.vb_gamma_reset_summary),
+                    enabled = customGammaOn || dev.vibeboard.engine.ContextWeight.stored(ctx.prefs()) != null, onClick = {
                     val p = ctx.prefs()
                     p.edit { remove(dev.vibeboard.engine.ContextWeight.PREF); remove(dev.vibeboard.engine.ContextWeight.PREF_VALUE) }
                     dev.vibeboard.engine.ContextWeight.load(p); gammaTick++
@@ -189,7 +191,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
 internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibeboard.engine.KeyPriors.mode): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val sb = StringBuilder()
-    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
+    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Balanced" to dev.vibeboard.engine.decode.TapMode.BALANCED, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
         val s = dev.vibeboard.collect.VbLearner.gammaSummary(m) ?: continue
         if (sb.isNotEmpty()) sb.append('\n')
         sb.append(name).append(": ")

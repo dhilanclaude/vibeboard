@@ -575,7 +575,7 @@ object VbCollect {
             // schema 30: numbers about the personal store (never a word): entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list, doubted, vouched, fixed, bands
             try { dev.vibeboard.personal.VbPersonal.storeStats()?.let { st -> for (k in STORE_STAT_KEYS) withDay["personal_store_$k"] = (st[k] ?: 0).toString() } } catch (_: Throwable) {}
         } catch (_: Throwable) {}
-        CollectCodec.writeGzip(r.data, withDay, out)
+        CollectCodec.writeGzip(r.data, withDay, out, try { SettingsBlock.renderFor(r.app.prefs()) } catch (_: Throwable) { null })
         return true
     }
 
