@@ -197,7 +197,6 @@ class VbSearchTest {
         assertEquals(VbScreen.SWIPE.route, container.routeOf(VbTypingSettings.PREF_SWIPE_PERSONAL))
         assertEquals(VbScreen.DEVELOPER.route, container.routeOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN))
         assertEquals(VbScreen.TYPING.route, container.routeOf(KeyPriors.MODE_PREF))
-        assertEquals(VbScreen.MODEL.route, container.routeOf(LlmPrefs.RERANK))
         assertEquals(VbScreen.DATA.route, container.routeOf(LlmPrefs.SHADOW))
         for (entry in VbSearch.entries) assertEquals(entry.screen.route, container.routeOf(entry.key), entry.key)
     }

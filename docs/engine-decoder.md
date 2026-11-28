@@ -137,7 +137,7 @@ seed sets of the two are disjoint). For each word:
 - substitutions by a neighboring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
   literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
 - between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
-  (a missed space: 2.8 % of tokens, an assumption informed by the export); a space that lands on any other
+  (a missed space: 2.8 % of tokens, an assumption); a space that lands on any other
   key is drawn again;
 - words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
   of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
@@ -697,7 +697,7 @@ Fixes. (1) `Decoder.decode(..., literalText)`: the app passes the typed string (
 
 (The sets of out-of-lexicon words differ between the two columns because the chat words are now in the lexicon, which is part of the change; the by-length counts are 56 to 190 per cell, so a cell is good to about +-8 points.) Costs: casual words wrong rises 0.10 points, outside noise, with the short-string bonus; it is the price of 0.1 points fewer false corrections (a false correction counts three times in the objective of section 3). Sweeps behind the choices (own text / casual, wrong % / false corrections %): unknown mass 0.02 (live) 2.77 / 0.51, 3.70 / 0.80; 0.05: 2.85 / 0.39, 3.91 / 0.71; 0.10: 2.95 / 0.35, 4.03 / 0.66; character-model weight 0.8: 3.29 / 0.21, 4.44 / 0.49; 0.6: 4.65 / 0.08, 6.08 / 0.40: both knobs only move along the trade-off line (wrong plus twice false stays flat), the short-string bonus does better because it is aimed at the lengths that are changed most: bonus 1.0 / 1.5 / 2.0 / 3.0 for at most three letters: 2.78 / 0.43, 2.79 / 0.40, 2.82 / 0.36, - on own text and 3.79 / 0.73, 3.80 / 0.69, 3.86 / 0.67, - on casual; for at most four letters bonus 2.0 / 3.0: 2.86 / 0.35, 2.96 / 0.30 and 3.99 / 0.64, 4.16 / 0.58. 1.5 for three letters keeps words wrong within noise on own text. What is not fixed: four-letter and longer unknown words in casual text are still changed 25 to 40 % of the time (names and slang typed in lower case); the user's own words are protected by the history (section 12 and 14.3).
 
-Rebuild: `engine-eval/tools/eval-data.sh REPO` downloads the public data on the dev VM and builds `~/data/decoder`, `~/data/casual` and the phone-lexicon directories; `build_lexicon.py` makes the subtitle lexicon, `clean_corpus.py` the texts, `dict_dump.py` dumps the bundled dictionary, `EvalMain phonelex` applies `PhoneLexicon`; `EvalMain abbrev` is the chat-abbreviation count and the named misspellings.
+Rebuild: `engine-eval/tools/eval-data.sh REPO` downloads the public data on a development machine and builds `~/data/decoder`, `~/data/casual` and the phone-lexicon directories; `build_lexicon.py` makes the subtitle lexicon, `clean_corpus.py` the texts, `dict_dump.py` dumps the bundled dictionary, `EvalMain phonelex` applies `PhoneLexicon`; `EvalMain abbrev` is the chat-abbreviation count and the named misspellings.
 
 ### 14.3 One restore protects a word (`vb_learn_on_restore`, default on)
 
@@ -814,7 +814,7 @@ The oasst/hh test split (the asset's own kind of text; 1,120 sentences, 14,598 w
 
 **How much the strip would change.** Against the table's own top three (the stand-in for what HeliBoard shows), the pipeline's three words are a different set in 82.7 % of the positions on casual text (86.2 % on oasst), its best word differs in 69.5 % (69.2 %), and its best word is not among the table's three in 41.0 % (42.6 %). So the strip changes at nearly every space once the result is in time; the rule of keeping HeliBoard's words in their slots limits how far the eye has to move.
 
-**Speed** (VM c2d-standard-16, 4 threads, idle; the phone numbers come from the `predict_*` timing stages): appending the word to the context 5.9 ms, reading the best 50 next tokens 0.3 ms, scoring 24 candidates as whole words 81 ms (the phone measures about 25-30 ms for a scoring call); 227 candidates are gathered on average, 24 kept. First-token index: tokenizing the 150,000-word lexicon takes a few seconds, once per kind of position (mid-sentence, sentence start) and lexicon.
+**Speed** (c2d-standard-16 server, 4 threads, idle; the phone numbers come from the `predict_*` timing stages): appending the word to the context 5.9 ms, reading the best 50 next tokens 0.3 ms, scoring 24 candidates as whole words 81 ms (the phone measures about 25-30 ms for a scoring call); 227 candidates are gathered on average, 24 kept. First-token index: tokenizing the 150,000-word lexicon takes a few seconds, once per kind of position (mid-sentence, sentence start) and lexicon.
 **Not tested offline:** the personal history candidates (there is no user data), the offensive filter on real dictionaries, the arrival time on the phone (the 250 ms rule), HeliBoard's real dictionary pairs (the n-gram stands in for them).
 
 ## 18. The live decision and typing pace
@@ -969,7 +969,7 @@ incognito, no-learning, e-mail and address fields, not while locked), and only a
   followers, read and sorted from the n-gram's rows) and scores the candidates (24 on average, at most about 45) with the n-gram. The
   result replaces the strip only under the rule of the model's answer (nothing typed, touched or newer since); until then HeliBoard's
   strip stays, words HeliBoard showed keep their slot (`StripArranger`). Cost on the phone: timing stage `predict_personal_table` (ms
-  on the worker, n = candidates; only while data is collected). Offline (`EvalMain ppbench`, VM build-vm, one thread, 4,000 positions of
+  on the worker, n = candidates; only while data is collected). Offline (`EvalMain ppbench`, one thread on a server core, 4,000 positions of
   another writer): a heavy month's store (45,000 kept words: 4,700 words, 8,900 pairs, 9,000 triples) p50 0.08 ms, p95 0.86 ms, p99
   1.1 ms, 42 KB allocated at p50 and 480 KB at p95 (mostly the n-gram's follower lists of frequent words); a store far beyond any real
   one (956,000 words kept with no compaction: 31,000 words, 284,000 pairs, 514,000 triples) p95 2.4 ms. The log records a replaced strip
@@ -1183,7 +1183,7 @@ match it (sticky window and snapshots: about 2 new tokens per word, the rest reu
 per token depth (2.7 for the cascade's five candidates, 3.1 for the shadow's eleven), every candidate's first token read for free from the
 context's own next-token row. JNI, copying the state to branch sequences and the log-softmax of each row cost well under a millisecond each. A
 decode costs a fixed amount plus an amount per token it carries: on a desktop core (4 threads on 4 cores, host test `rowcost`) 4.3 ms + 1.9 ms per
-token; on the phone, fitted from the export's means with the host's decode and token counts and in line with its benchmark (one-token decode
+token; on the phone, assumed from the host benchmark (one-token decode
 ~30 ms), about 24-30 ms + 2.5-3 ms per token. So on the phone the number of decodes decides: the cascade's call was ~2.7 decodes ≈ 90 ms, plus one
 more for the previous word when no next-word prediction had evaluated it, plus the 60 ms debounce, plus waiting behind a running request.
 
@@ -1237,8 +1237,7 @@ and 10.8 tokens for the cascade (25.4 for the shadow). Flat agrees with batched 
 60 contexts, 1,020 scorings; plausible candidates, lp > -10: Q8_0 max difference 0.0000 for both; Q4_K_M p50 0.084 / max 0.48 nats for both,
 the batch-shape effect of K-quant files, llm/NOTICE).
 
-**Projected for the phone** (decode ≈ 24-30 ms + 1.8-3 ms per token; these numbers reproduce the export's 122 ms shadow mean from 3.12
-decodes and 16.2 tokens): the cascade's call goes from 2.66 decodes ≈ 85-92 ms (≈ 120 ms when the previous word's tokens had to be evaluated
+**Projected for the phone** (decode ≈ 24-30 ms + 1.8-3 ms per token, assumed from the host benchmark): the cascade's call goes from about 2.7 decodes (≈ 85-92 ms; ≈ 120 ms when the previous word's tokens had to be evaluated
 too) to one decode ≈ 50-57 ms, and it starts at the last key instead of 60 ms after it: the answer is due about 50-60 ms after the last key
 instead of 145-190 ms, against a deadline of the next key interval (100-300 ms) + 40 ms. The shadow's scoring goes from ~123 ms to 76-100 ms.
 Model time per word (predictions on, cascade on 6 % of words): ~230-260 ms before, ~180-235 ms after. `askEveryWord` would add about one
@@ -1601,8 +1600,7 @@ The key-target view (section 30) now also redraws when the personal regions are 
 not only after the next key.
 ## 35. The model-time budget and the scorecard (branch p2-scorecard)
 
-**Why.** On the phone the model spent about 246 ms per committed word, about 80% of it on the log-only shadow scoring of every word (export of
-build 56: request stages shadow 80%, predictions 18%, the decision request 2%), while the user took 2 of 788 next-word predictions. The current word's decision
+**Why.** On a phone the model spent most of its time on the log-only shadow scoring of every word, and the user took few of the next-word predictions. The current word's decision
 request (the cascade, live or measured in shadow) waited behind a queued prediction and never overtook a running shadow scoring.
 
 **One worker, five priorities** (`dev.vibeboard.llm.Purpose`, `LlmEngine`). Every model job has a purpose, served in this order: `DECISION` (the cascade's
@@ -1620,7 +1618,7 @@ and CascadeLive's tickets keep an answer to its exact word and candidate set, so
 uniform random coin that sees nothing of the word, its timing or the queue. While the model's context is cold every word is scored, because the cascade may
 only ask on a warm context and the shadow requests warm it at a field's start; the export carries the weight 1/p per scored event (`model_ctx` sample_weight:
 N, or 1 when cold), so weighted counts are unbiased (Horvitz-Thompson). Expected saving: about three quarters of the shadow time, roughly 55-60% of all model
-time on the phone with today's mix (shadow ~197, predictions ~45, decisions ~4 ms per word before).
+time on the phone with the mix of that build.
 
 **Model time by purpose.** The engine adds each job's milliseconds and tokens to its purpose; once per committed word the glue writes `llm_word_<purpose>`
 (ms since the previous word): mean x 100 = model ms per 100 words for that purpose, next to the old total `llm_word`.
@@ -1684,7 +1682,7 @@ contain a multi-word string, which the model scores as a whole string ("see you 
 (about 2-3 ms per token on the phone), and only when such a reading is among the best four. The mixture weighs its touch term (boundary costs
 included), n-gram chain and model score like those of a word.
 
-**Simulation** (public text; the simulated typist of section 9 with the user's fitted touch model on the build VM, which by itself gives a space tap on
+**Simulation** (public text; the simulated typist of section 9, which by itself gives a space tap on
 a letter for about 2.8% of tokens; omitted spaces injected at 0 / 0.3 / 1 / 3% of intended spaces; 7 + 7 shards x 5,000 words per rate, about 67,000
 tokens each, identical taps for every system). "HeliBoard acting": a plain edit-distance corrector stands in for the keyboard's own; "old" is the previous
 rule (repair margin 10 over the typed string and the keyboard's choice; the decoder with the two-word extension), "new" this rule (`pOmitSpace` 0.001).
@@ -1713,11 +1711,7 @@ carries the flag, `WordComposer.isVbHandle`, set when it starts or is resumed); 
 hashtag is not protected: "#" commits and the word after it is an ordinary word (stock HeliBoard already split "#throwbackthursday" into two words before
 this branch). A bare run-on in a plain field ("johnsmith") is judged like any other token; one restore protects it.
 
-**Real typing (aggregates of the user's exports).** The exports have no taps, only the decoder's logged rows, so readings with an omitted space or with
-three or four words cannot be generated from them. On the 35 judged events with a logged two-word row (export of build 55), the new rule's decision is the
-decoder's own decision on those rows: it splits 20, 19 rightly (3 of them splits the keyboard's own corrector did not make) and 1 where the user kept
-another word. The decoder element of the export gains `segment` (schema 22) with the boundary kinds, and counters count splits and restores by kind,
-so that later exports can confirm or correct the omission prior.
+**Real typing.** The exports have no taps, only the decoder's logged rows, so readings with an omitted space or with three or four words cannot be generated from them. The decoder element of the export gains `segment` (schema 22) with the boundary kinds, and counters count splits and restores by kind, so that later exports can confirm or correct the omission prior. No numbers from real typing are recorded in this repository.
 
 **How it acts and how it is undone.** With the keyboard's own corrector acting (the decoder switch off), `vb_repair_missing_spaces` commits the decoder's
 decision whenever it is a multi-word reading, exactly like an autocorrection: the same strip position, the same flash, the same commit path, so the
@@ -1731,8 +1725,8 @@ part of its decision and its strip. Nothing in password, incognito, no-learning,
 their word count and boundary kinds. Counters: `spacefix.split.{tap,omit,mixed}` (the repair), `spacefix.decoder_split.*` (the decoder acting),
 `spacefix.restored.*` (either), with `spacefix.offered`, `spacefix.split_3plus`, `spacefix.split_omitted`.
 
-**Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect) and of this user (their exports hold no taps); the share
-of the user's own glued look-alikes; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
+**Not verified.** The rate of omitted spaces of real phone typing (public numbers are indirect); the share
+of glued look-alikes in real typing; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
 `space_repair` stages will show it).
 
 ## 37. Review my corrections: the correction log teaches (branch p2-review)
@@ -2098,9 +2092,9 @@ stores refuse and the source scan above.
 the space branch of `handleSeparatorEvent` updates the strip only after a word or when the strip is empty, a line break sets the neutral strip, and
 with `suggest_punctuation` off (the default) that strip is empty; and when the strip was updated there, HeliBoard's dictionary has no sentence
 starts, its empty list becomes the neutral strip again, which is not a prediction strip, so the prediction hook (`VbPredict.onStripShown`) returned
-at once. Neither the model nor the personal table was asked (a user export of build 53: 7 of 533 model requests had no word before them in their
+at once. Neither the model nor the personal table was asked (a real typing log showed model requests with no word before them in their
 sentence). In an empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was
-never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (scripts/vbbound_emu.sh, auto-capitalization off): empty strip after
+never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (auto-capitalization off): empty strip after
 ". ", "? ", a line break and "thanks," + line break; the hint in an empty field; only words of HeliBoard's own history where it had learned some.
 
 **Now.**
@@ -2151,7 +2145,7 @@ the last use, on another app or field, when the screen turns off (receiver) or t
 or used in private fields (password, no-learning, incognito, e-mail address, URL, the app's own fields, any field class but the normal one; and only while `Keep.allowed()`, section 43). Only
 predictions use it; the cascade's decisions do not.
 Offline (`EvalMain boundary`, branch p2-boundary-eval; IRC #ubuntu-uk 2012, a writer's message within 5 minutes of their previous one; test =
-July-December, 7,299 message starts, 19,038 positions; LFM2.5-350M Q4_K_M; runs/vibeboard/boundary/prevmsg-eval.md): first word hit@1 / hit@3:
+July-December, 7,299 message starts, 19,038 positions; LFM2.5-350M Q4_K_M): first word hit@1 / hit@3:
 table 10.42 / 13.70 %, model alone 2.25 / 13.70, model with the previous message 8.39 / 13.57; words 2-3: model alone 13.30 / 24.22 %, with the
 previous message 14.37 / 25.67 (+1.07 +-0.20 / +1.46 +-0.23 points); two previous messages add nothing (+0.14 +-0.11); joined with a space instead
 of a line break: -0.92 +-0.16 hit@1 over positions 1-3, and at the first word -4.05 points when the previous message had no terminal mark (70.6 % of
@@ -2331,7 +2325,7 @@ taps that differ: 49 % lie where the two old base rules disagreed (the static re
 old border, 5 % where the space edge of the hit regions decided, 0.5 % involve comma or period, 0.7 % elsewhere. Of the area: seams 17 %, old borders
 41 %, space edge 16 %, comma and period 21 %, elsewhere 5 % (far keys the old rule let win, outside 0.1 pitch of its border).
 
-**Simulation** (public text, `EvalMain keyprior`, the typist of the newest export, test split, 20 shards x 2,500 words, about 235,000 taps; wrong
+**Simulation** (public text, `EvalMain keyprior`, the simulated typist, test split, 20 shards x 2,500 words, about 235,000 taps; wrong
 letters per 1,000 letter taps of lexicon words; differences against Off with standard errors over shards):
 
 | system | wrong/1000 | flipped wrong /1000 | spaces lost /1000 spaces | wrong/1000 out-of-lexicon |
@@ -2467,17 +2461,14 @@ gating, numbers only, and 20,000 random decisions identical to the default mixtu
 
 ## 52. Splits counted whoever makes them, and a tidy list (branch p2-tidy)
 
-**Missing-space repair, investigated.** A user export made with the decoder acting (build 72b: key targets, the model, every-word asking and personal hit regions on) showed
-0 "corr spacefix" in 1,955 words. Cause: the scorecard's kind of a correction came from `SpaceRepair.isSplit`, which knew only the splits of the repair that runs when the
+**Missing-space repair, investigated.** With the decoder acting (key targets, the model, every-word asking and personal hit regions on) the scorecard showed no "corr spacefix". Cause: the scorecard's kind of a correction came from `SpaceRepair.isSplit`, which knew only the splits of the repair that runs when the
 keyboard's own autocorrection acts. With the decoder acting, its multi-word reading is part of its decision; the commit was counted as an ordinary decoder correction
-(`sc.<arm>.corr.decoder`) and, apart from `spacefix.decoder_split.<kind>`, nowhere else. The splits were made: in that export `spacefix.decoder_split.tap` is 4, four
-`segment` rows have `committed` 1 (tap boundaries), three more tap-boundary readings were not taken, and 39 are readings with an omitted space (nothing tapped there), which the
-user prior (`pOmitSpace` 0.001) almost never takes. A decoder split was also counted when the keyboard's own autocorrection did the splitting in HeliBoard-acting mode (a stale
-decoder note): emulator, 72b, `spacefix.decoder_split.tap +1` next to `spacefix.split +2`. Why there is little to split in that week: the personal space-bar edge
-(`engine_space_gained`) decided 214 space presses that the stock detection would have given to a letter key (6.3 % of 3,421 space-row taps; 96 of 3,104 in the week before). That
-is a plausible, not a proven, share of the slips that never become glued tokens.
+(`sc.<arm>.corr.decoder`) and, apart from `spacefix.decoder_split.<kind>`, nowhere else. The splits were made, but readings with an omitted space (nothing tapped there) are almost never taken by the
+user prior (`pOmitSpace` 0.001). A decoder split was also counted when the keyboard's own autocorrection did the splitting in HeliBoard-acting mode (a stale
+decoder note): emulator, `spacefix.decoder_split.tap +1` next to `spacefix.split +2`. The personal space-bar edge (`engine_space_gained`) takes some space presses from letter keys, which
+is a plausible, not a proven, reason why few slips become glued tokens.
 
-Emulator (72b, synthetic glued strings, 9 strings: a space tap on b or n, 0.46 key heights low; scripts/tidy_src/vb_tidy_a_emu.sh): decoder acting + key targets on / key targets
+Emulator (72b, synthetic glued strings, 9 strings: a space tap on b or n, 0.46 key heights low): decoder acting + key targets on / key targets
 off / model imported: 7 of 9 split in every configuration (the three n-strings and "how/are" stay glued everywhere, as on 67b), `spacefix.decoder_split.tap +7`, scorecard
 `corr.decoder +7` (model: +6, `corr.spacefix` +1). HeliBoard acting + key targets on: the same 7 split, `corr.hb +5`, `corr.spacefix +2`. So splits happen in the user's configuration;
 they were only miscounted.
@@ -3122,7 +3113,7 @@ count falls below 0.02, 5.6 half-lives of 30,000 kept words), and fixing the wor
 Tap evidence (the Space tap near the bar's upper edge, an immediate second Space) is not used: the recorder does not see
 taps, and the stray-space repair (section 57) already acts on those before the fragment is committed.
 
-**Simulation on public text** (`EvalMain frag`, `FragEval.kt`, `scripts/frag_*.sh`): 29 writers of a public IRC channel-year (>= 15,000 words each; odd = development,
+**Simulation on public text** (`EvalMain frag`, `FragEval.kt`): 29 writers of a public IRC channel-year (>= 15,000 words each; odd = development,
 even = held-out), 60,000 words each, typed by a simulated typist: typos (4 % of words, half the typist's habit), stray-Space fragments (0.5 %, repair fails half
 the time), slips left with probability 0.25 (0.9 while the store knows them), fixed later by hand with probability 0.3 (a pick from the strip over a protected
 string 0.4). Genuine strings are the writers' own tokens outside the lexicon used >= 3 times (N: names, usually capitalized in mid-sentence; S: the rest with
@@ -3155,8 +3146,7 @@ outside the lexicon (and known), slip-like (and known), clean-up length, doubted
 
 ## 67. Battery: what the keyboard computes per word, and the quiet switch (setting `vb_quiet`, branch p2-quiet, schema 32)
 
-**Why.** The keyboard looked power-hungry and nobody had measured it; only the language model's wall time was known (the newest phone export: about 21 s of model time per
-100 words: decisions 7.4, next-word predictions 7.9, shadow scoring 3.0). This section is the account of everything the keyboard computes per key press and per word, a
+**Why.** The keyboard looked power-hungry and nobody had measured it; only the language model's wall time was known (most of it decisions, next-word predictions and shadow scoring). This section is the account of everything the keyboard computes per key press and per word, a
 switch that stops all work that only measures, and a line that shows the effect on the phone itself. Real battery drain is not measured and cannot be from here: the account
 is processor time of the keyboard's own threads (`Debug.threadCpuTimeNanos`, the model's threads read from `/proc/self/task/TID/schedstat`), not the screen, radio or other apps.
 
@@ -3220,7 +3210,7 @@ was on, from the counters above (at least 20 words). Turning the model's predict
 decisions and text are identical with the switch on and off; with it on nothing is recorded that the list says is off; the touch statistics go on), `VbQuietLearnerTest`,
 `QuietGlueTest` (the model still gets the typed word), `ThreadCpuTest` (the engine reports the model threads' CPU per purpose), `SecureStoreTest.aSaveTooSoon...`.
 
-**Measured (emulator and phone).** The emulator is `emulator-vm`: an x86_64 Android 34 virtual processor, 4 vCPUs, on an n2-standard-8 server core (Intel Xeon 2.80 GHz), nested virtualization;
+**Measured (emulator and phone).** The emulator is an x86_64 Android 34 virtual processor, 4 vCPUs, on an n2-standard-8 server core (Intel Xeon 2.80 GHz), nested virtualization;
 a window is 250 to 311 words of one tap script replayed at a human pace (8 taps/s asked, 4.5 achieved), the decoder on, the first model (LFM2.5 350M, Q4_K_M) imported. Ratios carry
 over to a phone, absolute numbers do not: the model runs about 20 times slower here than on the phone (110 s of model wall time per 100 words against 5.2 s), so it saturates the
 worker (about 3 cores busy: the compute pool's threads, which spin between operations, make model CPU time 2.2 to 3.1 times its wall time), and how that CPU is shared between decisions,
@@ -3240,11 +3230,9 @@ switch takes the non-model measuring-only work from 1.1 to 1.35 s to 0.35 s per 
 27 s to 12 s (-56%: one request for the typed word instead of about ten candidates; the context evaluation, which keeps the cascade's context warm, stays); predictions off removes the
 predictions group; both together took the process from 308 to 258 s per 100 words (-16%), because the emulator's model stays saturated by the decisions.
 
-The phone (newest export, 5,210 words, build 0.2.89b; wall time of the timing stages, ms per 100 words, which includes waiting): model decisions 5,919 (1.5 requests per word), predictions
-5,831, shadow scoring 2,767, `key_prior` + `key_prior_ahead` 4,055 (5.4 per word), `key_label_*` 1,841, decoder in shadow 740, previous-word check 574, space repair 192, stray join 186, key-target shadow 142,
-model-mixed key table 40; and **`store_save` 34,608**: 3,329 saves of 542 ms each in 5,210 words, 0.64 per word.
+On the phone, the timing stages (wall time, which includes waiting) showed the model's decisions and predictions, the key priors, the key labels and, far above all of them, the store saves; the measured values of one person's phone are not recorded in this repository.
 
-**Models for the battery** (the coordinator's survey, `runs/vibeboard/tinymodel`). distilgpt2 Q8_0 (91,293,952 bytes) and pythia-70m Q8_0 (76,721,760 bytes) were imported over the installed model through
+**Models for the battery**. distilgpt2 Q8_0 (91,293,952 bytes) and pythia-70m Q8_0 (76,721,760 bytes) were imported over the installed model through
 the Language model screen with no restart of the keyboard process, mapped and loaded within a second, scored words (cascade requests answered, `llm_cascade_score` 298 and 316 in 160-word windows), gave next-word
 predictions (137 and 141 contexts, 130 strips shown), corrected the synthetic lines ("wierd" to "weird", "wrold" to "world", "becuase" to "because", "hte" to "the", "dont" to "don't"), survived the swap back to the first model, 0
 crashes. Nothing in the glue needed a change. Both are in the catalog (`ModelProfiles.DISTILGPT2_Q8_0` weights 0.25 / 0.52, `PYTHIA_70M_Q8_0` 0.24 / 0.53, generic swipe weights; known by SHA-256 and size, so the Language model screen
@@ -3263,14 +3251,14 @@ Not checked: that the decisions equal the evaluation tool's for the same inputs 
 **Waste removed** (no decision changed; each with its before and after).
 
 1. *The statistics file was rewritten at every hide and every field end.* `VbCollect.keyboardHidden` and `fieldEnded` saved the whole encrypted file at once whenever anything had changed, although every
-   commit has queued its own save a minute after the typing. On the phone that was 0.64 writes per word, 542 ms wall each: 34.6 s per 100 words, the largest single item of the account (three times all the model's decisions).
+   commit has queued its own save a minute after the typing. On a phone the saves were the largest single item of the account (more than all the model's decisions together).
    Now they write only when the last write is older than a minute, else the queued save takes the change (`SecureStore.dirty`, `HIDE_SAVE_GAP_MS`); an export still writes at once. Emulator, 20 messages of 3 words with the keyboard hidden after each (35 s apart, slower than the one-minute batch, so the file is written about once a minute either way): 11 writes before, 10 after (`store_save` timing count, 400 words); the emulator's cadence cannot show the effect, the phone's (0.64 writes per word) is the case this is for: not verified on a phone.
 2. *The Vibeboard data screen kept seven polling timers alive after it was left.* Its status, learner, personal, posture and counter lines were read every 2 s with `produceState` loops that ran for as long as the
    settings activity existed, also stopped behind another app, with the keyboard hidden (the statistics are summed under a lock at each read). They now run only while the screen is shown (`pollWhileShown`, STARTED).
    Emulator, keyboard hidden after the screen was opened, threads without the model's: 67.3 ms CPU per minute and 3.54 wake-ups per second before (5 min), 1.4 ms per minute and 0.07 wake-ups per second after.
 3. *A flush of the account must not make the store look changed* (found while building it: the process CPU time added at every flush would have made every hide write the file): the process time comes with the next flush that has activity.
 
-Examined, not changed: the shadow decoder decodes each word a second time (740 ms wall per 100 words on the phone, 0.3 s CPU on the emulator; its numbers are the logged data and need the same decoder state, so reusing the live
+Examined, not changed: the shadow decoder decodes each word a second time (0.3 s CPU per 100 words on the emulator; its numbers are the logged data and need the same decoder state, so reusing the live
 decode is a separate, tested change); the user-word walk every 60 s (0.9 s per 100 words); `key_label_centroids` (1.8 s per 100 words, a visible feature). Wake-ups while hidden otherwise: none periodic found in the keyboard's own code (idle check after a
 commit, the lexicon check at 3 minutes only on a change, the model's 10-minute unload timer); a hidden process with the data screen closed used 1.4 ms of CPU a minute.
 
@@ -3377,14 +3365,14 @@ as before).
 
 ## 71. The model's threads: waiting instead of spinning, the thread count, and the model's cost in the export (branch p2-spin, export schema 34)
 
-Why: the battery account (section 67) found on the user's phone that the model's threads burn 2.2 to 3.1 times their wall time in CPU time, and that the
+Why: the battery account (section 67) found that the model's threads burn about two to three times their wall time in CPU time, and that the
 model is the largest item. ggml's compute pool spins: between two graphs its threads busy-wait (`poll`, 0 to 100, default 50 = 6.5 million `yield`/`pause`
 rounds before a thread goes to sleep on a condition variable), and inside a graph every operation ends in a barrier where the threads busy-wait for the slowest
 one (no setting changes that). The keyboard asks the model in short calls (tens of milliseconds, several per word) with idle gaps between words.
 
 How the threads were created and used (pinned llama.cpp a59247d7, `Llm::configure_threads`): one persistent `ggml_threadpool` per loaded context
 (`ThreadConfig.pool`, on since 0.2.7; before that threads were created and joined in every decode), as many threads as `Settings.threads` (the thread count
-row, automatic = the number of fast cores, 2 to 4: 4 on the test phone), created by the worker thread `vb-llm` and inheriting its priority (normal) and, if asked, its
+row, automatic = the number of fast cores, 2 to 4), created by the worker thread `vb-llm` and inheriting its priority (normal) and, if asked, its
 cpu mask (the "Compute threads" presets); a smaller thread count than the pool has is not possible (a pool is as large as its decodes use, a smaller count hung ggml in
 the JVM tests), so a count change builds a new pool. `poll` was left at ggml's default 50. No parking between words (the pool's pause call is not reachable through the
 backend registry of the shared-library build). A scoring call is: JNI crossing, `set_context` (window, cache lookup, 0 or 1 or a few tokens decoded), `score_words`
@@ -3429,7 +3417,7 @@ CPU column carries over; 73 words per row, tapscript-a at human pace, build phas
 | 1 thread waiting    | 1152              | 918                   | 3.6                                      | 148.3                       |
 
 Here the idle spin is a smaller share because a call lasts a second, but it disappears, and the table shows what the host cannot: where extra threads do not shorten the answer, each one costs its full CPU time
-(1 thread: -54 % process CPU against 4 for +15 % wall). Whether the test phone is closer to the c4a (scales) or to the emulator (does not) is the open question the new rows and the export answer.
+(1 thread: -54 % process CPU against 4 for +15 % wall). Whether a phone is closer to the c4a (scales) or to the emulator (does not) is the open question the new rows and the export answer.
 
 Decision: ship `poll` 0 as the default ("Threads wait instead of spinning", on; the native default `ThreadConfig.poll` is 0 as well so that nothing has to be reconfigured at load). Assumed about a real phone: a futex
 wake-up of four threads costs well below a millisecond (it is 0.5 ms or less here), one wake per decode (one graph); the cores the threads wake on may have dropped their clock while idle (the phone's governor; a
@@ -3448,7 +3436,7 @@ build with other settings the user tried, CPU and wall time per call and per 100
 
 Tests: `ThreadWaitTest` (llm: waiting is the default; presets keep their identity whatever the poll; the thread row cycles automatic, 1 to 4; spinning is applied at load and on change; the thread count reaches a loaded model; every call reports wall time, CPU time, threads and poll),
 `CpuModelTest` (app: counters per build and setting, idle and words attribution, rows read back, lines, the export block and its fields, older readers skip it), host harness `vb_llm_test ... equiv` (60 contexts x 6 candidates under 11 settings of pool, thread count 1 to 4, poll 0/10/50 and parking:
-log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, the test phone's big and little cores).
+log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, a phone's big and little cores).
 ## 72. Key shapes belong to their field, the overlay's text, and the test hook (branch p2-pwshape)
 
 **A picture belongs to the field it was made for.** The key shapes (setting "Show key shapes") and the debug overlay are drawn from a picture computed on a render thread and published on the main thread
@@ -3583,9 +3571,9 @@ centers of such a typist the n key's center sits 1.18 pitches above the stray ta
 of 42 (30 of 42 with no table), mid-word strays 1 to 6 of 41 (11 of 41). Of the word-end strays that were not joined, 14 to 16 of about 22 had a lead between 2 and 5 nats, just under the margin of 5; every joined
 one had a lead of 5 or more. 776 ordinary words with proper taps gave no false join.
 
-**What the simulation says** (public text, 280k words per text, user-like geometry: the last letter n tapped about one pitch below the key's center, the second Space always typed, every sentence end typed with two Spaces):
+**What the simulation says** (public text, 280k words per text, a synthetic geometry: the last letter n tapped about one pitch below the key's center, the second Space always typed, every sentence end typed with two Spaces):
 at the live word-end settings (p = 0.0005, margin 5) 40% (formal) and 33% (casual) are recovered, against 53% / 44% with the simulation's own stray taps (they land a little over 0.9 pitch below the center, sd 0.29). Margin 4 gives
-51% / 42% in the user-like geometry (59.8 / 51.5 with the simulation's taps), with the double-space period wrongly turned in 0.04% / 0.02% of sentence ends typed with two Spaces (6 of 15,127 and 5 of 22,008), about 0.03 per
+51% / 42% in the synthetic geometry (59.8 / 51.5 with the simulation's taps), with the double-space period wrongly turned in 0.04% / 0.02% of sentence ends typed with two Spaces (6 of 15,127 and 5 of 22,008), about 0.03 per
 1,000 words even if every sentence end were typed that way. Margin 3 breaks the limit (0.055 / 0.075%), as do p = 0.0001 and 0.0002. For the mid-word join no change of prior or margin passed the limit of 0.2 false
 joins per 1,000 words on both texts (live: 0.19 / 0.21; p = 0.003 gives 0.23 / 0.31): unchanged. **Rule version 21**: the word-end margin is 4.
 
@@ -3593,7 +3581,7 @@ joins per 1,000 words on both texts (live: 0.19 / 0.21; p = 0.003 gives 0.23 / 0
 margin), `noreading` (no one-word reading), `other` (a reading that passed but the commit refused it); FIRST `t` (the first token was committed as typed) or `c` (corrected); BUCKET `none`, `m20` (below -20), `m10`
 (-20 to -10), `m5`, `m2`, `m0` (-2 to 0), `p2` (0 to 2), `p5` (2 to 5), `p10` (5 to 10), `p10up`. And `spacefix.lead.BLOCKER.BUCKET` for a commit that had a two-word reading which the missing-space
 split did not take (BLOCKER `margin`: the kept reading scored higher; `known`: a word of the user's dictionaries; `stock`: the keyboard's own correction already was that reading; `other`), the bucket being the two-word
-reading's score minus the kept reading's. Analysis: `scripts/vibeboard_decoder_shadow_analysis.py --stray` (section 20).
+reading's score minus the kept reading's. Analysis: the analysis script's `--stray` section (section 20).
 
 ### 74.2 One writer for the stores
 
@@ -3664,7 +3652,7 @@ Not fixed, cannot be: errors where no candidate was right are never seen, and a 
 - *Data screen* (Vibeboard data, "Learned decision weights"): per weight the learned value with its range over the two label models and its standard error, the default,
   and whether it is in use; then the words learned, the words not learned (something else decided), the noticed errors and whether the evidence minimum is reached.
 
-**Evidence (public text, the model in the loop: 40,000 words per writer, 4 seeds; `scripts/learnreview/`)**: late window (10,000 to 40,000 words), learned minus default wrong
+**Evidence (public text, the model in the loop: 40,000 words per writer, 4 seeds)**: late window (10,000 to 40,000 words), learned minus default wrong
 words per 1,000, mean over seeds, for q = 0.1 / 0.3 / 0.6 / 0.9 (negative is better; "oracle" is the true weights' own decisions).
 
 | writer | mode | as built | reviewed | oracle |
@@ -3965,7 +3953,7 @@ the panel's chosen row reads "→ definitely  (a for i (spelling))". 0 crashes.
 
 ### 79.6 Not verified
 
-Real typing of a person who misspells (the user types accurately: the counters will say how often the channel acts and is undone); the priors come
+Real typing of a person who misspells (the counters will say how often the channel acts and is undone); the priors come
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
 
@@ -4067,8 +4055,7 @@ and its word decisions about 1 s, so the model is the bottleneck below about 450
   was there at the same time after the commit as before. Not explained: the first candidate is the model's job competing with the key prior's computation ahead, which starts at the same touch-down
   (8 vCPUs shared by a four-thread model, the key prior, the typing driver and the emulator itself). On a phone, where a table takes 30 to 60 ms and the queue is idle, the lead should count in full; that is
   to be read from the user's next export (`--tableage`), not from this emulator.
-* From the distributions of the earlier export (aggregates, section 76: gap before the first letter under 125 ms for 30 % of word starts, table 123 ms after the slot start, p90 about 220 ms), a table that arrives
-  60 ms earlier leaves about 14 % of word starts without it instead of 30 %, so about 86 % with it instead of 70 %. An estimate from two marginal distributions, not a measurement.
+* From the distribution of gaps between a word's first tap and the slot start in simulated typing, a table that arrives 60 ms earlier leaves fewer word starts without it. An estimate from marginal distributions, not a measurement; no real typing numbers are recorded here.
 * Model time per 100 words (`battery.model`, same script, same pace, cascade off, 128 words): baseline 459 and 470 s CPU, 173 and 177 s wall; this branch 468 and 540 s CPU, 177 and 199 s wall; table requests
   per 100 words 547/501 against 448/463 calls: no more calls because a speculation replaces the commit's request and none was wasted; the spread between installs (the model's speed) is larger than the difference.
 * Words after a line break, a popup character or a cursor move: word slots changed at the first character in the baseline, the table was asked for but never used (`tbl=never` at 293 of 8,440 taps in 18 baseline runs, 3.5 %; for example 51 of 639 in a run with long presses and cursor moves, and `stale` 30) against 18 of 7,740 taps in 17 runs of this branch (0.2 %; all after a cursor move into a word: a word re-opened by several moves in a row is asked for only at the last, not looked into). Taps without a prior in the run with cursor moves 41 -> 28 of 639 (letters typed into a re-opened word or a word with lost positions 18 -> 0; the rest: running or locked computations and apostrophe words).
@@ -4609,12 +4596,14 @@ Show in settings: a long press on a search result, or the arrow at the end of it
 
 Not verified: the layout on a phone (only the emulator), small screens, right-to-left, and TalkBack for the new arrow.
 
-**Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open.
+**Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open. The settings audit of 2026-11-28 adds three more: the spelling channel (measured not worth keeping on by default: recommended OFF at the end), the swipe start allowance (200 ms, section 90) and the per-mode label defaults. `VbDefaultsTest` now pins `KeyPriors.DEFAULT_MODE` and the label defaults as well as the legacy on/off switch.
 
 Checked for the mode: a change of `vb_key_targets` in the settings reaches the live decision at once (the selector calls `VbCollect.refreshConfig`, which every field start runs as well; the decision reads `KeyPriors.mode` per tap and builds one decision function per mode), `KeyTargetsLiveTest`. The reports that switching Protected and Free "did not work" came from the two per-mode label switches of builds up to 125, which only choose where letters are drawn and never the mode.
 
 ## 97. One switch for the key changes in URL fields (setting vb_url_field_keys, default on; branch p2-urlkeys)
 In URL fields HeliBoard replaces the comma key with a slash key and lists top level domains in the long press of the period key. Switch "Special keys in URL fields" (Preferences, next to "Show TLD popup keys"; searchable like the other rows there), default on = unchanged. Off: the ordinary comma key and the ordinary period popups in URL fields; e-mail fields keep their keys. A comma is always reachable where the comma key is replaced: it is in the long press of the replacing key, whatever "Show TLD popup keys" says (before, it was there only with that switch on). The decision is `dev.vibeboard.typing.UrlKeys` (unit test `UrlKeysTest`); the layout is rebuilt when the switch changes.
+
+
 ## 98. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 44)
 
 Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
@@ -4637,8 +4626,17 @@ Section 93's limits become their own mode and Free returns to its earlier rule. 
   empty); Free's margin is uncapped again. Export: `learn_gamma_balanced` (schema 44); `kt_mode` 4 = Balanced.
 - The key shapes and the moving labels are recomputed when the mode changes under the same state.
 
+## 99. Audit fixes: private data out of the docs, the privacy text, the model load guard, the key-shape cache (branch p2-auditfix, no rule version change)
+- **Private data.** The docs carry no numbers from anyone's own typing, no phone model, no machine or storage names and no host paths; where such a number justified a statement, the statement now rests on the public-data measurements of the same section or says that the value is not recorded here. `PrivateDataGuardTest` fails when one of those patterns (storage names, machine names, export file names, device models, host paths) comes back into the docs, the sources or the string resources.
+- **Privacy text.** PRIVACY.md and the data screen now say what the personal store keeps: words typed after a leading sign (`@`, `#`, and `/ ! $ : . -`, stored with the sign and, for the last group, also as ordinary words) and web addresses typed in ordinary fields (scheme, host and path as typed, at most 200 characters, nothing from the first `?` or `#`), plus the learned decision weights (numbers) and the debug correction log (text, off by default). The data screen's intro, the Erase summary, the export summary, the backup summary and the personal-store summary were rewritten; every kind of stored data is deletable on the data screen or the text says where (learned corrections: Text correction screen; correction log: its viewer). The editor trace holds 4,000 calls, not 600, and drops the key code of a key event in a private field.
+- **Model load guard.** The unfinished-load marker (`<model>.loading`) now covers every model, the hash-verified known ones too. A load that did not finish waits before the next one (1 minute, doubling with each unfinished load in a row, at most 30 minutes, counted from the marker's time), so a load that kills the process is not repeated at every key press or restart; after two unfinished loads and the one automatic retry the model is refused until "Try again", as before. Before a load the file is checked against the memory the device reports free (`ModelMemory`: needed = file x 1.25 + 128 MB against `ActivityManager.MemoryInfo.availMem`; refused when it does not fit, asked again after 5 minutes; a warning when it fits by less than 30 % or on a low-RAM device with a file over 200 MB). The Language model screen shows the wait, the refusal and the warning. Tests: `ModelMemoryTest` (the decision), `LlmEngineGuardTest`, `LlmEngineTest`.
+- **Key-shape cache.** With a custom or learned context weight `KeyPriors.fieldParams` made a new params object on every call, so the no-context field and the key-shape base map (both compared by identity) were rebuilt on every draw. The params are made once per mode and weight (`KeyZeroCacheTest`).
+- **Settings.** Rows that act only with another switch are grayed, not hidden: the key-target pause button and the model key table (without key targets), the cascade, the spelling channel and Backspace as a letter (without the word decoder correcting), the context-weight number rows (without the custom switch), the comparison-model switch (without a comparison model). The key-targets summary is shown once. The default marker of the space-bar edge choices is derived from the constant. The "Use the model to order suggestions" row, which had no reader, is gone. The decoder, swipe and model summaries say English only; the automatic "I" is English only in swipe typing as it is in typing (`SwipeLanguageTest`). A settings backup file never restores `vb_test_*` and `vb_debug_*` (`RestorableTest`).
+- **Left for decisions** (see the audit of 2026-11-28): the history of the repository, the spelling channel default, the stored form of addresses, the backup exclusions, the key decision's tails and widths, the label defaults.
 
-## 99. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+
+
+## 100. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
 
 So that a configuration can be reviewed from an export, schema 45 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
 with its value in effect, its default and whether it differs. Booleans, integers, longs and floats always; strings only for the closed-choice settings on

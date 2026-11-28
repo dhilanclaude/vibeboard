@@ -80,6 +80,8 @@ class LlmEngine(
         val firstBlockMs: Long = 30_000L,
         /** the app version: an unfinished-load count written by another version does not count */
         val appVersion: String = "",
+        /** the memory the device has free now (ActivityManager), asked before every load; null: not known, no check ([ModelMemory]) */
+        val memoryProbe: () -> ModelMemory.Probe? = { null },
     )
 
     enum class State { NoModel, Unloaded, Ready, Unavailable }
@@ -116,20 +118,37 @@ class LlmEngine(
         private set
     /**
      * The marker file `<model>.loading` is written before the model is loaded and removed when the load has returned (success or error). If it is
-     * there when the next process starts to load, the last load did not finish (the process died inside the native loader): the model is not loaded
-     * again until [retryAfterInterruption]. True from that moment, and for the screen: [lastLoadDidNotFinish].
+     * there when the next process starts to load, the last load did not finish (the process died inside the native loader, or the system killed it for
+     * lack of memory): the model is not loaded again at once but after a back-off ([unfinishedBackoffMs], counted from the marker's time), and not at all
+     * after two unfinished loads and the one automatic retry, until [retryAfterInterruption]. True from that moment, and for the screen: [lastLoadDidNotFinish].
+     * The guard covers every model, the hash-verified known ones included: a known file can be killed for lack of memory as well as any other.
      */
     @Volatile var loadInterrupted = false
         private set
     @Volatile private var loadingNow = false
-    @Volatile private var modelPinned = false
     /** true while a native load runs (the inspector and the screens say "loading") */
     val loading: Boolean get() = loadingNow
     /**
      * The guard is set: this process refused to load, or the marker shows two unfinished loads AND the one automatic retry ([autoRetried]) did not return
      * either. A marker with two unfinished loads and no retry yet is not reported: the next load by this process tries once more by itself.
      */
-    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && !modelPinned && modelPath?.let { val m = File(it + LOAD_MARKER); unfinishedLoads(m) >= REFUSE_AFTER && autoRetried(m) } == true)
+    fun lastLoadDidNotFinish(): Boolean = loadInterrupted || (!loadingNow && modelPath?.let { val m = File(it + LOAD_MARKER); unfinishedLoads(m) >= REFUSE_AFTER && autoRetried(m) } == true)
+
+    /**
+     * Milliseconds the next load still has to wait because the last one did not finish (the marker is there, the screen says so); 0: none. The wait grows with
+     * the unfinished loads in a row ([unfinishedBackoffMs]) and counts from the marker's time, so that a process that dies in the load does not retry it at
+     * every key press or at every restart of the keyboard.
+     */
+    fun loadWaitMs(): Long = if (loadingNow) 0L else modelPath?.let { loadWaitMs(File(it + LOAD_MARKER)) } ?: 0L
+
+    private fun loadWaitMs(marker: File): Long {
+        val n = unfinishedLoads(marker)
+        if (n < 1) return 0L
+        val now = nowMs()
+        val last = try { marker.lastModified() } catch (_: Throwable) { 0L }
+        if (last <= 0L) return 0L
+        return (minOf(last, now) + unfinishedBackoffMs(n) - now).coerceAtLeast(0L)   // a marker from the future (the clock was set back) counts from now
+    }
 
     /** the marker says that the one automatic retry was made (third line "auto"; same app version) */
     private fun autoRetried(marker: File): Boolean = try { val l = marker.readLines(); l.size >= 3 && l[1] == settings.appVersion && l[2] == "auto" } catch (_: Throwable) { false }
@@ -224,7 +243,7 @@ class LlmEngine(
     }
 
     private fun setModelOnWorker(path: String?, pinned: Boolean, identity: String?, priming: String?) = control {
-        modelPinned = pinned   // a hash-verified known model never gets a marker and is never refused
+        // no model is exempt from the unfinished-load guard (a verified known file can be killed for lack of memory too); [pinned] is kept for the callers
         markerChecked = false; loadInterrupted = false; autoRetrying = false   // a model that was just imported is a new chance, whatever happened to the last one
         modelPriming = priming
         if (path != modelPath || identity != modelIdentity) {
@@ -711,25 +730,44 @@ class LlmEngine(
         return b.coerceAtMost(settings.retryAfterFailureMs)
     }
 
+    /** the wait after [unfinished] loads in a row that never finished: [BACKOFF_FIRST_MS], doubling, at most [BACKOFF_MAX_MS] */
+    internal fun unfinishedBackoffMs(unfinished: Int): Long {
+        var b = BACKOFF_FIRST_MS
+        repeat((unfinished - 1).coerceIn(0, 20)) { b *= 2 }
+        return b.coerceAtMost(BACKOFF_MAX_MS)
+    }
+
+    /** what the memory rule says about the file at [path] now; null: no probe, or the probe failed (no objection) */
+    private fun memoryVerdict(path: String): ModelMemory.Verdict? = try {
+        settings.memoryProbe()?.let { ModelMemory.decide(File(path).length(), it) }
+    } catch (_: Throwable) { null }
+
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
         val path = modelPath ?: return false
         val marker = File(path + LOAD_MARKER)
         if (!markerChecked) {
             markerChecked = true
-            if (modelPinned) { try { marker.delete() } catch (_: Throwable) {} }   // a stale marker of a pinned model says nothing
-            else {
-                val n = unfinishedLoads(marker)
-                if (n >= 1) emit("llm_load_unfinished", n.toFloat())   // a leftover marker: the process died inside a load (counted per start that finds it)
-                if (n >= REFUSE_AFTER) {
-                    if (autoRetried(marker)) { loadInterrupted = true; emit("llm_load_refused", n.toFloat()) }   // the retry did not return either: give up until the user retries
-                    else { autoRetrying = true; emit("llm_load_auto_retry", n.toFloat()) }                      // one automatic retry at this start
-                }
+            val n = unfinishedLoads(marker)
+            if (n >= 1) emit("llm_load_unfinished", n.toFloat())   // a leftover marker: the process died inside a load (counted per start that finds it)
+            if (n >= REFUSE_AFTER) {
+                if (autoRetried(marker)) { loadInterrupted = true; emit("llm_load_refused", n.toFloat()) }   // the retry did not return either: give up until the user retries
+                else { autoRetrying = true; emit("llm_load_auto_retry", n.toFloat()) }                      // one automatic retry at this start
             }
+            val wait = loadWaitMs(marker)
+            if (wait > 0L) { blockedUntil = maxOf(blockedUntil, nowMs() + wait); emit("llm_load_backoff", wait.toFloat()) }   // not at every key press, not at every restart
         }
         if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
         if (!File(path).isFile) return fail("model file missing")
+        // the file against the memory the device has free now: a load that does not fit is killed by the system, at every try. Not tried; asked again after [MEMORY_RETRY_MS]
+        memoryVerdict(path)?.let { v ->
+            if (v == ModelMemory.Verdict.REFUSE) {
+                blockedUntil = nowMs() + MEMORY_RETRY_MS
+                lastError = "not enough free memory to load the model"; state = State.Unavailable; emit("llm_load_no_memory", 0f)
+                return false
+            }
+        }
         if (!backendReady) {
             val f = guarded { backend.init(libDir) } ?: ""
             if (f.isEmpty()) return fail("no usable CPU backend on this device")
@@ -741,8 +779,8 @@ class LlmEngine(
         val t0 = System.nanoTime()
         loadingNow = true
         guarded { backend.clearCancel() }   // a cancel that came before the load started belongs to the request that is being replaced
-        // an unknown model only: the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more)
-        if (!modelPinned) try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n" + (if (autoRetrying || autoRetried(marker)) "auto\n" else "")) } catch (_: Throwable) {}
+        // the marker counts the loads in a row that never finished (it stays until a load returns; this load is one more), for every model, known or not
+        try { marker.writeText((unfinishedLoads(marker) + 1).toString() + "\n" + settings.appVersion + "\n" + (if (autoRetrying || autoRetried(marker)) "auto\n" else "")) } catch (_: Throwable) {}
         // the priming text of the model's profile goes in inside the same window (nothing may cancel it); the default text is the native one, nothing to do
         val err = try {
             (guarded { backend.load(path, settings.contextTokens, settings.threads) } ?: "native error").ifEmpty {
@@ -805,6 +843,11 @@ class LlmEngine(
         private val nextGeneration = java.util.concurrent.atomic.AtomicInteger()
 
         const val LOAD_MARKER = ".loading"
+        /** the wait before the load that follows an unfinished one, doubling with every unfinished load in a row (the marker's count), at most [BACKOFF_MAX_MS] */
+        const val BACKOFF_FIRST_MS = 60_000L
+        const val BACKOFF_MAX_MS = 30 * 60_000L
+        /** a load refused for lack of free memory is asked again after this long */
+        const val MEMORY_RETRY_MS = 5 * 60_000L
         /** an unknown model is refused when this many loads in a row have started and not finished */
         const val REFUSE_AFTER = 2
         /** log-only jobs of [Purpose.LOW] that may wait; beyond that the oldest is dropped */

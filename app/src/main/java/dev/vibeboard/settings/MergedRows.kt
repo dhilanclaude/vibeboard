@@ -21,6 +21,7 @@ import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SettingsActivity
 import helium314.keyboard.settings.dialogs.ListPickerDialog
 import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.settings.preferences.SwitchPreference
 
 /**
  * Settings rows that show one choice and store it in several of the preferences Vibeboard always had. No preference was renamed, removed or given
@@ -143,4 +144,21 @@ object KeyTargets {
         putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_PROTECTED_PREF, on)
         putBoolean(dev.vibeboard.engine.KeyPriors.LABELS_FREE_PREF, on)
     }
+}
+
+/** whether the word decoder decides the corrections ("Word decoder decides corrections", experimental): what the rows below it need */
+fun decoderCorrectsOn(prefs: SharedPreferences): Boolean = prefs.getBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, VbTypingSettings.DEFAULT_DECODER_CORRECTS)
+
+/**
+ * A switch row that is grayed (not hidden) while the setting it depends on is off, and read again when any preference changes. The one convention for rows
+ * that act only with another switch on: the row stays findable and says by its look that it does nothing yet.
+ */
+@Composable
+fun DependentSwitchPreference(setting: Setting, default: Boolean, enabledWhen: (SharedPreferences) -> Boolean) {
+    val ctx = LocalContext.current
+    val changed = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // read: composed again when a preference changed
+    SwitchPreference(
+        name = setting.title, key = setting.key, default = default, description = setting.description,
+        enabled = enabledWhen(ctx.prefs()) || (changed ?: 0) < -1,
+    )
 }

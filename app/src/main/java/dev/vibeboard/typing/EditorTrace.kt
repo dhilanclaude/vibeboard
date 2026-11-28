@@ -136,7 +136,7 @@ object EditorTrace {
             null -> "null"
             is CharSequence -> "len=${it.length}"
             is Int, is Long, is Boolean -> it.toString()
-            is KeyEvent -> "act=${it.action},key=${it.keyCode}"
+            is KeyEvent -> if (priv()) "act=${it.action}" else "act=${it.action},key=${it.keyCode}"   // the key code of a typed key says which letter: not in a private field
             is ExtractedText -> "x"
             else -> it.javaClass.simpleName
         }
