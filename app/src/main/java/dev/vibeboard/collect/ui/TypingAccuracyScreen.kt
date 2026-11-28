@@ -82,13 +82,22 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val keyMode = KeyTargets.mode(prefs)
                 ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
                 val keyOn = keyMode != "off"
+                val symbolChoice = dev.vibeboard.engine.SymbolKeys.of(prefs.getString(dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT))
                 val labelsOn = KeyTargets.labelsOn(prefs)
                 Preference(name = stringResource(R.string.vb_key_labels_title), description = stringResource(R.string.vb_key_labels_summary), enabled = keyOn,
                     onClick = { KeyTargets.setLabels(prefs, !labelsOn); VbCollect.refreshConfig(ctx) }) {
                     Switch(checked = labelsOn, enabled = keyOn, onCheckedChange = { KeyTargets.setLabels(prefs, it); VbCollect.refreshConfig(ctx) })
                 }
                 SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
-                    description = stringResource(R.string.vb_hints_follow_summary), enabled = keyOn && labelsOn)
+                    description = stringResource(R.string.vb_hints_follow_summary) + (if (keyOn && symbolChoice != dev.vibeboard.engine.SymbolKeys.MOVING) "\n" + stringResource(R.string.vb_symbol_keys_follow_note) else ""), enabled = keyOn && labelsOn && symbolChoice == dev.vibeboard.engine.SymbolKeys.MOVING)
+                // "Long-press symbols use": which key a long press takes its symbol from (the moving keys, the learned positions without context, the printed keys); grayed while key targets are off
+                val symbolSetting = remember { Setting(ctx, dev.vibeboard.engine.SymbolPos.PREF, R.string.vb_symbol_keys_title) { } }
+                ListPreference(symbolSetting,
+                    dev.vibeboard.engine.SymbolKeys.entries.map { k -> // the default is marked from the constant, not from the text
+                        (stringResource(when (k) { dev.vibeboard.engine.SymbolKeys.MOVING -> R.string.vb_symbol_keys_moving; dev.vibeboard.engine.SymbolKeys.LEARNED -> R.string.vb_symbol_keys_learned
+                            else -> R.string.vb_symbol_keys_printed }) + if (k.pref == dev.vibeboard.engine.SymbolPos.DEFAULT) " " + stringResource(R.string.vb_default_marker) else "") to k.pref },
+                    dev.vibeboard.engine.SymbolPos.DEFAULT, description = stringResource(R.string.vb_symbol_keys_summary), enabled = keyOn,
+                    note = if (keyOn) null else stringResource(R.string.vb_symbol_keys_off_note)) { VbCollect.refreshConfig(ctx) }
                 // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
                     description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)

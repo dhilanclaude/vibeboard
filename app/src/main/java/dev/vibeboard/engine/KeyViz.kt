@@ -391,25 +391,26 @@ object KeyViz {
     }
 
     /** the real decision of a new touch at view pixel (x, y) with [prior] (null: none in play) as a label: index + 1 into the keys, 0 for none */
-    private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex): Decision {
+    private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex, printed: Boolean = false): Decision {
+        if (printed) return Decision { x, y -> val k = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }   // a long press under "printed keys"
         val zero = KeyPriors.zeroFor(keyboard)
         val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
         return Decision { x, y -> val k = vizAt(keyboard, hit, prior, zero, alias, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }
     }
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
-    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int): RegionBorders {
+    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false): RegionBorders {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decider(keyboard, cx, cy, hit, prior, ki))
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decider(keyboard, cx, cy, hit, prior, ki, printed))
     }
 
     /** the self-check of a fast result: random short segments whose ends are decided differently must cross a drawn line; the number that do not */
-    private fun selfCheck(b: RegionBorders, keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?): Int {
+    private fun selfCheck(b: RegionBorders, keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, printed: Boolean = false): Int {
         val ki = keyIndex(keyboard)
-        return RegionBorders.verify(b, SELF_CHECKS, System.nanoTime(), { a, c -> a != 0 && c != 0 && (ki.rule[a] || ki.rule[c]) }, decider(keyboard, cx, cy, hit, prior, ki))
+        return RegionBorders.verify(b, SELF_CHECKS, System.nanoTime(), { a, c -> a != 0 && c != 0 && (ki.rule[a] || ki.rule[c]) }, decider(keyboard, cx, cy, hit, prior, ki, printed))
     }
     private const val SELF_CHECKS = 60
 
@@ -484,15 +485,15 @@ object KeyViz {
      * draws [render]). [shapesOnly]: the key shapes setting: only the lines in effect, no text.
      */
     fun renderFast(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, priorInEffect: Boolean, priorExpected: Boolean, w: Int, h: Int,
-                   shapesOnly: Boolean = false, eventAt: Long = 0L,
+                   shapesOnly: Boolean = false, eventAt: Long = 0L, printed: Boolean = false,
                    privateField: Boolean = dev.vibeboard.collect.Keep.isPrivate() && dev.vibeboard.collect.VbCollect.machinery()): Picture? {
         if (w <= 0 || h <= 0) return null
         val t0 = System.nanoTime()
         val ki = keyIndex(keyboard)
         val effPrior = if (priorInEffect) prior else null
-        val eff = borders(keyboard, cx, cy, hit, effPrior, w, h)
+        val eff = borders(keyboard, cx, cy, hit, effPrior, w, h, printed)
         lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals; lastStat = straightStat(eff, ki)
-        if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior) > 0 || eff.lines.isEmpty()) { fastFailed.incrementAndGet(); return null }
+        if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior, printed) > 0 || eff.lines.isEmpty()) { fastFailed.incrementAndGet(); return null }
         val empty = Labels(0, 0, ki.keys, IntArray(0))
         if (shapesOnly) { fastPictures.incrementAndGet(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
         // the other rule: static vs context-aware, or (selected, a model prior there) the model-mixed vs the n-gram rule, through the same decision function
@@ -509,6 +510,7 @@ object KeyViz {
         val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
         val stat = if (zero != null) "the same function without context" else if (alias != null) "the learned key centers without context (address field)" else if (hit != null) "your personal hit regions (used when no context is ready)" else "printed keys"
         val mode = (if (privateField) "Private field: nothing kept; " else "") + when {
+            printed -> "Long press using the printed keys: the printed cells"
             KeyPriors.paused && prior == null -> "Key targets $on, key resizing paused: $stat in effect"
             modelAlt != null && prior!!.modelLive -> "Key targets $on, model-mixed in effect; dashed: n-gram only"
             modelAlt != null -> "Key targets $on, n-gram context in effect; dashed: model-mixed"
@@ -553,7 +555,85 @@ object KeyViz {
     private class Req(val view: WeakReference<View>, val keyboard: Keyboard, val signature: String?, val cx: Int, val cy: Int, val hit: KeyHit?,
                       val state: Long, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val shapesOnly: Boolean = false, val eventAt: Long = 0L,
                       /** [fieldGen] when the request was made */
-                      val gen: Long = 0L)
+                      val gen: Long = 0L,
+                      /** a picture of the rule of a long press ([SymbolPos.hold]) instead of the live one */
+                      val hold: SymbolKeys? = null)
+
+    // ---- "Long-press symbols use": while a long press lasts the shapes are those of the rule (the cached static picture, drawn at once), then the live picture returns
+
+    /** main thread: the live picture while a long press shows the rule's */
+    private var holdingPic = false
+    private var liveSaved: Picture? = null
+    /** the pictures of the rules, per choice: the key they were made for, and the picture (kept so that a long press draws one at once) */
+    private class HoldPic(val key: String, val picture: Picture)
+    private val holdPics = java.util.concurrent.ConcurrentHashMap<SymbolKeys, HoldPic>()
+
+    private fun holdKey(kb: Keyboard, h: SymbolKeys, d: KeyDetector, w: Int, hgt: Int): String =
+        "$h|${fingerprint(kb)}|$w|$hgt|${d.getTouchX(0)},${d.getTouchY(0)}|${System.identityHashCode(HitGuard.keyHitFor(kb))}|${System.identityHashCode(KeyPriors.zeroFor(kb))}|${ruleKey()}|$enabled"
+
+    /** a request for the picture of rule [h] for the keyboard shown (main thread) */
+    private fun requestHold(h: SymbolKeys) {
+        val v = viewRef?.get() ?: return
+        val d = detector ?: return
+        val kb = d.keyboard ?: return
+        if (v.width <= 0 || v.height <= 0 || !KeyPriors.applicable(kb)) return
+        val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
+        pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(), false, false, v.width, v.height, !enabled, SystemClock.uptimeMillis(), fieldGen, h))
+        executor.execute { runPending() }
+    }
+
+    /**
+     * A long press began or ended under "Long-press symbols use" (main thread, [SymbolPos.hold]): the shapes become the regions of that rule at once (the cached picture; one is
+     * rendered if there is none yet) and return to the live picture when it ends.
+     */
+    @JvmStatic fun holdChanged() {
+        if (!active()) return
+        try {
+            val v = viewRef?.get() ?: return
+            val h = SymbolPos.hold
+            if (h != null) {
+                val d = detector ?: return
+                val kb = d.keyboard ?: return
+                if (!holdingPic) { holdingPic = true; liveSaved = picture }
+                val c = holdPics[h]
+                if (c != null && c.key == holdKey(kb, h, d, v.width, v.height) && c.picture.gen == fieldGen) { picture = c.picture; v.invalidate() } else requestHold(h)
+            } else if (holdingPic) {
+                holdingPic = false
+                val s = liveSaved; liveSaved = null
+                if (s != null) picture = s
+                v.invalidate(); changed()
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** render thread: the picture of rule [r].hold; shown if that long press still lasts, kept for the next one */
+    private fun runHold(r: Req) {
+        val h = r.hold ?: return
+        try {
+            val d = detector ?: return
+            val key = holdKey(r.keyboard, h, d, r.w, r.h)
+            if (holdPics[h]?.key == key) { if (SymbolPos.hold == h) main.post { showHold(h, key, r) }; return }
+            val pic = renderFast(r.keyboard, r.cx, r.cy, if (h == SymbolKeys.PRINTED) null else r.hit, null, false, false, r.w, r.h, r.shapesOnly, r.eventAt, h == SymbolKeys.PRINTED) ?: return
+            pic.gen = r.gen
+            if (r.gen != fieldGen) return
+            holdPics[h] = HoldPic(key, pic)
+            if (SymbolPos.hold == h) main.post { showHold(h, key, r) }
+        } catch (_: Throwable) {}
+    }
+
+    private fun showHold(h: SymbolKeys, key: String, r: Req) {
+        val c = holdPics[h] ?: return
+        if (SymbolPos.hold == h && active() && r.gen == fieldGen && mayShow(r.gen, machineryOrUrl())) { picture = c.picture; r.view.get()?.invalidate() }
+    }
+
+    /** after a live picture: the pictures of the rules in play are made ahead, so that a long press finds them cached (render thread) */
+    private fun prewarmHold(r: Req) {
+        val c = SymbolPos.effective()
+        if (c == SymbolKeys.MOVING) return
+        val d = detector ?: return
+        if (holdPics[c]?.key == holdKey(r.keyboard, c, d, r.w, r.h)) return
+        runHold(Req(r.view, r.keyboard, r.signature, r.cx, r.cy, r.hit, r.state, false, false, r.w, r.h, r.shapesOnly, r.eventAt, r.gen, c))
+    }
 
     /** what the last picture was made from (render thread): an identical request draws nothing new */
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
@@ -602,7 +682,7 @@ object KeyViz {
     private val pending = AtomicReference<Req?>()
 
     /** the process is trimmed or the keyboard service destroyed (audit finding 31): the kept keyboard, detector, base maps and pictures go; the next change makes them again */
-    @JvmStatic fun release() { try { pending.set(null); picture = null; last = null; baseCache = null; askedFor = null; detector = null } catch (_: Throwable) {} }
+    @JvmStatic fun release() { try { pending.set(null); picture = null; last = null; baseCache = null; askedFor = null; detector = null; holdPics.clear(); liveSaved = null; holdingPic = false } catch (_: Throwable) {} }
     @Volatile private var picture: Picture? = null
     @Volatile private var last: Made? = null
     /** the prior-independent maps of the last keyboard/regions (render thread) */
@@ -616,7 +696,7 @@ object KeyViz {
 
     /** the composing state changed (any thread; [KeyPriors]): a new picture after this event */
     @Volatile private var eventAt = 0L
-    @JvmStatic fun changed() { KeyLabels.changed(); if (active()) { eventAt = SystemClock.uptimeMillis(); changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
+    @JvmStatic fun changed() { KeyLabels.changed(); SymbolPos.changed(); if (active()) { eventAt = SystemClock.uptimeMillis(); changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
 
     /** how many redraws were asked for (tests) */
     val changes = java.util.concurrent.atomic.AtomicInteger()
@@ -651,6 +731,7 @@ object KeyViz {
     private fun runPending() {
         val r = pending.getAndSet(null) ?: return
         if (r.gen != fieldGen) return                               // asked for in another field
+        if (r.hold != null) { runHold(r); return }                  // the picture of a long press's rule (SymbolPos)
         try {
             var snap = if (r.signature == null) null else KeyPriors.snapshotFor(r.state, r.signature)
             if (snap == null && r.expected && r.signature != null) {
@@ -698,7 +779,8 @@ object KeyViz {
             main.post { if (active() && mayShow(r.gen, machineryOrUrl())) {
                 val old = picture; val ol = old?.lines; val nl = pic.lines
                 if (motion && pic.shapesOnly && old != null && ol != null && nl != null && old.w == pic.w && old.h == pic.h) { pic.from = ol; pic.animStart = SystemClock.uptimeMillis() }
-                picture = pic; r.view.get()?.invalidate() } }
+                if (holdingPic) liveSaved = pic else { picture = pic; r.view.get()?.invalidate() } } }
+            prewarmHold(r)
         } catch (_: Throwable) {}
     }
 
@@ -770,5 +852,5 @@ object KeyViz {
     }
 
     /** tests */
-    fun resetForTest() { enabled = false; shapes = false; exactOnly = false; eventAt = 0L; KeyPriors.preview = false; picture = null; fpA = null; fpB = null; reused.set(0); pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
+    fun resetForTest() { holdingPic = false; liveSaved = null; holdPics.clear(); enabled = false; shapes = false; exactOnly = false; eventAt = 0L; KeyPriors.preview = false; picture = null; fpA = null; fpB = null; reused.set(0); pending.set(null); last = null; baseCache = null; viewRef = null; detector = null; askedFor = null }
 }

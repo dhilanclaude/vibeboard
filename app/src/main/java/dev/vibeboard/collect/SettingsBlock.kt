@@ -44,6 +44,7 @@ object SettingsBlock {
             dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS to Choice(setOf(dev.vibeboard.typing.VbTypingSettings.SWIPE_START_OFF) + dev.vibeboard.typing.VbTypingSettings.SWIPE_START_CHOICES.map { it.toString() }, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START),
             dev.vibeboard.engine.KeyPriors.MODE_PREF to Choice(TapMode.entries.map { it.pref }.toSet(), dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref),
             dev.vibeboard.engine.HitEngine.SPACE_PREF to Choice(SpaceEdgeMode.entries.map { it.pref }.toSet(), SpaceEdgeMode.DEFAULT_PREF),
+            dev.vibeboard.engine.SymbolPos.PREF to Choice(dev.vibeboard.engine.SymbolKeys.entries.map { it.pref }.toSet(), dev.vibeboard.engine.SymbolPos.DEFAULT),
         )
     }
 

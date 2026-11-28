@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import dev.vibeboard.collect.Counter
+import dev.vibeboard.collect.VbTouch
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
+
+/** The choices of "Long-press symbols use" (stored as [pref]). */
+enum class SymbolKeys(val pref: String) {
+    /** the key the tap decision gave, as the keys move now (today's behavior) */
+    MOVING("moving"),
+    /** the key of the learned key positions of the posture in effect, without the language-model term */
+    LEARNED("learned"),
+    /** the printed cell */
+    PRINTED("printed");
+    companion object { @JvmStatic fun of(p: String?): SymbolKeys = entries.firstOrNull { it.pref == p } ?: MOVING }
+}
+
+/**
+ * "Long-press symbols use" (Typing accuracy): which key a long press takes its symbol (popup) from. A tap is decided exactly as before; only when a press becomes
+ * a long press the key is chosen from the touch-DOWN point by the rule: [SymbolKeys.MOVING] (default): the tap's key; [SymbolKeys.LEARNED]: the decision function
+ * with the context term zero (the learned centers of the posture in effect and the touch term in effect: [KeyPriors.zeroFor]); [SymbolKeys.PRINTED]: the printed cell.
+ * The hint symbols are drawn where the long press will find them (a fixed place per key under LEARNED: a little up and to the right of the middle of the key's
+ * context-free region; the printed place under PRINTED), and while a long press lasts the moved letters and the key shapes show that rule's regions.
+ * Only on the main alphabet keyboard, with key targets on, in a field where the key-target machinery runs; everywhere else the choice is [SymbolKeys.MOVING].
+ */
+object SymbolPos {
+    const val PREF = "vb_symbol_keys"
+    const val DEFAULT = "moving"
+
+    /** the stored choice */
+    @Volatile @JvmField var choice = SymbolKeys.of(DEFAULT)
+
+    fun load(p: SharedPreferences) { choice = SymbolKeys.of(p.getString(PREF, DEFAULT)); changed() }
+
+    /** the choice in effect now: the stored one with key targets on in a field where the machinery runs, else [SymbolKeys.MOVING] */
+    @JvmStatic fun effective(): SymbolKeys = if (choice != SymbolKeys.MOVING && KeyPriors.wanted() && !KeyPriors.oldRule) choice else SymbolKeys.MOVING
+
+    /** whether the hint symbols follow the letters (the setting "Hint symbols follow the letters" applies only to [SymbolKeys.MOVING]) */
+    @JvmStatic fun hintsMayFollow(): Boolean = effective() == SymbolKeys.MOVING
+
+    // ---- the decision
+
+    /** a key whose symbol may be taken over by, or from, another: the letters, digits, comma and period (the keys the key targets decide between) */
+    @JvmStatic fun swappable(key: Key?): Boolean {
+        if (key == null) return false
+        val pc = VbTouch.mapKey(key.code)
+        return Character.isLetterOrDigit(pc) || pc == ','.code || pc == '.'.code
+    }
+
+    /**
+     * What a long press that began with a touch at ([x], [y]) (keyboard coordinates) on tap key [tap] decides: [applied] the key whose symbol it uses (the tap's key for
+     * [SymbolKeys.MOVING]), and the keys both rules give, for the counters.
+     */
+    class Pick(@JvmField val choice: SymbolKeys, @JvmField val applied: Key, @JvmField val learned: Key?, @JvmField val printed: Key?)
+
+    /** null: not in play (the choice is moving and no shadow wanted, the keyboard is not the main alphabet keyboard, the tap key cannot change hands) */
+    @JvmStatic fun pick(keyboard: Keyboard, hit: KeyHit?, x: Int, y: Int, tap: Key): Pick? = try {
+        if (!KeyPriors.wanted() || KeyPriors.oldRule || !KeyPriors.applicable(keyboard) || !swappable(tap)) null
+        else {
+            val learned = KeyDetector.vbDecideAt(keyboard, hit, null, KeyPriors.zeroFor(keyboard), x, y, null)?.takeIf { swappable(it) }
+            val printed = KeyDetector.stockKeyAt(keyboard, x, y)?.takeIf { swappable(it) }
+            val c = effective()
+            Pick(c, when (c) { SymbolKeys.LEARNED -> learned ?: tap; SymbolKeys.PRINTED -> printed ?: tap; else -> tap }, learned, printed)
+        }
+    } catch (_: Throwable) { null }
+
+    /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
+    @JvmStatic fun count(p: Pick, tap: Key) {
+        VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
+        if (p.choice == SymbolKeys.MOVING) {
+            if (p.learned != null && p.learned !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "learned")
+            if (p.printed != null && p.printed !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "printed")
+        } else if (p.applied !== tap) VbTouch.counted(Counter.SYMBOL_LP_DIFFERS + p.choice.pref)
+    }
+
+    // ---- the drawing: the fixed hint places under LEARNED (the centroid offsets of the context-free regions, cached)
+
+    /** per mapped key code, the offset (px) from its printed cell's centroid to the centroid of its context-free region, for one keyboard and one zero function */
+    class Statics(val keyboard: Keyboard, val field: dev.vibeboard.engine.decode.TapField?, val cx: Int, val cy: Int, val offsets: HashMap<Int, FloatArray>)
+    @Volatile private var statics: Statics? = null
+    private var viewRef: WeakReference<MainKeyboardView>? = null
+    private var lastCheck = 0L
+    private var computing = false
+    private var lastEffective = SymbolKeys.MOVING
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val executor by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "vb-symbol-hints").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } } }
+
+    /** the cached context-free offsets of [keyboard] (any thread); null if none were made for it yet */
+    @JvmStatic fun staticOffsets(keyboard: Keyboard): HashMap<Int, FloatArray>? = statics?.let { if (it.keyboard === keyboard) it.offsets else null }
+
+    /**
+     * From the keyboard view's onDraw, for the hint symbol of [key] (main thread): how far (px) to draw it from its printed place, or null (printed place). Under
+     * LEARNED a fixed place per key, kept inside the key by [KeyLabels.followDelta]; never moves with the context.
+     */
+    @JvmStatic fun hintDelta(view: MainKeyboardView, key: Key, w: Float, h: Float, hw: Float, hh: Float, slack: Float): FloatArray? {
+        if (effective() != SymbolKeys.LEARNED) return null
+        val kb = view.keyboard ?: return null
+        if (viewRef?.get() !== view) viewRef = WeakReference(view)
+        val st = statics
+        val now = SystemClock.uptimeMillis()
+        if (st == null || st.keyboard !== kb || (now - lastCheck > 300 && KeyPriors.zeroFor(kb) !== st.field)) { lastCheck = now; refresh(view, kb) }
+        if (st == null || st.keyboard !== kb) return null
+        val c = st.offsets[VbTouch.mapKey(key.code)] ?: return null
+        return KeyLabels.followDelta(c[0], c[1], w, h, hw, hh, slack)
+    }
+
+    /** makes the offsets again if the function or the keyboard changed (main thread); the keyboard is drawn again when they are there */
+    private fun refresh(view: MainKeyboardView, kb: Keyboard) {
+        if (computing) return
+        val field = KeyPriors.zeroFor(kb)
+        val old = statics
+        if (old != null && old.keyboard === kb && old.field === field) return
+        val cx = view.keyDetectorCorrectionX(); val cy = view.keyDetectorCorrectionY()
+        computing = true
+        executor.execute {
+            val res = try { if (field == null) HashMap() else KeyLabels.centroids(kb, field, cx, cy) } catch (_: Throwable) { null }
+            main.post {
+                computing = false
+                if (res != null) {
+                    statics = Statics(kb, field, cx, cy, res)
+                    view.invalidateAllKeys()
+                    if (hold != null) { KeyLabels.holdChanged(); KeyViz.holdChanged() }
+                }
+            }
+        }
+    }
+
+    /** a state, the learned centers, the posture or the settings changed (any thread): drawn again if the choice in effect changed, the offsets made again if due */
+    @JvmStatic fun changed() {
+        try { main.post {
+            val v = viewRef?.get()
+            val e = effective()
+            if (v != null && e != lastEffective) { lastEffective = e; v.invalidateAllKeys() }
+            val kb = v?.keyboard
+            if (v != null && kb != null && e == SymbolKeys.LEARNED) refresh(v, kb)
+        } } catch (_: Throwable) {}
+    }
+
+    // ---- while a long press lasts: what is drawn is the rule's picture
+
+    /** the rule of the long press that is going on (null: none; main thread to write) */
+    @Volatile @JvmField var hold: SymbolKeys? = null
+
+    /** a press became a long press under [c] ([SymbolKeys.LEARNED] or [SymbolKeys.PRINTED]; main thread): the letters and the key shapes show that rule's regions at once */
+    @JvmStatic fun holdStart(c: SymbolKeys) {
+        if (c == SymbolKeys.MOVING || hold == c) return
+        hold = c
+        try { KeyLabels.holdChanged(); KeyViz.holdChanged() } catch (_: Throwable) {}
+    }
+
+    /** the long press ended (finger up or canceled; main thread): back to the moving picture */
+    @JvmStatic fun holdEnd() {
+        if (hold == null) return
+        hold = null
+        try { KeyLabels.holdChanged(); KeyViz.holdChanged() } catch (_: Throwable) {}
+    }
+
+    /** tests */
+    fun resetForTest() { choice = SymbolKeys.MOVING; statics = null; viewRef = null; hold = null; computing = false; lastEffective = SymbolKeys.MOVING; lastCheck = 0L }
+    fun setStaticsForTest(s: Statics?) { statics = s }
+}

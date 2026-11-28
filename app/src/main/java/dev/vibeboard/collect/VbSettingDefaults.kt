@@ -97,6 +97,7 @@ object VbSettingDefaults {
         "vb_start_suggestions_enabled" to Defaults.PREF_VB_START_ENABLED,
         "vb_symbols_width" to Defaults.PREF_VB_SYMBOLS_WIDTH,
         "vb_hints_follow_labels" to dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
+        "vb_symbol_keys" to dev.vibeboard.engine.SymbolPos.DEFAULT,
         "vb_debug_editor_trace" to false,
         "vb_debug_trace_private" to false,
         "vb_custom_gamma" to false,

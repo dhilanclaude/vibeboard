@@ -124,6 +124,13 @@ public class KeyDetector {
         return dev.vibeboard.engine.HitGuard.prior(mVbPrior, mKeyboard, getTouchX(x), getTouchY(y), decided, stock); // vibeboard: the key prior (vb_key_priors) or the decision as it is
     }
 
+    // vibeboard: "Long-press symbols use" (dev.vibeboard.engine.SymbolPos): what a long press that began with a touch going down at (x, y) (view coordinates) on the tap key [tap]
+    // decides; null where the choice is not in play. Not on the touch path: called when a press becomes a long press.
+    public dev.vibeboard.engine.SymbolPos.Pick vbSymbolPick(final int x, final int y, final Key tap) {
+        if (mKeyboard == null) return null;
+        return dev.vibeboard.engine.SymbolPos.pick(mKeyboard, mVbHit, getTouchX(x), getTouchY(y), tap);
+    }
+
     // vibeboard: the key the FIRST decision of a touch going down at (touchX, touchY) (keyboard coordinates) gets, with the regions [hit] (null: stock)
     // and the prior snapshot [prior] (null: none in play): the same three steps as detectHitKey for a new touch (stock cell, HitGuard.detect, then
     // PriorTouch.detect -> KeyPriors.decide), from the same functions, without the counters. Any thread (the keyboard, the regions and the snapshot are

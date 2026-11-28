@@ -393,6 +393,18 @@ public class KeyboardView extends View {
         final Drawable icon = (keyboard == null) ? null
                 : key.getIcon(keyboard.mIconsSet, params.mAnimAlpha);
         float vbHintDx = 0f, vbHintDy = 0f; // vibeboard: hint symbol follows its letter (KeyLabels.hintsFollow)
+        // vibeboard: "Long-press symbols use: learned key positions": the hint symbol sits at a FIXED place per key (a little up and to the right of the middle of the key's context-free
+        // region), whatever the context; the letter keeps clear of it (SymbolPos.hintDelta)
+        float vbHintExtraW = 0f, vbHintExtraH = 0f;
+        if (this instanceof MainKeyboardView && mShowsHints && dev.vibeboard.engine.SymbolPos.effective() == dev.vibeboard.engine.SymbolKeys.LEARNED) {
+            final String vbH = key.getHintLabel();
+            if (vbH != null) {
+                final float vbS = key.selectHintTextSize(params) * mHintFontSizeMultiplier;
+                final float[] vbFixed = dev.vibeboard.engine.SymbolPos.hintDelta((MainKeyboardView) this, key, keyWidth, keyHeight,
+                        vbS * (0.7f * vbH.length() + 0.8f) + mKeyHintLetterPadding, vbS * 1.4f + mKeyHintLetterPadding, mKeyHintLetterPadding * 0.75f);
+                if (vbFixed != null) { vbHintDx = vbFixed[0]; vbHintDy = vbFixed[1]; vbHintExtraW = Math.max(0f, -vbFixed[0]); vbHintExtraH = Math.max(0f, vbFixed[1]); }
+            }
+        }
         float labelX = centerX;
         float labelBaseline = centerY;
         final String label = key.getLabel();
@@ -462,9 +474,9 @@ public class KeyboardView extends View {
                 final String vbHint = mShowsHints ? key.getHintLabel() : null;
                 final float vbHs = vbHint == null ? 0f : key.selectHintTextSize(params) * mHintFontSizeMultiplier;
                 final float[] vbOff = dev.vibeboard.engine.KeyLabels.offset(this, key, keyWidth, keyHeight, paint.measureText(label), labelCharHeight,
-                        vbHint == null ? 0f : vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding, vbHs * 1.4f + mKeyHintLetterPadding, 0f, 0f);
+                        vbHint == null ? 0f : vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding + vbHintExtraW, vbHs * 1.4f + mKeyHintLetterPadding + vbHintExtraH, 0f, 0f);
                 if (vbOff != null) { vbDx = vbOff[0]; vbDy = vbOff[1]; }
-                if (vbOff != null && vbHint != null && dev.vibeboard.engine.KeyLabels.hintsFollow) {
+                if (vbOff != null && vbHint != null && dev.vibeboard.engine.KeyLabels.hintsFollow && dev.vibeboard.engine.SymbolPos.hintsMayFollow()) {
                     // the hint symbol moves with the letter by the same amount (the move is shortened so that the symbol stays inside the key)
                     final float[] vbF = dev.vibeboard.engine.KeyLabels.followDelta(vbDx, vbDy, keyWidth, keyHeight, vbHs * (0.7f * vbHint.length() + 0.8f) + mKeyHintLetterPadding,
                             vbHs * 1.4f + mKeyHintLetterPadding, mKeyHintLetterPadding * 0.75f);
