@@ -93,7 +93,6 @@ object VbSearch {
             "key targets labels letters move draw protected free", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
             "hint symbols letters follow move labels corner long press", VbScreen.TYPING),
-            "hint symbols letters follow move labels corner long press", VbScreen.DATA),
         VbEntry(KeyPriors.PAUSE_KEY_PREF, R.string.vb_key_targets_pause_title, R.string.vb_key_targets_pause_summary,
             "key targets pause resizing button temporarily disable suspend toggle suggestion strip toolbar context static", VbScreen.TYPING),
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,
