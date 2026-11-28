@@ -278,7 +278,7 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT, // vibeboard
         R.string.vb_prev_message_context, R.string.vb_prev_message_context_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT) { dev.vibeboard.predict.VbPredict.prevMessagePrefChanged() }
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT, { true }, needsModel = true) { dev.vibeboard.predict.VbPredict.prevMessagePrefChanged() }
     },
     Setting(context, Settings.PREF_SUGGEST_PUNCTUATION, R.string.suggest_punctuation, R.string.suggest_punctuation_summary
     ) {
@@ -474,17 +474,17 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_DECODER_CORRECTS,
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CORRECTS)
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CORRECTS, { true }, noModelNote = R.string.vb_decoder_no_model_note)
     },
     Setting(context, VbTypingSettings.PREF_DECODER_CASCADE,
         R.string.vb_decoder_cascade, R.string.vb_decoder_cascade_summary
     ) {
-        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CASCADE, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) })
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_DECODER_CASCADE, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) }, needsModel = true)
     },
     Setting(context, VbTypingSettings.PREF_MODEL_EVERY_WORD,
         R.string.vb_model_every_word, R.string.vb_model_every_word_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_MODEL_EVERY_WORD)
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_MODEL_EVERY_WORD, { true }, needsModel = true)
     },
     Setting(context, VbTypingSettings.PREF_SWIPE_TYPING,
         R.string.vb_swipe_typing, R.string.vb_swipe_typing_summary

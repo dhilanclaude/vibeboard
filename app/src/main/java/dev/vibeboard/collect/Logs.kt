@@ -672,6 +672,8 @@ class TuningLog(private val day: () -> Long) {
         try { d.cascade?.answer?.let { DualLook.fill(d, it, o.decoderStrings) } } catch (_: Throwable) {}
         // schema 17: every-word asking, from in-time scores only (the decoder does not decide would_kind 3 tokens: nothing to compute)
         try { d.cascade?.let { c -> if (d.wouldKind in 0..2) InTimeLook.fill(c, d.candidates, o.decoderStrings, if (d.wouldKind == 0) d.candidates.indexOfFirst { it.isLiteral } else d.wouldIndex) } } catch (_: Throwable) {}
+        // the speed check after a model import (dev.vibeboard.llm.ModelSpeed): one count per word the model was asked about, in time or not
+        try { d.cascade?.let { c -> if (c.asked == 1 && c.inTime >= 0) dev.vibeboard.llm.ModelSpeed.note(dev.vibeboard.llm.ModelProfiles.activeIdentity, c.inTime == 1) } } catch (_: Throwable) {}
     }
 
     /**

@@ -85,7 +85,8 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_title), key = dev.vibeboard.engine.KeyViz.PREF, default = dev.vibeboard.engine.KeyViz.DEFAULT,
                     description = stringResource(R.string.vb_show_key_targets_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_model_title), key = dev.vibeboard.engine.KeyViz.PREF_MODEL, default = dev.vibeboard.engine.KeyViz.DEFAULT_MODEL,
-                    description = stringResource(R.string.vb_show_key_targets_model_summary))
+                    description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_show_key_targets_model_summary),
+                    enabled = dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
                     description = stringResource(R.string.vb_show_key_targets_exact_summary))
                 SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,

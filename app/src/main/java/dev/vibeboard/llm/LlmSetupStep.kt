@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +37,8 @@ fun LlmSetupStep(onDone: () -> Unit) {
     val store = remember { LlmRuntime.storeFor(ctx) }
     val import = rememberModelImport(store)
     val picker = filePicker { uri -> import.start(uri) }
-    val model = ModelCatalog.default
+    val advice = rememberModelAdvice()
+    val model = advice.primary
     val bg = Color(ContextCompat.getColor(ctx, R.color.setup_step_background))
     val busy = import.copiedBytes
     val imported = import.justImported ?: import.installed
@@ -49,21 +52,21 @@ fun LlmSetupStep(onDone: () -> Unit) {
         ) { Text(text, Modifier.weight(1f)) }
     }
 
-    Column {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
             Text(stringResource(R.string.vb_llm_setup_title))
-            Text(stringResource(R.string.vb_llm_setup_text), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.vb_model_card_text), style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.vb_llm_setup_file, model.fileName, mb(model.sizeBytes)), style = MaterialTheme.typography.bodyLarge)
+            for (l in adviceLines(advice, notes = false)) Text(l, style = MaterialTheme.typography.bodyLarge)
         }
-        Action(stringResource(R.string.vb_llm_setup_download)) { openInBrowser(ctx, model.downloadUrl) }
+        if (model != null) Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, model.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
         Action(
             if (busy != null) stringResource(R.string.vb_llm_copying, mb(busy)) else stringResource(R.string.vb_llm_setup_import),
             enabled = busy == null,
         ) { picker.launch(pickModelIntent) }
         val result = when {
             failure != null -> stringResource(R.string.vb_llm_setup_failed, failure)
-            imported?.known != null -> stringResource(R.string.vb_llm_setup_ok, imported.known!!.title)
+            imported?.verified == true -> stringResource(R.string.vb_llm_setup_ok, imported.displayName ?: imported.known?.title ?: "")
             imported != null -> stringResource(R.string.vb_llm_setup_ok_unverified)
             else -> null
         }

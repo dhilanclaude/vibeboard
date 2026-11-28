@@ -154,11 +154,21 @@ fun decoderCorrectsOn(prefs: SharedPreferences): Boolean = prefs.getBoolean(VbTy
  * that act only with another switch on: the row stays findable and says by its look that it does nothing yet.
  */
 @Composable
-fun DependentSwitchPreference(setting: Setting, default: Boolean, enabledWhen: (SharedPreferences) -> Boolean) {
+fun DependentSwitchPreference(
+    setting: Setting, default: Boolean, enabledWhen: (SharedPreferences) -> Boolean,
+    /** the row does nothing without an installed language model: grayed, and its description starts with the reason while none is installed */
+    needsModel: Boolean = false,
+    /** replaces the generic reason, shown without a model; does not gray the row (for a row that works without a model but is not better then) */
+    @androidx.annotation.StringRes noModelNote: Int? = null,
+    onCheckedChange: (Boolean) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val changed = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // read: composed again when a preference changed
+    val noModel = (needsModel || noModelNote != null) && !dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)
+    val note = if (noModel) stringResource(noModelNote ?: R.string.vb_no_model_note) + "\n" else ""
     SwitchPreference(
-        name = setting.title, key = setting.key, default = default, description = setting.description,
-        enabled = enabledWhen(ctx.prefs()) || (changed ?: 0) < -1,
+        name = setting.title, key = setting.key, default = default, description = note + setting.description,
+        enabled = (enabledWhen(ctx.prefs()) && !(needsModel && noModel)) || (changed ?: 0) < -1,
+        onCheckedChange = onCheckedChange,
     )
 }

@@ -81,13 +81,15 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
 
 ## Language model
 
-<!-- MODEL SECTION PLACEHOLDER: the model recommendation by phone capability and the import steps are written on the page
-     docs/models.md by another work item (first-run model setup). Replace this placeholder with a short summary and link when that page exists. -->
-
-The language model is optional and **not bundled**. Which model file to take for which phone, where to get it and how to import it is
-described in [docs/models.md](docs/models.md). The app never downloads anything: you get the file with a browser and import it in
-Settings > "Language model", which copies it into the app's private storage and checks it. The model is excluded from backup and can be
-removed on the same screen.
+The language model is optional and **not bundled**. Until one is installed, the setup wizard, a card at the top of the settings and the Language
+model screen suggest one and show the file recommended for your phone (a small pure function of its memory, cores, 64-bit support and Android
+version; the project's own 39 MB file `vibeboard-tt38m-v1-Q8_0.gguf` for most phones, nothing below 2 GB of memory). Which file for which phone,
+the numbers behind it, where to get it and how to import it are in [docs/models.md](docs/models.md). The app never downloads anything: you get the
+file with a browser and import it (system file picker), which copies it into the app's private storage and checks its SHA-256 on a background
+thread. A successful import turns on the word decoder, asking the model about every word and the model-based key targets, shows you exactly what
+it turned on with an undo, and never changes a switch you set yourself. After a few hundred words the keyboard checks by itself whether the model
+answers in time and says so on the Language model screen if it does not. The model is excluded from backup and can be removed on the same screen,
+which returns what the import turned on.
 
 A model has its own license, separate from this repository's license; read it before use. The models the app knows by name and their
 licenses are listed in [NOTICE](NOTICE) and on that screen.

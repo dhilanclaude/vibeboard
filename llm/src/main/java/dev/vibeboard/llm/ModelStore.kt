@@ -146,7 +146,7 @@ class ModelStore(
                     tmp.delete()
                     return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Download it again.")
                 }
-                ModelProfiles.files.firstOrNull { it.sizeBytes != total && sourceName != null && it.fileName.equals(sourceName, true) }?.let {
+                ModelProfiles.files.firstOrNull { it.sizeBytes != total && sourceName != null && it.hasName(sourceName) }?.let {
                     tmp.delete()
                     return ImportResult.Corrupt("${it.fileName} should be ${it.sizeBytes} bytes, this file has $total. Copy it again.")
                 }

@@ -21,6 +21,16 @@ object LlmSetup {
 
     fun markSeen(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_SEEN, true) }
 
+    const val PREF_AUTO_SHOWN = "vb_llm_setup_auto_shown"
+
+    /**
+     * The model step opens by itself ONCE, when the wizard first reaches its last step (the keyboard is enabled and selected), because the setup strongly suggests a model; after that it is
+     * only the row on that step, and not at all once it was opened and left or a model is installed. Never more than once.
+     */
+    fun autoOpen(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = offerStep(prefs, modelInstalled) && !prefs.getBoolean(PREF_AUTO_SHOWN, false)
+
+    fun markAutoShown(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_AUTO_SHOWN, true) }
+
     enum class Summary { NONE, KNOWN, UNVERIFIED }
 
     /** what the entry on the main settings screen shows: nothing imported, a model we know by name, or some GGUF file */

@@ -177,6 +177,8 @@ fun WelcomeWizard(
                         Text(stringResource(R.string.setup_step3_action), Modifier.weight(1f))
                     }
                 } else { // step 3
+                    if (dev.vibeboard.llm.LlmSetup.autoOpen(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) // vibeboard: the model step opens once by itself
+                        LaunchedEffect(Unit) { dev.vibeboard.llm.LlmSetup.markAutoShown(ctx.prefs()); step = 4 }
                     Step(
                         step,
                         stringResource(R.string.setup_step3_title),

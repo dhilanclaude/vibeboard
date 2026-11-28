@@ -85,6 +85,7 @@ class KeepGateTest {
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
+        "llm/ModelSuggest.kt" to "exception: settings screen (the card dismissal switch; no typed text)",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",
         "start/StartSuggestionsScreen.kt" to "exception: settings screen",
         "collect/VbLearner.kt" to "gate:collect/VbLearner.kt",                      // learned decision weights: onWord, onTap, onTaught pass Keep.allowed()
