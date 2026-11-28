@@ -1,6 +1,6 @@
 # Swipe (gesture) typing decoder: design, prototype and measurements
 
-Phase-2 prototype of swipe typing for the keyboard, built offline as a pure-JVM library before anything is wired into the app. HeliBoard's own
+Phase-2 prototype of swipe typing for the keyboard, built offline as a pure-JVM library and then wired into the app as the experimental "Swipe typing" setting (off by default). HeliBoard's own
 gesture typing needs a closed-source library; this project does not use it. Everything here builds on the tap decoder of
 [engine-decoder.md](engine-decoder.md) (lexicon trie, language models, keyboard geometry, evaluation conventions).
 
@@ -453,7 +453,7 @@ alone (no model) gains only +0.5, so the gain is the model's. Eight candidates i
 `ModelProfile.swipeNgramWeight/swipeModelWeight` next to the tapped words' weights.
 
 ### 9.2 When the model answers: the commit waits briefly, never replaces
-A swipe commits at finger-up. Three ways to use an answer that needs about 37 ms on the phone (median; p90 59 ms for tapped words):
+A swipe commits at finger-up. Three ways to use an answer that needs a few tens of milliseconds on the phone:
 (a) wait for it before committing, (b) commit at once and replace the word when the answer disagrees, (c) only order the strip's alternatives.
 (c) leaves first choice where it is (78.01) and gains 0.46 points of top three only. (b) gains what (a) gains but changes the committed word on the
 screen after the fact in 5.6% of swipes (956 of 17,057 test swipes change their first word; 284 of those for the worse): a word that jumps after it
@@ -490,7 +490,7 @@ A swipe that starts on Backspace is still a delete swipe. Emulator checks (secti
 number row, start on the comma key and end on the period key.
 
 ### 9.6 On the emulator
-Emulator, the 400 real test-user traces of section 8.3 injected with their own timing, model imported (build phase2a-82-t1): the emulator's model needs about 1.2 s per answer, so with the wait as built (at most 60 ms) no answer comes in time and the order is the decoder's: 283/400 words right. With the test hook forcing every answer in time: 292/400 (16 gained, 7 lost: +2.25 points, as offline). Against phase2a-81 (293/400) the build lost 10: 7 to the long-press rule (above) and 3 bottom-row overshoots that grazed the top of the space bar, which led to the depth rule of 9.4. Finger-up to text without the wait: 81 ms median (82 before). Synthetic swipes that run on to the space bar commit the word and one space; a word swipe that crosses Backspace types its word; a swipe that starts on Backspace still deletes; swipes that start on the number row decode as before. 0 crashes.
+Emulator, the 400 real test-user traces of section 8.3 injected with their own timing, model imported: the emulator's model needs about 1.2 s per answer, so with the wait as built (at most 60 ms) no answer comes in time and the order is the decoder's: 283/400 words right. With the test hook forcing every answer in time: 292/400 (16 gained, 7 lost: +2.25 points, as offline). Against phase2a-81 (293/400) the build lost 10: 7 to the long-press rule (above) and 3 bottom-row overshoots that grazed the top of the space bar, which led to the depth rule of 9.4. Finger-up to text without the wait: 81 ms median (82 before). Synthetic swipes that run on to the space bar commit the word and one space; a word swipe that crosses Backspace types its word; a swipe that starts on Backspace still deletes; swipes that start on the number row decode as before. 0 crashes.
 
 ### 9.7 A starting swipe against a resting finger at any long-press timeout (branch p2-swipepress)
 Section 9.3's test (half a key from the start before the timer fires) assumed the 300 ms default; at a 100 ms timeout most swipes have not got half a key

@@ -147,7 +147,7 @@ object SwipeTyping {
         val out = ArrayList<SuggestedWordInfo>(d.words.size)
         val raw = ArrayList<String>(d.words.size)
         for (w in d.words) {
-            val shown = form(w, capsMode, locale, sv.mVbTyping.autoIActive, sv.mVbTyping.learnedCapitalsActive)
+            val shown = form(w, capsMode, locale, SwipeLanguage.autoI(sv.mVbTyping.autoIActive, locale), sv.mVbTyping.learnedCapitalsActive)
             if (out.any { it.word == shown }) continue
             out += SuggestedWordInfo(shown, "", SuggestedWordInfo.MAX_SCORE - out.size, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -333,4 +333,10 @@ object SwipeTyping {
         synchronized(lock) { decoder = null; decLex = null; decGeom = null; decParams = null; lm = null; lmLex = null; lmAsset = null; geomKb = null; geom = null; keyGeom = null }
         last = null; pending = null; afterDelete = null; rowsForTest.clear()
     }
+}
+
+/** Which typing rules of the swipe path depend on the language: the automatic "I" forms are English only (the typing path guards them the same way, Suggest). */
+object SwipeLanguage {
+    /** whether the automatic "I" applies to swiped words in [locale], given the setting [autoI] */
+    @JvmStatic fun autoI(autoI: Boolean, locale: java.util.Locale): Boolean = autoI && locale.language == "en"
 }

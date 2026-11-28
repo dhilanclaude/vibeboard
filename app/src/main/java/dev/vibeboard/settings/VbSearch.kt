@@ -215,8 +215,6 @@ object VbSearch {
             "model language llm measure evaluation background", VbScreen.DATA),
         VbEntry(LlmPrefs.PREDICTIONS, R.string.vb_llm_predictions, R.string.vb_llm_predictions_summary,
             "model language llm next word predictions suggestions", VbScreen.MODEL),
-        VbEntry(LlmPrefs.RERANK, R.string.vb_llm_rerank, R.string.vb_llm_rerank_summary,
-            "model language llm order rank suggestions", VbScreen.MODEL),
         VbEntry(LlmPrefs.THREADS, R.string.vb_llm_threads, null,
             "model language llm advanced cpu cores threads speed performance battery power", VbScreen.MODEL),
         VbEntry(LlmPrefs.WAIT, R.string.vb_llm_threads_wait, R.string.vb_llm_threads_wait_summary,

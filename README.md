@@ -21,8 +21,8 @@ to them.
 - **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it is
   used to score suggestions, and, with the decoder switch on, as a second opinion where the decoder is unsure. Without a
   model nothing changes. See "The language model" below.
-- **A swipe (gesture) decoder library** (`engine/.../swipe`). Design, tests and offline measurements only; it is **not wired
-  into the app**. HeliBoard's own gesture typing still needs its closed-source library, as upstream.
+- **A swipe (gesture) decoder** (`engine/.../swipe`). Designed and measured offline; the app uses it for the experimental "Swipe typing"
+  setting (off by default, English only, see docs/engine-swipe.md). HeliBoard's own gesture typing still needs its closed-source library, as upstream.
 - **Typing details**: learned capitals (words you keep capitalizing come out that way), word-wise held Backspace, SwiftKey-like
   layout and theme details, keyboard haptics ported from Lokey, a new launcher icon, and other small settings. Most of them
   have a switch in the settings.

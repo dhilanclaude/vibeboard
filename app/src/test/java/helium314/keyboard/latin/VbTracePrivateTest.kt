@@ -63,6 +63,7 @@ class VbTracePrivateTest : VbInputHarness() {
         assertTrue(lines.none { it.contains(" fp=") }, "no fingerprints of results")
         assertTrue(lines.none { Regex("cache=\\d+/").containsMatchIn(it) }, "no fingerprint of the cache")
         assertFalse(EditorTrace.export().contains("qzx"), "no text")
+        assertTrue(lines.none { Regex("key=\\d+").containsMatchIn(it) }, "no key codes of key events: a code says which letter was typed")
         assertTrue(lines.any { Regex("res=\\[len=\\d+]").containsMatchIn(it) }, "lengths stay")
     }
 
