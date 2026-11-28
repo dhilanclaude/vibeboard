@@ -654,6 +654,8 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     override fun removeWord(word: String) {
         dev.vibeboard.personal.VbPersonal.removeWord(word) // vibeboard: the personal store forgets it with its sequences
+        dev.vibeboard.personal.VbPersonal.forgetToken('~', word) // vibeboard: a learned address offered in the strip is forgotten too
+        dev.vibeboard.personal.VbPersonal.currentKind.let { if (it != '\u0000') dev.vibeboard.personal.VbPersonal.forgetToken(it, word) } // vibeboard: and the learned word of the sign being typed after (/test, @name)
         for (dictionaryGroup in dictionaryGroups) {
             dictionaryGroup.removeWord(word)
         }

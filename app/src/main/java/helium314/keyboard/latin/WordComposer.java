@@ -90,6 +90,7 @@ public final class WordComposer {
         mVbHandle = other.mVbHandle;
         mVbHandlePrefix = other.mVbHandlePrefix;
         mVbHandleKind = other.mVbHandleKind;
+        mVbTokenBefore = other.mVbTokenBefore;
         mIsBatchMode = other.mIsBatchMode;
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
@@ -131,6 +132,7 @@ public final class WordComposer {
         mVbHandle = false;
         mVbHandlePrefix = null;
         mVbHandleKind = dev.vibeboard.typing.Handles.NONE;
+        mVbTokenBefore = null;
         mIsResumed = false;
         mIsBatchMode = false;
         mRejectedBatchModeSuggestion = null;
@@ -461,6 +463,9 @@ public final class WordComposer {
     public void setVbHandleKind(final char kind) { mVbHandleKind = kind; }
     public char getVbHandleKind() { return mVbHandleKind; }
     private String mVbHandlePrefix;
+    private String mVbTokenBefore; // vibeboard: the characters of the token (after the last whitespace) in front of this word, for the address completions
+    public void setVbTokenBefore(final String before) { mVbTokenBefore = before; }
+    public String getVbTokenBefore() { return mVbTokenBefore; }
     public void setVbHandlePrefix(final String prefix) { mVbHandlePrefix = prefix; }
     public String getVbHandlePrefix() { return mVbHandlePrefix; }
 

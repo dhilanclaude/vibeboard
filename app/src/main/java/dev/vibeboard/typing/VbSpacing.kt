@@ -60,8 +60,11 @@ object AutospaceExceptions {
 
     private fun isSingleLetterWord(word: String) = word.isNotEmpty() && word.codePointCount(0, word.length) == 1 && Character.isLetter(word.codePointAt(0))
 
-    /** no space after the period of "e.g.", "i.e.", "J.R.R." and "a.b.c" */
-    fun noSpaceAfter(typedWordBeforeMark: String, codePoint: Int) = codePoint == '.'.code && isSingleLetterWord(typedWordBeforeMark)
+    private val SCHEMES = setOf("http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "ssh", "git")
+
+    /** no space after the period of "e.g.", "i.e.", "J.R.R." and "a.b.c", nor after the colon of a web address's scheme ("https:" before "//") */
+    fun noSpaceAfter(typedWordBeforeMark: String, codePoint: Int) =
+        (codePoint == '.'.code && isSingleLetterWord(typedWordBeforeMark)) || (codePoint == ':'.code && typedWordBeforeMark.lowercase(Locale.ROOT) in SCHEMES)
 
     /**
      * A period that follows no word (nothing, a space typed twice, another mark such as an opening bracket) gets no automatic space while the
