@@ -76,6 +76,7 @@ object SymbolPos {
 
     /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
     @JvmStatic fun count(p: Pick, tap: Key) {
+        android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()}")
         VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
         if (p.choice == SymbolKeys.MOVING) {
             if (p.learned != null && p.learned !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "learned")
@@ -150,11 +151,13 @@ object SymbolPos {
 
     /** the rule of the long press that is going on (null: none; main thread to write) */
     @Volatile @JvmField var hold: SymbolKeys? = null
+    /** when the picture of the long press was asked for (uptime ms), for the timing lines of the debug log */
+    @Volatile @JvmField var holdAt = 0L
 
     /** a press became a long press under [c] ([SymbolKeys.LEARNED] or [SymbolKeys.PRINTED]; main thread): the letters and the key shapes show that rule's regions at once */
     @JvmStatic fun holdStart(c: SymbolKeys) {
         if (c == SymbolKeys.MOVING || hold == c) return
-        hold = c
+        hold = c; holdAt = SystemClock.uptimeMillis()
         try { KeyLabels.holdChanged(); KeyViz.holdChanged() } catch (_: Throwable) {}
     }
 

@@ -2,6 +2,7 @@
 package dev.vibeboard.engine
 
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.view.Choreographer
 import dev.vibeboard.collect.Timing
@@ -184,6 +185,8 @@ object KeyLabels {
     private var liveSig: String? = null
     private var liveTarget = HashMap<Int, FloatArray>()
     private var liveCovered: Set<Int> = emptySet()
+    /** when the last switch of the letters was asked for (uptime ms; 0: its timing was logged) */
+    private var holdLog = 0L
 
     /** the live targets are new (main thread): drawn at once unless a long press is showing the rule's picture */
     private fun liveSet(sig: String?, t: HashMap<Int, FloatArray>?) {
@@ -203,9 +206,9 @@ object KeyLabels {
             if (!enabled && current.isEmpty()) return
             val kb = viewRef?.get()?.keyboard ?: return
             val tg: HashMap<Int, FloatArray> = when (h) { SymbolKeys.PRINTED -> HashMap(); SymbolKeys.LEARNED -> SymbolPos.staticOffsets(kb)?.let { HashMap(it) } ?: return; else -> return }
-            holding = true; covered = emptySet(); setTargets(liveSig, tg)
+            holding = true; holdLog = SymbolPos.holdAt; covered = emptySet(); setTargets(liveSig, tg)
         } else if (holding) {
-            holding = false; covered = liveCovered; setTargets(liveSig, liveTarget)
+            holding = false; holdLog = SystemClock.uptimeMillis(); covered = liveCovered; setTargets(liveSig, liveTarget)
         }
     }
 
@@ -246,6 +249,7 @@ object KeyLabels {
         framesLeft--
         if (framesLeft > 0 && changedCodes.isNotEmpty()) try { Choreographer.getInstance().postFrameCallback(frameCallback) } catch (_: Throwable) {}
         else framesLeft = 0
+        if (framesLeft <= 0 && holdLog != 0L) { android.util.Log.d("VbSymbolPos", "letters settled ${android.os.SystemClock.uptimeMillis() - holdLog} ms after the switch (${if (holding) "to the rule" else "back"}, ${changedCodes.size} moved)"); holdLog = 0L }
         try { Timing.recordHist("key_label_frame", (System.nanoTime() - t0) / 1e6f, changedCodes.size) } catch (_: Throwable) {}
     }
 

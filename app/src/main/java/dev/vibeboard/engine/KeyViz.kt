@@ -596,7 +596,7 @@ object KeyViz {
                 val kb = d.keyboard ?: return
                 if (!holdingPic) { holdingPic = true; liveSaved = picture }
                 val c = holdPics[h]
-                if (c != null && c.key == holdKey(kb, h, d, v.width, v.height) && c.picture.gen == fieldGen) { picture = c.picture; v.invalidate() } else requestHold(h)
+                if (c != null && c.key == holdKey(kb, h, d, v.width, v.height) && c.picture.gen == fieldGen) { picture = c.picture; v.invalidate(); android.util.Log.d("VbSymbolPos", "shapes: cached picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") } else { android.util.Log.d("VbSymbolPos", "shapes: no cached picture of $h, rendering"); requestHold(h) }
             } else if (holdingPic) {
                 holdingPic = false
                 val s = liveSaved; liveSaved = null
@@ -623,7 +623,7 @@ object KeyViz {
 
     private fun showHold(h: SymbolKeys, key: String, r: Req) {
         val c = holdPics[h] ?: return
-        if (SymbolPos.hold == h && active() && r.gen == fieldGen && mayShow(r.gen, machineryOrUrl())) { picture = c.picture; r.view.get()?.invalidate() }
+        if (SymbolPos.hold == h && active() && r.gen == fieldGen && mayShow(r.gen, machineryOrUrl())) { picture = c.picture; r.view.get()?.invalidate(); android.util.Log.d("VbSymbolPos", "shapes: rendered picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") }
     }
 
     /** after a live picture: the pictures of the rules in play are made ahead, so that a long press finds them cached (render thread) */
