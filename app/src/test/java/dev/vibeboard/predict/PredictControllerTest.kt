@@ -539,4 +539,17 @@ class PredictControllerTest {
         env.runPosted()
         assertEquals(null, shownSet)
     }
+
+    @Test fun underAHeldBackspaceTheNeutralStripIsFilledThoughAFingerIsDownOtherwiseNot() {
+        env.ready = false
+        env.startTableValue = startTable(null)
+        c.onTouch(PredictController.ACTION_DOWN, 1)   // the Backspace finger
+        shownSet = null
+        c.onStripShown(StripRequest(words(), "and/", false, null, { current }, { shownSet = it }, 77L, neutral = true))
+        env.runPosted()
+        assertEquals(null, shownSet, "a finger is down: the strip does not change under it")
+        c.onStripShown(StripRequest(words(), "and/", false, null, { current }, { shownSet = it }, 77L, neutral = true, held = true))
+        env.runPosted()
+        assertEquals(listOf("the", "i", "so"), slots(shownSet), "the held Backspace's refresh is shown")
+    }
 }

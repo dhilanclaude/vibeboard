@@ -252,7 +252,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
         val digitSlip = if (isNumber || forcedCorrection != null || decoderDecision != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || typedWordString.none { it.isDigit() }
-                || !vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) || !Settings.getValues().mShowsNumberRow) null
+                || !vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) || !Settings.getValues().mShowsNumberRow || !dev.vibeboard.engine.KeyPriors.digitRowFitsQwerty()) null
             else try { DigitSlips.fix(typedWordString, { mDictionaryFacilitator.isValidSpellingWord(it) }, { mDictionaryFacilitator.getFrequency(it) }) } catch (_: Throwable) { null } // vibeboard: a dictionary being closed must not take the keyboard down
         val decoderWord = decoderDecision?.word?.let { w ->
             val cased = VbDecoderStrip.decoderWord(capitalize(w, capsMode, mDictionaryFacilitator.mainLocale), vb.autoIActive && mDictionaryFacilitator.mainLocale.language == "en")

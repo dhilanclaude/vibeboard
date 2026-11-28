@@ -107,10 +107,12 @@ class StripRequest(
      * boundary stands (after a sign, a mark, in the middle of a line); dev.vibeboard.strip.NeverEmpty
      */
     val neutral: Boolean = false,
+    /** Backspace is held and its finger is the one that is down: a strip refreshed under a held Backspace is shown though a finger is down (no key is under that finger to mistap) */
+    val held: Boolean = false,
     val messageId: Long = 0L,
 ) {
     /** the same request for another strip object (the start-suggestions hint counts as an empty strip) */
-    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix, neutral, messageId)
+    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix, neutral, held, messageId)
 }
 
 /** A strip of next-word predictions made here: in an empty field the start suggestions do not take its place (dev.vibeboard.start.VbStart.apply). */
@@ -248,7 +250,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         try {
             val ms = (env.nowMs() - start).toFloat()
             val rounded = Math.round(ms / 5f) * 5f
-            val quiet = id == latest && epoch == touchEpoch.get() && pointersDown == 0 && req.stillCurrent()
+            val quiet = id == latest && epoch == touchEpoch.get() && (pointersDown == 0 || req.held) && req.stillCurrent()
             if (ranked == null || ranked.isEmpty()) {
                 record(req, 5, 0f, hbSlots(req.shown))
                 if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
@@ -260,7 +262,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
                 return
             }
-            if (epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) { record(req, 4, rounded, hbSlots(req.shown)); return }
+            if (epoch != touchEpoch.get() || (pointersDown > 0 && !req.held) || !req.stillCurrent()) { record(req, 4, rounded, hbSlots(req.shown)); return }
             val arranged = StripArranger.arrange(before, ranked.map { it.display })
             val same = arranged.map { it?.lowercase() } == before.map { it?.lowercase() }
             val slots = arranged.map { w -> if (w == null) null else ranked.firstOrNull { it.display == w } }
@@ -325,7 +327,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false,
                                 keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false) {
         try {
-            if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+            if (id != latest || epoch != touchEpoch.get() || (pointersDown > 0 && !req.held) || !req.stillCurrent()) {
                 // at a start, why the table's words were not shown (numbers only): a newer request, a touch, a finger down, the strip changed meanwhile
                 if (atStart) sink.count("pred.start_void_" + when { id != latest -> "newer"; epoch != touchEpoch.get() -> "touch"; pointersDown > 0 -> "down"; else -> "changed" })
                 return

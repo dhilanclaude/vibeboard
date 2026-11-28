@@ -752,6 +752,9 @@ object KeyPriors {
     }
 
     /** whether [stateAfterReset] would do anything (InputLogic skips reading the context otherwise) */
+    /** whether a digit typed in a word may be read as the letter below it: the layout shown has the QWERTY top row under its digits (dev.vibeboard.typing.DigitSlips.rowIsQwerty) */
+    @JvmStatic fun digitRowFitsQwerty(): Boolean = try { dev.vibeboard.typing.DigitSlips.rowIsQwerty(shownGeometry) } catch (_: Throwable) { true }
+
     @JvmStatic fun aheadWanted(): Boolean = !legacy && wanted()
 
     private fun stateChanged(typed: CharSequence?, prevWords: Array<String>?, whyIfNone: Int, approx: Boolean = false, cause: Int = -1) {
