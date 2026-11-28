@@ -471,7 +471,11 @@ public class KeyboardView extends View {
                     vbDx = vbF[0]; vbDy = vbF[1]; vbHintDx = vbF[0]; vbHintDy = vbF[1];
                 }
             }
+            // vibeboard: a key whose printed middle another key's region covers right now has its label dimmed (KeyLabels.isCovered): it reads as covered, not as a missing border
+            final int vbAlpha = paint.getAlpha();
+            if (dev.vibeboard.engine.KeyLabels.enabled && this instanceof MainKeyboardView && dev.vibeboard.engine.KeyLabels.isCovered(this, key)) paint.setAlpha(vbAlpha * 2 / 5);
             canvas.drawText(label, 0, label.length(), labelX + vbDx, labelBaseline + vbDy, paint);
+            paint.setAlpha(vbAlpha);
             // Turn off drop shadow and reset x-scale.
             paint.clearShadowLayer();
             paint.setTextScaleX(1.0f);

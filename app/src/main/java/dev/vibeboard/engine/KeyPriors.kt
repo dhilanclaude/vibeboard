@@ -73,7 +73,7 @@ object KeyPriors {
     @JvmStatic fun labelsFrom(p: android.content.SharedPreferences, m: TapMode): Boolean = when (m) {
         TapMode.OFF -> false
         TapMode.PROTECTED -> p.getBoolean(LABELS_PROTECTED_PREF, LABELS_PROTECTED_DEFAULT)
-        TapMode.FREE -> p.getBoolean(LABELS_FREE_PREF, LABELS_FREE_DEFAULT)
+        TapMode.FREE, TapMode.BALANCED -> p.getBoolean(LABELS_FREE_PREF, LABELS_FREE_DEFAULT)   // Balanced follows the switch of Free
     }
 
     /** sets the mode ([enabled] follows: on unless [TapMode.OFF]) */
@@ -162,13 +162,14 @@ object KeyPriors {
     /** the decision function's weights per mode (generic values, docs/engine-decoder.md "One decision function") */
     val FIELD_PROTECTED = TapFieldParams.protected(0.5)
     val FIELD_FREE = TapFieldParams.free(0.5)
+    val FIELD_BALANCED = TapFieldParams.balanced(0.5)
     fun fieldParams(m: TapMode): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> paramsOf(m, c)?.let { return it } }
         // "Learn the context weight from my typing" (vb_learn_gamma, off by default): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
         // docs/engine-decoder.md "Learning the context weight"); the other limits of the mode stay
         dev.vibeboard.collect.VbLearner.learnedGamma(m)?.let { g -> paramsOf(m, g)?.let { return it } }
-        return if (m == TapMode.FREE) FIELD_FREE else FIELD_PROTECTED
+        return when (m) { TapMode.FREE -> FIELD_FREE; TapMode.BALANCED -> FIELD_BALANCED; else -> FIELD_PROTECTED }
     }
     /**
      * [TapFieldParams.of] for a custom or learned weight, made once per mode and weight: the caches of the no-context field and of the key-shape map compare the
@@ -249,6 +250,7 @@ object KeyPriors {
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
         @Volatile private var fieldP: TapField? = null
         @Volatile private var fieldF: TapField? = null
+        @Volatile private var fieldB: TapField? = null
         @Volatile private var postureField: PostureField? = null
         /** the single decision function of [m] for this state (built once per mode, any thread; immutable) */
         fun field(m: TapMode): TapField {
@@ -258,10 +260,10 @@ object KeyPriors {
                 postureField?.let { if (it.table === pt && it.mode == m) return it.field }
                 return buildField(geometry, touch, pt, prior, m).also { postureField = PostureField(pt, m, it) }
             }
-            val f = if (m == TapMode.FREE) fieldF else fieldP
+            val f = when (m) { TapMode.FREE -> fieldF; TapMode.BALANCED -> fieldB; else -> fieldP }
             if (f != null) return f
             val built = buildField(geometry, touch, offsets, prior, m)
-            if (m == TapMode.FREE) fieldF = built else fieldP = built
+            when (m) { TapMode.FREE -> fieldF = built; TapMode.BALANCED -> fieldB = built; else -> fieldP = built }
             return built
         }
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */

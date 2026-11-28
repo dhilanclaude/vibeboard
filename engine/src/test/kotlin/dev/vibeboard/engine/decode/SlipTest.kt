@@ -101,7 +101,8 @@ class SlipTest {
         val r = Random(3)
         for (trial in 0 until 60) {
             val prior = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (r.nextInt(3) == 0) 1e-6 else r.nextDouble() }, 0.0, 1)
-            for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (g in listOf(0.5, 1.0, 1.5, 2.0)) {
+            for (mode in listOf(TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)) for (g in listOf(0.5, 1.0, 1.5, 2.0)) {
+                if (mode == TapMode.FREE && g > 0.5) continue   // Free lets a sure key cover its neighbors above gamma ~0.65 (its definition)
                 // any context weight the learner can apply (0.2 to 2): the cores keep the centers where the slip tail alone no longer can
                 val f = TapField(geo, codes, { null }, 0.2, prior, TapFieldParams.of(mode, g)!!, slip = 0.05)
                 assertEquals(TapField.MAX_SLIP, f.slip)

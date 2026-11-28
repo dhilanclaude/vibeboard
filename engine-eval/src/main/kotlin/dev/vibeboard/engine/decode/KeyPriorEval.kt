@@ -114,7 +114,7 @@ fun keyPriorEval(args: List<String>) {
         Sys(t[0], o["base"] ?: "edge", o["gamma"]?.let { PriorRuleParams(it.toDouble(), (o["cap"] ?: "3").toDouble(), (o["core"] ?: "0.5").toDouble(), (o["reach"] ?: "Infinity").toDouble()) },
             o["mix"]?.let { m -> val ab = m.split(','); ModelMixParams(ab[0].toDouble(), ab[1].toDouble(), (o["floor"] ?: "0.05").toDouble()) }, (o["k"] ?: "1024").toInt(),
             o["field"]?.let { f -> TapFieldParams.of(TapMode.of(f) ?: error("field=$f"), (o["gamma"] ?: "0.5").toDouble())!!.let { p ->
-                TapFieldParams(p.gamma, o["fcap"]?.toDouble() ?: p.capNats, o["fcore"]?.toDouble() ?: p.core, p.reach, o["fmin"]?.toDouble() ?: p.minProb, p.spaceFloor, p.minSigma, p.maxSigma, p.walls, p.maxAxisRatio) } },
+                TapFieldParams(p.gamma, o["fcap"]?.toDouble() ?: p.capNats, o["fcore"]?.toDouble() ?: p.core, p.reach, o["fmin"]?.toDouble() ?: p.minProb, p.spaceFloor, p.minSigma, p.maxSigma, p.walls, p.maxAxisRatio, softReach = o["fsoft"]?.toDouble() ?: p.softReach, taper = o["ftaper"]?.toDouble() ?: p.taper, taperEnd = o["ftend"]?.toDouble() ?: p.taperEnd) } },
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
             (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }

@@ -12,8 +12,10 @@ enum class TapMode {
     OFF,
     /** the single decision function with the protected core and the cap as limits on its prior term */
     PROTECTED,
-    /** the single decision function with looser limits than Protected (cap 5 nats, core: the central 40 % of a key); the one-pitch neighborhood and the space bar's floor stay */
-    FREE;
+    /** the single decision function without core and cap (a sure key may cover its neighbors); the space bar's floor stays; beyond one pitch a smooth penalty ([TapFieldParams.softReach]) */
+    FREE,
+    /** between the two: the context lead capped at 5 nats and the central 40 % of a key decided without context (stored "balanced"; last in the enum so that no stored ordinal moves) */
+    BALANCED;
 
     /** the stored value of the setting */
     val pref: String get() = name.lowercase()
@@ -25,8 +27,8 @@ enum class TapMode {
 
 /**
  * The parameters of [TapField]. [gamma]: the exponent of the next-key probability. [capNats]: the prior term of a key is never more than this many nats
- * below that of the most likely candidate (Protected 3, Free 5; infinite: no limit). [core]: inside this central fraction of the printed key's cell
- * ([PriorRule.inCore]) no other key's prior term may exceed the printed key's (Protected 0.5, Free 0.4; 0: no core). [reach]: only the printed key and keys whose cell
+ * below that of the most likely candidate (Protected 3, Balanced 5; infinite: no limit). [core]: inside this central fraction of the printed key's cell
+ * ([PriorRule.inCore]) no other key's prior term may exceed the printed key's (Protected 0.5, Balanced 0.4; 0: no core). [reach]: only the printed key and keys whose cell
  * lies within this many letter pitches of the touch can be chosen. [minProb]: every candidate's probability is floored at this inside the prior term.
  * [spaceFloor]: the space bar's probability is floored at this inside the prior term (Free: the bar can never vanish). [minSigma], [maxSigma]: the range
  * (letter pitches) of the shared touch width. Generic values, not fitted to anyone's typing.
@@ -44,28 +46,51 @@ class TapFieldParams(
     val walls: Boolean = false,
     /** the vertical touch width is kept within this factor of the horizontal one (a guard: equal key shapes, bounded anisotropy) */
     val maxAxisRatio: Double = 1.5,
+    /**
+     * 0: a key whose cell is farther than [reach] pitches from the touch cannot take it (a hard cut). Above 0: such a key pays (d - reach)^2 / (2 softReach^2)
+     * nats (d: the touch's distance to its cell, pitches) and is left out only beyond [SOFT_MAX] nats. The hard cut left slivers of a third key where it ran
+     * across the region of a sure key (Free).
+     */
+    val softReach: Double = 0.0,
+    /**
+     * 0: [core] as a hard box. Above 0: a smooth core instead: inside the printed key's cell another key's lead in the context term over the printed key is
+     * multiplied by w(u), u = ((2dx/w)^4 + (2dy/h)^4)^(1/4) (1 on the cell's edge midpoints, above 1 toward its corners), w = 0 for u <= taper, rising as a
+     * smoothstep to 1 at u = [taperEnd]: the middle keeps the decision without context, and the rule is continuous within and across cells (no steps in the borders).
+     */
+    val taper: Double = 0.0,
+    /** where the smooth core reaches its full weight (u; at most 1, on the cell's edge midpoints) */
+    val taperEnd: Double = 1.0,
 ) {
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
         fun protected(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0)
+        /** the operating point of "Free": no core, no cap, the space bar floored at 2 %, the reach smooth beyond one pitch ([FREE_SOFT_REACH]) */
+        fun free(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH)
         /**
-         * The operating point of "Free": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [FREE_CAP] nats; and a
-         * small core, [FREE_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
+         * The operating point of "Balanced": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [BALANCED_CAP] nats; and a
+         * small core, [BALANCED_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
          * key for the context. Without the two limits, a context weight above about 0.65 let a confidently predicted key take whole neighbors (up to the
          * hard one-pitch reach, leaving slivers where it cut): the slip tail holds the touch evidence of a clean hit to about 5-6 nats, while the context
          * term opened gamma x ln 10^4 (9.2 nats at gamma 1, 18 at 2). Section "Free keeps every key's middle" of docs/engine-decoder.md.
          */
-        fun free(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = FREE_CAP, core = FREE_CORE, reach = 1.0, spaceFloor = 0.02)
-        /** Free as it was before the cap and the core (tests and the simulation: the state that let a key cover its neighbors) */
+        fun balanced(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, capNats = BALANCED_CAP, reach = 1.0, spaceFloor = 0.02, taper = BALANCED_CORE, taperEnd = BALANCED_TAPER_END)
+        /** Free with the hard one-pitch cut (builds before the smooth reach; tests and the simulation) */
         fun freeWithoutCore(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
-        /** the central fraction of a printed key that Free keeps for that key (see [free]) */
-        const val FREE_CORE = 0.4
-        /** the largest lead of one key's context term over another's in Free (nats; about 150 to 1): below the evidence of a clean hit (see [free]) */
-        const val FREE_CAP = 5.0
+        /** the central fraction of a printed key that Balanced keeps for that key (see [balanced]) */
+        const val BALANCED_CORE = 0.4
+        /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
+        const val BALANCED_TAPER_END = 0.6
+        /** the largest lead of one key's context term over another's in Balanced (nats; about 150 to 1): below the evidence of a clean hit (see [balanced]) */
+        const val BALANCED_CAP = 5.0
+        /** Free's smooth reach (pitches): half a pitch past the one-pitch reach costs 2 nats, one pitch 8 */
+        const val FREE_SOFT_REACH = 0.25
+        /** beyond this reach penalty (nats) a key is not looked at */
+        const val SOFT_MAX = 40.0
         fun of(mode: TapMode, gamma: Double = 0.5): TapFieldParams? = when (mode) {
             TapMode.OFF -> null
             TapMode.PROTECTED -> protected(gamma)
             TapMode.FREE -> free(gamma)
+            TapMode.BALANCED -> balanced(gamma)
         }
     }
 }
@@ -201,7 +226,7 @@ class TapField(
             System.arraycopy(lp, 0, lnP, 0, n); maxLnPrior = maxLp
         }
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
-        val t = topologyOf(geometry, codes, keys, index, params.reach)
+        val t = topologyOf(geometry, codes, keys, index, params.reach + params.softReach * sqrt(2 * TapFieldParams.SOFT_MAX))
         nearList = t.near; pair = t.pair
     }
 
@@ -214,7 +239,7 @@ class TapField(
     fun lnPrior(code: Int): Double = index[code]?.let { lnP[it] } ?: Double.NaN
 
     /** whether a touch at ([x], [y]) lies in the core of the key [printed] (false without a core in the params or for a non-candidate) */
-    fun inCore(x: Double, y: Double, printed: Int): Boolean = params.core > 0 && index[printed]?.let { PriorRule.inCore(x, y, keys[it], pitch, params.core) } == true
+    fun inCore(x: Double, y: Double, printed: Int): Boolean = index[printed]?.let { (params.core > 0 && PriorRule.inCore(x, y, keys[it], pitch, params.core)) || (params.taper > 0 && taperWeight(keys[it], x, y) == 0.0) } == true
 
     /** the prior term of [code] (no core limit), 0 for a key that is not a candidate */
     fun term(code: Int): Double = index[code]?.let { term[it] } ?: 0.0
@@ -260,6 +285,7 @@ class TapField(
         val pi: Int = index[printed] ?: run { if (why != null) { why[0] = -1; why[1] = -1 }; return printed }
         val pk = keys[pi]
         val core = params.core > 0 && PriorRule.inCore(x, y, pk, pitch, params.core)
+        val wP = if (params.taper > 0) taperWeight(pk, x, y) else 1.0
         // a touch given to [printed] from further outside its cell than the slack (keyboard margins): every candidate is looked at
         val far = x < pk.cx - pk.w / 2 - slack || x > pk.cx + pk.w / 2 + slack || y < pk.cy - pk.h / 2 - slack || y > pk.cy + pk.h / 2 + slack
         val tP = term[pi]
@@ -269,11 +295,13 @@ class TapField(
         val m = list?.size ?: n
         for (q in 0 until m) {
             val i = if (list != null) list[q] else q
-            if (i == pi || !PriorRule.near(geometry, codes[i], x, y, params.reach)) continue
+            if (i == pi) continue
+            val pen = reachPenalty(i, x, y)
+            if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             var t = term[i]
-            if (core && t > tP) t = tP
-            val s = logTouchIdx(i, x, y) + t
+            if (core && t > tP) t = tP else if (wP < 1.0 && t > tP) t = tP + wP * (t - tP)
+            val s = logTouchIdx(i, x, y) + t - pen
             if (s > bs) { bs = s; best = i }
         }
         // a key past a function key (meeting P's cell only at a corner a function key completes) never takes the touch: P keeps it
@@ -297,15 +325,53 @@ class TapField(
         return best
     }
 
+    /** the score [decide] gives [code] for a touch at ([x], [y]) printed on [printed] (touch term, context term with the mode's limits, reach penalty); NEGATIVE_INFINITY when [code] is not looked at (tests: continuity) */
+    fun score(code: Int, x: Double, y: Double, printed: Int): Double {
+        val pi = index[printed] ?: return Double.NEGATIVE_INFINITY; val i = index[code] ?: return Double.NEGATIVE_INFINITY
+        if (i == pi) return logTouchIdx(pi, x, y) + term[pi]
+        val pen = reachPenalty(i, x, y); if (pen < 0) return Double.NEGATIVE_INFINITY
+        val core = params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
+        val wP = if (params.taper > 0) taperWeight(keys[pi], x, y) else 1.0
+        val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]
+        return logTouchIdx(i, x, y) + t - pen
+    }
+
+    /** the smooth core's weight on another key's context lead over the printed key [pk] at ([x], [y]) (see [TapFieldParams.taper]) */
+    private fun taperWeight(pk: Key, x: Double, y: Double): Double {
+        val ax = 2 * (x - pk.cx) / pk.w; val ay = 2 * (y - pk.cy) / pk.h
+        val a2 = ax * ax; val b2 = ay * ay
+        val u = sqrt(sqrt(a2 * a2 + b2 * b2))
+        val u0 = params.taper
+        if (u <= u0) return 0.0
+        val u1 = params.taperEnd
+        if (u >= u1) return 1.0
+        val t = (u - u0) / (u1 - u0)
+        return t * t * (3 - 2 * t)
+    }
+
+    /** the reach's cost (nats) of candidate [i] for a touch at ([x], [y]): 0 within [TapFieldParams.reach] pitches of its cell, the smooth penalty beyond (with [TapFieldParams.softReach]), -1 when it is not looked at */
+    private fun reachPenalty(i: Int, x: Double, y: Double): Double {
+        val k = keys[i]
+        val dx = max(max(k.cx - k.w / 2 - x, x - (k.cx + k.w / 2)), 0.0); val dy = max(max(k.cy - k.h / 2 - y, y - (k.cy + k.h / 2)), 0.0)
+        val d = sqrt(dx * dx + dy * dy) / pitch
+        if (d <= params.reach) return 0.0
+        if (params.softReach <= 0.0) return -1.0
+        val e = (d - params.reach) / params.softReach; val pen = e * e / 2
+        return if (pen > TapFieldParams.SOFT_MAX) -1.0 else pen
+    }
+
     /** [decide] by the definition, over every candidate (tests) */
     fun decideBrute(x: Double, y: Double, printed: Int): Int {
         val pi = index[printed] ?: return printed
         val core = params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
+        val wP = if (params.taper > 0) taperWeight(keys[pi], x, y) else 1.0
         var best = pi; var bs = logTouchIdx(pi, x, y) + term[pi]
         for (i in 0 until n) {
-            if (i == pi || !PriorRule.near(geometry, codes[i], x, y, params.reach)) continue
-            val t = if (core) min(term[i], term[pi]) else term[i]
-            val s = logTouchIdx(i, x, y) + t
+            if (i == pi) continue
+            val pen = reachPenalty(i, x, y)
+            if (pen < 0) continue
+            val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]
+            val s = logTouchIdx(i, x, y) + t - pen
             if (s > bs) { bs = s; best = i }
         }
         return if (!params.walls || adjacentOrVia(pi, best)) codes[best] else codes[pi]
@@ -321,8 +387,8 @@ class TapField(
         /**
          * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
          * nats below the letter's own (a neighbor's share is at most a half), above the widest gap the context term could open at the first context weight (0.5 x ln 10^4 = 4.6). A
-         * learned context weight goes up to 2 (18 nats), so the slip tail alone no longer protects a center: Free and Protected keep every key's middle
-         * with their core ([TapFieldParams.FREE_CORE], 0.5).
+         * learned context weight goes up to 2 (18 nats), so the slip tail alone no longer protects a center: Balanced and Protected keep every key's middle
+         * with their core ([TapFieldParams.BALANCED_CORE], 0.5); Free, by its own choice, lets a sure key cover its neighbors).
          */
         const val MAX_SLIP = 0.015
 

@@ -58,6 +58,10 @@ object KeyLabels {
     private var computedState = -1L
     private var computedSig: String? = null
     private var computedZero = false
+    private var computedMode: dev.vibeboard.engine.decode.TapMode? = null
+    /** the keys whose printed middle another key's region covers in the state drawn now (main thread; their labels are dimmed) */
+    @Volatile private var covered: Set<Int> = emptySet()
+    @JvmStatic fun isCovered(view: Any, key: Key): Boolean = covered.isNotEmpty() && view === viewRef?.get() && VbTouch.mapKey(key.code) in covered
     private val out = FloatArray(2)
 
     /** the main keyboard view draws (main thread): it is the view whose labels move */
@@ -84,7 +88,8 @@ object KeyLabels {
             if (!KeyPriors.paused && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come
             KeyPriors.zeroFor(keyboard) ?: run { setTargets(null, null); return }
         }
-        if (st == computedState && sig == computedSig && (zero != null) == computedZero) return
+        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode) return
+        computedMode = KeyPriors.mode
         computedState = st; computedSig = sig; computedZero = zero != null
         val gen = generation.incrementAndGet()
         val mode = KeyPriors.mode
@@ -93,14 +98,27 @@ object KeyLabels {
             if (generation.get() != gen) return@execute
             val t0 = System.nanoTime()
             val cpu0 = dev.vibeboard.collect.Cpu.begin()
-            val res = try { centroids(keyboard, zero ?: snap!!.field(mode), dx, dy) } catch (_: Throwable) { null }
+            val fld = try { zero ?: snap!!.field(mode) } catch (_: Throwable) { null }
+            val res = try { if (fld == null) null else centroids(keyboard, fld, dx, dy) } catch (_: Throwable) { null }
+            val cov = try { if (fld == null || zero != null) emptySet() else coveredOf(keyboard, fld, dx, dy) } catch (_: Throwable) { emptySet<Int>() }
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
-            if (res != null && generation.get() == gen) post { if (generation.get() == gen) setTargets(sig, res) }
+            if (res != null && generation.get() == gen) post { if (generation.get() == gen) { covered = cov; setTargets(sig, res) } }
         }
     }
 
     private val NO_PRIOR_COMING = intArrayOf(KeyPriors.WHY_FIELD, KeyPriors.WHY_NO_TAPS, KeyPriors.WHY_FAILED, KeyPriors.WHY_GEOMETRY)
+
+    /** the letter keys whose printed middle (the centroid of their printed cell in the raster) [field] gives to another key: covered right now */
+    fun coveredOf(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): Set<Int> {
+        val g = gridOf(keyboard, cx, cy)
+        val out = HashSet<Int>()
+        for ((code, p) in g.printed) {
+            if (p[0] <= 0 || !field.isCandidate(code) || !Character.isLetter(code)) continue
+            if (field.decide(p[1] / p[0] + cx, p[2] / p[0] + cy, code) != code) out.add(code)
+        }
+        return out
+    }
 
     /**
      * Per mapped key code, the offset (px; x, y) from the centroid of its printed cell to the centroid of its region under [field], on a raster of a ninth of a key width px raster of
@@ -256,6 +274,6 @@ object KeyLabels {
     }
 
     /** tests */
-    fun resetForTest() { enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }
