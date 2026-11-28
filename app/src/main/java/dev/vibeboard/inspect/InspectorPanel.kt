@@ -36,6 +36,12 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
     private val modeBar = text(13f, bold = true)
     private val evalBtn: TextView
     private var refreshPosted = false
+    /** 0: the Decision page (the typed word's scoring), 1: the Suggestions page (the strip at the cursor, [SuggestInspector]) */
+    private var page = 0
+    private val tabDecision: TextView
+    private val tabSuggest: TextView
+    private val prevBtn: TextView
+    private val nextBtn: TextView
 
     init {
         orientation = VERTICAL
@@ -45,15 +51,23 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, h)
         // top bar: previous, which word, next, evaluate, close
         val bar = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(button("◀ prev") { step(-1) })
+        prevBtn = button("◀ prev") { step(-1) }
+        bar.addView(prevBtn)
         title.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         title.gravity = Gravity.CENTER
         bar.addView(title)
-        bar.addView(button("next ▶") { step(+1) })
+        nextBtn = button("next ▶") { step(+1) }
+        bar.addView(nextBtn)
         evalBtn = button("evaluate a word") { DecisionInspector.setEvaluating(!DecisionInspector.evalActive); refresh() }
         bar.addView(evalBtn)
         bar.addView(button("✕") { InspectorUi.hide(this) })
         addView(bar)
+        // the two pages: the typed word's decision, the suggestions of the strip at the cursor
+        val tabs = LinearLayout(context).apply { orientation = HORIZONTAL }
+        tabDecision = button("Decision") { page = 0; refresh() }.apply { layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f) }
+        tabSuggest = button("Suggestions") { page = 1; DecisionInspector.setEvaluating(false); refresh() }.apply { layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f) }
+        tabs.addView(tabDecision); tabs.addView(tabSuggest)
+        addView(tabs)
         modeBar.setBackgroundColor(Color.parseColor("#E65100")); modeBar.setTextColor(Color.WHITE); modeBar.visibility = GONE
         modeBar.setPadding(dp(8), dp(4), dp(8), dp(4))
         addView(modeBar)
@@ -67,11 +81,13 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         super.onAttachedToWindow()
         DecisionInspector.shownTarget = { shown() }
         DecisionInspector.changed = Runnable { if (!refreshPosted) { refreshPosted = true; post { refreshPosted = false; refresh() } } }
+        SuggestInspector.changed = DecisionInspector.changed
         refresh()
     }
 
     override fun onDetachedFromWindow() {
         DecisionInspector.changed = null
+        SuggestInspector.changed = null
         DecisionInspector.shownTarget = null
         DecisionInspector.setEvaluating(false)
         super.onDetachedFromWindow()
@@ -95,6 +111,9 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
 
     fun refresh() {
         body.removeAllViews()
+        tabDecision.setBackgroundColor(if (page == 0) 0x55808080 else 0x22808080); tabSuggest.setBackgroundColor(if (page == 1) 0x55808080 else 0x22808080)
+        for (b in listOf(prevBtn, nextBtn, evalBtn)) b.visibility = if (page == 0) VISIBLE else GONE
+        if (page == 1) { suggestPage(); return }
         evalBtn.text = if (DecisionInspector.evalActive) "stop evaluating" else "evaluate a word"
         if (!DecisionInspector.available()) {
             title.text = "Decision inspector"
@@ -135,6 +154,40 @@ class InspectorPanel(context: Context) : LinearLayout(context) {
         body.addView(table(s, b))
         val j = DecisionInspector.joinOf(s)
         if (j != null && j.text != null) body.addView(note("Stray-space join with the word before: \"${j.text}\" (${when (j.kind) { 'x' -> "the Space tap was not meant"; 'l' -> "the Space tap was a letter"; 's' -> "split"; else -> "with other corrections" }}) scored ${nats(j.score)} against ${nats(j.pairScore)} as two words, lead ${nats(j.lead)}; it joins above a lead of ${nats(dev.vibeboard.shadow.LiveDecoder.JOIN_MARGIN)}.", small = true))
+    }
+
+    /**
+     * The Suggestions page: the pictures of the strip since the last key (stage, ms after the key, the words by slot), what each stage of the model's
+     * pipeline did with its answer, then the candidates: the words on the strip first, then the best others, each with the numbers of the sources that
+     * proposed it, the combined score and rank of the stage that decided, and why a better-ranked word is not shown. Live data of the current position only.
+     */
+    private fun suggestPage() {
+        title.text = "Suggestions at the cursor"
+        modeBar.visibility = GONE
+        if (!DecisionInspector.available()) {
+            body.addView(note("Not available here: the keyboard's machinery is off in this field (password, e-mail, address and similar fields, the lock screen, this keyboard's own screens)."))
+            return
+        }
+        val pics = SuggestInspector.pictures()
+        if (pics.isEmpty()) {
+            body.addView(note("No strip since the last key. Type a word and a space: every picture the strip shows for the next word appears here, with the candidates behind it. (Kept in memory only, replaced at the next key.)"))
+            return
+        }
+        body.addView(note("Strip pictures since the last key", bold = true))
+        for (p in pics) body.addView(note(SuggestInspector.pictureLine(p), small = true).apply { typeface = Typeface.MONOSPACE })
+        val preds = pics.filter { it.stage != "typing" }
+        if (preds.size > 1 && preds.first().words.map { it?.lowercase() } != preds.last().words.map { it?.lowercase() })
+            body.addView(note("The strip was redrawn: the ${preds.last().stage} picture at ${preds.last().ms} ms replaced the ${preds.first().stage} picture at ${preds.first().ms} ms.", small = true))
+        for (s in SuggestInspector.stages()) body.addView(note(SuggestInspector.stageLine(s), small = true))
+        val rows = SuggestInspector.rows()
+        if (rows.isEmpty()) return
+        body.addView(note("Candidates (score: the combined score of the stage that decided, higher is better; with your words' share it is ln P of the mixture)", bold = true))
+        for (r in rows) {
+            val where = if (r.slot >= 0) "shown ${SuggestInspector.slotName(r.slot)}" else "not shown"
+            body.addView(note("${if (r.rank > 0) "#${r.rank}" else "·"}  ${r.word}   [$where]   score ${SuggestInspector.scoreText(r.score)}", bold = r.slot >= 0))
+            val src = if (r.sources.isEmpty()) "no numbers held for this word" else r.sources.joinToString("  ·  ")
+            body.addView(note(src + (r.why?.let { "\nwhy not shown: $it" } ?: ""), small = true).apply { setPadding(dp(20), 0, dp(8), dp(4)) })
+        }
     }
 
     private fun addMeta(s: Snap, b: DecisionBreakdown.Breakdown?) {

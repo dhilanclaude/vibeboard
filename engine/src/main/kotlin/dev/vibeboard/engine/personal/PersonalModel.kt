@@ -286,10 +286,10 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
      * For the next-word predictions (dev.vibeboard.engine.predict.PersonalPredict): P_user(w | context) of each candidate (folded) after [context]
      * (folded words, oldest first; the last two are used), Witten-Bell within the store over triples, pairs and words, from the words the store KNOWS
      * only (any other word gets 0: a word kept once is never lifted); and lambda, the share of the store next to the background:
-     * [lambdaMax] * c / (c + [k]) where c is the faded count of the last word as a context, or, with no such count, [lambdaWords] * N / (N + [kWords])
+     * [lambdaMax] * c / (c + [k]) where c is the faded count of the last word as a context (with [kPerType]: c / (c + [k] t), t the number of different words that followed it, the Witten-Bell form: a context the user always continues the same way gets a large share, one with many different followers a small one), or, with no such count, [lambdaWords] * N / (N + [kWords])
      * (N = faded kept words). [UserNext.level]: 2 the pair before has followers, 1 the last word has, 0 words only. Null when the store is empty or busy.
      */
-    fun userNext(context: List<String>, cands: List<String>, lambdaMax: Double, k: Double, lambdaWords: Double, kWords: Double): UserNext? = read {
+    fun userNext(context: List<String>, cands: List<String>, lambdaMax: Double, k: Double, lambdaWords: Double, kWords: Double, kPerType: Boolean = false): UserNext? = read {
         if (total <= 0.0 || cands.isEmpty()) return@read null
         val s = scale()
         val n0 = total / s
@@ -305,7 +305,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             if (cuv > 0 && tuv > 0) pr = (cntOf(cx.entUV(id)) / s + tuv * pr) / (cuv + tuv)
             p[i] = pr
         }
-        val lambda = if (cv > 0) lambdaMax * cv / (cv + k) else if (kWords >= 0) lambdaWords * n0 / (n0 + kWords) else 0.0
+        val lambda = if (cv > 0) lambdaMax * cv / (cv + k * (if (kPerType) maxOf(1.0, tv) else 1.0)) else if (kWords >= 0) lambdaWords * n0 / (n0 + kWords) else 0.0
         UserNext(lambda, p, if (cuv > 0) 2 else if (cv > 0) 1 else 0)
     }
 

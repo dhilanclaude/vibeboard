@@ -52,6 +52,8 @@ object EditorTrace {
     /** the user's switch vb_debug_trace_private (read at each start): entries from private fields are recorded, without fingerprints and marked priv=1 */
     @Volatile private var privateSwitch = false
     private fun priv() = fieldPrivate || dev.vibeboard.collect.Keep.isPrivate()
+    /** callers that add their own fingerprints to an entry: false in a private field (its entries carry none) */
+    @JvmStatic fun fingerprintsAllowed(): Boolean = !priv()
     /** how often the editor connection handed to [wrap] changed (ic=): a new number is a new connection */
     private var connectionGen = 0
     /** life cycle of the keyboard as the system last told it: b=bound, i=input started (onStartInput, not yet finished), v=input view started, w=window shown */

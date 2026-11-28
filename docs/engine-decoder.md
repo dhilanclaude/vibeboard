@@ -4745,7 +4745,81 @@ Tests: VbPrivateFieldsTest (every password variation closes the gate; nothing ke
 **Not verified.** The effect of the new tail and move rates on a phone (the simulation's numbers are in the change's notes); How We Type is Finnish
 transcription typing on one phone model, so its numbers are a reference, not every typist.
 
-## 105. Long-press symbols use (branch p2-symbolpos; no rule version change, no default changed, export schema unchanged)
+## 105. One ranking of the next word, the inspector's Suggestions page, and a strip drawn once (branch p2-predinspect, no rule version change, no default changed)
+
+**The case.** A word the user often types after another (synthetic: "lmao" followed by "purple monkey", six times) appeared on the strip
+right after the space and was replaced about 90 ms later by generic words. Emulator, build 139, editor trace: the keyboard's own strip at
+the space (one word, from its history), then the model's strip 91 ms later with three other words. The keyboard's strip comes first
+(HeliBoard's next-word prediction from its history dictionary); the model's answer replaces it (`PredictController.deliver`; words of the
+first picture keep their slot only if they are among the model's best three, `StripArranger`). The model's ranking did take the user's
+evidence into account, but only as a bounded factor: the personal store's weight (section 19) is capped at 50x and normalized, the history
+boost at 64x. The inspector's page shows the numbers of the case: the model gives the follower ln P -14.4, "the" -7.5 and "lmao" -5.3; the
+store's weight is at its cap (x50, +3.9 nats), so the follower stays 3 nats behind and is pushed out, however often the user typed it.
+Not the cause: the key-target table request at the space (no strip result), completions (not used after a space), the paste chip and the
+neutral strip (not drawn in this case).
+
+**The rule.** With the model, the strip's next words come from one ranking that mixes the pipeline's own distribution with the user's:
+
+    P(w) = (1 - lambda) P_bg(w) + lambda P_user(w | context),   lambda = 0.7 c / (c + 4 t)
+
+P_bg is the pipeline's score as before (model, n-gram, the store's personal weight) turned into probabilities over the candidates with the
+model's own mass on them (M exp(s_w) / sum exp(s), M = sum of the candidates' model probabilities); P_user is the store's own estimate
+(`PersonalModel.userNext`: Witten-Bell over its triples, pairs and words, known words only); c is the faded count of the last word as a context
+in the store and t the number of different words that followed it (the Witten-Bell form: a word the user always continues the same way gets a
+large share, a word with many different followers a small one). With no evidence for the context (c = 0) the ranking is exactly the old one.
+A known word of the user that the model cannot score keeps lambda P_user. `PersonalPredictParams.mix`, `Predictor.rank` (`mixRank`),
+`PersonalPredict.WITH_MODEL`. The strip without the model keeps its own mixture (section 22). A later stage can still change the strip, but a
+slot backed by the user's evidence is pushed out only if the combined ranking puts another word above it.
+
+**Public data** (`EvalMain ppred` with `mix=L:K:B:T`, the 24 public chat writers of section 22, history = the words right before the test
+text, test = the next 1,000 positions with the model; settings chosen on the odd writers by the mean top-3 rate at 100 / 1,000 / 10,000
+words over lambdaMax 0.5-1, k 0.5-32, with and without the follower count t, with and without the store's weight in the background;
+held-out even writers, 12,000 positions per history size, top-1 / top-3 %):
+
+| history | model only | the store only | today | one ranking |
+|---:|---|---|---|---|
+| 100 | 13.43 / 22.96 | 0.78 / 0.84 | 13.53 / 22.95 | 13.56 / 22.97 |
+| 1,000 | 14.59 / 24.52 | 4.03 / 6.28 | 14.71 / 24.80 | 14.73 / 24.73 |
+| 10,000 | 14.62 / 24.54 | 8.15 / 13.80 | 14.79 / 24.94 | 15.00 / 25.65 |
+| 10,000, contexts with c >= 3 (7,206) | 15.81 / 26.28 | 11.62 / 20.46 | 16.00 / 26.82 | 16.25 / 27.98 |
+
+"Model only" = the model and the n-gram without the user's history; "the store only" = the store's three most frequent continuations.
+Without the follower count (lambda = 0.7 c / (c + 4)) the mixture lost top-3 at 1,000 words (24.04 against 24.80): frequent words have
+large counts and many followers. The dev writers gave the same picture (mean top-3 23.41 against 23.40 today, top-1 13.47 against 13.38).
+So the rule costs nothing measurable on average and helps where the user has a real habit; the reported case is the extreme of it.
+
+**The user's exports** (aggregates only, six exports, 12,662 next-word events): the model's answer replaced the strip in 4,490 events,
+equalled it in 100, was late in 94 and was voided by typing or a touch in 7,111; its time to the main thread p50 65 ms, p75 80 ms, p90
+105 ms. Strips the keyboard kept had a slot from the user's history in 89 % of events, strips the model replaced in 66 %. 14 predictions
+were taken (10 history, 3 model, 1 table): too few to measure the rule's effect on what the user takes; the exports carry no words, so the
+rule cannot be replayed on them.
+
+**A strip drawn once** (`StripHold`): when the model is warm and quick (at least 4 answers, the last within 60 s, 3 of 4 recent answers
+within 105 ms), the keyboard's own next-word strip waits the 75th percentile of the recent answer times plus 15 ms (at most 120 ms) and
+the model's answer is drawn in its place; every other outcome (same words, late, void, no request, a touch, a key) draws the keyboard's
+strip at once, at the latest at the end of the wait. Only the drawing waits. On the user's phone (p75 80 ms) that is about 95 ms.
+
+**The Suggestions page** (decision inspector, second tab): the pictures of the strip since the last key (stage: keyboard, model,
+personal, start, typing, neutral, paste chip; ms after the key; the words by slot), what each stage did with its answer (shown, same words,
+late, typed or touched since, newer request), then the candidates: the words on the strip first, then the best others (about 13), each with
+the numbers of its sources (the keyboard's rank and dictionary with its score, the n-gram's ln P, the model's ln P, the personal weight or
+history boost, the store's P_user and share), the combined score and rank of the stage that decided, and why a better-ranked word is not
+shown. Live data only: references to what the stages computed anyway, held for the current position while the inspector's setting is on;
+nothing is stored or exported. On the emulator, in the minutes after an install the model's next-word answers came late (800 to 920 ms,
+so the page showed the keyboard's picture and "late"); after a restart they came within 10 ms of the keyboard's strip again, with the
+inspector on or off. Not explained.
+
+**Emulator, after** (test build of this branch, same learned data): the keyboard's strip "purple" in the middle, the model's strip 9 ms later
+"lmao | purple | so": the follower keeps its slot, generic words fill the others. The page shows it first with the store's P_user 86 %, share
+0.42 (c = 6, t = 1), the model's ln P -16.4 and the personal weight at its cap.
+
+**Counters** (numbers only, `pred.*`, docs/vibeboard-collect-schema.md): `pred.strip_first`, `pred.strip_replaced_500`,
+`pred.strip_hist_out_500`, `pred.take_hist|dict|table|model|store|other`. The editor trace's `cb=strip` lines carry the stage, the
+per-slot fingerprints and the history slots (never the words).
+
+**Not measured:** the hold and the page's cost on a phone; HeliBoard's real history dictionary when the personal store is not usable in a
+field (then the old history boost applies and a strong follower can still be pushed out); writers other than the public chat writers.
+## 106. Long-press symbols use (branch p2-symbolpos; no rule version change, no default changed, export schema unchanged)
 
 The keyboard decides which key a touch goes to with one function (`TapField`): learned key centers (per posture) plus, in the moving modes (Protected, Balanced, Free), a context term from the language model. The language model predicts letters, not symbols, so when a long press asks for a symbol the context should not decide which key that was.
 

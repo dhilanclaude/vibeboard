@@ -82,9 +82,20 @@ class Cand(val key: String, val display: String) {
     /** ln of the personal weight (NaN: the personal store is not in use, the history boost applies) and its log code (PersonalWeights.logCode) */
     var personalLn = Double.NaN
     var personalCode = 0
+    /** the mixture ([PersonalPredictParams.mix]): the store's own P_user(word | context) and the store's share lambda for this context (0: no mixture) */
+    var userP = 0.0
+    var mixLambda = 0.0
 }
 
-class Ranked(val display: String, val source: Int, val modelLp: Double, val boostLn: Double, val score: Double, val historyRank: Int, val personalCode: Int = 0)
+/**
+ * One candidate of the model's ranking: [score] the combined score it is ranked by (ln P of the mixture when [lambda] > 0, else the pipeline's
+ * log-linear score), [bgP] the pipeline's own probability of it before the store's share (NaN: no mixture), [userP] the store's P_user, [assetLp] the
+ * n-gram's ln P (0: none), [sources] the [Source] mask.
+ */
+class Ranked(val display: String, val source: Int, val modelLp: Double, val boostLn: Double, val score: Double, val historyRank: Int, val personalCode: Int = 0,
+             val bgP: Double = Double.NaN, val userP: Double = 0.0, val lambda: Double = 0.0, val assetLp: Double = 0.0, val sources: Int = 0) {
+    fun withDisplay(d: String) = Ranked(d, source, modelLp, boostLn, score, historyRank, personalCode, bgP, userP, lambda, assetLp, sources)
+}
 
 /**
  * Lexicon indexed by first token. [first] is the first token of " " + display form of each lexicon word (-1 none); [extra] are words that are not in
@@ -208,7 +219,11 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
                 PersonalPredict.raiseOwnWords(pm, keys, bg, index.lexicon)
                 PersonalPredict.factors(pm, context, keys, bg, pp)?.let { f -> for ((i, c) in all.withIndex()) { c.personalLn = f.lnF[i]; c.personalCode = f.logCode(i) } }
             } else PersonalWeigher.weigh(pm, context, keys, asset ?: uni, uni, index.lexicon)?.let { w ->
-                for ((i, c) in all.withIndex()) { c.personalLn = w.lnW[i]; c.personalCode = w.logCode(i); if (asset != null) asset[i] = w.bg[i] }
+                for ((i, c) in all.withIndex()) { c.personalLn = if (pp != null && pp.mix && pp.mixBg == 1) 0.0 else w.lnW[i]; c.personalCode = w.logCode(i); if (asset != null) asset[i] = w.bg[i] }
+            }
+            if (pp != null && pp.mix) pm.userNext(context, keys, pp.lambdaMax, pp.k, 0.0, -1.0, pp.mixPerType)?.let { u ->
+                val lam = u.lambda.coerceIn(0.0, 0.99)
+                for ((i, c) in all.withIndex()) { c.userP = u.p[i]; c.mixLambda = lam }
             }
         }
         for ((i, c) in all.withIndex()) {
@@ -226,11 +241,44 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
     /** [lp]: the model's whole-word log-probabilities of [cands] in order (-infinity: not scorable, dropped). Best first, at most [n]. */
     fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0): List<Ranked> {
         val out = ArrayList<Ranked>(cands.size)
+        val lam = cands.firstOrNull()?.mixLambda ?: 0.0
+        if (lam > 0.0) return mixRank(cands, lp, n, assetBeta, lam)
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
             val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)   // the personal weight replaces the rank-based history boost
-            out.add(Ranked(c.display, Source.code(c.sources), l, boost, l + boost + assetBeta * c.assetLp, c.historyRank, c.personalCode))
+            out.add(Ranked(c.display, Source.code(c.sources), l, boost, l + boost + assetBeta * c.assetLp, c.historyRank, c.personalCode, assetLp = c.assetLp, sources = c.sources))
+        }
+        out.sortByDescending { it.score }
+        return out.take(n)
+    }
+
+    /**
+     * The mixture ([PersonalPredictParams.mix]): the pipeline's log-linear scores s (as in [rank]) become probabilities over the scorable candidates with
+     * the model's own mass on them, P_bg(w) = M exp(s_w) / sum exp(s) with M = sum P_model(w); then P(w) = (1 - lambda) P_bg(w) + lambda P_user(w), ranked
+     * by ln P. A word the store knows but the model cannot score keeps lambda P_user (the user's slang is not dropped). With lambda = 0 this is [rank].
+     */
+    private fun mixRank(cands: List<Cand>, lp: DoubleArray, n: Int, assetBeta: Double, lam: Double): List<Ranked> {
+        val s = DoubleArray(cands.size) { Double.NEGATIVE_INFINITY }
+        var mass = 0.0; var smax = Double.NEGATIVE_INFINITY
+        for ((i, c) in cands.withIndex()) {
+            val l = lp.getOrNull(i) ?: continue
+            if (!l.isFinite()) continue
+            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
+            s[i] = l + boost + assetBeta * c.assetLp
+            mass += exp(l); if (s[i] > smax) smax = s[i]
+        }
+        var z = 0.0
+        for (v in s) if (v.isFinite()) z += exp(v - smax)
+        val m = mass.coerceAtMost(1.0)
+        val out = ArrayList<Ranked>(cands.size)
+        for ((i, c) in cands.withIndex()) {
+            val l = lp.getOrNull(i) ?: Double.NEGATIVE_INFINITY
+            val bg = if (s[i].isFinite() && z > 0) m * exp(s[i] - smax) / z else 0.0
+            val p = (1 - lam) * bg + lam * c.userP
+            if (p <= 0.0) continue
+            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
+            out.add(Ranked(c.display, Source.code(c.sources), l, boost, ln(p), c.historyRank, c.personalCode, bg, c.userP, lam, c.assetLp, c.sources))
         }
         out.sortByDescending { it.score }
         return out.take(n)
