@@ -92,14 +92,14 @@ object Cpu {
     @Volatile private var pairNs = 0L
 
     @JvmStatic fun begin(): Long {
-        if (!enabled) return 0L
+        if (!enabled || Keep.isPassword()) return 0L   // nothing is measured in a password field
         val t = clock()   // 0: no thread clock on this device (or a test): nothing is measured
         if (t != 0L) pairs.incrementAndGet()
         return t
     }
 
     @JvmStatic fun end(stage: Stage, t0: Long) {
-        if (t0 == 0L) return
+        if (t0 == 0L || Keep.isPassword()) return
         val d = clock() - t0
         if (d >= 0) ns.addAndGet(stage.ordinal, d)
         calls.incrementAndGet(stage.ordinal)
@@ -107,7 +107,7 @@ object Cpu {
 
     /** CPU time measured elsewhere (the model's threads) */
     @JvmStatic fun add(stage: Stage, nanos: Long, count: Int = 1) {
-        if (!enabled || nanos < 0) return
+        if (!enabled || Keep.isPassword() || nanos < 0) return
         ns.addAndGet(stage.ordinal, nanos); calls.addAndGet(stage.ordinal, count.toLong())
     }
 
@@ -117,7 +117,7 @@ object Cpu {
     }
 
     /** one committed word typed or picked (not a prediction picked): the denominator of every figure */
-    @JvmStatic fun word() { words.incrementAndGet() }
+    @JvmStatic fun word() { if (!Keep.isPassword()) words.incrementAndGet() }
 
     fun nanosOf(stage: Stage): Long = ns.get(stage.ordinal)
     fun callsOf(stage: Stage): Long = calls.get(stage.ordinal)
@@ -200,7 +200,7 @@ object Cpu {
 
     /** One model call: [wallNs] from the start to the end of the job, [cpuNs] of the model's threads in it, under the settings in effect. */
     @JvmStatic fun modelCall(wallNs: Long, cpuNs: Long, threads: Int, poll: Int) {
-        if (!enabled || wallNs < 0) return
+        if (!enabled || Keep.isPassword() || wallNs < 0) return
         val s = slot(threads, poll)
         mLastSlot = s
         mCalls.incrementAndGet(s); mWallNs.addAndGet(s, wallNs); mCpuNs.addAndGet(s, cpuNs.coerceAtLeast(0L))

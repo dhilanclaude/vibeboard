@@ -153,6 +153,7 @@ object EditorTrace {
     /** one entry: d= is the duration of a call in ms (wall clock on the calling thread); cursor= is the keyboard's expected selection
      *  (start, and ..end when it is a range; -1 = unknown), nest= its batch-edit depth, slow=1 while it is in the slow-connection mode */
     @Synchronized private fun add(kind: String, name: String, args: String, result: String, nanos: Long) {
+        if (dev.vibeboard.collect.Keep.isPassword()) { dev.vibeboard.collect.Keep.allowed(); return } // a password field: never recorded, whatever the switch says, not even as a gap; only the refusal is counted in memory
         val priv = priv()
         if (priv && !privateSwitch) { dev.vibeboard.collect.Keep.allowed(); dropped++; return } // nothing is kept from a private field; only the number of refusals is counted
         if (!priv && dropped > 0) { val n = dropped; dropped = 0; addEntry("cb", "private-gap", "events=$n", "", -1, false) } // one entry says why the trace has a hole

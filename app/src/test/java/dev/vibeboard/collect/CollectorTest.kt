@@ -174,6 +174,11 @@ class CollectorTest {
             r.word("secret"); r.word("hello", "hallo")
             r.c.lastCommitReverted(); r.c.composingRestarted("x"); r.c.flush()
             assertTrue(r.store.cells.isEmpty() && r.store.hists.isEmpty() && r.store.race.isEmpty() && r.store.sample.isEmpty(), "$cls")
+            if (cls == FieldClass.PASSWORD) { // nothing at all: not even the count of words
+                assertTrue(r.store.counters.isEmpty(), "$cls: no counter")
+                assertTrue(r.c.keepsNothing, "$cls: the gate is closed for it")
+                continue
+            }
             assertEquals(setOf(CounterKey(r.week, Counter.skipped(cls))), r.store.counters.keys, "$cls")
             assertEquals(2L, r.store.counters.values.single())
         }

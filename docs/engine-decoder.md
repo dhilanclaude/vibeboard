@@ -2077,7 +2077,7 @@ starts persisting something without being one of the gated stores or a reviewed 
 **What is not covered.** HeliBoard's own learning (user history dictionary) keeps HeliBoard's own gating (`mIncognitoModeEnabled`), which
 already learns nothing in these fields. A key-target job that finishes after the next ordinary field has started, more than 2 s after the private
 field ended, could still record its timing entry (the jobs take milliseconds). Counters `words_skipped.incognito` and `words_skipped.no_learning`
-stop counting (nothing is kept from those fields); `words_skipped.password/email/uri/...` count as before. No export field and no decision
+stop counting (nothing is kept from those fields); `words_skipped.email/uri/...` count as before; a password field keeps nothing at all (the gate is closed for it, [Keep.isPassword]: no counter, timing entry or trace line), and a password field on the lock screen is a password field. No export field and no decision
 rule changed (no schema or rule-version bump).
 
 **Tests.** `VbPrivateFieldsTest` types a scripted session (slips, a decoder correction, a missed space, Backspace, a pick, a capital, an
