@@ -45,19 +45,29 @@ object TapTerms {
     fun dtBin(ms: Long): Int = when { ms < 120 -> 0; ms < 200 -> 1; ms < 300 -> 2; ms < 500 -> 3; else -> 4 }
 
     /** what the learner of gamma gets from one labeled tap: the pair's terms, the context weight that decided the tap and the mode it was decided in */
-    class GammaObs(val tap: dev.vibeboard.engine.learn.GammaTap, val gLive: Double, val mode: TapMode)
+    class GammaObs(val tap: dev.vibeboard.engine.learn.GammaTap, val gLive: Double, val mode: TapMode, val tail: Boolean = false)
 
     /**
      * For the learner of gamma ([VbLearner.onTap]; docs/engine-decoder.md, "Learning the context weight"): the label against its touch-nearest plausible
      * competitor under the decision function that decided the tap (its touch terms, the floored log priors of its context term, the core of the printed key
      * in Protected) and the context weight of that function; null without a prior snapshot, under the old rule, or without a plausible competitor.
      */
-    fun gammaTap(t: Tap, target: Int): GammaObs? {
+    fun gammaTap(t: Tap, target: Int): GammaObs? = gammaTap(t, target, KeyPriors.touchTail)
+
+    /** [gammaTap] for both touch terms: the one in effect, and the other in shadow (its gLive NaN: it decided nothing; docs/engine-decoder.md "A touch term with a tail") */
+    fun gammaTaps(t: Tap, target: Int): List<GammaObs> {
+        val live = KeyPriors.touchTail
+        val a = gammaTap(t, target, live) ?: return emptyList()
+        val b = gammaTap(t, target, !live) ?: return listOf(a)
+        return listOf(a, GammaObs(b.tap, Double.NaN, b.mode, b.tail))
+    }
+
+    private fun gammaTap(t: Tap, target: Int, tail: Boolean): GammaObs? {
         val s = t.priorSnap as? KeyPriors.Snapshot ?: return null
         if (t.priorState != KeyPriors.READY_SAME && t.priorState != KeyPriors.READY_CHANGED) return null
         if (KeyPriors.oldRule) return null
         val mode = if (KeyPriors.mode == TapMode.OFF) TapMode.PROTECTED else KeyPriors.mode
-        val field = s.field(mode)
+        val field = s.field(mode, tail)
         if (!field.isCandidate(target)) return null
         val x = Math.floor(t.x.toDouble()); val y = Math.floor(t.y.toDouble())
         val pc = if (t.stockCode != Tap.NO_CODE) t.stockCode else s.geometry.printedKey(x, y).code
@@ -70,7 +80,7 @@ object TapTerms {
         if (!rl.isFinite() || !rc.isFinite()) return null
         val rp = if (field.isCandidate(pc)) field.lnPrior(pc) - mx else rl
         val tap = dev.vibeboard.engine.learn.GammaTap(ltT - ltC, rl, rc, if (rp.isFinite()) rp else rl, field.inCore(x, y, pc), target == pc, comp == pc)
-        return GammaObs(tap, field.params.gamma, mode)
+        return GammaObs(tap, field.params.gamma, mode, tail)
     }
 
     private fun compute(t: Tap, target: Int): IntArray {

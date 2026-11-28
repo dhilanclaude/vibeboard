@@ -80,6 +80,7 @@ object VbSettingDefaults {
         "vb_swipe_preview_text" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PREVIEW_TEXT,
         "vb_swipe_typing" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING,
         "vb_test_hook" to dev.vibeboard.engine.TestHook.DEFAULT,
+        "vb_touch_tail" to dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL,
         "vb_underline_only_in_text" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT,
         "vb_url_field_search_mode" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE,
         "vb_word_memory" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_WORD_MEMORY,

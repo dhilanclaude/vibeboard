@@ -184,7 +184,12 @@ class VbLearnerTest {
         assertNull(VbLearner.model.word(key, w0, create = false, rule = VbLearner.ruleVersion() + 1))
         val fresh = VbLearner.model.word(key, w0, create = true, rule = VbLearner.ruleVersion() + 1)!!
         assertEquals(0L, fresh.events); assertEquals(resets + 1, VbLearner.model.wordResets)
-        assertNull(VbLearner.model.word(key, w0, create = false, keyV = VbLearner.keyVersion() + 1))
+        // the key decision's version does not matter to the word learner, nor does a rule version whose word features are those of today (rule 28: the learner is kept)
+        val cur = VbLearner.model.word(key, w0, create = true)!!
+        assertTrue(VbLearner.model.word(key, w0, create = false, keyV = VbLearner.keyVersion() + 1) === cur)
+        assertTrue(VbLearner.model.word(key, w0, create = false, rule = 27) === cur)
+        assertTrue(VbLearner.sameWordBasis(27, VbLearner.ruleVersion()) && VbLearner.sameWordBasis(dev.vibeboard.shadow.LiveDecoder.WORD_BASIS_SINCE, VbLearner.ruleVersion()))
+        assertFalse(VbLearner.sameWordBasis(dev.vibeboard.shadow.LiveDecoder.WORD_BASIS_SINCE - 1, VbLearner.ruleVersion()))
         // another file of the generic profile is another model
         val before = dev.vibeboard.llm.ModelProfiles.activeIdentity
         try {
@@ -201,8 +206,8 @@ class VbLearnerTest {
         l.observe(listOf(dev.vibeboard.engine.learn.Alt(-1.0, 0.0, 0.0, 2.0, false)), 4, false, -1, true, -1)
         val same = m.encode()
         val a = LearnerModel(); assertTrue(a.mergeOlder(same)); assertEquals(1, a.wordCount()); assertEquals(0, a.wordResets)
-        // a copy gathered under another rule version
-        val old = LearnerModel(); old.word(VbLearner.keyOf(mp), w0, create = true, rule = VbLearner.ruleVersion() - 1)!!.observe(
+        // a copy gathered under a rule version whose word features differ (before LiveDecoder.WORD_BASIS_SINCE)
+        val old = LearnerModel(); old.word(VbLearner.keyOf(mp), w0, create = true, rule = dev.vibeboard.shadow.LiveDecoder.WORD_BASIS_SINCE - 1)!!.observe(
             listOf(dev.vibeboard.engine.learn.Alt(-1.0, 0.0, 0.0, 2.0, false)), 4, false, -1, true, -1)
         val b = LearnerModel(); assertTrue(b.mergeOlder(old.encode())); assertEquals(0, b.wordCount()); assertEquals(1, b.wordResets)
         // a copy of format 2 (the first learner): its word block is read past, its gamma part still read

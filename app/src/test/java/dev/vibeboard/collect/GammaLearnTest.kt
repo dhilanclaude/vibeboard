@@ -117,14 +117,16 @@ class GammaLearnTest {
         train(TapMode.FREE, 1.2); train(TapMode.PROTECTED, 0.8, 4000, 3)
         val m = VbLearner.model
         val bytes = m.encode()
-        // numbers only: the header, no word blocks here, the key-decision version, three modes (Free, Protected, Balanced) of GammaEstimator.STORED numbers
-        assertEquals(12 + 12 + 24 * GammaEstimator.STORED, bytes.size)
+        // numbers only: the header, no word blocks here, then six blocks (Free, Protected, Balanced; the single Gaussian, then the tail), each with its mode, touch term
+        // and key-decision version and GammaEstimator.STORED numbers (format 4)
+        assertEquals(12 + 8 + 6 * (12 + 8 * GammaEstimator.STORED), bytes.size)
         val taps = m.gammaFree.taps; val est = m.gammaFree.estimate.value; val resets = m.gammaResets
         m.clear(); assertTrue(m.mergeOlder(bytes))
         assertEquals(taps, m.gammaFree.taps); assertEquals(est, m.gammaFree.estimate.value, 1e-12); assertEquals(resets, m.gammaResets)
-        // another key-decision version: dropped (and counted)
-        val other = bytes.copyOf(); ByteBuffer.wrap(other).putInt(12, KeyDecision.VERSION + 1)
-        m.clear(); assertTrue(m.mergeOlder(other)); assertEquals(0L, m.gammaFree.taps); assertEquals(0L, m.gammaProtected.taps); assertEquals(resets + 1, m.gammaResets)
+        // another key-decision version of Free's block: that block is dropped (and counted), Protected's stays
+        val pTaps = m.gammaProtected.taps
+        val other = bytes.copyOf(); ByteBuffer.wrap(other).putInt(28, KeyDecision.version(TapMode.FREE, false) + 1)
+        m.clear(); assertTrue(m.mergeOlder(other)); assertEquals(0L, m.gammaFree.taps); assertEquals(pTaps, m.gammaProtected.taps); assertEquals(resets + 1, m.gammaResets)
         // a copy of the earlier format (1: words, the old 15 gamma numbers, the version): its gamma statistics are dropped, the copy is read
         val old = ByteBuffer.allocate(12 + 15 * 8 + 4).putInt(LearnerModel.MAGIC).putInt(1).putInt(0)
         repeat(15) { old.putDouble(0.5) }; old.putInt(KeyDecision.VERSION)

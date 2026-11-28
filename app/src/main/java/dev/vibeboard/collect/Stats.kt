@@ -366,7 +366,10 @@ class StatsStore(private val random: Random = Random()) {
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
         val quiet = Quiet.on
         // every tier weighs the same (docs/engine-decoder.md, "Learning the context weight": the tiers split taps by what happened to the word)
-        if (!quiet) { val tl = Cpu.begin(); try { TapTerms.gammaTap(tap, l.target)?.let { VbLearner.onTap(it, when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 }) } } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
+        // both touch terms: the one in effect and the other in shadow, each to its own learner (docs/engine-decoder.md "A touch term with a tail")
+        if (!quiet) { val tl = Cpu.begin(); try { val tn = when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 }; for (o in TapTerms.gammaTaps(tap, l.target)) VbLearner.onTap(o, tn) } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
+        // a learner block of the context weight that is empty while its sibling has learned is re-estimated once from the tap sample (LearnerSeed)
+        if (!quiet && LearnerSeed.pending()) { val ts = Cpu.begin(); try { LearnerSeed.seed(tap, this) } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, ts) }
         changes++
         val pid = profileId(g)
         val p = tap.pitch.toDouble()
@@ -383,6 +386,7 @@ class StatsStore(private val random: Random = Random()) {
         if (!quiet) {
             val ts = Cpu.begin()
             VbPosture.shadow(tap, l.target, this, week)
+            TailShadow.observe(tap, l.target, tier == Tier.PLAIN, this, week)
             if (tap.code != l.target) {
                 val k = ConfusionKey(pid, week, tier, l.target, tap.code)
                 confusion[k] = (confusion[k] ?: 0L) + 1

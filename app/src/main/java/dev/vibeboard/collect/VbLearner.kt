@@ -30,26 +30,43 @@ class LearnerModel : StorePayload {
     // Balanced: the margin under its cap on the context lead; its own statistics (a copy written before Balanced existed has none: it starts empty)
     val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
     val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.KeyPriors.CAP_NATS)
-    fun gamma(m: TapMode): GammaEstimator? = when (m) { TapMode.FREE -> gammaFree; TapMode.BALANCED -> gammaBalanced; TapMode.PROTECTED -> gammaProtected; TapMode.OFF -> null }
+    // the touch term with the tail (dev.vibeboard.engine.KeyPriors.touchTail): its own statistics per mode, learned whichever term is in effect (shadow for the other),
+    // centered on its own default (docs/engine-decoder.md "A touch term with a tail")
+    val tailFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_TAIL_FREE)
+    val tailBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_TAIL_BALANCED, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
+    val tailProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_TAIL_PROTECTED, dev.vibeboard.engine.KeyPriors.CAP_NATS)
+    fun gamma(m: TapMode): GammaEstimator? = gamma(m, false)
+    fun gamma(m: TapMode, tail: Boolean): GammaEstimator? = if (tail) when (m) { TapMode.FREE -> tailFree; TapMode.BALANCED -> tailBalanced; TapMode.PROTECTED -> tailProtected; TapMode.OFF -> null }
+        else when (m) { TapMode.FREE -> gammaFree; TapMode.BALANCED -> gammaBalanced; TapMode.PROTECTED -> gammaProtected; TapMode.OFF -> null }
+    /** every block with its mode and touch term (the stored order) */
+    private fun blocks(): List<Triple<TapMode, Boolean, GammaEstimator>> = listOf(Triple(TapMode.FREE, false, gammaFree), Triple(TapMode.PROTECTED, false, gammaProtected),
+        Triple(TapMode.BALANCED, false, gammaBalanced), Triple(TapMode.FREE, true, tailFree), Triple(TapMode.PROTECTED, true, tailProtected), Triple(TapMode.BALANCED, true, tailBalanced))
     /** the learned value each mode may use now (null: the default), read without the lock by the key decision */
     @Volatile var effectFree: Double? = null; private set
     @Volatile var effectProtected: Double? = null; private set
     @Volatile var effectBalanced: Double? = null; private set
-    @Synchronized fun publish() { effectFree = gammaFree.inEffect(); effectProtected = gammaProtected.inEffect(); effectBalanced = gammaBalanced.inEffect() }
+    @Volatile var effectTailFree: Double? = null; private set
+    @Volatile var effectTailProtected: Double? = null; private set
+    @Volatile var effectTailBalanced: Double? = null; private set
+    @Synchronized fun publish() {
+        effectFree = gammaFree.inEffect(); effectProtected = gammaProtected.inEffect(); effectBalanced = gammaBalanced.inEffect()
+        effectTailFree = tailFree.inEffect(); effectTailProtected = tailProtected.inEffect(); effectTailBalanced = tailBalanced.inEffect()
+    }
     @Volatile private var changes = 0L
 
     override fun changeCount() = changes
-    @Synchronized override fun clear() { words.clear(); gammaFree.clear(); gammaProtected.clear(); gammaBalanced.clear(); publish(); changes++ }
+    @Synchronized override fun clear() { words.clear(); for (b in blocks()) b.third.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
 
     /**
-     * The learner of the model [key] (its file's identity, see [VbLearner.keyOf]) with defaults [w0], gathered under the decision rule version [rule] and the key
-     * decision version [keyV] (made if [create]). Statistics of another version, or of the same model with other defaults, are not used: with [create] they are
-     * replaced by an empty learner (counted in [wordResets]), without it there is none.
+     * The learner of the model [key] (its file's identity, see [VbLearner.keyOf]) with defaults [w0], gathered under the decision rule version [rule] (made if
+     * [create]). Statistics of a rule version whose word features differ ([VbLearner.sameWordBasis]), or of the same model with other defaults, are not used:
+     * with [create] they are replaced by an empty learner (counted in [wordResets]), without it there is none. The key decision's version does not matter
+     * here: the word learner's features (the decoder's touch and language-model terms of each reading against the typed string) do not depend on it.
      */
     @Synchronized fun word(key: Int, w0: WordWeights, create: Boolean, rule: Int = VbLearner.ruleVersion(), keyV: Int = VbLearner.keyVersion()): WordLearner? {
         words[key]?.let {
-            if (it.w0 == w0 && it.ruleVersion == rule && it.keyVersion == keyV) return it
+            if (it.w0 == w0 && VbLearner.sameWordBasis(it.ruleVersion, rule)) return it
             if (!create) return null
             words.remove(key); wordResets++
         }
@@ -64,8 +81,11 @@ class LearnerModel : StorePayload {
     @Volatile var wordResets = 0
     /** how many copies read since the start had gamma statistics of another key-decision version (dropped; docs section "Key-decision version") */
     @Volatile var gammaResets = 0
+    /** labeled taps of the tap sample learned by blocks re-estimated since the start ([LearnerSeed]) */
+    @Volatile var seeded = 0
     @Synchronized fun wordCount() = words.size
     @Synchronized fun <T> withWords(block: (Map<Int, WordLearner>) -> T): T = block(words)
+
 
     @Synchronized override fun encode(): ByteArray {
         val bo = ByteArrayOutputStream()
@@ -75,29 +95,35 @@ class LearnerModel : StorePayload {
                 o.writeInt(k); o.writeInt(l.ruleVersion); o.writeInt(l.keyVersion); o.writeDouble(l.w0.ngram); o.writeDouble(l.w0.model)
                 for (v in l.encode()) o.writeDouble(v)
             }
-            o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION)   // the version of the key decision the gamma statistics were gathered under
-            o.writeInt(3); o.writeInt(GammaEstimator.STORED)               // three modes: Free, Protected, Balanced (two before Balanced existed)
-            for (v in gammaFree.encode()) o.writeDouble(v)
-            for (v in gammaProtected.encode()) o.writeDouble(v)
-            for (v in gammaBalanced.encode()) o.writeDouble(v)
+            // format 4: each block of the context weight's statistics with its mode, its touch term and the key-decision version of that pair it was gathered under
+            val bl = blocks()
+            o.writeInt(bl.size); o.writeInt(GammaEstimator.STORED)
+            for ((m, tail, g) in bl) {
+                o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail))
+                for (v in g.encode()) o.writeDouble(v)
+            }
         }
         return bo.toByteArray()
     }
 
-    /** an older copy (the file, a backup) is added: a model block that has learned nothing here is taken whole, else its sums are added to ours */
+    /**
+     * An older copy (the file, a backup) is added: a model block that has learned nothing here is taken whole, else its sums are added to ours. A block of the
+     * context weight is used only if the key decision of its mode and touch term has the version it was gathered under (each block on its own: a change of
+     * Balanced's rule leaves Free's statistics alone); copies of format 3 (one version for every mode, the single Gaussian) are read as such.
+     */
     @Synchronized override fun mergeOlder(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return true
         val blocks = ArrayList<Pair<Int, WordLearner>>()
-        val gf = GammaEstimator(gammaFree.g0, gammaFree.cap); val gp = GammaEstimator(gammaProtected.g0, gammaProtected.cap); val gb = GammaEstimator(gammaBalanced.g0, gammaBalanced.cap)
-        var gammaOld = false   // the copy's gamma statistics came from another version of the key decision, or from the older learner (format 1): they are dropped
+        val read = ArrayList<Pair<GammaEstimator, GammaEstimator>>()   // (ours, the copy's)
+        var gammaOld = 0   // blocks of the copy gathered under another version of their key decision, or by the older learner (format 1): dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                 if (i.readInt() != MAGIC) return false
                 val format = i.readInt()
-                if (format != VERSION && format != 2 && format != 1) return false
+                if (format != VERSION && format != 3 && format != 2 && format != 1) return false
                 val n = i.readInt()
                 if (n < 0 || n > 64) return false
-                if (format != VERSION) {
+                if (format <= 2) {
                     // formats 1 and 2: word blocks of the first learner (kept words at a quarter, signals at four times that, no version): read past, not used
                     // (docs/engine-decoder.md, "Learner review")
                     repeat(n) { i.readInt(); i.readDouble(); i.readDouble(); repeat(OLD_STORED) { i.readDouble() } }
@@ -108,26 +134,45 @@ class LearnerModel : StorePayload {
                     if (!l.decode(DoubleArray(WordLearner.STORED) { i.readDouble() })) return false
                     blocks.add(k to l)
                 }
-                if (format == 1) gammaOld = true   // the earlier learner of gamma (15 numbers, a weighted estimator): its statistics are not used
-                else {
-                    val gv = i.readInt(); val modes = i.readInt(); val stored = i.readInt()
-                    if (gv != dev.vibeboard.engine.decode.KeyDecision.VERSION || (modes != 2 && modes != 3) || stored != GammaEstimator.STORED) gammaOld = true
-                    else {
-                        if (!gf.decode(DoubleArray(stored) { i.readDouble() })) return false
-                        if (!gp.decode(DoubleArray(stored) { i.readDouble() })) return false
-                        if (modes == 3 && !gb.decode(DoubleArray(stored) { i.readDouble() })) return false
+                when (format) {
+                    1 -> gammaOld++   // the earlier learner of gamma (15 numbers, a weighted estimator): its statistics are not used
+                    2, 3 -> {
+                        // one key-decision version for every block; Free, Protected (and Balanced since it exists), all of the single Gaussian
+                        val gv = i.readInt(); val modes = i.readInt(); val stored = i.readInt()
+                        if ((modes != 2 && modes != 3) || stored != GammaEstimator.STORED) gammaOld++
+                        else for (m in listOf(TapMode.FREE, TapMode.PROTECTED, TapMode.BALANCED).take(modes)) {
+                            val ours = gamma(m, false)!!
+                            val g = GammaEstimator(ours.g0, ours.cap)
+                            if (!g.decode(DoubleArray(stored) { i.readDouble() })) return false
+                            if (gv == dev.vibeboard.engine.decode.KeyDecision.version(m, false)) read.add(ours to g) else gammaOld++
+                        }
+                    }
+                    else -> {
+                        val nb = i.readInt(); val stored = i.readInt()
+                        if (nb < 0 || nb > 16 || stored != GammaEstimator.STORED) return false
+                        repeat(nb) {
+                            val mo = i.readInt(); val tail = i.readInt() == 1; val v = i.readInt()
+                            val vals = DoubleArray(stored) { i.readDouble() }
+                            val m = TapMode.entries.getOrNull(mo)
+                            val ours = m?.let { gamma(it, tail) }
+                            if (ours == null) return@repeat
+                            if (v != dev.vibeboard.engine.decode.KeyDecision.version(m, tail)) { gammaOld++; return@repeat }
+                            val g = GammaEstimator(ours.g0, ours.cap)
+                            if (!g.decode(vals)) return false
+                            read.add(ours to g)
+                        }
                     }
                 }
             }
         } catch (_: Exception) { return false }
         for ((k, old) in blocks) {
-            if (old.ruleVersion != VbLearner.ruleVersion() || old.keyVersion != VbLearner.keyVersion()) { wordResets++; continue }   // gathered under another version: not used
+            if (!VbLearner.sameWordBasis(old.ruleVersion, VbLearner.ruleVersion())) { wordResets++; continue }   // gathered under other word features: not used
             val cur = words[k]
-            if (cur == null || cur.events == 0L || cur.w0 != old.w0 || cur.ruleVersion != old.ruleVersion || cur.keyVersion != old.keyVersion) words[k] = old
+            if (cur == null || cur.events == 0L || cur.w0 != old.w0 || !VbLearner.sameWordBasis(cur.ruleVersion, old.ruleVersion)) words[k] = old
             else cur.addOlder(old)
         }
-        if (gammaOld) gammaResets++
-        else for ((cur, old) in listOf(gammaFree to gf, gammaProtected to gp, gammaBalanced to gb)) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
+        if (gammaOld > 0) gammaResets++
+        for ((cur, old) in read) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
         publish()
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
         changes++
@@ -139,8 +184,12 @@ class LearnerModel : StorePayload {
     companion object {
         const val MAX_MODELS = 3
         const val MAGIC = 0x56424c57   // "VBLW"
-        /** 3: word blocks carry the decision rule and key decision versions and the two label models' sums ([WordLearner.STORED] numbers); copies of formats 1 and 2 are read past (their word statistics are not used; format 1 also drops its gamma statistics) */
-        const val VERSION = 3
+        /**
+         * 3: word blocks carry the decision rule and key decision versions and the two label models' sums ([WordLearner.STORED] numbers); copies of formats 1 and 2
+         * are read past (their word statistics are not used; format 1 also drops its gamma statistics). 4: the context weight's blocks each carry their mode,
+         * touch term and key-decision version (six blocks: Free, Protected, Balanced with the single Gaussian, then with the tail); format 3 is still read.
+         */
+        const val VERSION = 4
         /** the numbers of a word block of formats 1 and 2 */
         const val OLD_STORED = 82
     }
@@ -214,8 +263,16 @@ object VbLearner {
 
     /** the model the statistics belong to: its profile and, where known, its file (two files of the generic profile are two models) */
     @JvmStatic fun keyOf(p: dev.vibeboard.llm.ModelProfile) = p.id.hashCode() * 31 + dev.vibeboard.llm.ModelProfiles.activeIdentity.toInt()
-    /** the versions the statistics belong to: the live decision rule and the key decision (a change of either empties the learner of a model) */
+    /** the versions the statistics belong to: the live word decision rule (see [sameWordBasis]) and the key decision (recorded with a word block, no longer compared) */
     @JvmStatic fun ruleVersion() = dev.vibeboard.shadow.LiveDecoder.RULE_VERSION
+    /**
+     * Whether word statistics gathered under rule versions [a] and [b] have the same features: every version from [dev.vibeboard.shadow.LiveDecoder.WORD_BASIS_SINCE] on
+     * does (rules that changed only the key decision, or only how a decision is taken from the same terms, do not reset the learner); before it, only the same version.
+     */
+    @JvmStatic fun sameWordBasis(a: Int, b: Int): Boolean {
+        val s = dev.vibeboard.shadow.LiveDecoder.WORD_BASIS_SINCE; val r = dev.vibeboard.shadow.LiveDecoder.RULE_VERSION
+        return a == b || (a in s..r && b in s..r)
+    }
     @JvmStatic fun keyVersion() = dev.vibeboard.engine.decode.KeyDecision.VERSION
     private fun defaultsOf(p: dev.vibeboard.llm.ModelProfile) = WordWeights.defaults(p.ngramWeight, p.modelWeight)
 
@@ -227,10 +284,11 @@ object VbLearner {
         return synchronized(model) { if (l.isDefault()) null else l.weights() }
     }
 
-    /** the learned context weight of mode [m] the key decision uses: null with its switch off, before the store is read, or while the evidence is short */
-    @JvmStatic fun learnedGamma(m: TapMode): Double? {
+    /** the learned context weight of mode [m] with the touch term [tail] the key decision uses: null with its switch off, before the store is read, or while the evidence is short */
+    @JvmStatic @JvmOverloads fun learnedGamma(m: TapMode, tail: Boolean = dev.vibeboard.engine.KeyPriors.touchTail): Double? {
         if (!learnGamma || !loaded) return null
-        return when (m) { TapMode.FREE -> model.effectFree; TapMode.BALANCED -> model.effectBalanced; TapMode.PROTECTED -> model.effectProtected; TapMode.OFF -> null }
+        return if (tail) when (m) { TapMode.FREE -> model.effectTailFree; TapMode.BALANCED -> model.effectTailBalanced; TapMode.PROTECTED -> model.effectTailProtected; TapMode.OFF -> null }
+        else when (m) { TapMode.FREE -> model.effectFree; TapMode.BALANCED -> model.effectBalanced; TapMode.PROTECTED -> model.effectProtected; TapMode.OFF -> null }
     }
 
     // ---- learning
@@ -300,16 +358,44 @@ object VbLearner {
 
     /**
      * A labeled tap (Stats.addLabel, behind [Keep]; numbers only): the label against its nearest plausible competitor ([TapTerms.gammaTap]) and its tier
-     * (0 kept, 1 autocorrected, 2 picked or corrected by the user: every tier weighs the same), learned by the estimator of the mode it was decided in.
+     * (0 kept, 1 autocorrected, 2 picked or corrected by the user: every tier weighs the same), learned by the estimator of the mode it was decided in and of the touch term its terms were computed with ([TapTerms.GammaObs.tail]: the term in effect
+     * and, in shadow, the other one, whose [TapTerms.GammaObs.gLive] is NaN: it decided nothing, so the monitor does not judge it).
      */
     @JvmStatic fun onTap(o: TapTerms.GammaObs, tier: Int) {
         if (Quiet.on || !loaded || !Keep.allowed()) return
-        run { observeTap(o.tap, tier, o.gLive, o.mode) }
+        run { observeTap(o.tap, tier, o.gLive, o.mode, o.tail) }
     }
 
     /** the learning step itself (the learner's thread; tests and the test hook call it directly) */
-    @JvmStatic fun observeTap(t: GammaTap, tier: Int, gLive: Double, m: TapMode) {
-        synchronized(model) { val g = model.gamma(m) ?: return; g.observe(t, tier, gLive); model.publish(); model.touched() }
+    @JvmStatic @JvmOverloads fun observeTap(t: GammaTap, tier: Int, gLive: Double, m: TapMode, tail: Boolean = false) {
+        synchronized(model) { val g = model.gamma(m, tail) ?: return; g.observe(t, tier, gLive); model.publish(); model.touched() }
+        scheduleSave()
+    }
+
+    /** whether the store has been read */
+    @JvmStatic fun isLoaded() = loaded
+
+    /** the blocks of the context weight to re-estimate from the tap sample ([LearnerSeed]): empty while the sibling (same mode, other touch term) has learned */
+    @JvmStatic fun seedWanted(): List<Pair<TapMode, Boolean>> {
+        if (!loaded) return emptyList()
+        return synchronized(model) {
+            listOf(TapMode.FREE, TapMode.PROTECTED, TapMode.BALANCED).flatMap { m -> listOf(false, true).map { m to it } }
+                .filter { (m, tail) -> model.gamma(m, tail)!!.taps == 0L && model.gamma(m, !tail)!!.taps > 0L }
+        }
+    }
+
+    /** [LearnerSeed]'s taps learned by the blocks they were computed for (each only while still empty), on the learner's thread; counted in [LearnerModel.seeded] */
+    @JvmStatic fun seedBlocks(taps: Map<Pair<TapMode, Boolean>, List<Pair<GammaTap, Int>>>) = run {
+        synchronized(model) {
+            for ((k, list) in taps) {
+                val g = model.gamma(k.first, k.second) ?: continue
+                if (g.taps != 0L || list.isEmpty()) continue
+                for ((t, tier) in list) g.observe(t, tier, Double.NaN)
+                g.refresh()
+                model.seeded += list.size
+            }
+            model.publish(); model.touched()
+        }
         scheduleSave()
     }
 
@@ -335,11 +421,11 @@ object VbLearner {
     /** what the data screen shows of the learned context weight of [m] (numbers only) */
     class GammaSummary(val estimate: Double, val lo: Double, val hi: Double, val nEff: Double, val ready: Boolean, val applied: Double, val taps: Long,
                        val autoTaps: Long, val explicitTaps: Long, val fallbacks: Long, val coolingDown: Boolean, val inUse: Boolean, val default: Double)
-    @JvmStatic fun gammaSummary(m: TapMode): GammaSummary? = synchronized(model) {
-        val g = model.gamma(m) ?: return null
+    @JvmStatic @JvmOverloads fun gammaSummary(m: TapMode, tail: Boolean = dev.vibeboard.engine.KeyPriors.touchTail): GammaSummary? = synchronized(model) {
+        val g = model.gamma(m, tail) ?: return null
         val e = g.estimate
         GammaSummary(e.value, e.lo, e.hi, e.nEff, e.ready, g.applied, g.taps, g.autoTaps, g.explicitTaps, g.fallbacks, g.cooldown > 0,
-            learnGamma && loaded && dev.vibeboard.engine.ContextWeight.custom() == null && g.inEffect() != null, g.g0)
+            learnGamma && loaded && tail == dev.vibeboard.engine.KeyPriors.touchTail && dev.vibeboard.engine.ContextWeight.custom() == null && g.inEffect() != null, g.g0)
     }
 
     private fun scheduleSave() {
@@ -403,14 +489,18 @@ object VbLearner {
         out["key_table_first_age_edges"] = dev.vibeboard.engine.ModelKeyPriors.AGE_EDGES.joinToString(",")
         out["key_decision_version"] = dev.vibeboard.engine.decode.KeyDecision.VERSION.toString()
         out["learner_gamma_resets"] = model.gammaResets.toString()
+        out["learner_gamma_seeded"] = model.seeded.toString()   // schema 46: taps of the tap sample learned by re-estimated blocks (LearnerSeed)
         // schema 35: where the context weight in effect comes from, the switch of the learned one, and per mode the learner's estimate, its evidence and the applied value
         out["key_gamma_source"] = dev.vibeboard.engine.KeyPriors.gammaSource()
         out["learn_gamma_on"] = if (learnGamma) "1" else "0"
         out["learn_gamma_fields"] = "estimate,lo,hi,n_eff,ready,applied,in_use,taps,auto_taps,explicit_taps,fallbacks,cooling_down,default,fewest_wrong"
-        for ((name, m) in listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED, "balanced" to TapMode.BALANCED)) {
-            val s = gammaSummary(m) ?: continue
-            val fw = synchronized(model) { model.gamma(m)?.fewestWrong() ?: s.default }
-            out["learn_gamma_$name"] = listOf(f(s.estimate), f(s.lo), f(s.hi), String.format(java.util.Locale.ROOT, "%.0f", s.nEff), if (s.ready) "1" else "0", f(s.applied),
+        // schema 46: the touch term in effect (key_touch_tail 1: with the tail) and the key-decision version of each block; learn_gamma_tail_MODE: the tail's learner, same fields
+        out["key_touch_tail"] = if (dev.vibeboard.engine.KeyPriors.touchTail) "1" else "0"
+        out["key_decision_versions"] = listOf(false, true).flatMap { t -> listOf(TapMode.FREE, TapMode.PROTECTED, TapMode.BALANCED).map { dev.vibeboard.engine.decode.KeyDecision.version(it, t) } }.joinToString(",")
+        for (tail in listOf(false, true)) for ((name, m) in listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED, "balanced" to TapMode.BALANCED)) {
+            val s = gammaSummary(m, tail) ?: continue
+            val fw = synchronized(model) { model.gamma(m, tail)?.fewestWrong() ?: s.default }
+            out[if (tail) "learn_gamma_tail_$name" else "learn_gamma_$name"] = listOf(f(s.estimate), f(s.lo), f(s.hi), String.format(java.util.Locale.ROOT, "%.0f", s.nEff), if (s.ready) "1" else "0", f(s.applied),
                 if (s.inUse) "1" else "0", s.taps.toString(), s.autoTaps.toString(), s.explicitTaps.toString(), s.fallbacks.toString(), if (s.coolingDown) "1" else "0",
                 f(s.default), f(fw)).joinToString(",")
         }

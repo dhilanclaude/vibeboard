@@ -113,7 +113,16 @@ object LiveDecoder {
     /** 23: the model is asked about a lone letter where the decoder is unsure (6 nats; section "The model for one-letter words"): single letters typed as meant (variables, initials) stay, slips of a / I are still repaired */
     /** 24: a single Backspace tap inside a word may be read at the word's decision as a tap aimed at a letter, the letter it deleted restored (DecoderParams.pBkspLetter; acts only with the switch vb_bksp_missed_letter, off by default; docs section "A Backspace tap read as a missed letter") */
     /** 25: the spelling channel is a mixture: an extra letter is priced by the flat letter-blind model (a stray tap at any key, rate 0.03) plus the letter tables (rate 0.2), not the tables alone; an extra letter far from its neighbors costs no more than before the channel (docs section "The spelling channel as a mixture") */
-    const val RULE_VERSION = 27
+    /** 26: Free keeps every key's middle (the key decision only: context lead capped, a core; docs section "Free keeps every key's middle"); 27: Balanced mode, Free uncapped again with a smooth reach (the key decision only) */
+    /** 28: with the learned decision weights acting, a word of one or two letters needs the same margin as without them (the class margin plus the short margin; before, the class margin was left out: 2.5 / 1.0 instead of 3.0 / 1.5; docs section "Learner state across versions") */
+    const val RULE_VERSION = 28
+    /**
+     * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
+     * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).
+     * Rules 26 and 27 changed only the key decision and 28 only the margin a decision takes, none of them the features. Raise it to the new [RULE_VERSION]
+     * when a change alters what the features mean (the decoder's touch model, the language-model terms, the candidate set the learner sees).
+     */
+    const val WORD_BASIS_SINCE = 25
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
     const val P_OMIT_HYPHEN = 0.2
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */

@@ -12,12 +12,13 @@ import kotlin.math.sqrt
 /**
  * The word decision's weights relative to the touch weight 1 ([CascadeRule.decide]): n-gram, the user's own words, the model, the margin for a typed
  * string the lexicon knows ([kWord]) and for one it does not know ([kUnknown]) (three letters or more), and a shift of every short-word margin ([kShort],
- * added to [CascadeRule.SHORT_MARGINS] for one and two letters; for those the class margins do not apply).
+ * added to [CascadeRule.SHORT_MARGINS] for one and two letters). A literal of one or two letters needs [kWord] plus its short margin, as the rule without
+ * learned weights needs its margin plus the short margin (rule 28; before, the learned path left [kWord] out and replaced short words 0.5 nats more easily).
  */
 data class WordWeights(val ngram: Double, val user: Double, val model: Double, val kWord: Double, val kUnknown: Double, val kShort: Double) {
     fun toArray() = doubleArrayOf(1.0, ngram, user, model, kWord, kUnknown, kShort)
-    /** the margin [CascadeRule.decide] takes for a literal of the class (0 for a short literal: its whole margin is in [shortMargins]) */
-    fun margin(letters: Int, literalUnknown: Boolean): Double = if (isShort(letters)) 0.0 else if (literalUnknown) kUnknown else kWord
+    /** the margin [CascadeRule.decide] takes for a literal of the class ([kWord] for a short literal, whose short margin [shortMargins] comes on top, as in the rule without learned weights) */
+    fun margin(letters: Int, literalUnknown: Boolean): Double = if (literalUnknown && !isShort(letters)) kUnknown else kWord
     fun shortMargins(): DoubleArray = DoubleArray(CascadeRule.SHORT_MARGINS.size) { if (it == 0) CascadeRule.SHORT_MARGINS[0] else CascadeRule.SHORT_MARGINS[it] + kShort }
 
     companion object {
