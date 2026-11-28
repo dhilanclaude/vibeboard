@@ -517,4 +517,26 @@ class PredictControllerTest {
         assertTrue(PrevMessageShadow.endsWithMark("See you.\n")); assertTrue(PrevMessageShadow.endsWithMark("Really?\nok\nWow!\n"))
         assertFalse(PrevMessageShadow.endsWithMark("See you\n")); assertFalse(PrevMessageShadow.endsWithMark("lol :)\n"))
     }
+
+    @Test fun aNeutralStripIsFilledFromTheSentenceStartsAfterASignOrAMarkAndAnOrdinaryEmptyOneIsNot() {
+        env.ready = false
+        env.startTableValue = startTable(null)
+        // HeliBoard had nothing and the strip is neutral: after "/" or "://" no sentence boundary stands, the table's sentence starts are the fallback
+        for (t in listOf("see https://", "and/")) {
+            shownSet = null
+            c.onStripShown(StripRequest(words(), t, false, null, { current }, { shownSet = it }, 77L, neutral = true))
+            env.runPosted()
+            assertEquals(listOf("the", "i", "so"), slots(shownSet), "filled after <$t>")
+        }
+        // not neutral (an empty prediction list from the dictionary): the old rule, nothing mid-sentence without the store
+        shownSet = null
+        startAt(words(), "see https://")
+        env.runPosted()
+        assertEquals(null, shownSet)
+        // typed since: nothing
+        current = false
+        c.onStripShown(StripRequest(words(), "and/", false, null, { current }, { shownSet = it }, 77L, neutral = true))
+        env.runPosted()
+        assertEquals(null, shownSet)
+    }
 }

@@ -167,6 +167,8 @@ object VbSearch {
             "posture calibration delete erase", VbScreen.TYPING),
         VbEntry(dev.vibeboard.inspect.DecisionInspector.PREF, R.string.vb_decision_inspector_title, R.string.vb_decision_inspector_summary,
             "decision inspector debug numbers why prediction wrong factors odds panel button evaluate word score $DEBUG", VbScreen.DEVELOPER),
+        VbEntry("vb_learned_list_title", R.string.vb_learned_list_title, R.string.vb_learned_list_summary,
+            "learned list words capitals sign words addresses handles hashtags corrections entries search forget delete remove personal store see what kept", VbScreen.DATA),
         VbEntry("vb_slips_title", R.string.vb_slips_title, R.string.vb_slips_summary,
             "slips learned words typos clean up cleanup forget keep check personal store fragments", VbScreen.DATA),
         VbEntry(dev.vibeboard.collect.Quiet.PREF, R.string.vb_quiet_title, R.string.vb_quiet_summary,

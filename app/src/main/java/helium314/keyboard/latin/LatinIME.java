@@ -1513,6 +1513,15 @@ public class LatinIME extends InputMethodService implements
         return false;
     }
 
+    private final Runnable mVbNeutralFill = () -> { try { mInputLogic.vbNeutralFill(Settings.getValues()); } catch (final Throwable ignored) { } };
+
+    // vibeboard: one loop turn later (the strip update a key asks for comes first and may have something to show; the key press itself is not delayed)
+    private void vbScheduleNeutralFill() {
+        if (mVbPasteChipShown) return;
+        mHandler.removeCallbacks(mVbNeutralFill);
+        mHandler.post(mVbNeutralFill);
+    }
+
     // This will first try showing a clipboard suggestion. On success, the toolbar will be hidden
     // if the "Auto hide toolbar" is enabled. Otherwise, an empty suggestion strip (if prediction
     // is enabled) or punctuation suggestions (if it's disabled) will be set.
@@ -1532,6 +1541,7 @@ public class LatinIME extends InputMethodService implements
                 ? currentSettings.mPunctuationSuggestions
                 : SuggestedWords.getEmptyInstance();
         setSuggestedWords(neutralSuggestions);
+        vbScheduleNeutralFill(); // vibeboard: the neutral strip is filled from the keyboard's own predictions (dev.vibeboard.strip.NeverEmpty)
         if (hasSuggestionStripView() && currentSettings.mAutoShowToolbar && !mVbPasteChipShown) {
             final int codePointBeforeCursor = mInputLogic.mConnection.getCodePointBeforeCursor();
             if (mInputLogic.mConnection.hasSelection()

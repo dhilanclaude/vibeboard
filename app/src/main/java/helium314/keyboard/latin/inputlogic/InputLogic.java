@@ -2033,6 +2033,7 @@ public final class InputLogic {
         }
         if (vbBatch) mConnection.endBatchEdit();
         mLatinIME.vbDeletionFeedback(); // vibeboard: the feedback of a key press for every step that deletes
+        vbHeldFill(sv); // vibeboard: the strip is not left on the punctuation or empty while Backspace is held
         StatsUtils.onBackspacePressed(deleted);
         return true;
     }
@@ -2485,7 +2486,7 @@ public final class InputLogic {
             if (!(suggestedWords.getInputStyle() == InputStyle.BEGINNING_OF_SENTENCE_PREDICTION
                     && mLatinIME.tryShowClipboardSuggestion())) {
                 mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
-                vbPredictAfterStrip(settingsValues); // vibeboard
+                vbPredictAfterSyncStrip(settingsValues); // vibeboard
             }
             if (!suggestedWords.isEmpty() && settingsValues.mSuggestionsEnabled && isInlineEmojiSearchAction()) {
                 mSuggestionStripViewAccessor.showSuggestionStrip();
@@ -2501,10 +2502,13 @@ public final class InputLogic {
     // (main thread, never blocking: the model runs on its own worker; the rule that decides lives in dev.vibeboard.predict.PredictController)
     private void vbPredictAfterStrip(final SettingsValues settingsValues) { vbPredictAfterStrip(settingsValues, false); }
 
-    private void vbPredictAfterStrip(final SettingsValues settingsValues, final boolean atFieldStart) {
+    private void vbPredictAfterStrip(final SettingsValues settingsValues, final boolean atFieldStart) { vbPredictAfterStrip(settingsValues, atFieldStart, false); }
+
+    // [asNeutral]: the strip shows an earlier fill (held Backspace: the text under it changed): the pipeline is asked as for an empty strip, the earlier words give way
+    private void vbPredictAfterStrip(final SettingsValues settingsValues, final boolean atFieldStart, final boolean asNeutral) {
         if (mWordComposer.isComposingWord()) return;
         final SuggestedWords vbShown = mSuggestedWords;
-        dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, vbShown,
+        dev.vibeboard.predict.VbPredict.onStripShown(settingsValues, asNeutral ? SuggestedWords.getEmptyInstance() : vbShown,
                 dev.vibeboard.typing.VbTyping.textAsksCapital(getCurrentAutoCapsState(settingsValues)), // vibeboard: what the TEXT asks for (auto-capitalization at a sentence start), never the Shift key
                 n -> mConnection.getTextBeforeCursor(n, 0), mDictionaryFacilitator,
                 () -> !mWordComposer.isComposingWord() && mSuggestedWords == vbShown,
@@ -2520,6 +2524,55 @@ public final class InputLogic {
         try {
             if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
             vbPredictAfterStrip(settingsValues, true);
+        } catch (final Throwable ignored) { }
+    }
+
+    // vibeboard: the strip is essentially never empty (dev.vibeboard.strip.NeverEmpty). Where HeliBoard's neutral strip (nothing, or the punctuation list) stands in an ordinary
+    // field with suggestions on, the keyboard's own pipeline fills it: sentence starts, the n-gram's followers of the words before the cursor, the model where it is allowed.
+    // Called one loop turn after the neutral strip was set (LatinIME.setNeutralSuggestionStrip), so that the update of the strip that follows a key comes first.
+    private SuggestedWords mVbFillShown;
+    private int mVbFillCursor = -2;
+    private long mVbFillAt;
+    private long mVbHeldFillAt;
+
+    private boolean vbNeutralNow() {
+        final SuggestedWords s = mSuggestedWords;
+        return s instanceof dev.vibeboard.start.StartSuggestions || s instanceof dev.vibeboard.predict.PredictedWords ? false
+                : s instanceof helium314.keyboard.latin.suggestions.PunctuationSuggestions || (!s.isPrediction() && s.isEmpty());
+    }
+
+    private boolean vbFillWanted(final SettingsValues sv) {
+        return sv != null && dev.vibeboard.strip.NeverEmpty.INSTANCE.wanted(sv.needsToLookupSuggestions(), sv.mBigramPredictionEnabled,
+                sv.mInputAttributes.mApplicationSpecifiedCompletionOn, mWordComposer.isComposingWord(), mConnection.hasSelection(),
+                mConnection.getExpectedSelectionStart() >= 0, mInputLogicHandler.isInBatchInput(), mConnection.hasSlowInputConnection(),
+                sv.mSpacingAndPunctuations.mCurrentLanguageHasSpaces);
+    }
+
+    public void vbNeutralFill(final SettingsValues sv) {
+        try {
+            if (!vbNeutralNow() || mLatinIME.mHandler.hasPendingUpdateSuggestions() || mLatinIME.mHandler.hasPendingResumeSuggestions() || !vbFillWanted(sv)) return;
+            final int cursor = mConnection.getExpectedSelectionStart();
+            final long now = SystemClock.uptimeMillis();
+            if (dev.vibeboard.strip.NeverEmpty.INSTANCE.duplicate(mSuggestedWords == mVbFillShown, cursor, mVbFillCursor, now, mVbFillAt)) return;
+            mVbFillShown = mSuggestedWords; mVbFillCursor = cursor; mVbFillAt = now;
+            vbPredictAfterStrip(sv, cursor <= 0);
+        } catch (final Throwable ignored) { }
+    }
+
+    // the strip update after a key found nothing to show (the neutral strip is on): the same fill, unless the neutral strip's own fill is already on its way
+    private void vbPredictAfterSyncStrip(final SettingsValues sv) {
+        if (dev.vibeboard.strip.NeverEmpty.INSTANCE.duplicate(mSuggestedWords == mVbFillShown, mConnection.getExpectedSelectionStart(), mVbFillCursor,
+                SystemClock.uptimeMillis(), mVbFillAt)) return;
+        vbPredictAfterStrip(sv);
+    }
+
+    // Backspace is held: the text under the strip changes at every step, so its words are refreshed now and then (not at every step: each looks at the editor's text)
+    private void vbHeldFill(final SettingsValues sv) {
+        try {
+            final long now = SystemClock.uptimeMillis();
+            if (!dev.vibeboard.strip.NeverEmpty.INSTANCE.heldRefreshDue(now, mVbHeldFillAt) || !vbFillWanted(sv)) return;
+            mVbHeldFillAt = now;
+            vbPredictAfterStrip(sv, mConnection.getExpectedSelectionStart() <= 0, true);
         } catch (final Throwable ignored) { }
     }
 

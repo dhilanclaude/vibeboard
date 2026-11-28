@@ -100,6 +100,12 @@ object LearnedCapitals {
     /** all stored words, learned or not */
     @JvmStatic fun entryCount(): Int = model.size()
 
+    /** the words with a learned capital form: (word in lower case, form), for the list on the data screen */
+    @JvmStatic fun learnedList(): List<kotlin.Pair<String, String>> = model.learnedList()
+
+    /** forgets the entry of [word] (the list on the data screen) */
+    @JvmStatic fun forgetOne(word: String) { if (model.remove(word)) CapsStore.changed() }
+
     /** forgets everything, in memory and on disk */
     @JvmStatic fun forget() {
         model.clear()
@@ -250,6 +256,8 @@ object LearnedCapitals {
         }
 
         @Synchronized fun learnedCount() = entries.values.count { it.learned != null }
+        @Synchronized fun learnedList(): List<kotlin.Pair<String, String>> = entries.entries.mapNotNull { (k, e) -> e.learned?.let { k to it } }
+        @Synchronized fun remove(word: String): Boolean { val r = entries.remove(key(word)) != null; if (r) changes++; return r }
         @Synchronized fun size() = entries.size
 
         /** [form]: the form typed, "" for lower case. True if something changed. */
