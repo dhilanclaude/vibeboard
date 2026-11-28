@@ -45,4 +45,21 @@ class PersonalHandlesTest {
         val c = PersonalModel(); assertTrue(c.mergeOlder(m.encode(withBuckets = false)))
         assertEquals(2, c.handleUses('~', "https://example.org/page"))
     }
+
+    @Test fun addressesKeptInALongerFormAreCutAndMerged() {
+        val m = PersonalModel()
+        repeat(2) { m.observe("~https://example.org/docs/a/b", null, null, 1) }
+        m.observe("~https://example.org/docs/c", null, null, 1)
+        m.observe("~https://example.org/other/x", null, null, 1)
+        m.observe("~https://user:pw@example.org/secret", null, null, 1)
+        val cut: (String) -> String? = { a -> if (a.contains("@")) null else a.split('/').take(4).joinToString("/") }
+        assertTrue(m.renameAddresses(cut))
+        val l = ArrayList<String>(); m.forEachHandle('~') { h, _ -> l += h }
+        assertEquals(listOf("https://example.org/docs"), l, "the three docs entries became one, known (3 uses); the others are used once")
+        assertEquals(3, m.handleUses('~', "https://example.org/docs"))
+        assertEquals(1, m.handleUses('~', "https://example.org/other"))
+        assertEquals(0, m.handleUses('~', "https://user:pw@example.org/secret"), "an address with user-info is dropped")
+        assertEquals(0, m.handleUses('~', "https://example.org/docs/a/b"))
+        assertEquals(false, m.renameAddresses(cut), "nothing left to change")
+    }
 }
