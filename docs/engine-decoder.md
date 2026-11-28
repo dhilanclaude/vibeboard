@@ -137,7 +137,7 @@ seed sets of the two are disjoint). For each word:
 - substitutions by a neighboring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
   literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
 - between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
-  (a missed space: 2.8 % of tokens, an assumption); a space that lands on any other
+  (a missed space; how often depends on the typist's space model: on public taps, How We Type, 2.6 % of the taps aimed at Space land on a letter key); a space that lands on any other
   key is drawn again;
 - words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
   of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
@@ -4693,3 +4693,48 @@ With the learned decision weights acting, `WordWeights.margin` gave a literal of
 - **A word after a sign is protected from its second kept use** (section 95 says so; the code protected it from the first): `VbPersonal.tokenKnown` uses the store's own notion of known (twice, or restored, slip-like uses counting half), which `VbPersonal.tokenUses` did not.
 - **A learned correction does not take a target the store doubts** (`LearnedCorrections.acceptsTarget`): a string used twice or more that looks like a slip or was fixed by hand more often than kept, a fragment left behind, is not made the target of a new pair. Counter `corrections.target_doubted`.
 - **Not changed, on purpose.** Words after `/ ! $ : . -` also enter the ordinary word store (section 95): `/test` typed three times teaches `test` for prose. That is the intended design; a word typed after a sign in code or chat is also a word.
+
+## 103. Constants from public data (branch p2-publicconst, rule version 29; export schema unchanged)
+
+**Rule.** A constant, default or bound in the code is justified by public data, by geometry or a derivation, by the public-text simulation (section 4), or
+it is a stated assumption or design choice. What is specific to one person is learned on that person's phone from its own counters, with the constant only
+as the starting point. `docs/constants-provenance.md` is the registry for the touch and decision files (ShadowTouch, TapField, SpaceEdge, HitOffsets,
+LiveParams): every `const val` there has a row with its value, its class and its source, and `PrivateDataGuardTest` fails when a constant is missing,
+when its value differs, or when a row names no source.
+
+**Public data.** How We Type (Jiang et al., CHI 2020): the mobile typing log of 30 people in two postures (one finger, two thumbs), 28,111 taps labeled by
+the target sentence (so the labels do not depend on any decision rule), key pitch P = 130 px. Used for research only and not redistributed; only the
+numbers below are quoted. The text statistics come from the evaluation's public text (oasst1 and hh-rlhf human turns, train split).
+
+**What changed.**
+
+| constant | before | now | source |
+|---|---|---|---|
+| decoder touch tail (ShadowTouch.TAIL_WEIGHT x TAIL_SCALE) | 4 % x 3 | 4 % x 4 (the key decision's TapFieldParams.TOUCH_TAIL_*) | How We Type letter taps, decision log-loss: Gaussian 0.148, 4 % x 3 0.102, 4 % x 4 0.095, 4 % x 8 0.089 (section 102; x 4 for the reasons given there) |
+| letters per word for the move rates (ShadowTouch.AVG_LETTERS) | 4.3 | 4.8 | public text: 4.82 letters per word |
+| doubled-letter positions per word (ShadowTouch.AVG_DOUBLES) | 0.3 | 0.09 | public text: 0.093; the simulation has always used these two values (engine-eval textStats) |
+| space edge: spread with no data (SpaceParams.sigmaPriorP) | 0.25 | 0.23 | median vertical spread of one person's letter taps 0.232 P (60 typist-postures; Space taps, robust: 0.235) |
+| simulated typist's covariance factor (engine-eval `spread`) | 0.9 | 1 | no calibration by default; an operator may calibrate against their own labeled sample on the command line |
+| simulated typist's tail (engine-eval `tail`) and the decoders' tail (`dtail`, new) | 4 % x 3, one option | both 4 % x 4 by default, separate options | as the app |
+
+Kept, now with a public source: the space edge's floors (Space 0.12 P: the smallest robust spread of one person's Space taps is 0.12; letters 0.15 P: the
+smallest letter spread is 0.14) and the "bold" guard of two spreads (bottom-row letter taps beyond two of their typist's own spreads: 2.1 % of 2,545, a
+normal distribution 2.3 %; beyond 4.5, the "cautious" guard, 0.04 %). Kept as assumptions, said so in their comments: the half-life of the learned key
+centers (one week: no public data follows one person's taps over weeks; where the centers go is learned on the device), the generic slip share 0.01 (How
+We Type puts at most 1.5 % of letter taps in another letter's central half, an upper bound because labels come from aligning the final text). For
+comparison, How We Type has 2.6 % of the taps aimed at Space landing on a letter key and 3.5 % above the bar's top edge.
+
+**Learned on the device, unchanged.** The touch model's per-key centers and spreads (ShadowTouch fits the phone's own cell sums once it has 300 labeled
+letter taps), the slip share (the phone's own core slips against the generic share), the per-word mistake rates behind the move model
+(MoveModel.fromCounters on the phone's own counters, the defaults only before 50 labeled words), the learned key centers and the space edge, the context
+weight and the decision weights. Rule 29 changes no stored format, and the word features are kept (the touch term differs only beyond about six spreads
+from a key; the edit prices by 0.1 to 0.2 nats): LearnerMigrationTest checks that what rule 28 learned is in effect after the upgrade.
+
+**Password fields record nothing.** A password field of any kind, including number, visible and web passwords and a password field on the lock screen,
+keeps nothing at all: no statistic, no count of words, no timing, no trace line (even with the private-field trace on) and no learned value; typing in one
+leaves every store byte for byte unchanged. The gate closes as the field's input starts and stays closed until the next ordinary field begins, so a late
+result from a password field is refused. Other fields that keep nothing (e-mail and web-address fields) still count words by field type, without their text.
+Tests: VbPrivateFieldsTest (every password variation closes the gate; nothing kept, not even a count; nothing typed there lands later), VbTracePrivateTest.
+
+**Not verified.** The effect of the new tail and move rates on a phone (the simulation's numbers are in the change's notes); How We Type is Finnish
+transcription typing on one phone model, so its numbers are a reference, not every typist.
