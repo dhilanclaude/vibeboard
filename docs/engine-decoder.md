@@ -4612,7 +4612,10 @@ Not verified: the layout on a phone (only the emulator), small screens, right-to
 **Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open.
 
 Checked for the mode: a change of `vb_key_targets` in the settings reaches the live decision at once (the selector calls `VbCollect.refreshConfig`, which every field start runs as well; the decision reads `KeyPriors.mode` per tap and builds one decision function per mode), `KeyTargetsLiveTest`. The reports that switching Protected and Free "did not work" came from the two per-mode label switches of builds up to 125, which only choose where letters are drawn and never the mode.
-## 97. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 44)
+
+## 97. One switch for the key changes in URL fields (setting vb_url_field_keys, default on; branch p2-urlkeys)
+In URL fields HeliBoard replaces the comma key with a slash key and lists top level domains in the long press of the period key. Switch "Special keys in URL fields" (Preferences, next to "Show TLD popup keys"; searchable like the other rows there), default on = unchanged. Off: the ordinary comma key and the ordinary period popups in URL fields; e-mail fields keep their keys. A comma is always reachable where the comma key is replaced: it is in the long press of the replacing key, whatever "Show TLD popup keys" says (before, it was there only with that switch on). The decision is `dev.vibeboard.typing.UrlKeys` (unit test `UrlKeysTest`); the layout is rebuilt when the switch changes.
+## 98. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 44)
 
 Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
 `free` (unchanged meaning: the rule before section 93). No default changes.

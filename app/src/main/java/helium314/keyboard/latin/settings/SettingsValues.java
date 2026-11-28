@@ -84,6 +84,7 @@ public class SettingsValues {
     public final boolean mVbHapticRelease; // vibeboard
     public final boolean mShowsPopupHints;
     public final boolean mShowTldPopupKeys;
+    public final boolean mVbUrlFieldKeys; // vibeboard: the key changes in URL fields (dev.vibeboard.typing.UrlKeys)
     public final boolean mSpaceForLangChange;
     public final boolean mShowsEmojiKey;
     public final boolean mShowsDpadKey;
@@ -239,6 +240,7 @@ public class SettingsValues {
         mVbHapticRelease = prefs.getBoolean(Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE); // vibeboard
         mShowsPopupHints = prefs.getBoolean(Settings.PREF_SHOW_POPUP_HINTS, Defaults.PREF_SHOW_POPUP_HINTS);
         mShowTldPopupKeys = prefs.getBoolean(Settings.PREF_SHOW_TLD_POPUP_KEYS, Defaults.PREF_SHOW_TLD_POPUP_KEYS);
+        mVbUrlFieldKeys = prefs.getBoolean(Settings.PREF_VB_URL_FIELD_KEYS, Defaults.PREF_VB_URL_FIELD_KEYS); // vibeboard
         mSpaceForLangChange = prefs.getBoolean(Settings.PREF_SPACE_TO_CHANGE_LANG, Defaults.PREF_SPACE_TO_CHANGE_LANG);
         mShowsEmojiKey = prefs.getBoolean(Settings.PREF_SHOW_EMOJI_KEY, Defaults.PREF_SHOW_EMOJI_KEY);
         mShowsDpadKey = prefs.getBoolean(Settings.PREF_SHOW_DPAD_KEY, Defaults.PREF_SHOW_DPAD_KEY);

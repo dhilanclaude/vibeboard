@@ -177,7 +177,7 @@ data class VariationSelector(
         return when {
             params.mId.isPasswordInput -> password ?: default
             params.mId.mode == KeyboardMode.EMAIL -> email ?: default
-            params.mId.mode == KeyboardMode.URL -> uri ?: default
+            params.mId.mode == KeyboardMode.URL -> if (helium314.keyboard.latin.settings.Settings.getValues().mVbUrlFieldKeys) uri ?: default else default // vibeboard: one switch for the URL field keys
             params.mId.mode == KeyboardMode.DATE -> date ?: default
             params.mId.mode == KeyboardMode.TIME -> time ?: default
             params.mId.mode == KeyboardMode.DATETIME -> datetime ?: default

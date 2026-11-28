@@ -109,7 +109,7 @@ sealed interface KeyData : AbstractKeyData {
                 keys.add(ToolbarKey.FLOATING.name.lowercase())
             if (!params.mId.deviceLocked)
                 keys.add("!icon/settings_key|!code/key_settings")
-            if (shouldShowTldPopups(params)) {
+            if (shouldShowTldPopups(params) || vbCommaInPopup(params)) { // vibeboard: where the comma key is replaced the comma is in the long press of the replacing key, whatever the TLD switch says
                 keys.add(",")
             }
             return keys
@@ -245,9 +245,12 @@ sealed interface KeyData : AbstractKeyData {
         }
 
         private fun shouldShowTldPopups(params: KeyboardParams): Boolean =
-            (Settings.getInstance().current.mShowTldPopupKeys
-                    && params.mId.subtype.layouts[LayoutType.FUNCTIONAL] != "functional_keys_tablet"
-                    && (params.mId.mode == KeyboardMode.URL || params.mId.mode == KeyboardMode.EMAIL))
+            dev.vibeboard.typing.UrlKeys.tldPopups(params.mId.mode == KeyboardMode.URL, params.mId.mode == KeyboardMode.EMAIL, Settings.getInstance().current.mVbUrlFieldKeys,
+                Settings.getInstance().current.mShowTldPopupKeys, params.mId.subtype.layouts[LayoutType.FUNCTIONAL] == "functional_keys_tablet")
+
+        private fun vbCommaInPopup(params: KeyboardParams): Boolean =
+            dev.vibeboard.typing.UrlKeys.commaInPopup(params.mId.mode == KeyboardMode.URL, params.mId.mode == KeyboardMode.EMAIL, Settings.getInstance().current.mVbUrlFieldKeys,
+                params.mId.subtype.layouts[LayoutType.FUNCTIONAL] == "functional_keys_tablet")
 
         // could make arrays right away, but they need to be copied anyway as popupKeys arrays are modified when creating KeyParams
         private const val POPUP_KEYS_NAVIGATE_PREVIOUS = "!icon/previous_key|!code/key_action_previous,!icon/clipboard_action_key|!code/key_clipboard"

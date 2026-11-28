@@ -329,6 +329,8 @@
     <string name="show_tld_popup_keys">Show TLD popup keys</string>
     <!-- Description of the setting to show TLD popup keys -->
     <string name="show_tld_popup_keys_summary">Replace period key popups with top level domains when typing URLs and email addresses</string>
+    <string name="vb_url_field_keys_title">Special keys in URL fields</string>
+    <string name="vb_url_field_keys_summary">In web address fields the comma key becomes a slash key and the period key lists top level domains. The comma stays on a long press of the slash key. Off: the ordinary keys.</string>
     <!-- Names of the popup key classes -->
     <string name="popup_keys_number" tools:keep="@string/popup_keys_number">Number row</string>
     <string name="popup_keys_language" translatable="false" tools:keep="@string/popup_keys_language">@string/subtype_locale</string>
