@@ -1128,7 +1128,7 @@ New dictionary:
     <string name="vb_llm_category_switches">Options</string>
     <string name="vb_llm_category_benchmark">Benchmark</string>
     <string name="vb_llm_no_model">No model imported</string>
-    <string name="vb_llm_no_model_summary">Without a model nothing changes: the keyboard works as before.</string>
+    <string name="vb_llm_no_model_summary">Without a model the keyboard works as before, but the features that need one stay off, and the word decoder is not better than the standard correction.</string>
     <string name="vb_llm_unverified_model">Imported model (not verified)</string>
     <string name="vb_llm_unverified_summary">Not one of the known model files; only checked to be a GGUF file.</string>
     <string name="vb_llm_model_header">Model family <xliff:g id="arch">%1$s</xliff:g>, <xliff:g id="vocab">%2$d</xliff:g> tokens in its vocabulary.</string>
@@ -1152,7 +1152,7 @@ New dictionary:
     <string name="vb_llm_delete_message">The model file is removed from this device. You can import it again later.</string>
     <string name="vb_llm_download_explainer">This keyboard never connects to the internet. Download one of these files in your browser, then import it above.</string>
     <string name="vb_llm_unknown_title">Unknown model file</string>
-    <string name="vb_llm_unknown_message">This file (<xliff:g id="size">%1$s</xliff:g>, SHA-256 <xliff:g id="hash">%2$s</xliff:g>) is not one of the model files this app knows, so it cannot be checked for corruption or tampering. Use it anyway?</string>
+    <string name="vb_llm_unknown_message">This file (<xliff:g id="size">%1$s</xliff:g>, SHA-256 <xliff:g id="hash">%2$s</xliff:g>) is not one of the model files this app knows: it is either another model, or a known file that was damaged on the way, and it cannot be checked for corruption or tampering. Download it again if you expected a known file. Use it anyway?</string>
     <string name="vb_llm_use_anyway">Use anyway</string>
     <string name="vb_llm_shadow">Measure suggestions with the model</string>
     <string name="vb_llm_shadow_summary">Scores suggestions in the background for evaluation. Nothing you see or type changes.</string>
@@ -1209,7 +1209,7 @@ New dictionary:
     <string name="vb_llm_benchmark_running">Running…</string>
     <string name="vb_llm_benchmark_needs_model">Import a model first</string>
     <!-- setup wizard step and settings entry -->
-    <string name="vb_llm_setup_title">Language model (optional)</string>
+    <string name="vb_llm_setup_title">Add a language model (recommended)</string>
     <string name="vb_llm_setup_text">A small language model that runs on this phone only: nothing you type leaves it. It measures how good the suggestions are, predicts the next word and, if you turn on the word decoder, can act as a second opinion on corrections. The word decoder, the n-gram tables and the recommended models know English only.</string>
     <string name="vb_llm_setup_file">File to get: <xliff:g id="file">%1$s</xliff:g> (<xliff:g id="size">%2$s</xliff:g>)</string>
     <string name="vb_llm_setup_download">Download in the browser</string>
@@ -1567,4 +1567,41 @@ New dictionary:
     <string name="vb_learned_kind_corrections">Corrections</string>
     <string name="vb_learned_detail_uses">Uses: %1$s</string>
     <string name="vb_learned_detail_once">Uses: %1$s (not used for suggestions yet)</string>
+
+    <!-- vibeboard: the language model suggestion (setup step, cards, recommendation, "what was turned on", speed check; docs/models.md) -->
+    <string name="vb_model_card_title">Add a language model (recommended)</string>
+    <string name="vb_model_card_text">A language model is a small file that lets the keyboard read the sentence you are writing: it makes corrections smarter, helps the keys aim at the letter you most likely mean, and improves the next-word suggestions. It runs on this phone only: nothing you type is sent anywhere, and the app cannot download the file itself because it has no internet permission. Download the file in your browser, then import it here: the keyboard checks that it is the genuine file and then turns on the features that use it, and you can undo that.</string>
+    <string name="vb_model_card_download">Open the download page</string>
+    <string name="vb_model_card_import">Import the downloaded file</string>
+    <string name="vb_model_card_later">Not now</string>
+    <string name="vb_advice_file"><xliff:g id="title">%1$s</xliff:g>, <xliff:g id="size">%2$s</xliff:g>, file <xliff:g id="file">%3$s</xliff:g></string>
+    <string name="vb_advice_recommended">Recommended for this phone: <xliff:g id="file">%1$s</xliff:g></string>
+    <string name="vb_advice_lighter">For a weaker phone, or if the keyboard says the model is slow: <xliff:g id="file">%1$s</xliff:g></string>
+    <string name="vb_advice_larger">Larger, optional: <xliff:g id="file">%1$s</xliff:g></string>
+    <string name="vb_advice_none_64">No model is recommended: this phone does not run 64-bit apps, which the model library needs. The keyboard works as before without one.</string>
+    <string name="vb_advice_none_ram">No model is recommended: this phone has less than 2 GB of memory, which is below the minimum for a language model. The keyboard works as before without one.</string>
+    <string name="vb_advice_not_measured">This phone is smaller than the one the project measured. The model was only tested on a recent flagship phone and on emulators, so this is a judgment: after a few hundred words the keyboard checks by itself whether the model answers in time, and tells you here if it does not.</string>
+    <string name="vb_advice_no_lighter">There is no lighter file yet. If the model turns out to be slow, switch off \"Ask the language model about every word\" or remove the model.</string>
+    <string name="vb_advice_larger_unlikely">A larger model is unlikely to pay on this phone: in the project\'s measurements it corrected no better, cost three times the processor time, and answered in time less often.</string>
+    <string name="vb_advice_larger_optional">A larger model is optional: it improves the next-word suggestions a little (about one and a half points on the first suggestion) at about three times the processor time, and corrects no better.</string>
+    <string name="vb_advice_little_free">Only a little memory is free right now. Close some apps before importing; the keyboard waits with loading the model until the memory is there.</string>
+    <string name="vb_advice_little_memory">This phone has less memory than the file is recommended for; it needs only about 190 MB free, but other apps may be closed more often.</string>
+    <string name="vb_advice_old_android">Android versions before 8 were not tested with the model.</string>
+    <string name="vb_model_on_title">Language model added</string>
+    <string name="vb_model_on_text">The keyboard now uses it. This is what it turned on; each switch below is the real setting, and \"Undo all\" takes back what was turned on just now.</string>
+    <string name="vb_model_on_state_on">Turned on now.</string>
+    <string name="vb_model_on_state_already">Was already on.</string>
+    <string name="vb_model_on_state_user">Left as you set it.</string>
+    <string name="vb_model_on_where_correction">In Settings, Text correction.</string>
+    <string name="vb_model_on_where_keys">In Settings, Typing accuracy.</string>
+    <string name="vb_model_on_dormant">It acts once Key targets is not off.</string>
+    <string name="vb_model_on_undo">Undo all</string>
+    <string name="vb_model_on_keep">Keep</string>
+    <string name="vb_no_model_note">No language model is installed: this does nothing until you add one (Settings, Language model).</string>
+    <string name="vb_decoder_no_model_note">Without a language model the word decoder is not better than the keyboard\'s standard correction: add a model first (Settings, Language model).</string>
+    <string name="vb_llm_verified_summary">Known file: its SHA-256 matches the published file.</string>
+    <string name="vb_speed_title">This phone answers late with this model</string>
+    <string name="vb_speed_slow">Only <xliff:g id="in_time">%1$d</xliff:g> of <xliff:g id="asked">%2$d</xliff:g> answers (<xliff:g id="share">%3$d</xliff:g>%%) came in time while you typed; the keyboard wants at least <xliff:g id="limit">%4$d</xliff:g>%%, so the model often arrives too late to help.</string>
+    <string name="vb_speed_try_lighter">Try the lighter file: <xliff:g id="file">%1$s</xliff:g>.</string>
+    <string name="vb_speed_try_switch">Switch off \"Ask the language model about every word\" to save time, or remove the model.</string>
 </resources>

@@ -165,6 +165,7 @@ object LlmRuntime {
         val store = ModelStore(slotDir(app, slot))
         val p = prefs ?: app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
         idlePrefs = p
+        ModelSpeed.attach(PrefsSwitchStore(p))   // the speed check after the import (docs/models.md): its counts live in the preferences
         val engine = LlmEngine(
             NativeBackend(slot),
             app.applicationInfo.nativeLibraryDir ?: "",

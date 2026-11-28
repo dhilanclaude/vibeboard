@@ -67,7 +67,7 @@ git submodule update --init third_party/llama.cpp
 
 ## The language model
 
-The model file is **not bundled**, and the app has no network permission, so it never downloads anything. To use one:
+The model file is **not bundled**, and the app has no network permission, so it never downloads anything. **Which file for which phone, the steps, what importing turns on and how to undo it: [docs/models.md](docs/models.md).** In short:
 
 1. Open Settings > Language model. The screen lists the pinned model files (LFM2.5 350M in three quantisations, from the
    Hugging Face repository `LiquidAI/LFM2.5-350M-GGUF` at a fixed commit) and opens the download links in your **browser**.
