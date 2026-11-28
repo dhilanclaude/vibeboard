@@ -61,6 +61,8 @@ interface PredictEnv {
     fun dualRequest(text: String) {}
     /** one model request at the lowest priority (only when nothing else waits, never loads the model); the default has no model */
     fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { done(LlmOutcome.NoModel) }
+    /** the model's answer was handled (shown or not): a picture of the keyboard's own that waits for it is drawn now ([StripHold]); default nothing */
+    fun released() {}
 }
 
 /** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
@@ -76,6 +78,13 @@ interface PredictSink {
     fun count(metric: String) {}
     /** a counter `prevmsg.<name>` of the previous-message shadow comparison ([PrevMessageShadow]; numbers only) */
     fun countPrev(name: String) {}
+    /** the decision inspector's Suggestions page is open: the stages below report what they ranked (numbers stay in memory, nothing is stored) */
+    fun inspectOn(): Boolean = false
+    /**
+     * A stage of the strip at this position decided ([stage] "model" or "personal"): [outcome] what became of its answer (shown, same as the strip, late,
+     * touched, newer request, no answer), [ms] after the request, [ranked] / [table] its full ranking, [arranged] the slots it put on the strip (null: none).
+     */
+    fun inspect(stage: String, outcome: String, ms: Float, ranked: List<Ranked>?, table: List<TableRanked>?, arranged: List<String?>?) {}
 }
 
 /** A strip of predictions that was just shown, and what is needed to replace it. */
@@ -109,7 +118,9 @@ class StripRequest(
 }
 
 /** A strip of next-word predictions made here: in an empty field the start suggestions do not take its place (dev.vibeboard.start.VbStart.apply). */
-class PredictedWords(infos: List<SuggestedWordInfo>, raw: List<SuggestedWordInfo>?, style: helium314.keyboard.latin.InputStyle, seq: Int) :
+class PredictedWords(infos: List<SuggestedWordInfo>, raw: List<SuggestedWordInfo>?, style: helium314.keyboard.latin.InputStyle, seq: Int,
+                     /** the stage that made it ("model", "personal") and the source code of each word in list order (0 history, 1 table, 2 model, 3 store; -1 unknown) */
+                     val stage: String = "model", val sourceCodes: IntArray = IntArray(0)) :
     SuggestedWords(infos, raw, null, false, false, false, style, seq)
 
 /**
@@ -224,8 +235,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 // how the scoring was done: decodes, words answered from the native memo
                 sink.timing("predict_decodes", r.msScore.toFloat(), r.score.decodes)
                 if (r.score.memoHits > 0) sink.timing("predict_memo_hits", 0f, r.score.memoHits)
-                predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words))   // the n-gram weight depends on how much text the model really had (as in the offline table)
-                    .let { rk -> if (flags == 0) rk else rk.map { x -> Ranked(shownForm(x.display, flags), x.source, x.modelLp, x.boostLn, x.score, x.historyRank, x.personalCode) } }
+                predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words), RANK_ALL)   // the n-gram weight depends on how much text the model really had (as in the offline table)
+                    .let { rk -> if (flags == 0) rk else rk.map { x -> x.withDisplay(shownForm(x.display, flags)) } }
             } else null
             env.postMain { deliver(req, id, start, epoch, before, ranked, if (Boundary.endsAtBoundary(ctxWords)) ctxWords else null) }
         }
@@ -241,29 +252,40 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             val ms = (env.nowMs() - start).toFloat()
             val rounded = Math.round(ms / 5f) * 5f
             val quiet = id == latest && epoch == touchEpoch.get() && pointersDown == 0 && req.stillCurrent()
+            if (ranked != null && ranked.isNotEmpty()) noteAnswer(ms)
+            val ins = sink.inspectOn()
             if (ranked == null || ranked.isEmpty()) {
                 record(req, 5, 0f, hbSlots(req.shown))
+                if (ins) sink.inspect("model", "no answer", ms, null, null, null)
                 if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
                 return
             }
-            if (id != latest) { record(req, 4, rounded, hbSlots(req.shown)); return }
+            if (id != latest) { record(req, 4, rounded, hbSlots(req.shown)); if (ins) sink.inspect("model", "not shown: a newer request", ms, ranked, null, null); return }
             if (ms > maxAgeMs) {
                 record(req, 3, rounded, hbSlots(req.shown)); sink.timing("predict_late", ms, 1)
+                if (ins) sink.inspect("model", "not shown: late (over ${maxAgeMs} ms)", ms, ranked, null, null)
                 if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
                 return
             }
-            if (epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) { record(req, 4, rounded, hbSlots(req.shown)); return }
+            if (epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+                record(req, 4, rounded, hbSlots(req.shown))
+                if (ins) sink.inspect("model", if (!req.stillCurrent()) "not shown: typed or changed since" else "not shown: a touch since the request", ms, ranked, null, null)
+                return
+            }
             val arranged = StripArranger.arrange(before, ranked.map { it.display })
             val same = arranged.map { it?.lowercase() } == before.map { it?.lowercase() }
             val slots = arranged.map { w -> if (w == null) null else ranked.firstOrNull { it.display == w } }
             val best = slots.filterNotNull().maxOfOrNull { it.modelLp }
-            val logSlots = slots.map { r -> r?.let { PredSlot(it.source, best?.let { b -> RelativeScores.round((it.modelLp - b).toFloat()) }, it.personalCode) } }
-            if (same) { record(req, 2, rounded, logSlots); return }
-            req.show(build(req.shown, arranged))
+            val logSlots = slots.map { r -> r?.let { PredSlot(it.source, best?.takeIf { _ -> it.modelLp.isFinite() }?.let { b -> RelativeScores.round((it.modelLp - b).toFloat()) }, it.personalCode) } }
+            if (same) { record(req, 2, rounded, logSlots); if (ins) sink.inspect("model", "same words as the strip: not redrawn", ms, ranked, null, arranged); return }
+            req.show(build(req.shown, arranged, "model", slots.map { it?.source ?: -1 }))
+            if (ins) sink.inspect("model", "shown", ms, ranked, null, arranged)
             record(req, 1, rounded, logSlots)
             sink.timing("predict_shown", ms, 1)
             sink.count("pred.model_shown")
         } catch (_: Throwable) {
+        } finally {
+            env.released()
         }
     }
 
@@ -299,7 +321,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
                     if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots, atStart = atStart) }
-                    else if (atStart) env.postMain { sink.count(if (!fillable) "pred.start_full" else "pred.start_nothing") }
+                    else if (atStart || sink.inspectOn()) env.postMain { if (atStart) sink.count(if (!fillable) "pred.start_full" else "pred.start_nothing"); if (sink.inspectOn()) sink.inspect("personal", "kept the keyboard's strip: no word the store lifted is among the best three", (env.nowMs() - start).toFloat(), null, ranked, null) }
                 } catch (_: Throwable) {
                 }
             }
@@ -318,6 +340,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                                 keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false) {
         try {
             if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+                if (sink.inspectOn()) sink.inspect("personal", "not shown: " + when { id != latest -> "a newer request"; !req.stillCurrent() -> "typed or changed since"; else -> "a touch since the request" }, (env.nowMs() - start).toFloat(), null, ranked, null)
                 // at a start, why the table's words were not shown (numbers only): a newer request, a touch, a finger down, the strip changed meanwhile
                 if (atStart) sink.count("pred.start_void_" + when { id != latest -> "newer"; epoch != touchEpoch.get() -> "touch"; pointersDown > 0 -> "down"; else -> "changed" })
                 return
@@ -329,13 +352,15 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 kept + own.filter { w -> kept.none { it.equals(w, ignoreCase = true) } }
             }
             val arranged = StripArranger.arrange(before, words)
-            if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) return
-            req.show(build(shown, arranged))
-            if (fillOnly) sink.count("pred.start_filled")
+            val pms = (env.nowMs() - start).toFloat()
+            if (arranged.map { it?.lowercase() } == before.map { it?.lowercase() }) { if (sink.inspectOn()) sink.inspect("personal", "same words as the strip: not redrawn", pms, null, ranked, arranged); return }
             // the log: shown (arrival 1), each slot with its source (history, table or personal store) and the store's factor code; no model scores
             val slots = arranged.map { w -> ranked.getOrNull(own.indexOfFirst { it.equals(w, ignoreCase = true) })?.let { r ->
                 PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) }
                 ?: if (w != null) shown.suggestedWordInfoList.firstOrNull { it.word.equals(w, ignoreCase = true) }?.let { PredSlot(if (it.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null) } else null }
+            req.show(build(shown, arranged, "personal", slots.map { it?.source ?: -1 }))
+            if (sink.inspectOn()) sink.inspect("personal", "shown", pms, null, ranked, arranged)
+            if (fillOnly) sink.count("pred.start_filled")
             sink.attachPred(req.eventId, PredEvent(1, Math.round((env.nowMs() - start) / 5f) * 5f, slots, -1))
         } catch (_: Throwable) {
         }
@@ -345,13 +370,36 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         sink.attachPred(req.eventId, PredEvent(arrival, ms, slots, -1))
     }
 
+    private val answerMs = LongArray(16)
+    private var answers = 0
+    @Volatile private var lastAnswerAt = 0L
+    private fun noteAnswer(ms: Float) { synchronized(answerMs) { answerMs[answers % answerMs.size] = ms.toLong(); answers++ }; lastAnswerAt = env.nowMs() }
+
+    /**
+     * How long the keyboard's own next-word strip may wait for the model's answer, so that the strip is drawn once instead of twice (0: draw at once).
+     * Only when the model is known to be warm and quick: at least [HOLD_MIN_ANSWERS] answers, the last within [HOLD_WARM_MS], and 3 of 4 of the recent
+     * ones within [HOLD_MAX_MS] - [HOLD_SLACK_MS]; then the 75th percentile of the recent answer times plus [HOLD_SLACK_MS]. Main thread.
+     */
+    fun holdMs(): Long {
+        if (env.nowMs() - lastAnswerAt > HOLD_WARM_MS) return 0
+        val s = synchronized(answerMs) { if (answers < HOLD_MIN_ANSWERS) return 0; answerMs.copyOf(minOf(answers, answerMs.size)) }
+        s.sort()
+        val p75 = s[minOf(s.size - 1, s.size * 3 / 4)]
+        return if (p75 + HOLD_SLACK_MS > HOLD_MAX_MS) 0 else p75 + HOLD_SLACK_MS
+    }
+
     /** The user picked [picked] from [shown]: the slot it was in, for the log. */
     fun onPick(shown: SuggestedWords?, picked: SuggestedWordInfo) {
         try {
             if (shown == null) return
             var i = shown.suggestedWordInfoList.indexOfFirst { it === picked }
             if (i < 0) i = shown.suggestedWordInfoList.indexOfFirst { it.word == picked.word }
-            if (i in 0..2) sink.tapPred(LIST_TO_SLOT[i])
+            if (i in 0..2) {
+                sink.tapPred(LIST_TO_SLOT[i])
+                // predictions taken by source (numbers only): the stage that made the strip knows each word's source; the keyboard's own strip its dictionary
+                if (shown.isPrediction) sink.count("pred.take_" + if (shown is PredictedWords) TAKE_NAMES.getOrElse(shown.sourceCodes.getOrElse(i) { -1 }) { "other" }
+                    else if (shown.getInfo(i).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) "hist" else "dict")
+            }
         } catch (_: Throwable) {
         }
     }
@@ -362,20 +410,32 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         return slots.toList()
     }
 
-    private fun build(shown: SuggestedWords, arranged: List<String?>): SuggestedWords {
+    /** the strip of [arranged] (slots left, middle, right) made by [stage]; [slotSources] the source code of each slot (see [PredictedWords.sourceCodes]) */
+    private fun build(shown: SuggestedWords, arranged: List<String?>, stage: String, slotSources: List<Int>): SuggestedWords {
         val infos = ArrayList<SuggestedWordInfo>(3)
+        val codes = ArrayList<Int>(3)
         for (i in 0..2) {
             val slot = LIST_TO_SLOT[i]
             val w = arranged[slot] ?: continue
+            codes.add(slotSources.getOrNull(slot) ?: -1)
             val keep = shown.suggestedWordInfoList.firstOrNull { it.word.equals(w, ignoreCase = true) }
             infos.add(keep ?: SuggestedWordInfo(w, "", MODEL_SCORE - infos.size, SuggestedWordInfo.KIND_PREDICTION, Dictionary.DICTIONARY_USER_TYPED,
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
         }
-        return PredictedWords(infos, shown.rawSuggestions, shown.inputStyle, shown.sequenceNumber)
+        return PredictedWords(infos, shown.rawSuggestions, shown.inputStyle, shown.sequenceNumber, stage, codes.toIntArray())
     }
 
     companion object {
         const val MAX_AGE_MS = 250L
+        /** the hold of the keyboard's own strip while a warm model answers ([holdMs]) */
+        const val HOLD_MAX_MS = 120L
+        const val HOLD_SLACK_MS = 15L
+        const val HOLD_MIN_ANSWERS = 4
+        const val HOLD_WARM_MS = 60_000L
+        /** the ranking is kept whole (the inspector lists it; the strip takes the best three) */
+        const val RANK_ALL = 40
+        /** counter names of the sources of a taken prediction ([PredictedWords.sourceCodes]) */
+        val TAKE_NAMES = arrayOf("hist", "table", "model", "store")
         /** the timing-log stage of the personal ranking without the model (ms of the ranking on its worker, n = candidates scored) */
         const val STAGE_PERSONAL = "predict_personal_table"
         /** [PredEvent.arrival] of an event whose request was not made because there was no word of context */

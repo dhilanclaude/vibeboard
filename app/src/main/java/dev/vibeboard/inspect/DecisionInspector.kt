@@ -93,6 +93,7 @@ object DecisionInspector {
 
     /** The setting was read. Off: everything held is dropped and the evaluate mode ends. */
     @JvmStatic fun apply(enabled: Boolean) {
+        SuggestInspector.enabled = enabled   // the Suggestions page holds the current position only while the inspector is on
         if (enabled == on) return
         on = enabled
         if (!enabled) { dropAll(); setEvaluating(false) }

@@ -1335,6 +1335,7 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a key: the strip pictures that follow belong to a new position
         if (dev.vibeboard.inspect.DecisionInspector.evalActive) { // vibeboard: the decision inspector is being typed into: the key goes to its buffer, never to the editor
             dev.vibeboard.inspect.DecisionInspector.evalKey(event.getCodePoint(), event.getKeyCode());
             mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
@@ -1448,6 +1449,7 @@ public class LatinIME extends InputMethodService implements
         final View chip = mClipboardHistoryManager.vbPasteChip(getCurrentInputEditorInfo(), mInputLogic.vbPasteBlocked(), mSuggestionStripView);
         if (chip == null) return;
         mSuggestionStripView.vbSetPasteChip(chip);
+        dev.vibeboard.inspect.SuggestInspector.picture("paste chip", java.util.Arrays.asList(null, null, "(paste)"), false, null, null); // vibeboard: the chip took the right slot
         if (mSettings.getCurrent().mAutoHideToolbar) mSuggestionStripView.setToolbarVisibility(false);
         mVbPasteChipShown = mSuggestionStripView.vbStripShown();
     }
@@ -1465,7 +1467,35 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void setSuggestions(final SuggestedWords suggestedWords) {
-        dev.vibeboard.typing.EditorTrace.callback("strip", "n=" + suggestedWords.size()); // vibeboard
+        // vibeboard: the keyboard's own next-word strip may wait a few tens of ms for a warm model's answer so that the strip is drawn once (dev.vibeboard.predict.StripHold)
+        if (dev.vibeboard.predict.StripHold.hold(suggestedWords, () -> setSuggestionsNow(suggestedWords))) {
+            dev.vibeboard.typing.EditorTrace.callback("strip", "held n=" + suggestedWords.size());
+            return;
+        }
+        setSuggestionsNow(suggestedWords);
+    }
+
+    // vibeboard: what the strip draws, for the inspector's Suggestions page, the redraw counters and the editor trace (stage, per-slot fingerprints, history slots; never the words)
+    private void vbPicture(final SuggestedWords w) {
+        try {
+            final String stage = w instanceof dev.vibeboard.predict.PredictedWords ? ((dev.vibeboard.predict.PredictedWords) w).getStage()
+                    : w instanceof dev.vibeboard.start.StartSuggestions ? "start" : w.isPrediction() ? "keyboard" : w.isEmpty() ? "empty" : "typing";
+            final java.util.List<String> slots = dev.vibeboard.predict.PredictController.Companion.slotWords(w);
+            final boolean[] hist = new boolean[3];
+            final int[] toSlot = dev.vibeboard.predict.PredictController.Companion.getLIST_TO_SLOT();
+            for (int i = 0; i < Math.min(3, w.size()); i++) hist[toSlot[i]] = helium314.keyboard.latin.dictionary.Dictionary.TYPE_USER_HISTORY.equals(w.getInfo(i).getSourceDict().mDictType);
+            dev.vibeboard.inspect.SuggestInspector.picture(stage, slots, w.isPrediction(), hist, w);
+            if (dev.vibeboard.typing.EditorTrace.active) {
+                final StringBuilder sb = new StringBuilder("stage=").append(stage).append(" n=").append(w.size()).append(" fp=");
+                for (int s = 0; s < 3; s++) { if (s > 0) sb.append('/'); final String x = slots.get(s); sb.append(x == null ? 0 : dev.vibeboard.typing.EditorTrace.fingerprint(x) & 0xffff); }
+                sb.append(" hist=").append(hist[0] ? 1 : 0).append(hist[1] ? 1 : 0).append(hist[2] ? 1 : 0);
+                dev.vibeboard.typing.EditorTrace.callback("strip", sb.toString());
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void setSuggestionsNow(final SuggestedWords suggestedWords) {
+        vbPicture(suggestedWords); // vibeboard
         if (suggestedWords.isEmpty()) {
             // avoids showing clipboard suggestion when starting gesture typing
             // should be fine, as there will be another suggestion in a few ms
@@ -1493,6 +1523,7 @@ public class LatinIME extends InputMethodService implements
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
         if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: nothing is sent to the editor while the inspector is typed into
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
+        dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a pick starts a new position like a key
         if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(
                 mSettings.getCurrent(), suggestionInfo, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
@@ -1521,6 +1552,8 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void setNeutralSuggestionStrip() {
         dev.vibeboard.typing.EditorTrace.callback("strip", "neutral"); // vibeboard
+        dev.vibeboard.predict.StripHold.cancel(); // vibeboard: a waiting picture is replaced by the neutral strip
+        dev.vibeboard.inspect.SuggestInspector.picture("neutral", java.util.Arrays.asList(null, null, null), false, null, null); // vibeboard
         final SettingsValues currentSettings = mSettings.getCurrent();
         if (tryShowClipboardSuggestion()) {
             // clipboard suggestion has been set

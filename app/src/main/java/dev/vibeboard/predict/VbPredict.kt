@@ -79,6 +79,7 @@ object VbPredict {
         }
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
+        override fun released() { StripHold.release() }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
         override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
         override fun dualRequest(text: String) { try { if (DualModel.on()) DualPredict.onRequest(text, engine(), shadowDraw(prefs)) } catch (_: Throwable) {} }
@@ -107,6 +108,10 @@ object VbPredict {
         override fun countPrev(name: String) { VbCollect.countOnly("prevmsg." + name) }
         // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
         override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }
+        override fun inspectOn() = dev.vibeboard.inspect.SuggestInspector.enabled
+        override fun inspect(stage: String, outcome: String, ms: Float, ranked: List<dev.vibeboard.engine.predict.Ranked>?, table: List<dev.vibeboard.engine.predict.TableRanked>?, arranged: List<String?>?) {
+            dev.vibeboard.inspect.SuggestInspector.stage(dev.vibeboard.inspect.SuggestInspector.StageResult(stage, outcome, ms, ranked, table, arranged))
+        }
     }
 
     /** tests: the field class the collect package would report */
@@ -228,7 +233,19 @@ object VbPredict {
      * Every touch on the keyboard view (keys and strip): [action] = MotionEvent.getActionMasked, [pointerCount]. A touch that goes down voids the request
      * that is running, and nothing replaces the strip while a finger is down.
      */
-    @JvmStatic fun onTouch(action: Int, pointerCount: Int) { try { controller.onTouch(action, pointerCount) } catch (_: Throwable) {} }
+    @JvmStatic fun onTouch(action: Int, pointerCount: Int) {
+        try { controller.onTouch(action, pointerCount) } catch (_: Throwable) {}
+        if (action == PredictController.ACTION_DOWN) StripHold.release()   // a finger acts on the strip it sees: a waiting picture is drawn now
+    }
+
+    /**
+     * How long the keyboard's own next-word strip may wait for the model's answer ([StripHold]): the controller's estimate while the predictions are
+     * on and the model is loaded, else 0.
+     */
+    @JvmStatic fun holdMs(): Long = try {
+        val e = if (enabled()) engine() else null
+        if (e != null && e.state == LlmEngine.State.Ready) controller.holdMs() else 0L
+    } catch (_: Throwable) { 0L }
 
     /** The text or the field changed under a pending request (a key, a pick, a cursor move). */
     @JvmStatic fun invalidate() { try { controller.invalidate() } catch (_: Throwable) {} }
@@ -324,6 +341,7 @@ object VbPredict {
      */
     @JvmStatic @JvmOverloads fun onStripShown(sv: SettingsValues, shown: SuggestedWords, capitalize: Boolean, source: TextSource, facilitator: DictionaryFacilitator?,
                                 stillCurrent: CurrentCheck, show: StripSetter, atFieldStart: Boolean = false) {
+        var requested = false
         try {
             // HeliBoard shows its neutral strip instead of an empty prediction list (no sentence starts in its dictionary): at a sentence, line or field
             // start an empty neutral strip counts as an empty prediction strip, so that the table, the store and the model can fill it
@@ -345,8 +363,10 @@ object VbPredict {
                 shown.sequenceNumber) else shown
             // the previous message(s) of this field while a new message is typed (the whole field is read), only with the model and the switch on
             val prefix = if (modelOn && whole && memoryAllowed(sv) && fieldNormal()) messages.prefix(messages.currentField, now()) { m -> LlmGlueCoreText.form(m) } else ""
-            controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn && !atFieldStart) // at a field start the model is never asked (no word before the cursor): not even loaded for it (modelReady preloads)
+            requested = controller.onStripShown(StripRequest(strip, text, capitalize, blocked, { stillCurrent.current() }, { w -> show.set(w) }, VbCollect.currentEventId(), whole, prefix, messages.epoch), modelOn && !atFieldStart) // at a field start the model is never asked (no word before the cursor): not even loaded for it (modelReady preloads)
         } catch (_: Throwable) {
+        } finally {
+            if (!requested) StripHold.release()   // no model request: a waiting picture of the keyboard's own is drawn now
         }
     }
 
