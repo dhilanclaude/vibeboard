@@ -281,12 +281,26 @@ class KeyPausedTest {
         assertEquals(c.first.toString(), press(x, y).takeLast(1), "tapped again: the context is back")
     }
 
-    @Test fun theThreeStatesLookAndReadDifferent() {
+    @Test fun theDrawingDoesNotWaitForAPriorWhileTheKeyTargetsAreHeld() {
+        val computing = KeyPriors.computeWanted()
+        assertEquals(computing, KeyViz.priorExpected(), "moving: a prior is expected when one is computed")
+        for (s in listOf(KeyPriors.PauseState.ONE_SHOT, KeyPriors.PauseState.LOCKED)) {
+            KeyPriors.setPauseState(s)
+            assertFalse(KeyViz.priorExpected(), "$s: none is computed, the static picture is drawn at once")
+        }
+        KeyPriors.setPauseState(KeyPriors.PauseState.OFF)
+        assertEquals(computing, KeyViz.priorExpected())
+    }
+
+    @Test fun theThreeStatesKeepOneIconAndDifferByTheKeysLookAndText() {
         val icons = S.map { PauseButton.icon(it) }; val texts = S.map { latinIME.getString(PauseButton.text(it)) }
-        assertEquals(3, icons.toSet().size, "three icons"); assertEquals(3, texts.toSet().size, "three descriptions")
-        for (i in icons) assertNotNull(androidx.core.content.ContextCompat.getDrawable(latinIME, i))
+        assertEquals(1, icons.toSet().size, "one icon, the diagonal arrows, in every state")
+        assertEquals(helium314.keyboard.latin.R.drawable.ic_vb_key_targets, icons[0])
+        assertNotNull(androidx.core.content.ContextCompat.getDrawable(latinIME, icons[0]))
+        assertEquals(3, texts.toSet().size, "three descriptions"); assertTrue(texts.none { it.isBlank() })
+        assertEquals(3, S.map { PauseButton.look(it) }.toSet().size, "three looks: dimmed, full color, full color on a highlight")
         assertFalse(PauseButton.bright(KeyPriors.PauseState.OFF)); assertTrue(PauseButton.bright(KeyPriors.PauseState.ONE_SHOT) && PauseButton.bright(KeyPriors.PauseState.LOCKED))
-        assertTrue(texts.none { it.isBlank() })
+        assertTrue(PauseButton.highlighted(KeyPriors.PauseState.LOCKED)); assertFalse(PauseButton.highlighted(KeyPriors.PauseState.ONE_SHOT) || PauseButton.highlighted(KeyPriors.PauseState.OFF))
     }
 
     @Test fun shapesAndLabelsFollowEveryStateAtOnce() {

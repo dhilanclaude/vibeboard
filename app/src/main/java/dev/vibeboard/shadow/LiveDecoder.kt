@@ -139,9 +139,9 @@ object LiveDecoder {
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
     const val SPELLING_RATE = LiveParams.SPELLING_RATE
     /** the spelling channel (dev.vibeboard.engine.decode.SpellingChannel, docs/engine-decoder.md section "Spelling mistakes as edits of the channel"), setting
-     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 25); off, the flat model of [SPELLING_RATE] alone as before */
+     *  vb_spelling_channel (default off): on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 25); off, the flat model of [SPELLING_RATE] alone as before */
     const val PREF_SPELLING_CHANNEL = "vb_spelling_channel"
-    const val DEFAULT_SPELLING_CHANNEL = true
+    const val DEFAULT_SPELLING_CHANNEL = false   // off by default (docs section 99): on public text it costs a little on plain words for about two points on real misspellings
     @Volatile @JvmStatic var spellingChannel = DEFAULT_SPELLING_CHANNEL
     /**
      * A Backspace tap read as a missed letter (DecoderParams.pBkspLetter, docs/engine-decoder.md section "A Backspace tap read as a missed letter"), setting

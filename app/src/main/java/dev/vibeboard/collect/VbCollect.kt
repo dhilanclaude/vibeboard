@@ -118,13 +118,19 @@ object VbCollect {
     /** The always-incognito switch changed while a field is open: collection stops at once (see Collector.setSuspended), the open event is dropped. */
     private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         if (key == helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE) safe { r -> applyIncognito(r, p) }
-        if (key == LearnedBackup.PREF) safe { r -> // vibeboard: the backup copy is written or deleted at once
-            r.executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} }
-            dev.vibeboard.typing.CapsStore.backupPrefChanged()
-            dev.vibeboard.personal.VbPersonal.backupPrefChanged() // vibeboard: the personal store's copy (its tables only)
-            dev.vibeboard.typing.CorrStore.backupPrefChanged() // vibeboard: the learned corrections' copy
-            VbLearner.backupPrefChanged() // vibeboard: the learned decision weights' copy
-        }
+        if (key == LearnedBackup.PREF) refreshBackupCopies() // vibeboard: the backup copy is written or deleted at once
+    }
+
+    /**
+     * Writes (switch on) or deletes (off) the backup copy of every learned store now, on the stores' own threads (not blocking): when the switch changes, and before the
+     * settings backup file is made, so that the file carries what was learned a minute ago and not an hour ago.
+     */
+    @JvmStatic fun refreshBackupCopies() = safe { r ->
+        r.executor.execute { try { LearnedBackup.of(r.app).sync(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} }
+        dev.vibeboard.typing.CapsStore.backupPrefChanged()
+        dev.vibeboard.personal.VbPersonal.backupPrefChanged() // the personal store's copy (its tables only)
+        dev.vibeboard.typing.CorrStore.backupPrefChanged() // the learned corrections' copy
+        VbLearner.backupPrefChanged() // the learned decision weights' copy
     }
 
     private fun applyIncognito(r: Rt, p: SharedPreferences) {

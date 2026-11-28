@@ -123,7 +123,7 @@ private fun PassphraseDialog(confirm: Boolean, onCancel: () -> Unit, onOk: (Char
     )
 }
 
-/** The setup wizard's paragraph about learned data, with the switch (off by default) right there. */
+/** The setup wizard's paragraph about learned data, with the switch (on by default) right there. */
 @Composable
 fun BackupSetupRow(background: Color) {
     val ctx = LocalContext.current
