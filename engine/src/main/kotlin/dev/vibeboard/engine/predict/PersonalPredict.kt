@@ -67,8 +67,8 @@ class TableRanked(val key: String, val score: Double, val lnF: Double, val lifte
 object PersonalPredict {
     /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 22 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
-    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true)
-    /** the mixture with the model: lambda = MIX_LAMBDA_MAX c / (c + MIX_K) (fitted on public chat writers, docs/engine-decoder.md) */
+    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true)
+    /** the mixture with the model: lambda = MIX_LAMBDA_MAX c / (c + MIX_K t), c the count of the last word as a context, t its different followers (chosen on public chat writers, docs/engine-decoder.md) */
     const val MIX_LAMBDA_MAX = 0.7
     const val MIX_K = 4.0
     private const val MIN_LP = -27.0
