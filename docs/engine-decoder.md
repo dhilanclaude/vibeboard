@@ -42,7 +42,7 @@ java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt merge --csv shard*.res   #
 
 `SYSFILE` has one system per line: `label kind key=value ...` with kind `literal`, `hit`, `plain1`, `plain2` or `dec` (keys: `lm=uni|ngram|real`,
 `alpha`, `margin`, `beam`, `prune`, `edits`, `topk`, `tk`, `moves`, `touch=personal|half|group|printed|printedL`, `tscale`, `hidden`, `hsprior`, `pot`,
-`ooctx`); global keys `tail=W,S`, `spread`, `unk`, `charw`, `ool`, `lexicon`. The real model needs
+`ooctx`); global keys `tail=W,S` (the typist's wide component), `dtail=W,S` (the decoding systems' touch models'; both default to the app's 4 % at 4 times), `spread` (default 1), `unk`, `charw`, `ool`, `lexicon`. The real model needs
 `-Dvb.llm.lib=<libvb_llm.so> -Dvb.llm.model=<gguf>`. Shards with different `seed=` are independent and run in parallel (one JVM each).
 The seeds used for tuning (dev text) and for the final table (test text) are disjoint.
 
@@ -75,7 +75,7 @@ a core Gaussian, 4 % a wide Gaussian (3 times the covariance), 0.2 % uniform; th
 toward the key's row-and-hand group (10 pseudo-taps for the mean, 15 for the covariance) and the groups toward the pooled letters (30). Keys without
 data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at truncation-corrected values
 estimated from the export (not published), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
-scaled by 0.9 (section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
+scaled by `spread` (default 1: as fitted; section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
 printed centers. Digits are keys like any other, so "5 for t" is an ordinary touch whose density under `t` is small but not negligible
 (the wide component and the uniform share provide the tail).
 
@@ -145,9 +145,14 @@ seed sets of the two are disjoint). For each word:
 - the language model sees the words committed so far in the sentence by the system under test (its own mistakes included); `ctx-true` in section 5.3
   uses the true words instead.
 
-**Calibration.** Drawn from the fitted model (covariance as fitted) the simulated typist's nearest-printed-key error rate came out higher than in the real
-tap sample of the export, so the simulated typist uses the covariance scaled by 0.9 (`spread=0.9`); with it the simulated text is a little noisier
-than the labeled sample, which is biased toward correct taps (plain tier). The rates of the sample itself are not published here (section 5.1). The decoder gets the same model.
+**Calibration.** The simulated typist is drawn from the fitted model with the covariance as fitted (`spread=1`, the default: nothing is calibrated in the
+code). Whether drawn taps are noisier than the labeled tap sample of an export can be checked with `EvalMain selfcheck` (the wrong-key rate of the sample
+against that of taps drawn from the fitted model; `spread=A,B,...` scans several factors); an operator who finds the drawn taps noisier than their own
+sample may pass a `spread` below 1 on the command line. That is the operator's choice against their own data, and no such value is built into the code or
+published here (the rates of the sample are not published either, section 5.1). The decoder gets the same model by default. `tail=W,S` sets the
+typist's wide component (share, variance factor) and `dtail=W,S` that of every decoding system's touch model; both default to the app's tail
+(`TapFieldParams.TOUCH_TAIL_WEIGHT` x `TOUCH_TAIL_SCALE`: 4 % at 4 times the covariance, fitted on public How We Type taps), so a run can give the
+typist a different tail from the one the decoder assumes.
 
 ## 5. Results
 
@@ -165,7 +170,7 @@ intended words. Time = decoder milliseconds per token, JVM 17 on a 30-core x86 s
 The touch model was validated against the uniform reservoir of labeled taps in one typist's export (the maintainer's, taken on one phone and one key
 geometry): five folds, each fold fitted from the other four (the statistics cells contain the sample's taps and are not used here); held-out log-likelihood
 per tap, split by thumb. The variants compared were: an isotropic Gaussian at the printed key centers; the row-and-hand group only (mean and covariance);
-per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 % at 3 times the covariance), which is the model used; and
+per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 %; the factor is the `tail=` option, default the app's), which is the model used; and
 heavier tails (10 % and 20 % at 5 times). The personal model beat the printed isotropic one clearly; most of the gain was already in the row-and-hand
 group, the per-key part added a little, and the heavier tails were worse. The key decision on the same folds was also compared (nearest printed
 center, nearest shifted center as in the personal hit-region rule, most likely key under the model): the shifted center and the model both made

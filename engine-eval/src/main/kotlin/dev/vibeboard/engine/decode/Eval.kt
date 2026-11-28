@@ -135,3 +135,27 @@ fun textStats(path: String, maxLines: Int = 100000): Pair<Double, Double> {
     } }
     return Pair(letters.toDouble() / words, doubles.toDouble() / words)
 }
+
+/**
+ * The touch-model options shared by the evaluation tools. `tail=W,S`: the simulated typist's wide component (share, variance factor); `dtail=W,S`: the
+ * same for the touch model of every decoding system; both default to the app's tail ([TapFieldParams.TOUCH_TAIL_WEIGHT] x [TapFieldParams.TOUCH_TAIL_SCALE]).
+ * `spread=X`: the factor on the fitted covariance, default 1 (the covariance as fitted); a value below 1 is an operator's calibration against their own
+ * labeled sample, given on the command line.
+ */
+class TouchOpts(a: Map<String, String>, tailKey: String = "tail") {
+    val spread = (a["spread"] ?: "1").toDouble()
+    val tail = tailOf(a[tailKey]); val dtail = tailOf(a["dtail"])
+    val typistOpt get() = FitOptions(tailWeight = tail.first, tailScale = tail.second, covScale = spread)
+    fun decoderOpt(covScale: Double = spread) = FitOptions(tailWeight = dtail.first, tailScale = dtail.second, covScale = covScale)
+    /** the simulated typist's model */
+    fun typist(geometry: KeyboardGeometry, sums: Map<Int, KeySums>): TouchModel = TouchModel.fit(geometry, sums, typistOpt)
+    /** the decoders' model of the same typist: the typist's model itself when the tails agree, else the same sums fitted with the decoder's tail */
+    fun decoder(typist: TouchModel, geometry: KeyboardGeometry, sums: Map<Int, KeySums>): TouchModel =
+        if (dtail == tail) typist else TouchModel.fit(geometry, sums, decoderOpt())
+    fun genericTypist(geometry: KeyboardGeometry) = TouchModel.simple(geometry, 0.30, tailWeight = tail.first, tailScale = tail.second)
+    fun genericDecoder(geometry: KeyboardGeometry) = TouchModel.simple(geometry, 0.30, tailWeight = dtail.first, tailScale = dtail.second)
+    companion object {
+        fun tailOf(s: String?): Pair<Double, Double> =
+            s?.split(',')?.map { it.toDouble() }?.let { it[0] to it[1] } ?: (TapFieldParams.TOUCH_TAIL_WEIGHT to TapFieldParams.TOUCH_TAIL_SCALE)
+    }
+}

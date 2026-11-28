@@ -30,7 +30,9 @@ fun bkspEval(args: List<String>) {
     fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
     val ref = ex.referenceProfile()
     val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = (a["spread"] ?: "0.9").toDouble()))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     require(truth.covers(BkspTap.CODE)) { "the layout has no Backspace key" }
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
@@ -49,9 +51,9 @@ fun bkspEval(args: List<String>) {
     // the phone's live parameters (LiveParams, shared with LiveDecoder: with the n-gram and the spelling channel, the Backspace reading on)
     fun params(pb: Double) = LiveParams.decoderParams(ngram = (a["lm"] ?: "ngram") == "ngram", moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT, bkspLive = true, pBkspLetter = pb)
         .also { it.bkspReach = (a["reach"] ?: "1.0").toDouble() }
-    val off = Decoder(lex, truth, lm, params(0.0))
+    val off = Decoder(lex, dtruth, lm, params(0.0))
     val priors = (a["p"] ?: "0.005").split(',').map { it.toDouble() }
-    val ons = priors.map { it to Decoder(lex, truth, lm, params(it)) }
+    val ons = priors.map { it to Decoder(lex, dtruth, lm, params(it)) }
     val m = HashMap<String, Metrics>().apply { put("off", Metrics()); for ((pb, _) in ons) put("p$pb", Metrics()) }
     val pb0 = geometry.byCode[BkspTap.CODE]!!
     fun inBksp(x: Double, y: Double) = Math.abs(x - pb0.cx) <= pb0.w / 2 && Math.abs(y - pb0.cy) <= pb0.h / 2

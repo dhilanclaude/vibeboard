@@ -36,14 +36,16 @@ fun abbrevEval(args: List<String>) {
     val dataDir = a["data"] ?: error("data=DIR")
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val tp = TouchOpts(a); val touchSums = ex.modelSums(ref)
+    val truth = tp.typist(geometry, touchSums)   // the simulated typist (tail=, spread=)
+    val dtruth = tp.decoder(truth, geometry, touchSums)   // the decoders' model of them (dtail=)
     val lex = Lexicon.load("$dataDir/lexicon.tsv", (a["lexicon"] ?: "150000").toInt(), 0.02)
     val chars = charModel(a, lex, dataDir)
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
-    val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
+    val moves = textStats("$dataDir/train.txt", 50000).let { (l, d) -> MoveModel.fromCounters(ex::counter, l, d) }
     val lm: LanguageModel = a["asset"]?.let { AssetLm(NgramAsset.read(File(it).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
     // the live decoder's options (LiveParams, shared with LiveDecoder: the channel, the short margins and the chat bonus included); the keys below override single ones for a sweep
-    val dec = Decoder(lex, truth, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT).also { p ->
+    val dec = Decoder(lex, dtruth, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT).also { p ->
         a["alpha"]?.let { p.alpha = it.toDouble() }; a["margin"]?.let { p.margin = it.toDouble() }
         a["ushort"]?.let { p.shortUnknownBonus = it.toDouble() }; a["ushortlen"]?.let { p.shortUnknownMaxLen = it.toInt() }; a["oovmargin"]?.let { p.unknownMargin = it.toDouble() }
         if (a["spell"] != null || a["ieei"] != null) p.spelling = SpellingModel.default((a["spell"] ?: LiveParams.SPELLING_RATE.toString()).toDouble(), (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble())
@@ -119,7 +121,7 @@ fun touchCurve(args: List<String>) {
     val a = args.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile(); val geometry = ref.geometry()
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = 0.04, tailScale = 3.0, covScale = 0.9))
+    val truth = TouchOpts(a).typist(geometry, ex.modelSums(ref))
     val pairs = listOf("s" to "d", "d" to "f", "f" to "g", "g" to "h", "h" to "j", "j" to "k", "e" to "r", "r" to "t", "u" to "i", "o" to "p", "n" to "m", "c" to "v")
     val ds = listOf(0.0, 0.25, 0.5, 0.75, 1.0)
     println("tap moved from the aimed key's (shifted) centre toward the neighbour, in key widths: " + ds.joinToString("  ") { "%.2f".format(it) } + "   (mean over %d horizontal pairs)".format(pairs.size))
