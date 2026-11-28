@@ -281,6 +281,17 @@ class KeyPausedTest {
         assertEquals(c.first.toString(), press(x, y).takeLast(1), "tapped again: the context is back")
     }
 
+    @Test fun theDrawingDoesNotWaitForAPriorWhileTheKeyTargetsAreHeld() {
+        val computing = KeyPriors.computeWanted()
+        assertEquals(computing, KeyViz.priorExpected(), "moving: a prior is expected when one is computed")
+        for (s in listOf(KeyPriors.PauseState.ONE_SHOT, KeyPriors.PauseState.LOCKED)) {
+            KeyPriors.setPauseState(s)
+            assertFalse(KeyViz.priorExpected(), "$s: none is computed, the static picture is drawn at once")
+        }
+        KeyPriors.setPauseState(KeyPriors.PauseState.OFF)
+        assertEquals(computing, KeyViz.priorExpected())
+    }
+
     @Test fun theThreeStatesKeepOneIconAndDifferByTheKeysLookAndText() {
         val icons = S.map { PauseButton.icon(it) }; val texts = S.map { latinIME.getString(PauseButton.text(it)) }
         assertEquals(1, icons.toSet().size, "one icon, the diagonal arrows, in every state")

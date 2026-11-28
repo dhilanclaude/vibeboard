@@ -621,6 +621,13 @@ object KeyViz {
     /** the prior for the current state was published (prior thread) */
     @JvmStatic fun published() = changed()
 
+    /**
+     * Whether a prior is on its way for the current state (the picture may wait for it a moment, and holds the last one on screen up to [HOLD_MS] meanwhile). Never while the key targets
+     * are held still: no prior is computed then, the picture is the decision without context and is drawn at once (it used to wait for a prior that could not come: 150 ms,
+     * and 1.5 s more when the last picture had one).
+     */
+    internal fun priorExpected(): Boolean = KeyPriors.computeWanted() && !KeyPriors.paused
+
     private fun request() {
         if (!active()) return
         try {
@@ -633,7 +640,7 @@ object KeyViz {
             if (v.width <= 0 || v.height <= 0) return
             android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
-                KeyPriors.wanted() && !KeyPriors.paused, KeyPriors.computeWanted(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
+                KeyPriors.wanted() && !KeyPriors.paused, priorExpected(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
         } catch (_: Throwable) {}
     }
