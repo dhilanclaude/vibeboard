@@ -1239,6 +1239,10 @@ New dictionary:
     <string name="vb_swipe_typing">Swipe typing (experimental)</string>
     <string name="vb_swipe_preview_text">Show the swiped word in a bubble</string>
     <string name="vb_swipe_preview_text_summary">For a moment after each swipe, the word also appears in a bubble over the keyboard (or at the finger). The trail is not affected. Only matters with swipe typing on.</string>
+    <string name="vb_swipe_start_ms">Swipe start allowance</string>
+    <string name="vb_swipe_start_ms_summary">A press that starts moving like a swipe within this time after touching down is a swipe, not a long press: the popup closes without typing anything and the swipe goes on from where the finger went down. Sliding toward a popup key still selects it. Off: a long press is final at the long press timeout.</string>
+    <string name="vb_swipe_start_off">Off</string>
+    <string name="vb_swipe_start_ms_value">%d ms</string>
     <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does).</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
     <string name="vb_decoder_corrects_summary">Experimental: replaces the keyboard\'s own decision whether to correct a word with that of the word decoder (it uses where your taps land); text replacements and automatic I still win</string>
@@ -1246,6 +1250,8 @@ New dictionary:
     <string name="vb_repair_stray_spaces_summary">When a thumb brushes the space bar in the middle of a word (hel lo), the two pieces are joined into one word like an autocorrection once the next word ends, if the word is clearly more likely than the two pieces. Backspace over the space after it, then tap the pieces in the suggestions, to bring them back.</string>
     <string name="vb_spelling_channel">Correct spelling mistakes</string>
     <string name="vb_spelling_channel_summary">The word decoder also considers spelling mistakes that are not slips of the thumb: a doubled or missing letter, two letters swapped, a wrong vowel (tommorow, definately). Each is priced by how often people make it, and a word you meant stays as typed unless the evidence is strong.</string>
+    <string name="vb_bksp_missed_letter">Backspace as a missed letter</string>
+    <string name="vb_bksp_missed_letter_summary">When a tap meant for a letter beside Backspace (such as l or m) lands on Backspace in the middle of a word and deletes a letter, the word decoder may read that tap as the missed letter when the word ends, putting the deleted letter back. A deliberate Backspace keeps winning unless the word only makes sense with the letter.</string>
     <string name="vb_repair_missing_spaces">Repair missing spaces</string>
     <string name="vb_repair_missing_spaces_summary">When a tap meant for the space bar lands on a letter (hellobworld), the two words are inserted like an autocorrection; Backspace right after brings back what you typed. Only while the keyboard\'s own corrector decides</string>
     <string name="vb_decoder_cascade">Language model as a second opinion (experimental)</string>
@@ -1358,7 +1364,7 @@ New dictionary:
     <string name="vb_hit_space_cautious">Cautious</string>
     <string name="vb_hit_space_bold">Bold (default)</string>
     <string name="vb_key_targets_title">Key targets (experimental)</string>
-    <string name="vb_key_targets_summary">Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same without the protected middle, so keys can grow and shrink more; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
+    <string name="vb_key_targets_summary">Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
     <string name="vb_key_targets_off">Off</string>
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
@@ -1472,6 +1478,13 @@ New dictionary:
     <string name="vb_battery_none">No numbers yet: they appear after about 20 words typed. They show the processor time the keyboard needed per 100 words, by group: what typing needs, what the language model needs for decisions and for predictions, and what only measures.</string>
     <string name="vb_battery_note">Processor time of the keyboard process, not battery use itself: the screen, radio and other apps are not in it.</string>
     <string name="inspector">Decision inspector</string>
+    <!-- Pause key resizing (a button at the right end of the suggestion strip) -->
+    <string name="vb_key_targets_pause_title">Pause key resizing button</string>
+    <string name="vb_key_targets_pause_summary">Shows a button at the right end of the suggestion strip (with key targets on Protected or Free), like Shift: one tap holds the key targets still for the next key only (a letter, a long press or a symbol hint), a double tap holds them still until you tap the button again, a tap in either state returns to normal. Held still, the keys keep only the places your typing taught the keyboard, with no guess about the next letter, in the key shapes and the moving labels too. Useful for typing a symbol, and for testing next to the decision inspector. Nothing about it is stored: restarting the keyboard ends it.</string>
+    <string name="key_targets_pause">Hold key targets still</string>
+    <string name="key_targets_hold_off">Key targets move with your typing. Tap: hold them still for the next key. Double tap: hold them still until you tap again.</string>
+    <string name="key_targets_hold_once">Key targets held still for the next key (tap to cancel, double tap to hold until tapped again)</string>
+    <string name="key_targets_hold_locked">Key targets held still (tap to let them move again)</string>
     <string name="vb_gamma_header">Key targets: context weight</string>
     <string name="vb_gamma_title">Custom context weight</string>
     <string name="vb_gamma_summary">Off: the key targets use the default context weight (or the learned one, if \"Learn the context weight from my typing\" is on). On: your number replaces it in the modes Protected and Free. The context weight says how strongly the keys that fit what you are typing count against where your finger landed: 0 ignores the context, a higher number lets it move the borders further. The keyboard keeps learning in the background.</string>
