@@ -111,10 +111,17 @@ class StripRequest(
      */
     val prefix: String = "",
     /** which message of the field this is ([MessageMemory.epoch]; 0: unknown): the per-message counters of the previous-message comparison */
+    /**
+     * The strip was neutral (empty or punctuation: HeliBoard had nothing to offer here): the ranking may fill it from the sentence starts of the table even where no sentence
+     * boundary stands (after a sign, a mark, in the middle of a line); dev.vibeboard.strip.NeverEmpty
+     */
+    val neutral: Boolean = false,
+    /** Backspace is held and its finger is the one that is down: a strip refreshed under a held Backspace is shown though a finger is down (no key is under that finger to mistap) */
+    val held: Boolean = false,
     val messageId: Long = 0L,
 ) {
     /** the same request for another strip object (the start-suggestions hint counts as an empty strip) */
-    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix, messageId)
+    fun withShown(s: SuggestedWords) = StripRequest(s, text, capitalize, blocked, stillCurrent, show, eventId, whole, prefix, neutral, held, messageId)
 }
 
 /** A strip of next-word predictions made here: in an empty field the start suggestions do not take its place (dev.vibeboard.start.VbStart.apply). */
@@ -176,10 +183,13 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         // the context of the store and the n-gram: the last words, or at a sentence, line or field start the word before the boundary and its marker
         // (the n-gram then reads its sentence start, the store its starts); at a message start the word before is the previous message's last word
         val at = Boundary.at(text, req.whole)
-        val ctx = if (at != null && at.type == Boundary.FIELD && req.prefix.isNotEmpty()) Boundary.At(Boundary.FIELD, Boundary.at(req.prefix, false)?.before).context()
+        val ctx0 = if (at != null && at.type == Boundary.FIELD && req.prefix.isNotEmpty()) Boundary.At(Boundary.FIELD, Boundary.at(req.prefix, false)?.before).context()
             else at?.context() ?: ContextWords.last(text)
-        if (at != null) sink.count("pred.start_" + START_NAMES[at.type])
-        if (!modelAllowed || !env.modelReady()) { personalWithoutModel(req, ctx, at != null); return false }
+        // a neutral strip with no plain word before the cursor (after "/", "//", a mark): the sentence starts of the table are the fallback, as at a sentence start
+        val ctx = if (req.neutral && ctx0.isEmpty()) listOf(Boundary.marker(Boundary.SENTENCE)) else ctx0
+        val atStart = at != null || req.neutral
+        if (at != null) sink.count("pred.start_" + START_NAMES[at.type]) else if (req.neutral) sink.count("pred.neutral_fill")
+        if (!modelAllowed || !env.modelReady()) { personalWithoutModel(req, ctx, atStart); return false }
         val shape = ContextShape.of(text, req.whole)
         if (shape.field == 0) {
             // no word before the cursor (the start of a field): the model is worse than the table there (offline, casual text: top-1 2.7 % against 12.0 %), and
@@ -187,7 +197,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
             // section 44). No request; the table's sentence starts and the store's field starts fill the strip; the event says so. The previous message is
             // the model's context from the message's second word on.
             sink.attachPred(req.eventId, PredEvent(ARRIVAL_SKIPPED_NO_CONTEXT, 0f, hbSlots(shown), -1))
-            personalWithoutModel(req, ctx, at != null)
+            personalWithoutModel(req, ctx, atStart)
             // the key targets still read the model at the first word of the field (its letter table; nothing reaches the strip)
             env.submitKeyTable(req.prefix + text)
             return false
@@ -198,7 +208,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         // index maps) the capitalized forms. What the strip shows follows the keyboard's own capitalization (req.capitalize, i.e. the user's settings):
         // with auto-capitalization off a sentence start is shown in lower case, a word with a learned capital keeps it (see [shownForm]).
         val modelCap = req.capitalize || at != null
-        val predictor = env.predictor(lead, modelCap) ?: run { personalWithoutModel(req, ctx, at != null); return false }
+        val predictor = env.predictor(lead, modelCap) ?: run { personalWithoutModel(req, ctx, atStart); return false }
         val id = seq.incrementAndGet(); latest = id
         if (req.prefix.isNotEmpty()) sink.count("pred.prev_message")
         // per message: how often a previous message was available at all (messages in which the model was asked at least once)
@@ -251,7 +261,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
         try {
             val ms = (env.nowMs() - start).toFloat()
             val rounded = Math.round(ms / 5f) * 5f
-            val quiet = id == latest && epoch == touchEpoch.get() && pointersDown == 0 && req.stillCurrent()
+            val quiet = id == latest && epoch == touchEpoch.get() && (pointersDown == 0 || req.held) && req.stillCurrent()
             if (ranked != null && ranked.isNotEmpty()) noteAnswer(ms)
             val ins = sink.inspectOn()
             if (ranked == null || ranked.isEmpty()) {
@@ -267,7 +277,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 if (startCtx != null && quiet) { sink.timing(STAGE_START_FALLBACK, ms, 1); personalWithoutModel(req, startCtx, true) }
                 return
             }
-            if (epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+            if (epoch != touchEpoch.get() || (pointersDown > 0 && !req.held) || !req.stillCurrent()) {
                 record(req, 4, rounded, hbSlots(req.shown))
                 if (ins) sink.inspect("model", if (!req.stillCurrent()) "not shown: typed or changed since" else "not shown: a touch since the request", ms, ranked, null, null)
                 return
@@ -317,7 +327,10 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 try {
                     val t0 = System.nanoTime()
                     val stats = IntArray(1)
-                    val ranked = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    var ranked0 = PersonalPredict.rankTable(ctx, hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    // a neutral strip whose words the table does not know as a context (names, a language it has no n-gram for): the sentence starts are the fallback, as after a sign
+                    if (ranked0.isEmpty() && req.neutral && !Boundary.endsAtBoundary(ctx)) ranked0 = PersonalPredict.rankTable(listOf(Boundary.marker(Boundary.SENTENCE)), hb, pt.followers, pt.lm, pt.lexicon, pt.store, pt.params, blocked, stats = stats)
+                    val ranked = ranked0
                     val replace = PersonalPredict.replacesStrip(ranked)
                     sink.timing(STAGE_PERSONAL, (System.nanoTime() - t0) / 1e6f, stats[0])
                     if (replace || (fillable && ranked.any { it.hbRank < 0 })) env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = !replace, keep = histSlots, atStart = atStart) }
@@ -339,7 +352,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false,
                                 keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false) {
         try {
-            if (id != latest || epoch != touchEpoch.get() || pointersDown > 0 || !req.stillCurrent()) {
+            if (id != latest || epoch != touchEpoch.get() || (pointersDown > 0 && !req.held) || !req.stillCurrent()) {
                 if (sink.inspectOn()) sink.inspect("personal", "not shown: " + when { id != latest -> "a newer request"; !req.stillCurrent() -> "typed or changed since"; else -> "a touch since the request" }, (env.nowMs() - start).toFloat(), null, ranked, null)
                 // at a start, why the table's words were not shown (numbers only): a newer request, a touch, a finger down, the strip changed meanwhile
                 if (atStart) sink.count("pred.start_void_" + when { id != latest -> "newer"; epoch != touchEpoch.get() -> "touch"; pointersDown > 0 -> "down"; else -> "changed" })

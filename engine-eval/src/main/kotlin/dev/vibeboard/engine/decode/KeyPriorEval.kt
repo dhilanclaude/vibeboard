@@ -26,15 +26,19 @@ fun keyPriorEval(args: List<String>) {
     val ref = ex.referenceProfile()
     val geometry = ref.geometry()
     val sums = ex.modelSums(ref)
-    val spread = (a["spread"] ?: "0.9").toDouble()
+    val tp = TouchOpts(a, if ("tail" in a) "tail" else "typtail")   // tail=W,S (earlier name typtail): the typist's tail; dtail=W,S: the tail of the keyboard's model of them; spread=X
+    val spread = tp.spread   // 1 = the covariance as fitted; a value below 1 is an operator's calibration against their own labeled sample
     // the typist (and the keyboard's model of them): `typist=iso` lands at the printed centers with one isotropic spread (where the earlier one-width assumption is exact)
     val typist = a["typist"] ?: "perkey"
-    // `typtail=P,S`: the typist's tail (weight, variance factor; default the decoder's 0.04 x 3); `typsd=SX,SY`: a public typist instead of the export's statistics:
+    // `tail=P,S` (weight, variance factor; default the app's tail) is the typist's; `dtail=P,S` the tail of the keyboard's model of the typist (the decoders and the prior systems; default the app's tail); `typsd=SX,SY`: a public typist instead of the export's statistics:
     // printed centers, one width across and one up and down for every letter (pitches; the bar 1.5 x), e.g. the How We Type medians 0.21,0.232
-    val typTail = a["typtail"]?.split(',')?.map { it.toDouble() } ?: listOf(0.04, 3.0)
-    val tm = a["typsd"]?.split(',')?.map { it.toDouble() }?.let { sd ->
-        TouchModel(geometry, geometry.keys.map { k -> val f = if (k.code == 32) 1.5 else 1.0; KeyParams(k.code, 0.0, 0.0, Cov2(f * f * sd[0] * sd[0], 0.0, f * f * sd[1] * sd[1]), 100.0) }, typTail[0], typTail[1], 0.002)
-    } ?: TouchModel.fit(geometry, sums, FitOptions(tailWeight = typTail[0], tailScale = typTail[1], covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
+    val typTail = tp.tail
+    val typSd = a["typsd"]?.split(',')?.map { it.toDouble() }
+    fun touchOf(tail: Pair<Double, Double>): TouchModel = typSd?.let { sd ->
+        TouchModel(geometry, geometry.keys.map { k -> val f = if (k.code == 32) 1.5 else 1.0; KeyParams(k.code, 0.0, 0.0, Cov2(f * f * sd[0] * sd[0], 0.0, f * f * sd[1] * sd[1]), 100.0) }, tail.first, tail.second, 0.002)
+    } ?: TouchModel.fit(geometry, sums, FitOptions(tailWeight = tail.first, tailScale = tail.second, covScale = spread, variant = if (typist == "iso") TouchVariant.ISOTROPIC_CENTRES else TouchVariant.PER_KEY))
+    val tm = touchOf(typTail)   // the typist: draws the taps
+    val dtm = if (tp.dtail == typTail) tm else touchOf(tp.dtail)   // the keyboard's model of them: the decoders and the prior systems
     status("loading")
     val lex = Lexicon.load("$dataDir/lexicon.tsv", Int.MAX_VALUE, 0.02)
     val chars = CharModel(lex.words, 1.0, 3)
@@ -45,9 +49,9 @@ fun keyPriorEval(args: List<String>) {
     val rates = SimRates.fromCounters(ex::counter)
     // the live decoder's operating point (LiveParams, the one definition LiveDecoder builds its options from; channel=0: the flat spelling model), without the stray-space joins
     val liveChannel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT
-    val dec = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel).also { it.pStraySpace = 0.0 })
+    val dec = Decoder(lex, dtm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel).also { it.pStraySpace = 0.0 })
     // the same decoder with the keyboard's stray-space joins (LiveParams: P_STRAY_SPACE, JOIN_MARGIN, P_DOUBLE_SPACE, END_MARGIN): `join=1`
-    val decJ = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel))
+    val decJ = Decoder(lex, dtm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel))
     val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
     // `advfloor=F`: the floor of the confidently wrong prior of `adv=1` systems (default: the same as floor=, i.e. 0.95 on the neighbor)
     val advKp = a["advfloor"]?.let { KeyPriorParams(unknownFloor = it.toDouble()) } ?: kp
@@ -62,7 +66,7 @@ fun keyPriorEval(args: List<String>) {
 
     val cands = geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
     val alnum = geometry.keys.filter { it.isLetter || it.isDigit }
-    val shifted = alnum.map { tm.shiftedCentre(it.code) }
+    val shifted = alnum.map { dtm.shiftedCentre(it.code) }
     val bar = geometry.byCode[32]!!
     val barTop = bar.cy - bar.h / 2
     // letters directly above the bar (the columns where the bar's top edge can move)
@@ -81,12 +85,12 @@ fun keyPriorEval(args: List<String>) {
         val pk = printedOf(x, y)
         when (base) {
             "printed" -> return pk.code
-            "bayes" -> { var b = -1; var bl = Double.NEGATIVE_INFINITY; for (c in cands) { val l = tm.logDensity(c, x, y); if (l > bl) { bl = l; b = c } }; return b }
+            "bayes" -> { var b = -1; var bl = Double.NEGATIVE_INFINITY; for (c in cands) { val l = dtm.logDensity(c, x, y); if (l > bl) { bl = l; b = c } }; return b }
         }
         if (pk.code == 32) return 32
         if (base == "edge" && pk.code in aboveBar && y > barTop - 0.30 * geometry.pitch) {
-            val ls = br * ln(spaceShare) + tm.logDensity(32, x, y + spaceUp)
-            val ll = br * ln((1 - spaceShare) * letterFreq[pk.code - 'a'.code] / lfSum) + tm.logDensity(pk.code, x, y)
+            val ls = br * ln(spaceShare) + dtm.logDensity(32, x, y + spaceUp)
+            val ll = br * ln((1 - spaceShare) * letterFreq[pk.code - 'a'.code] / lfSum) + dtm.logDensity(pk.code, x, y)
             if (ls > ll) return 32
         }
         if (!(pk.isLetter || pk.isDigit)) return pk.code
@@ -124,12 +128,12 @@ fun keyPriorEval(args: List<String>) {
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
             (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }
-    val fieldOffsets = TapField.offsetsOf(tm)
-    val fieldSigma = TapField.sharedSigma(tm)
+    val fieldOffsets = TapField.offsetsOf(dtm)
+    val fieldSigma = TapField.sharedSigma(dtm)
     val zeroKey = KeyPrior(DoubleArray(KeyPrior.CODES.size) { 1.0 }, 1.0, 0)   // the cache key of the field without context
     val candsP = TapField.candidates(geometry, true); val candsN = TapField.candidates(geometry, false)
     System.err.println("FIELD sigma=%.3f P (shared width of the typist's model, before clamping)".format(fieldSigma))
-    val fieldSigmas = TapField.sharedSigmas(tm)
+    val fieldSigmas = TapField.sharedSigmas(dtm)
     // the static base's space edge as a move per letter column (px): where, on the letter's center line, the bar takes over from the letter
     fun edgeShiftOf(br: Double): Map<Int, Double> {
         val es = HashMap<Int, Double>()
@@ -167,13 +171,13 @@ fun keyPriorEval(args: List<String>) {
         val pk = printedOf(x, y)
         val kNew = field.decide(x, y, pk.code)
         val st = staticOf(x, y, sys.base)
-        val old = PriorRule.decide(x, y, st, pk, prior, tm, cands, sys.rule!!, whyOld)
+        val old = PriorRule.decide(x, y, st, pk, prior, dtm, cands, sys.rule!!, whyOld)
         m.add("cmp_n$sfx")
         if (kNew == old) return
         m.add("cmp_differ$sfx")
         val k0 = whyOld[0]
         val d = 0.1 * geometry.pitch
-        fun oldAt(xx: Double, yy: Double): Int { val p2 = printedOf(xx, yy); return PriorRule.decide(xx, yy, staticOf(xx, yy, sys.base), p2, prior, tm, cands, sys.rule) }
+        fun oldAt(xx: Double, yy: Double): Int { val p2 = printedOf(xx, yy); return PriorRule.decide(xx, yy, staticOf(xx, yy, sys.base), p2, prior, dtm, cands, sys.rule) }
         val why = when {
             kNew == ','.code || kNew == '.'.code || old == ','.code || old == '.'.code -> "punct"
             (st == 32) != (pk.code == 32) -> "spaceedge"
@@ -346,7 +350,7 @@ fun keyPriorEval(args: List<String>) {
                     }
                     val fp = sys.field
                     val adv = sys.adv && aim != 32
-                    if (fp == null) k = PriorRule.decide(x, y, st, printedOf(x, y), if (adv) advPrior(aim, x, y) else prior, tm, cands, sys.rule)
+                    if (fp == null) k = PriorRule.decide(x, y, st, printedOf(x, y), if (adv) advPrior(aim, x, y) else prior, dtm, cands, sys.rule)
                     else {
                         // the comma and period keys get the prior the app gives them without a model reading: the n-gram word end, floored
                         val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)

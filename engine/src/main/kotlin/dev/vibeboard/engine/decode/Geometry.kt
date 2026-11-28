@@ -44,7 +44,7 @@ class KeyboardGeometry(val widthPx: Double, val pitch: Double, val keys: List<Ke
     }
 
     companion object {
-        /** The user's layout: number row, letter rows of 10/9/7 keys, bottom row 123 1.5 | comma 1 | space 5 | period 1.5 | Enter 1; 1080 px wide, pitch 108. */
+        /** A phone layout of HeliBoard's default shape (geometry only): number row, letter rows of 10/9/7 keys, bottom row 123 1.5 | comma 1 | space 5 | period 1.5 | Enter 1; 1080 px wide, pitch 108. */
         fun standard(): KeyboardGeometry {
             val p = 108.0; val h = 142.0
             val ys = doubleArrayOf(87.0, 229.0, 372.0, 514.0, 657.0)

@@ -7,7 +7,7 @@ import java.util.Random
 /**
  * Evaluation runner. `EvalMain run key=value ...` simulates typing and scores systems; `EvalMain merge FILE...` adds up result lines of shards.
  * Keys: data=DIR (lexicon.tsv, train.txt, dev.txt, test.txt), export=PATH (default: environment variable VB_EXPORT), split=test|dev,
- * words=N, seed=S, systems=FILE (lines: `label kind key=value ...`; default set if absent), tail=W,SCALE (touch model tail), unk=0.02,
+ * words=N, seed=S, systems=FILE (lines: `label kind key=value ...`; default set if absent), tail=W,S (the typist's touch tail), dtail=W,S (the tail of the decoding systems' touch models; both default to TapFieldParams.TOUCH_TAIL_WEIGHT x TOUCH_TAIL_SCALE), spread=X (covariance factor, default 1), unk=0.02,
  * lexicon=100000. System kinds: literal, hit, plain1, plain2, dec. Decoder keys: lm=uni|ngram|<extra>, alpha, margin, beam, prune, edits,
  * topk, tk, moves (scale of the move probabilities), touch=personal|half|printed|group, tscale (covariance scale of the decoder's model),
  * hidden=0|1, hsprior, pot, ooctx (1: true previous words as context instead of committed ones).
@@ -71,7 +71,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val split = a["split"] ?: "test"
     val words = (a["words"] ?: "20000").toInt()
     val seed = (a["seed"] ?: "1").toLong()
-    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val tp = TouchOpts(a)   // tail=W,S: the typist's tail; dtail=W,S: the decoders' touch models' tail; spread=X: the covariance factor
     val unk = (a["unk"] ?: "0.02").toDouble()
     val statusFile = System.getenv("JOB_STATUS")
     fun status(s: String) { if (statusFile != null) File(statusFile).writeText(s + "\n") }
@@ -82,26 +82,26 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val geometry = ref.geometry()
     val ids = ex.profilesLike(ref)
     val sums = ex.modelSums(ref)
-    // the Gaussian fitted to the statistics cells can be wider than the real tap sample: a spread below 1 calibrates the simulated typist to the labeled sample (check with the validation tool)
-    val spread = (a["spread"] ?: "0.9").toDouble()
-    val fitOpt = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread)
-    val truth = TouchModel.fit(geometry, sums, fitOpt)
+    // spread: 1 = the covariance as fitted; a value below 1 is an operator's calibration against their own labeled sample, given on the command line
+    val spread = tp.spread
+    val truth = tp.typist(geometry, sums)
+    val dtruth = tp.decoder(truth, geometry, sums)   // what the decoding systems use: the typist's model itself when the tails agree
     // the typist's slips (slip=SHARE[,SAME_ROW,ABOVE,BELOW]): the simulated fingers slip, the decoders' touch models do not unless a system asks (dslip, tdump)
     val slipArg = (a["slip"] ?: "0").split(',').map { it.toDouble() }
     val typist = if (slipArg[0] > 0.0) truth.withSlip(slipArg[0], if (slipArg.size >= 4) slipArg.subList(1, 4).toDoubleArray() else TouchModel.SLIP_DIRECTIONS) else truth
     val models = HashMap<String, TouchModel>()
     fun touchModel(name: String, covScale: Double): TouchModel = models.getOrPut("$name/$covScale") {
-        val o = FitOptions(tailWeight = tw, tailScale = ts, covScale = spread * covScale)
+        val o = tp.decoderOpt(spread * covScale)
         when (name) {
-            "personal" -> if (covScale == 1.0) truth else TouchModel.fit(geometry, sums, o)
+            "personal" -> if (covScale == 1.0) dtruth else TouchModel.fit(geometry, sums, o)
             "half" -> TouchModel.fit(geometry, ex.sampleSums(ex.sample.filterIndexed { i, r -> i % 2 == 0 && r.profile in ids }), o)
-            "generic" -> TouchModel.simple(geometry, 0.30, tailWeight = tw, tailScale = ts)   // what a new user gets: no data, the same generic spread for every key
+            "generic" -> tp.genericDecoder(geometry)   // what a new user gets: no data, the same generic spread for every key
             "printed" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
             "printedL" -> {   // printed centers for the letters, the personal model for the space bar and everything else
                 val pr = TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.ISOTROPIC_CENTRES, covScale = spread * covScale, tailWeight = 0.0))
-                TouchModel(geometry, geometry.keys.map { k -> if (k.isLetter || k.isDigit) pr.param(k.code) else truth.param(k.code) }, 0.0, ts, 0.002)
+                TouchModel(geometry, geometry.keys.map { k -> if (k.isLetter || k.isDigit) pr.param(k.code) else dtruth.param(k.code) }, 0.0, tp.dtail.second, 0.002)
             }
-            "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tw, tailScale = ts, covScale = spread * covScale))
+            "group" -> TouchModel.fit(geometry, sums, FitOptions(variant = TouchVariant.GROUP_ONLY, tailWeight = tp.dtail.first, tailScale = tp.dtail.second, covScale = spread * covScale))
             else -> error("touch=$name")
         }
     }
@@ -321,7 +321,7 @@ fun touchValidation(args: List<String>) {
     val ref = ex.referenceProfile(); val ids = ex.profilesLike(ref)
     println("INFO taps in sample (reference-geometry profiles, letters): ${ex.sample.count { it.profile in ids && it.target in 'a'.code..'z'.code }}")
     for (r in TouchValidation.run(ex)) println(String.format("%-36s held-out log-lik per tap: all %6.3f  left thumb %6.3f  right thumb %6.3f  (n=%d)", r.variant, r.llAll, r.llLeft, r.llRight, r.n))
-    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
+    val (tw, ts) = TouchOpts.tailOf(a["tail"])
     val t = TouchValidation.keyDecision(ex, FitOptions(tailWeight = tw, tailScale = ts))
     println(String.format("key decision, wrong per 1000 labelled taps (5-fold): nearest printed centre %.1f, nearest shifted centre %.1f, maximum likelihood %.1f", t.first, t.second, t.third))
     // fitted offsets by row and hand, from the statistics cells
@@ -341,10 +341,10 @@ fun touchValidation(args: List<String>) {
 fun selfConsistencyMain(args: List<String>) {
     val a = kv(args)
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
-    for (t in listOf("0.04,3,1.0", "0.04,3,0.9", "0.04,3,0.85", "0.04,3,0.8", "0.04,3,0.75")) {
-        val (w, s, cs) = t.split(',').map { it.toDouble() }
+    val (w, s) = TouchOpts.tailOf(a["tail"])   // spread=A,B,... scans the covariance factors (default 1 only: the model as fitted)
+    for (cs in (a["spread"] ?: "1").split(',').map { it.toDouble() }) {
         val (real, sim) = selfConsistency(ex, FitOptions(tailWeight = w, tailScale = s, covScale = cs))
-        println(String.format("tail %s: wrong-key per 1000 taps, real labelled sample %.1f, taps drawn from the model fitted to the cells %.1f", t, real, sim))
+        println(String.format("tail %s,%s spread %s: wrong-key per 1000 taps, real labelled sample %.1f, taps drawn from the model fitted to the cells %.1f", w, s, cs, real, sim))
     }
 }
 
@@ -364,8 +364,8 @@ fun tapScript(args: List<String>) {
     val ex = ExportReader.read(a["export"] ?: System.getenv("VB_EXPORT") ?: error("export path"))
     val ref = ex.referenceProfile()
     val geometry = ref.geometry()
-    val (tw, ts) = (a["tail"] ?: "0.04,3").split(',').map { it.toDouble() }
-    val truth = TouchModel.fit(geometry, ex.modelSums(ref), FitOptions(tailWeight = tw, tailScale = ts, covScale = (a["spread"] ?: "0.9").toDouble()))
+    val tp = TouchOpts(a)
+    val truth = tp.typist(geometry, ex.modelSums(ref))
     val lex = Lexicon.load("$dataDir/lexicon.tsv", 100000, 0.02)
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = Eval.loadText("$dataDir/${a["split"] ?: "test"}.txt", lex, pool, 20 * target, seed, 0.025)

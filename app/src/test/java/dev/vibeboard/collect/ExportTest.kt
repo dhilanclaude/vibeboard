@@ -25,7 +25,7 @@ class ExportTest {
         val tuning = TuningLog { 20779L }
         val cands = listOf(TuningCandidate(120, 1, 0, 5, 0, true), TuningCandidate(80, 2, 1, 4, 1, false, -2.5f, -6f, 3))
         for (i in 0 until 20) tuning.finish(tuning.begin(0, 5, cands), TuningOutcome(if (i % 3 == 0) -2 else 0, CommitKind.SPACE, i % 2 == 0, i % 5 == 0, false, listOf("suggest" to 1.5f)))
-        stats.count(week, Counter.AC_FIRED, 3); stats.count(week, Counter.skipped(FieldClass.PASSWORD), 2)
+        stats.count(week, Counter.AC_FIRED, 3); stats.count(week, Counter.skipped(FieldClass.EMAIL), 2)
         return CollectData(stats, timing, tuning) to typed
     }
 

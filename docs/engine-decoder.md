@@ -42,7 +42,7 @@ java -cp "$CP" dev.vibeboard.engine.decode.EvalMainKt merge --csv shard*.res   #
 
 `SYSFILE` has one system per line: `label kind key=value ...` with kind `literal`, `hit`, `plain1`, `plain2` or `dec` (keys: `lm=uni|ngram|real`,
 `alpha`, `margin`, `beam`, `prune`, `edits`, `topk`, `tk`, `moves`, `touch=personal|half|group|printed|printedL`, `tscale`, `hidden`, `hsprior`, `pot`,
-`ooctx`); global keys `tail=W,S`, `spread`, `unk`, `charw`, `ool`, `lexicon`. The real model needs
+`ooctx`); global keys `tail=W,S` (the typist's wide component), `dtail=W,S` (the decoding systems' touch models'; both default to the app's 4 % at 4 times), `spread` (default 1), `unk`, `charw`, `ool`, `lexicon`. The real model needs
 `-Dvb.llm.lib=<libvb_llm.so> -Dvb.llm.model=<gguf>`. Shards with different `seed=` are independent and run in parallel (one JVM each).
 The seeds used for tuning (dev text) and for the final table (test text) are disjoint.
 
@@ -75,7 +75,7 @@ a core Gaussian, 4 % a wide Gaussian (3 times the covariance), 0.2 % uniform; th
 toward the key's row-and-hand group (10 pseudo-taps for the mean, 15 for the covariance) and the groups toward the pooled letters (30). Keys without
 data (the digits, mostly) take their group. The space bar: vertical offset and spread are fixed at truncation-corrected values
 estimated from the export (not published), horizontal ones come from the cells. The simulated typist and the decoder use the same fitted model with the covariance
-scaled by 0.9 (section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
+scaled by `spread` (default 1: as fitted; section 4); "wrong model" runs scale the decoder's covariance, use the half-sample fit, the row-and-hand-only fit or the
 printed centers. Digits are keys like any other, so "5 for t" is an ordinary touch whose density under `t` is small but not negligible
 (the wide component and the uniform share provide the tail).
 
@@ -137,7 +137,7 @@ seed sets of the two are disjoint). For each word:
 - substitutions by a neighboring key and number-row slips arise from the touch model itself (a touch aimed at `t` that lands on `5` is a
   literal `5`); a touch that lands on shift, backspace, enter or symbols is drawn again (up to three times: the typist would notice);
 - between words a touch aimed at the space bar, drawn from the space model; if it lands on a letter key the two words become ONE token
-  (a missed space: 2.8 % of tokens, an assumption); a space that lands on any other
+  (a missed space; how often depends on the typist's space model: on public taps, How We Type, 2.6 % of the taps aimed at Space land on a letter key); a space that lands on any other
   key is drawn again;
 - words that are not in the lexicon: those of the text itself (1.9 % of tokens) plus words drawn, by frequency, from the out-of-lexicon types
   of the train text (names, slang, abbreviations, e.g. "lol"), replacing ordinary words, up to 2.5 % of tokens in all. These are strings the user
@@ -145,9 +145,14 @@ seed sets of the two are disjoint). For each word:
 - the language model sees the words committed so far in the sentence by the system under test (its own mistakes included); `ctx-true` in section 5.3
   uses the true words instead.
 
-**Calibration.** Drawn from the fitted model (covariance as fitted) the simulated typist's nearest-printed-key error rate came out higher than in the real
-tap sample of the export, so the simulated typist uses the covariance scaled by 0.9 (`spread=0.9`); with it the simulated text is a little noisier
-than the labeled sample, which is biased toward correct taps (plain tier). The rates of the sample itself are not published here (section 5.1). The decoder gets the same model.
+**Calibration.** The simulated typist is drawn from the fitted model with the covariance as fitted (`spread=1`, the default: nothing is calibrated in the
+code). Whether drawn taps are noisier than the labeled tap sample of an export can be checked with `EvalMain selfcheck` (the wrong-key rate of the sample
+against that of taps drawn from the fitted model; `spread=A,B,...` scans several factors); an operator who finds the drawn taps noisier than their own
+sample may pass a `spread` below 1 on the command line. That is the operator's choice against their own data, and no such value is built into the code or
+published here (the rates of the sample are not published either, section 5.1). The decoder gets the same model by default. `tail=W,S` sets the
+typist's wide component (share, variance factor) and `dtail=W,S` that of every decoding system's touch model; both default to the app's tail
+(`TapFieldParams.TOUCH_TAIL_WEIGHT` x `TOUCH_TAIL_SCALE`: 4 % at 4 times the covariance, fitted on public How We Type taps), so a run can give the
+typist a different tail from the one the decoder assumes.
 
 ## 5. Results
 
@@ -165,7 +170,7 @@ intended words. Time = decoder milliseconds per token, JVM 17 on a 30-core x86 s
 The touch model was validated against the uniform reservoir of labeled taps in one typist's export (the maintainer's, taken on one phone and one key
 geometry): five folds, each fold fitted from the other four (the statistics cells contain the sample's taps and are not used here); held-out log-likelihood
 per tap, split by thumb. The variants compared were: an isotropic Gaussian at the printed key centers; the row-and-hand group only (mean and covariance);
-per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 % at 3 times the covariance), which is the model used; and
+per key without shrinkage; per key shrunk toward its group; per key shrunk plus the tail (4 %; the factor is the `tail=` option, default the app's), which is the model used; and
 heavier tails (10 % and 20 % at 5 times). The personal model beat the printed isotropic one clearly; most of the gain was already in the row-and-hand
 group, the per-key part added a little, and the heavier tails were worse. The key decision on the same folds was also compared (nearest printed
 center, nearest shifted center as in the personal hit-region rule, most likely key under the model): the shifted center and the model both made
@@ -2077,7 +2082,7 @@ starts persisting something without being one of the gated stores or a reviewed 
 **What is not covered.** HeliBoard's own learning (user history dictionary) keeps HeliBoard's own gating (`mIncognitoModeEnabled`), which
 already learns nothing in these fields. A key-target job that finishes after the next ordinary field has started, more than 2 s after the private
 field ended, could still record its timing entry (the jobs take milliseconds). Counters `words_skipped.incognito` and `words_skipped.no_learning`
-stop counting (nothing is kept from those fields); `words_skipped.password/email/uri/...` count as before. No export field and no decision
+stop counting (nothing is kept from those fields); `words_skipped.email/uri/...` count as before; a password field keeps nothing at all (the gate is closed for it, [Keep.isPassword]: no counter, timing entry or trace line), and a password field on the lock screen is a password field. No export field and no decision
 rule changed (no schema or rule-version bump).
 
 **Tests.** `VbPrivateFieldsTest` types a scripted session (slips, a decoder correction, a missed space, Backspace, a pick, a capital, an
@@ -4688,3 +4693,129 @@ With the learned decision weights acting, `WordWeights.margin` gave a literal of
 - **A word after a sign is protected from its second kept use** (section 95 says so; the code protected it from the first): `VbPersonal.tokenKnown` uses the store's own notion of known (twice, or restored, slip-like uses counting half), which `VbPersonal.tokenUses` did not.
 - **A learned correction does not take a target the store doubts** (`LearnedCorrections.acceptsTarget`): a string used twice or more that looks like a slip or was fixed by hand more often than kept, a fragment left behind, is not made the target of a new pair. Counter `corrections.target_doubted`.
 - **Not changed, on purpose.** Words after `/ ! $ : . -` also enter the ordinary word store (section 95): `/test` typed three times teaches `test` for prose. That is the intended design; a word typed after a sign in code or chat is also a word.
+
+## 103. The suggestion strip is never left empty, and the list of what the keyboard has learned (branch p2-audit3, no rule version change, no default changed)
+- **Neutral strip filled.** HeliBoard's neutral strip (nothing, or the punctuation list when that setting is on) now asks the keyboard's own next-word pipeline for words in an ordinary field with suggestions and next-word predictions on: the table's and the store's sentence starts, the n-gram's followers of the words before the cursor, the model where it is allowed (`StripRequest.neutral`; the rules of when are `dev.vibeboard.strip.NeverEmpty`). Where no plain word stands before the cursor (after "/", "://", a mark) the sentence starts of the table are the fallback, as at a sentence start. States: after a sign, after "://", an emptied field (after Backspace taps or a hold: the hint to set start suggestions counts as neutral, the user's own start suggestions stay), while Backspace is held (refreshed at most every 350 ms, only where the cursor is not inside a word), a plain empty strip in the middle of a line. Unchanged: suggestions or next-word predictions off, password, no-learning, e-mail and address fields and the keyboard's own app (the pipeline's gates), completions the app supplies, a selection, an unknown cursor, a batch input, a slow input connection, a language without spaces, and the paste chip (it is put on the neutral strip first). Inside a word during a hold nothing can be offered without composing text, which the hold avoids by design; completions return at the release.
+- **Learned entries list** (Your data and privacy, "What the keyboard has learned"; in the settings search): the personal store's words, the learned capitals, the sign words, the addresses and the learned corrections, each kind with its count, searchable, each entry with "Forget". It reads the existing stores on a background thread, stores nothing new, is shown on the device only and lists nothing from private fields (nothing from them is stored).
+- Key-shape caches are released on trim memory and destroy (audit finding 31). Benchmark: the regression benchmark now also has "app defaults" rows (decoder options read from the build's own constants, so a changed default is seen).
+- While Backspace is held the refresh is shown though a finger is down (`StripRequest.held`: the finger is the Backspace's, no key is under it); with no context the table knows (names, other languages) the neutral fill falls back to the sentence starts. Digit slips ("5he") are read only where the QWERTY top row sits under the digits of the layout shown (`DigitSlips.rowIsQwerty`, audit finding 29); other layouts get no digit-to-letter reading.
+
+## 104. Constants from public data (branch p2-publicconst, rule version 29; export schema unchanged)
+
+**Rule.** A constant, default or bound in the code is justified by public data, by geometry or a derivation, by the public-text simulation (section 4), or
+it is a stated assumption or design choice. What is specific to one person is learned on that person's phone from its own counters, with the constant only
+as the starting point. `docs/constants-provenance.md` is the registry for the touch and decision files (ShadowTouch, TapField, SpaceEdge, HitOffsets,
+LiveParams): every `const val` there has a row with its value, its class and its source, and `PrivateDataGuardTest` fails when a constant is missing,
+when its value differs, or when a row names no source.
+
+**Public data.** How We Type (Jiang et al., CHI 2020): the mobile typing log of 30 people in two postures (one finger, two thumbs), 28,111 taps labeled by
+the target sentence (so the labels do not depend on any decision rule), key pitch P = 130 px. Used for research only and not redistributed; only the
+numbers below are quoted. The text statistics come from the evaluation's public text (oasst1 and hh-rlhf human turns, train split).
+
+**What changed.**
+
+| constant | before | now | source |
+|---|---|---|---|
+| decoder touch tail (ShadowTouch.TAIL_WEIGHT x TAIL_SCALE) | 4 % x 3 | 4 % x 4 (the key decision's TapFieldParams.TOUCH_TAIL_*) | How We Type letter taps, decision log-loss: Gaussian 0.148, 4 % x 3 0.102, 4 % x 4 0.095, 4 % x 8 0.089 (section 102; x 4 for the reasons given there) |
+| letters per word for the move rates (ShadowTouch.AVG_LETTERS) | 4.3 | 4.8 | public text: 4.82 letters per word |
+| doubled-letter positions per word (ShadowTouch.AVG_DOUBLES) | 0.3 | 0.09 | public text: 0.093; the simulation has always used these two values (engine-eval textStats) |
+| space edge: spread with no data (SpaceParams.sigmaPriorP) | 0.25 | 0.23 | median vertical spread of one person's letter taps 0.232 P (60 typist-postures; Space taps, robust: 0.235) |
+| simulated typist's covariance factor (engine-eval `spread`) | 0.9 | 1 | no calibration by default; an operator may calibrate against their own labeled sample on the command line |
+| simulated typist's tail (engine-eval `tail`) and the decoders' tail (`dtail`, new) | 4 % x 3, one option | both 4 % x 4 by default, separate options | as the app |
+
+Kept, now with a public source: the space edge's floors (Space 0.12 P: the smallest robust spread of one person's Space taps is 0.12; letters 0.15 P: the
+smallest letter spread is 0.14) and the "bold" guard of two spreads (bottom-row letter taps beyond two of their typist's own spreads: 2.1 % of 2,545, a
+normal distribution 2.3 %; beyond 4.5, the "cautious" guard, 0.04 %). Kept as assumptions, said so in their comments: the half-life of the learned key
+centers (one week: no public data follows one person's taps over weeks; where the centers go is learned on the device), the generic slip share 0.01 (How
+We Type puts at most 1.5 % of letter taps in another letter's central half, an upper bound because labels come from aligning the final text). For
+comparison, How We Type has 2.6 % of the taps aimed at Space landing on a letter key and 3.5 % above the bar's top edge.
+
+**Learned on the device, unchanged.** The touch model's per-key centers and spreads (ShadowTouch fits the phone's own cell sums once it has 300 labeled
+letter taps), the slip share (the phone's own core slips against the generic share), the per-word mistake rates behind the move model
+(MoveModel.fromCounters on the phone's own counters, the defaults only before 50 labeled words), the learned key centers and the space edge, the context
+weight and the decision weights. Rule 29 changes no stored format, and the word features are kept (the touch term differs only beyond about six spreads
+from a key; the edit prices by 0.1 to 0.2 nats): LearnerMigrationTest checks that what rule 28 learned is in effect after the upgrade.
+
+**Password fields record nothing.** A password field of any kind, including number, visible and web passwords and a password field on the lock screen,
+keeps nothing at all: no statistic, no count of words, no timing, no trace line (even with the private-field trace on) and no learned value; typing in one
+leaves every store byte for byte unchanged. The gate closes as the field's input starts and stays closed until the next ordinary field begins, so a late
+result from a password field is refused. Other fields that keep nothing (e-mail and web-address fields) still count words by field type, without their text.
+Tests: VbPrivateFieldsTest (every password variation closes the gate; nothing kept, not even a count; nothing typed there lands later), VbTracePrivateTest.
+
+**Not verified.** The effect of the new tail and move rates on a phone (the simulation's numbers are in the change's notes); How We Type is Finnish
+transcription typing on one phone model, so its numbers are a reference, not every typist.
+
+## 105. One ranking of the next word, the inspector's Suggestions page, and a strip drawn once (branch p2-predinspect, no rule version change, no default changed)
+
+**The case.** A word the user often types after another (synthetic: "lmao" followed by "purple monkey", six times) appeared on the strip
+right after the space and was replaced about 90 ms later by generic words. Emulator, build 139, editor trace: the keyboard's own strip at
+the space (one word, from its history), then the model's strip 91 ms later with three other words. The keyboard's strip comes first
+(HeliBoard's next-word prediction from its history dictionary); the model's answer replaces it (`PredictController.deliver`; words of the
+first picture keep their slot only if they are among the model's best three, `StripArranger`). The model's ranking did take the user's
+evidence into account, but only as a bounded factor: the personal store's weight (section 19) is capped at 50x and normalized, the history
+boost at 64x. The inspector's page shows the numbers of the case: the model gives the follower ln P -14.4, "the" -7.5 and "lmao" -5.3; the
+store's weight is at its cap (x50, +3.9 nats), so the follower stays 3 nats behind and is pushed out, however often the user typed it.
+Not the cause: the key-target table request at the space (no strip result), completions (not used after a space), the paste chip and the
+neutral strip (not drawn in this case).
+
+**The rule.** With the model, the strip's next words come from one ranking that mixes the pipeline's own distribution with the user's:
+
+    P(w) = (1 - lambda) P_bg(w) + lambda P_user(w | context),   lambda = 0.7 c / (c + 4 t)
+
+P_bg is the pipeline's score as before (model, n-gram, the store's personal weight) turned into probabilities over the candidates with the
+model's own mass on them (M exp(s_w) / sum exp(s), M = sum of the candidates' model probabilities); P_user is the store's own estimate
+(`PersonalModel.userNext`: Witten-Bell over its triples, pairs and words, known words only); c is the faded count of the last word as a context
+in the store and t the number of different words that followed it (the Witten-Bell form: a word the user always continues the same way gets a
+large share, a word with many different followers a small one). With no evidence for the context (c = 0) the ranking is exactly the old one.
+A known word of the user that the model cannot score keeps lambda P_user. `PersonalPredictParams.mix`, `Predictor.rank` (`mixRank`),
+`PersonalPredict.WITH_MODEL`. The strip without the model keeps its own mixture (section 22). A later stage can still change the strip, but a
+slot backed by the user's evidence is pushed out only if the combined ranking puts another word above it.
+
+**Public data** (`EvalMain ppred` with `mix=L:K:B:T`, the 24 public chat writers of section 22, history = the words right before the test
+text, test = the next 1,000 positions with the model; settings chosen on the odd writers by the mean top-3 rate at 100 / 1,000 / 10,000
+words over lambdaMax 0.5-1, k 0.5-32, with and without the follower count t, with and without the store's weight in the background;
+held-out even writers, 12,000 positions per history size, top-1 / top-3 %):
+
+| history | model only | the store only | today | one ranking |
+|---:|---|---|---|---|
+| 100 | 13.43 / 22.96 | 0.78 / 0.84 | 13.53 / 22.95 | 13.56 / 22.97 |
+| 1,000 | 14.59 / 24.52 | 4.03 / 6.28 | 14.71 / 24.80 | 14.73 / 24.73 |
+| 10,000 | 14.62 / 24.54 | 8.15 / 13.80 | 14.79 / 24.94 | 15.00 / 25.65 |
+| 10,000, contexts with c >= 3 (7,206) | 15.81 / 26.28 | 11.62 / 20.46 | 16.00 / 26.82 | 16.25 / 27.98 |
+
+"Model only" = the model and the n-gram without the user's history; "the store only" = the store's three most frequent continuations.
+Without the follower count (lambda = 0.7 c / (c + 4)) the mixture lost top-3 at 1,000 words (24.04 against 24.80): frequent words have
+large counts and many followers. The dev writers gave the same picture (mean top-3 23.41 against 23.40 today, top-1 13.47 against 13.38).
+So the rule costs nothing measurable on average and helps where the user has a real habit; the reported case is the extreme of it.
+
+**The user's exports** (aggregates only, six exports, 12,662 next-word events): the model's answer replaced the strip in 4,490 events,
+equalled it in 100, was late in 94 and was voided by typing or a touch in 7,111; its time to the main thread p50 65 ms, p75 80 ms, p90
+105 ms. Strips the keyboard kept had a slot from the user's history in 89 % of events, strips the model replaced in 66 %. 14 predictions
+were taken (10 history, 3 model, 1 table): too few to measure the rule's effect on what the user takes; the exports carry no words, so the
+rule cannot be replayed on them.
+
+**A strip drawn once** (`StripHold`): when the model is warm and quick (at least 4 answers, the last within 60 s, 3 of 4 recent answers
+within 105 ms), the keyboard's own next-word strip waits the 75th percentile of the recent answer times plus 15 ms (at most 120 ms) and
+the model's answer is drawn in its place; every other outcome (same words, late, void, no request, a touch, a key) draws the keyboard's
+strip at once, at the latest at the end of the wait. Only the drawing waits. On the user's phone (p75 80 ms) that is about 95 ms.
+
+**The Suggestions page** (decision inspector, second tab): the pictures of the strip since the last key (stage: keyboard, model,
+personal, start, typing, neutral, paste chip; ms after the key; the words by slot), what each stage did with its answer (shown, same words,
+late, typed or touched since, newer request), then the candidates: the words on the strip first, then the best others (about 13), each with
+the numbers of its sources (the keyboard's rank and dictionary with its score, the n-gram's ln P, the model's ln P, the personal weight or
+history boost, the store's P_user and share), the combined score and rank of the stage that decided, and why a better-ranked word is not
+shown. Live data only: references to what the stages computed anyway, held for the current position while the inspector's setting is on;
+nothing is stored or exported. On the emulator, in the minutes after an install the model's next-word answers came late (800 to 920 ms,
+so the page showed the keyboard's picture and "late"); after a restart they came within 10 ms of the keyboard's strip again, with the
+inspector on or off. Not explained.
+
+**Emulator, after** (test build of this branch, same learned data): the keyboard's strip "purple" in the middle, the model's strip 9 ms later
+"lmao | purple | so": the follower keeps its slot, generic words fill the others. The page shows it first with the store's P_user 86 %, share
+0.42 (c = 6, t = 1), the model's ln P -16.4 and the personal weight at its cap.
+
+**Counters** (numbers only, `pred.*`, docs/vibeboard-collect-schema.md): `pred.strip_first`, `pred.strip_replaced_500`,
+`pred.strip_hist_out_500`, `pred.take_hist|dict|table|model|store|other`. The editor trace's `cb=strip` lines carry the stage, the
+per-slot fingerprints and the history slots (never the words).
+
+**Not measured:** the hold and the page's cost on a phone; HeliBoard's real history dictionary when the personal store is not usable in a
+field (then the old history boost applies and a strong follower can still be pushed out); writers other than the public chat writers.

@@ -233,6 +233,61 @@ class VbPrivateFieldsTest : VbInputHarness() {
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
     }
 
+
+    private val passwordTypes = listOf(
+        "password" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD),
+        "visible password" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD),
+        "web password" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD),
+        "number password" to (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
+
+    @Test fun everyPasswordVariationClosesTheGate() {
+        for ((name, type) in passwordTypes) {
+            field(normal)
+            assertFalse(Keep.isPrivate() || Keep.isPassword(), "$name: the ordinary field before is open")
+            VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = type })
+            assertTrue(Keep.isPrivate() && Keep.isPassword(), "$name: closed as its input starts, before the keyboard view does")
+            field(type)
+            assertEquals(dev.vibeboard.collect.FieldClass.PASSWORD.id, VbCollect.fieldClassId(), "$name: class")
+            assertTrue(Keep.isPrivate() && Keep.isPassword(), "$name: the gate is closed")
+            assertFalse(Keep.allowed(), "$name: a store write is refused")
+            assertFalse(VbCollect.machinery() || VbCollect.collecting(), "$name: nothing runs and nothing is collected")
+        }
+        field(normal)
+        assertFalse(Keep.isPrivate() || Keep.isPassword(), "an ordinary field opens the gate again")
+    }
+
+    @Test fun aPasswordFieldKeepsNothingNotEvenACount() {
+        for ((name, type) in passwordTypes) {
+            ordinaryData()
+            val before = fingerprint()
+            val refusedBefore = Keep.refusedCount()
+            field(type)
+            typeTaps("secret word "); slippedCat(); type(" "); typeTaps("hello "); backspace(); backspace()
+            Timing.record("test_stage", 1f, 1)
+            dev.vibeboard.collect.Cpu.word()
+            VbCollect.fieldEnded(); VbCollect.keyboardHidden()
+            assertEquals(before, fingerprint(), "$name: nothing was kept: no counter, no timing entry, no trace line, no learned value")
+            assertEquals(0L, VbCollect.data()!!.stats.counterTotal(dev.vibeboard.collect.Counter.skipped(dev.vibeboard.collect.FieldClass.PASSWORD)), "$name: no words_skipped.password")
+            assertTrue(Keep.refusedCount() > refusedBefore, "$name: writes were attempted and refused at the gate")
+        }
+    }
+
+    @Test fun nothingTypedInAPasswordFieldLandsLater() {
+        field(normal)
+        val ordinary = Keep.ticket()
+        assertTrue(Keep.allowed(ordinary))
+        field(passwordTypes[0].second)
+        assertEquals(-1, Keep.ticket(), "a ticket taken in a password field is void")
+        val inPassword = Keep.ticket()
+        assertFalse(Keep.allowed(ordinary), "work begun before the password field must not land in it")
+        field(normal)
+        VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal }); field(normal)
+        assertFalse(Keep.isPrivate())
+        assertFalse(Keep.allowed(inPassword), "an answer to the password field's word is refused after the next field opened the gate")
+        assertFalse(Keep.allowed(ordinary), "so is work from before it")
+        assertTrue(Keep.allowed(Keep.ticket()))
+    }
+
     @Test fun theOverlayLineSaysThePrivateFieldKeepsNothing() {
         field(normal, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         assertTrue(Keep.isPrivate() && VbCollect.machinery())
@@ -251,7 +306,8 @@ class VbPrivateFieldsTest : VbInputHarness() {
         field(normal)
         assertFalse(Keep.isPrivate())
         VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
-        assertFalse(Keep.isPrivate(), "a password field is not private (the machinery is off there)")
+        assertTrue(Keep.isPrivate() && Keep.isPassword(), "a password field closes the gate too (the machinery is off there, nothing at all is kept)")
+        field(normal) // the next field starts: the gate opens only there
         VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal })
         assertFalse(Keep.isPrivate())
         VbCollect.fieldStarting(latinIME, EditorInfo().apply { inputType = normal or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
