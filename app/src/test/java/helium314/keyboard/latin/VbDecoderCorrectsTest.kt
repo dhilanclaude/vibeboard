@@ -246,16 +246,14 @@ class VbDecoderCorrectsTest : VbInputHarness() {
     }
 
     @Test fun misspellingsOfTheEmulatorLinesAreCorrectedWithCleanTaps() {
-        LiveDecoder.spellingChannel = true   // these are the channel's corrections (it is off by default since 2026-11-28); the last lines check the default's flat model
+        latinIME.prefs().edit { putBoolean(LiveDecoder.PREF_SPELLING_CHANNEL, true) }; setText("")   // these are the channel's corrections: it is off by default since 2026-11-28, and the switch is read when a field starts
         val wanted = mapOf("wrold" to "world", "brwon" to "brown", "jumsp" to "jumps", "monady" to "monday", "recieve" to "receive", "thier" to "their",
             "definately" to "definitely", "becuase" to "because", "wierd" to "weird", "freind" to "friend", "adress" to "address")
         val wrong = wanted.filter { (typed, right) -> typedWithTaps("$typed ") != "$right " }
         assertTrue(wrong.isEmpty(), "not corrected: $wrong")
         // two doubled-letter mistakes in one word (a doubled m typed, a doubled r missing): repaired by the spelling channel (docs/engine-decoder.md,
         // "Spelling mistakes as edits of the channel"); the flat model before it kept the typed string
-        LiveDecoder.spellingChannel = true
         assertEquals("tomorrow ", typedWithTaps("tommorow "))
-        LiveDecoder.spellingChannel = LiveDecoder.DEFAULT_SPELLING_CHANNEL
     }
 
     @Test fun theEmulatorLinesThatKeepTheirWordsKeepThem() {
