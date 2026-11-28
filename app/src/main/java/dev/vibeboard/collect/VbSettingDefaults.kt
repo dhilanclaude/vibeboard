@@ -99,5 +99,16 @@ object VbSettingDefaults {
         "vb_debug_editor_trace" to false,
         "vb_debug_trace_private" to false,
         "vb_custom_gamma" to false,
+        // the settings the lists above missed (the export block lists every preference the screens define: SettingsBlockCoverageTest); null: no fixed default (a number or a text kept as a string,
+        // or one that depends on the installed model), written when it is stored and omitted when it is text
+        "vb_bksp_missed_letter" to dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER,
+        "vb_key_targets_pause_button" to dev.vibeboard.engine.KeyPriors.PAUSE_KEY_DEFAULT,
+        "vb_llm_predictions" to true,
+        "vb_llm_compare" to false,
+        "vb_custom_mix" to false,
+        "vb_custom_mix_ngram" to null, "vb_custom_mix_model" to null, "vb_custom_mix_margin" to null, "vb_custom_gamma_value" to null,
+        "vb_llm_shadow" to null, "vb_llm_threads" to null, "vb_llm_strategy" to null, "vb_llm_thread_preset" to null, "vb_llm_threads_wait" to null, "vb_llm_idle_unload" to null,
+        "vb_space_swipe_sensitivity" to null,
+        "vb_start_suggestion_1" to null, "vb_start_suggestion_2" to null, "vb_start_suggestion_3" to null,
     )
 }
