@@ -564,7 +564,10 @@ object DecoderShadow : DecoderHook {
             val t0 = System.nanoTime()
             val plm = d.lm as? dev.vibeboard.engine.personal.PersonalLm
             plm?.startDecision()
-            val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase())
+            // the same extras as the live decode (a learned-correction candidate, the Backspace readings), so that the live output is among the ranked readings logged below
+            val ex = note?.extras ?: LiveDecoder.DecodeExtras.NONE
+            d.params.bkspLive = LiveDecoder.bkspLetter
+            val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
             if (dev.vibeboard.inspect.DecisionInspector.on && !c.live) dev.vibeboard.inspect.DecisionInspector.noteShadow(typed, r, c.xs, c.ys, context,

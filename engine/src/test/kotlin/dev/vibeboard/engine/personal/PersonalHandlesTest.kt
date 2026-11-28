@@ -3,6 +3,7 @@ package dev.vibeboard.engine.personal
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Handles in the personal store: their own class ("@" + handle), known from the second use, never words, never contexts, kept by encode / merge. */
@@ -30,6 +31,25 @@ class PersonalHandlesTest {
         val c = PersonalModel(); assertTrue(c.mergeOlder(a.encode(withBuckets = false)))
         assertEquals(listOf("johnsmith"), handles(c))
         assertTrue(c.removeWord("@johnsmith")); assertEquals(emptyList(), handles(c))
+    }
+
+    @Test fun aTokenIsKnownFromItsSecondUseOrARestoreNotFromTheFirst() {
+        val m = PersonalModel()
+        assertFalse(m.handleKnown('/', "test"), "never kept")
+        m.observe("/test", null, null, 1)
+        assertEquals(1, m.handleUses('/', "test"))
+        assertFalse(m.handleKnown('/', "test"), "kept once: counted, not known (the correctors do not protect it yet)")
+        m.observe("/test", null, null, 1)
+        assertTrue(m.handleKnown('/', "test"), "kept twice: known like a word")
+        assertFalse(m.handleKnown('!', "test"), "another sign is another token")
+        // a restore makes it known at once
+        m.observe("!help", null, null, 1)
+        assertFalse(m.handleKnown('!', "help"))
+        assertTrue(m.markKnown("!help"))
+        assertTrue(m.handleKnown('!', "help"), "restored: known at once")
+        // fixed by hand more often than kept: not known any more
+        repeat(3) { m.noteFixed("/test") }
+        assertFalse(m.handleKnown('/', "test"))
     }
 
     @Test fun everySignIsItsOwnClassOfOneTable() {

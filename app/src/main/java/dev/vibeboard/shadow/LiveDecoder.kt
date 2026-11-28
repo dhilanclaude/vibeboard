@@ -6,6 +6,7 @@ import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.BkspTap
+import dev.vibeboard.engine.decode.LiveParams
 import dev.vibeboard.engine.decode.CaseUtil
 import dev.vibeboard.engine.decode.CharModel
 import dev.vibeboard.engine.decode.Compounds
@@ -70,16 +71,16 @@ object LiveWhy {
  * null, and the keyboard's own decision stands, whenever the token cannot be decoded; [LiveWhy] says why, and the reason is logged.
  */
 object LiveDecoder {
-    const val ALPHA = 1.6
+    const val ALPHA = LiveParams.ALPHA
     /** with the unigram model (no asset) / with the n-gram: the language model of the n-gram is sharper, its false corrections are bought back by a larger margin */
-    const val MARGIN = 3.0
-    const val MARGIN_NGRAM = 3.5
-    const val APOSTROPHE_MARGIN = 2.0
+    const val MARGIN = LiveParams.MARGIN
+    const val MARGIN_NGRAM = LiveParams.MARGIN_NGRAM
+    const val APOSTROPHE_MARGIN = LiveParams.APOSTROPHE_MARGIN
     /**
      * with the n-gram: the margin for replacing a typed string that is neither a lexicon word nor one of the user's words (DecoderParams.unknownMargin,
      * docs/engine-decoder.md section 21); the unigram fallback keeps [MARGIN] for every literal
      */
-    const val UNKNOWN_MARGIN_NGRAM = 2.0
+    const val UNKNOWN_MARGIN_NGRAM = LiveParams.UNKNOWN_MARGIN_NGRAM
     /**
      * Version of the decision rule (margins, touch weight, bonuses, the decoder's moves as far as they change decisions), logged with every would-be decision
      * (export decoder.rule_version, schema 16) so that exports which mix versions can be judged per version. Bump it whenever the live rule changes
@@ -104,17 +105,20 @@ object LiveDecoder {
      * comes within the wait; a long press and a word swipe exclude each other; a swipe that runs on to the space bar is cut back to its last letter.
      */
     /** 13: the decision weights learned on the phone (dev.vibeboard.collect.VbLearner) act when the switch vb_learned_weights is on (off by default; docs/engine-decoder.md, "Learned decision weights") */
+    /** 14: stray spaces inside a word (docs/engine-decoder.md, section "Stray spaces: two tokens joined"): two tokens are joined over a Space tap inside a word when the joined reading beats the pair by a margin (switch vb_repair_stray_spaces) */
+    /** 15: one touch model everywhere (section "One touch model everywhere"): the key decision has a width across and one up and down, the space bar's edge is inside the decision function, no context means a context term of zero */
     /** 16: slips (docs/engine-decoder.md, section "Slips"): the touch model gives a share of each letter's taps (generic 1 %) to its adjacent letters, so one tap's evidence against a neighbor saturates; the mixture's margin is 0.5 (was 0) */
     /** 17: stray spaces at a word's end (section "Stray spaces"): a second Space right after a token's Space may make the first Space tap the token's last letter */
     /** 18: learning with doubt (section "Learning with doubt"): a string no dictionary knows that looks like a slip counts half a use towards being known to the store, one the user fixes by hand more often than keeps is not protected, and HeliBoard's history no longer protects a string the store doubts */
     /** 19: the word before a comma, colon, semicolon, closing bracket or quote is the context of the next word (NgramContextUtils; before, a word after such a mark had no previous word; docs section 68) */
     /** 20: the space bar's learned edge inside the key decision function leaves the base rate out when a context prior is in play (docs section "The space bar's edge without the base rate") */
     /** 21: the word-end stray-space reading (rule 17) needs a lead of 4 nats, was 5 (docs section "Repairs": the lead histograms and the simulation, user-like stray geometry) */
+    /** 22: the spelling channel (section "Spelling mistakes as edits of the channel"): misspellings are edits by letter and context, priced from public data (setting vb_spelling_channel) */
     /** 23: the model is asked about a lone letter where the decoder is unsure (6 nats; section "The model for one-letter words"): single letters typed as meant (variables, initials) stay, slips of a / I are still repaired */
     /** 24: a single Backspace tap inside a word may be read at the word's decision as a tap aimed at a letter, the letter it deleted restored (DecoderParams.pBkspLetter; acts only with the switch vb_bksp_missed_letter, off by default; docs section "A Backspace tap read as a missed letter") */
     /** 25: the spelling channel is a mixture: an extra letter is priced by the flat letter-blind model (a stray tap at any key, rate 0.03) plus the letter tables (rate 0.2), not the tables alone; an extra letter far from its neighbors costs no more than before the channel (docs section "The spelling channel as a mixture") */
     /** 26: Free keeps every key's middle (the key decision only: context lead capped, a core; docs section "Free keeps every key's middle"); 27: Balanced mode, Free uncapped again with a smooth reach (the key decision only) */
-    /** 28: with the learned decision weights acting, a word of one or two letters needs the same margin as without them (the class margin plus the short margin; before, the class margin was left out: 2.5 / 1.0 instead of 3.0 / 1.5; docs section "Learner state across versions") */
+    /** 28: with the learned decision weights acting, a word of one or two letters needs the same margin as without them (the class margin plus the short margin; before, the class margin was left out: 2.5 / 1.0 instead of 3.0 / 1.5; docs section "Learner state across versions"); the cascade's unsure window for a literal of one or two letters sits on that same margin (CascadeRule.unsure took the class margin alone), so the model is asked about a slightly different set of short words; a word typed after a sign (/test) is protected from its second kept use or a restore, not from its first (VbPersonal.tokenKnown) */
     const val RULE_VERSION = 28
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
@@ -124,18 +128,18 @@ object LiveDecoder {
      */
     const val WORD_BASIS_SINCE = 25
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen; section "Hyphens"; from the public-text simulation) */
-    const val P_OMIT_HYPHEN = 0.2
+    const val P_OMIT_HYPHEN = LiveParams.P_OMIT_HYPHEN
     /** Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
-    const val P_STRAY_SPACE = 0.001
-    const val JOIN_MARGIN = 5.0
+    const val P_STRAY_SPACE = LiveParams.P_STRAY_SPACE
+    const val JOIN_MARGIN = LiveParams.JOIN_MARGIN
     /** a word's end and two Space taps both meant (the double-space period): the prior against the first tap read as the word's last letter (section "Stray spaces") */
-    const val P_DOUBLE_SPACE = 0.0005
-    const val END_MARGIN = 4.0
-    const val BEAM = 32
+    const val P_DOUBLE_SPACE = LiveParams.P_DOUBLE_SPACE
+    const val END_MARGIN = LiveParams.END_MARGIN
+    const val BEAM = LiveParams.BEAM
     /** probability that a word has a mistake of spelling (not of the thumbs), see SpellingModel: raises the share of real misspellings that are corrected, and the false corrections, a little */
-    const val SPELLING_RATE = 0.03
+    const val SPELLING_RATE = LiveParams.SPELLING_RATE
     /** the spelling channel (dev.vibeboard.engine.decode.SpellingChannel, docs/engine-decoder.md section "Spelling mistakes as edits of the channel"), setting
-     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 24); off, the flat model of [SPELLING_RATE] alone as before */
+     *  vb_spelling_channel: on, misspellings are edits by letter and context priced from public data, an extra letter mixed with the flat model (rule 25); off, the flat model of [SPELLING_RATE] alone as before */
     const val PREF_SPELLING_CHANNEL = "vb_spelling_channel"
     const val DEFAULT_SPELLING_CHANNEL = true
     @Volatile @JvmStatic var spellingChannel = DEFAULT_SPELLING_CHANNEL
@@ -148,24 +152,24 @@ object LiveDecoder {
     const val DEFAULT_BKSP_LETTER = false
     @Volatile @JvmStatic var bkspLetter = DEFAULT_BKSP_LETTER
     /** the prior that a qualifying Backspace tap inside a word was aimed at a letter (section "A Backspace tap read as a missed letter": from geometry and public typing rates) */
-    const val P_BKSP_LETTER = 0.9
+    const val P_BKSP_LETTER = LiveParams.P_BKSP_LETTER
     /** the channel every decoder of the keyboard uses now (null: the flat model) */
     fun channelNow(): SpellingChannel? = if (spellingChannel) SpellingChannel.DEFAULT else null
     /** nats added to the language-model score of an out-of-lexicon literal of at most [SHORT_UNKNOWN_MAX_LEN] letters, see DecoderParams.shortUnknownBonus and docs/engine-decoder.md section 14 */
-    const val SHORT_UNKNOWN_BONUS = 2.5
-    const val SHORT_UNKNOWN_MAX_LEN = 3
+    const val SHORT_UNKNOWN_BONUS = LiveParams.SHORT_UNKNOWN_BONUS
+    const val SHORT_UNKNOWN_MAX_LEN = LiveParams.SHORT_UNKNOWN_MAX_LEN
     /** a token of fewer taps is not decoded (the keyboard's own decision stands); 1 since rule version 8: "j" for "I" is a one-tap slip */
     const val MIN_TAPS = 1
     /**
      * extra margin (decoder nats) for replacing a typed string of 1 / 2 letters (index = letters; DecoderParams.shortMargins): a one-letter string meant as typed
      * (a variable, an initial) or a two-letter one ("hm", "ty") is wrongly replaced far more often than a longer one at the same margin (section "Short words")
      */
-    val SHORT_MARGINS = doubleArrayOf(0.0, 2.5, 1.0)
+    val SHORT_MARGINS = LiveParams.SHORT_MARGINS
     /**
      * nats added to the language-model score of a typed one-letter chat abbreviation (engine PhoneLexicon.CHAT_LETTERS: u, r, y, k, n, c, b; DecoderParams.chatLetterBonus):
      * with one-tap tokens decoded, "u" (you) and "k" (ok) next to "i" would otherwise be taken for slips (section "Short words")
      */
-    const val CHAT_LETTER_BONUS = 4.0
+    const val CHAT_LETTER_BONUS = LiveParams.CHAT_LETTER_BONUS
     private const val ALTERNATIVES = 2
 
     private val lock = Any()
@@ -234,7 +238,16 @@ object LiveDecoder {
      * [stockAuto] 1 / 0, -1 not noted, and its target [stockWord]. A handful of references: Suggest writes it once per computation, the commit reads it.
      * Memory only, for the one word, never stored or logged (the log gets flags and indices).
      */
-    class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val eligible: Boolean, val stockAuto: Int, val stockWord: String?)
+    class ShadowNote(val typed: String, val ngram: helium314.keyboard.latin.NgramContext?, val user: UserDict?, val eligible: Boolean, val stockAuto: Int, val stockWord: String?,
+                    /** what the live decode of this word passes besides the taps (see [DecodeExtras]): the learned correction as a candidate and the word's Backspace readings; the shadow decode passes the same, so its ranking holds what the live one output */
+                    val extras: DecodeExtras = DecodeExtras.NONE)
+    /** The candidate and the readings the live decode adds to the taps of a word: a learned correction of it that is not automatic here ((word, prior in nats), a candidate like the others) and the Backspace taps inside it that may have been a missed letter. One definition for the live decision and the shadow decode. */
+    class DecodeExtras(val pair: Pair<String, Double>?, val bksp: List<BkspTap>) {
+        companion object { val NONE = DecodeExtras(null, emptyList()) }
+    }
+    /** the extras of the composing word [typed] (the Backspace taps are read now: they belong to the composing state) */
+    fun extrasFor(typed: String, pair: Pair<String, Double>?): DecodeExtras =
+        DecodeExtras(pair, VbCollect.composingBksp(typed).map { BkspTap(it.pos, it.deleted.x.toDouble(), it.deleted.y.toDouble(), it.deleted.code, it.bksp.x.toDouble(), it.bksp.y.toDouble()) })
     @Volatile private var shadowNote: ShadowNote? = null
     fun noteForShadow(n: ShadowNote) { shadowNote = n }
     /** Field start and end: the last word and its previous words are not kept into the next field. */
@@ -297,7 +310,7 @@ object LiveDecoder {
             val uw = uc.words; val knownF = uc.knownF
             val userKnown = knownF >= 1
             // qualifying Backspace taps inside the word (a missed letter?): read live with the setting on, in shadow (counted only) with it off
-            val bk = VbCollect.composingBksp(typed).map { BkspTap(it.pos, it.deleted.x.toDouble(), it.deleted.y.toDouble(), it.deleted.code, it.bksp.x.toDouble(), it.bksp.y.toDouble()) }
+            val bk = extrasFor(typed, pair).bksp
             val r = synchronized(lock) {
                 val d = decoderFor(st)
                 d.params.bkspLive = bkspLetter
@@ -629,9 +642,7 @@ object LiveDecoder {
         val uni = UnigramLm(lexicon, chars)
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
-            DecoderParams(alpha = ALPHA, margin = if (asset != null) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = touch.moves, spelling = SpellingModel.default(SPELLING_RATE), channel = channelNow(),
-                shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (asset != null) UNKNOWN_MARGIN_NGRAM else null,
-                shortMargins = SHORT_MARGINS, chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, pBkspLetter = P_BKSP_LETTER, bkspLive = bkspLetter, joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN))
+            LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channelNow(), bkspLive = bkspLetter))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

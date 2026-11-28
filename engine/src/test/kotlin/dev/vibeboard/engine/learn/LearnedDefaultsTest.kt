@@ -37,7 +37,7 @@ class LearnedDefaultsTest {
             val litTouch = -2.0 * r.nextDouble(); val litLm = -12.0 * r.nextDouble(); val litBase = litLm - (if (r.nextBoolean()) 0.0 else r.nextDouble())
             val others = (0 until 1 + r.nextInt(3)).map { i ->
                 val lm = -12.0 * r.nextDouble(); val base = lm - (if (r.nextBoolean()) 0.0 else r.nextDouble())
-                h("w$i$t".substring(0, minOf(4, 2 + i)) + "q", litTouch - 4.0 * r.nextDouble(), lm, base = base)
+                h("w$i$t".padEnd(4, (97 + i).toChar()).substring(0, minOf(4, 2 + i)) + "q", litTouch - 4.0 * r.nextDouble(), lm, base = base)
             }
             val set = listOf(h(lit, litTouch, litLm, true, litBase)) + others
             val model = DoubleArray(set.size) { -15.0 * r.nextDouble() }

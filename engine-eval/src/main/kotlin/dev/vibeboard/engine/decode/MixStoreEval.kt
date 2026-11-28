@@ -62,9 +62,8 @@ fun mixStoreEval(args: List<String>) {
     val sim = Simulator(geometry, touch, SimRates(), lex)
     val rnd = Random(seed * 7919 + 17)
     val toks = test.map { s -> sim.type(s, BooleanArray(s.size) { lex.indexOf(s[it]) < 0 }, rnd) }
-    // the phone's operating point with the bundled n-gram (LiveDecoder: ALPHA, MARGIN_NGRAM, APOSTROPHE_MARGIN, UNKNOWN_MARGIN_NGRAM, short-unknown bonus)
-    fun params() = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, spelling = SpellingModel.default(0.03),
-        shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0)
+    // the phone's operating point with the bundled n-gram (LiveParams, shared with LiveDecoder; channel=0: the flat spelling model)
+    fun params() = LiveParams.decoderParams(ngram = true, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT)
     class Sys(val hist: Int, val dec: Decoder, val m: PersonalModel?)
     val systems = hists.map { h ->
         if (h == 0) Sys(0, Decoder(lex, touch, bgLm, params()), null)

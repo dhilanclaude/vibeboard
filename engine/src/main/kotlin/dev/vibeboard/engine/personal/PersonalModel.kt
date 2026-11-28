@@ -390,6 +390,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     /** how many times the token [kind] + [name] was kept (see [forEachHandle]) */
     fun handleUses(kind: Char, name: String): Int = readBlocking { ids[kind + name]?.let { id -> val s = t.find(wordKey(id)); if (s >= 0) nUses(t.uses[s]) else 0 } ?: 0 }
+    /** whether the token [kind] + [name] is known exactly like a word: kept twice (slip-like uses count half) or restored, and not fixed by hand more often than kept ([knownSlot]); a single use is not enough */
+    fun handleKnown(kind: Char, name: String): Boolean = readBlocking { ids[kind + name]?.let { id -> val s = t.find(wordKey(id)); s >= 0 && knownSlot(s) } ?: false }
     /** the faded count of [w] after [c1] (and [c2] before that); 0 if not stored */
     fun countOf(w: String, c1: String? = null, c2: String? = null): Double = readBlocking {
         val a = ids[w] ?: return@readBlocking 0.0

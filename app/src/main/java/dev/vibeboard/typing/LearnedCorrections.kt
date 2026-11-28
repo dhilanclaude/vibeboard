@@ -122,7 +122,11 @@ object LearnedCorrections {
     /** Backspace right after an automatic correction restored [typed] over [committed] */
     @JvmStatic fun onRevert(typed: String, committed: String) { try { tracker.onRevert(typed, committed) } catch (_: Throwable) {} }
 
-    private fun finished(o: CorrectionTracker.Outcome) {
+    /** whether [word] may become the target of a learned correction: not a string the personal store doubts (used twice and slip-like or fixed by hand more often than kept: a fragment the user left behind, section "Learning with doubt") */
+    @JvmStatic fun acceptsTarget(word: String): Boolean = try { dev.vibeboard.personal.VbPersonal.modelForUse()?.doubts(CorrectionRules.norm(word)) != true } catch (_: Throwable) { true }
+
+    internal fun finished(o: CorrectionTracker.Outcome) {
+        if (o.create && !acceptsTarget(o.outcome)) { VbCollect.countOnly(COUNT_TARGET_DOUBTED); return }
         if (o.create && o.via.isNotEmpty()) VbCollect.countOnly("corrections.via_" + o.via) // how corrections are seen (numbers only)
         val effect = model.observe(o.typed, o.outcome, o.pos, o.create, o.undoOf, nowHour())
         when (effect) {
@@ -264,6 +268,7 @@ object LearnedCorrections {
     }
 
     const val COUNT_NEW = "corrections.new_pair"
+    const val COUNT_TARGET_DOUBTED = "corrections.target_doubted"
     const val COUNT_CORRECTED = "corrections.corrected"
     const val COUNT_APPLIED = "corrections.applied_kept"
     const val COUNT_UNDONE = "corrections.undone"

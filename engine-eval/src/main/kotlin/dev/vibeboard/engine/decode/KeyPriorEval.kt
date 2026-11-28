@@ -43,12 +43,11 @@ fun keyPriorEval(args: List<String>) {
     val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
     val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
     val rates = SimRates.fromCounters(ex::counter)
-    // the live decoder's operating point (app LiveDecoder: alpha 1.6, margin 3.5 with the n-gram, apostrophe margin 2, beam 32, spelling 0.03, short unknown bonus 2.5 up to 3 letters)
-    val dec = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
-        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3))
-    // the same decoder with the keyboard's stray-space joins (LiveDecoder: P_STRAY_SPACE 0.001, JOIN_MARGIN 5, P_DOUBLE_SPACE 0.0005, END_MARGIN 5): `join=1`
-    val decJ = Decoder(lex, tm, lm, DecoderParams(alpha = 1.6, margin = if (a["asset"] != null) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves,
-        spelling = SpellingModel.default(0.03), shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, pStraySpace = 0.001, joinMargin = 5.0, pDoubleSpace = 0.0005, endMargin = 5.0))
+    // the live decoder's operating point (LiveParams, the one definition LiveDecoder builds its options from; channel=0: the flat spelling model), without the stray-space joins
+    val liveChannel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT
+    val dec = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel).also { it.pStraySpace = 0.0 })
+    // the same decoder with the keyboard's stray-space joins (LiveParams: P_STRAY_SPACE, JOIN_MARGIN, P_DOUBLE_SPACE, END_MARGIN): `join=1`
+    val decJ = Decoder(lex, tm, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = liveChannel))
     val kp = KeyPriorParams(unknownFloor = (a["floor"] ?: "0.05").toDouble())
     // `advfloor=F`: the floor of the confidently wrong prior of `adv=1` systems (default: the same as floor=, i.e. 0.95 on the neighbor)
     val advKp = a["advfloor"]?.let { KeyPriorParams(unknownFloor = it.toDouble()) } ?: kp

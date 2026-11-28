@@ -285,4 +285,19 @@ class VbLearnedCorrectionsTest : VbInputHarness() {
         type(" ")
         assertEquals("so wont ", text)
     }
+
+    @Test fun theShadowDecodeGetsTheLearnedCorrectionCandidateAsTheLiveDecodeDoes() {
+        decoderOn()
+        // a lexicon without the corrected form: only the learned correction (a candidate with its prior, passed to the decoder as the extra candidate) can put it among the readings
+        DecoderShadow.installLexiconForTest(Lexicon.of("the" to 100000L, "so" to 50000L, "and" to 90000L, "wont" to 3000L, "want" to 9000L, "ok" to 20000L))
+        fun candidatesOfTheLastWord(): Int { VbCollect.keyboardHidden(); return VbCollect.data()!!.tuning.ring.toList().filter { it.decoder != null }.last().decoder!!.candidates.size }
+        newField(); type("so "); typeTaps("wont"); type(" ")
+        val without = candidatesOfTheLastWord()
+        val hour = System.currentTimeMillis() / 3_600_000L
+        repeat(2) { LearnedCorrections.model.observe("wont", "won't", CorrectionModel.MID, true, null, hour) }
+        assertNotNull(LearnedCorrections.lookup("wont", false, Settings.getValues().mVbTyping, true))
+        newField(); type("so "); typeTaps("wont"); type(" ")
+        assertEquals(without + 1, candidatesOfTheLastWord(), "the shadow ranking holds the learned correction too, as the live decode ranks it")
+    }
+
 }

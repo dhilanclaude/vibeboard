@@ -46,11 +46,9 @@ fun bkspEval(args: List<String>) {
     // more controls: an extra letter at the word's end deleted before the word ends (`trim`), and the deliberate pattern with the Backspace tap within 0.2 pitch of
     // Backspace's top edge (under l) or left edge (beside m), the worst place a deliberate tap can land (`edge`)
     val trimRate = (a["trim"] ?: "0").toDouble(); val edgeRate = (a["edge"] ?: "0").toDouble()
-    // the phone's live parameters (LiveDecoder, with the n-gram and the spelling channel)
-    fun params(pb: Double) = DecoderParams(alpha = 1.6, margin = 3.5, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03),
-        channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT,
-        shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = 2.0, shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0,
-        pOmitHyphen = 0.2, pBkspLetter = pb, bkspLive = true, bkspReach = (a["reach"] ?: "1.0").toDouble())
+    // the phone's live parameters (LiveParams, shared with LiveDecoder: with the n-gram and the spelling channel, the Backspace reading on)
+    fun params(pb: Double) = LiveParams.decoderParams(ngram = (a["lm"] ?: "ngram") == "ngram", moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT, bkspLive = true, pBkspLetter = pb)
+        .also { it.bkspReach = (a["reach"] ?: "1.0").toDouble() }
     val off = Decoder(lex, truth, lm, params(0.0))
     val priors = (a["p"] ?: "0.005").split(',').map { it.toDouble() }
     val ons = priors.map { it to Decoder(lex, truth, lm, params(it)) }

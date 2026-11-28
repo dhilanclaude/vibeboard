@@ -3300,7 +3300,7 @@ public final class InputLogic {
         // vibeboard: a word the user kept after a sign (/test) is not corrected away, whichever corrector acted
         if (autoCorrectionOrNull != null && !mWordComposer.isVbHandle() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE
                 && mWordComposer.getVbHandlePrefix() != null && !mWordComposer.isBatchMode() && !typedWord.isEmpty()
-                && dev.vibeboard.personal.VbPersonal.tokenUses(mWordComposer.getVbHandleKind(), (mWordComposer.getVbHandlePrefix() + typedWord).toLowerCase()) > 0) {
+                && dev.vibeboard.personal.VbPersonal.tokenKnown(mWordComposer.getVbHandleKind(), (mWordComposer.getVbHandlePrefix() + typedWord).toLowerCase())) {
             autoCorrectionOrNull = null;
             stringToCommit = typedWord;
         }

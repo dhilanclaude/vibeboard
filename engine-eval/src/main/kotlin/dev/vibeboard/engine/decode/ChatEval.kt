@@ -42,8 +42,12 @@ fun abbrevEval(args: List<String>) {
     val sim = Simulator(geometry, truth, SimRates.fromCounters(ex::counter), lex)
     val moves = MoveModel.fromCounters(ex::counter, 4.3, 0.3)
     val lm: LanguageModel = a["asset"]?.let { AssetLm(NgramAsset.read(File(it).readBytes()), lex, chars) } ?: UnigramLm(lex, chars)
-    val dec = Decoder(lex, truth, lm, DecoderParams(alpha = (a["alpha"] ?: "1.6").toDouble(), margin = (a["margin"] ?: "3.5").toDouble(), apostropheMargin = 2.0, beam = 32, moves = moves, shortUnknownBonus = (a["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (a["ushortlen"] ?: "4").toInt(), unknownMargin = a["oovmargin"]?.toDouble(),
-        spelling = SpellingModel.default((a["spell"] ?: "0.03").toDouble(), (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble())))
+    // the live decoder's options (LiveParams, shared with LiveDecoder: the channel, the short margins and the chat bonus included); the keys below override single ones for a sweep
+    val dec = Decoder(lex, truth, lm, LiveParams.decoderParams(ngram = a["asset"] != null, moves = moves, channel = if (a["channel"] == "0") null else SpellingChannel.DEFAULT).also { p ->
+        a["alpha"]?.let { p.alpha = it.toDouble() }; a["margin"]?.let { p.margin = it.toDouble() }
+        a["ushort"]?.let { p.shortUnknownBonus = it.toDouble() }; a["ushortlen"]?.let { p.shortUnknownMaxLen = it.toInt() }; a["oovmargin"]?.let { p.unknownMargin = it.toDouble() }
+        if (a["spell"] != null || a["ieei"] != null) p.spelling = SpellingModel.default((a["spell"] ?: LiveParams.SPELLING_RATE.toString()).toDouble(), (a["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble())
+    })
     val rnd = Random((a["seed"] ?: "7").toLong())
     val reps = (a["reps"] ?: "300").toInt()
     val sentences = File("$dataDir/${a["split"] ?: "test"}.txt").readLines().map { it.split(' ') }.filter { it.size >= 4 }
