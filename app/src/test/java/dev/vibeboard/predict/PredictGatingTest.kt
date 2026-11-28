@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.predict
 
+import dev.vibeboard.settings.oldDefaults
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
@@ -75,7 +76,7 @@ class PredictGatingTest {
 
     @BeforeTest fun setUp() {
         ShadowInputMethodService.reset()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         VbPredict.setControllerForTest(PredictController(env, sink))
         VbPredict.fieldClassForTest = { 0 }
         VbPredict.init(latinIME)
@@ -168,6 +169,19 @@ class PredictGatingTest {
         val dict = Dictionary.PhonyDictionary("null")
         return SuggestedWords(ArrayList(w.map { SuggestedWordInfo(it, "", 10, SuggestedWordInfo.KIND_PREDICTION, dict, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE) }),
             null, null, false, false, false, InputStyle.PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+    }
+
+    @Test fun withTheSuggestionLogOffAWordStillGetsItsNumberButNoRecord() {
+        // the log is off by default since generation 1; the model glue and the decoder follow words that have a number, so the number stays and only the record goes
+        field(InputType.TYPE_CLASS_TEXT)
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, false) }
+        dev.vibeboard.collect.VbCollect.refreshConfig(latinIME)
+        val tuning = dev.vibeboard.collect.VbCollect.data()!!.tuning
+        val before = tuning.ring.size()
+        val id = dev.vibeboard.collect.VbCollect.onSuggestions(predictions("lol", "ok"), "", 1f)
+        assertTrue(id != 0L, "the word has a number")
+        assertEquals(id, dev.vibeboard.collect.VbCollect.currentEventId())
+        assertEquals(before, tuning.ring.size(), "nothing is recorded")
     }
 
     @Test fun aPredictionEventIsKeptEvenWhenTheUserTypesOnWithoutPickingAndRecordsTheTappedSlotWhenTheyPick() {

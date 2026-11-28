@@ -63,6 +63,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
     var confirmTracePrivate by remember { mutableStateOf(false) }
     var gammaTick by remember { mutableStateOf(0) }             // bumped when the custom context weight changes, so that its rows are read again
     var editingGamma by remember { mutableStateOf(false) }
+    var confirmRecommended by remember { mutableStateOf(false) }   // "Use the recommended defaults"
     remember { VbCollect.init(ctx) }
     remember { dev.vibeboard.collect.VbLearner.init(ctx) } // the learned decision weights are read in the background
     // the mode and the switch as stored (this screen may run before the keyboard has read them in this process)
@@ -160,8 +161,21 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 LlmDeveloperSection()
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_compat))
                 SettingsActivity.settingsContainer[dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN]?.Preference()
+                Preference(name = stringResource(R.string.vb_recommended_title), description = stringResource(R.string.vb_recommended_summary), onClick = { confirmRecommended = true })
             }
         }
+    }
+    if (confirmRecommended) {
+        val n = dev.vibeboard.settings.DefaultsMigration.recommendedCount(ctx.prefs())
+        AlertDialog(
+            onDismissRequest = { confirmRecommended = false },
+            text = { Text(if (n == 0) stringResource(R.string.vb_recommended_none) else ctx.resources.getQuantityString(R.plurals.vb_recommended_confirm, n, n)) },
+            confirmButton = { TextButton(onClick = {
+                confirmRecommended = false
+                if (n > 0) { dev.vibeboard.settings.DefaultsMigration.useRecommended(ctx.prefs()); Toast.makeText(ctx, R.string.vb_recommended_done, Toast.LENGTH_LONG).show() }
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirmRecommended = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
     }
     if (confirmTracePrivate)
         AlertDialog(

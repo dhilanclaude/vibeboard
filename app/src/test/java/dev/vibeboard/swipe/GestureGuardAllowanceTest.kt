@@ -165,8 +165,8 @@ class GestureGuardAllowanceTest {
         }
     } as SharedPreferences
 
-    @Test fun theSettingReadsOffByDefaultAndOnlyTheOfferedValues() {
-        assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith(null)))
+    @Test fun theSettingReads200ByDefaultAndOnlyTheOfferedValues() {
+        assertEquals(200, VbTypingSettings.swipeStartMs(prefsWith(null)))   // the default since generation 1
         assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("off")))
         assertEquals(150, VbTypingSettings.swipeStartMs(prefsWith("150")))
         assertEquals(200, VbTypingSettings.swipeStartMs(prefsWith("200")))

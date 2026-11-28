@@ -44,7 +44,7 @@ class VbKeyTargetShadowTest : VbInputHarness() {
     private val lexicon = Lexicon.of("the" to 100000L, "and" to 90000L, "cat" to 8000L, "hat" to 5000L, "it" to 50000L, "is" to 60000L, "go" to 20000L, "to" to 90000L, "i" to 80000L, "cut" to 3000L)
 
     @BeforeTest fun setUp() {
-        latinIME.prefs().edit { putBoolean(KeyPriors.PREF, false); putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) }
+        latinIME.prefs().edit { putString(KeyPriors.MODE_PREF, "off"); putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) }
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); DecoderShadow.setAppForTest(null)
         DecoderShadow.installLexiconForTest(lexicon)
         VbCollect.data()?.clear()
@@ -97,7 +97,7 @@ class VbKeyTargetShadowTest : VbInputHarness() {
     }
 
     @Test fun withTheSwitchOnOnlyTheTapsAreCounted() {
-        latinIME.prefs().edit { putBoolean(KeyPriors.PREF, true) }
+        latinIME.prefs().edit { putString(KeyPriors.MODE_PREF, "protected") }
         KeyPriors.enabled = true; KeyPriors.compute = { null }; KeyPriors.runner = { it.run() }   // the live prior itself is not what is checked here
         val before = KeyTargetShadow.computed
         // the prior changed the second tap from s (static) to a and left the others

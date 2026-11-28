@@ -522,11 +522,9 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         switchTo(false)
         DecoderShadow.setAppForTest(latinIME.applicationContext)
         DecoderShadow.setNgramStatusForTest(dev.vibeboard.shadow.NgramStatus.NOT_REQUESTED)
-        // the tuning log is off: no event, nothing runs, nothing is loaded
-        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, false) }
+        // (the suggestion log is switched on here: its off state is the default since generation 1 and no longer stops the decoder, see the end of this test)
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setText("")
-        slippedCat(); type(" ")
-        assertEquals(0, DecoderShadow.ngramLoadRequests, "tuning log off")
         // a password field: no suggestions, no event
         latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -538,6 +536,10 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         assertEquals(1, DecoderShadow.ngramLoadRequests)
         slippedCat(); type(" ")
         assertEquals(1, DecoderShadow.ngramLoadRequests, "once")
+        // the suggestion log off (its default since generation 1) takes no event record but does not stop the decoder: nothing loads again, nothing fails
+        latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, false) }
+        slippedCat(); type(" ")
+        assertEquals(1, DecoderShadow.ngramLoadRequests, "log off: still once")
         val st = lastDecoder().ngramStatus
         assertTrue(st != dev.vibeboard.shadow.NgramStatus.NOT_REQUESTED && st != dev.vibeboard.shadow.NgramStatus.LOADING, "load finished (inline in the test): status $st")
     }

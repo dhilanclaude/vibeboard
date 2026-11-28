@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.shadow
 
+import dev.vibeboard.settings.oldDefaults
 import android.os.Message
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -66,7 +67,7 @@ class DecoderInputLogicTest {
     @BeforeTest fun reset() {
         ShadowInputMethodService.reset()
         vbMessages.clear(); vbDelayedMessages.clear()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         data.clear()
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true
         DecoderShadow.installLexiconForTest(lexicon)

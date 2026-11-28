@@ -54,7 +54,7 @@ object Defaults {
     val PREF_THEME_DAY_NIGHT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     const val PREF_CUSTOM_ICON_NAMES = ""
     const val PREF_TOOLBAR_CUSTOM_KEY_CODES = ""
-    const val PREF_AUTO_CAP = false // vibeboard: sentence auto-capitalization is off for new installs
+    const val PREF_AUTO_CAP = true // vibeboard: sentence auto-capitalization is on for new installs (generation 1 of DefaultGenerations; an install made before keeps its old off)
     const val PREF_VIBRATE_ON = true // vibeboard: was false
     const val PREF_VIBRATE_IN_DND_MODE = false
     const val PREF_SOUND_ON = false
@@ -67,14 +67,14 @@ object Defaults {
     const val PREF_MORE_AUTO_CORRECTION = true // vibeboard
     const val PREF_AUTO_CORRECT_CONFIDENCE = 0.24f
     const val PREF_AUTOCORRECT_SHORTCUTS = true
-    const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = false // vibeboard: Backspace after an autocorrection only removes the space
+    const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = true // vibeboard: Backspace after an autocorrection undoes it (generation 1 of DefaultGenerations)
     const val PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = true
     const val PREF_CENTER_SUGGESTION_TEXT_TO_ENTER = false
     const val PREF_SHOW_SUGGESTIONS = true
     const val PREF_ALWAYS_SHOW_SUGGESTIONS = true // vibeboard: suggestions also where an app asks for none (see SettingsValues.mSuggestionsOverridden)
     const val PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT = true
     const val PREF_KEY_USE_PERSONALIZED_DICTS = true
-    const val PREF_KEY_USE_DOUBLE_SPACE_PERIOD = false // vibeboard: off by default (stays a setting)
+    const val PREF_KEY_USE_DOUBLE_SPACE_PERIOD = true // vibeboard: on by default (generation 1 of DefaultGenerations)
     const val PREF_BLOCK_POTENTIALLY_OFFENSIVE = true
     const val PREF_SHOW_LANGUAGE_SWITCH_KEY = false
     const val PREF_LANGUAGE_SWITCH_KEY = "internal"

@@ -231,6 +231,8 @@ object VbSearch {
             "model language llm scoring batched sequential speed performance", VbScreen.MODEL),
         VbEntry(LlmPrefs.THREAD_PRESET, R.string.vb_llm_thread_setup, null,
             "model language llm threads cpu cores speed performance", VbScreen.MODEL),
+        VbEntry("vb_recommended_defaults", R.string.vb_recommended_title, R.string.vb_recommended_summary,
+            "recommended defaults reset frozen kept earlier old values update upgrade follow", VbScreen.DEVELOPER),
         VbEntry("vb_llm_benchmark", R.string.vb_llm_benchmark, R.string.vb_llm_benchmark_summary,
             "model language llm speed performance test timing", VbScreen.DEVELOPER),
         VbEntry(LlmPrefs.CUSTOM_MIX, R.string.vb_llm_custom_mix, R.string.vb_llm_custom_mix_summary,

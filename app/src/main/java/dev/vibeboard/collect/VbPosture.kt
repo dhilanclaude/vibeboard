@@ -13,14 +13,15 @@ import dev.vibeboard.engine.decode.SideModel
  * How the phone is held (docs/engine-decoder.md, "Posture"): the detector's posterior over two thumbs / right thumb only / left thumb only,
  * updated at every tap on the collector's thread; the per-posture centers of the touch model (the pooled centers moved by what the taps
  * attributed to a posture show, [PostureCentres]); the shadow counters; the calibration rounds the user runs from the data screen.
- * With [live] off (the default) nothing it computes changes a key: the posterior is logged as counters and shown on the overlay.
+ * With [live] off (the default until generation 1, still the value of an install made before) nothing it computes changes a key: the posterior is logged as counters and shown on the overlay.
  */
 object VbPosture {
     const val PREF = "vb_posture_touch"
-    const val DEFAULT = false
+    const val DEFAULT = true
     /** test hook (debug builds and the emulator rig only: a stored preference nobody sets from the UI): "two", "right" or "left" forces the
      *  posterior to that posture (the rig cannot make thumb ellipses or real two-thumb timing); empty: the detector */
     const val PREF_TEST = "vb_posture_test"
+    const val DEFAULT_TEST = false
 
     /** the switch: the posture-conditional centers decide (Protected and Free key targets with the personal hit regions on) */
     @Volatile @JvmStatic var live = DEFAULT

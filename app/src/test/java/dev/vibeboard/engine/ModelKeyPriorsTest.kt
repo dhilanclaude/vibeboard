@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine
 
+import dev.vibeboard.settings.oldDefaults
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
 import dev.vibeboard.collect.VbCollect
@@ -47,7 +48,7 @@ class ModelKeyPriorsTest {
         ShadowInputMethodService.reset()
         VbCollect.data()!!.clear()
         KeyPriors.resetForTest(); ModelKeyPriors.resetForTest()
-        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        latinIME.prefs().edit { oldDefaults(); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }   // written for the defaults before generation 1
         VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
         KeyPriors.enabled = true
         KeyPriors.runner = { }          // no prior jobs: only the bookkeeping is tested here

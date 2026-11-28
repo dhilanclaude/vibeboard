@@ -50,8 +50,9 @@ class KeyTargetsLiveTest {
             assertEquals(expected, KeyTargets.labelsOn(prefs), "row at an upgrade: mode $m protected=$pro free=$free")
             assertEquals(expected, KeyLabels.enabled, "labels drawn: mode $m protected=$pro free=$free")
         }
-        // nothing stored: what main showed (Protected: off, Free: on)
-        prefs.edit().clear().commit(); assertEquals(false, KeyTargets.labelsOn(prefs))
+        // nothing stored: Balanced (generation 1), labels on in every mode
+        prefs.edit().clear().commit(); assertEquals(true, KeyTargets.labelsOn(prefs))
+        prefs.edit().putString(KeyPriors.MODE_PREF, "protected").commit(); assertEquals(true, KeyTargets.labelsOn(prefs))
         prefs.edit().putString(KeyPriors.MODE_PREF, "free").commit(); assertEquals(true, KeyTargets.labelsOn(prefs))
         // the switch writes both stored keys: the mode can change afterwards and the labels stay as the user chose
         prefs.edit().putString(KeyPriors.MODE_PREF, "protected").commit()

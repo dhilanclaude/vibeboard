@@ -52,7 +52,7 @@ class VbKeyPriorPaceTest : VbInputHarness() {
             putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true)
             putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)
             putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true)
-            putBoolean(KeyPriors.PREF, true)
+            putString(KeyPriors.MODE_PREF, "protected")
         }
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true; LiveDecoder.reset(); DecoderShadow.setAppForTest(null)
         DecoderShadow.installLexiconForTest(lexicon)

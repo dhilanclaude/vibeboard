@@ -32,8 +32,9 @@ class ModelDependentsTest {
         val p = prefs(); val s = PrefsSwitchStore(p)
         val r = SwitchPlan.turnOn(s, ModelDependents.entries())
         val newly = r.filter { it.newly }.map { it.entry.key }.toSet()
-        assertEquals(setOf(VbTypingSettings.PREF_DECODER_CORRECTS, ModelKeyPriors.PREF), newly.intersect(setOf(VbTypingSettings.PREF_DECODER_CORRECTS, ModelKeyPriors.PREF)))
-        assertTrue(p.getBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false) && p.getBoolean(ModelKeyPriors.PREF, false))
+        assertTrue(VbTypingSettings.PREF_DECODER_CORRECTS in newly)
+        assertEquals(!ModelKeyPriors.DEFAULT, ModelKeyPriors.PREF in newly, "the model table is turned on only where it is not already on by default (generation 1: it is)")
+        assertTrue(p.getBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false) && p.getBoolean(ModelKeyPriors.PREF, ModelKeyPriors.DEFAULT))
         // every-word asking is on by the app's own default today: nothing is written for it
         assertEquals(VbTypingSettings.DEFAULT_MODEL_EVERY_WORD, p.getBoolean(VbTypingSettings.PREF_MODEL_EVERY_WORD, VbTypingSettings.DEFAULT_MODEL_EVERY_WORD))
         if (VbTypingSettings.DEFAULT_MODEL_EVERY_WORD) assertFalse(p.contains(VbTypingSettings.PREF_MODEL_EVERY_WORD))
@@ -44,7 +45,7 @@ class ModelDependentsTest {
         p.edit().putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false).apply()   // the user's own choice
         SwitchPlan.turnOn(s, ModelDependents.entries())
         assertFalse(p.getBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true), "never turned on over the user's choice")
-        assertTrue(p.getBoolean(ModelKeyPriors.PREF, false))
+        assertTrue(p.getBoolean(ModelKeyPriors.PREF, ModelKeyPriors.DEFAULT))
         SwitchPlan.onModelRemoved(s, ModelDependents.entries())           // the model was removed
         assertFalse(p.contains(ModelKeyPriors.PREF), "back to the no-model behavior")
         assertFalse(p.getBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true), "the user's choice stays")

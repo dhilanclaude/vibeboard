@@ -75,7 +75,7 @@ class VbPrivateFieldsTest : VbInputHarness() {
             putBoolean(VbTypingSettings.PREF_LEARNED_CORRECTIONS, true)
             putBoolean(VbTypingSettings.PREF_LEARNED_CAPITALS, true)
             putBoolean(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, true)
-            putBoolean(KeyPriors.PREF, true)
+            putString(KeyPriors.MODE_PREF, "protected")
             putBoolean(HitEngine.PREF, true)
             putBoolean(CollectPrefs.TOUCH, true); putBoolean(CollectPrefs.TUNING, true); putBoolean(CollectPrefs.TAP_SAMPLE, true)
             putBoolean(CollectPrefs.TIMING, true); putBoolean(CollectPrefs.DEBUG_OVERLAY, true)

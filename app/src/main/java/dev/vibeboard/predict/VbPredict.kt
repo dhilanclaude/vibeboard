@@ -250,8 +250,9 @@ object VbPredict {
     /** The text or the field changed under a pending request (a key, a pick, a cursor move). */
     @JvmStatic fun invalidate() { try { controller.invalidate() } catch (_: Throwable) {} }
 
-    /** the hidden switch of the previous-message shadow comparison (adb on an emulator): its default is on */
+    /** the hidden switch of the previous-message shadow comparison (adb on an emulator): off by default since generation 1 of DefaultGenerations (it only measures) */
     const val PREF_PREVMSG_SHADOW = "vb_prevmsg_shadow"
+    const val DEFAULT_PREVMSG_SHADOW = false
 
     /**
      * Whether this request is drawn for the shadow comparison of the previous message (which asks the model twice more, at the lowest priority): never with the switch
@@ -259,8 +260,8 @@ object VbPredict {
      * [random] draws below its argument (tests).
      */
     @JvmStatic @JvmOverloads fun shadowDraw(p: SharedPreferences?, random: (Int) -> Int = { java.util.concurrent.ThreadLocalRandom.current().nextInt(it) }): Boolean {
-        val on = try { p?.getBoolean(PREF_PREVMSG_SHADOW, true) } catch (_: ClassCastException) { false }
-        if (on == false) return false
+        val on = try { p?.getBoolean(PREF_PREVMSG_SHADOW, DEFAULT_PREVMSG_SHADOW) ?: DEFAULT_PREVMSG_SHADOW } catch (_: ClassCastException) { false }
+        if (!on) return false
         val every = (p?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
         return every <= 1 || random(every) == 0
     }

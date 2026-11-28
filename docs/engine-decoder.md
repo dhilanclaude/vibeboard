@@ -4586,7 +4586,7 @@ One mechanism in the personal store: a word typed right after a sign that starts
 
 Offered: right after a sign the strip shows the words kept after that sign, most used (the store's counts fade, so recent use counts more) first; while the word is typed those words come first among the completions, and a token typed so far that is a prefix of a known address (with or without its scheme and `www.`) offers the address, which replaces the whole token when picked. Not offered or learned: URI and e-mail fields, password fields, private and incognito modes, with the learning switch off (the same Keep gate and switch as words). Visible and forgotten where words are: "Remove suggestion" on one of these suggestions forgets the entry; forget recent and forget all remove them with everything else. No app or conversation is stored; ranking by the preceding text would need pairs of the word before the sign with the entry, which is a new kind of stored data and is not done. Counter names `sigils.kept`, `sigils.restored`, `addresses.kept`, `addresses.restored`; no export field changes, no schema bump.
 
-## 96. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed)
+## 96. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed; the final defaults list at its end: section 107)
 
 What moved (no preference key was renamed, removed or given another default; `VbDefaultsTest` holds every `vb_` default as it was on origin/main and fails on any change):
 - Main list: Languages and layouts, Preferences, Appearance, Toolbar, Gesture typing, Text correction, **Typing accuracy**, **Swipe typing**, Layouts, Dictionaries, Start suggestions, Language model, Advanced, **Your data and privacy** (the old "Vibeboard data"), **Developer** (last before About), About.
@@ -4601,7 +4601,7 @@ Show in settings: a long press on a search result, or the arrow at the end of it
 
 Not verified: the layout on a phone (only the emulator), small screens, right-to-left, and TalkBack for the new arrow.
 
-**Defaults to set at the end of the project (held by the user; not changed by this branch).** Key targets: the user's intended final defaults are the mode Balanced (once the engine has it) and Move key labels ON (the effective defaults today are off and Protected: off, Free: on, as on main). The other candidates of the settings audit (vb_decoder_corrects, data collection first-run choice, vb_quiet) are still open. The settings audit of 2026-11-28 adds three more: the spelling channel (DONE in section 99: off by default), the swipe start allowance (200 ms, section 90) and the per-mode label defaults. The touch term with a tail (section 102, `vb_touch_tail`, off) is a further candidate: to be turned on if its shadow counters (`touch_tail.off.*`) show the tail right more often than the single Gaussian on a writer's own typing, outside the plain tier. `VbDefaultsTest` now pins `KeyPriors.DEFAULT_MODE` and the label defaults as well as the legacy on/off switch.
+**Defaults (FINAL, decided by the user 2026-11-28; applied by the branch p2-defaults, section 107).** The effective defaults of a fresh install are: key targets Balanced; Move key labels on (both stored switches); hint symbols follow the letters on; key targets use the language model's letter table on; learning the context weight on; the touch term with a tail on; key centers per posture on; completions on; swipe start allowance 200 ms; sentence auto-capitalization on; double-space period on; Backspace undoes an autocorrection on; "Keep suggestions lowercase" off; the suggestion log, the timing log and the previous-message shadow off (measurement only); "Use my key centers in address fields" on (the live default always was; the old table and the export said off). Unchanged: the word decoder (switched on when a model is imported), swipe typing, learned decision weights, Backspace tap as a missed letter, "Long-press symbols use" the moving keys, hold key, inspector key, quiet, second opinion and every-word asking. Installs made before generation 1 keep their old values (section 107).
 
 Checked for the mode: a change of `vb_key_targets` in the settings reaches the live decision at once (the selector calls `VbCollect.refreshConfig`, which every field start runs as well; the decision reads `KeyPriors.mode` per tap and builds one decision function per mode), `KeyTargetsLiveTest`. The reports that switching Protected and Free "did not work" came from the two per-mode label switches of builds up to 125, which only choose where letters are drawn and never the mode.
 
@@ -4829,3 +4829,41 @@ The keyboard decides which key a touch goes to with one function (`TapField`): l
 - While a long press lasts (under `learned` and `printed`, from the moment it fires until the finger lifts) what is drawn switches to the rule's picture: the moved letters glide (the usual two frames) to the context-free learned positions (the cached offsets of the hint symbols, nothing is computed at the long press) or to the printed ones, and the key shapes (and the developer overlay) show that rule's regions (a cached picture, rendered ahead after every live picture, shown at once; the live one is kept and returns at the release). An ordinary tap that ends before the long-press timeout draws nothing of this.
 - Counters (numbers only): `symbol_lp.total.<choice>` long presses on a swappable tap key per choice in effect; `symbol_lp.differs.learned` / `.printed` those where the choice in effect gave another key than the tap's; `symbol_lp.shadow_differs.learned` / `.printed` while the choice is `moving`: those where that rule would have.
 - Emulator check (synthetic input, fresh install, Free, context weight 1.2, long-press timeout 100 ms, key shapes on, after typing "becau" so that the prior is sure of one letter): a long press at the middle of a key the context has covered opens the popup of the key under `learned` (that key's symbols) and of the covered-over neighbor under `moving`; the letters and the key shapes switch to the context-free picture 0 ms (cached shapes) and 8 ms (letters, two frames) after the long press fires, and back 17 ms after the release; five quick taps switch nothing.
+
+## 107. The decided defaults, and why an existing install does not change (branch p2-defaults, defaults generation 1, 2026-11-28; no rule version change)
+
+**What changed for a fresh install** (table: setting, old default, new default; the list is `DefaultGenerations.GENERATIONS`, generation 1):
+
+| Setting (stored key) | Old | New |
+|---|---|---|
+| Key targets (`vb_key_targets`) | off | balanced |
+| Move key labels (`vb_key_labels_protected`; `vb_key_labels_free` was already on) | off | on |
+| Hint symbols follow the letters (`vb_hints_follow_labels`) | off | on |
+| Key targets use the language model (`vb_key_priors_model`) | off | on |
+| Learn the context weight (`vb_learn_gamma`) | off | on |
+| Touch term with a tail (`vb_touch_tail`) | off | on |
+| Key centers per posture (`vb_posture_touch`) | off | on |
+| Completions (`vb_completions`) | off | on |
+| Swipe start allowance (`vb_swipe_start_ms`) | off | 200 |
+| Suggestion log (`vb_collect_tuning`) | on | off |
+| Timing log (`vb_collect_timing`) | on | off |
+| Previous-message shadow (`vb_prevmsg_shadow`, hidden) | on | off |
+| Auto-capitalization (`auto_cap`) | off | on |
+| Double-space period (`use_double_space_period`) | off | on |
+| Backspace undoes an autocorrection (`backspace_reverts_autocorrect`) | off | on |
+| Keep suggestions lowercase (`vb_keep_lowercase`) | on | off |
+
+Not changed on purpose: "Measure suggestions with the model" (`vb_llm_shadow`) is, in the code, the switch that lets the model take part at all (the cascade, the second opinion, swipe and the wake all ask `LlmGlue.enabled()`), not only a measurement, so it stays as it was (on once a model is imported). "Use my key centers in address fields" (`vb_offsets_in_url_fields`) was already on in the code; only the bookkeeping (the export's default table and VbDefaultsTest) said off and now agrees.
+
+The suggestion log off needed one code change: a word's event number (what the model glue and the decoder follow) used to come only from the log's record, so switching the log off silently switched the per-word machinery off. With the log off the word now gets its number without a record, the way "Only what typing needs" does (`VbCollect.onSuggestions`).
+
+**Existing installs keep their behavior.** A default only applies where nothing is stored, so changing one changes every install that never set the switch. At the first start after an upgrade (`DefaultsMigration.run`, from `App.onCreate`, before anything reads a preference), every setting of the table with no stored value is given its OLD default as an explicit stored value (`DefaultGenerations.freezeWrites`, a pure function; stored values are never overwritten; a setting whose older alias is stored, the old key-target switch `vb_key_priors`, is left to the alias). The generation the install has seen is stored (`vb_defaults_generation`, an int) at every first start. Without it:
+- stored preferences, learned data or an imported model on the device, or a last-update time later than the first-install time: an UPGRADE (freeze); a restore from backup onto a fresh install brings the old install's preferences before the first start and lands here; the in-app restore of a settings backup runs the migration again (an old backup has no marker);
+- none of these: a FRESH install; nothing is written but the marker.
+A wrong "fresh" would change someone's settings, a wrong "upgrade" only keeps the old defaults, so any doubt means upgrade (known case: after "clear storage" on a phone that was updated earlier, the install reads as an upgrade). The NEXT default change needs one new `Generation` entry (next id, date, old value as a literal, new value) plus the constant and the expected row of `VbDefaultsTest`; the migration, the action below and `DefaultGenerationsTest` read the list (rows must chain; the latest new values must equal the code's defaults; a row whose old and new values are equal is dormant).
+
+**"Use the recommended defaults"** (Developer, last row; searchable): after a confirmation that names how many settings will change, it removes the stored values of the settings of the table (and their aliases), so the install follows the current and future defaults; the marker, other settings and everything learned stay. This is how an install that was frozen opts in.
+
+**Export.** The `settings` block marks a setting `changed` when its value differs from the default of the build that wrote it: a frozen old default now reads as changed (`changed` 1) though the person never touched it. The block lists `vb_defaults_generation` (no default, `changed` null): 0 or absent means an install from before generations.
+
+**Posture on, before the calibration.** With "Key centers per posture" on and no calibration done the side is unknown: the detector starts at two thumbs, so taps are decided with the two-thumb centers (the pooled centers shrunk by the posture's own taps, which start at the pooled values); a stretch of one-thumb typing whose side is not yet known uses the mixture of both one-thumb centers (section 81) and is not added to the two-thumb centers (they learn from taps attributed to two thumbs only); the calibration (Your data and privacy) is offered, never required.

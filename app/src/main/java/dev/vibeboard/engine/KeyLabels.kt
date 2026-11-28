@@ -296,7 +296,7 @@ object KeyLabels {
 
     /** "Hint symbols follow the letters": the hint symbol at a key's top right is drawn moved by the same amount as the letter */
     const val HINTS_FOLLOW_PREF = "vb_hints_follow_labels"
-    const val HINTS_FOLLOW_DEFAULT = false
+    const val HINTS_FOLLOW_DEFAULT = true
     @Volatile @JvmField var hintsFollow = HINTS_FOLLOW_DEFAULT
     private val followOut = FloatArray(2)
 

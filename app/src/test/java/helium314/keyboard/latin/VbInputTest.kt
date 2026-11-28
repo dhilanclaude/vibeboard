@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
+import dev.vibeboard.settings.oldDefaults
 import android.os.Handler
 import android.os.Message
 import android.text.InputType
@@ -260,7 +261,7 @@ class VbInputTest : VbInputHarness() {
     }
 
     @Test fun `autocorrection is on by default in text fields and off in password, URL and email fields`() {
-        latinIME.prefs().edit { clear() } // the real defaults
+        latinIME.prefs().edit { clear(); oldDefaults() } // the real defaults
         assertTrue(Settings.getValues().mAutoCorrectEnabled)
         FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000))
         setText("")

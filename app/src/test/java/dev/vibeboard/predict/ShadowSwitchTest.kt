@@ -25,10 +25,12 @@ class ShadowSwitchTest {
         repeat(50) { assertFalse(VbPredict.shadowDraw(p) { 0 }) }
     }
 
-    @Test fun withTheSwitchOnOrAbsentTheSamplingRateDecides() {
+    @Test fun withTheSwitchOnTheSamplingRateDecides() {
         val p = prefs()
-        assertTrue(VbPredict.shadowDraw(p) { 0 }, "absent: on, the coin says yes")
-        assertFalse(VbPredict.shadowDraw(p) { 1 }, "absent: on, the coin says no (the default is one in several)")
+        assertFalse(VbPredict.shadowDraw(p) { 0 }, "absent: off since generation 1 (it only measures), whatever the coin says")
+        p.edit().putBoolean(VbPredict.PREF_PREVMSG_SHADOW, true).commit()
+        assertTrue(VbPredict.shadowDraw(p) { 0 }, "on: the coin says yes")
+        assertFalse(VbPredict.shadowDraw(p) { 1 }, "on: the coin says no (the default is one in several)")
         p.edit().putBoolean(VbPredict.PREF_PREVMSG_SHADOW, true).putString("vb_shadow_sample_every", "1").commit()
         assertTrue(VbPredict.shadowDraw(p) { 3 }, "one in one: every request")
         var asked = 0
@@ -37,11 +39,10 @@ class ShadowSwitchTest {
         assertFalse(VbPredict.shadowDraw(p) { 2 })
     }
 
-    @Test fun aSwitchThatIsNotABooleanCountsAsOffAndNoPreferencesAtAllDrawsByTheDefaultRate() {
+    @Test fun aSwitchThatIsNotABooleanCountsAsOffAndNoPreferencesAtAllIsTheDefault() {
         val p = prefs()
         p.edit().putString(VbPredict.PREF_PREVMSG_SHADOW, "false").putString("vb_shadow_sample_every", "1").commit()   // written with the wrong type by hand
         assertFalse(VbPredict.shadowDraw(p) { 0 })
-        assertTrue(VbPredict.shadowDraw(null) { 0 }, "no preferences yet: the default (on), by the coin")
-        assertFalse(VbPredict.shadowDraw(null) { 1 })
+        assertFalse(VbPredict.shadowDraw(null) { 0 }, "no preferences yet: the default (off)")
     }
 }

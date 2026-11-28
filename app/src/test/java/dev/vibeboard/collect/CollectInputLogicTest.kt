@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect
 
+import dev.vibeboard.settings.oldDefaults
 import android.os.Message
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -66,7 +67,7 @@ class CollectInputLogicTest {
         Keep.resetForTest(); Keep.lateMs = 0L   // the gate is open, and timing entries right after a private field are kept in these tests
         ShadowInputMethodService.reset()
         vbMessages.clear(); vbDelayedMessages.clear()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         data.clear()
         newField(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
     }

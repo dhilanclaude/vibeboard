@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
+import dev.vibeboard.settings.oldDefaults
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
@@ -44,7 +45,7 @@ class VbAutospaceImmediateTest : VbInputHarness() {
         expected.forEach { (input, result) -> assertEquals(result, typed(input), "$message typed '$input'") }
 
     @Test fun `on by default`() {
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); oldDefaults() }
         assertTrue(Settings.getValues().mVbTyping.autospaceImmediate)
     }
 
