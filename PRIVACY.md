@@ -52,6 +52,14 @@ Other things the code does with your words, in memory only: the decoder reads yo
 contacts permission that HeliBoard already asks for) contact names, to know which words are yours. A short-term word memory keeps the
 suggestions of recent words until the field changes or the keyboard closes. Neither is written to the statistics.
 
+Three later additions store nothing new that holds words. **Long-press symbols use** (Settings > Typing accuracy) adds three counters (long presses per
+choice in effect, how many the choice moved to another key, how many a second choice would have moved), numbers only. The **one combined ranking of
+the next word** (your own words, the language model and the dictionary are ranked together for the suggestion strip) is computed in memory; it adds
+counters of how often the strip was redrawn (numbers only) and writes no words. The **Decision inspector** (Developer settings, off) shows those
+rankings and the arithmetic of word decisions on the screen for the current position only, and drops them at the next key; nothing is stored or exported.
+The screen **"What the keyboard has learned"** (Your data and privacy) only lists, on this device, the entries that the personal store, the learned
+capitals and the learned corrections already hold, with a "Forget" button for each; it creates no data of its own.
+
 ## Where it is stored
 
 - The statistics are one file, `files/vibeboard/collect.bin`, the learned capitals another, `files/vibeboard/caps.bin`, the personal language store a third, `files/vibeboard/personal.bin`, and the learned corrections a fourth, `files/vibeboard/corrections.bin`, in the app's

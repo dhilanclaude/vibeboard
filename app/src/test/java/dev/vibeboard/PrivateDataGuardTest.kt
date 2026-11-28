@@ -23,6 +23,7 @@ class PrivateDataGuardTest {
         "export file name" to Regex("\\.json\\.gz\\b.*20" + "2\\d-\\d\\d-\\d\\d"),
         "device model" to Regex("Pixel" + " \\d"),
         "device model" to Regex("Tensor" + " G\\d"),
+        "device model" to Regex("\\bpixel" + "8\\b"),
         "host path" to Regex("/home/" + "claude"),
         "host path" to Regex("claude" + "-stuff"),
         "host path" to Regex("runs/" + "vibeboard"),

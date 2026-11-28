@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds the data of the evaluation tools on the dev VM (never committed; sources and licences: docs/engine-decoder.md sections 2 and 11.1). Usage: eval-data.sh REPO
+# SPDX-License-Identifier: GPL-3.0-only
+# Builds the data of the evaluation tools on the dev VM (never committed; sources and licenses: docs/engine-decoder.md sections 2 and 11.1). Usage: eval-data.sh REPO
 # Result: ~/data/decoder (lexicon.tsv of subtitle word counts, train/dev/test.txt, pairs.txt), ~/data/casual (casual held-out text from GoEmotions, evaluation only),
 # ~/data/phone-{sim,casual}-{old,new} (the lexicon the phone builds from its bundled dictionary, before and after the rules of section 14, with the same texts).
 set -e
