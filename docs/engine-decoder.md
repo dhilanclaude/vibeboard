@@ -4593,3 +4593,25 @@ A next-word prediction picked with no separator before the cursor (an address, o
 One mechanism in the personal store: a word typed right after a sign that starts a token (after whitespace, an opening bracket or quote, or at the start of the text) is kept as an entry of that sign's class, key = sign + word, counted, faded and known exactly like a word (known from the second use or a restore, no pairs or triples, outside the words' mass, never given out as a word). The signs: `@` (handles) and `#` (hashtags), which were already kept this way, a backslash (TeX commands such as `\alpha`), and the new `/` and `!` (commands), `$`, `:` (shortcodes), `.` and `-` (names). `and/or`, `www.x`, `...word` and `a-b` have no sign. `@`, `#` and the backslash keep their protection (never corrected, split or given learned capitals); the others only get learned words: a word the user kept before (`/test`) is not corrected away, and the word itself is also learned as an ordinary word exactly as before. Own class `~` + address: a web address typed in an ordinary field (the positive-evidence test of section 94) is kept when the Space or Enter after it comes, in the form scheme, host and path only (`AddressRule.storedForm`: from the first `?` or `#` everything is dropped; an address with user-info before the host is never kept; the scheme and host in lower case). The automatic space after the colon of a scheme (`https:` before `//`) is now skipped, as after `e.g.`, so that typing an address no longer breaks it into `https: //`.
 
 Offered: right after a sign the strip shows the words kept after that sign, most used (the store's counts fade, so recent use counts more) first; while the word is typed those words come first among the completions, and a token typed so far that is a prefix of a known address (with or without its scheme and `www.`) offers the address, which replaces the whole token when picked. Not offered or learned: URI and e-mail fields, password fields, private and incognito modes, with the learning switch off (the same Keep gate and switch as words). Visible and forgotten where words are: "Remove suggestion" on one of these suggestions forgets the entry; forget recent and forget all remove them with everything else. No app or conversation is stored; ranking by the preceding text would need pairs of the word before the sign with the entry, which is a new kind of stored data and is not done. Counter names `sigils.kept`, `sigils.restored`, `addresses.kept`, `addresses.restored`; no export field changes, no schema bump.
+
+## 96. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 44)
+
+Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
+`free` (unchanged meaning: the rule before section 93). No default changes.
+- **Protected**: context lead capped at 3 nats; a tap in the central half of the printed cell (box) keeps the decision without context. Unchanged.
+- **Balanced**: lead capped at 5 nats; a smooth core instead of a box: inside the printed cell another key's lead over the printed key is
+  multiplied by w(u), u = ((2dx/w)^4 + (2dy/h)^4)^(1/4), w = 0 for u <= 0.4, a smoothstep to 1 at u = 0.6 (`TapFieldParams.taper`, `taperEnd`).
+  Every score is continuous (FreeCoreTest: 217,473 point pairs 0.5 px apart, no change above 0.18 nats; the 0.4 box jumped on 266), so the
+  borders have no steps; the box's steps were visible as notches. Simulation (public text, 12 x 1,500 words, wrong letters per 1,000): see the
+  table in the test notes; the box cost +1.8 against Free at gamma 1.2, the smooth core about 1 more.
+- **Free**: no cap, no core (a key the context is sure of may cover its neighbors), and the one-pitch reach is smooth: a key whose cell is
+  d > 1 pitch from the touch pays (d - 1)^2 / (2 x 0.25^2) nats (`softReach`), left out only beyond 40 nats. The hard cut left slivers of a
+  third key where it crossed a large region. Synthetic sure priors (156 maps, gamma 1 and 2, three widths): maps with a thin piece or second
+  piece 46 with the hard cut, 26 with the smooth reach, 25 with no reach at all: the rest is the rule's own (a neighbor squeezed between two
+  large regions, at gamma 2 and wide touch widths). Decisions: Free with the smooth reach and with the cut agree on the simulation to 0.01
+  wrong letters per 1,000 at gamma 1.2.
+- **Covered labels**: with moving labels on, a letter whose printed middle another key's region holds is drawn at 40 % opacity
+  (`KeyLabels.coveredOf`, `isCovered`), so a covered key reads as covered, not as a missing border.
+- Learner: Balanced has its own statistics (`VbLearner.gammaBalanced`, cap 5; stored as a third block, a copy with two blocks starts it
+  empty); Free's margin is uncapped again. Export: `learn_gamma_balanced` (schema 44); `kt_mode` 4 = Balanced.
+- The key shapes and the moving labels are recomputed when the mode changes under the same state.

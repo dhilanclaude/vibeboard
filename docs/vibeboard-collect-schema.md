@@ -792,3 +792,5 @@ decision, or known to the personal store now; never the keyboard's history). `le
 `typed_fixes`: 0..15. `asked`, `in_time`: 1 / 0, -1 not recorded. `posture`: 0 two thumbs, 1 right, 2 left, +3 one thumb assumed without knowing which. Numbers only: no strings. Readers of older
 documents find no `fix` name in `decoder_fields` and treat it as null. New counters: `personal.fix_pending` (a string was rejected right after it was typed, so no fix was counted against it),
 `personal.fix_pending_known` (the same for a string the store knows).
+
+**Schema 44: Balanced** (branch p2-bigkeys2; docs/engine-decoder.md section 96). Export-only header field `learn_gamma_balanced` (the same fields as `learn_gamma_free`, for the mode Balanced); `kt_mode` gains the value 4 (Balanced).
