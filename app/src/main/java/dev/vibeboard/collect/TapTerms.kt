@@ -56,7 +56,7 @@ object TapTerms {
         val s = t.priorSnap as? KeyPriors.Snapshot ?: return null
         if (t.priorState != KeyPriors.READY_SAME && t.priorState != KeyPriors.READY_CHANGED) return null
         if (KeyPriors.oldRule) return null
-        val mode = if (KeyPriors.mode == TapMode.FREE) TapMode.FREE else TapMode.PROTECTED
+        val mode = if (KeyPriors.mode == TapMode.OFF) TapMode.PROTECTED else KeyPriors.mode
         val field = s.field(mode)
         if (!field.isCandidate(target)) return null
         val x = Math.floor(t.x.toDouble()); val y = Math.floor(t.y.toDouble())
@@ -79,8 +79,8 @@ object TapTerms {
         for (i in 1..8) out[i] = 0
         val s = t.priorSnap as? KeyPriors.Snapshot
         if (s != null && (t.priorState == KeyPriors.READY_SAME || t.priorState == KeyPriors.READY_CHANGED)) {
-            val mode = if (KeyPriors.oldRule) 3 else if (KeyPriors.mode == TapMode.FREE) 2 else 1
-            val field = s.field(if (mode == 2) TapMode.FREE else TapMode.PROTECTED)
+            val mode = if (KeyPriors.oldRule) 3 else when (KeyPriors.mode) { TapMode.FREE -> 2; TapMode.BALANCED -> 4; else -> 1 }   // kt_mode: 4 Balanced
+            val field = s.field(when (mode) { 2 -> TapMode.FREE; 4 -> TapMode.BALANCED; else -> TapMode.PROTECTED })
             val x = Math.floor(t.x.toDouble()); val y = Math.floor(t.y.toDouble())
             val pc = if (t.stockCode != Tap.NO_CODE) t.stockCode else s.geometry.printedKey(x, y).code
             out[1] = mode

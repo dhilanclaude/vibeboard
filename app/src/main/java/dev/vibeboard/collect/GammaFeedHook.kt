@@ -23,7 +23,7 @@ object GammaFeedHook {
     @JvmStatic fun parse(v: String): Feed? {
         val t = v.trim().split(Regex("\\s+"))
         if (t.size != 4) return null
-        val m = when (t[0].lowercase()) { "free" -> TapMode.FREE; "protected" -> TapMode.PROTECTED; else -> return null }
+        val m = when (t[0].lowercase()) { "free" -> TapMode.FREE; "balanced" -> TapMode.BALANCED; "protected" -> TapMode.PROTECTED; else -> return null }
         val n = t[1].toIntOrNull()?.takeIf { it in 1..200_000 } ?: return null
         val g = t[2].toDoubleOrNull()?.takeIf { it in 0.0..5.0 } ?: return null
         return Feed(m, n, g, t[3].toLongOrNull() ?: return null)
