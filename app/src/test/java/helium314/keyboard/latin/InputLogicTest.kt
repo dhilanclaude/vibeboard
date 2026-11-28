@@ -308,10 +308,10 @@ class InputLogicTest {
 
     @Test fun stripSeparatorsBeforeAddingToHistoryWithURLDetection() {
         latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
-        chainInput("example.com.")
-        assertEquals("example.com.", composingText)
+        chainInput("www.example.com.")
+        assertEquals("www.example.com.", composingText)
         input(' ')
-        assertEquals("example.com", lastAddedWord)
+        assertEquals("www.example.com", lastAddedWord)
     }
 
     @Test fun dontSelectConsecutiveSeparatorsWithURLDetection() {
@@ -511,6 +511,48 @@ class InputLogicTest {
         input('c')
         assertEquals("this is not c", text)
         assertEquals("c", composingText)
+    }
+
+    // vibeboard: addresses need positive evidence (dev.vibeboard.typing.AddressRule); a lone slash or "and/or" is ordinary text
+    @Test fun `autospace after a word that starts with a slash`() {
+        chainInput("/tes")
+        pickSuggestion("test")
+        input('b') // the automatic space comes with the next letter
+        assertEquals("/test b", text)
+    }
+
+    @Test fun `autospace after a word with a slash between words`() {
+        chainInput("and/o")
+        pickSuggestion("or")
+        input('b')
+        assertEquals("and/or b", text)
+    }
+
+    @Test fun `no autospace after a scheme, and a prediction is never glued on`() {
+        chainInput("see https://exam")
+        pickSuggestion("example")
+        assertEquals("see https://example", text)
+        pickSuggestion("test") // a prediction: it is never joined to the address (a separating space goes in; or the word was re-opened and replaced)
+        assertEquals("see https://example test", text)
+        pickSuggestion("more")
+        assertEquals("see https://example test more", text)
+    }
+
+    @Test fun `no autospace after www, and none after a domain with a path`() {
+        chainInput("www.exam")
+        pickSuggestion("example")
+        assertEquals("www.example", text)
+        setText("")
+        chainInput("go to example.org/pa")
+        pickSuggestion("page")
+        assertEquals("go to example.org/page", text)
+    }
+
+    @Test fun `url field keeps its own rule for a word that starts with a slash`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        chainInput("/tes")
+        pickSuggestion("test")
+        assertEquals("/test", text)
     }
 
     @Test fun `emoji is added to dictionary`() {
