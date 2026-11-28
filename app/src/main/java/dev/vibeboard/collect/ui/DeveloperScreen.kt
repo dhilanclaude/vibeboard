@@ -189,7 +189,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
 internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibeboard.engine.KeyPriors.mode): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val sb = StringBuilder()
-    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
+    for ((name, m) in listOf("Free" to dev.vibeboard.engine.decode.TapMode.FREE, "Balanced" to dev.vibeboard.engine.decode.TapMode.BALANCED, "Protected" to dev.vibeboard.engine.decode.TapMode.PROTECTED)) {
         val s = dev.vibeboard.collect.VbLearner.gammaSummary(m) ?: continue
         if (sb.isNotEmpty()) sb.append('\n')
         sb.append(name).append(": ")

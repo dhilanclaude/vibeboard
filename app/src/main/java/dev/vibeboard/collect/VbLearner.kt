@@ -26,17 +26,20 @@ import java.util.concurrent.TimeUnit
  */
 class LearnerModel : StorePayload {
     private val words = LinkedHashMap<Int, WordLearner>(8, 0.75f, true)
-    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.FREE_CAP)   // the margin under the function in force (Free caps the context lead)
+    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA)
+    // Balanced: the margin under its cap on the context lead; its own statistics (a copy written before Balanced existed has none: it starts empty)
+    val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
     val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.KeyPriors.CAP_NATS)
-    fun gamma(m: TapMode): GammaEstimator? = when (m) { TapMode.FREE -> gammaFree; TapMode.PROTECTED -> gammaProtected; TapMode.OFF -> null }
+    fun gamma(m: TapMode): GammaEstimator? = when (m) { TapMode.FREE -> gammaFree; TapMode.BALANCED -> gammaBalanced; TapMode.PROTECTED -> gammaProtected; TapMode.OFF -> null }
     /** the learned value each mode may use now (null: the default), read without the lock by the key decision */
     @Volatile var effectFree: Double? = null; private set
     @Volatile var effectProtected: Double? = null; private set
-    @Synchronized fun publish() { effectFree = gammaFree.inEffect(); effectProtected = gammaProtected.inEffect() }
+    @Volatile var effectBalanced: Double? = null; private set
+    @Synchronized fun publish() { effectFree = gammaFree.inEffect(); effectProtected = gammaProtected.inEffect(); effectBalanced = gammaBalanced.inEffect() }
     @Volatile private var changes = 0L
 
     override fun changeCount() = changes
-    @Synchronized override fun clear() { words.clear(); gammaFree.clear(); gammaProtected.clear(); publish(); changes++ }
+    @Synchronized override fun clear() { words.clear(); gammaFree.clear(); gammaProtected.clear(); gammaBalanced.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
 
     /**
@@ -73,9 +76,10 @@ class LearnerModel : StorePayload {
                 for (v in l.encode()) o.writeDouble(v)
             }
             o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION)   // the version of the key decision the gamma statistics were gathered under
-            o.writeInt(2); o.writeInt(GammaEstimator.STORED)               // two modes: Free, Protected
+            o.writeInt(3); o.writeInt(GammaEstimator.STORED)               // three modes: Free, Protected, Balanced (two before Balanced existed)
             for (v in gammaFree.encode()) o.writeDouble(v)
             for (v in gammaProtected.encode()) o.writeDouble(v)
+            for (v in gammaBalanced.encode()) o.writeDouble(v)
         }
         return bo.toByteArray()
     }
@@ -84,7 +88,7 @@ class LearnerModel : StorePayload {
     @Synchronized override fun mergeOlder(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return true
         val blocks = ArrayList<Pair<Int, WordLearner>>()
-        val gf = GammaEstimator(gammaFree.g0, gammaFree.cap); val gp = GammaEstimator(gammaProtected.g0, gammaProtected.cap)
+        val gf = GammaEstimator(gammaFree.g0, gammaFree.cap); val gp = GammaEstimator(gammaProtected.g0, gammaProtected.cap); val gb = GammaEstimator(gammaBalanced.g0, gammaBalanced.cap)
         var gammaOld = false   // the copy's gamma statistics came from another version of the key decision, or from the older learner (format 1): they are dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
@@ -107,10 +111,11 @@ class LearnerModel : StorePayload {
                 if (format == 1) gammaOld = true   // the earlier learner of gamma (15 numbers, a weighted estimator): its statistics are not used
                 else {
                     val gv = i.readInt(); val modes = i.readInt(); val stored = i.readInt()
-                    if (gv != dev.vibeboard.engine.decode.KeyDecision.VERSION || modes != 2 || stored != GammaEstimator.STORED) gammaOld = true
+                    if (gv != dev.vibeboard.engine.decode.KeyDecision.VERSION || (modes != 2 && modes != 3) || stored != GammaEstimator.STORED) gammaOld = true
                     else {
                         if (!gf.decode(DoubleArray(stored) { i.readDouble() })) return false
                         if (!gp.decode(DoubleArray(stored) { i.readDouble() })) return false
+                        if (modes == 3 && !gb.decode(DoubleArray(stored) { i.readDouble() })) return false
                     }
                 }
             }
@@ -122,7 +127,7 @@ class LearnerModel : StorePayload {
             else cur.addOlder(old)
         }
         if (gammaOld) gammaResets++
-        else for ((cur, old) in listOf(gammaFree to gf, gammaProtected to gp)) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
+        else for ((cur, old) in listOf(gammaFree to gf, gammaProtected to gp, gammaBalanced to gb)) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
         publish()
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
         changes++
@@ -225,7 +230,7 @@ object VbLearner {
     /** the learned context weight of mode [m] the key decision uses: null with its switch off, before the store is read, or while the evidence is short */
     @JvmStatic fun learnedGamma(m: TapMode): Double? {
         if (!learnGamma || !loaded) return null
-        return when (m) { TapMode.FREE -> model.effectFree; TapMode.PROTECTED -> model.effectProtected; TapMode.OFF -> null }
+        return when (m) { TapMode.FREE -> model.effectFree; TapMode.BALANCED -> model.effectBalanced; TapMode.PROTECTED -> model.effectProtected; TapMode.OFF -> null }
     }
 
     // ---- learning
@@ -321,7 +326,7 @@ object VbLearner {
     /** the test hook's line: per mode the learned value and its evidence, and the context weight in effect with its source (the learner's thread, after a feed) */
     @JvmStatic fun logGammaState(tag: String) = run {
         fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
-        val parts = listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED).mapNotNull { (name, m) ->
+        val parts = listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED, "balanced" to TapMode.BALANCED).mapNotNull { (name, m) ->
             gammaSummary(m)?.let { s -> "$name est=${f(s.estimate)} lo=${f(s.lo)} hi=${f(s.hi)} neff=${s.nEff.toLong()} ready=${if (s.ready) 1 else 0} applied=${f(s.applied)} inuse=${if (s.inUse) 1 else 0} taps=${s.taps} fallbacks=${s.fallbacks}" }
         }
         android.util.Log.d(tag, "gamma " + parts.joinToString(" | ") + " | effect=${f(dev.vibeboard.engine.KeyPriors.gammaInEffect())} source=${dev.vibeboard.engine.KeyPriors.gammaSource()} learn=${if (learnGamma) 1 else 0} mode=${dev.vibeboard.engine.KeyPriors.mode.name.lowercase()}")
@@ -402,7 +407,7 @@ object VbLearner {
         out["key_gamma_source"] = dev.vibeboard.engine.KeyPriors.gammaSource()
         out["learn_gamma_on"] = if (learnGamma) "1" else "0"
         out["learn_gamma_fields"] = "estimate,lo,hi,n_eff,ready,applied,in_use,taps,auto_taps,explicit_taps,fallbacks,cooling_down,default,fewest_wrong"
-        for ((name, m) in listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED)) {
+        for ((name, m) in listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED, "balanced" to TapMode.BALANCED)) {
             val s = gammaSummary(m) ?: continue
             val fw = synchronized(model) { model.gamma(m)?.fewestWrong() ?: s.default }
             out["learn_gamma_$name"] = listOf(f(s.estimate), f(s.lo), f(s.hi), String.format(java.util.Locale.ROOT, "%.0f", s.nEff), if (s.ready) "1" else "0", f(s.applied),

@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 
 /**
  * The middle of every key through the live path (key detector -> PriorTouch -> KeyPriors.decide): with a prior that is sure of one letter (the model's
- * table), a tap at the center of any other letter key gives that letter, in Protected and in Free, at any context weight. Synthetic numbers only.
+ * table), a tap at the center of any other letter key gives that letter, in Protected and in Balanced, at any context weight (Free lets a sure key cover its neighbors). Synthetic numbers only.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])
@@ -63,7 +63,7 @@ class KeyCoreLiveTest {
 
     @Test fun aTapAtAKeysCenterGivesThatKeyWithASurePrior() {
         val bad = ArrayList<String>(); var n = 0
-        for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (g in listOf<Double?>(null, 1.0, 1.5, 2.0)) for (sure in "sevhe") for (sigma in listOf(0.2, 0.3)) {
+        for (mode in listOf(TapMode.PROTECTED, TapMode.BALANCED)) for (g in listOf<Double?>(null, 1.0, 1.5, 2.0)) for (sure in "sevhe") for (sigma in listOf(0.2, 0.3)) {
             KeyPriors.resetForTest(); KeyPriors.setMode(mode); ContextWeight.setCustom(g)
             val touch = TouchModel.simple(kg, sigma, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
             KeyPriors.setTouchForTest(sig, touch)

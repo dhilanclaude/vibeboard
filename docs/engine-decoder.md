@@ -4615,10 +4615,32 @@ Checked for the mode: a change of `vb_key_targets` in the settings reaches the l
 
 ## 97. One switch for the key changes in URL fields (setting vb_url_field_keys, default on; branch p2-urlkeys)
 In URL fields HeliBoard replaces the comma key with a slash key and lists top level domains in the long press of the period key. Switch "Special keys in URL fields" (Preferences, next to "Show TLD popup keys"; searchable like the other rows there), default on = unchanged. Off: the ordinary comma key and the ordinary period popups in URL fields; e-mail fields keep their keys. A comma is always reachable where the comma key is replaced: it is in the long press of the replacing key, whatever "Show TLD popup keys" says (before, it was there only with that switch on). The decision is `dev.vibeboard.typing.UrlKeys` (unit test `UrlKeysTest`); the layout is rebuilt when the switch changes.
+## 98. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 45)
 
-## 98. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
+`free` (unchanged meaning: the rule before section 93). No default changes.
+- **Protected**: context lead capped at 3 nats; a tap in the central half of the printed cell (box) keeps the decision without context. Unchanged.
+- **Balanced**: lead capped at 5 nats; a smooth core instead of a box: inside the printed cell another key's lead over the printed key is
+  multiplied by w(u), u = ((2dx/w)^4 + (2dy/h)^4)^(1/4), w = 0 for u <= 0.4, a smoothstep to 1 at u = 0.6 (`TapFieldParams.taper`, `taperEnd`).
+  Every score is continuous (FreeCoreTest: 217,473 point pairs 0.5 px apart, no change above 0.18 nats; the 0.4 box jumped on 266), so the
+  borders have no steps; the box's steps were visible as notches. Simulation (public text, 12 x 1,500 words, wrong letters per 1,000): see the
+  table in the test notes; the box cost +1.8 against Free at gamma 1.2, the smooth core about 1 more.
+- **Free**: no cap, no core (a key the context is sure of may cover its neighbors), and the one-pitch reach is smooth: a key whose cell is
+  d > 1 pitch from the touch pays (d - 1)^2 / (2 x 0.25^2) nats (`softReach`), left out only beyond 40 nats. The hard cut left slivers of a
+  third key where it crossed a large region. Synthetic sure priors (156 maps, gamma 1 and 2, three widths): maps with a thin piece or second
+  piece 46 with the hard cut, 26 with the smooth reach, 25 with no reach at all: the rest is the rule's own (a neighbor squeezed between two
+  large regions, at gamma 2 and wide touch widths). Decisions: Free with the smooth reach and with the cut agree on the simulation to 0.01
+  wrong letters per 1,000 at gamma 1.2.
+- **Covered labels**: with moving labels on, a letter whose printed middle another key's region holds is drawn at 40 % opacity
+  (`KeyLabels.coveredOf`, `isCovered`), so a covered key reads as covered, not as a missing border.
+- Learner: Balanced has its own statistics (`VbLearner.gammaBalanced`, cap 5; stored as a third block, a copy with two blocks starts it
+  empty); Free's margin is uncapped again. Export: `learn_gamma_balanced` (schema 44); `kt_mode` 4 = Balanced.
+- The key shapes and the moving labels are recomputed when the mode changes under the same state.
 
-So that a configuration can be reviewed from an export, schema 44 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
+
+## 99. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+
+So that a configuration can be reviewed from an export, schema 45 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
 with its value in effect, its default and whether it differs. Booleans, integers, longs and floats always; strings only for the closed-choice settings on
 `SettingsBlock.CHOICES` (themes, swipe actions, haptic style and profile, number keys, key targets, space bar edge, toolbar mode, language key); all other
 strings and string sets are left out and only their key goes into `omitted`. The defaults of the `vb_` preferences come from `VbSettingDefaults`
