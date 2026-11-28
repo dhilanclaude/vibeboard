@@ -39,7 +39,8 @@ object AddressRule {
 
 
     /**
-     * The form in which an address typed by the user is kept (VbPersonal.onAddress), or null when none is: scheme, host and path only. The run is the token
+     * THE STORED FORM of an address typed by the user (the only function that decides it; VbPersonal.onAddress keeps it, the docs and PRIVACY.md describe it), or
+     * null when none is: the scheme (if typed), the host and at most the first path segment ("https://example.org/docs" of "https://example.org/docs/a/b"). The run is the token
      * before the cursor (see [isAddress]); closing punctuation after it is dropped, and so is everything from the first "?" or "#" (queries and fragments
      * carry tokens and personal data). An address with user-info in front of the host (name:secret@host) is never kept; neither is one without a host
      * of the shape label(.label)+ with a last label of two or more letters. The scheme and the host are lower case, the path as typed.
@@ -59,7 +60,9 @@ object AddressRule {
         val slash = rest.indexOf('/')
         val authority = if (slash >= 0) rest.substring(0, slash) else rest
         if (authority.contains('@')) return null
-        val path = if (slash >= 0) rest.substring(slash) else ""
+        // at most the first path segment ("/docs" of "/docs/a/b"): anything deeper is dropped, as the query and the fragment are
+        val firstSegment = if (slash >= 0) rest.substring(slash + 1).substringBefore('/') else ""
+        val path = if (firstSegment.isEmpty()) "" else "/" + firstSegment
         var host = authority
         val colon = host.lastIndexOf(':')
         if (colon > 0 && host.substring(colon + 1).all { it in '0'..'9' }) host = host.substring(0, colon)

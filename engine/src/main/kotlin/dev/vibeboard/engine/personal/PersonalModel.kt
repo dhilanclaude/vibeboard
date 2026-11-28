@@ -430,6 +430,35 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         changes++
     }
 
+    /**
+     * The stored form of web addresses changed: every entry of the address class (ADDRESS_PREFIX + address) is renamed to ADDRESS_PREFIX + [form] of it; [form]
+     * null drops the entry. Entries that become equal are merged (counts, uses, last day and the hour buckets are added). True if anything changed.
+     */
+    fun renameAddresses(form: (String) -> String?): Boolean = write {
+        var any = false
+        for ((w, id) in ids.entries.toList()) {
+            if (!w.startsWith(ADDRESS_PREFIX)) continue
+            val nw = form(w.substring(1))?.let { ADDRESS_PREFIX + it }
+            if (nw == w) continue
+            val oldKey = wordKey(id)
+            if (t.find(oldKey) < 0) continue
+            if (nw != null) {
+                val nid = idOf(nw, true)
+                if (nid != null) {
+                    val newKey = wordKey(nid)
+                    val ns = t.getOrAdd(newKey)
+                    val os = t.find(oldKey)
+                    t.cnt[ns] += t.cnt[os]; t.day[ns] = max(t.day[ns], t.day[os]); t.uses[ns] = mergeUses(t.uses[ns], t.uses[os])
+                    for (b in buckets.values) b.remove(oldKey)?.let { d -> val e = b.getOrPut(newKey) { DoubleArray(2) }; e[0] += d[0]; e[1] += d[1] }
+                }
+            }
+            t.remove(oldKey)
+            any = true
+        }
+        if (any) { cleanUp(); changes++ }
+        any
+    }
+
     /** Removes [w] (folded) with every pair and triple that contains it. */
     fun removeWord(w: String): Boolean = write {
         val id = ids[w] ?: return@write false
