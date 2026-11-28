@@ -13,7 +13,7 @@ android {
         applicationId = "dev.vibeboard.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = 163
+        versionCode = 164
         versionName = "0.2.130-phase2a"
         ndk {
             abiFilters.clear()
