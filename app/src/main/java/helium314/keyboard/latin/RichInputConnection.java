@@ -1192,6 +1192,17 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return StringUtils.lastPartLooksLikeURL(mCommittedTextBeforeComposingText);
     }
 
+    /**
+     * vibeboard: whether the text before the cursor is an address in an ordinary text field (dev.vibeboard.typing.AddressRule): the committed
+     * text, the composing word and, when it is not NOT_A_CODE_POINT, the character about to be typed. No IPC call: it reads the cache.
+     */
+    public boolean addressBeforeCursor(@NonNull final CharSequence composingWord, final int nextCodePoint, final boolean withEmail) {
+        if (composingWord.length() == 0 && nextCodePoint < 0) return dev.vibeboard.typing.AddressRule.isAddress(mCommittedTextBeforeComposingText, withEmail);
+        final StringBuilder sb = new StringBuilder(mCommittedTextBeforeComposingText).append(composingWord);
+        if (nextCodePoint >= 0) sb.appendCodePoint(nextCodePoint);
+        return dev.vibeboard.typing.AddressRule.isAddress(sb, withEmail);
+    }
+
     public boolean nonWordCodePointAndNoSpaceBeforeCursor(final SpacingAndPunctuations spacingAndPunctuations) {
         return StringUtilsKt.nonWordCodePointAndNoSpaceBeforeCursor(mCommittedTextBeforeComposingText, spacingAndPunctuations);
     }
