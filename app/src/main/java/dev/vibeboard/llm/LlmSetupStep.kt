@@ -60,6 +60,16 @@ fun LlmSetupStep(onDone: () -> Unit) {
             for (l in adviceLines(advice, notes = false)) Text(l, style = MaterialTheme.typography.bodyLarge)
         }
         if (model != null) Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, model.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
+        advice.stronger?.takeIf { advice.strongerFits }?.let { s ->
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
+                Text(stringResource(R.string.vb_stronger_title))
+                Text(stringResource(R.string.vb_advice_stronger, offerLine(s)), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.vb_stronger_trade), style = MaterialTheme.typography.bodyLarge)
+            }
+            Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, s.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
+            Action(stringResource(R.string.vb_model_card_import), enabled = busy == null) { picker.launch(pickModelIntent) }
+        }
         Action(
             if (busy != null) stringResource(R.string.vb_llm_copying, mb(busy)) else stringResource(R.string.vb_llm_setup_import),
             enabled = busy == null,

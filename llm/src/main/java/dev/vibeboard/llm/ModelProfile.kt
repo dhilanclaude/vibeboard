@@ -43,6 +43,8 @@ class KnownModelFile(
     val nextWordRank: Int = 0,
     /** other names the same file went by (a truncated copy under an old name is still recognized as damaged) */
     val otherNames: List<String> = emptyList(),
+    /** the stronger option offered next to the recommended file (slightly better corrections, more processor time): shown in the setup on capable phones, on the model screen elsewhere */
+    val strongerOption: Boolean = false,
 ) {
     fun hasName(name: String) = fileName.equals(name, true) || otherNames.any { it.equals(name, true) }
 }
@@ -110,7 +112,8 @@ object ModelProfiles {
             obtainUrl = ModelSources.SMOLLM2_PAGE, published = true, minTotalRamMb = 6144, relativeCost = 3.1, costBasis = CostBasis.ESTIMATED_FROM_DESKTOP, nextWordRank = 5),
         KnownModelFile("e3131339bf4e8065265593d4fd8f7bb7ff2d3abff1edb5618aa1197b89cad9f5", 101_016_128L, "SmolLM2-135M-Q4_K_M.gguf", SMOLLM2_135M_Q4_K_M, minTotalRamMb = 4096),
         KnownModelFile("021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab", 91_293_952L, "distilgpt2-Q8_0.gguf", DISTILGPT2_Q8_0,
-            minTotalRamMb = 4096, relativeCost = 1.64, cpuMsPerCall = 78.6, costBasis = CostBasis.MEASURED_PHONE, nextWordRank = 3),
+            minTotalRamMb = 4096, relativeCost = 1.64, cpuMsPerCall = 78.6, costBasis = CostBasis.MEASURED_PHONE, nextWordRank = 3,
+            obtainUrl = ModelSources.OWN_RELEASES_URL, published = true, strongerOption = true),
         KnownModelFile("ce6edb37d9f0ad999efac787f733fb28c28a1f35c1309756f9dcbb6dbbeeecfa", 76_721_760L, "pythia-70m-Q8_0.gguf", PYTHIA_70M_Q8_0,
             minTotalRamMb = 3072, relativeCost = 1.2, costBasis = CostBasis.ESTIMATED_FROM_DESKTOP, nextWordRank = 1),
         // the project's own two small models: tt20m is the lighter one for weaker phones; it is offered only when [published] is set (the project has decided to publish tt38m)

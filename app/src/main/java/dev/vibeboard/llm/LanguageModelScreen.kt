@@ -140,7 +140,12 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             // the files the project recommends (the catalog's published entries), first
-            for (o in ModelAdvisor.offers()) Preference(name = o.profile.title, description = offerLine(o) + "\n" + o.obtainUrl, onClick = { openInBrowser(ctx, o.obtainUrl!!) })
+            val adv = rememberModelAdvice()
+            for (o in ModelAdvisor.offers()) Preference(
+                name = o.profile.title,
+                description = offerLine(o) + "\n" + o.obtainUrl + if (o.strongerOption) "\n" + stringResource(R.string.vb_stronger_trade) + (if (adv.strongerFits) "" else "\n" + stringResource(R.string.vb_stronger_weak)) else "",
+                onClick = { openInBrowser(ctx, o.obtainUrl!!) },
+            )
             for (m in ModelCatalog.all)
                 Preference(
                     name = m.title,

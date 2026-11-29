@@ -43,6 +43,9 @@ class ModelAdvice(
     val larger: KnownModelFile?,
     val belowMinimum: BelowMinimumReason?,
     val notes: List<AdviceNote>,
+    /** the stronger option (distilgpt2): offered below the recommended file when [strongerFits] (STRONG phone: 6 GB or more, 8 or more cores, memory for the file), else only on the model screen under "other models", with the note that it may answer late */
+    val stronger: KnownModelFile? = null,
+    val strongerFits: Boolean = false,
 )
 
 /**
@@ -94,7 +97,8 @@ object ModelAdvisor {
         if (f.availRamMb > 0 && ModelMemory.decide(primary.sizeBytes, f.availRamMb shl 20, false, if (f.totalRamMb > 0) f.totalRamMb shl 20 else -1L) == ModelMemory.Verdict.REFUSE) notes += AdviceNote.LITTLE_FREE_MEMORY
         if (f.totalRamMb in 1 until primary.minTotalRamMb.toLong()) notes += AdviceNote.LITTLE_MEMORY_FOR_FILE
         if (f.sdk in 1 until OLD_SDK) notes += AdviceNote.OLD_ANDROID
-        return ModelAdvice(cls, primary, lighter, if (cls == DeviceClass.STRONG) larger else null, null, notes.distinct())
+        val stronger = offers.firstOrNull { it.strongerOption && it.sha256 != primary.sha256 }
+        return ModelAdvice(cls, primary, lighter, if (cls == DeviceClass.STRONG) larger else null, null, notes.distinct(), stronger, stronger != null && cls == DeviceClass.STRONG && f.totalRamMb >= stronger.minTotalRamMb)
     }
 }
 
@@ -158,4 +162,10 @@ object ModelSpeed {
 
     /** for tests */
     @Synchronized fun detach() { store = null; counts = Counts(0L, 0, 0); unsaved = 0 }
+}
+
+/** The lighter published file than the installed one (the cheapest with a lower relative cost), for the speed notice: null when the installed file is already the lightest or unknown. */
+fun lighterThanInstalled(sha256: String, sizeBytes: Long, offers: List<KnownModelFile> = ModelAdvisor.offers()): KnownModelFile? {
+    val cost = ModelProfiles.knownFile(sha256, sizeBytes)?.relativeCost ?: return null
+    return offers.filter { it.relativeCost!! < cost && it.sha256 != sha256 }.minByOrNull { it.relativeCost!! }
 }
