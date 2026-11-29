@@ -1409,14 +1409,15 @@ public final class InputLogic {
             final InputTransaction inputTransaction,
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
-        // vibeboard: vb_absorb_space_after_pick: the first space typed right after the automatic space of a tapped suggestion (nothing in between, the cursor
-        // not moved: mVbAutoSpaceKind is PICK only then) is swallowed. The space before the cursor stays, so the state stays WEAK (a mark typed next still
+        // vibeboard: vb_absorb_space_after_pick (on by default since generation 1): the first space typed right after the automatic space of a tapped suggestion or of a
+        // mark (the immediate space after . , ; : ! ?; a person who types ". " gets one space, not two) (nothing in between, the cursor
+        // not moved: mVbAutoSpaceKind is PICK or MARK only then) is swallowed. The space before the cursor stays, so the state stays WEAK (a mark typed next still
         // replaces it); nothing is counted as a double space, so no ". " comes of it.
-        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK
+        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK || mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK)
                 && !mWordComposer.isComposingWord() && inputTransaction.getSettingsValues().mVbTyping.getAbsorbSpaceAfterPick()) {
             cancelDoubleSpacePeriodCountdown();
             mSpaceState = SpaceState.WEAK;
-            VbCollect.countOnly("pick.space_absorbed");
+            VbCollect.countOnly(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK ? "mark.space_absorbed" : "pick.space_absorbed");
             return;
         }
         mSpaceState = SpaceState.NONE;

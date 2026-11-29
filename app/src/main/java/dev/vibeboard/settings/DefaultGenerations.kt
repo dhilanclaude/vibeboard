@@ -52,6 +52,7 @@ object DefaultGenerations {
             Change(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, false, helium314.keyboard.latin.settings.Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD),
             Change(helium314.keyboard.latin.settings.Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false, helium314.keyboard.latin.settings.Defaults.PREF_BACKSPACE_REVERTS_AUTOCORRECT),
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE, true, dev.vibeboard.typing.VbTypingSettings.DEFAULT_KEEP_LOWERCASE),
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK),   // after a pick or an automatic space after a mark
             // "Key centers per posture": on for fresh installs since 2026-11-28 (VbPosture.DEFAULT); this row freezes
             // existing installs at off and the "recommended defaults" action covers it.
             Change(dev.vibeboard.collect.VbPosture.PREF, false, dev.vibeboard.collect.VbPosture.DEFAULT),

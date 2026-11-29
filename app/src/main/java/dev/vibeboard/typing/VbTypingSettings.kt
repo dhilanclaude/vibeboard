@@ -286,7 +286,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_UNDERLINE_ONLY_IN_TEXT = true
         const val DEFAULT_AUTOCORRECT_INDICATOR = false
         const val DEFAULT_SPACE_AFTER_PICK = true
-        const val DEFAULT_ABSORB_SPACE_AFTER_PICK = false
+        const val DEFAULT_ABSORB_SPACE_AFTER_PICK = true
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_FIX_DIGIT_SLIPS = true
         const val DEFAULT_DIGITS_IN_WORDS = true
