@@ -30,8 +30,13 @@ object InheritedData {
     @JvmStatic fun historyLocales(ctx: Context): List<Locale> =
         ctx.filesDir?.listFiles().orEmpty().mapNotNull { historyFile.matchEntire(it.name)?.groupValues?.get(1) }.distinct().map { Locale.forLanguageTag(it) }
 
-    private fun dictionaries(ctx: Context): List<ExpandableBinaryDictionary> =
-        historyLocales(ctx).map { UserHistoryDictUtils.getUserHistoryDictionary(ctx, it) }
+    /** every history dictionary: of each language that has a file, and those that exist in memory only (words not yet written, a file just deleted); the same objects the keyboard uses */
+    private fun dictionaries(ctx: Context): List<ExpandableBinaryDictionary> {
+        val out = LinkedHashMap<String, ExpandableBinaryDictionary>()
+        for (loc in historyLocales(ctx)) UserHistoryDictUtils.getUserHistoryDictionary(ctx, loc).let { out[loc.toString()] = it }
+        for (d in UserHistoryDictUtils.cachedDictionaries()) out.putIfAbsent(d.mLocale.toString(), d)
+        return out.values.toList()
+    }
 
     /** Forget the whole typing history, all languages: the dictionaries in memory and the files. */
     @JvmStatic fun clearHistory(ctx: Context) {
@@ -50,7 +55,8 @@ object InheritedData {
     /** Removes one word (as typed, in lower case, with a capital and in capitals) from the typing history of every language. */
     @JvmStatic fun forgetHistoryWord(ctx: Context, word: String) {
         bg {
-            for ((loc, d) in historyLocales(ctx.applicationContext).map { it to UserHistoryDictUtils.getUserHistoryDictionary(ctx.applicationContext, it) }) {
+            for (d in dictionaries(ctx.applicationContext)) {
+                val loc = d.mLocale ?: Locale.ROOT
                 val lower = word.lowercase(loc)
                 d.vbRemoveWords(setOf(word, lower, lower.replaceFirstChar { it.titlecase(loc) }, word.uppercase(loc)))
             }
@@ -61,8 +67,8 @@ object InheritedData {
     @JvmStatic fun listHistory(ctx: Context): List<HistoryEntry> {
         val out = ArrayList<HistoryEntry>()
         try {
-            for (loc in historyLocales(ctx.applicationContext)) {
-                val d = UserHistoryDictUtils.getUserHistoryDictionary(ctx.applicationContext, loc)
+            for (d in dictionaries(ctx.applicationContext)) {
+                val loc = d.mLocale ?: Locale.ROOT
                 var tries = 0
                 while (true) {
                     val got = ArrayList<HistoryEntry>()

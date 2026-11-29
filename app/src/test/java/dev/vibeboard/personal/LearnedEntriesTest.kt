@@ -38,7 +38,14 @@ class LearnedEntriesTest {
     @Test fun everySignOfTheStoreIsListedAsItsOwnKind() {
         // the list reads one class of the store per sign: a sign added to the store without the list would be learned and never shown
         assertEquals(PersonalModel.SIGILS.length, PersonalModel.SIGILS.toSet().size)
-        assertEquals(LearnedKind.values().toSet(), setOf(LearnedKind.WORDS, LearnedKind.CAPITALS, LearnedKind.SIGNS, LearnedKind.ADDRESSES, LearnedKind.CORRECTIONS))
+        assertEquals(LearnedKind.values().toSet(), setOf(LearnedKind.WORDS, LearnedKind.CAPITALS, LearnedKind.SIGNS, LearnedKind.ADDRESSES, LearnedKind.CORRECTIONS, LearnedKind.HISTORY))
+    }
+
+    @Test fun theTypingHistoryIsListedSearchedAndCountedAsItsOwnKind() {
+        val all = listOf(item(LearnedKind.WORDS, "garden"), item(LearnedKind.HISTORY, "gardening"), item(LearnedKind.HISTORY, "zorble"))
+        assertEquals(2, LearnedEntries.counts(all, "")[LearnedKind.HISTORY])
+        assertEquals(1, LearnedEntries.counts(all, "garden")[LearnedKind.HISTORY])
+        assertEquals(listOf("gardening"), LearnedEntries.filter(all, LearnedKind.HISTORY, "garden").map { it.text })
     }
 
     @Test fun theCapitalsListHasTheLearnedFormsAndAnEntryCanBeForgotten() {
