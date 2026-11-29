@@ -80,7 +80,8 @@ class ModelImport(
                     }
                 } catch (_: Exception) {
                 }
-                store.stage({ cr.openInputStream(uri) ?: throw IOException("cannot open") }, name, size, { copiedBytes = it })
+                try { store.stage({ cr.openInputStream(uri) ?: throw IOException("cannot open") }, name, size, { copiedBytes = it }) }
+                catch (e: OutOfMemoryError) { ImportResult.Failed("not enough app memory to copy the file") }   // a phone with a tiny app heap: a message, not a crash
             }
             copiedBytes = null
             when (result) {

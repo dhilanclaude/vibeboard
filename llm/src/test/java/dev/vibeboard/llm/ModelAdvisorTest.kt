@@ -150,6 +150,16 @@ class ModelAdvisorTest {
         assertEquals(DeviceClass.BELOW_MINIMUM, ModelAdvisor.classOf(DeviceFacts(1024, 500, 8, true, 34)))
     }
 
+    @Test fun aModelDirectoryThatWentMissingIsMadeAgain() {
+        val dir = Files.createTempDirectory("md").toFile()
+        try {
+            val d = java.io.File(dir, "llm"); val store = ModelStore(d); d.deleteRecursively()
+            val data = "GGUF".toByteArray() + ByteArray(200)
+            val r = store.stage({ ByteArrayInputStream(data) }, "x.gguf", data.size.toLong())
+            assertFalse(r is ImportResult.NoSpace || r is ImportResult.Failed, "a missing directory is made, not an error: $r")
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun anImportIsNotBlockedByAFreeSpaceReadingOfZero() {
         assertFalse(ModelStore.spaceShort(0L, 300L shl 20)); assertFalse(ModelStore.spaceShort(-1L, 300L shl 20))
         assertTrue(ModelStore.spaceShort(100L shl 20, 300L shl 20)); assertFalse(ModelStore.spaceShort(900L shl 20, 300L shl 20))

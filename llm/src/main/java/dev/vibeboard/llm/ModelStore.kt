@@ -90,6 +90,7 @@ class ModelStore(
         val need = (if (expectedBytes != null && expectedBytes > 0) expectedBytes else 0L) + SPACE_RESERVE
         val free = try { freeSpace(dir) } catch (_: Throwable) { Long.MAX_VALUE }
         if (spaceShort(free, need)) return ImportResult.NoSpace(noSpaceText(need, free))
+        dir.mkdirs()   // the directory is made here when nothing made it before (a missing one failed the copy with ENOENT)
         val tmp = File(dir, TEMP_PREFIX + System.nanoTime())
         markLive(tmp)
         var keep = false   // a staged file stays live until it is installed or discarded
