@@ -95,19 +95,11 @@ object KeyOutlines {
         val keys = byLabel.keys.sorted()
         for (label in keys) {
             val loops = try { loopsOf(byLabel[label]!!, b.w.toDouble(), b.h.toDouble()) } catch (_: Throwable) { emptyList() }
-            var made = 0
-            // a loop inside another loop of the same key is a hole in it (another key's island): eroded the other way round
-            val holes = BooleanArray(loops.size) { i ->
-                var depth = 0
-                for (j in loops.indices) if (j != i && abs(signedArea(loops[j].x, loops[j].y, loops[j].n)) > abs(signedArea(loops[i].x, loops[i].y, loops[i].n)) && inside(loops[j], loops[i].x[0], loops[i].y[0])) depth++
-                depth % 2 == 1
-            }
-            for ((i, p) in loops.withIndex()) {
-                val o = try { shape(label, p, bounds, look, holes[i]) } catch (_: Throwable) { null } ?: continue
-                out.add(o); made++
-            }
-            // loops that came to nothing (too small, thinner than the gap) leave the key without a region; no loop at all is a failure of the borders
-            if (made == 0 && loops.isEmpty()) failed.add(label)
+            val made = try { shapes(label, loops, bounds, look) } catch (_: Throwable) { null }
+            if (made == null) { failed.add(label); continue }
+            out.addAll(made)
+            // a region that came to nothing (too small, thinner than the gap) leaves the key without a shape; no loop at all, or an exception, is a failure of the borders
+            if (made.isEmpty() && loops.isEmpty()) failed.add(label)
         }
         // loops too small to be a key are not outlines, and a label left only with those is a label without region: the caller has the lines (labels() of b) to tell
         return Result(out, failed)
@@ -220,16 +212,6 @@ object KeyOutlines {
 
     // ---- from a loop to a shape
 
-    private fun inside(p: Pts, x: Double, y: Double): Boolean {
-        var inside = false
-        var j = p.n - 1
-        for (i in 0 until p.n) {
-            if ((p.y[i] > y) != (p.y[j] > y) && x < (p.x[j] - p.x[i]) * (y - p.y[i]) / (p.y[j] - p.y[i]) + p.x[i]) inside = !inside
-            j = i
-        }
-        return inside
-    }
-
     private fun signedArea(x: DoubleArray, y: DoubleArray, n: Int): Double {
         var a = 0.0
         for (i in 0 until n) { val j = (i + 1) % n; a += x[i] * y[j] - x[j] * y[i] }
@@ -296,40 +278,6 @@ object KeyOutlines {
         return Pair(ox.toDoubleArray(), oy.toDoubleArray())
     }
 
-    /** the loop eroded: every edge moved inwards by insetX * |nx| + insetBottom * max(0, -ny), neighbors' lines intersected (miter, limited) */
-    internal fun erode(x: DoubleArray, y: DoubleArray, look: Look, hole: Boolean = false): Pair<DoubleArray, DoubleArray> {
-        val n = x.size
-        val area = signedArea(x, y, n)
-        // y points down: area > 0 is clockwise on the screen, the inside is on the right of the walk; the key is on the outside of a hole
-        val sgn = (if (area >= 0) 1.0 else -1.0) * (if (hole) -1.0 else 1.0)
-        val nx = DoubleArray(n); val ny = DoubleArray(n); val d = DoubleArray(n)
-        for (i in 0 until n) {
-            val j = (i + 1) % n
-            val dx = x[j] - x[i]; val dy = y[j] - y[i]; val len = hypot(dx, dy).let { if (it < 1e-9) 1.0 else it }
-            val tx = dx / len; val ty = dy / len
-            nx[i] = -ty * sgn; ny[i] = tx * sgn
-            d[i] = look.insetX * abs(nx[i]) + look.insetBottom * max(0.0, -ny[i])
-        }
-        val ox = DoubleArray(n); val oy = DoubleArray(n)
-        for (i in 0 until n) {
-            val p = (i + n - 1) % n          // edge p ends at vertex i, edge i starts there
-            val c1 = nx[p] * x[i] + ny[p] * y[i] + d[p]
-            val c2 = nx[i] * x[i] + ny[i] * y[i] + d[i]
-            val det = nx[p] * ny[i] - ny[p] * nx[i]
-            var px: Double; var py: Double
-            if (abs(det) < 0.05) {   // (nearly) the same direction: along the normal
-                px = x[i] + nx[i] * (d[p] + d[i]) / 2; py = y[i] + ny[i] * (d[p] + d[i]) / 2
-            } else {
-                px = (c1 * ny[i] - c2 * ny[p]) / det; py = (nx[p] * c2 - nx[i] * c1) / det
-                val lim = 2.5 * max(d[p], d[i]) + 1.0
-                val dd = hypot(px - x[i], py - y[i])
-                if (dd > lim) { px = x[i] + (px - x[i]) * lim / dd; py = y[i] + (py - y[i]) * lim / dd }
-            }
-            ox[i] = px; oy[i] = py
-        }
-        return Pair(ox, oy)
-    }
-
     /** the loop with its corners (turning more than [SMOOTH]) rounded to radius [r], as far as the pieces on each side allow: flattened points */
     internal fun round(x: DoubleArray, y: DoubleArray, r: Double): Pair<DoubleArray, DoubleArray> {
         val n = x.size
@@ -382,88 +330,153 @@ object KeyOutlines {
         return Pair(dx.toDoubleArray(), dy.toDoubleArray())
     }
 
-    /** whether (x, y) is inside the polygon or within 0.6 px of its border */
-    private fun insideOrNear(px: DoubleArray, py: DoubleArray, x: Double, y: Double): Boolean {
-        val n = px.size
-        var ins = false; var j = n - 1
-        for (k in 0 until n) {
-            if ((py[k] > y) != (py[j] > y) && x < (px[j] - px[k]) * (y - py[k]) / (py[j] - py[k]) + px[k]) ins = !ins
-            if (RegionBorders.segDist2(x, y, px[k], py[k], px[(k + 1) % n], py[(k + 1) % n]) <= 0.36) return true
-            j = k
-        }
-        return ins
+    // ---- the erosion: the gap taken off a region by a distance field on a grid and its contour
+
+    /** the eroded region of one key: its loops (outer ones, and holes round another key's island) and the label point */
+    private class Eroded(val loops: List<Pair<DoubleArray, DoubleArray>>, val px: Double, val py: Double)
+
+    private fun mx(x0: Double, y0: Double, dx: Double, dy: Double, t: Double) = max(abs(x0 + t * dx), abs(y0 + t * dy))
+
+    /** the distance of the origin to the segment (x0, y0)-(x1, y1) in the maximum norm (a convex piecewise linear function along the segment: its least value is at an end or where a coordinate is zero or both are equal) */
+    internal fun cheb(x0: Double, y0: Double, x1: Double, y1: Double): Double {
+        val dx = x1 - x0; val dy = y1 - y0
+        var best = min(max(abs(x0), abs(y0)), max(abs(x1), abs(y1)))
+        if (dx != 0.0) { val t = -x0 / dx; if (t > 0 && t < 1) best = min(best, mx(x0, y0, dx, dy, t)) }
+        if (dy != 0.0) { val t = -y0 / dy; if (t > 0 && t < 1) best = min(best, mx(x0, y0, dx, dy, t)) }
+        if (dx - dy != 0.0) { val t = (y0 - x0) / (dx - dy); if (t > 0 && t < 1) best = min(best, mx(x0, y0, dx, dy, t)) }
+        if (dx + dy != 0.0) { val t = -(x0 + y0) / (dx + dy); if (t > 0 && t < 1) best = min(best, mx(x0, y0, dx, dy, t)) }
+        return best
     }
 
     /**
-     * The eroded loop without the vertices that left the original loop (for a hole: that fell into the original hole): where a part of the region is thinner than the gap (a neck, a
-     * spike) the offset edges cross and the vertices there end up outside; they are dropped, which cuts the part off instead of leaving a sliver that touches the next key.
+     * The region given as loops (polygons in view px; a point is inside by the even-odd rule: an island of another key is a hole), eroded: the points p of the region for which the
+     * rectangle p + [-insetX, insetX] x [0, insetBottom] lies in the region. That is the key the printed layout leaves of its cell, and it keeps the gap even along slanted borders;
+     * a part of the region thinner than the gap (a neck, a spike) is gone, whatever its shape. Made as the contour at 1 of the distance to the region's border in the norm of that
+     * rectangle, on a grid of about a fortieth of the region's size, with the label point (the point of the shape farthest from its border, less a quarter of its distance from the centroid).
      */
-    internal fun dropOutside(sx: DoubleArray, sy: DoubleArray, ex: DoubleArray, ey: DoubleArray, hole: Boolean): Pair<DoubleArray, DoubleArray> {
-        val kx = ArrayList<Double>(); val ky = ArrayList<Double>()
-        for (i in ex.indices) {
-            val near = insideOrNear(sx, sy, ex[i], ey[i])
-            val good = if (hole) !near else near
-            if (good) { kx.add(ex[i]); ky.add(ey[i]) }
-        }
-        return Pair(kx.toDoubleArray(), ky.toDoubleArray())
-    }
-
-    /** whether every point of the second polygon lies inside the first or within 0.6 px of its border */
-    private fun within(ox: DoubleArray, oy: DoubleArray, px: DoubleArray, py: DoubleArray): Boolean {
-        val n = ox.size
-        for (i in 0 until px.size) {
-            var ins = false; var j = n - 1; var near = false
-            for (k in 0 until n) {
-                if ((oy[k] > py[i]) != (oy[j] > py[i]) && px[i] < (ox[j] - ox[k]) * (py[i] - oy[k]) / (oy[j] - oy[k]) + ox[k]) ins = !ins
-                if (RegionBorders.segDist2(px[i], py[i], ox[k], oy[k], ox[(k + 1) % n], oy[(k + 1) % n]) <= 0.36) near = true
-                j = k
+    private fun erodeRegion(lx: List<DoubleArray>, ly: List<DoubleArray>, look: Look): Eroded? {
+        var ne = 0; for (l in lx) ne += l.size
+        val ax = DoubleArray(ne); val ay = DoubleArray(ne); val bx = DoubleArray(ne); val by = DoubleArray(ne)
+        var k = 0; var minX = Double.MAX_VALUE; var minY = Double.MAX_VALUE; var maxX = -Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
+        for (li in lx.indices) {
+            val n = lx[li].size
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                ax[k] = lx[li][i]; ay[k] = ly[li][i]; bx[k] = lx[li][j]; by[k] = ly[li][j]; k++
+                minX = min(minX, lx[li][i]); maxX = max(maxX, lx[li][i]); minY = min(minY, ly[li][i]); maxY = max(maxY, ly[li][i])
             }
-            if (!ins && !near) return false
         }
-        return true
+        // the pen is the rectangle [-a, a] x [0, b]; the field is computed for its centre (so that it is continuous at the region's border), the contour is then moved up by b / 2
+        val a = max(look.insetX.toDouble(), 0.5)
+        val hh = max(look.insetBottom.toDouble(), 1.0) / 2
+        val yc = hh
+        var h = max(1.5, sqrt((maxX - minX) * (maxY - minY)) / 40.0)
+        while (((maxX - minX) / h + 5) * ((maxY - minY) / h + 5) * ne > 9e6) h *= 1.25
+        val gx0 = minX - 2 * h; val gy0 = minY - 2 * h
+        val nx = ceil((maxX - minX + 4 * h) / h).toInt() + 1; val ny = ceil((maxY - minY + 4 * h) / h).toInt() + 1
+        val w = nx + 1
+        val s = FloatArray(w * (ny + 1))
+        for (j in 0..ny) for (i in 0..nx) {
+            val px = gx0 + i * h; val py = gy0 + j * h
+            var inside = false; var d = Double.MAX_VALUE
+            for (e in 0 until ne) {
+                if ((ay[e] > py) != (by[e] > py)) { val xx = ax[e] + (py - ay[e]) * (bx[e] - ax[e]) / (by[e] - ay[e]); if (xx > px) inside = !inside }
+                val dd = cheb((ax[e] - px) / a, (ay[e] - py) / hh, (bx[e] - px) / a, (by[e] - py) / hh)
+                if (dd < d) d = dd
+            }
+            s[j * w + i] = (if (inside) d else -d).toFloat()
+        }
+        // the contour at 1: crossings on the grid's edges (id: 2 * node + 0 for the edge to the right of a node, 1 for the edge below it), directed so that the shape is on the left
+        val total = 2 * w * (ny + 1)
+        val next = IntArray(total) { -1 }
+        val ids = IntArray(4); val ins = BooleanArray(4)
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val sa = s[j * w + i]; val sb = s[j * w + i + 1]; val sc = s[(j + 1) * w + i + 1]; val sd = s[(j + 1) * w + i]
+            val ia = sa >= 1f; val ib = sb >= 1f; val ic = sc >= 1f; val id = sd >= 1f
+            if (ia == ib && ib == ic && ic == id) continue
+            // clockwise round the cell: the edge a-b, b-c, c-d, d-a, with the state at its start and its end
+            var m = 0
+            if (ia != ib) { ids[m] = 2 * (j * w + i); ins[m] = ib; m++ }
+            if (ib != ic) { ids[m] = 2 * (j * w + i + 1) + 1; ins[m] = ic; m++ }
+            if (ic != id) { ids[m] = 2 * ((j + 1) * w + i); ins[m] = id; m++ }
+            if (id != ia) { ids[m] = 2 * (j * w + i) + 1; ins[m] = ia; m++ }
+            for (q in 0 until m) if (ins[q]) next[ids[q]] = ids[(q + 1) % m]      // a crossing into the shape continues to the next one round the cell
+        }
+        fun pos(id: Int, out: DoubleArray) {
+            val node = id / 2; val i = node % w; val j = node / w
+            if (id % 2 == 0) { val s0 = s[j * w + i]; val s1 = s[j * w + i + 1]; val t = (1f - s0) / (s1 - s0); out[0] = gx0 + (i + t) * h; out[1] = gy0 + j * h }
+            else { val s0 = s[j * w + i]; val s1 = s[(j + 1) * w + i]; val t = (1f - s0) / (s1 - s0); out[0] = gx0 + i * h; out[1] = gy0 + (j + t) * h }
+        }
+        val seen = BooleanArray(total)
+        val loops = ArrayList<Pair<DoubleArray, DoubleArray>>()
+        val p = DoubleArray(2)
+        for (start in 0 until total) {
+            if (next[start] < 0 || seen[start]) continue
+            val xs = ArrayList<Double>(); val ys = ArrayList<Double>()
+            var cur = start
+            while (cur >= 0 && !seen[cur]) { seen[cur] = true; pos(cur, p); xs.add(p[0]); ys.add(p[1] - yc); cur = next[cur] }
+            if (xs.size >= 3 && cur == start) loops.add(Pair(xs.toDoubleArray(), ys.toDoubleArray()))
+        }
+        if (loops.isEmpty()) return null
+        // the label point: from the field
+        var gx = 0.0; var gy = 0.0; var ga = 0.0
+        for ((x, y) in loops) { val ar = signedArea(x, y, x.size); if (ar < 0) { for (i in x.indices) { val j = (i + 1) % x.size; val c = x[i] * y[j] - x[j] * y[i]; gx += (x[i] + x[j]) * c; gy += (y[i] + y[j]) * c }; ga += ar } }
+        var bpx = 0.0; var bpy = 0.0
+        if (ga != 0.0) { gx /= 6 * ga; gy /= 6 * ga } else { gx = (minX + maxX) / 2; gy = (minY + maxY) / 2 }
+        bpx = gx; bpy = gy
+        var bs = -Double.MAX_VALUE
+        for (j in 0..ny) for (i in 0..nx) {
+            val v = s[j * w + i]
+            if (v < 1f) continue
+            val sc = (v - 1.0) * a - 0.25 * hypot(gx0 + i * h - gx, gy0 + j * h - yc - gy)
+            if (sc > bs) { bs = sc; bpx = gx0 + i * h; bpy = gy0 + j * h - yc }
+        }
+        return Eroded(loops, bpx, bpy)
     }
 
-    /** tests: why a loop gave no shape */
+    /** the shapes of one key: the loops of its region clipped to the keyboard, eroded, rounded; null where nothing is left (a sliver) */
+    private fun shapes(label: Int, polys: List<Pts>, bounds: FloatArray, look: Look): List<Outline> {
+        val lx = ArrayList<DoubleArray>(); val ly = ArrayList<DoubleArray>()
+        var biggest = 0.0
+        for (p in polys) {
+            if (p.n < 3) continue
+            val (cx, cy) = clipRect(p.x, p.y, p.n, bounds[0].toDouble(), bounds[1].toDouble(), bounds[2].toDouble(), bounds[3].toDouble())
+            if (cx.size < 3) continue
+            val (sx, sy) = simplify(cx, cy, 0.35)
+            if (sx.size < 3) continue
+            biggest = max(biggest, abs(signedArea(sx, sy, sx.size)))
+            lx.add(sx); ly.add(sy)
+        }
+        if (lx.isEmpty() || biggest < max(MIN_AREA, look.minArea.toDouble())) { debugLog?.invoke("label $label: region of $biggest px squared is too small"); return emptyList() }
+        val er = erodeRegion(lx, ly, look) ?: run { debugLog?.invoke("label $label: nothing left after the erosion"); return emptyList() }
+        val out = ArrayList<Outline>()
+        var best = -1; var bestArea = 0.0
+        for ((x0, y0) in er.loops) {
+            val (sx, sy) = simplify(x0, y0, 0.3)
+            if (sx.size < 3) continue
+            val hole = signedArea(sx, sy, sx.size) > 0      // the shape is on the left of the contour: outer loops run counter-clockwise on the screen, holes the other way
+            val (rx, ry) = round(sx, sy, look.radius.toDouble())
+            for (i in rx.indices) { rx[i] = rx[i].coerceIn(bounds[0].toDouble(), bounds[2].toDouble()); ry[i] = ry[i].coerceIn(bounds[1].toDouble(), bounds[3].toDouble()) }
+            val n = rx.size
+            val area = signedArea(rx, ry, n)
+            if (abs(area) < MIN_AREA / 4) continue
+            var gx = 0.0; var gy = 0.0
+            for (i in 0 until n) { val j = (i + 1) % n; val c = rx[i] * ry[j] - rx[j] * ry[i]; gx += (rx[i] + rx[j]) * c; gy += (ry[i] + ry[j]) * c }
+            gx /= 6 * area; gy /= 6 * area
+            var l = Double.MAX_VALUE; var t = Double.MAX_VALUE; var rr = -Double.MAX_VALUE; var bb = -Double.MAX_VALUE
+            for (i in 0 until n) { l = min(l, rx[i]); rr = max(rr, rx[i]); t = min(t, ry[i]); bb = max(bb, ry[i]) }
+            val fx = FloatArray(n) { rx[it].toFloat() }; val fy = FloatArray(n) { ry[it].toFloat() }
+            out.add(Outline(label, fx, fy, abs(area).toFloat(), gx.toFloat(), gy.toFloat(), gx.toFloat(), gy.toFloat(), l.toFloat(), t.toFloat(), rr.toFloat(), bb.toFloat(), hole))
+            if (!hole && abs(area) > bestArea) { bestArea = abs(area); best = out.size - 1 }
+        }
+        // the label sits at the field's point of the largest outline
+        if (best >= 0) { val o = out[best]; out[best] = Outline(label, o.xs, o.ys, o.area, o.cx, o.cy, er.px.toFloat(), er.py.toFloat(), o.left, o.top, o.right, o.bottom, false) }
+        return if (best < 0) emptyList() else out
+    }
+
+    /** tests: why a region gave no shape */
     @JvmField internal var debugLog: ((String) -> Unit)? = null
 
-    private fun shape(label: Int, p: Pts, bounds: FloatArray, look: Look, hole: Boolean = false): Outline? {
-        val n0 = p.n
-        if (n0 < 3) { debugLog?.invoke("label $label: loop of $n0 points"); return null }
-        val (cx, cy) = clipRect(p.x, p.y, n0, bounds[0].toDouble(), bounds[1].toDouble(), bounds[2].toDouble(), bounds[3].toDouble())
-        if (cx.size < 3) { debugLog?.invoke("label $label: clipped to nothing"); return null }
-        val (sx, sy) = simplify(cx, cy, 0.35)
-        if (sx.size < 3 || abs(signedArea(sx, sy, sx.size)) < max(MIN_AREA, look.minArea.toDouble())) { debugLog?.invoke("label $label: area ${abs(signedArea(sx, sy, sx.size))} of ${sx.size} points below the minimum (hole $hole, raw ${n0} points)"); return null }
-        // the erosion; where a part of the region is thinner than the gap (a neck, a spike) the offset edges cross and a vertex leaves the region: that vertex goes back towards its
-        // place (half, a quarter, not at all) until it is inside again, so that a shape never leaves its region (a neck then pinches instead of vanishing)
-        val (ex0, ey0) = erode(sx, sy, look, hole)
-        if (!hole && signedArea(ex0, ey0, ex0.size) * signedArea(sx, sy, sx.size) <= 0) { debugLog?.invoke("label $label: the erosion turned the loop inside out"); return null }
-        val (ex, ey) = dropOutside(sx, sy, ex0, ey0, hole)
-        if (ex.size < 3) { debugLog?.invoke("label $label: nothing left of ${sx.size} points after the erosion (hole $hole)"); return null }
-        val (rx, ry) = round(ex, ey, look.radius.toDouble())
-        for (i in rx.indices) { rx[i] = rx[i].coerceIn(bounds[0].toDouble(), bounds[2].toDouble()); ry[i] = ry[i].coerceIn(bounds[1].toDouble(), bounds[3].toDouble()) }
-        val n = rx.size
-        val area = signedArea(rx, ry, n)
-        if (abs(area) < MIN_AREA / 4) return null
-        // centroid
-        var gx = 0.0; var gy = 0.0
-        for (i in 0 until n) { val j = (i + 1) % n; val c = rx[i] * ry[j] - rx[j] * ry[i]; gx += (rx[i] + rx[j]) * c; gy += (ry[i] + ry[j]) * c }
-        gx /= 6 * area; gy /= 6 * area
-        var l = Double.MAX_VALUE; var t = Double.MAX_VALUE; var rr = -Double.MAX_VALUE; var bb = -Double.MAX_VALUE
-        for (i in 0 until n) { l = min(l, rx[i]); rr = max(rr, rx[i]); t = min(t, ry[i]); bb = max(bb, ry[i]) }
-        val fx = FloatArray(n) { rx[it].toFloat() }; val fy = FloatArray(n) { ry[it].toFloat() }
-        if (hole) return Outline(label, fx, fy, abs(area).toFloat(), gx.toFloat(), gy.toFloat(), gx.toFloat(), gy.toFloat(), l.toFloat(), t.toFloat(), rr.toFloat(), bb.toFloat(), true)
-        // the label point: the point on a coarse grid, inside, farthest from the border, less 25 % of its distance from the centroid
-        var px = gx; var py = gy; var bs = -Double.MAX_VALUE
-        val steps = 10
-        val o = Outline(label, fx, fy, abs(area).toFloat(), gx.toFloat(), gy.toFloat(), gx.toFloat(), gy.toFloat(), l.toFloat(), t.toFloat(), rr.toFloat(), bb.toFloat())
-        for (i in 0..steps) for (j in 0..steps) {
-            val qx = l + (rr - l) * i / steps; val qy = t + (bb - t) * j / steps
-            if (!o.contains(qx.toFloat(), qy.toFloat())) continue
-            var dm = Double.MAX_VALUE
-            for (k in 0 until n) { val m = (k + 1) % n; dm = min(dm, sqrt(RegionBorders.segDist2(qx, qy, rx[k], ry[k], rx[m], ry[m]))) }
-            val s = dm - 0.25 * hypot(qx - gx, qy - gy)
-            if (s > bs) { bs = s; px = qx; py = qy }
-        }
-        return Outline(label, fx, fy, abs(area).toFloat(), gx.toFloat(), gy.toFloat(), px.toFloat(), py.toFloat(), l.toFloat(), t.toFloat(), rr.toFloat(), bb.toFloat())
-    }
+    /** tests: the eroded loops of one polygon */
+    internal fun erodeLoops(x: DoubleArray, y: DoubleArray, look: Look): List<Pair<DoubleArray, DoubleArray>> = erodeRegion(listOf(x), listOf(y), look)?.loops ?: emptyList()
 }

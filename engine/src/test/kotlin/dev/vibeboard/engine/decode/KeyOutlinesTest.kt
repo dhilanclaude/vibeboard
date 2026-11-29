@@ -205,11 +205,18 @@ class KeyOutlinesTest {
 
     @Test fun theErosionMovesEveryEdgeByItsGap() {
         val x = doubleArrayOf(0.0, 100.0, 100.0, 0.0); val y = doubleArrayOf(0.0, 0.0, 100.0, 100.0)
-        val (ex, ey) = KeyOutlines.erode(x, y, KeyOutlines.Look(6f, 12f, 0f))
-        assertEquals(6.0, ex.min(), 1e-9); assertEquals(94.0, ex.max(), 1e-9); assertEquals(0.0, ey.min(), 1e-9); assertEquals(88.0, ey.max(), 1e-9)
-        // counter-clockwise gives the same
-        val (fx, fy) = KeyOutlines.erode(x.reversedArray(), y.reversedArray(), KeyOutlines.Look(6f, 12f, 0f))
-        assertEquals(6.0, fx.min(), 1e-9); assertEquals(94.0, fx.max(), 1e-9); assertEquals(0.0, fy.min(), 1e-9); assertEquals(88.0, fy.max(), 1e-9)
+        val loops = KeyOutlines.erodeLoops(x, y, KeyOutlines.Look(6f, 12f, 0f))
+        assertEquals(1, loops.size)
+        val (ex, ey) = loops[0]
+        assertEquals(6.0, ex.min(), 0.8); assertEquals(94.0, ex.max(), 0.8); assertEquals(0.0, ey.min(), 0.8); assertEquals(88.0, ey.max(), 0.8)
+        // the same for the loop walked the other way
+        val (fx, fy) = KeyOutlines.erodeLoops(x.reversedArray(), y.reversedArray(), KeyOutlines.Look(6f, 12f, 0f))[0]
+        assertEquals(6.0, fx.min(), 0.8); assertEquals(94.0, fx.max(), 0.8); assertEquals(0.0, fy.min(), 0.8); assertEquals(88.0, fy.max(), 0.8)
+        // a neck narrower than the gap is gone, a part wider than it stays: a 100 x 100 square with a 20 px wide, 40 px long arm to the right of it
+        val ax = doubleArrayOf(0.0, 100.0, 100.0, 140.0, 140.0, 100.0, 100.0, 0.0); val ay = doubleArrayOf(0.0, 0.0, 40.0, 40.0, 48.0, 48.0, 100.0, 100.0)
+        val arm = KeyOutlines.erodeLoops(ax, ay, KeyOutlines.Look(12f, 12f, 0f))      // the arm is 8 px high, the pen 12 px
+        assertEquals(1, arm.size)
+        assertTrue(arm[0].first.max() < 100.0, "the arm is gone: right edge ${arm[0].first.max()}")
     }
 
     @Test fun anEdgeKeyIsClosedAlongTheEdgeOfTheView() {
