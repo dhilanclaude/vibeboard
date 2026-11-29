@@ -194,6 +194,7 @@ object VbCollect {
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (on by default since generation 1)
+        ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.KeyLabels.hintsFollow = p.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT)
@@ -600,6 +601,7 @@ object VbCollect {
             // schema 26 and 27: the learner of the decision weights and the mixture weights in effect, numbers only (its values, estimates, defaults and counts; docs/vibeboard-collect-schema.md)
             try { dev.vibeboard.llm.MixWeights.load(r.app.prefs()) } catch (_: Throwable) {}   // schema 27: the setting as stored (the export may run before any word was decided in this process)
             try { VbLearner.exportMeta(withDay, VbLearner.live) } catch (_: Throwable) {}
+            try { ModesShadow.exportMeta(withDay) } catch (_: Throwable) {}   // schema 47: the comparison of key-target modes
             // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()
@@ -635,6 +637,7 @@ object VbCollect {
         try { dev.vibeboard.engine.KeyPriors.forget() } catch (_: Throwable) {} // vibeboard: and the key prior snapshot that holds such a model
         try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
         try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centers and a calibration round in progress
+        try { ModesShadow.forget() } catch (_: Throwable) {} // vibeboard: the taps waiting for the comparison of key-target modes
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
