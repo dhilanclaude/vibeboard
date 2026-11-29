@@ -26,6 +26,7 @@ fun main(args: Array<String>) {
         "spelleval" -> spellEval(args.drop(1))
         "spellshow" -> spellShow(args.drop(1))
         "spellspeed" -> spellSpeed(args.drop(1))
+        "typistcheck" -> typistCheck(args.drop(1))
         "selfcheck" -> selfConsistencyMain(args.drop(1))
         "phonelex" -> phoneLex(args.drop(1))
         "buildextra" -> buildExtra(args.drop(1))
