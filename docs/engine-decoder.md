@@ -5095,7 +5095,7 @@ The analysis (`--modes` of the shadow analysis script) therefore decides a confi
 ## 116. The constants against public typists (branch p3-tune, 2026-11-29; rule version 31; no default setting changed, export schema unchanged)
 
 About 66 constants were chosen by sweeping them against a simulated typist (sections 4, 5.3, 20, 25, 41, 57). That typist's spread, tail and
-slips were partly taken from one person's taps before they were replaced by public defaults, and the constants were never swept again. This
+slips were set from earlier measurements before they were replaced by public defaults, and the constants were never swept again. This
 section sweeps them again against many public typists, each with their own touch, and keeps a third of the typists out of every choice.
 
 **The public typists.** How We Type (Jiang et al., CHI 2020): 30 people, each in two postures (one finger; two thumbs), 20 Finnish sentences
