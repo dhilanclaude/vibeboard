@@ -25,6 +25,10 @@ import kotlin.math.hypot
  *   hwsadapt  per-user adaptation on the test users: first half of each user's swipes to fit, second half to test; ks=5,10,20,40
  *   hwsfeat   trace features per user group (meta=metadata.tsv; group=thumb1,thumb2,index,other filters every hws mode)
  *   hwsdump   per swipe, the best candidates with shape, n-gram and model scores (SwipeDump.kt)
+ *   hwsclass  per swipe, the trace features, the true word's scores and the whole shortlist (SwipeClassify.kt; the failure table, docs section 10)
+ *   classtab  failure table, systems and paired comparisons from hwsclass dumps: dir=DIR or compare=A,B (SwipeClassTab.kt)
+ *   shapefit  fits the likelihood for ranking on the fit users (SwipeShapeFit.kt)
+ *   tapreplay taps of the public data against the gesture-start rule (SwipeTapReplay.kt)
  *   speed     single-thread time per swipe on simulated swipes: beams=..., userwords=N (adds a user lexicon of N corpus words outside the lexicon)
  *   merge     FILE...: adds RESULT lines up and prints the tables
  * System keys: params=FILE|default, lms=uni,asset,real, alphas=..., beams=..., glide=lambda,... (baseline), asset=PATH (ngram asset), corr=, set.K=V (any SwipeParams key).
@@ -38,11 +42,15 @@ fun main(args: Array<String>) {
         "hwsfit" -> SwipeEval(a).hwsFit()
         "hwsadapt" -> SwipeEval(a).hwsAdapt()
         "hwsdump" -> SwipeEval(a).hwsDump()
+        "hwsclass" -> SwipeEval(a).hwsClass()
+        "classtab" -> SwipeClassTab(a).run()
+        "shapefit" -> SwipeEval(a).shapeFit()
+        "tapreplay" -> SwipeEval(a).tapReplay()
         "hwsfeat" -> SwipeEval(a).hwsFeat()
         "spacetail" -> SwipeEval(a).spaceTail()
         "speed" -> SwipeEval(a).speed()
         "merge" -> SwipeEval.merge(args.drop(1).filter { '=' !in it }, a)
-        else -> System.err.println("usage: SwipeEvalKt sim|hws|hwsfit|hwsadapt|speed|merge key=value...")
+        else -> System.err.println("usage: SwipeEvalKt sim|hws|hwsfit|hwsadapt|hwsfeat|hwsdump|hwsclass|classtab|shapefit|tapreplay|spacetail|speed|merge key=value...")
     }
     System.out.flush(); Runtime.getRuntime().halt(0)   // halt: the native model library crashes in its exit handlers
 }
@@ -56,7 +64,8 @@ class Acc {
 }
 
 /** One test item: the trace, the word it was meant to be, the words before it in the sentence. */
-class Item(val trace: SwipeTrace, val word: String, val context: List<String>, val user: String = "", val order: Int = 0)
+class Item(val trace: SwipeTrace, val word: String, val context: List<String>, val user: String = "", val order: Int = 0,
+           /** ok, or why the other modes skip it: err (marked as an error by the data set), oov (not in the lexicon), single (one key) */ val status: String = "ok")
 
 class SwipeEval(val a: Map<String, String>) {
     val geo = KeyboardGeometry.standard()
@@ -263,7 +272,7 @@ class SwipeEval(val a: Map<String, String>) {
     fun groupOf(uid: String) = groups[uid] ?: "unknown"
     private val groupFilter: Set<String>? = a["group"]?.split(',')?.toSet()
 
-    fun hwsItems(split: String): List<Item> {
+    fun hwsItems(split: String, keepAll: Boolean = false): List<Item> {
         val dir = a["hws"] ?: "${System.getProperty("user.home")}/data/hws/swipelogs/swipelogs"
         val files = File(dir).listFiles { f -> f.name.endsWith(".log") }!!.sortedBy { it.name }
         val out = ArrayList<Item>()
@@ -280,13 +289,12 @@ class SwipeEval(val a: Map<String, String>) {
                 if (xs.size >= 2) {
                     val w = word.lowercase()
                     val ks = SwipeKeys.pathKeys(w)
-                    if (isErr != "0") err++
-                    else if (ks == null || lex.indexOf(w) < 0) pseudo++
-                    else if (ks.size < 2) short++
-                    else {
+                    val stt = if (isErr != "0") "err" else if (ks == null || lex.indexOf(w) < 0) "oov" else if (ks.size < 2) "single" else "ok"
+                    if (stt == "err") err++ else if (stt == "oov") pseudo++ else if (stt == "single") short++
+                    if (stt == "ok" || keepAll) {
                         val toks = sentence.lowercase().split('_')
                         val k = toks.indexOf(w).let { if (it < 0) 0 else it }
-                        out += Item(SwipeTrace(xs.toIntArray(), ys.toIntArray(), ts.toIntArray()), w, toks.subList(maxOf(0, k - 6), k), uid, order++)
+                        out += Item(SwipeTrace(xs.toIntArray(), ys.toIntArray(), ts.toIntArray()), w, toks.subList(maxOf(0, k - 6), k), uid, order++, stt)
                     }
                 }
                 xs.clear(); ys.clear(); ts.clear()
