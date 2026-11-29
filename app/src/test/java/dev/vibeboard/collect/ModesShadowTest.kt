@@ -238,5 +238,16 @@ class ModesShadowTest {
         val us = run(n) / 1e3 / n
         println("MODESSHADOW cost: %.1f us per tap for %d configurations (JVM, this machine)".format(us, ModesShadow.CONFIGS.size))
         assertTrue(us < 5000.0, "%.0f us per tap".format(us))
+        // what the caller's (main) thread pays per labeled tap: the switch off (a check), and on (a copy into the queue; the evaluation runs on the thread)
+        val k = kb.sortedKeys.first { it.code == 'g'.code }
+        val tapsOn = (0 until 2000).map { tapAt(k.x + k.width / 2, k.y + k.height / 2, 'g'.code, snaps[it % snaps.size]) }
+        val store = StatsStore()
+        fun observeAll(): Double { val t0 = System.nanoTime(); for (t in tapsOn) ModesShadow.observe(t, 'g'.code, true, store, 1); return (System.nanoTime() - t0) / 1e3 / tapsOn.size }
+        ModesShadow.on = false; observeAll(); val off = observeAll()
+        ModesShadow.on = true; ModesShadow.inlineForTest = false
+        observeAll(); ModesShadow.forget()
+        val on = observeAll(); ModesShadow.forget(); ModesShadow.on = false
+        println("MODESSHADOW caller's thread per labeled tap: switch off %.2f us, on %.2f us (queue copy; full queues drop and count)".format(off, on))
+        assertTrue(off < 5.0 && on < 200.0, "off %.2f us, on %.2f us".format(off, on))
     }
 }
