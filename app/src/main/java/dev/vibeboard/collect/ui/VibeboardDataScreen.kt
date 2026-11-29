@@ -221,7 +221,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmPersonalForget = false; askPersonalDelete = false },
             text = { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_off_ask else R.string.vb_personal_forget_all_confirm)) },
-            confirmButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll() }) { Text(stringResource(R.string.vb_personal_delete)) } },
+            confirmButton = { TextButton(onClick = { val askedOff = askPersonalDelete; confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll(); if (askedOff) dev.vibeboard.personal.InheritedData.clearHistory(ctx.applicationContext) else dev.vibeboard.personal.InheritedData.forgetEverythingTyped(ctx.applicationContext) }) { Text(stringResource(R.string.vb_personal_delete)) } },
             dismissButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false }) { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_keep else android.R.string.cancel)) } },
         )
     if (showLearned) LearnedListDialog(onClose = { showLearned = false })
@@ -246,7 +246,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             text = { Text(stringResource(if (confirmRecentHours == 1) R.string.vb_personal_forget_hour_confirm else R.string.vb_personal_forget_day_confirm)) },
             confirmButton = { TextButton(onClick = {
                 val hours = confirmRecentHours; confirmRecentHours = 0
-                dev.vibeboard.personal.VbPersonal.forgetRecent(hours); Toast.makeText(ctx, R.string.vb_personal_forgotten, Toast.LENGTH_SHORT).show()
+                dev.vibeboard.personal.VbPersonal.forgetRecent(hours); dev.vibeboard.personal.InheritedData.forgetHistoryRecent(ctx.applicationContext, hours); Toast.makeText(ctx, R.string.vb_personal_forgotten, Toast.LENGTH_SHORT).show()
             }) { Text(stringResource(R.string.vb_personal_delete)) } },
             dismissButton = { TextButton(onClick = { confirmRecentHours = 0 }) { Text(stringResource(android.R.string.cancel)) } },
         )

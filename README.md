@@ -43,7 +43,7 @@ Everything below has a switch in Settings; the screen names are given in quotes.
 - **Your own words** (Settings > "Your data and privacy"). The keyboard learns the words and frequent word pairs you type
   ("personal language store", on), the capitals you use ("learned capitals", on) and small corrections you make yourself ("learned
   corrections", on), and uses them for suggestions, next-word prediction and autocorrection. "What the keyboard has learned" lists
-  every stored entry; you can remove entries one by one or everything at once.
+  every entry of those three stores and every word of HeliBoard's typing history (the clipboard history is on the keyboard's clipboard screen, not in that list); you can remove entries one by one or everything at once.
 - **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it scores
   suggestions and, with the decoder switch on, acts as a second opinion where the decoder is unsure (Settings > "Language model"). Without
   a model nothing changes. See [Language model](#language-model).
@@ -64,7 +64,7 @@ How well each part is known to work:
   ([docs/engine-decoder.md](docs/engine-decoder.md)). Its live correction path and the language-model cascade have little real-world use,
   which is why they are off or in shadow mode by default.
 - The swipe decoder was evaluated offline, not on a device.
-- `READ_CONTACTS` and the user-dictionary permissions are inherited from HeliBoard (names and your user dictionary in suggestions).
+- Permissions (all inherited from HeliBoard; there is no INTERNET permission): `READ_CONTACTS` (contact names in suggestions, only if you switch that on), `READ_USER_DICTIONARY` and `WRITE_USER_DICTIONARY` (your Android user dictionary in suggestions), `VIBRATE` (the key-press vibration, Settings > Preferences) and `RECEIVE_BOOT_COMPLETED` (after a restart or an update the keyboard checks whether the launcher icon should show, which matters on Android 9 and older, and ends its process if it is not the keyboard in use). The manifest also asks Android (`<queries>`) to let the keyboard see (1) other keyboard apps, for the keyboard-switching key and the picker (HeliBoard had asked for every app that has any intent filter; Vibeboard asks only for apps that offer a keyboard), and (2) the apps that have a launcher icon, used only for the "Use apps" suggestion source, which is off by default and, when on, adds app names to the suggestions on the phone.
 
 ## Privacy
 
@@ -75,9 +75,11 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
   timings, counters, short logs of word *shapes* without letters), and, as words, the learned capitals, your personal word store (words,
   word pairs and triples with counts), the learned corrections, and, only if you switch on a developer aid, a correction log. Nothing is
   recorded in password fields; the list of other fields where nothing is recorded is in PRIVACY.md.
+- **Also stored, plain and not encrypted (HeliBoard's own)**: the typing history (the words you type and the pairs you repeat, a file per language; not in password, no-learning, incognito, address and e-mail fields) and the clipboard history (**on by default**: what you copy, kept 10 minutes unless you change it, pinned clips until you delete them; nothing copied while a password, no-learning or incognito field is in use). Both are in the Android backup (on by default; the switch is on the data screen) and in the settings backup file. The plain copy of the learned data that the Android backup carries is refreshed at most once an hour and can lag behind by up to an hour.
 - **See it**: Settings > "Your data and privacy" shows counts and, under "What the keyboard has learned", the stored entries.
 - **Delete it**: the same screen has switches for each part, "Forget the last hour / day / everything I typed", "Forget learned
-  capitals" and "Erase collected data". Uninstalling the app deletes the private storage.
+  capitals" and "Erase collected data". "Forget everything I typed" also clears the typing history of every language and the unpinned clipboard clips; "Erase collected data" clears them and the pinned clips too; "Forget the last hour / day" also removes the words the typing history last saw in that time (the clipboard is not touched). Backups that Android already made are not changed. Uninstalling the app deletes the private storage.
+- **Crash reports** are text files in the app's private folder (version, phone model, Android version, stack trace, the keyboard's last log lines); the settings offer to ignore, delete or save them; nothing is sent. Details in PRIVACY.md.
 - **Export** ("Export logs"): one gzip JSON file that you save to a place you choose. It holds statistics and word-shape logs, the
   device model and the keyboard geometry; it does **not** hold typed text, words or the personal word store. It is still not
   anonymous (it shows how you type and on what phone): do not publish one, and do not attach one to a bug report.
