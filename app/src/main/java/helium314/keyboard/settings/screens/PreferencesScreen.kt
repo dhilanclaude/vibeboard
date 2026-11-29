@@ -150,7 +150,7 @@ fun createPreferencesSettings(context: Context) = listOf(
         ) { id -> VbHaptics.preview(id, prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH)) }
     },
     Setting(context, Settings.PREF_VB_HAPTIC_RELEASE, R.string.vb_haptic_release, R.string.vb_haptic_release_summary) {
-        SwitchPreference(it.title, key = it.key, default = Defaults.PREF_VB_HAPTIC_RELEASE, description = it.description, enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current))
+        SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE, enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current))
     },
     // vibeboard
     Setting(context, Settings.PREF_VB_SLIDE_POPUP, R.string.vb_slide_popup, R.string.vb_slide_popup_summary) {
