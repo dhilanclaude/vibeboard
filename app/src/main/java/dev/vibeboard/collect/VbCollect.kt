@@ -646,6 +646,7 @@ object VbCollect {
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
             try { dev.vibeboard.typing.LearnedCorrections.forgetAll() } catch (_: Throwable) {} // vibeboard: and the learned corrections
+            r.executor.execute { try { dev.vibeboard.personal.InheritedData.eraseAll(r.app) } catch (_: Throwable) {} } // vibeboard: HeliBoard's typing history, the whole clipboard history (pinned too) and every plain backup copy
         }
     }
 

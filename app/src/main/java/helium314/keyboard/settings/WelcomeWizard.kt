@@ -47,6 +47,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import helium314.keyboard.latin.R
+import dev.vibeboard.llm.LlmSetup.WizardStep
 import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.Theme
 import helium314.keyboard.latin.utils.UncachedInputMethodManagerUtils
@@ -63,20 +64,24 @@ fun WelcomeWizard(
 ) {
     val ctx = LocalContext.current
     val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-    fun determineStep(): Int = when {
-        !UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, imm) -> 0
-        !UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) -> 2
-        else -> 3
+    // vibeboard: the order is enable the keyboard, language model, switch to the keyboard, done (see LlmSetup.wizardStep); the welcome screen stands for "not enabled yet"
+    fun determineStep(): Int {
+        val s = dev.vibeboard.llm.LlmSetup.wizardStep(
+            enabled = UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, imm),
+            selected = UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm),
+            modelStepDone = dev.vibeboard.llm.LlmSetup.modelStepDone(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)),
+        )
+        return (if (s == WizardStep.ENABLE) WizardStep.WELCOME else s).number
     }
-    var step by rememberSaveable { mutableIntStateOf(if (determineStep() == 3 && dev.vibeboard.llm.LlmSetup.browserTripPending(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) 4 else determineStep()) } // vibeboard: back from the download page of the model step
+    var step by rememberSaveable { mutableIntStateOf(determineStep()) } // vibeboard: also the way back at the model step after the download page ended the app's task: the model step is not done yet, so it comes first
     val scope = rememberCoroutineScope { Dispatchers.IO }
     LaunchedEffect(step) {
-        if (step == 2)
+        if (step == WizardStep.SWITCH.number)
             scope.launch {
-                while (step == 2 && !UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) {
+                while (step == WizardStep.SWITCH.number && !UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) {
                     delay(50)
                 }
-                step = 3
+                if (step == WizardStep.SWITCH.number) step = WizardStep.DONE.number
             }
     }
     val useWideLayout = isWideScreen()
@@ -105,12 +110,14 @@ fun WelcomeWizard(
         }
     }
     @Composable
-    fun ColumnScope.Step(step: Int, title: String, instruction: String, actionText: String, icon: Painter, action: () -> Unit) {
+    fun StepIndicator(current: Int) { // vibeboard: four steps: enable, language model, switch, done
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("1", color = if (step == 1) titleColor else textColorDim)
-            Text("2", color = if (step == 2) titleColor else textColorDim)
-            Text("3", color = if (step == 3) titleColor else textColorDim)
+            for (n in 1..4) Text("$n", color = if (current == n) titleColor else textColorDim)
         }
+    }
+    @Composable
+    fun ColumnScope.Step(stepNo: Int, title: String, instruction: String, actionText: String, icon: Painter, action: () -> Unit) {
+        StepIndicator(stepNo)
         Column(Modifier
             .background(color = stepBackgroundColor)
             .padding(16.dp)
@@ -130,16 +137,16 @@ fun WelcomeWizard(
         }
     }
     @Composable fun steps() {
-        if (step == 0)
-            Step0 { step = 1 }
-        else if (step == 4) // vibeboard: optional language model step, reached from the last step
-            dev.vibeboard.llm.LlmSetupStep { step = 3 }
+        if (step == WizardStep.WELCOME.number)
+            Step0 { step = WizardStep.ENABLE.number }
+        else if (step == WizardStep.MODEL.number) // vibeboard: the language model step, between enabling and switching; leaves by Continue (imported) or Continue without a model
+            dev.vibeboard.llm.LlmSetupStep(header = { StepIndicator(WizardStep.MODEL.number) }) { step = determineStep() }
         else
             Column {
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                     step = determineStep()
                 }
-                if (step == 1) {
+                if (step == WizardStep.ENABLE.number) {
                     Step(
                         step,
                         stringResource(R.string.setup_step1_title, appName),
@@ -152,7 +159,7 @@ fun WelcomeWizard(
                         intent.addCategory(Intent.CATEGORY_DEFAULT)
                         launcher.launch(intent)
                     }
-                } else if (step == 2) {
+                } else if (step == WizardStep.SWITCH.number) {
                     Step(
                         step,
                         stringResource(R.string.setup_step2_title, appName),
@@ -176,9 +183,7 @@ fun WelcomeWizard(
                         )
                         Text(stringResource(R.string.setup_step3_action), Modifier.weight(1f))
                     }
-                } else { // step 3
-                    if (dev.vibeboard.llm.LlmSetup.autoOpen(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) // vibeboard: the model step opens once by itself
-                        LaunchedEffect(Unit) { dev.vibeboard.llm.LlmSetup.markAutoShown(ctx.prefs()); step = 4 }
+                } else { // done
                     Step(
                         step,
                         stringResource(R.string.setup_step3_title),
@@ -187,15 +192,6 @@ fun WelcomeWizard(
                         painterResource(R.drawable.sym_keyboard_language_switch),
                         close
                     )
-                    if (dev.vibeboard.llm.LlmSetup.offerStep(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) { // vibeboard
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            Modifier.clickable { step = 4 }
-                                .background(color = stepBackgroundColor)
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) { Text(stringResource(R.string.vb_llm_setup_title), Modifier.weight(1f)) }
-                    }
                     dev.vibeboard.collect.ui.BackupSetupRow(stepBackgroundColor) // vibeboard: learned data stays here unless the switch is on
                     Spacer(Modifier.height(4.dp))
                     Row(

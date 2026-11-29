@@ -82,6 +82,8 @@ class ClipboardHistoryManager(
         val clipItem = clipData.getItemAt(0) ?: return
         val description = clipData.description ?: return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
+        // vibeboard: nothing is kept from private fields (see ClipRule); the clip is still in the system clipboard and can be pasted
+        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description))) return
 
         if (description.hasMimeType("text/*")) {
             val content = clipItem.coerceToText(latinIME)
@@ -287,7 +289,7 @@ class ClipboardHistoryManager(
     private fun vbSaveEnded() { latinIME.prefs().edit().putLong(PasteStrip.PREF_ENDED, PasteStrip.offer.endedStamp).apply() }
 
     /** a field opened or restarted: typing is counted from here */
-    fun vbFieldStart() = PasteStrip.offer.onFieldStart()
+    fun vbFieldStart() { clipboardDao?.clearOldClips(true); PasteStrip.offer.onFieldStart() } // vibeboard: the retention time is applied at every start of a field
 
     /** a character was typed ([chipVisible]: the chip is on screen, which makes it the user's choice not to paste) */
     fun vbTyped(chipVisible: Boolean) {

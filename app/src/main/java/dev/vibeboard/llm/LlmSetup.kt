@@ -9,34 +9,50 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import helium314.keyboard.latin.R
 
-/** When the setup wizard offers the language model step, and how the settings entry describes the model. */
+/** When the setup wizard shows the language model step, in which order the steps come, and how the settings entry describes the model. */
 object LlmSetup {
     const val PREF_SEEN = "vb_llm_setup_seen"
 
     /**
-     * The optional last step of the setup wizard is offered once: not again after it was opened (imported or skipped), and
-     * never when a model is already imported. The wizard completes normally either way.
+     * The steps of the setup wizard, in the order the person goes through them: the welcome screen (stands for "the keyboard is not enabled yet"), enable the keyboard in the
+     * system settings, the language model (before the keyboard is switched to, so that nobody takes the switch for the end of the setup and misses it), switch to the
+     * keyboard, done. [number] is what the step indicator shows (1 to 4) and what the wizard keeps across a restart.
      */
-    fun offerStep(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = !modelInstalled && !prefs.getBoolean(PREF_SEEN, false)
-
-    fun markSeen(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_SEEN, true) }
-
-    const val PREF_AUTO_SHOWN = "vb_llm_setup_auto_shown"
+    enum class WizardStep(val number: Int) { WELCOME(0), ENABLE(1), MODEL(2), SWITCH(3), DONE(4) }
 
     /**
-     * The model step opens by itself ONCE, when the wizard first reaches its last step (the keyboard is enabled and selected), because the setup strongly suggests a model; after that it is
-     * only the row on that step, and not at all once it was opened and left or a model is installed. Never more than once.
+     * The model step is done once a model is installed (imported in the step, or before) or the step was left: "Continue" after an import, or "Continue without a model"
+     * ([markSeen]). Not decided by anything else: not by the keyboard being enabled or selected.
      */
-    fun autoOpen(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = offerStep(prefs, modelInstalled) && !prefs.getBoolean(PREF_AUTO_SHOWN, false)
+    fun modelStepDone(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = modelInstalled || prefs.getBoolean(PREF_SEEN, false)
 
-    fun markAutoShown(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_AUTO_SHOWN, true) }
+    /**
+     * The step the wizard shows, from the system state and from [modelStepDone]: not enabled -> enable; enabled and the model step not done -> model (also when the keyboard is
+     * already selected: the model step is never skipped); then not selected -> switch; selected -> done.
+     */
+    fun wizardStep(enabled: Boolean, selected: Boolean, modelStepDone: Boolean): WizardStep = when {
+        !enabled -> WizardStep.ENABLE
+        !modelStepDone -> WizardStep.MODEL
+        !selected -> WizardStep.SWITCH
+        else -> WizardStep.DONE
+    }
+
+    /** Leaving the model step (imported or skipped) is final: it is not shown again, and the trip to the download page (if one was pending) is over. */
+    fun markSeen(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_SEEN, true); remove(PREF_BROWSER_TRIP) }
+
+    /**
+     * The card that suggests a model at the top of the main settings screen: while no model is installed and it was not dismissed. A person who skipped the model step gets it
+     * (skipping does not dismiss it); one who imported a model in the step does not.
+     */
+    fun mainCardShown(modelInstalled: Boolean, dismissed: Boolean): Boolean = !modelInstalled && !dismissed
 
     const val PREF_BROWSER_TRIP = "vb_llm_setup_browser_trip"
 
     /**
      * The model step sent the person to the download page. Back from the browser normally lands on the step again (the browser opens on top of the app's task); where it does not
      * (the app's activity was ended meanwhile, or it was started again from the launcher), the setup opens at the model step once, with the import button, instead of the
-     * settings: [browserTripPending] says so until the step is shown again ([endBrowserTrip]) or a model is installed.
+     * settings: [browserTripPending] makes the settings activity show the wizard, which then starts at the model step because that step is not done ([wizardStep]); the trip ends when the step is shown again
+     * ([endBrowserTrip]), when it is left ([markSeen]) or when a model is installed.
      */
     fun markBrowserTrip(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_BROWSER_TRIP, true) }
     fun endBrowserTrip(prefs: SharedPreferences) { if (prefs.contains(PREF_BROWSER_TRIP)) prefs.edit { remove(PREF_BROWSER_TRIP) } }

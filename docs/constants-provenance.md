@@ -35,7 +35,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 |---|---|---|---|
 | TapFieldParams.BALANCED_CORE | 0.4 | design | Balanced: the context term fades in from 40 % of the way from a key's center to its edge |
 | TapFieldParams.BALANCED_TAPER_END | 0.6 | design | ... and is fully in at 60 % |
-| TapFieldParams.BALANCED_CAP | 5.0 | design | Balanced: a context lead of at most 5 nats, below the evidence of a clean hit |
+| TapFieldParams.BALANCED_CAP | 6.0 | simulation | public text with a typist of the How We Type touch shape: about 1.3 fewer wrong keys per 1,000 taps than 5, every center and area kept (section 113) |
 | TapFieldParams.FREE_SOFT_REACH | 0.25 | geometry | Free's reach penalty in key pitches: half a pitch past one pitch costs 2 nats |
 | TapFieldParams.SOFT_MAX | 40.0 | assumption | numerical bound: a key this far beyond the reach is not looked at |
 | TapFieldParams.TOUCH_TAIL_WEIGHT | 0.04 | public | How We Type letter taps (4 % x 4 against 4 % x 3, x 5, x 8: section 102) |

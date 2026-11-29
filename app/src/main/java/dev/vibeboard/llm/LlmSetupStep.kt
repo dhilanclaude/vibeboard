@@ -27,12 +27,13 @@ import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.filePicker
 
 /**
- * Optional last step of the setup wizard: what the language model is for, the file to get, a button that opens the pinned
- * download link in the browser (the app has no network permission), a button that imports the downloaded file through
- * [ModelImport] (copy with progress, size and SHA-256 check), the result, and Skip / Done. [onDone] returns to the wizard.
+ * The language model step of the setup wizard, second of four (after enabling the keyboard, before switching to it): what the language model is for, the file recommended for this phone, a button that opens the pinned
+ * download link in the browser (the app has no network permission), a button that imports the downloaded file through [ModelImport] (copy with progress, size and SHA-256 check;
+ * it ends in the "Language model added" screen), the result, and "Continue" (after an import) or "Continue without a model" with a line on what is missed. [header] is the step indicator;
+ * [onDone] returns to the wizard, which then decides the next step.
  */
 @Composable
-fun LlmSetupStep(onDone: () -> Unit) {
+fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { LlmRuntime.storeFor(ctx) }
     val import = rememberModelImport(store)
@@ -61,6 +62,7 @@ fun LlmSetupStep(onDone: () -> Unit) {
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
+        header()
         Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
             Text(stringResource(R.string.vb_llm_setup_title))
             Text(stringResource(R.string.vb_model_card_text), style = MaterialTheme.typography.bodyLarge)
@@ -94,6 +96,7 @@ fun LlmSetupStep(onDone: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(result, Modifier.fillMaxWidth().background(bg).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         }
+        if (imported == null) Text(stringResource(R.string.vb_llm_setup_skip_note), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
         Action(stringResource(if (imported != null) R.string.vb_llm_setup_done else R.string.vb_llm_setup_skip), enabled = busy == null) {
             LlmSetup.markSeen(ctx.prefs())
             onDone()

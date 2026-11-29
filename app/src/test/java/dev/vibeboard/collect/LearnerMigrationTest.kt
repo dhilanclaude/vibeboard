@@ -81,7 +81,7 @@ class LearnerMigrationTest {
         assertEquals(gf.applied, VbLearner.learnedGamma(TapMode.FREE)!!, 1e-12)
         assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
         assertEquals("learned", KeyPriors.gammaSource(TapMode.FREE))
-        assertEquals(resets0, VbLearner.model.gammaResets)
+        assertEquals(resets0 + 1, VbLearner.model.gammaResets)   // Balanced's blocks (rule 0, cap 5) are dropped since its rule 1 (cap 6); Free and Protected are kept
         // the word block of rule 27 is kept under this build's rule
         assertEquals(1, VbLearner.model.wordCount()); assertEquals(wordResets0, VbLearner.model.wordResets)
         val l = VbLearner.model.word(key, w0, create = false)
@@ -117,13 +117,13 @@ class LearnerMigrationTest {
     }
 
     /** the bytes the build before this one (rule 28) writes: format 4, word blocks under rule 28, the context weight's blocks with mode, touch term and key-decision version */
-    private fun format4(words: List<Pair<Int, WordLearner>>, blocks: List<Triple<TapMode, Boolean, GammaEstimator>>): ByteArray {
+    private fun format4(words: List<Pair<Int, WordLearner>>, blocks: List<Triple<TapMode, Boolean, GammaEstimator>>, balancedRule: Int = dev.vibeboard.engine.decode.KeyDecision.BALANCED_RULE): ByteArray {
         val bo = ByteArrayOutputStream()
         DataOutputStream(bo).use { o ->
             o.writeInt(LearnerModel.MAGIC); o.writeInt(4); o.writeInt(words.size)
             for ((k, l) in words) { o.writeInt(k); o.writeInt(28); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.VERSION); o.writeDouble(l.w0.ngram); o.writeDouble(l.w0.model); for (v in l.encode()) o.writeDouble(v) }
             o.writeInt(blocks.size); o.writeInt(GammaEstimator.STORED)
-            for ((m, tail, g) in blocks) { o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail)); for (v in g.encode()) o.writeDouble(v) }
+            for ((m, tail, g) in blocks) { o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail) - (if (m == TapMode.BALANCED) 10_000 * (dev.vibeboard.engine.decode.KeyDecision.BALANCED_RULE - balancedRule) else 0)); for (v in g.encode()) o.writeDouble(v) }
         }
         return bo.toByteArray()
     }
@@ -142,13 +142,16 @@ class LearnerMigrationTest {
         val wl = WordLearner(w0)
         repeat(7) { wl.observe(listOf(Alt(-1.0, 0.5, 0.0, 2.0, false)), 4, false, -1, true, -1) }
         val key = VbLearner.keyOf(mp)
-        val bytes = format4(listOf(key to wl), listOf(Triple(TapMode.FREE, false, gf)))
+        val gb = GammaEstimator(KeyPriors.GAMMA, 5.0); train(gb, 0.8, 12000, 4)
+        val bytes = format4(listOf(key to wl), listOf(Triple(TapMode.FREE, false, gf), Triple(TapMode.BALANCED, false, gb)), balancedRule = 0)
         VbLearner.model.clear(); val resets0 = VbLearner.model.gammaResets; val wordResets0 = VbLearner.model.wordResets
         assertTrue(VbLearner.model.mergeOlder(bytes))
         VbLearner.learnGamma = true
         assertEquals(gf.applied, VbLearner.learnedGamma(TapMode.FREE)!!, 1e-12)
         assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
-        assertEquals(resets0, VbLearner.model.gammaResets)
+        // Balanced's block of the cap-5 rule is dropped (its own rule number moved to 1 with the cap 6): Balanced starts again from its default
+        assertEquals(resets0 + 1, VbLearner.model.gammaResets); assertEquals(0L, VbLearner.model.gammaBalanced.taps)
+        assertEquals(KeyPriors.GAMMA, KeyPriors.fieldParams(TapMode.BALANCED).gamma, 1e-12)
         assertEquals(1, VbLearner.model.wordCount()); assertEquals(wordResets0, VbLearner.model.wordResets)
         val l = VbLearner.model.word(key, w0, create = false)
         assertNotNull(l); assertEquals(wl.events, l.events)

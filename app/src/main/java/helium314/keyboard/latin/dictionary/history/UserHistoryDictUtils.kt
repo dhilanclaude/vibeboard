@@ -30,6 +30,9 @@ object UserHistoryDictUtils {
         }
     }
 
+    /** vibeboard: the history dictionaries that exist in this process (the ones the keyboard uses, and any made for a file), loaded or not */
+    fun cachedDictionaries(): List<UserHistoryDictionary> = synchronized(sLangUserHistoryDictCache) { sLangUserHistoryDictCache.values.mapNotNull { it.get() } }
+
     @JvmStatic
     fun removeAllUserHistoryDictionaries(context: Context) {
         Log.i("UserHistoryDictUtils", "remove user history dictionaries")
@@ -38,7 +41,9 @@ object UserHistoryDictUtils {
             in sLangUserHistoryDictCache.entries) {
                 entry.value?.get()?.clear()
             }
-            sLangUserHistoryDictCache.clear()
+            // vibeboard: the cache is NOT emptied (it was, upstream). The dictionaries the keyboard is using are the cached ones (a soft reference that the keyboard holds strongly): once
+            // the cache forgot them, a later removal could no longer reach them, and the next field flushed their old words back into a new file (found on the emulator: words
+            // that "Erase collected data" had deleted were in the history again after the next field), while a new object made for the same file disagreed with them.
             context.filesDir?.listFiles { it.name.startsWith(UserHistoryDictionary.NAME) }?.forEach {
                 if (it.isDirectory) it.deleteRecursively()
                 else it.delete()

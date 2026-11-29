@@ -6,6 +6,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -29,10 +31,42 @@ class ClipboardDao private constructor(private val db: Database) {
         fun onClipMoved(oldPosition: Int, newPosition: Int)
     }
 
+    // vibeboard: when the history view is left, the retention time is applied at once (it is never applied while the view is shown)
     var listener: Listener? = null
+        set(value) { field = value; if (value == null) clearOldClips(true) }
 
     // we clean up old clips when a new clip is added, but not too frequently
     private var lastClearOldClips = 0L
+
+    // vibeboard: the retention time used to be applied only when a clip was added (at most every 5 seconds) or when the history view was opened, so a clip stayed in the
+    // database for as long as nothing was copied and the view stayed closed (a row was still there after 26 minutes with a retention of 10). Now a timer is set for the
+    // moment the oldest unpinned clip is due, and the time is applied when the keyboard starts and at every start of a field too (see ClipboardHistoryManager).
+    private val handler = Handler(Looper.getMainLooper())
+    private val expiryTask = Runnable { clearOldClips(true) }
+
+    /** the retention time in minutes (more than 120: kept until removed) as set now; read from the preferences, so that it holds before the settings are loaded too */
+    private fun retentionMinutes(): Long =
+        (Settings.getValues()?.mClipboardHistoryRetentionTime
+            ?: appContext?.prefs()?.getInt(Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Defaults.PREF_CLIPBOARD_HISTORY_RETENTION_TIME)?.toLong()
+            ?: Defaults.PREF_CLIPBOARD_HISTORY_RETENTION_TIME.toLong())
+
+    private fun scheduleExpiry(retryIn: Long? = null) {
+        handler.removeCallbacks(expiryTask)
+        val minutes = retentionMinutes()
+        if (minutes > 120) return
+        val oldest = synchronized(this) { cache.filter { !it.isPinned }.minOfOrNull { it.timeStamp } } ?: return
+        val due = oldest + minutes * 60_000L - System.currentTimeMillis()
+        handler.postDelayed(expiryTask, retryIn ?: (due.coerceAtLeast(0L) + 1000L))
+    }
+
+    /** Rewrites the database file without the deleted rows: SQLite otherwise leaves the text of a deleted clip in the file (and in the journal) for a while. */
+    private fun scrub() {
+        try {
+            val w = db.writableDatabase
+            w.execSQL("VACUUM")
+            w.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        } catch (_: Throwable) { }
+    }
 
     // cache is loaded at start and never dropped
     private val cache = mutableListOf<ClipboardHistoryEntry>().apply {
@@ -133,6 +167,7 @@ class ClipboardDao private constructor(private val db: Database) {
         cache.add(entry)
         cache.sort()
         listener?.onClipInserted(cache.indexOf(entry))
+        scheduleExpiry() // vibeboard
     }
 
     private fun updateTimestampAt(index: Int, timestamp: Long) {
@@ -143,6 +178,7 @@ class ClipboardDao private constructor(private val db: Database) {
         val cv = ContentValues(1)
         cv.put(COLUMN_TIMESTAMP, timestamp)
         db.writableDatabase.update(TABLE, cv, "$COLUMN_ID = ${entry.id}", null)
+        scheduleExpiry() // vibeboard
     }
 
     fun isPinned(index: Int) = cache[index].isPinned
@@ -173,6 +209,7 @@ class ClipboardDao private constructor(private val db: Database) {
         cv.put(COLUMN_PINNED, entry.isPinned)
         cv.put(COLUMN_TIMESTAMP, entry.timeStamp)
         db.writableDatabase.update(TABLE, cv, "$COLUMN_ID = ${entry.id}", null)
+        scheduleExpiry() // vibeboard
     }
 
     // RecyclerView initiates this, so we don't call listener (or we'll get an IndexOutOfRangeException from RecyclerView)
@@ -185,20 +222,24 @@ class ClipboardDao private constructor(private val db: Database) {
         cache.removeAll(entries)
         db.writableDatabase.delete(TABLE, "$COLUMN_ID IN (${entries.joinToString(",") { it.id.toString() }})", null)
         entries.forEach { if (it.filename != null) File(clipFilesDir, it.filename).delete() }
+        scrub()
     }
 
     fun clearOldClips(now: Boolean = false) {
-        if (listener != null)
-            return // never clear when clipboard is visible
+        if (listener != null) { // never clear when clipboard is visible (vibeboard: but look again soon, the view may stay open)
+            scheduleExpiry(30_000L)
+            return
+        }
         if (!now && lastClearOldClips > SystemClock.elapsedRealtime() - 5 * 1000)
             return
 
         lastClearOldClips = SystemClock.elapsedRealtime()
-        val retentionTime = Settings.getValues()?.mClipboardHistoryRetentionTime ?: 121L
-        if (retentionTime > 120) return
+        val retentionTime = retentionMinutes()
+        if (retentionTime > 120) { handler.removeCallbacks(expiryTask); return }
         val minTime = System.currentTimeMillis() - retentionTime * 60 * 1000L
-        val toRemove = cache.filter { it.timeStamp < minTime && !it.isPinned }
+        val toRemove = synchronized(this) { cache.filter { it.timeStamp < minTime && !it.isPinned } }
         delete(toRemove)
+        scheduleExpiry()
     }
 
     fun clearNonPinned() {
@@ -213,11 +254,15 @@ class ClipboardDao private constructor(private val db: Database) {
         listener?.onClipsRemoved(indicesToRemove[0], indicesToRemove.size)
     }
 
-    fun clear() {
-        if (count() == 0) return
+    // vibeboard: every row and every clip file, pinned or not ("Erase collected data"); the listener was told "0 removed" (the cache was already empty) and the files stayed
+    fun clear() = synchronized(this) {
+        val n = cache.size
         cache.clear()
-        listener?.onClipsRemoved(0, count())
         db.writableDatabase.delete(TABLE, null, null)
+        clipFilesDir.listFiles()?.forEach { it.delete() }
+        scrub()
+        handler.removeCallbacks(expiryTask)
+        if (n > 0) listener?.onClipsRemoved(0, n)
     }
 
     fun cleanupFiles(prefs: SharedPreferences) {
@@ -272,15 +317,18 @@ class ClipboardDao private constructor(private val db: Database) {
         private var instance: ClipboardDao? = null
         lateinit var clipFilesDir: File
             private set
+        private var appContext: Context? = null // vibeboard: for the retention time before the settings are loaded
 
         /** Returns the instance or creates a new one. Returns null if instance can't be created (e.g. no access to db due to device being locked) */
         fun getInstance(context: Context): ClipboardDao? {
             if (instance == null)
                 try {
+                    appContext = context.applicationContext
                     instance = ClipboardDao(Database.getInstance(context))
                     clipFilesDir = File(context.filesDir, "clipboard")
                     clipFilesDir.mkdirs()
                     instance?.cleanupFiles(context.prefs())
+                    instance?.clearOldClips(true) // vibeboard: what is due is gone when the keyboard starts
                 } catch (e: Throwable) {
                     Log.e(TAG, "can't create ClipboardDao", e)
                 }
