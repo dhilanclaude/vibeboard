@@ -4614,7 +4614,7 @@ In URL fields HeliBoard replaces the comma key with a slash key and lists top le
 Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
 `free` (unchanged meaning: the rule before section 93). No default changes.
 - **Protected**: context lead capped at 3 nats; a tap in the central half of the printed cell (box) keeps the decision without context. Unchanged.
-- **Balanced**: lead capped at 5 nats; a smooth core instead of a box: inside the printed cell another key's lead over the printed key is
+- **Balanced**: lead capped at 5 nats (6 since section 113); a smooth core instead of a box: inside the printed cell another key's lead over the printed key is
   multiplied by w(u), u = ((2dx/w)^4 + (2dy/h)^4)^(1/4), w = 0 for u <= 0.4, a smoothstep to 1 at u = 0.6 (`TapFieldParams.taper`, `taperEnd`).
   Every score is continuous (FreeCoreTest: 217,473 point pairs 0.5 px apart, no change above 0.18 nats; the 0.4 box jumped on 266), so the
   borders have no steps; the box's steps were visible as notches. Simulation (public text, 12 x 1,500 words, wrong letters per 1,000): see the
@@ -4627,7 +4627,7 @@ Section 93's limits become their own mode and Free returns to its earlier rule. 
   wrong letters per 1,000 at gamma 1.2.
 - **Covered labels**: with moving labels on, a letter whose printed middle another key's region holds is drawn at 40 % opacity
   (`KeyLabels.coveredOf`, `isCovered`), so a covered key reads as covered, not as a missing border.
-- Learner: Balanced has its own statistics (`VbLearner.gammaBalanced`, cap 5; stored as a third block, a copy with two blocks starts it
+- Learner: Balanced has its own statistics (`VbLearner.gammaBalanced`, cap 5, 6 since section 113; stored as a third block, a copy with two blocks starts it
   empty); Free's margin is uncapped again. Export: `learn_gamma_balanced` (schema 44); `kt_mode` 4 = Balanced.
 - The key shapes and the moving labels are recomputed when the mode changes under the same state.
 
@@ -4997,3 +4997,61 @@ failing and a stalling job injected next to the real ones: start-up returns with
 the stalling one LATE, every real job DONE, and the keyboard service (LatinIME) is then created with its input logic; a
 failed step does not stop the next step or another job; the handler does not throw without a previous handler or when the
 previous one throws; a coroutine on Dispatchers.Default that throws with this handler installed completes.
+
+## 113. Balanced's cap: 6 nats (branch p3-balcap6; key-decision rule number of Balanced 1; no rule version, export schema or default setting change)
+
+**What.** The largest lead of one key's context term over another's in Balanced (`TapFieldParams.BALANCED_CAP`) is 6 nats, was 5; the fade of the context
+term between 40 % and 60 % of the way from a key's center to its edge is unchanged. This changes the definition of a mode, not a default setting. The owner
+decided it on 2026-11-29 knowing the cost in the shapes below.
+
+**Why.** Public-text simulation of section 102 (`EvalMain keyprior`, test split, 14 shards of 1,200 words, n-gram prior, live options: two widths, space edge,
+slip 0.01, the touch term with the tail, context weight 1.0; wrong letter keys per 1,000 letter taps; paired differences with standard errors over the
+shards). Cap 5 / cap 6: typist with the touch shape of public taps (widths 0.21 / 0.232, tail 4 % x 8) 16.73 / 15.43 (1.30 +- 0.14 fewer; without the tail
+in the decision 19.36 / 17.43); moderate typist (tail 4 % x 3) 17.53 / 16.93 (0.59 +- 0.10); Gaussian typist 6.76 / 6.66 (0.12 +- 0.04). At context weight
+0.5 the two caps are the same function: the context term cannot open more than 0.5 x ln 10^4 = 4.6 nats, so the cap only acts at the larger weights the
+learner reaches. The slip tail holds the touch evidence of a clean hit to about 5 to 6 nats, so 6 is still at that evidence.
+
+**The price: what the cap lets a sure key do.** Layouts of FreeCoreTest and TapFieldTailTest (468 per mode: three context weights 0.5, 1, 2, three widths,
+26 sure priors and 26 random ones; the region map of every layout):
+
+| | cap 5 | cap 6 |
+|---|---|---|
+| a key covers more than half of a neighbor's cell (no tail) | 0 | 128 |
+| a small second piece or sliver (no tail) | 0 | 34 |
+| either of the two | 0 | 144 |
+| sure `e` and `v`, cells covered over half, summed over the context weights | 0 | 20 |
+| a small second piece or sliver, with the tail | 16 | 114 |
+| a key covers more than half of a neighbor's cell, with the tail | 16 | 156 |
+| maps with an extra piece at the largest slip share (0.015), no tail | 0 | 66 |
+| RegionBordersTest: Balanced maps with a drawn border the decision does not have | 0 of 576 | 6 of 576 |
+
+The properties traded away are now regression bounds at the measured values (FreeCoreTest, TapFieldTailTest, RegionBordersTest), each with the owner's
+decision in a comment: a later change cannot make them worse unnoticed. The hard guarantees are unchanged and pass: every key keeps its center and a positive
+area in all Balanced layouts up to context weight 2, with the default touch term and with the tail, also at the largest slip share; a tap in the core keeps
+the decision without context; the scores are continuous.
+
+**Refinement investigated, not taken.** Can the stray second pieces with the tail be removed without losing the gain? Candidates (cap 6, tail, context
+weight 1.0; layouts with a second piece / with a key over half of a neighbor's cell, out of 468; wrong keys per 1,000 against cap 6 on the three typists,
+public-taps typist / moderate / Gaussian, + is worse):
+
+| candidate | second piece | over half | public-taps | moderate | Gaussian |
+|---|---|---|---|---|---|
+| cap 6 (this change) | 114 | 156 | 15.43 | 16.93 | 6.66 |
+| cap 5 (before) | 16 | 16 | +1.30 +- 0.14 | +0.59 +- 0.10 | +0.12 +- 0.04 |
+| Free's smooth reach (`softReach` 0.25) in Balanced | 227 | 156 | -0.06 +- 0.03 | +0.01 +- 0.01 | 0.00 |
+| hard reach 0.9 pitches (was 1) | 248 | 156 | +0.08 +- 0.02 | +0.02 +- 0.02 | 0.00 |
+| hard reach 0.8 | 220 | 98 | +0.24 +- 0.07 | +0.03 +- 0.04 | 0.00 |
+| hard reach 0.75 | 7 | 66 | +0.31 +- 0.08 | +0.04 +- 0.05 | -0.01 |
+| reach 0.5 with smooth reach 0.25 | 20 | 60 | +0.27 +- 0.08 | 0.00 +- 0.05 | -0.04 |
+| reach 0.5 with smooth reach 0.15 | 1 | 28 | +0.35 +- 0.08 | +0.04 +- 0.04 | -0.04 |
+| reach 0.25 with smooth reach 0.25 | 0 | 14 | +0.77 +- 0.12 | +0.19 +- 0.06 | -0.05 |
+
+Verdict: no refinement is committed. (1) Free's smooth reach in Balanced doubles the second pieces (the soft penalty lets far keys in where the hard cut kept
+them out) and gains nothing. (2) Every candidate that removes most pieces (reach 0.75, 0.5 with a smooth reach) costs 0.27 to 0.35 wrong keys per 1,000
+on the typist with the touch shape of public taps, a fifth to over a quarter of the cap's 1.30 gain and 3.4 to 4.4 standard errors, so the gain is not kept within
+noise; on the moderate and the Gaussian typist the cost is within noise. (3) The piece count is not smooth in the reach (0.9: 248, 0.8: 220, 0.75: 7), so a
+value chosen for the count would be tuned to these layouts, not principled. Measured on layouts and the simulated typists only; no phone.
+
+**Learner.** `KeyDecision.BALANCED_RULE` is 1: the context weight Balanced learned under the cap 5 is dropped at the first load and Balanced starts again from
+its default weight (both of its blocks, with and without the tail). Free's and Protected's learned weights and the word learner are kept
+(LearnerMigrationTest).
