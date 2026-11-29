@@ -1219,8 +1219,9 @@ New dictionary:
     <string name="vb_llm_setup_ok">Imported and verified: <xliff:g id="model">%1$s</xliff:g></string>
     <string name="vb_llm_setup_ok_unverified">Imported (not one of the known files, only checked to be a GGUF file)</string>
     <string name="vb_llm_setup_failed">Import failed: <xliff:g id="reason">%1$s</xliff:g></string>
-    <string name="vb_llm_setup_skip">Skip</string>
-    <string name="vb_llm_setup_done">Done</string>
+    <string name="vb_llm_setup_skip">Continue without a model</string>
+    <string name="vb_llm_setup_skip_note">Without a model the keyboard chooses between words less well. You can add one later in Settings &gt; Language model.</string>
+    <string name="vb_llm_setup_done">Continue</string>
     <string name="vb_llm_entry_summary_known"><xliff:g id="model">%1$s</xliff:g> imported</string>
     <string name="vb_llm_entry_summary_unverified">Model imported (not verified)</string>
 
