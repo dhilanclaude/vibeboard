@@ -107,6 +107,12 @@ object DecoderShadow : DecoderHook {
     /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
     @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
 
+    /**
+     * The next-word starters need the n-gram asset, which is otherwise requested by the first typed word or at the field start AFTER the lexicon exists: the very first field after the
+     * process started found none and showed nothing until the next field. Called (main thread) where the starters find no tables: asks for the asset now (a no-op when it was asked for).
+     */
+    @JvmStatic fun wantNgramForPredictions() { try { if (VbCollect.fieldClassId() == dev.vibeboard.collect.FieldClass.NORMAL.id) lex?.let { wantNgram(it) } } catch (_: Throwable) {} }
+
     /** Schema 41 (numbers only): the personal store knows [word] (kept at least twice, or vouched). The keyboard's history is not asked: a word committed just now is in it. */
     @JvmStatic fun userStoreHas(word: String): Boolean =
         dev.vibeboard.personal.VbPersonal.modelForUse()?.entryOf(word)?.let { it[2] == 1 || it[2] == 3 } == true

@@ -2544,8 +2544,27 @@ public final class InputLogic {
     public void vbPredictAtFieldStart(final SettingsValues settingsValues) {
         try {
             if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+            mVbStartToken++;
             vbPredictAfterStrip(settingsValues, true);
+            vbStartRetry(settingsValues, mVbStartToken, 0);
         } catch (final Throwable ignored) { }
+    }
+
+    // vibeboard: the first field after the keyboard process started finds the n-gram tables still being made (they start with the first request), so its strip stayed empty (it showed the
+    // hint of the start suggestions) until the next field. While the strip of an empty field is still neutral the request is repeated, with growing pauses (0.3, 0.6, 1.2, 2.4, then every 3 s, 25 tries: the first lexicon of a fresh install takes up to a minute on a slow phone), until
+    // words come, a key is typed, or another field starts.
+    private int mVbStartToken;
+    private static final int VB_START_RETRIES = 25;
+    private void vbStartRetry(final SettingsValues settingsValues, final int token, final int tries) {
+        if (tries >= VB_START_RETRIES || !vbNeutralNow()) return;
+        mLatinIME.mHandler.postDelayed(() -> {
+            try {
+                if (token != mVbStartToken || !vbNeutralNow()) return;
+                if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+                vbPredictAfterStrip(settingsValues, true);
+                vbStartRetry(settingsValues, token, tries + 1);
+            } catch (final Throwable ignored) { }
+        }, Math.min(300L << tries, 3000L));
     }
 
     // vibeboard: the strip is essentially never empty (dev.vibeboard.strip.NeverEmpty). Where HeliBoard's neutral strip (nothing, or the punctuation list) stands in an ordinary
