@@ -33,8 +33,8 @@ class VbAbsorbSpaceTest : VbInputHarness() {
     private fun doubleSpacePeriod() = latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) }
     private fun picked() { helo(); typeAt("helo"); pick("hello") }
 
-    @Test fun `the setting is off by default`() {
-        assertEquals(false, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
+    @Test fun `the setting is on by default since generation 1, the harness stores it off`() {
+        assertEquals(true, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
         picked(); assertEquals("hello ", text)
     }
 
@@ -76,5 +76,33 @@ class VbAbsorbSpaceTest : VbInputHarness() {
     @Test fun `on, a mark typed after the pick still replaces the automatic space`() {
         on(); picked(); type(",")
         assertEquals("hello, ", text)
+    }
+
+    // ---- after the immediate automatic space of a mark (a person who types ". " must not get two spaces)
+    @Test fun `a typed space after the space of a mark is swallowed when absorbing is on`() {
+        on()
+        type("word. next"); assertEquals("word. next", text)
+        setText(""); type("word, next"); assertEquals("word, next", text)
+        setText(""); type("word.5"); assertEquals("word. 5", text)
+    }
+
+    @Test fun `with absorbing off the typed space is a second space as before`() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, false) }
+        type("word. next"); assertEquals("word.  next", text)
+    }
+
+    @Test fun `a swallowed space after a mark never makes a period, and a mark typed next still replaces the space`() {
+        on(); doubleSpacePeriod()
+        type("word. "); assertEquals("word. ", text)
+        setText(""); type("word.,"); assertEquals("word.,", text.trimEnd())
+        setText(""); type("hello  "); assertEquals("hello. ", text)   // the double space after a word is still a period
+    }
+
+    @Test fun `a person typing a sentence with taps gets single spaces and a capital after the period`() {
+        on(); doubleSpacePeriod()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CAP, true) }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        typeShifted("hello"); type(". "); typeShifted("how"); type(" are you, friend")
+        assertEquals("Hello. How are you, friend", text)
     }
 }

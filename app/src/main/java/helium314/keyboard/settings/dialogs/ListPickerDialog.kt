@@ -63,7 +63,9 @@ fun <T: Any> ListPickerDialog(
         title = title,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (description != null)
+                // a long description (the key targets explain three modes) goes BELOW the choices, inside the scrolling list: on a small screen it must not push the choices out of sight
+                val longDescription = description != null && description.length > 160
+                if (description != null && !longDescription)
                     Text(description)
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge
@@ -101,6 +103,7 @@ fun <T: Any> ListPickerDialog(
                                 )
                             }
                         }
+                        if (description != null && longDescription) item { Text(description, Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }

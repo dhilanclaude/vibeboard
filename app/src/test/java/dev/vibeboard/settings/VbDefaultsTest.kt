@@ -25,7 +25,7 @@ class VbDefaultsTest {
     private class D(val key: String, val keyConst: String, val now: Any?, val onMain: Any?)
 
     private val table by lazy { listOf(
-        D("vb_absorb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK, false),
+        D("vb_absorb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK, true),   // generation 1 (was off)
         D("vb_auto_i", dev.vibeboard.typing.VbTypingSettings.PREF_AUTO_I, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTO_I, true),
         D("vb_autocorrect_indicator", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR, false),
         D("vb_autospace_immediate", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE, true),
@@ -272,11 +272,11 @@ class VbDefaultsTest {
         prefs.edit().clear().commit()
         // nothing stored: the old rows showed "no underline" off, "only in text fields" on, "real space" on, "absorb" off
         assertEquals(UnderlineStyle.TEXT_FIELDS, UnderlineStyle.read(prefs))
-        assertEquals(PickSpaceStyle.REAL, PickSpaceStyle.read(prefs))
+        assertEquals(PickSpaceStyle.REAL_ABSORB, PickSpaceStyle.read(prefs))   // generation 1: absorbing is on
         assertEquals(false, VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE)
         assertEquals(true, VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT)
         assertEquals(true, VbTypingSettings.DEFAULT_SPACE_AFTER_PICK)
-        assertEquals(false, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
+        assertEquals(true, VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK)
     }
 
     @Test

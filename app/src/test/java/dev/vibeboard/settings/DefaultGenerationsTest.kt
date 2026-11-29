@@ -29,7 +29,7 @@ class DefaultGenerationsTest {
         "vb_key_targets" to "off", "vb_key_labels_protected" to false, "vb_key_labels_free" to true, "vb_hints_follow_labels" to false,
         "vb_key_priors_model" to false, "vb_learn_gamma" to false, "vb_touch_tail" to false, "vb_completions" to false, "vb_swipe_start_ms" to "off",
         "vb_collect_tuning" to true, "vb_collect_timing" to true, "vb_prevmsg_shadow" to true,
-        "auto_cap" to false, "use_double_space_period" to false, "backspace_reverts_autocorrect" to false, "vb_keep_lowercase" to true,
+        "auto_cap" to false, "use_double_space_period" to false, "backspace_reverts_autocorrect" to false, "vb_keep_lowercase" to true, "vb_absorb_space_after_pick" to false,
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     private val gen1 get() = DefaultGenerations.GENERATIONS.single { it.id == 1 }
@@ -199,7 +199,7 @@ class DefaultGenerationsTest {
             "vb_key_targets" to "balanced", "vb_key_labels_protected" to true, "vb_key_labels_free" to true, "vb_hints_follow_labels" to true,
             "vb_key_priors_model" to true, "vb_learn_gamma" to true, "vb_touch_tail" to true, "vb_completions" to true, "vb_swipe_start_ms" to "200",
             "vb_collect_tuning" to false, "vb_collect_timing" to false, "vb_prevmsg_shadow" to false,
-            "auto_cap" to true, "use_double_space_period" to true, "backspace_reverts_autocorrect" to true, "vb_keep_lowercase" to false,
+            "auto_cap" to true, "use_double_space_period" to true, "backspace_reverts_autocorrect" to true, "vb_keep_lowercase" to false, "vb_absorb_space_after_pick" to true,
             "vb_posture_touch" to true,
         )
         assertEquals(want, DefaultGenerations.newTable())
@@ -216,9 +216,9 @@ class DefaultGenerationsTest {
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
         assertEquals(active.map { it.group }.toSet().size, DefaultsMigration.recommendedCount(prefs))
-        assertEquals(16, DefaultsMigration.recommendedCount(prefs))
+        assertEquals(17, DefaultsMigration.recommendedCount(prefs))
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(16, n)
+        assertEquals(17, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)
