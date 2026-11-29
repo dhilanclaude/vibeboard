@@ -5055,6 +5055,7 @@ value chosen for the count would be tuned to these layouts, not principled. Meas
 **Learner.** `KeyDecision.BALANCED_RULE` is 1: the context weight Balanced learned under the cap 5 is dropped at the first load and Balanced starts again from
 its default weight (both of its blocks, with and without the tail). Free's and Protected's learned weights and the word learner are kept
 (LearnerMigrationTest).
+
 ## 114. The setup asks for the language model before it asks to switch to the keyboard (branch p3-wizard; no rule version change, no default changed, export schema unchanged)
 
 A person who had just switched to the keyboard could take that for the end of the setup and miss the model step. The wizard now goes: (1) enable the keyboard in the system settings, (2) the language model (the file recommended for this phone, the download page, the import, then the "Language model added" screen), (3) switch to the keyboard, (4) done. The step indicator shows four numbers.
