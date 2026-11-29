@@ -2408,6 +2408,14 @@ public final class InputLogic {
             // vibeboard: the word after a handle, hashtag or TeX command is no word of the store or the history; after any other sign (/test) it is one as before
             if (mWordComposer.isVbHandle()) return;
         }
+        // vibeboard: in an address or e-mail field (URI and e-mail input types) no word is learned, as the personal store has never learned there
+        // (VbPersonal.usable). Nothing corrects a word in such a field (no autocorrection while it holds an address), so a word kept there is no
+        // evidence that the user meant it: a typo typed into address and e-mail fields became known after two or three such fields and was then
+        // protected as typed everywhere ("teh" stayed "Teh" at the start of a message). The confidences of the languages still follow the word.
+        if (vbUriOrEmailField(settingsValues)) {
+            mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
+            return;
+        }
         dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
