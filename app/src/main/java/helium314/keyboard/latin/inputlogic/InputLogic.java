@@ -2894,8 +2894,11 @@ public final class InputLogic {
         final int inputType = ei.inputType;
         // Warning: this depends on mSpaceState, which may not be the most current value. If
         // mSpaceState gets updated later, whoever called this may need to be told about it.
+        // vibeboard: the phantom space counts as a space before the cursor only where it will really be inserted. Where the text refuses it (the
+        // period inside an address such as "www.site.com", or automatic spaces are off), no space follows the mark and no sentence starts there:
+        // the capital follows what the text will be, not the event that asked for the space.
         return mConnection.getCursorCapsMode(inputType, settingsValues.mSpacingAndPunctuations,
-                SpaceState.PHANTOM == mSpaceState);
+                SpaceState.PHANTOM == mSpaceState && vbAutomaticSpaceAllowed(settingsValues));
     }
 
     @Nullable
@@ -3177,15 +3180,20 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     private boolean insertAutomaticSpaceIfOptionsAndTextAllow(final SettingsValues settingsValues) { // vibeboard: true if the space was committed
-        if (settingsValues.shouldInsertSpacesAutomatically()
-                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
-                && !vbAddressRefusesSpace(settingsValues) // vibeboard: HeliBoard's three address tests in URI and e-mail fields, dev.vibeboard.typing.AddressRule in ordinary fields
-        ) {
+        if (vbAutomaticSpaceAllowed(settingsValues)) {
             mConnection.commitCodePoint(Constants.CODE_SPACE);
             // todo: why not remove phantom space state?
             return true;
         }
         return false;
+    }
+
+    // vibeboard: whether the options and the text before the cursor allow an automatic space here (what insertAutomaticSpaceIfOptionsAndTextAllow
+    // asks before it commits one; getCurrentAutoCapsState asks it of a phantom space, which only counts as a space where it will be inserted)
+    private boolean vbAutomaticSpaceAllowed(final SettingsValues settingsValues) {
+        return settingsValues.shouldInsertSpacesAutomatically()
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                && !vbAddressRefusesSpace(settingsValues); // HeliBoard's three address tests in URI and e-mail fields, dev.vibeboard.typing.AddressRule in ordinary fields
     }
 
     // vibeboard: right after a sign that starts a token (/ @ # a backslash, $ ! : . -) the strip offers the words the user has kept after that sign: most used (and
