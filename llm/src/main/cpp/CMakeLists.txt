@@ -34,6 +34,10 @@ endif()
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
 set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
 
+# No path of the build machine in the binaries: source paths compiled into assertion messages and debug information are
+# written relative to the repository (they were absolute paths of the machine that built the APK).
+get_filename_component(VB_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${VB_REPO_ROOT}/=")
 add_subdirectory("${VB_LLAMA_DIR}" llama EXCLUDE_FROM_ALL)
 
 add_library(vb_llm SHARED vb_llm.cpp vb_llm_jni.cpp)
