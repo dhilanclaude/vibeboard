@@ -85,7 +85,7 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
   anonymous (it shows how you type and on what phone): do not publish one, and do not attach one to a bug report.
   Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md).
 - **Backup**: "Include learned data in Android backup" is on by default and puts a readable copy of the learned data (including your
-  words) into the Android/Google backup. Switch it off if you do not want that. You can also make a passphrase-encrypted backup file.
+  words) into the Android/Google backup. Switch it off if you do not want that. To move to a new phone, make the backup file under Settings > Advanced > Backup and restore: one file with the settings, the typing history and everything learned. It is not encrypted and contains your vocabulary, so keep it somewhere private. Restoring also accepts the passphrase-protected file that the pre-release 0.3.0-rc2 could make.
 
 ## Language model
 

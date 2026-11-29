@@ -4856,6 +4856,8 @@ The keyboard decides which key a touch goes to with one function (`TapField`): l
 
 **Generation 2 (2026-11-29, section 110):** Emoji key (`show_emoji_key`) off to on; Theme colors, day (`theme_colors`) swiftkey to light (night theme unchanged: swiftkey; the keyboard follows the system).
 
+**Generation 3 (2026-11-29, section 116):** Show key shapes (`vb_show_key_shapes`) off to on, and its row moves from Developer to the Key targets section of Typing accuracy. An install that has seen generation 2 keeps it off unless it switched it on.
+
 Not changed on purpose: "Measure suggestions with the model" (`vb_llm_shadow`) is, in the code, the switch that lets the model take part at all (the cascade, the second opinion, swipe and the wake all ask `LlmGlue.enabled()`), not only a measurement, so it stays as it was (on once a model is imported). "Use my key centers in address fields" (`vb_offsets_in_url_fields`) was already on in the code; only the bookkeeping (the export's default table and VbDefaultsTest) said off and now agrees.
 
 The suggestion log off needed one code change: a word's event number (what the model glue and the decoder follow) used to come only from the log's record, so switching the log off silently switched the per-word machinery off. With the log off the word now gets its number without a record, the way "Only what typing needs" does (`VbCollect.onSuggestions`).
