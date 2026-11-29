@@ -4960,3 +4960,40 @@ first finds no word (no-word swipes 247 to 139); the personal fit now carries a 
 defaults; the model mixture weights are refitted. Decoding costs about 10 % more time (median 3.7 to 4.0 ms on the evaluation machine). The
 largest failure class left is the trace that ends a key or more from the word's last letter. From the public taps, about 0.3 to 1 % of taps
 would start a swipe under HeliBoard's gesture-start rule with swipe typing on (section 10.5); swipe typing stays off by default.
+
+## 112. Start-up never waits unbounded on a job that can fail or stall (branch p3-rc2; no rule version change, no default changed, export schema unchanged)
+
+**The fault.** App.onCreate started five jobs on Dispatchers.Default (settings and subtypes, then the version upgrade; the
+foldable state; the toolbar upgrade; the old pinned clips; the dynamic defaults) and waited for them on the main thread
+with `runBlocking { jobs.joinAll() }`, without a bound. A job that threw went to the thread's uncaught-exception handler,
+the crash-report handler of DebugFlags. That handler ended with `defaultUncaughtExceptionHandler!!.uncaughtException(...)`.
+In the unit tests' JVM there is no previous handler, so the handler threw a NullPointerException ("thrown from the
+UncaughtExceptionHandler" in the test logs). A coroutine whose exception handling throws never reaches its final state, so
+the join waited for ever: 4 of 35 full unit-test runs hung in App.onCreate (thread dump: the main thread parked in
+runBlocking, every Default worker idle, so no job was still running). Reproduced on demand by a start-up job that throws:
+StartupHangTest stores the version code with the wrong type, so the version upgrade's getInt throws; before the fix the
+test hung until its 20-second watchdog interrupted it, with the same NullPointerException from the handler.
+
+**On a phone.** Android always installs a previous handler (the one that ends the process), so the `!!` itself cannot fail
+there: a failing start-up job was a crash at start (a crash at every start if the failure is deterministic, for example an
+upgrade step that throws on stored data). The hang was possible on a phone only when the handler failed before it reached
+the previous handler: writing the crash report fails in both places it tries (storage full). Then the process was not
+ended, the job never completed, and the keyboard hung at start with the main thread blocked (an ANR). A stalled job (never
+seen) would have done the same.
+
+**The fix.** (1) The crash-report handler never throws: writing the report is inside a try, the previous handler is called
+when there is one (else the stack trace is printed, as the JVM does), and that call is guarded too. (2) The start-up jobs run
+through `dev.vibeboard.startup.StartupJobs`: every step is isolated (a failure is logged and recorded, never thrown, and the
+next steps and the other jobs still run: a failed version upgrade no longer stops the keyboard), and the main thread waits
+for all jobs together at most 4 s (they normally take well under a second; Android reports an app as not responding after
+5 s without handling input). A job still running then is recorded as LATE and finishes in the background. The background
+work after the wait (emoji list, dictionaries, layouts) is isolated per step the same way, as are the keyboard service's
+own start-up calls for the collection, the stores (capitals, personal statistics, corrections, the learner), the model glue
+and the predictions. None of these waits on another thread; the personal and corrections stores still read and decrypt
+their small files on the main thread, as before.
+
+**Tests.** StartupHangTest (the reproduction above: start-up now returns; the test allows 15 s and fails instead of hanging). StartupJobsTest: a
+failing and a stalling job injected next to the real ones: start-up returns within the bound, the failing job is FAILED,
+the stalling one LATE, every real job DONE, and the keyboard service (LatinIME) is then created with its input logic; a
+failed step does not stop the next step or another job; the handler does not throw without a previous handler or when the
+previous one throws; a coroutine on Dispatchers.Default that throws with this handler installed completes.
