@@ -68,7 +68,7 @@ fun WelcomeWizard(
         !UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) -> 2
         else -> 3
     }
-    var step by rememberSaveable { mutableIntStateOf(determineStep()) }
+    var step by rememberSaveable { mutableIntStateOf(if (determineStep() == 3 && dev.vibeboard.llm.LlmSetup.browserTripPending(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))) 4 else determineStep()) } // vibeboard: back from the download page of the model step
     val scope = rememberCoroutineScope { Dispatchers.IO }
     LaunchedEffect(step) {
         if (step == 2)

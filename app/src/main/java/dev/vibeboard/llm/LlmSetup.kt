@@ -31,6 +31,17 @@ object LlmSetup {
 
     fun markAutoShown(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_AUTO_SHOWN, true) }
 
+    const val PREF_BROWSER_TRIP = "vb_llm_setup_browser_trip"
+
+    /**
+     * The model step sent the person to the download page. Back from the browser normally lands on the step again (the browser opens on top of the app's task); where it does not
+     * (the app's activity was ended meanwhile, or it was started again from the launcher), the setup opens at the model step once, with the import button, instead of the
+     * settings: [browserTripPending] says so until the step is shown again ([endBrowserTrip]) or a model is installed.
+     */
+    fun markBrowserTrip(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_BROWSER_TRIP, true) }
+    fun endBrowserTrip(prefs: SharedPreferences) { if (prefs.contains(PREF_BROWSER_TRIP)) prefs.edit { remove(PREF_BROWSER_TRIP) } }
+    fun browserTripPending(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = !modelInstalled && prefs.getBoolean(PREF_BROWSER_TRIP, false)
+
     enum class Summary { NONE, KNOWN, UNVERIFIED }
 
     /** what the entry on the main settings screen shows: nothing imported, a model we know by name, or some GGUF file */

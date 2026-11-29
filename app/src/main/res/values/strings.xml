@@ -1145,7 +1145,9 @@ New dictionary:
     <string name="vb_llm_memory_refuse_summary">The model file (%1$s) needs more memory than this phone has free right now, so it is not loaded. The keyboard asks again every few minutes; closing other apps helps, and so does a smaller model.</string>
     <string name="vb_llm_memory_warn_summary">The model file (%1$s) fits in the memory this phone has free now, but not by much. If the keyboard stops while it loads, use a smaller model.</string>
     <string name="vb_llm_import">Import model file</string>
-    <string name="vb_llm_import_summary">Choose the .gguf file you downloaded. It is copied into the app and checked.</string>
+    <string name="vb_llm_import_summary">Choose the .gguf file you downloaded (usually in the Downloads folder). It is copied into the app and checked.</string>
+    <string name="vb_model_import_where">A downloaded file is usually in the Downloads folder.</string>
+    <string name="vb_model_import_all">The file is not listed? Show all files</string>
     <string name="vb_llm_copying">Copying and checking… <xliff:g id="size">%1$s</xliff:g></string>
     <string name="vb_llm_import_failed">The model could not be imported.</string>
     <string name="vb_llm_delete">Delete model</string>
@@ -1425,7 +1427,7 @@ New dictionary:
     <string name="vb_start_right">Right suggestion</string>
     <string name="vb_start_not_set">Not set</string>
     <string name="vb_start_dialog_info">A word or a short phrase, inserted exactly as written. Leave empty for none.</string>
-    <string name="vb_start_hint">Tap to set suggestions for empty messages</string>
+    <string name="vb_start_hint">Tap to choose words to suggest in an empty box</string>
     <string name="vb_slide_popup">Slide to open the long-press menu</string>
     <string name="vb_slide_popup_summary">Touch a key that has a long-press menu and slide: the menu opens at once, without holding</string>
     <string name="vb_slide_popup_letters">Also for letter keys</string>
@@ -1598,10 +1600,10 @@ New dictionary:
     <string name="vb_advice_little_memory">This phone has less memory than the file is recommended for; it needs only about 190 MB free, but other apps may be closed more often.</string>
     <string name="vb_advice_old_android">Android versions before 8 were not tested with the model.</string>
     <string name="vb_model_on_title">Language model added</string>
-    <string name="vb_model_on_text">The keyboard now uses it. This is what it turned on; each switch below is the real setting, and \"Undo all\" takes back what was turned on just now.</string>
-    <string name="vb_model_on_state_on">Turned on now.</string>
-    <string name="vb_model_on_state_already">Was already on.</string>
-    <string name="vb_model_on_state_user">Left as you set it.</string>
+    <string name="vb_model_on_text">The keyboard now uses it. This is what is on now; each switch below is the real setting, and \"Undo all\" takes back only what was turned on just now.</string>
+    <string name="vb_model_on_state_on">Turned on just now.</string>
+    <string name="vb_model_on_state_already">On.</string>
+    <string name="vb_model_on_state_user">You had this off, so it stays off.</string>
     <string name="vb_model_on_where_correction">In Settings, Text correction.</string>
     <string name="vb_model_on_where_keys">In Settings, Typing accuracy.</string>
     <string name="vb_model_on_dormant">It acts once Key targets is not off.</string>
