@@ -1657,10 +1657,12 @@ public final class InputLogic {
             resetEntireInputState(mConnection.getExpectedSelectionStart(),
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
+        // vibeboard: "Correct the word when Enter is pressed" off: Enter (a line break; Shift+Enter too) commits the word exactly as typed, whatever else would act on it
+        final boolean vbEnterAsTyped = Constants.CODE_ENTER == codePoint && !settingsValues.mVbTyping.getCorrectOnEnter();
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
             // vibeboard: automatic I and text replacements are committed even where the normal autocorrection is off
-            if ((vbAutoCorrectEnabled(settingsValues) || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
+            if (!vbEnterAsTyped && (vbAutoCorrectEnabled(settingsValues) || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
                 commitCurrentAutoCorrection(settingsValues, separator, handler);
@@ -1796,8 +1798,10 @@ public final class InputLogic {
             }
         }
 
-        vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
-        vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
+        if (!vbEnterAsTyped) { // vibeboard
+            vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint);
+            vbFixAutoI(wasComposingWord, vbTypedWord, codePoint);
+        }
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED) {
             if (codePoint == Constants.CODE_PERIOD) {
                 mVbPeriodSpaceWordStart = mConnection.getExpectedSelectionEnd();

@@ -114,6 +114,8 @@
     <string name="auto_cap">Auto-capitalization</string>
     <!-- Description for option to enable auto capitalization of sentences -->
     <string name="auto_cap_summary">Capitalize the first word of each sentence</string>
+    <string name="vb_correct_on_enter">Correct the word when Enter is pressed</string>
+    <string name="vb_correct_on_enter_summary">On: Enter in a field where it starts a new line corrects the word you are typing, as Space does. Off: the word stays exactly as you typed it (no autocorrection, no automatic I, no text replacement, no repair); the suggestions above the keyboard still work until you press Enter. Enter as Send, Search, Go or Done already keeps the word as typed.</string>
     <string name="vb_autocap_message_start">Capitalize the first word of a message</string>
     <string name="vb_autocap_message_start_summary">With auto-capitalization on: the first word typed into an empty field starts with a capital. Off: it does not (a capital still follows a sentence end inside the text). Needs auto-capitalization.</string>
     <string name="vb_autocap_line_break">Capitalize after a line break</string>

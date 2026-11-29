@@ -138,6 +138,8 @@ class ShadowInputMethodService {
         var viewShown = true
         /** the composing and deleting calls the keyboard made, in order (vibeboard) */
         val callLog = mutableListOf<String>()
+        /** the editor actions the keyboard performed (Enter as send, search, go...), with the field's text at that moment (vibeboard) */
+        val editorActions = mutableListOf<Pair<Int, String>>()
         /** an editor that answers reads with old text for a while (vibeboard): the text it had, and how many reads still get it */
         var staleText: String? = null
         var staleReadsLeft = 0
@@ -189,6 +191,7 @@ class ShadowInputMethodService {
             currentImeOptions = 0
             viewShown = true
             callLog.clear()
+            editorActions.clear()
             composingTexts.clear()
             staleText = null
             staleReadsLeft = 0
@@ -391,7 +394,7 @@ class ShadowInputMethodService {
         override fun getCursorCapsMode(p0: Int): Int = TODO("Not yet implemented")
         override fun deleteSurroundingTextInCodePoints(p0: Int, p1: Int): Boolean = TODO("Not yet implemented")
         override fun commitCompletion(p0: CompletionInfo?): Boolean = TODO("Not yet implemented")
-        override fun performEditorAction(p0: Int): Boolean = TODO("Not yet implemented")
+        override fun performEditorAction(p0: Int): Boolean { ShadowInputMethodService.editorActions.add(p0 to ShadowInputMethodService.text); return true } // vibeboard
         override fun performContextMenuAction(p0: Int): Boolean = TODO("Not yet implemented")
         override fun clearMetaKeyStates(p0: Int): Boolean = TODO("Not yet implemented")
         override fun reportFullscreenMode(p0: Boolean): Boolean = TODO("Not yet implemented")
