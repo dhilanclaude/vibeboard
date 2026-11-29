@@ -1616,6 +1616,6 @@ New dictionary:
     <!-- vibeboard: the stronger model option next to the recommended file (setup step, cards, model screen) -->
     <string name="vb_stronger_title">Stronger option</string>
     <string name="vb_advice_stronger"><xliff:g id="file">%1$s</xliff:g></string>
-    <string name="vb_stronger_trade">Slightly better corrections in the developer\'s own testing, for about 60% more processor time per answer. The file above is the safer choice; this one is for a phone with room to spare.</string>
+    <string name="vb_stronger_trade">Slightly better corrections in the developer\'s own testing, for about 60% more processor time per answer. The recommended file is the safer choice; this one is for a phone with room to spare.</string>
     <string name="vb_stronger_weak">Other models: on this phone it may answer late. The keyboard checks that after a few hundred words and says so here.</string>
 </resources>
