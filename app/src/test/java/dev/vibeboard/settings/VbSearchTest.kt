@@ -165,6 +165,23 @@ class VbSearchTest {
             "benchmark" to listOf("vb_llm_benchmark"),
             "forget" to listOf("vb_personal_forget_all", "vb_data_caps_forget"),
             "no suggestions" to listOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN),
+            // the words of a newcomer (first-hour test, 2026-11-29)
+            "moving" to listOf(KeyPriors.MODE_PREF, KeyPriors.LABELS_PROTECTED_PREF),
+            "moving keys" to listOf(KeyPriors.MODE_PREF),
+            "key size" to listOf(KeyPriors.MODE_PREF),
+            "resize" to listOf(KeyPriors.MODE_PREF),
+            "balanced" to listOf(KeyPriors.MODE_PREF),
+            "protected" to listOf(KeyPriors.MODE_PREF),
+            "free" to listOf(KeyPriors.MODE_PREF),
+            "adaptive keys" to listOf(KeyPriors.MODE_PREF),
+            "turn off corrections" to listOf(Settings.PREF_AUTO_CORRECTION, VbTypingSettings.PREF_DECODER_CORRECTS),
+            "delete what it learned" to listOf("vb_personal_forget_all", "vb_personal_forget_day", "vb_data_caps_forget"),
+            "backup" to listOf(dev.vibeboard.collect.LearnedBackup.PREF, "vb_backup_file_make", "vb_backup_file_restore"),
+            "privacy" to listOf(VbScreen.DATA.entryKey, "vb_data_erase"),
+            "emoji" to listOf(Settings.PREF_SHOW_EMOJI_KEY),
+            "theme" to listOf(Settings.PREF_THEME_COLORS),
+            "dark mode" to listOf(Settings.PREF_THEME_COLORS, Settings.PREF_THEME_COLORS_NIGHT, Settings.PREF_THEME_DAY_NIGHT),
+            "light mode" to listOf(Settings.PREF_THEME_COLORS, Settings.PREF_THEME_DAY_NIGHT),
         )
         for ((query, keys) in expected) {
             val found = find(query)

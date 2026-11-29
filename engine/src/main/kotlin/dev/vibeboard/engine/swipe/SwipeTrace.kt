@@ -24,8 +24,9 @@ class SwipeTrace(val xs: IntArray, val ys: IntArray, val times: IntArray) {
 /**
  * A trace resampled at equal arc length, in key-pitch units (x / pitch, y / pitch). Equal arc-length sampling removes the speed profile, so slowing
  * down at corners and speeding up on straight runs is never counted as error. [spacing] is the distance between consecutive points.
+ * [speed] is the mean drawing speed of the original trace in pitches per second (0 = unknown: no times), for the speed-dependent tolerances.
  */
-class Resampled(val x: DoubleArray, val y: DoubleArray, val spacing: Double, val length: Double) {
+class Resampled(val x: DoubleArray, val y: DoubleArray, val spacing: Double, val length: Double, val speed: Double = 0.0) {
     val n: Int get() = x.size
 
     companion object {
@@ -65,7 +66,8 @@ class Resampled(val x: DoubleArray, val y: DoubleArray, val spacing: Double, val
                 val f = if (seg > 0) ((d - cum[j]) / seg).coerceIn(0.0, 1.0) else 0.0
                 ox[k] = px[j] + f * (px[j + 1] - px[j]); oy[k] = py[j] + f * (py[j + 1] - py[j])
             }
-            return Resampled(ox, oy, sp, len)
+            val dur = t.durationMs
+            return Resampled(ox, oy, sp, len, if (dur > 0) len / (dur / 1000.0) else 0.0)
         }
     }
 }

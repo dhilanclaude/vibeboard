@@ -32,7 +32,7 @@ class SettingsBlockTest {
         assertEquals("{\"key\":\"vb_haptic_profile\",\"type\":\"choice\",\"value\":\"cherry_brown\",\"default\":\"cherry_brown\",\"changed\":0}", entry(b, "vb_haptic_profile"))
         assertTrue(b.contains("\"key\":\"vb_cascade_threshold\""))
         // HeliBoard's own preferences are listed too (written out, not found by reflection, so that code shrinking cannot remove them)
-        assertEquals("{\"key\":\"theme_colors\",\"type\":\"choice\",\"value\":\"swiftkey\",\"default\":\"swiftkey\",\"changed\":0}", entry(b, "theme_colors"))
+        assertEquals("{\"key\":\"theme_colors\",\"type\":\"choice\",\"value\":\"light\",\"default\":\"light\",\"changed\":0}", entry(b, "theme_colors"))
         assertTrue(b.contains("\"key\":\"toolbar_mode\""))
         assertTrue(SettingsBlock.known().keys.count { !it.startsWith("vb_") } > 100)
     }

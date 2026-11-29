@@ -519,14 +519,14 @@ public class LatinIME extends InputMethodService implements
         } catch (RuntimeException ignored) { }
 
         loadSettings();
-        VbCollect.init(this); // vibeboard
-        dev.vibeboard.typing.CapsStore.init(this); // vibeboard
-        dev.vibeboard.personal.VbPersonal.init(this); // vibeboard
-        dev.vibeboard.typing.CorrStore.init(this); // vibeboard: learned corrections
-        dev.vibeboard.collect.VbLearner.init(this); // vibeboard: the learner of the decision weights (numbers only)
+        dev.vibeboard.startup.StartupJobs.isolated("collect", () -> VbCollect.init(this)); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("capitals store", () -> dev.vibeboard.typing.CapsStore.init(this)); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("personal store", () -> dev.vibeboard.personal.VbPersonal.init(this)); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("corrections store", () -> dev.vibeboard.typing.CorrStore.init(this)); // vibeboard: learned corrections
+        dev.vibeboard.startup.StartupJobs.isolated("learner", () -> dev.vibeboard.collect.VbLearner.init(this)); // vibeboard: the learner of the decision weights (numbers only)
         VbCollect.setNoticeSink((text, destination) -> vbShowStripNotice(text, destination)); // vibeboard
-        dev.vibeboard.glue.LlmGlue.init(this); // vibeboard
-        dev.vibeboard.predict.VbPredict.init(this); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("model glue", () -> dev.vibeboard.glue.LlmGlue.init(this)); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("predictions", () -> dev.vibeboard.predict.VbPredict.init(this)); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         mReceiver.register(this);

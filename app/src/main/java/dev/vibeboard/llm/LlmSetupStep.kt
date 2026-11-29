@@ -43,6 +43,14 @@ fun LlmSetupStep(onDone: () -> Unit) {
     val busy = import.copiedBytes
     val imported = import.justImported ?: import.installed
     val failure = import.failure
+    // back on the step: the trip to the download page is over (it is set again by the next tap on a download button)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) LlmSetup.endBrowserTrip(ctx.prefs()) }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    fun browse(url: String) { LlmSetup.markBrowserTrip(ctx.prefs()); openInBrowser(ctx, url) }
 
     @Composable fun Action(text: String, enabled: Boolean = true, onClick: () -> Unit) {
         Spacer(Modifier.height(4.dp))
@@ -59,7 +67,7 @@ fun LlmSetupStep(onDone: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             for (l in adviceLines(advice, notes = false)) Text(l, style = MaterialTheme.typography.bodyLarge)
         }
-        if (model != null) Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, model.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
+        if (model != null) Action(stringResource(R.string.vb_model_card_download)) { browse(model.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
         advice.stronger?.takeIf { advice.strongerFits }?.let { s ->
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
@@ -67,13 +75,15 @@ fun LlmSetupStep(onDone: () -> Unit) {
                 Text(stringResource(R.string.vb_advice_stronger, offerLine(s)), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.vb_stronger_trade), style = MaterialTheme.typography.bodyLarge)
             }
-            Action(stringResource(R.string.vb_model_card_download)) { openInBrowser(ctx, s.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
+            Action(stringResource(R.string.vb_model_card_download)) { browse(s.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }
             Action(stringResource(R.string.vb_model_card_import), enabled = busy == null) { picker.launch(pickModelIntent) }
         }
         Action(
             if (busy != null) stringResource(R.string.vb_llm_copying, mb(busy)) else stringResource(R.string.vb_llm_setup_import),
             enabled = busy == null,
         ) { picker.launch(pickModelIntent) }
+        Text(stringResource(R.string.vb_model_import_where), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+        Action(stringResource(R.string.vb_model_import_all), enabled = busy == null) { picker.launch(pickAnyFileIntent) }
         val result = when {
             failure != null -> stringResource(R.string.vb_llm_setup_failed, failure)
             imported?.verified == true -> stringResource(R.string.vb_llm_setup_ok, imported.displayName ?: imported.known?.title ?: "")

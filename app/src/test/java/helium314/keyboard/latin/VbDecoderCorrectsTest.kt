@@ -525,11 +525,12 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         // (the suggestion log is switched on here: its off state is the default since generation 1 and no longer stops the decoder, see the end of this test)
         latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setText("")
+        val atStart = DecoderShadow.ngramLoadRequests   // since section 110 the next-word starters ask for the asset when an ordinary field starts (never in another class of field)
         // a password field: no suggestions, no event
         latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         slippedCat(); type(" ")
-        assertEquals(0, DecoderShadow.ngramLoadRequests, "password field")
+        assertEquals(atStart, DecoderShadow.ngramLoadRequests, "password field")
         // a normal field: asked for once, on the first word
         setInputType(android.text.InputType.TYPE_CLASS_TEXT)
         slippedCat(); type(" ")
@@ -706,5 +707,55 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         setText("")
         tapKey('i'); tapKey('f'); tapKey('k'); type(" ")
         assertEquals("ifk ", text, "typed on purpose it stays (kept like any string): the acronym is only no longer a target of other strings")
+    }
+
+    // ---------- sentence starts: an automatic capital is no evidence of a name (auto-capitalization on, a field that asks for sentence capitals) ----------
+
+    private fun sentenceCaps() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CAP, true) }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        setText("")
+    }
+
+    /** a tap on [ch] while the keyboard is shifted: automatically (a sentence start) or by the user's Shift */
+    private fun shiftedTap(ch: Char, element: helium314.keyboard.keyboard.KeyboardElement = helium314.keyboard.keyboard.KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, dxP: Float = 0f) {
+        FakeKeyboard.element = element
+        t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, dxP, 0f)); key(ch.uppercaseChar().code)
+        FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET
+    }
+
+    @Test fun aSlipInTheFirstWordOfAFieldIsCorrectedAndKeepsItsAutomaticCapital() {
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cat ", text)
+        setText("")
+        shiftedTap('t'); tapKey('e'); tapKey('h'); type(" ")
+        assertEquals("The ", text, "a transposed first word: corrected, the capital stays")
+    }
+
+    @Test fun aWordTheUserKnowsKeepsItsProtectionWithAnAutomaticCapitalAndWithShift() {
+        FakeDictionary.user["cst"] = 111
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cst ", text, "known to the user's dictionaries: kept at a sentence start")
+        setText("so ")
+        shiftedTap('c', helium314.keyboard.keyboard.KeyboardElement.ALPHABET_MANUAL_SHIFTED); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("so Cst ", text, "capitalized with Shift: kept")
+    }
+
+    @Test fun aKnownNameAtASentenceStartStays() {
+        sentenceCaps()
+        shiftedTap('p'); typeTaps("aris"); type(" ")
+        assertEquals("Paris ", text)
+    }
+
+    @Test fun aSlipKeptInAnAddressFieldIsNotLearnedAndTheFirstWordOfTheNextFieldIsStillCorrected() {
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        repeat(3) { setText(""); slippedCat(); type(" ") }
+        assertEquals("cst ", text, "nothing corrects a word in an address field")
+        assertTrue(VbShadowFacilitator.learnedWords.none { it.equals("cst", true) }, VbShadowFacilitator.learnedWords.toString())
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cat ", text)
     }
 }

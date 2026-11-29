@@ -105,6 +105,7 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
                     var showWelcomeWizard by rememberSaveable { mutableStateOf(
                         !UncachedInputMethodManagerUtils.isThisImeCurrent(this, imm)
                                 || !UncachedInputMethodManagerUtils.isThisImeEnabled(this, imm)
+                                || dev.vibeboard.llm.LlmSetup.browserTripPending(prefs, dev.vibeboard.llm.LlmRuntime.modelInstalled(this)) // vibeboard: the setup opens at the model step once more
                     ) }
                     if (spellchecker)
                         Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->

@@ -109,6 +109,8 @@ fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Bool
                 // below the minimum there is no file to recommend, but a file the user already has can still be imported
                 OutlinedButton(onClick = { if (!import.busy) picker.launch(pickModelIntent) }) { Text(stringResource(R.string.vb_model_card_import)) }
             }
+            Text(stringResource(R.string.vb_model_import_where), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { if (!import.busy) picker.launch(pickAnyFileIntent) }) { Text(stringResource(R.string.vb_model_import_all)) }
             advice.stronger?.takeIf { advice.strongerFits }?.let { s ->
                 // capable phones (64-bit, 6 GB or more, 8 or more cores): the recommended file first, the stronger option below it with its own buttons
                 Text(stringResource(R.string.vb_stronger_title), style = MaterialTheme.typography.titleSmall)
@@ -153,13 +155,14 @@ fun ModelTurnedOnDialog(import: ModelImport, results: List<TurnOnResult>) {
                 for (r in results) {
                     val row = ModelDependents.row(r.entry.key) ?: continue
                     var on by remember { mutableStateOf(prefs.getBoolean(r.entry.key, r.entry.default)) }
+                    val wasOn = remember { on }   // at the time of the import: a switch the person flips here does not change what the line says
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(row.title), style = MaterialTheme.typography.bodyLarge)
                             val state = when (r.state) {
                                 TurnOnState.TURNED_ON -> R.string.vb_model_on_state_on
                                 TurnOnState.ALREADY -> R.string.vb_model_on_state_already
-                                TurnOnState.USER_CHOICE -> R.string.vb_model_on_state_user
+                                TurnOnState.USER_CHOICE -> if (wasOn) R.string.vb_model_on_state_already else R.string.vb_model_on_state_user   // set by the person: on, or off and left off
                             }
                             Text(stringResource(state) + " " + stringResource(row.where) + if (on && row.dormant(prefs)) " " + stringResource(R.string.vb_model_on_dormant) else "",
                                 style = MaterialTheme.typography.bodySmall)

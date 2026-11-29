@@ -102,6 +102,8 @@ class VbDefaultsTest {
         D("vb_test_offsets.txt", dev.vibeboard.engine.TestHook.OFFSETS_FILE, dev.vibeboard.engine.TestHook.DEFAULT, false),
         D("vb_touch_tail", dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, true),
         D("vb_prevmsg_shadow", dev.vibeboard.predict.VbPredict.PREF_PREVMSG_SHADOW, dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW, false),   // generation 1 (was on)
+        D("show_emoji_key", Settings.PREF_SHOW_EMOJI_KEY, Defaults.PREF_SHOW_EMOJI_KEY, true),   // generation 2 (was off)
+        D("theme_colors", Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS, "light"),   // generation 2 (was swiftkey, the black theme)
         D("vb_swipe_start_ms", VbTypingSettings.PREF_SWIPE_START_MS, VbTypingSettings.DEFAULT_SWIPE_START, "200"),   // generation 1 (was off)
         D("auto_cap", Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP, true),   // generation 1 (was off)
         D("use_double_space_period", Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true),   // generation 1 (was off)

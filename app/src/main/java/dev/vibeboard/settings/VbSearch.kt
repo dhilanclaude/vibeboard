@@ -41,7 +41,7 @@ enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val
     DATA(SettingsDestination.VibeboardData, R.string.vb_data_title, R.string.vb_data_summary,
         "privacy statistics collect logging export erase delete forget personal learned weights measurements backup quiet battery data settings configuration review"),
     TYPING(SettingsDestination.TypingAccuracy, R.string.vb_typing_accuracy_title, R.string.vb_typing_accuracy_summary,
-        "key targets protected free labels hints hit regions space bar edge posture calibration key centers thumbs accuracy typos"),
+        "key targets protected free balanced labels hints hit regions space bar edge posture calibration key centers thumbs accuracy typos"),
     SWIPE(SettingsDestination.SwipeTyping, R.string.vb_swipe_screen_title, R.string.vb_swipe_screen_summary,
         "swipe gesture typing slide word shape preview bubble"),
     DEVELOPER(SettingsDestination.Developer, R.string.vb_developer_title, R.string.vb_developer_summary,
@@ -86,9 +86,9 @@ object VbSearch {
         VbEntry(HitEngine.SPACE_PREF, R.string.vb_hit_space_title, R.string.vb_hit_space_summary,
             "spacebar space bar top edge reach letter keys", VbScreen.TYPING),
         VbEntry(KeyPriors.MODE_PREF, R.string.vb_key_targets_title, R.string.vb_key_targets_summary,
-            "key targets context aware protected free off hit regions decoder touch keyboard", VbScreen.TYPING),
+            "key targets context aware protected free off hit regions decoder touch keyboard moving keys moving key size resize resizing balanced adaptive keys adaptive", VbScreen.TYPING),
         VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_title, R.string.vb_key_labels_summary,
-            "key targets labels letters move draw protected free", VbScreen.TYPING),
+            "key targets labels letters move moving draw protected free moving keys", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
             "hint symbols letters follow move labels corner long press", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.SymbolPos.PREF, R.string.vb_symbol_keys_title, R.string.vb_symbol_keys_summary,
@@ -148,15 +148,15 @@ object VbSearch {
         VbEntry("vb_backup_file_restore", R.string.vb_backup_file_restore, R.string.vb_backup_file_restore_summary,
             "backup import restore load file passphrase learned data", VbScreen.DATA),
         VbEntry("vb_data_caps_forget", R.string.vb_data_caps_forget, R.string.vb_data_caps_forget_summary,
-            "capitals capital letters uppercase learned forget delete erase", VbScreen.DATA),
+            "capitals capital letters uppercase learned forget delete erase delete what it learned", VbScreen.DATA),
         VbEntry(PersonalPrefs.PREF, R.string.vb_personal_store, R.string.vb_personal_store_summary,
             "personal language store words phrases pairs memory learn privacy", VbScreen.DATA),
         VbEntry("vb_personal_forget_hour", R.string.vb_personal_forget_hour, R.string.vb_personal_forget_hour_summary,
-            "personal forget delete erase recent privacy", VbScreen.DATA),
+            "personal forget delete erase recent privacy delete what it learned learned", VbScreen.DATA),
         VbEntry("vb_personal_forget_day", R.string.vb_personal_forget_day, R.string.vb_personal_forget_day_summary,
-            "personal forget delete erase recent privacy", VbScreen.DATA),
+            "personal forget delete erase recent privacy delete what it learned learned", VbScreen.DATA),
         VbEntry("vb_personal_forget_all", R.string.vb_personal_forget_all, R.string.vb_personal_forget_all_summary,
-            "personal forget delete erase everything privacy", VbScreen.DATA),
+            "personal forget delete erase everything privacy delete what it learned learned", VbScreen.DATA),
         VbEntry(VbLearner.PREF, R.string.vb_learned_weights, R.string.vb_learned_weights_summary,
             "learner learned decision weights decoder trust taps", VbScreen.DATA),
         VbEntry("vb_learner_reset", R.string.vb_learner_reset, R.string.vb_learner_reset_summary,
@@ -212,6 +212,8 @@ object VbSearch {
         // Language model
         VbEntry("vb_llm_import", R.string.vb_llm_import, R.string.vb_llm_import_summary,
             "model language llm gguf file import load add", VbScreen.MODEL),
+        VbEntry("vb_llm_import_all", R.string.vb_model_import_all, null,
+            "model language llm gguf file import add show all files list picker not listed downloads", VbScreen.MODEL),
         VbEntry("vb_llm_delete", R.string.vb_llm_delete, null,
             "model language llm gguf remove erase", VbScreen.MODEL),
         VbEntry("vb_llm_interrupted", R.string.vb_llm_interrupted, R.string.vb_llm_interrupted_summary,
@@ -255,6 +257,19 @@ object VbSearch {
             "model language llm comparison compare second gguf delete erase", VbScreen.DEVELOPER),
         VbEntry("vb_llm_cmp_swap", R.string.vb_llm_cmp_swap, R.string.vb_llm_cmp_swap_summary,
             "model language llm comparison compare second swap switch exchange main roles", VbScreen.DEVELOPER),
+    )
+
+    /**
+     * Words a newcomer would type for rows that HeliBoard's screens create (the row is found by them as well as by its title), by preference key: what the setting does in
+     * everyday words, and what it is called elsewhere. [helium314.keyboard.settings.Setting] adds them to the words of the row.
+     */
+    val newcomerWords: Map<String, String> = mapOf(
+        Settings.PREF_AUTO_CORRECTION to "turn off corrections stop correcting disable autocorrect",
+        VbTypingSettings.PREF_DECODER_CORRECTS to "turn off corrections stop correcting disable smarter",
+        Settings.PREF_SHOW_EMOJI_KEY to "emoji emoticons smileys smiley key button",
+        Settings.PREF_THEME_COLORS to "theme dark mode light mode appearance day colors",
+        Settings.PREF_THEME_COLORS_NIGHT to "theme dark mode light mode appearance night colors",
+        Settings.PREF_THEME_DAY_NIGHT to "theme dark mode light mode follow the system appearance",
     )
 
     /** Vibeboard rows that are created with HeliBoard's screens (createCorrectionSettings) but shown on a screen of their own: where "show in settings" goes */

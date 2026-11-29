@@ -148,15 +148,16 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
     }
 
     /** Keeps the tokens within [SwipeParams.prune] of the best pruning score and at most [SwipeParams.beam] of them. */
+    private var curBeam = 600; private var curPrune = 12.0
     private fun prune(laScale: Double) {
         if (cn == 0) return
         if (score.size < cn) { score = DoubleArray(cn * 2); sel = DoubleArray(cn * 2) }
         var best = Double.POSITIVE_INFINITY
         for (i in 0 until cn) { val s = cC[i] - laScale * tries[cT[i]].lex.maxLp[cN[i]]; score[i] = s; if (s < best) best = s }
-        var thr = best + params.prune
+        var thr = best + curPrune
         var k = 0
         for (i in 0 until cn) if (score[i] <= thr) sel[k++] = score[i]
-        if (k > params.beam) thr = quickSelect(sel, k, params.beam - 1)
+        if (k > curBeam) thr = quickSelect(sel, k, curBeam - 1)
         var j = 0
         for (i in 0 until cn) if (score[i] <= thr) { cT[j] = cT[i]; cN[j] = cN[i]; cQ[j] = cQ[i]; cC[j] = cC[i]; j++ }
         cn = j
@@ -165,10 +166,14 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
     /** Stage 1: words whose path fits the trace, or null if the trace is a tap (never left its first key). */
     fun shortlist(trace: SwipeTrace): Shortlist? {
         val r = Resampled.of(trace, pitch, params.step, params.minPoints, params.maxPoints, params.minLength) ?: return null
-        return search(r)
+        val s = search(r)
+        // a swipe the first pass found (almost) nothing for gets a second, wider pass: rare, and an empty result types nothing
+        if (params.retryBeam > params.beam && s.words.size < params.retryMin) return search(r, params.retryBeam, params.prune * 1.5)
+        return s
     }
 
-    fun search(r: Resampled): Shortlist {
+    fun search(r: Resampled, beam: Int = params.beam, pruneNats: Double = params.prune): Shortlist {
+        curBeam = beam; curPrune = pruneNats
         val p = params
         val w = r.spacing / p.corr
         for (a in 0 until 26) for (b in 0 until 26) lenTab[a * 26 + b] = if (a == b) 0 else max(1, Math.round(keys.dist(a, b) / r.spacing).toInt()).coerceAtMost(1000)

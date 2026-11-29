@@ -36,14 +36,46 @@ import helium314.keyboard.settings.preferences.Preference
 import helium314.keyboard.settings.preferences.PreferenceCategory
 import helium314.keyboard.settings.preferences.SwitchPreference
 
-internal val pickModelIntent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+/** the folder a browser puts a download in: the system picker starts there (Android 8 and later; an older picker ignores it) */
+internal val downloadsUri: Uri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
+
+/**
+ * What a model file can be. The system does not know .gguf, so it calls a downloaded one "application/octet-stream" (a few downloaders say "binary/octet-stream" or
+ * invent a "gguf" type); the picker lists only those, not the APK, the photos and the documents. A file with another type is reached by "Show all files" ([pickAnyFileIntent]).
+ */
+internal val MODEL_FILE_TYPES = arrayOf("application/octet-stream", "binary/octet-stream", "application/x-binary", "application/x-download", "application/gguf", "application/x-gguf")
+
+private fun filePickerIntent(filter: Boolean): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
     .addCategory(Intent.CATEGORY_OPENABLE)
-    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "*/*"))
     .setType("*/*")
+    .also {
+        if (filter) it.putExtra(Intent.EXTRA_MIME_TYPES, MODEL_FILE_TYPES)
+        if (android.os.Build.VERSION.SDK_INT >= 26) it.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, downloadsUri)
+    }
+
+internal val pickModelIntent = filePickerIntent(true)
+
+/** the same picker without a type filter, for a file the filtered one does not list */
+internal val pickAnyFileIntent = filePickerIntent(false)
+
+/**
+ * The intent that opens [url] in the browser. From an activity it carries NO new-task flag: the browser then opens on top of the app's own task, and Back (or leaving the browser)
+ * returns to the screen the person came from (the wizard step with the import button), not to whatever app was below the app's task (the Files app of an install from a
+ * download). A context that is not an activity cannot start an activity in the current task, so only that one asks for a new task.
+ */
+internal fun browserIntent(ctx: Context, url: String): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse(url)).also { if (findActivity(ctx) == null) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
+private fun findActivity(ctx: Context): android.app.Activity? {
+    var c: Context? = ctx
+    while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
+    return null
+}
 
 internal fun openInBrowser(ctx: Context, url: String) {
     try {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val intent = browserIntent(ctx, url)
+        (findActivity(ctx) ?: ctx).startActivity(intent)
     } catch (_: ActivityNotFoundException) {
     }
 }
@@ -129,6 +161,10 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 description = copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }
                     ?: stringResource(R.string.vb_llm_import_summary),
                 onClick = { if (copiedBytes == null) picker.launch(pickModelIntent) },
+            )
+            Preference(
+                name = stringResource(R.string.vb_model_import_all),
+                onClick = { if (copiedBytes == null) picker.launch(pickAnyFileIntent) },
             )
             if (inst != null)
                 Preference(name = stringResource(R.string.vb_llm_delete), onClick = { confirmDelete = true })

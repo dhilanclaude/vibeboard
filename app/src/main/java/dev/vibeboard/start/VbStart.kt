@@ -14,7 +14,7 @@ import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.settings.SettingsDestination
 
 /**
- * The strip content of an empty text box: the user's three start suggestions, or a hint to set them. Entry 0 of the
+ * The strip content of an empty text box: the user's three start suggestions (nothing is shown when none are set: the keyboard's own predictions and the stock strip stand). Entry 0 of the
  * list is shown in the middle, 1 left and 2 right (see SuggestionStripLayoutHelper.getPositionInSuggestionStrip).
  */
 class StartSuggestions(infos: List<SuggestedWordInfo>, val isHint: Boolean) : SuggestedWords(
@@ -54,6 +54,9 @@ object VbStart {
     fun apply(ime: LatinIME, words: SuggestedWords, sv: SettingsValues, conn: RichInputConnection): SuggestedWords {
         try {
             if (words is StartSuggestions || words is dev.vibeboard.predict.PredictedWords || !sv.mVbStart.enabled || words.inputStyle == InputStyle.APPLICATION_SPECIFIED) return words
+            // no suggestions set: no hint. The hint ("Tap to choose words...") took the strip of an empty field wherever the keyboard's own predictions did not come (a field emptied
+            // by the app, a slow editor), and a newcomer cannot tell what it is for; the feature is found under Settings, Start suggestions, and by the search
+            if (!sv.mVbStart.configured) return words
             if (!applies(sv.mVbStart.enabled, sv.mSuggestionsEnabled, sv.mInputAttributes.mIsPasswordField, isEmptyField(conn))) return words
             return build(sv.mVbStart.suggestions, ime.getString(R.string.vb_start_hint))
         } catch (_: Throwable) {

@@ -31,7 +31,7 @@ object SettingsBlock {
         val swipes = KeyboardActionListener.SwipeAction.values().map { it.name }.toSet()
         mapOf(
             Settings.PREF_THEME_STYLE to Choice(themes, KeyboardTheme.STYLE_MATERIAL),
-            Settings.PREF_THEME_COLORS to Choice(colors, KeyboardTheme.THEME_SWIFTKEY),
+            Settings.PREF_THEME_COLORS to Choice(colors, KeyboardTheme.THEME_LIGHT),
             Settings.PREF_THEME_COLORS_NIGHT to Choice(colors, KeyboardTheme.THEME_SWIFTKEY),
             Settings.PREF_LANGUAGE_SWITCH_KEY to Choice(setOf("internal", "input_method", "both"), "internal"),
             Settings.PREF_SPACE_HORIZONTAL_SWIPE to Choice(swipes, KeyboardActionListener.SwipeAction.MOVE_CURSOR.name),

@@ -7,8 +7,8 @@ gesture typing needs a closed-source library; this project does not use it. Ever
 | What | Where |
 |---|---|
 | Library (no Android classes) | `engine/src/main/kotlin/dev/vibeboard/engine/swipe/`: `SwipeTrace.kt` (input, resampling), `SwipeParams.kt`, `SwipeLikelihood.kt` (paths, alignment, likelihood), `SwipeDecoder.kt` (search, rescoring, ranking), `SwipeFit.kt` (fitting to kept swipes) |
-| Unit tests | `engine/src/test/.../swipe/SwipeDecoderTest.kt`, `engine-eval/src/test/.../swipe/SwipeSimTest.kt` |
-| Simulator, baseline, evaluation runner | `engine-eval/src/main/kotlin/dev/vibeboard/engine/swipe/`: `SwipeSim.kt`, `SwipeBaseline.kt`, `SwipeEval.kt` |
+| Unit tests | `engine/src/test/.../swipe/SwipeDecoderTest.kt`, `SwipeTolerancesTest.kt`, `engine-eval/src/test/.../swipe/SwipeSimTest.kt`, `GestureStartRuleTest.kt` |
+| Simulator, baseline, evaluation runner | `engine-eval/src/main/kotlin/dev/vibeboard/engine/swipe/`: `SwipeSim.kt`, `SwipeBaseline.kt`, `SwipeEval.kt`, `SwipeClassify.kt`, `SwipeClassTab.kt`, `SwipeShapeFit.kt`, `SwipeTapReplay.kt` (section 10); `engine-eval/tools/swipe-replay.sh` |
 
 Run (on a build machine; data directories as in section 2):
 
@@ -508,3 +508,141 @@ swipes still resting when the timer fires (they become long presses), public tes
 
 About 20% of these recorded swipes have moved less than 0.05 key after 100 ms: no movement test can tell them from a long press, so at 100 ms they stay
 long presses (the user's rule; a keyboard with the same rule and timeout did not lose the user's own swipes).
+
+## 10. Where swipes fail, and a likelihood fitted for ranking (branch p2-swipe2)
+
+Everything here is measured on the public How-We-Swipe traces (section 2) with the users split as before (test 20 %, dev 10 %, fit 70 %, by user):
+parameters were fitted on fit users, choices made on dev users, and the numbers below are the held-out test users (17,057 usable swipes),
+with 95 % intervals from a bootstrap over users (paired for differences). The decoder runs as in the app: beam 400, the bundled n-gram with the
+sentence's earlier words as context, no user lexicon. `engine-eval/tools/swipe-replay.sh` reproduces every table (section 10.6).
+
+### 10.1 The failure table (before)
+
+`hwsclass` dumps one line per swipe: the trace's features, the true word's own scores (shape, n-gram, model) whether or not the search found it,
+and the whole shortlist with every score; `classtab` classifies each swipe the decoder gets wrong at top-1:
+
+| class | wrong swipes | of 3,751 |
+|---|---|---|
+| no word at all (the search's beam emptied, or the trace counts as a tap) | 247 | 6.6 % |
+| true word's path cannot be aligned (trace far shorter than the path) | 126 | 3.4 % |
+| search fault: not in the shortlist, but the full score would have put it first | 502 | 13.4 % |
+| not in the shortlist and the full score would not have put it first (sloppy or partial traces) | 1,137 | 30.3 % |
+| ranking: outranked by a word with the same path (to/too, its/it's) | 242 | 6.5 % |
+| ranking: true word fits the trace better, the language model preferred the other | 678 | 18.1 % |
+| ranking: true word is likelier in context, the shape preferred the other | 504 | 13.4 % |
+| ranking: shape and language model both preferred the other | 315 | 8.4 % |
+
+Ranking faults (1,739) are mostly close: the true word is second in 1,094 of them, within 1 nat of the winner in 493; the small model as a
+re-ranker (section 9.1) fixes 663 of them. By trace and word (top-1 within the group; all 78.0 %):
+
+| group | swipes | top-1 % |
+|---|---|---|
+| 2 letters / 3 / 4-5 / 6-8 / 9+ | 2,111 / 2,886 / 5,485 / 4,711 / 1,864 | 87.8 / 79.3 / 77.6 / 74.5 / 74.8 |
+| doubled letter (yes / no) | 2,254 / 14,803 | 67.9 / 79.5 |
+| path returns to a key (that, eye; yes / no) | 5,092 / 11,965 | 74.7 / 79.4 |
+| touch-down on the wrong key: under 1 key away / 1 key or more | 910 / 244 | 68.9 / 21.7 |
+| lift-off on the wrong key: under 1 key away / 1 key or more | 3,299 / 1,638 | 78.4 / 51.6 |
+| speed quintiles (slowest to fastest; cuts 7.7, 10.5, 13.4, 17.7 keys/s) | 3,412 each | 72.7 / 80.2 / 82.4 / 80.1 / 74.6 |
+| trace length / path length quintiles (cuts 1.03, 1.10, 1.16, 1.27) | 3,412 each | 67.8 / 86.0 / 86.5 / 82.6 / 67.1 |
+| finger: one thumb / thumbs of both hands / index / other / not stated | 6,732 / 2,159 / 5,334 / 990 / 1,842 | 77.7 / 77.2 / 79.2 / 85.9 / 72.7 |
+| touch-down in the left / right edge column | 932 / 1,183 | 78.0 / 71.9 |
+| lift-off in the left / right edge column | 208 / 880 | 63.0 / 76.5 |
+
+Outside the table: 6,025 test swipes the data set itself marks as the participant's error (167 of them decode to the prompted word), 1,615 of words
+outside the lexicon (884 distinct; at least 249 are contractions prompted without the apostrophe: im, whats, dont, youre, ive, isnt; the rest
+mostly company and person names, which only the user lexicon can supply) and 610 single-letter words (taps, section 10.5).
+
+Reading: about half the errors are the shape model's (sloppy, partial and fast traces, and close calls against the language model), a sixth are
+the search's, and lift-off a key or more away from the last letter is the largest single trace feature (793 errors, 21 %). One-thumb swipes
+are not a class of their own (77.7 against 79.2 for the index finger). A near-exhaustive search (beam 3,000,
+prune 20) gains only 1.4 points of top-1 on fit users at 7.5 times the time: most of the "not in the list" class is not a search problem.
+
+### 10.2 What changed
+
+1. **The likelihood's parameters are fitted for ranking** (`shapefit`, SwipeShapeFit.kt). The population fit of section 3 maximizes the
+   likelihood of each trace under its own word; the decoder needs the true word to beat its neighbors. Coordinate search on 19,867 fit swipes
+   for the most top-1 among the decoder's shortlist (found with beam 1,000, plus the true word, so the search is not part of the fit), with
+   the dev users watched. (Maximizing the mean log posterior instead flattens the model, alpha 0.3 and shape sd 1.5 after one round: it buys
+   the hopeless swipes at the price of the close ones.) Result, rounded: alpha 0.5 to 0.75, shape sd 0.32 / 0.29 to 0.26 / 0.38 (across /
+   along the rows), offset sd 0.12 / 0.16 to 0.09 / 0.14, touch-down sd 0.34 to 0.23, lift-off mean overshoot 0.28 to 0.58 key and sd along
+   0.46 to 0.35, stay probability 0.18 to 0.40. The old values remain as `SwipeParams.mlReference()`.
+2. **Speed-dependent tolerance**: every local sd (shape, touch-down, lift-off) is multiplied by (speed / 10 keys per second)^0.3, clamped to
+   speeds 2.5 to 40 keys/s (`speedExp`, `Resampled.speed`). Fitted with the rest; a fast swipe is allowed to be sloppier, a slow one is held to
+   its path.
+3. **Stray points**: each trace point is Gaussian around the path with probability 0.99, else uniform over 40 square keys (`tailEps`), so
+   one wild point no longer decides the word. The same mixture for the touch-down and lift-off points (`endEps`) was tried and fitted to 0.
+4. **A second search pass**: when the first pass finds no word at all, the search runs once more with beam 1,500 and 1.5 x the pruning
+   margin (`retryBeam`, `retryMin`). It runs for under 1 % of swipes; 1,500 does as well as 3,000 at half the worst-case time.
+5. **The personal fit carries over a difference** (SwipePersonal): kept swipes still give maximum-likelihood estimates, now compared with the
+   population's own maximum-likelihood values; a spread becomes the default times (personal / population), a mean the default plus the
+   difference, the move probabilities the defaults times their ratios. Without this, 20 kept swipes would pull the ranking-fitted defaults
+   back toward the likelihood fit. With defaults equal to the reference the old shrinkage is unchanged.
+6. **Model mixture weights** refitted on dev users for the new likelihood (SwipeMix generic weights and the catalog's per-model weights).
+
+### 10.3 Results (test users, top-1 / top-3 %, difference from before with 95 % interval)
+
+| decoder (beam 400, n-gram, no model) | top-1 | top-3 | top-1 difference | top-3 difference | no word |
+|---|---|---|---|---|---|
+| before | 78.01 | 86.23 | - | - | 247 |
+| alpha 0.75 only | 78.64 | 86.34 | +0.63 [0.38, 0.85] | +0.11 [-0.04, 0.22] | 247 |
+| second pass only | 78.13 | 86.40 | +0.12 [0.07, 0.18] | +0.17 [0.11, 0.24] | 151 |
+| ranking fit of the existing parameters (1) | 79.82 | 87.31 | +1.81 [1.46, 2.15] | +1.07 [0.76, 1.36] | 211 |
+| (1) + speed-dependent tolerance (2) | 79.94 | 87.55 | +1.93 [1.55, 2.26] | +1.32 [0.98, 1.63] | 201 |
+| (1) + (2) + stray points (3) | 80.11 | 87.59 | +2.10 [1.75, 2.43] | +1.36 [1.04, 1.65] | 203 |
+| **all, the new defaults (rounded)** | **80.21** | **87.68** | **+2.20 [1.83, 2.54]** | **+1.45 [1.10, 1.76]** | 139 |
+| all, beam 600 (not the app's) | 80.44 | 88.20 | +2.43 [2.04, 2.81] | +1.96 [1.62, 2.30] | 138 |
+
+Each step was positive on dev users before it was looked at on test users (dev: +1.85, +2.14, +2.19, +2.25 for the same rows).
+With a model re-ranking the best five (section 9.1, the sentence context given), each with its own weights before and its refitted weights after
+(the after rows were dumped with the unrounded fit; rounding moved the no-model numbers by under 0.05):
+
+| model | before top-1 / top-3 | after top-1 / top-3 | top-1 difference | top-3 difference | weights (n-gram, model) before, after |
+|---|---|---|---|---|---|
+| tt38m, experimental (generic weights) | 80.38 / 86.55 | 82.27 / 88.08 | +1.88 [1.46, 2.26] | +1.52 [1.24, 1.80] | 0.4, 1.0; 0.3, 1.4 |
+| LFM2.5 350M | 80.34 / 86.60 | 81.67 / 87.98 | +1.34 [0.93, 1.68] | +1.38 [1.08, 1.66] | 0.5, 0.95; 0.6, 0.8 |
+| SmolLM2 135M Q8_0 | 80.50 / 86.57 | 82.18 / 88.08 | +1.68 [1.21, 2.13] | +1.50 [1.17, 1.79] | 0.3, 1.05; 0.4, 1.4 |
+
+The generic weights (SwipeMix, and every catalog model without its own) are the tt38m fit; SmolLM2's fit is nearly the same.
+
+After the change the largest class is still "not in the shortlist and would not win" (1,113 of 3,378 errors), dominated by lift-offs a key or
+more from the last letter (794 errors, top-1 51.5 % as before) and touch-downs a key or more from the first (197 errors). These are
+partial or offset traces; a lift-off model that lets the finger stop short of the last key, or a second shortlist built from the
+touch-down and lift-off keys, would be the next step.
+
+### 10.4 Time
+
+One thread on the 32-vCPU x86-64 evaluation machine, 3,000 dev swipes after 300 warm-up decodes, search + rescoring:
+before, median 3.7 ms, 90th percentile 5.9, 99th 7.3, worst 9.4; after, 4.0 / 6.3 / 10.3, worst 30.8 (a swipe that needed the second pass);
+after with beam 600, 5.6 / 8.9 / 11.7. The tap decoder runs about 10 to 20 times slower on a recent phone than on such a machine (section 4.6),
+so the estimate on the phone is about 40 to 80 ms median (before 37 to 74), 100 to 200 ms at the 99th percentile and up to 0.3 to 0.6 s for the
+rare second pass; the language model's call (section 9.2) comes on top as before. Not measured on a phone. The app keeps beam 400.
+
+### 10.5 Taps that start a swipe
+
+Whether a tap can start a swipe is HeliBoard's gesture-start rule (GestureStrokeRecognitionPoints with the default parameters and the
+fast-typing cooldown of 500 ms): after a move faster than 1.5 keys/s, a stroke becomes a gesture once it has gone 0.35 key (6 keys, falling
+over 450 ms, within 500 ms after the previous tap). `tapreplay` replays it (GestureStartRule, integer arithmetic as on the device) on recorded
+traces:
+
+- The How-We-Swipe single-letter words are taps with full traces (2,705 over all users). 2,012 move less than 0.1 key; 113 move a key or more
+  (they are small swipes, not taps). Replayed as if no tap came within the cooldown before: 230 would start a swipe, 106 of them among the 113
+  small swipes; of the 2,592 that move less than a key, 124 (4.8 %); of the 2,479 that move less than 0.6 key, 33 (1.3 %). 208 of the 230 then
+  decode to a word (a wrong word in place of the letter), 22 to nothing (the letter is lost). Inside the cooldown 9 of the 2,592 start (0.35 %).
+- How We Type (Jiang et al., CHI 2020; 31,266 taps with timing, no traces) tells how often a tap comes later than the cooldown after the previous
+  tap: 15.4 % (32.7 % later than 350 ms).
+- Together (15.4 % of taps at 4.8 %, the rest at 0.35 %): about 1.0 % of taps, one in a hundred, would start a swipe if every touch that moves
+  less than a key is a tap; about 0.3 %, one in three hundred, if a slide of 0.6 key or more is taken as a meant swipe. Nearly all of them come
+  from slow typing (a pause of half a second or more before the tap) with a slide of 0.35 to 1 key.
+- Real swipes start as they should: 76,335 of 76,988 (99.2 %); a swipe begun 200 ms after a tap starts in 89.9 % (the cooldown).
+
+What the public data cannot tell: the taps come from a swipe study (people who were also swiping, typing single letters) and How We Type has
+no traces, so the slide of a tap during fast typing on this keyboard is unknown; the decoder's export counters (swipe.made and the outcome of
+each swiped word, section 8) are the measure once swipe typing is on.
+
+### 10.6 Reproducing
+
+`engine-eval/tools/swipe-replay.sh REPO OUT [MODEL HOST_LIB] [HWT_DIR]` (needs `:engine-eval:installDist` and the data of section 2): dumps
+the decoder before (the old values as a parameter file) and after, the failure tables, both side by side with paired intervals, the ranking fit,
+and the tap replay. Modes: `hwsclass` (SwipeClassify.kt), `classtab` (SwipeClassTab.kt; `compare=A,B alpha2=0.75` for decoders with another
+alpha, `csys=ngram+model wn= wm= wn2= wm2=` for the model mixture, `fit=1` for the per-swipe alpha and mixture weight fits), `shapefit`,
+`tapreplay` (SwipeTapReplay.kt).

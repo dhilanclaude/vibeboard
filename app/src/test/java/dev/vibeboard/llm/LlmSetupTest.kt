@@ -28,6 +28,18 @@ class LlmSetupTest {
         assertFalse(LlmSetup.offerStep(p, modelInstalled = true))
     }
 
+    @Test fun aTripToTheDownloadPageReopensTheModelStepUntilItIsShownAgain() {
+        val p = prefs()
+        assertFalse(LlmSetup.browserTripPending(p, modelInstalled = false))
+        LlmSetup.markBrowserTrip(p)
+        assertTrue(LlmSetup.browserTripPending(p, modelInstalled = false), "the setup opens at the step with the import button")
+        assertFalse(LlmSetup.browserTripPending(p, modelInstalled = true), "not when the model is already there")
+        LlmSetup.endBrowserTrip(p)                             // the step was shown again
+        assertFalse(LlmSetup.browserTripPending(p, modelInstalled = false))
+        assertEquals(emptySet<String>(), p.all.keys, "nothing stays stored")
+        LlmSetup.endBrowserTrip(p)                             // harmless when nothing is stored
+    }
+
     @Test fun skippingChangesNothingElse() {
         val p = prefs()
         LlmSetup.markSeen(p)

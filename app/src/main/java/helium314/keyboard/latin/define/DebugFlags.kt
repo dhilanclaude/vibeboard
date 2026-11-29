@@ -32,7 +32,11 @@ object DebugFlags {
 }
 
 // basically copied from StreetComplete
-private class CrashReportExceptionHandler(val appContext: Context) : Thread.UncaughtExceptionHandler {
+// vibeboard: the handler never throws. It ran with no previous handler (unit tests: the JVM has none), and its `!!` threw a
+// NullPointerException out of the handler; for a coroutine that kept the failed start-up job from completing, and
+// App.onCreate waited for it forever. Writing the report can fail too (storage full, locked): then the previous handler
+// must still be called.
+internal class CrashReportExceptionHandler(val appContext: Context) : Thread.UncaughtExceptionHandler {
     private var defaultUncaughtExceptionHandler: Thread.UncaughtExceptionHandler? = null
 
     fun install(): Boolean {
@@ -45,10 +49,10 @@ private class CrashReportExceptionHandler(val appContext: Context) : Thread.Unca
     }
 
     override fun uncaughtException(t: Thread, e: Throwable) {
-        val stackTrace = StringWriter()
-
-        e.printStackTrace(PrintWriter(stackTrace))
-        writeCrashReportToFile("""
+        try {
+            val stackTrace = StringWriter()
+            e.printStackTrace(PrintWriter(stackTrace))
+            writeCrashReportToFile("""
 Thread: ${t.name}
 App version: ${BuildConfig.VERSION_NAME}
 Device: ${Build.BRAND} ${Build.DEVICE}, Android ${Build.VERSION.RELEASE}
@@ -58,7 +62,12 @@ $stackTrace
 Last log:
 ${Log.getLog(100).joinToString("\n")}
 """)
-        defaultUncaughtExceptionHandler!!.uncaughtException(t, e)
+        } catch (_: Throwable) { }
+        val previous = defaultUncaughtExceptionHandler
+        try {
+            if (previous != null && previous !== this) previous.uncaughtException(t, e)
+            else { System.err.println("Uncaught exception in thread \"${t.name}\""); e.printStackTrace() } // what the JVM does without a handler
+        } catch (_: Throwable) { }
     }
 
     private fun writeCrashReportToFile(text: String) {

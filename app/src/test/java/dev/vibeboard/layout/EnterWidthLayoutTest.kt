@@ -43,6 +43,9 @@ class EnterWidthLayoutTest {
             .setSubtypeMode("keyboard").setSubtypeExtraValue(extra).build()
     }
 
+    /** these tests pin the arithmetic of the bottom row without the emoji key (a fresh install has it since defaults generation 2; the row with it is in SwiftKeyLayoutTest) */
+    @kotlin.test.BeforeTest fun noEmojiKey() { latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, false) } }
+
     @kotlin.test.AfterTest fun restore() = latinIME.prefs().edit { remove(Settings.PREF_VB_ENTER_WIDTH); remove(Settings.PREF_VB_SYMBOLS_WIDTH); remove(Settings.PREF_VB_COMMA_WIDTH); remove(Settings.PREF_SHOW_NUMBER_ROW); remove(Settings.PREF_SHOW_EMOJI_KEY) }
 
     // the 123 and comma keys are pinned to their widths from before their settings existed (0.15 and 0.1): this class is about the Enter key

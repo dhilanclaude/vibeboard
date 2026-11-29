@@ -2098,7 +2098,7 @@ the space branch of `handleSeparatorEvent` updates the strip only after a word o
 with `suggest_punctuation` off (the default) that strip is empty; and when the strip was updated there, HeliBoard's dictionary has no sentence
 starts, its empty list becomes the neutral strip again, which is not a prediction strip, so the prediction hook (`VbPredict.onStripShown`) returned
 at once. Neither the model nor the personal table was asked (a log of typing on a phone showed model requests with no word before them in their
-sentence). In an empty field the start suggestions or their hint ("Tap to set suggestions for empty messages") took the strip, and the model was
+sentence). In an empty field the start suggestions or their hint ("Tap to set suggestions for empty messages", since section 110 no longer shown) took the strip, and the model was
 never asked with no word in the field (arrival 6). Emulator, build phase2a-74 (auto-capitalization off): empty strip after
 ". ", "? ", a line break and "thanks," + line break; the hint in an empty field; only words of HeliBoard's own history where it had learned some.
 
@@ -4601,7 +4601,7 @@ Show in settings: a long press on a search result, or the arrow at the end of it
 
 Not verified: the layout on a phone (only the emulator), small screens, right-to-left, and TalkBack for the new arrow.
 
-**Defaults (FINAL, decided by the user 2026-11-28; applied by the branch p2-defaults, section 107).** The effective defaults of a fresh install are: key targets Balanced; Move key labels on (both stored switches); hint symbols follow the letters on; key targets use the language model's letter table on; learning the context weight on; the touch term with a tail on; key centers per posture on; completions on; swipe start allowance 200 ms; sentence auto-capitalization on; double-space period on; Backspace undoes an autocorrection on; "Keep suggestions lowercase" off; a space typed right after an automatic space (a picked suggestion, or the immediate space after . , ; : ! ?) is absorbed (a person who types ". " gets one space; before, two); the suggestion log, the timing log and the previous-message shadow off (measurement only); "Use my key centers in address fields" on (the live default always was; the old table and the export said off). Unchanged: the word decoder (switched on when a model is imported), swipe typing, learned decision weights, Backspace tap as a missed letter, "Long-press symbols use" the moving keys, hold key, inspector key, quiet, second opinion and every-word asking. Installs made before generation 1 keep their old values (section 107).
+**Defaults (FINAL, decided by the user 2026-11-28; applied by the branch p2-defaults, section 107).** The effective defaults of a fresh install are (generation 2, section 110: the emoji key is on and the keyboard follows the system, light by day): key targets Balanced; Move key labels on (both stored switches); hint symbols follow the letters on; key targets use the language model's letter table on; learning the context weight on; the touch term with a tail on; key centers per posture on; completions on; swipe start allowance 200 ms; sentence auto-capitalization on; double-space period on; Backspace undoes an autocorrection on; "Keep suggestions lowercase" off; a space typed right after an automatic space (a picked suggestion, or the immediate space after . , ; : ! ?) is absorbed (a person who types ". " gets one space; before, two); the suggestion log, the timing log and the previous-message shadow off (measurement only); "Use my key centers in address fields" on (the live default always was; the old table and the export said off). Unchanged: the word decoder (switched on when a model is imported), swipe typing, learned decision weights, Backspace tap as a missed letter, "Long-press symbols use" the moving keys, hold key, inspector key, quiet, second opinion and every-word asking. Installs made before generation 1 keep their old values (section 107).
 
 Checked for the mode: a change of `vb_key_targets` in the settings reaches the live decision at once (the selector calls `VbCollect.refreshConfig`, which every field start runs as well; the decision reads `KeyPriors.mode` per tap and builds one decision function per mode), `KeyTargetsLiveTest`. The reports that switching Protected and Free "did not work" came from the two per-mode label switches of builds up to 125, which only choose where letters are drawn and never the mode.
 
@@ -4854,6 +4854,8 @@ The keyboard decides which key a touch goes to with one function (`TapField`): l
 | Keep suggestions lowercase (`vb_keep_lowercase`) | on | off |
 | Absorb a space typed after an automatic space (`vb_absorb_space_after_pick`; now also after the immediate space of . , ; : ! ?) | off | on |
 
+**Generation 2 (2026-11-29, section 110):** Emoji key (`show_emoji_key`) off to on; Theme colors, day (`theme_colors`) swiftkey to light (night theme unchanged: swiftkey; the keyboard follows the system).
+
 Not changed on purpose: "Measure suggestions with the model" (`vb_llm_shadow`) is, in the code, the switch that lets the model take part at all (the cascade, the second opinion, swipe and the wake all ask `LlmGlue.enabled()`), not only a measurement, so it stays as it was (on once a model is imported). "Use my key centers in address fields" (`vb_offsets_in_url_fields`) was already on in the code; only the bookkeeping (the export's default table and VbDefaultsTest) said off and now agrees.
 
 The suggestion log off needed one code change: a word's event number (what the model glue and the decoder follow) used to come only from the log's record, so switching the log off silently switched the per-word machinery off. With the log off the word now gets its number without a record, the way "Only what typing needs" does (`VbCollect.onSuggestions`).
@@ -4882,3 +4884,116 @@ Why: with key targets in a moving mode (Free) a key the language model is nearly
 - Typing: the entry is chosen in the popup like any other, which sends the key's code without coordinates (`PopupKeysKeyboardView.onKeyInput`: coordinates only where the popup keyboard has proximity-character correction, which it does not): the character goes through the normal typing path (composing word, decoder, capitalization) as a tap of that key would, with the word decoder seeing a letter without a touch position. DECISION on the touch statistics: such a letter is EXCLUDED from them: it was not a tap at that place, and a tap position taken as the key's center would teach the learned centers and the spreads a perfect tap. `VbTouch` ignores everything typed on a popup keyboard, so nothing was added for this (unit-tested: the entry has the key's code, no output text, and the popup keyboard sends no coordinates).
 - With "Long-press symbols use": all three choices work, because the popup is part of the key the choice picks (the popup of a covered key under `learned` / `printed`, the tap's key under `moving`); with the switch on every letter key has a popup, so the long press of a pick without a popup that used to stay a tap now opens one. The hold key (a long press while the hold is on finds the keys as taps do), the swipe-start allowance of build 124 (a slide toward a popup entry is not a swipe: the guard is unchanged and is checked with the new entries on the same side) and the drawing switch of build 144 (the picture switches at the long press as before) are untouched code paths.
 - Tests: `SelfPopupTest` (popup contents of every letter key of the shipped English layout with the switch off and on, in the unshifted, shifted, automatic-shift and caps-lock keyboards; the default entry unchanged; the own entry's code; the popup geometry, one step from the default, left at the right edge; no proximity correction), `InputLogicTest.popupLetterWithoutCoordinatesContinuesTheWord` (the typed path), the settings tests (default off, search).
+
+## 109. Capitals follow the text; nothing is learned in address and e-mail fields (branch capfix; no rule version change, no default changed, export schema unchanged)
+
+Found by typing in ordinary apps with the shipped defaults (auto-capitalization on, double-space period on, a model imported, so the word decoder on),
+a combination the earlier tests had not used.
+
+**A capital after a period only where a sentence starts.** After a mark that wants a space, HeliBoard keeps the phantom space state, and the automatic
+capitalization counts the phantom space as a space before the cursor (`getCurrentAutoCapsState`). Where the text refuses that space (the period of
+`www.` or `site.` in an ordinary field, `AddressRule`; or automatic spaces off), no space ever comes, yet the next letter was shifted:
+`www.site.com` came out as `Www.Site.com` in every field that asks for sentence capitals (the editor trace showed `mark-space
+[skipped:not-allowed:end]` and then a capital). Now the phantom space counts only where `insertAutomaticSpaceIfOptionsAndTextAllow` would insert it
+(`vbAutomaticSpaceAllowed`, the same test): the capital follows what the text will be. Related cases, now covered by `VbCapsFollowTextTest`:
+- a domain ending typed after the automatic space (`google. Com`) was joined again with its capital (`google.Com`); the capital that the automatic space
+  brought goes with the space (`google.com`); a capital typed with Shift stays;
+- an e-mail address whose local part has a period (`sam.jones@`) got the automatic space and a capital after `sam.` before anything told an address;
+  the word that reaches its `@` right after that automatic space is joined again the same way (`sam.jones@example.com`);
+- `)` or a closing quote typed from the symbols layout after `word.` did not take the automatic space (`this. )`, then no capital), because the
+  symbols key itself consumed the armed automatic space; keys that only switch the layout (Shift, Caps Lock, the symbols and letters keys, the same
+  list after which HeliBoard keeps the last composed word) now leave it armed;
+- unchanged and tested: `?` and `!`, a line break, `e.g.`, `3.14`, Backspace across the period (no capital), the double-space period, a typed space
+  absorbed after the automatic space (on and off).
+Known and left as it is: a period followed by a space is a sentence end for the text rule, also after an abbreviation (`Main St. Is`), and
+`file.txt` typed with the immediate automatic space becomes `file. Txt` (only domain endings and e-mail addresses are joined again).
+
+**Nothing is learned in address and e-mail fields.** HeliBoard's history learned every word typed in URI and e-mail fields, where nothing corrects a
+word (autocorrection is off there while the field holds an address). A typo typed into two or three such fields became a known word, and the decoder
+then protected it as typed everywhere: the first word of a message, typed `teh` and shown `Teh` by auto-capitalization, stayed `Teh`. The decoder
+itself was not the cause: it decodes the lower-case string and gives the output the typed word's case, so an automatic capital is no evidence of a
+name (tests in `VbDecoderCorrectsTest`: an automatically capitalized slip is corrected and keeps its capital; a word the user's dictionaries know
+keeps its protection with an automatic capital and with Shift; a known name at a sentence start stays). The personal store has never learned in
+these fields (`VbPersonal.usable`); HeliBoard's history now follows the same rule (the language confidences still follow the word). Learned capitals
+already ignore automatic capitals and sentence starts (`VbLearnedCapitalsTest`).
+
+The URL-field search mode (`vb_url_field_search_mode`, on by default) turns autocorrection on in a URI field as soon as its text holds a space; a
+web page's `<input type=url>` reports the same input type as a browser's address bar, so `snarfle snarfle snarfle` typed there is corrected after the
+first space, as in an address bar. That is the designed behavior and is unchanged; before this change the learning above made it look random (the
+word, once learned in the field, was protected the next time).
+
+## 110. First-hour polish: defaults generation 2, the model picker, search words, the start hint (branch p2-polish, 2026-11-29; no rule version change, export schema unchanged)
+
+A newcomer who installed the app as a friend would stumble over ten things (a first-hour test on a fresh emulator). Fixed here: 1 to 8; reported only: 9 and 10.
+
+**Defaults generation 2** (`DefaultGenerations.GENERATIONS`, id 2; same mechanism as section 107: an install made before keeps what it has, a fresh install gets the new value; "Use the recommended defaults" covers both rows, so it now counts 19 settings instead of 17):
+
+| Setting (stored key) | Old | New |
+|---|---|---|
+| Emoji key (`show_emoji_key`) | off | on |
+| Theme colors, day (`theme_colors`) | swiftkey (the project's black theme) | light |
+
+The night theme (`theme_colors_night`) stays swiftkey (no row), and "Follow system day/night mode" (`theme_auto_day_night`) is on from Android 10 (a default HeliBoard already had), so a fresh install follows the system: light by day, the project's dark theme by night. HeliBoard's own defaults were light and dark; the first Vibeboard builds replaced both by the black swiftkey theme (a taste of the developer, not a decision for everybody). Before Android 10 there is no system dark setting and the keyboard is light. The key labels that move, the key shapes, the strip's keys (pause, inspector), the clipboard chip and the setup cards read well in the light theme (emulator, light and dark, build p2-polish).
+
+**Model file picker.** `pickModelIntent` starts in Downloads (`EXTRA_INITIAL_URI` = `primary:Download` on the external storage provider; honored from Android 8, ignored before) and lists only what a model file can be: the system does not know `.gguf`, so a downloaded file is `application/octet-stream` (also `binary/octet-stream`, `application/x-binary`, `application/x-download`, `application/gguf`, `application/x-gguf`); the APK and the photos are not listed. A file with another type is reached by "The file is not listed? Show all files" (`pickAnyFileIntent`, no filter) on the setup step, the card and the model screen. The import screens say in one line: "A downloaded file is usually in the Downloads folder." (the old intent listed `*/*` among its types, so it filtered nothing.)
+
+**Back from the download page.** `openInBrowser` no longer asks for a new task when it is called from an activity (`browserIntent`): the browser opens on top of the app's task. In addition the model step remembers that it sent the person to the download page (`LlmSetup.markBrowserTrip`, pref `vb_llm_setup_browser_trip`, removed when the step is shown again or a model is installed): if the app's activity was ended meanwhile or the app is started again from the launcher, the setup opens at the model step once (with the import button) instead of the settings. Emulator: Chrome opens in its own task and Back lands on the wizard step 4. Not verified: the install path through the Files app and the package installer's Open button (the tester's route).
+
+**Settings search.** Words a newcomer would use: Key targets is found by moving keys, key size, resize, balanced, protected, free, adaptive keys, key targets; "Move key labels" by moving; `VbSearch.newcomerWords` adds words to rows that HeliBoard's screens create (turn off corrections: Auto-correction and the word decoder; emoji; theme, dark mode, light mode); the forget rows by "delete what it learned". VbSearchTest has the queries.
+
+**Start suggestions hint and the first field.** The hint "Tap to set suggestions for empty messages" (an entry of the strip of an empty field that opens the Start suggestions screen) is not shown any more while no start suggestions are set. It stood on the strip wherever the keyboard's own sentence starters (section 103) did not come, and a newcomer cannot tell what it is for. Cause of the most visible case, found on the emulator: in the FIRST field after the keyboard process started (a fresh install's first field) the starters found no n-gram tables (the lexicon of the decoder is built after the first field start, the n-gram asset only at the next field start or first typed word, and the lexicon of a fresh install takes tens of seconds on a slow phone), so the strip stayed empty (before: the hint) until the next field. Now (a) the starters ask for the n-gram asset themselves (`DecoderShadow.wantNgramForPredictions`, ordinary fields only) and (b) `InputLogic.vbStartRetry` repeats the request while the strip of an empty field is still neutral (0.3, 0.6, 1.2, 2.4 s, then every 3 s, 25 tries; it stops when words come, a key is typed or another field starts). Emulator, fresh install, first field: starters (what, the, how) after about 40 s with the debug build on the emulator (the first lexicon build), before: none until the second field. The feature is under Settings, Start suggestions, and in the search. The user's own suggestions show as before.
+
+**The model added screen.** Says what is on now: "Turned on just now." (undone by Undo all), "On." for a switch that was on, and "You had this off, so it stays off." for a switch the person turned off themselves. It no longer says "was already on".
+
+**Wizard picture.** `setup_welcome_image.png` (a light keyboard with a green emoji key that the real keyboard does not have) is replaced by two pictures of the real default keyboard (strip with the starters, number row, letters, bottom row with the emoji key), rendered on the emulator at 1080 px and reduced to 720 px, 40-color PNGs of 14 and 13 KB: `drawable-nodpi` (light) and `drawable-night-nodpi` (dark).
+
+**Findings only.** 9: "comming" is not corrected once the model is imported (decoder acting as the corrector) because the extra letter is a spelling error, not a tap error: the decoder's spelling channel (`vb_spelling_channel`, off by default since build 141 because it made words wrong worse in the benchmark) is what repairs an inserted letter, and "comming" is not in the lexicon but is a likely string for the character model, so the decoder keeps it as typed (unknown-string margin 2.0). Emulator, same typing: no model (stock autocorrect acting): corrected to "coming"; model imported, decoder on, spelling channel off: kept; spelling channel on: corrected; "realy" and "teh" are corrected in all three. An intended trade of two decisions that nobody weighed together; the decoder's scoring was not touched. 10: a slide along the number row with swipe typing off types the digit under the finger at release (HeliBoard's key selection by dragging: the old key is released without input and the key under the finger when it lifts is pressed); one digit per slide. Inherited, not changed.
+
+## 111. Swipes: where they fail, and a likelihood fitted for ranking (branch p2-swipe2, rule version 30, no default changed)
+
+Swipe typing only; taps are unchanged. Details, tables and intervals: [engine-swipe.md](engine-swipe.md), section 10. On the held-out public
+swipe users (17,057 swipes, beam 400 as in the app, n-gram, no model) the decoder goes from 78.0 to 80.2 % top-1 (+2.2, 95 % interval 1.8 to
+2.5) and from 86.2 to 87.7 % top-3; with a model re-ranking the best five, +1.3 to +1.9 top-1 depending on the model. What changed: the swipe
+likelihood's parameters are fitted for ranking (the most swipes whose word ranks first) instead of for the likelihood of a trace under its own
+word, with two new terms (tolerances that grow with drawing speed, and a small share of stray points); a second, wider search pass when the
+first finds no word (no-word swipes 247 to 139); the personal fit now carries a user's difference from the population over to these
+defaults; the model mixture weights are refitted. Decoding costs about 10 % more time (median 3.7 to 4.0 ms on the evaluation machine). The
+largest failure class left is the trace that ends a key or more from the word's last letter. From the public taps, about 0.3 to 1 % of taps
+would start a swipe under HeliBoard's gesture-start rule with swipe typing on (section 10.5); swipe typing stays off by default.
+
+## 112. Start-up never waits unbounded on a job that can fail or stall (branch p3-rc2; no rule version change, no default changed, export schema unchanged)
+
+**The fault.** App.onCreate started five jobs on Dispatchers.Default (settings and subtypes, then the version upgrade; the
+foldable state; the toolbar upgrade; the old pinned clips; the dynamic defaults) and waited for them on the main thread
+with `runBlocking { jobs.joinAll() }`, without a bound. A job that threw went to the thread's uncaught-exception handler,
+the crash-report handler of DebugFlags. That handler ended with `defaultUncaughtExceptionHandler!!.uncaughtException(...)`.
+In the unit tests' JVM there is no previous handler, so the handler threw a NullPointerException ("thrown from the
+UncaughtExceptionHandler" in the test logs). A coroutine whose exception handling throws never reaches its final state, so
+the join waited for ever: 4 of 35 full unit-test runs hung in App.onCreate (thread dump: the main thread parked in
+runBlocking, every Default worker idle, so no job was still running). Reproduced on demand by a start-up job that throws:
+StartupHangTest stores the version code with the wrong type, so the version upgrade's getInt throws; before the fix the
+test hung until its 20-second watchdog interrupted it, with the same NullPointerException from the handler.
+
+**On a phone.** Android always installs a previous handler (the one that ends the process), so the `!!` itself cannot fail
+there: a failing start-up job was a crash at start (a crash at every start if the failure is deterministic, for example an
+upgrade step that throws on stored data). The hang was possible on a phone only when the handler failed before it reached
+the previous handler: writing the crash report fails in both places it tries (storage full). Then the process was not
+ended, the job never completed, and the keyboard hung at start with the main thread blocked (an ANR). A stalled job (never
+seen) would have done the same.
+
+**The fix.** (1) The crash-report handler never throws: writing the report is inside a try, the previous handler is called
+when there is one (else the stack trace is printed, as the JVM does), and that call is guarded too. (2) The start-up jobs run
+through `dev.vibeboard.startup.StartupJobs`: every step is isolated (a failure is logged and recorded, never thrown, and the
+next steps and the other jobs still run: a failed version upgrade no longer stops the keyboard), and the main thread waits
+for all jobs together at most 4 s (they normally take well under a second; Android reports an app as not responding after
+5 s without handling input). A job still running then is recorded as LATE and finishes in the background. The background
+work after the wait (emoji list, dictionaries, layouts) is isolated per step the same way, as are the keyboard service's
+own start-up calls for the collection, the stores (capitals, personal statistics, corrections, the learner), the model glue
+and the predictions. None of these waits on another thread; the personal and corrections stores still read and decrypt
+their small files on the main thread, as before.
+
+**Tests.** StartupHangTest (the reproduction above: start-up now returns; the test allows 15 s and fails instead of hanging). StartupJobsTest: a
+failing and a stalling job injected next to the real ones: start-up returns within the bound, the failing job is FAILED,
+the stalling one LATE, every real job DONE, and the keyboard service (LatinIME) is then created with its input logic; a
+failed step does not stop the next step or another job; the handler does not throw without a previous handler or when the
+previous one throws; a coroutine on Dispatchers.Default that throws with this handler installed completes.

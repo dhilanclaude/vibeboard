@@ -528,12 +528,13 @@ public final class InputLogic {
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
     }
 
-    // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
+    // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending, or the part of an
+    // e-mail address up to its "@" ("sam. jones@example." -> "sam.jones@example.": the period was inside the address, no sentence ended there)
     private void vbRejoinDomain(final boolean wasComposingWord, final String typedWord, final int separator) {
         final int wordStart = mVbAutoSpaceWordStart;
         mVbAutoSpaceWordStart = -1;
         if (wordStart < 0 || !wasComposingWord || !mVbKeepDomains()
-                || !dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isDomainEnding(typedWord)) return;
+                || !(dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isDomainEnding(typedWord) || typedWord.indexOf('@') > 0)) return;
         final CharSequence committed = mLastComposedWord.mCommittedWord;
         if (committed == null || !typedWord.equalsIgnoreCase(committed.toString())) return;
         final String wordAndSeparator = committed + new String(Character.toChars(separator));
@@ -541,8 +542,12 @@ public final class InputLogic {
         if (cursor - wordAndSeparator.length() != wordStart) return; // not the word that followed the automatic space
         final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 3, 0);
         if (before == null) return;
-        final String again = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.rejoined(before.toString(), wordAndSeparator);
-        if (again == null) return;
+        final String rejoined = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.rejoined(before.toString(), wordAndSeparator);
+        if (rejoined == null) return;
+        // the capital that the automatic space brought ("google. Com") goes with the space: no sentence starts inside an address. A capital the user
+        // typed with Shift stays (only CapsMode.AUTO is the keyboard's own; AUTO_LOCKED is a field that asks for capitals)
+        final String again = mLastComposedWord.mCapitalizedMode == CapsMode.AUTO && Character.isUpperCase(rejoined.charAt(0))
+                ? rejoined.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + rejoined.substring(1) : rejoined;
         mConnection.deleteTextBeforeCursor(again.length() + 1);
         mConnection.commitText(again, 1);
     }
@@ -870,13 +875,20 @@ public final class InputLogic {
      */
     private boolean mVbNumberSymbol; // vibeboard: the key code being processed was chosen from the popup of a number key (no automatic space after it)
 
+    // vibeboard: the keys that only change the layout (the same keys after which HeliBoard keeps the last composed word active)
+    private static boolean vbOnlySwitchesLayout(final int keyCode) {
+        return keyCode == KeyCode.SHIFT || keyCode == KeyCode.CAPS_LOCK || keyCode == KeyCode.SYMBOL_ALPHA || keyCode == KeyCode.ALPHA || keyCode == KeyCode.SYMBOL;
+    }
+
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mVbNumberSymbol = dev.vibeboard.layout.VbLayout.takeNumberSymbol(); // vibeboard
         mJustRevertedACommit = false;
         if (event.getCodePoint() > 0) mLatinIME.vbTyped(); // vibeboard: a character is typed (the paste chip's offer)
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
-        mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
+        // vibeboard: a key that only changes the layout (Shift, the symbols and letters keys) leaves the automatic space armed: a ")" or a closing quote
+        // typed from the symbols layout right after "word. " takes the space in front of it, as a mark typed without a layout change does
+        mVbAutoSpaceKind = vbOnlySwitchesLayout(event.getKeyCode()) ? dev.vibeboard.typing.AutoSpace.NONE : mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
         if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled(); // vibeboard
         vbUpdateSearching(settingsValues); // vibeboard
@@ -2396,6 +2408,14 @@ public final class InputLogic {
             // vibeboard: the word after a handle, hashtag or TeX command is no word of the store or the history; after any other sign (/test) it is one as before
             if (mWordComposer.isVbHandle()) return;
         }
+        // vibeboard: in an address or e-mail field (URI and e-mail input types) no word is learned, as the personal store has never learned there
+        // (VbPersonal.usable). Nothing corrects a word in such a field (no autocorrection while it holds an address), so a word kept there is no
+        // evidence that the user meant it: a typo typed into address and e-mail fields became known after two or three such fields and was then
+        // protected as typed everywhere ("teh" stayed "Teh" at the start of a message). The confidences of the languages still follow the word.
+        if (vbUriOrEmailField(settingsValues)) {
+            mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
+            return;
+        }
         dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
@@ -2524,8 +2544,27 @@ public final class InputLogic {
     public void vbPredictAtFieldStart(final SettingsValues settingsValues) {
         try {
             if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+            mVbStartToken++;
             vbPredictAfterStrip(settingsValues, true);
+            vbStartRetry(settingsValues, mVbStartToken, 0);
         } catch (final Throwable ignored) { }
+    }
+
+    // vibeboard: the first field after the keyboard process started finds the n-gram tables still being made (they start with the first request), so its strip stayed empty (it showed the
+    // hint of the start suggestions) until the next field. While the strip of an empty field is still neutral the request is repeated, with growing pauses (0.3, 0.6, 1.2, 2.4, then every 3 s, 25 tries: the first lexicon of a fresh install takes up to a minute on a slow phone), until
+    // words come, a key is typed, or another field starts.
+    private int mVbStartToken;
+    private static final int VB_START_RETRIES = 25;
+    private void vbStartRetry(final SettingsValues settingsValues, final int token, final int tries) {
+        if (tries >= VB_START_RETRIES || !vbNeutralNow()) return;
+        mLatinIME.mHandler.postDelayed(() -> {
+            try {
+                if (token != mVbStartToken || !vbNeutralNow()) return;
+                if (mWordComposer.isComposingWord() || mConnection.getCodePointBeforeCursor() != Constants.NOT_A_CODE || mConnection.hasSelection()) return;
+                vbPredictAfterStrip(settingsValues, true);
+                vbStartRetry(settingsValues, token, tries + 1);
+            } catch (final Throwable ignored) { }
+        }, Math.min(300L << tries, 3000L));
     }
 
     // vibeboard: the strip is essentially never empty (dev.vibeboard.strip.NeverEmpty). Where HeliBoard's neutral strip (nothing, or the punctuation list) stands in an ordinary
@@ -2894,8 +2933,11 @@ public final class InputLogic {
         final int inputType = ei.inputType;
         // Warning: this depends on mSpaceState, which may not be the most current value. If
         // mSpaceState gets updated later, whoever called this may need to be told about it.
+        // vibeboard: the phantom space counts as a space before the cursor only where it will really be inserted. Where the text refuses it (the
+        // period inside an address such as "www.site.com", or automatic spaces are off), no space follows the mark and no sentence starts there:
+        // the capital follows what the text will be, not the event that asked for the space.
         return mConnection.getCursorCapsMode(inputType, settingsValues.mSpacingAndPunctuations,
-                SpaceState.PHANTOM == mSpaceState);
+                SpaceState.PHANTOM == mSpaceState && vbAutomaticSpaceAllowed(settingsValues));
     }
 
     @Nullable
@@ -3177,15 +3219,20 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     private boolean insertAutomaticSpaceIfOptionsAndTextAllow(final SettingsValues settingsValues) { // vibeboard: true if the space was committed
-        if (settingsValues.shouldInsertSpacesAutomatically()
-                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
-                && !vbAddressRefusesSpace(settingsValues) // vibeboard: HeliBoard's three address tests in URI and e-mail fields, dev.vibeboard.typing.AddressRule in ordinary fields
-        ) {
+        if (vbAutomaticSpaceAllowed(settingsValues)) {
             mConnection.commitCodePoint(Constants.CODE_SPACE);
             // todo: why not remove phantom space state?
             return true;
         }
         return false;
+    }
+
+    // vibeboard: whether the options and the text before the cursor allow an automatic space here (what insertAutomaticSpaceIfOptionsAndTextAllow
+    // asks before it commits one; getCurrentAutoCapsState asks it of a phantom space, which only counts as a space where it will be inserted)
+    private boolean vbAutomaticSpaceAllowed(final SettingsValues settingsValues) {
+        return settingsValues.shouldInsertSpacesAutomatically()
+                && settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                && !vbAddressRefusesSpace(settingsValues); // HeliBoard's three address tests in URI and e-mail fields, dev.vibeboard.typing.AddressRule in ordinary fields
     }
 
     // vibeboard: right after a sign that starts a token (/ @ # a backslash, $ ! : . -) the strip offers the words the user has kept after that sign: most used (and

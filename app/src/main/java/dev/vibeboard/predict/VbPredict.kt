@@ -69,12 +69,12 @@ object VbPredict {
         override fun personalTable(): PersonalTable? {
             val params = personalParams(withModel = false) ?: return null
             val store = dev.vibeboard.personal.VbPersonal.modelForUse() ?: return null
-            val t = PredictIndexStore.tables() ?: return null
+            val t = PredictIndexStore.tables() ?: run { dev.vibeboard.shadow.DecoderShadow.wantNgramForPredictions(); return null }
             return PersonalTable(store, params, t.lm, t.lexicon, t.followers)
         }
         override fun startTable(): PersonalTable? {
             val params = personalParams(withModel = false) ?: return null
-            val t = PredictIndexStore.tables() ?: return null
+            val t = PredictIndexStore.tables() ?: run { dev.vibeboard.shadow.DecoderShadow.wantNgramForPredictions(); return null }
             return PersonalTable(dev.vibeboard.personal.VbPersonal.modelForUse(), params, t.lm, t.lexicon, t.followers)
         }
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)

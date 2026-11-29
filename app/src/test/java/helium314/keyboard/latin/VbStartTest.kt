@@ -67,11 +67,10 @@ class VbStartTest : VbInputHarness() {
 
     // ---- in the keyboard ----
 
-    @Test fun unconfiguredEmptyFieldShowsTheHint() {
+    @Test fun unconfiguredEmptyFieldShowsNoHint() {
         setText("")
-        assertTrue(isStart)
-        assertEquals(listOf(hint), strip)
-        assertTrue((suggestedWords as StartSuggestions).isHint)
+        assertFalse(isStart)   // generation 2 era: the hint ("Tap to choose words...") is not shown; the keyboard's predictions or the stock strip stand
+        assertTrue(strip.none { it == hint })
     }
 
     @Test fun configuredEmptyFieldShowsTheThreeSuggestions() {
@@ -133,8 +132,11 @@ class VbStartTest : VbInputHarness() {
     }
 
     @Test fun tappingTheHintInsertsNothing() {
+        // the hint is no longer shown by the keyboard; a StartSuggestions hint that is picked (an older strip object) still inserts nothing
         setText("")
-        pick(hint)
+        val h = VbStart.build(listOf("", "", ""), hint)
+        assertTrue(h.isHint)
+        assertFalse(VbStart.handlePick(latinIME, null, h.suggestedWordInfoList[0]))
         assertEquals("", text)
     }
 
