@@ -364,7 +364,7 @@ public class Key implements Comparable<Key> {
             return key; // don't remove anything for fixed column popup keys
         final PopupKeySpec[] popupKeys = key.getPopupKeys();
         final PopupKeySpec[] filteredPopupKeys = PopupKeySpec.removeRedundantPopupKeys(
-                popupKeys, lettersOnBaseLayout);
+                popupKeys, lettersOnBaseLayout, dev.vibeboard.layout.SelfPopup.enabled() ? key.getCode() : -1); // vibeboard: the own letter stays
         return (filteredPopupKeys == popupKeys) ? key : new Key(key, filteredPopupKeys);
     }
 
@@ -1114,8 +1114,17 @@ public class Key implements Comparable<Key> {
 
             // popupKeys
             final String[] popupKeys = PopupKeysUtilsKt.createPopupKeysArray(popupSet, mKeyboardParams, label != null ? label : keySpec);
-            mPopupKeysColumnAndFlags = getPopupKeysColumnAndFlagsAndSetNullInArray(params, popupKeys);
-            final String[] finalPopupKeys = popupKeys == null ? null : PopupKeySpec.filterOutEmptyString(popupKeys);
+            int vbColumnAndFlags = getPopupKeysColumnAndFlagsAndSetNullInArray(params, popupKeys);
+            String[] finalPopupKeys = popupKeys == null ? null : PopupKeySpec.filterOutEmptyString(popupKeys);
+            // vibeboard: "Add each key's own letter to its long-press menu" (SelfPopup): entry 1 of the popup (the only entry of a key without one); a popup in fixed order is left alone
+            if (params.mId.getElement().isAlphabet() && (vbColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) == 0 && dev.vibeboard.layout.SelfPopup.enabled()) {
+                final String vbOwn = dev.vibeboard.layout.SelfPopup.ownSpec(label, code, mIconName != null, KeySpecParser.getOutputText(keySpec, code) != null);
+                if (vbOwn != null) {
+                    finalPopupKeys = dev.vibeboard.layout.SelfPopup.insert(finalPopupKeys, vbOwn);
+                    vbColumnAndFlags &= ~POPUP_KEYS_FLAGS_NO_PANEL_AUTO_POPUP_KEY; // a single symbol that types at once shows its popup of two entries
+                }
+            }
+            mPopupKeysColumnAndFlags = vbColumnAndFlags;
             if (finalPopupKeys != null && finalPopupKeys.length > 0) {
                 PopupKeySpec[] tempPopupKeys = new PopupKeySpec[finalPopupKeys.length];
                 boolean hasRepeatPopup = false;

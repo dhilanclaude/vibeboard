@@ -94,6 +94,20 @@ class InputLogicTest {
         assertEquals("", composingText)
     }
 
+
+    // vibeboard: a letter chosen from a popup (SelfPopup: the key's own letter) comes without coordinates and is typed like a tap of that key: it continues the composing word
+    @Test fun popupLetterWithoutCoordinatesContinuesTheWord() {
+        setText("")
+        chainInput("th")
+        latinIME.onCodeInput('e'.code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+        handleMessages()
+        assertEquals("the", composingText)
+        assertEquals("the", textBeforeCursor)
+        latinIME.onCodeInput(' '.code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+        handleMessages()
+        assertEquals("the ", textBeforeCursor)
+    }
+
     @Test fun delete() {
         setText("hello there ")
         functionalKeyPress(KeyCode.DELETE)

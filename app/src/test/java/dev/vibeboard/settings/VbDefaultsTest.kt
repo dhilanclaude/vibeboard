@@ -124,6 +124,7 @@ class VbDefaultsTest {
         // defaults that are not constants of their own (read where they are used, or written in the screen)
         D("vb_hints_follow_labels", dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT, true),
         D("vb_symbol_keys", dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT, "moving"),
+        D("vb_self_popup", dev.vibeboard.layout.SelfPopup.PREF, dev.vibeboard.layout.SelfPopup.DEFAULT, false),
         D("vb_debug_editor_trace", VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, scanned("VbTypingSettings.PREF_DEBUG_EDITOR_TRACE"), "false"),
         D("vb_debug_trace_private", VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, scanned("VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE"), "false"),
         D("vb_custom_gamma", dev.vibeboard.engine.ContextWeight.PREF, scanned("ContextWeight.PREF"), "false"),

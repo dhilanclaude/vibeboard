@@ -98,6 +98,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                             else -> R.string.vb_symbol_keys_printed }) + if (k.pref == dev.vibeboard.engine.SymbolPos.DEFAULT) " " + stringResource(R.string.vb_default_marker) else "") to k.pref },
                     dev.vibeboard.engine.SymbolPos.DEFAULT, description = stringResource(R.string.vb_symbol_keys_summary), enabled = keyOn,
                     note = if (keyOn) null else stringResource(R.string.vb_symbol_keys_off_note)) { VbCollect.refreshConfig(ctx) }
+                // vibeboard: the key's own letter in its long-press menu (reaches a key a neighbor covers); the keyboard is built again
+                SwitchPreference(stringResource(R.string.vb_self_popup_title), key = dev.vibeboard.layout.SelfPopup.PREF, default = dev.vibeboard.layout.SelfPopup.DEFAULT,
+                    description = stringResource(R.string.vb_self_popup_summary)) { helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard() }
                 // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
                     description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)
