@@ -136,4 +136,33 @@ class ModelAdvisorTest {
             assertIs<ImportResult.NotAModel>(store.stage({ ByteArrayInputStream(ByteArray(100)) }, "x.gguf", 100L))
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun aBogusReadingNeverMakesNoModelTheAnswer() {
+        // zero total memory, zero free memory, zero cores: unknown, not "too little"
+        val a = ModelAdvisor.advise(DeviceFacts(0L, 0L, 0, true, 34))
+        assertEquals(DeviceClass.LOW, a.deviceClass); assertNull(a.belowMinimum); assertEquals(tt38m, a.primary)
+        assertNull(ModelAdvisor.advise(DeviceFacts(-1L, -1L, 8, true, 34)).belowMinimum)
+        // free memory 0 on a phone with plenty: no "little free memory" note from a bogus reading
+        val b = ModelAdvisor.advise(DeviceFacts(8192, 0L, 8, true, 34))
+        assertEquals(DeviceClass.STRONG, b.deviceClass); assertFalse(AdviceNote.LITTLE_FREE_MEMORY in b.notes)
+        assertFalse(AdviceNote.LITTLE_MEMORY_FOR_FILE in ModelAdvisor.advise(DeviceFacts(0L, 0L, 4, true, 34)).notes)
+        // a believable small total is still below the minimum, and a non-64-bit phone is
+        assertEquals(DeviceClass.BELOW_MINIMUM, ModelAdvisor.classOf(DeviceFacts(1024, 500, 8, true, 34)))
+    }
+
+    @Test fun anImportIsNotBlockedByAFreeSpaceReadingOfZero() {
+        assertFalse(ModelStore.spaceShort(0L, 300L shl 20)); assertFalse(ModelStore.spaceShort(-1L, 300L shl 20))
+        assertTrue(ModelStore.spaceShort(100L shl 20, 300L shl 20)); assertFalse(ModelStore.spaceShort(900L shl 20, 300L shl 20))
+        val dir = Files.createTempDirectory("sp").toFile()
+        try {
+            // the directory does not exist yet (a fresh install): the nearest existing parent answers, never 0
+            assertTrue(ModelStore.usableSpaceOf(java.io.File(dir, "a/b/llm")) > 0L)
+            val data = "GGUF".toByteArray() + ByteArray(200)
+            for (reading in listOf(0L, -1L)) {
+                val r = ModelStore(java.io.File(dir, "s$reading"), freeSpace = { reading }).stage({ ByteArrayInputStream(data) }, "x.gguf", data.size.toLong())
+                assertFalse(r is ImportResult.NoSpace, "reading $reading must not block")
+            }
+            assertIs<ImportResult.NoSpace>(ModelStore(java.io.File(dir, "t"), freeSpace = { 10L shl 20 }).stage({ ByteArrayInputStream(data) }, "x.gguf", 400L shl 20), "a believable shortage still says so")
+        } finally { dir.deleteRecursively() }
+    }
 }
