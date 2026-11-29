@@ -120,7 +120,7 @@ object LlmRuntime {
         val am = context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         if (am == null) null else {
             val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
-            ModelMemory.Probe(mi.availMem, am.isLowRamDevice)
+            ModelMemory.Probe(mi.availMem, am.isLowRamDevice, mi.totalMem)
         }
     } catch (_: Throwable) { null }
 

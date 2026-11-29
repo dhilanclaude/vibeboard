@@ -60,7 +60,7 @@ class ModelStore(
     private val dir: File,
     private val catalog: List<PinnedModel> = ModelCatalog.all,
     /** bytes the private storage can still hold (tests replace it) */
-    private val freeSpace: (File) -> Long = { it.usableSpace },
+    private val freeSpace: (File) -> Long = { usableSpaceOf(it) },
 ) {
     private val modelFile get() = File(dir, MODEL_NAME)
     private val infoFile get() = File(dir, INFO_NAME)
@@ -89,7 +89,8 @@ class ModelStore(
         // room first: the old model stays until the new one is complete, so the whole new file must fit next to it
         val need = (if (expectedBytes != null && expectedBytes > 0) expectedBytes else 0L) + SPACE_RESERVE
         val free = try { freeSpace(dir) } catch (_: Throwable) { Long.MAX_VALUE }
-        if (free < need) return ImportResult.NoSpace(noSpaceText(need, free))
+        if (spaceShort(free, need)) return ImportResult.NoSpace(noSpaceText(need, free))
+        dir.mkdirs()   // the directory is made here when nothing made it before (a missing one failed the copy with ENOENT)
         val tmp = File(dir, TEMP_PREFIX + System.nanoTime())
         markLive(tmp)
         var keep = false   // a staged file stays live until it is installed or discarded
@@ -214,6 +215,15 @@ class ModelStore(
         const val SPACE_RESERVE = 64L shl 20
 
         private fun mbText(bytes: Long) = "${bytes / 1048576} MB"
+        /**
+         * Free space as the system reports it for [f]: File.getUsableSpace returns 0 for a directory that does not exist yet (the private model directory on a fresh install), which
+         * blocked every import on some system images; the nearest existing parent is asked instead. 0 or less: unknown.
+         */
+        fun usableSpaceOf(f: File): Long { var d: File? = f.absoluteFile; while (d != null && !d.exists()) d = d.parentFile; return d?.usableSpace ?: -1L }
+
+        /** a reading of 0 or less is "unknown", never a shortage: a real shortage shows as ENOSPC while copying, and says so then */
+        fun spaceShort(free: Long, need: Long): Boolean = free > 0 && free < need
+
         fun noSpaceText(need: Long, free: Long) =
             "Not enough free space for this model: it needs ${mbText(need)} (the file and some room to spare) and the phone has ${mbText(maxOf(free, 0L))} free. Free some space and try again."
 

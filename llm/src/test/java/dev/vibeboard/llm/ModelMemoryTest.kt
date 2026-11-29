@@ -47,4 +47,27 @@ class ModelMemoryTest {
             assertEquals(ModelMemory.Verdict.REFUSE, ModelMemory.decide(f, 150 * mb), "$f in 150 MB")
         }
     }
+
+    @Test fun anImplausibleReadingNeverBlocksItOnlyWarns() {
+        val total = 8192 * mb
+        // 0 free on a phone with 8 GB (the reading some system images give): a warning, never a refusal
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, 0L, false, total))
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, ModelMemory.Probe(0L, false, total)))
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, 0L))   // total unknown too
+        // more free than the phone has: not believable
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, Long.MAX_VALUE, false, total))
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, total + 1, false, total))
+        // negative: unknown, no objection; an overflowed 32-bit reading is negative
+        assertEquals(ModelMemory.Verdict.OK, ModelMemory.decide(40 * mb, -5L, false, total))
+        assertEquals(ModelMemory.Verdict.OK, ModelMemory.decide(40 * mb, Int.MIN_VALUE.toLong(), false, total))
+        // a huge believable reading is fine
+        assertEquals(ModelMemory.Verdict.OK, ModelMemory.decide(40 * mb, 8000 * mb, false, total))
+    }
+
+    @Test fun onlyWhatIsCertainRefuses() {
+        val total = 2048 * mb
+        assertEquals(ModelMemory.Verdict.REFUSE, ModelMemory.decide(3000 * mb, 100L * mb, false, total), "a file larger than the phone's memory")
+        assertEquals(ModelMemory.Verdict.REFUSE, ModelMemory.decide(3000 * mb, 0L, false, total), "also when the free reading is bogus")
+        assertEquals(ModelMemory.Verdict.WARN, ModelMemory.decide(40 * mb, 0L, false, total), "a small file with a bogus reading is let through")
+    }
 }

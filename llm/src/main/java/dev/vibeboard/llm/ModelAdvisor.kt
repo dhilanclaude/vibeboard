@@ -69,7 +69,8 @@ object ModelAdvisor {
     fun offers(): List<KnownModelFile> = ModelProfiles.files.filter { it.published && it.obtainUrl != null && it.relativeCost != null }
 
     fun classOf(f: DeviceFacts): DeviceClass = when {
-        !f.is64Bit || f.totalRamMb < MIN_TOTAL_RAM_MB -> DeviceClass.BELOW_MINIMUM
+        !f.is64Bit || (f.totalRamMb in 1 until MIN_TOTAL_RAM_MB) -> DeviceClass.BELOW_MINIMUM
+        f.totalRamMb <= 0 -> DeviceClass.LOW   // a reading of 0 or less is "unknown" (some system images report 0): never read as "too little"
         f.totalRamMb >= STRONG_RAM_MB && f.cores >= STRONG_CORES -> DeviceClass.STRONG
         f.totalRamMb >= MIDDLE_RAM_MB && f.cores >= MIDDLE_CORES -> DeviceClass.MIDDLE
         else -> DeviceClass.LOW
@@ -90,8 +91,8 @@ object ModelAdvisor {
         if (cls != DeviceClass.STRONG) notes += AdviceNote.CLASS_NOT_MEASURED
         if (cls == DeviceClass.LOW && primary.relativeCost!! > LOW_BUDGET || lighter == null && cls != DeviceClass.STRONG) notes += AdviceNote.NO_LIGHTER_FILE
         notes += if (cls == DeviceClass.STRONG && larger != null) AdviceNote.LARGER_OPTIONAL else AdviceNote.LARGER_UNLIKELY_TO_PAY
-        if (f.availRamMb >= 0 && ModelMemory.decide(primary.sizeBytes, f.availRamMb shl 20) == ModelMemory.Verdict.REFUSE) notes += AdviceNote.LITTLE_FREE_MEMORY
-        if (f.totalRamMb < primary.minTotalRamMb) notes += AdviceNote.LITTLE_MEMORY_FOR_FILE
+        if (f.availRamMb > 0 && ModelMemory.decide(primary.sizeBytes, f.availRamMb shl 20, false, if (f.totalRamMb > 0) f.totalRamMb shl 20 else -1L) == ModelMemory.Verdict.REFUSE) notes += AdviceNote.LITTLE_FREE_MEMORY
+        if (f.totalRamMb in 1 until primary.minTotalRamMb.toLong()) notes += AdviceNote.LITTLE_MEMORY_FOR_FILE
         if (f.sdk in 1 until OLD_SDK) notes += AdviceNote.OLD_ANDROID
         return ModelAdvice(cls, primary, lighter, if (cls == DeviceClass.STRONG) larger else null, null, notes.distinct())
     }
