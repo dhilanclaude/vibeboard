@@ -870,13 +870,20 @@ public final class InputLogic {
      */
     private boolean mVbNumberSymbol; // vibeboard: the key code being processed was chosen from the popup of a number key (no automatic space after it)
 
+    // vibeboard: the keys that only change the layout (the same keys after which HeliBoard keeps the last composed word active)
+    private static boolean vbOnlySwitchesLayout(final int keyCode) {
+        return keyCode == KeyCode.SHIFT || keyCode == KeyCode.CAPS_LOCK || keyCode == KeyCode.SYMBOL_ALPHA || keyCode == KeyCode.ALPHA || keyCode == KeyCode.SYMBOL;
+    }
+
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mVbNumberSymbol = dev.vibeboard.layout.VbLayout.takeNumberSymbol(); // vibeboard
         mJustRevertedACommit = false;
         if (event.getCodePoint() > 0) mLatinIME.vbTyped(); // vibeboard: a character is typed (the paste chip's offer)
         dev.vibeboard.typing.EditorTrace.tag(event.isKeyRepeat() ? "repeat" : "key"); // vibeboard
-        mVbAutoSpaceKind = mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
+        // vibeboard: a key that only changes the layout (Shift, the symbols and letters keys) leaves the automatic space armed: a ")" or a closing quote
+        // typed from the symbols layout right after "word. " takes the space in front of it, as a mark typed without a layout change does
+        mVbAutoSpaceKind = vbOnlySwitchesLayout(event.getKeyCode()) ? dev.vibeboard.typing.AutoSpace.NONE : mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
         if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled(); // vibeboard
         vbUpdateSearching(settingsValues); // vibeboard
