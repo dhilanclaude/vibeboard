@@ -707,4 +707,54 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         tapKey('i'); tapKey('f'); tapKey('k'); type(" ")
         assertEquals("ifk ", text, "typed on purpose it stays (kept like any string): the acronym is only no longer a target of other strings")
     }
+
+    // ---------- sentence starts: an automatic capital is no evidence of a name (auto-capitalization on, a field that asks for sentence capitals) ----------
+
+    private fun sentenceCaps() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CAP, true) }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        setText("")
+    }
+
+    /** a tap on [ch] while the keyboard is shifted: automatically (a sentence start) or by the user's Shift */
+    private fun shiftedTap(ch: Char, element: helium314.keyboard.keyboard.KeyboardElement = helium314.keyboard.keyboard.KeyboardElement.ALPHABET_AUTOMATIC_SHIFTED, dxP: Float = 0f) {
+        FakeKeyboard.element = element
+        t += 180; VbCollect.onTap(TestKb.tap(ch.code, t, dxP, 0f)); key(ch.uppercaseChar().code)
+        FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET
+    }
+
+    @Test fun aSlipInTheFirstWordOfAFieldIsCorrectedAndKeepsItsAutomaticCapital() {
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cat ", text)
+        setText("")
+        shiftedTap('t'); tapKey('e'); tapKey('h'); type(" ")
+        assertEquals("The ", text, "a transposed first word: corrected, the capital stays")
+    }
+
+    @Test fun aWordTheUserKnowsKeepsItsProtectionWithAnAutomaticCapitalAndWithShift() {
+        FakeDictionary.user["cst"] = 111
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cst ", text, "known to the user's dictionaries: kept at a sentence start")
+        setText("so ")
+        shiftedTap('c', helium314.keyboard.keyboard.KeyboardElement.ALPHABET_MANUAL_SHIFTED); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("so Cst ", text, "capitalized with Shift: kept")
+    }
+
+    @Test fun aKnownNameAtASentenceStartStays() {
+        sentenceCaps()
+        shiftedTap('p'); typeTaps("aris"); type(" ")
+        assertEquals("Paris ", text)
+    }
+
+    @Test fun aSlipKeptInAnAddressFieldIsNotLearnedAndTheFirstWordOfTheNextFieldIsStillCorrected() {
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        repeat(3) { setText(""); slippedCat(); type(" ") }
+        assertEquals("cst ", text, "nothing corrects a word in an address field")
+        assertTrue(VbShadowFacilitator.learnedWords.none { it.equals("cst", true) }, VbShadowFacilitator.learnedWords.toString())
+        sentenceCaps()
+        shiftedTap('c'); tapKey('s', dxP = -0.45f); tapKey('t'); type(" ")
+        assertEquals("Cat ", text)
+    }
 }

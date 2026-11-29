@@ -4882,3 +4882,40 @@ Why: with key targets in a moving mode (Free) a key the language model is nearly
 - Typing: the entry is chosen in the popup like any other, which sends the key's code without coordinates (`PopupKeysKeyboardView.onKeyInput`: coordinates only where the popup keyboard has proximity-character correction, which it does not): the character goes through the normal typing path (composing word, decoder, capitalization) as a tap of that key would, with the word decoder seeing a letter without a touch position. DECISION on the touch statistics: such a letter is EXCLUDED from them: it was not a tap at that place, and a tap position taken as the key's center would teach the learned centers and the spreads a perfect tap. `VbTouch` ignores everything typed on a popup keyboard, so nothing was added for this (unit-tested: the entry has the key's code, no output text, and the popup keyboard sends no coordinates).
 - With "Long-press symbols use": all three choices work, because the popup is part of the key the choice picks (the popup of a covered key under `learned` / `printed`, the tap's key under `moving`); with the switch on every letter key has a popup, so the long press of a pick without a popup that used to stay a tap now opens one. The hold key (a long press while the hold is on finds the keys as taps do), the swipe-start allowance of build 124 (a slide toward a popup entry is not a swipe: the guard is unchanged and is checked with the new entries on the same side) and the drawing switch of build 144 (the picture switches at the long press as before) are untouched code paths.
 - Tests: `SelfPopupTest` (popup contents of every letter key of the shipped English layout with the switch off and on, in the unshifted, shifted, automatic-shift and caps-lock keyboards; the default entry unchanged; the own entry's code; the popup geometry, one step from the default, left at the right edge; no proximity correction), `InputLogicTest.popupLetterWithoutCoordinatesContinuesTheWord` (the typed path), the settings tests (default off, search).
+
+## 109. Capitals follow the text; nothing is learned in address and e-mail fields (branch capfix; no rule version change, no default changed, export schema unchanged)
+
+Found by typing in ordinary apps with the shipped defaults (auto-capitalization on, double-space period on, a model imported, so the word decoder on),
+a combination the earlier tests had not used.
+
+**A capital after a period only where a sentence starts.** After a mark that wants a space, HeliBoard keeps the phantom space state, and the automatic
+capitalization counts the phantom space as a space before the cursor (`getCurrentAutoCapsState`). Where the text refuses that space (the period of
+`www.` or `site.` in an ordinary field, `AddressRule`; or automatic spaces off), no space ever comes, yet the next letter was shifted:
+`www.site.com` came out as `Www.Site.com` in every field that asks for sentence capitals (the editor trace showed `mark-space
+[skipped:not-allowed:end]` and then a capital). Now the phantom space counts only where `insertAutomaticSpaceIfOptionsAndTextAllow` would insert it
+(`vbAutomaticSpaceAllowed`, the same test): the capital follows what the text will be. Related cases, now covered by `VbCapsFollowTextTest`:
+- a domain ending typed after the automatic space (`google. Com`) was joined again with its capital (`google.Com`); the capital that the automatic space
+  brought goes with the space (`google.com`); a capital typed with Shift stays;
+- an e-mail address whose local part has a period (`sam.jones@`) got the automatic space and a capital after `sam.` before anything told an address;
+  the word that reaches its `@` right after that automatic space is joined again the same way (`sam.jones@example.com`);
+- `)` or a closing quote typed from the symbols layout after `word.` did not take the automatic space (`this. )`, then no capital), because the
+  symbols key itself consumed the armed automatic space; keys that only switch the layout (Shift, Caps Lock, the symbols and letters keys, the same
+  list after which HeliBoard keeps the last composed word) now leave it armed;
+- unchanged and tested: `?` and `!`, a line break, `e.g.`, `3.14`, Backspace across the period (no capital), the double-space period, a typed space
+  absorbed after the automatic space (on and off).
+Known and left as it is: a period followed by a space is a sentence end for the text rule, also after an abbreviation (`Main St. Is`), and
+`file.txt` typed with the immediate automatic space becomes `file. Txt` (only domain endings and e-mail addresses are joined again).
+
+**Nothing is learned in address and e-mail fields.** HeliBoard's history learned every word typed in URI and e-mail fields, where nothing corrects a
+word (autocorrection is off there while the field holds an address). A typo typed into two or three such fields became a known word, and the decoder
+then protected it as typed everywhere: the first word of a message, typed `teh` and shown `Teh` by auto-capitalization, stayed `Teh`. The decoder
+itself was not the cause: it decodes the lower-case string and gives the output the typed word's case, so an automatic capital is no evidence of a
+name (tests in `VbDecoderCorrectsTest`: an automatically capitalized slip is corrected and keeps its capital; a word the user's dictionaries know
+keeps its protection with an automatic capital and with Shift; a known name at a sentence start stays). The personal store has never learned in
+these fields (`VbPersonal.usable`); HeliBoard's history now follows the same rule (the language confidences still follow the word). Learned capitals
+already ignore automatic capitals and sentence starts (`VbLearnedCapitalsTest`).
+
+The URL-field search mode (`vb_url_field_search_mode`, on by default) turns autocorrection on in a URI field as soon as its text holds a space; a
+web page's `<input type=url>` reports the same input type as a browser's address bar, so `snarfle snarfle snarfle` typed there is corrected after the
+first space, as in an address bar. That is the designed behavior and is unchanged; before this change the learning above made it look random (the
+word, once learned in the field, was protected the next time).
