@@ -114,6 +114,10 @@
     <string name="auto_cap">Auto-capitalization</string>
     <!-- Description for option to enable auto capitalization of sentences -->
     <string name="auto_cap_summary">Capitalize the first word of each sentence</string>
+    <string name="vb_autocap_message_start">Capitalize the first word of a message</string>
+    <string name="vb_autocap_message_start_summary">With auto-capitalization on: the first word typed into an empty field starts with a capital. Off: it does not (a capital still follows a sentence end inside the text). Needs auto-capitalization.</string>
+    <string name="vb_autocap_line_break">Capitalize after a line break</string>
+    <string name="vb_autocap_line_break_summary">With auto-capitalization on: the first word of a new line inside a text starts with a capital. Off: it does not. Needs auto-capitalization.</string>
     <!-- Option to edit personal dictionary.-->
     <string name="edit_personal_dictionary">Personal dictionary</string>
     <!-- Name of the main dictionary, as opposed to auxiliary dictionaries (medical/entertainment/sports...) -->
