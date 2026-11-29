@@ -17,15 +17,59 @@ import org.robolectric.RuntimeEnvironment
 class LlmSetupTest {
     private val ctx get() = RuntimeEnvironment.getApplication()
     private fun prefs() = ctx.getSharedPreferences("llm-setup-test-" + System.nanoTime(), Context.MODE_PRIVATE)
-
-    @Test fun theStepIsOfferedOnceAndNotWhenAModelIsImported() {
+    @Test fun theModelStepIsDoneOnceLeftOrWhenAModelIsImported() {
         val p = prefs()
-        assertTrue(LlmSetup.offerStep(p, modelInstalled = false))
-        assertTrue(LlmSetup.offerStep(p, modelInstalled = false), "still offered until it was opened and left")
-        assertFalse(LlmSetup.offerStep(p, modelInstalled = true), "never when a model is there")
-        LlmSetup.markSeen(p)                                   // skipped or done
-        assertFalse(LlmSetup.offerStep(p, modelInstalled = false), "shown once")
-        assertFalse(LlmSetup.offerStep(p, modelInstalled = true))
+        assertFalse(LlmSetup.modelStepDone(p, modelInstalled = false))
+        assertFalse(LlmSetup.modelStepDone(p, modelInstalled = false), "not done until it was left")
+        assertTrue(LlmSetup.modelStepDone(p, modelInstalled = true), "done when a model is there")
+        LlmSetup.markSeen(p)                                   // continued without a model, or continued after an import
+        assertTrue(LlmSetup.modelStepDone(p, modelInstalled = false), "shown once")
+        assertTrue(LlmSetup.modelStepDone(p, modelInstalled = true))
+    }
+
+    @Test fun theStepsComeInTheOrderEnableModelSwitchDone() {
+        fun step(enabled: Boolean, selected: Boolean, done: Boolean) = LlmSetup.wizardStep(enabled, selected, done)
+        val enable = LlmSetup.WizardStep.ENABLE; val model = LlmSetup.WizardStep.MODEL
+        val switch = LlmSetup.WizardStep.SWITCH; val done = LlmSetup.WizardStep.DONE
+        assertEquals(enable, step(enabled = false, selected = false, done = false))
+        assertEquals(enable, step(enabled = false, selected = false, done = true), "a model from before does not skip enabling")
+        assertEquals(model, step(enabled = true, selected = false, done = false), "enabled: the model comes before the switch")
+        assertEquals(model, step(enabled = true, selected = true, done = false), "already selected: the model step is still not skipped")
+        assertEquals(switch, step(enabled = true, selected = false, done = true), "model imported or skipped: switch")
+        assertEquals(done, step(enabled = true, selected = true, done = true))
+        assertEquals(listOf(0, 1, 2, 3, 4), LlmSetup.WizardStep.entries.map { it.number }, "the numbers are the step indicator's, in order")
+    }
+
+    @Test fun theWholePathFollowsTheStateAtEachStage() {
+        val p = prefs()
+        fun now(enabled: Boolean, selected: Boolean, installed: Boolean) = LlmSetup.wizardStep(enabled, selected, LlmSetup.modelStepDone(p, installed))
+        assertEquals(LlmSetup.WizardStep.ENABLE, now(false, false, false))
+        assertEquals(LlmSetup.WizardStep.MODEL, now(true, false, false))              // back from the system settings
+        assertEquals(LlmSetup.WizardStep.SWITCH, now(true, false, true))              // imported (the person may leave before Continue)
+        assertEquals(LlmSetup.WizardStep.DONE, now(true, true, true))
+        val q = prefs()                                                               // the other path: continue without a model
+        LlmSetup.markSeen(q)
+        assertEquals(LlmSetup.WizardStep.SWITCH, LlmSetup.wizardStep(true, false, LlmSetup.modelStepDone(q, false)))
+        assertEquals(LlmSetup.WizardStep.DONE, LlmSetup.wizardStep(true, true, LlmSetup.modelStepDone(q, false)))
+    }
+
+    @Test fun theRelaunchAfterTheDownloadPageStartsAtTheModelStepEvenWithTheKeyboardSelected() {
+        val p = prefs()
+        LlmSetup.markBrowserTrip(p)
+        assertTrue(LlmSetup.browserTripPending(p, modelInstalled = false), "the settings activity shows the wizard")
+        assertEquals(LlmSetup.WizardStep.MODEL, LlmSetup.wizardStep(true, true, LlmSetup.modelStepDone(p, false)))
+        assertEquals(LlmSetup.WizardStep.MODEL, LlmSetup.wizardStep(true, false, LlmSetup.modelStepDone(p, false)))
+        LlmSetup.markSeen(p)
+        assertFalse(LlmSetup.browserTripPending(p, modelInstalled = false), "leaving the step ends the trip")
+    }
+
+    @Test fun theMainCardIsForThoseWithoutAModelAndNotDismissed() {
+        assertTrue(LlmSetup.mainCardShown(modelInstalled = false, dismissed = false), "skipped in the wizard: the card is there (skipping does not dismiss it)")
+        assertFalse(LlmSetup.mainCardShown(modelInstalled = true, dismissed = false), "imported in the wizard: not shown again")
+        assertFalse(LlmSetup.mainCardShown(modelInstalled = false, dismissed = true))
+        assertFalse(LlmSetup.mainCardShown(modelInstalled = true, dismissed = true))
+        val p = prefs(); LlmSetup.markSeen(p)
+        assertFalse(p.contains(PREF_MODEL_CARD_DISMISSED), "continuing without a model writes only the seen flag")
     }
 
     @Test fun aTripToTheDownloadPageReopensTheModelStepUntilItIsShownAgain() {
@@ -68,7 +112,7 @@ class LlmSetupTest {
         val after = ModelStore.installedIn(dir, listOf(pinned))
         assertEquals("Test model", after?.known?.title)
         assertEquals(LlmSetup.Summary.KNOWN, LlmSetup.summary(after))
-        assertFalse(LlmSetup.offerStep(prefs(), modelInstalled = ModelStore.looksInstalled(dir)), "no step once imported")
+        assertTrue(LlmSetup.modelStepDone(prefs(), modelInstalled = ModelStore.looksInstalled(dir)), "no step once imported")
     }
 
     @Test fun theOfferedFileIsTheCatalogDefaultWithAPinnedLink() {

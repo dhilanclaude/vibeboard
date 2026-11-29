@@ -52,15 +52,4 @@ class ModelDependentsTest {
         SwitchPlan.turnOn(s, ModelDependents.entries()); SwitchPlan.undo(s, ModelDependents.entries())
         assertFalse(p.contains(ModelKeyPriors.PREF)); assertFalse(SwitchPlan.turnOn(s, ModelDependents.entries()).any { it.newly }, "undone: not turned on again")
     }
-
-    @Test fun theSetupStepOpensByItselfOnceAndNeverWhenAModelIsThere() {
-        val p = prefs()
-        assertTrue(LlmSetup.autoOpen(p, modelInstalled = false))
-        LlmSetup.markAutoShown(p)
-        assertFalse(LlmSetup.autoOpen(p, modelInstalled = false), "once")
-        assertTrue(LlmSetup.offerStep(p, modelInstalled = false), "the row on the last step stays until skipped or done")
-        assertFalse(LlmSetup.autoOpen(prefs(), modelInstalled = true))
-        val q = prefs(); LlmSetup.markSeen(q)
-        assertFalse(LlmSetup.autoOpen(q, modelInstalled = false), "skipped: never again")
-    }
 }

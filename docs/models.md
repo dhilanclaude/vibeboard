@@ -42,8 +42,7 @@ by identity so that their settings apply; only published entries with a page are
 
 ## Importing
 
-1. Open the keyboard's settings. Until a model is installed there is a card at the top ("Add a language model (recommended)"), the setup
-   wizard has the same step after the keyboard is enabled, and the Language model screen has it too.
+1. The setup wizard asks for it as its second step: first enable the keyboard in the system settings, then the model (the recommended file, the download page, the import), then switch to the keyboard. "Continue without a model" skips it; without a model the keyboard chooses between words less well. Later, until a model is installed, there is a card at the top of the keyboard's settings ("Add a language model (recommended)"), and the Language model screen has the same steps.
 2. "Open the download page" opens the page of the recommended file in your browser. Download the `.gguf` file.
 3. "Import the downloaded file" opens the system file picker. Choose the file. The keyboard copies it into its private storage, computes its
    SHA-256 on a background thread, and says which of these it is: a known file (matches the published one), an unknown model file (valid

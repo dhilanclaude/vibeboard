@@ -87,7 +87,7 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
 
 ## Language model
 
-The language model is optional and **not bundled**. Until one is installed, the setup wizard, a card at the top of the settings and the Language
+The language model is optional and **not bundled**. The setup wizard asks for one as its second step (after enabling the keyboard, before switching to it; it can be skipped with "Continue without a model"). Until one is installed, a card at the top of the settings and the Language
 model screen suggest one and show the file recommended for your phone (a small pure function of its memory, cores, 64-bit support and Android
 version; the project's own 39 MB file `vibeboard-tt38m-v1-Q8_0.gguf` for most phones, nothing below 2 GB of memory). Which file for which phone,
 the numbers behind it, where to get it and how to import it are in [docs/models.md](docs/models.md). The app never downloads anything: you get the

@@ -134,7 +134,7 @@ fun MainModelCard() {
     val ctx = LocalContext.current
     val import = rememberLiveImport()
     var dismissed by remember { mutableStateOf(ctx.prefs().getBoolean(PREF_MODEL_CARD_DISMISSED, false)) }
-    if (!dismissed) ModelSuggestCard(import, dismissible = true) { ctx.prefs().edit { putBoolean(PREF_MODEL_CARD_DISMISSED, true) }; dismissed = true }
+    if (LlmSetup.mainCardShown(import.installed != null, dismissed)) ModelSuggestCard(import, dismissible = true) { ctx.prefs().edit { putBoolean(PREF_MODEL_CARD_DISMISSED, true) }; dismissed = true }
     ModelImportDialogs(import)
 }
 
