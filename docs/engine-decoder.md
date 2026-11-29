@@ -5067,3 +5067,77 @@ A person who had just switched to the keyboard could take that for the end of th
 **Relaunch and the download page.** Unchanged in mechanism: tapping a download button marks the trip; coming back to the step ends it; if the app's activity was ended meanwhile, the settings activity shows the wizard again (`browserTripPending`) and the wizard starts at the model step because that step is not done (enabled, with or without the keyboard selected). Skipping does not dismiss the card on the main settings screen, so a person who continued without a model still gets it; a person who imported one does not (`LlmSetup.mainCardShown`).
 
 **Tests.** LlmSetupTest: `wizardStep` for every combination that matters (not enabled; enabled and not done, selected or not; done; the model from before does not skip enabling), the path at each stage with a model imported and with "continue without", the relaunch after a trip with the keyboard selected, the card after skip and after import. The emulator scripts that drive the wizard (flow_wizard, the profile walk) have to tap the model step before "Switch input methods".
+
+## 116. The constants against public typists (branch p3-tune, 2026-11-29; rule version 31; no default setting changed, export schema unchanged)
+
+About 66 constants were chosen by sweeping them against a simulated typist (sections 4, 5.3, 20, 25, 41, 57). That typist's spread, tail and
+slips were partly taken from one person's taps before they were replaced by public defaults, and the constants were never swept again. This
+section sweeps them again against many public typists, each with their own touch, and keeps a third of the typists out of every choice.
+
+**The public typists.** How We Type (Jiang et al., CHI 2020): 30 people, each in two postures (one finger; two thumbs), 20 Finnish sentences
+each, 28,100 logged taps. Labels: the first attempt at each position of a sentence (taps later deleted included) aligned to the intended
+sentence (optimal string alignment); retyped positions take the final text's alignment. The keyboard's cells are reconstructed from where the
+logged key changes (pitch 129 px, rows 1.78 pitches; the cells give the logged key for 98.75 % of taps). Per person and posture (60 typists, 400
+to 750 taps, about 60 words): key offsets and spreads in pitches (the sums `TouchModel.fit` takes), the tail weight and scale and the slip share
+chosen by empirical Bayes over a held-out likelihood grid (`EvalMain typistcheck mode=grid`; the population prior favors a broad mixture, 40 %
+of taps 1.5 x the variance, over 4 % x 4; per-typist differences are not identifiable from 400 taps: 0.002 nats per tap), the space bar's
+spread from robust moments (median and 1.4826 x MAD; x 1.3, set on the training typists so that their space taps land on a letter as often as the
+real ones), and per word the shares of extra, missed, swapped and far-substituted letters and of omitted spaces, shrunk toward the population with
+300 pseudo-words. 10 people (20 typists) are held out entirely.
+
+**Simulator fixes found by the check.** (1) The touch model makes about 2 of the 7 substitutions per 1,000 letter taps that go to a letter
+not adjacent to the aimed one; the rest are sequence or spelling slips: `SimRates.farSubWord` (counter `words.sub_far`) adds them per word.
+(2) Plain moments of the space taps (a narrow core plus a few taps far up) made the simulated thumb miss the bar 3 to 4 times as often as the
+real taps: robust moments instead.
+
+**Validation** (`EvalMain typistcheck mode=check`: each held-out typist's model fitted on half of its sentences, its draws registered by the
+reconstructed cells, against the real taps of the other half), per 1,000 aimed taps, real / simulated: letters registering another key 63.8 /
+60.8 (adjacent in the same row 47.1 / 46.2, the row above 0.4 / 0.7, below 2.9 / 3.7, the space bar 1.7 / 0.8, a letter further away 7.2 / 1.7
+from the touch model, the rest now per word); per typist the simulated wrong-key rate follows the real one (r 0.91; 18 of 20 within the binomial
+95 % interval), one average typist for everyone does not (r 0.29). Space taps registering a letter 24.6 / 18.2 (about one standard error).
+Word-level first-attempt classes of the held-out typists against the training shares: all within the Poisson 95 % interval except extra
+adjacent letters (4 against 1). Not modeled: timing in the word decision, the side of the bar a thumb taps, Finnish text (English text is typed).
+
+**Sweeps.** 40 training typists, 3,000 words each of the benchmark's public text (formal, casual, casual with must-stay strings and Wikipedia
+misspellings), every value on the same taps; key decisions on 1,500 words each; stray spaces 500; the model-in-the-loop mixture re-decided
+offline from feature dumps (1,200 words per typist). The choice is made on the training typists; the 20 held-out typists test it (difference
+with a 95 % interval from a bootstrap over typists). A value changes only where the held-out typists improve with an interval that excludes
+zero and no other metric gets worse.
+
+**Changed.**
+- Key targets with the touch tail (the fresh-install configuration): the context weight starts at (and its learner shrinks toward) 0.75 in
+  Protected, 1.0 in Balanced and Free (`KeyPriors.GAMMA_TAIL_*`, were 0.5 in all three). Held-out typists, wrong letter keys per 1,000 taps:
+  Protected 25.2 -> 24.4 (-0.75 [-1.17, -0.38]), Balanced (cap 6) 24.7 -> 19.0 (-5.7 [-7.2, -4.1]), Free 23.9 -> 16.3 (-7.6 [-9.7, -5.5]).
+  The per-typist best weights: median 0.75 / 1.0 / 1.0 to 1.25. The learner still moves each user's weight (bounds 0.2 to 2.0).
+- Stray spaces: the join of two tokens needs 4 nats (`LiveParams.JOIN_MARGIN`, was 5). Held-out typists, sentences with a stray space:
+  words wrong 7.96 -> 7.74 % (-0.21 [-0.41, -0.06]); clean sentences 5.13 -> 5.12 % (-0.01 [-0.04, 0.00]). The training typists' best value
+  is 3 or lower; 4 is the step with no metric worse on the held-out typists.
+- Key centers per posture wait for the calibration: until both one-thumb calibration rounds are stored the decision keeps the pooled centers
+  (as with the switch off); the detector, the per-posture sums and the shadow counters keep learning (`VbPosture.decidingTable`, `calibrated`).
+  Simulated new users (30 two-thumb typists of How We Type, 3 runs each; one-thumb centers built from an assumed geometry as in section 63: on the far
+  half 0.04 pitches per key of reach toward the thumb, spread +6 % per key; timing from the same person's two-thumb and one-finger sessions; the
+  detector without touch angles, the side read by a scenario), wrong keys per 1,000 letter taps with the centers in effect against without:
+  never one-handed +0.30 (words 1-200, not significant), +0.61 [+0.25, +0.99] (201-1,000), +0.16 [+0.08, +0.24] (1,001-5,000); one-handed
+  for a tenth of the words +0.2 / +0.6 / 0.0; half of the words -1.0 [-1.3, -0.7] after 1,000 words only if the side is read right, none if it
+  is read wrong most of the time (a scenario). The cost for two-thumb typists comes from
+  timing-only false one-thumb calls early on and from the two-thumb table being a less-shrunk copy of the pooled one; with the pooled centers
+  for the two-thumb state the cost is +0.49 in words 201-1,000 and none afterwards. Calibration gives the side model (section 83).
+
+**Not changed** (at or near the public optimum, flat, or a trade): the decoder's alpha (1.6 is the minimum of words wrong + 2 x false
+corrections; lower alphas fix more and change more typed-as-meant words), margins, apostrophe and unknown-word margins, spelling rate, assumed
+slip, omitted-space prior, short-word protection (lower values gain plain-text words and lose must-stay strings and lone letters), the
+mixture's weights 0.2 / 0.45 and margin 0.5, its short margins and top 4 (one-letter margin 1.5 and two-letter margin 0 gain words and lose
+false corrections or are not measured on must-stay text), Protected's cap 3 and core 0.5 (4 or 5 and 0.3 to 0.4 have 0.4 to 0.8 fewer wrong keys
+per 1,000 but weaken what Protected promises), beam 32 (64 gains 0.03 to 0.06 points at twice the time). The single-Gaussian context weight
+(`KeyPriors.GAMMA`) shows the same optimum as the tail's (0.75 / 1.0 / 1.25) but is one value for three modes that also anchors the shadow rule;
+it is no longer the fresh-install term and is left for a later change.
+
+**How much typists differ.** Learned on the phone: mean offset across 0.04 +- 0.07 pitches, up/down 0.13 +- 0.11 (taps land below the
+center for most); spread 0.22 +- 0.04 across, 0.23 +- 0.03 up/down; the best context weight 0.75 to 1.25 (p10 to p90). Not learned: for every
+decoder constant the held-out typist served worst by the shipped value loses at most 0.43 points of words wrong + 2 x false corrections
+against its own best value chosen on other text (cross-fitted; alpha 0.43, spelling rate 0.42, short-word bonus 0.41, the rest 0.3 or less);
+the median typist loses nothing. The two most worth learning per user next: alpha (the n-gram's weight against touch) and the spelling rate.
+
+**Tooling** (engine-eval): `EvalMain typistcheck` (held-out likelihood grid and the registered-key check of a typist against real labeled
+taps), `SimRates.farSubWord`. The per-typist fits, the sweeps and their summaries are scripts outside the repository that take the public data
+as input; they can be run again when it grows.

@@ -27,7 +27,7 @@ class LiveDecoderParamsTest {
         DecoderParams(alpha = 1.6, margin = if (ngram) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03), channel = channel,
             shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = if (ngram) 2.0 else null,
             shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0, pOmitHyphen = 0.2, pStraySpace = 0.001, pBkspLetter = 0.9, bkspLive = bkspLive,
-            joinMargin = 5.0, pDoubleSpace = 0.0005, endMargin = 4.0)
+            joinMargin = 4.0, pDoubleSpace = 0.0005, endMargin = 4.0)   // join margin 4 since rule version 31 (was 5)
 
     private fun same(a: Any?, b: Any?, path: String, out: MutableList<String>) {
         if (a === b) { out += path; return }
@@ -74,7 +74,7 @@ class LiveDecoderParamsTest {
         assertEquals(2.0, LiveDecoder.APOSTROPHE_MARGIN); assertEquals(2.0, LiveDecoder.UNKNOWN_MARGIN_NGRAM); assertEquals(32, LiveDecoder.BEAM)
         assertEquals(0.03, LiveDecoder.SPELLING_RATE); assertEquals(2.5, LiveDecoder.SHORT_UNKNOWN_BONUS); assertEquals(3, LiveDecoder.SHORT_UNKNOWN_MAX_LEN)
         assertEquals(listOf(0.0, 2.5, 1.0), LiveDecoder.SHORT_MARGINS.toList()); assertEquals(4.0, LiveDecoder.CHAT_LETTER_BONUS)
-        assertEquals(0.2, LiveDecoder.P_OMIT_HYPHEN); assertEquals(0.001, LiveDecoder.P_STRAY_SPACE); assertEquals(5.0, LiveDecoder.JOIN_MARGIN)
+        assertEquals(0.2, LiveDecoder.P_OMIT_HYPHEN); assertEquals(0.001, LiveDecoder.P_STRAY_SPACE); assertEquals(4.0, LiveDecoder.JOIN_MARGIN)
         assertEquals(0.0005, LiveDecoder.P_DOUBLE_SPACE); assertEquals(4.0, LiveDecoder.END_MARGIN); assertEquals(0.9, LiveDecoder.P_BKSP_LETTER)
     }
 }
