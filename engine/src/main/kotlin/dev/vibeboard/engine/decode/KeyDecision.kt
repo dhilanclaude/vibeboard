@@ -13,7 +13,7 @@ package dev.vibeboard.engine.decode
  *
  * History of [VERSION]: 1 one shared width, printed centers; 2 learned centers; 3 two widths (across and up/down); 4 slip tail (the touch term is a mixture
  * with the neighboring keys' Gaussians). [TAIL_VERSION] 1: 4 % x 4 (section "A touch term with a tail"). Mode rules: all 0 (Free's cap and core of builds
- * 125 to 132 were not given a number of their own; its margin model is uncapped again since 133). A copy of the learner that records no version (written
+ * 125 to 132 were not given a number of their own; its margin model is uncapped again since 133). [BALANCED_RULE] 1: Balanced's cap 6 nats (was 5; docs section 113). A copy of the learner that records no version (written
  * before this existed) counts as unknown and is dropped.
  */
 object KeyDecision {
@@ -21,7 +21,7 @@ object KeyDecision {
     const val TAIL_VERSION = 1
     const val FREE_RULE = 0
     const val PROTECTED_RULE = 0
-    const val BALANCED_RULE = 0
+    const val BALANCED_RULE = 1
 
     /** the version a learner block of [mode] and the touch term [tail] is stored with (the single Gaussian's blocks: [VERSION] while every mode rule is 0) */
     fun version(mode: TapMode, tail: Boolean): Int {

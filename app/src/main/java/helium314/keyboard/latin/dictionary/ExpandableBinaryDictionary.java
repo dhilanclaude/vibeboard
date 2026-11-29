@@ -433,6 +433,73 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         }
     }
 
+    /** vibeboard: receives one entry of a dictionary: the word, its probability (NOT_A_PROBABILITY: kept but not yet shown) and the time it was last used, in seconds (-1: unknown) */
+    public interface VbEntrySink { void entry(String word, int probability, int timestampSeconds); }
+
+    /**
+     * vibeboard: calls [sink] with EVERY word of this dictionary (also those without a probability yet, such as history entries of a word used once), for the list of
+     * what the keyboard keeps. Read-only, under the read lock, on the calling thread (a background thread, never typing). Returns false if the dictionary is not loaded
+     * yet or the lock was not free within the usual time.
+     */
+    public boolean vbForEachEntry(final VbEntrySink sink) {
+        boolean lockAcquired = false;
+        try {
+            lockAcquired = mLock.readLock().tryLock(TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS, TimeUnit.MILLISECONDS);
+            if (!lockAcquired || mBinaryDictionary == null) return false;
+            int token = 0;
+            do {
+                final BinaryDictionary.GetNextWordPropertyResult next = mBinaryDictionary.getNextWordProperty(token);
+                final WordProperty p = next.mWordProperty;
+                if (p.mWord != null && !p.mWord.isEmpty() && !p.mIsBeginningOfSentence && p.mProbabilityInfo != null)
+                    sink.entry(p.mWord, p.mProbabilityInfo.mProbability, p.mProbabilityInfo.mTimestamp);
+                token = next.mNextToken;
+            } while (token != 0);
+            return true;
+        } catch (final InterruptedException e) {
+            return false;
+        } finally {
+            if (lockAcquired) mLock.readLock().unlock();
+        }
+    }
+
+    /**
+     * vibeboard: removes the unigram entries of [words] (with every pair that has them) and rewrites the file at once (flush with garbage collection), so that the
+     * removed words are not left in unused parts of the file. Runs on the keyboard's background thread, in order with the other updates.
+     */
+    public void vbRemoveWords(final java.util.Collection<String> words) {
+        final ArrayList<String> list = new ArrayList<>(words);
+        reloadDictionaryIfRequired();
+        asyncExecuteTaskWithWriteLock(() -> {
+            final BinaryDictionary binaryDictionary = getBinaryDictionary();
+            if (binaryDictionary == null) return;
+            for (final String w : list) binaryDictionary.removeUnigramEntry(w);
+            binaryDictionary.flushWithGC();
+        });
+    }
+
+    /**
+     * vibeboard: removes every word whose entry was last used at or after [sinceSeconds] (the history keeps that time for each entry: the forgetting curve needs it).
+     * A word typed long ago and typed again in the window goes too (its entry has the later time); a pair of two older words stays. The file is rewritten at once.
+     */
+    public void vbRemoveSince(final int sinceSeconds) {
+        reloadDictionaryIfRequired();
+        asyncExecuteTaskWithWriteLock(() -> {
+            final BinaryDictionary binaryDictionary = getBinaryDictionary();
+            if (binaryDictionary == null) return;
+            final ArrayList<String> doomed = new ArrayList<>();
+            int token = 0;
+            do {
+                final BinaryDictionary.GetNextWordPropertyResult next = binaryDictionary.getNextWordProperty(token);
+                final WordProperty p = next.mWordProperty;
+                if (p.mWord != null && !p.mWord.isEmpty() && !p.mIsBeginningOfSentence && p.mProbabilityInfo != null
+                        && p.mProbabilityInfo.mTimestamp >= sinceSeconds) doomed.add(p.mWord);
+                token = next.mNextToken;
+            } while (token != 0);
+            for (final String w : doomed) binaryDictionary.removeUnigramEntry(w);
+            binaryDictionary.flushWithGC();
+        });
+    }
+
     @Override
     public int getMaxFrequencyOfExactMatches(final String word) {
         reloadDictionaryIfRequired();

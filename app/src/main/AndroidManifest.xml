@@ -124,9 +124,9 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <queries>
         <!-- To detect other IMEs -->
         <intent>
-            <!-- changed to * as it's supposed to help with finding other keyboard apps, see https://github.com/HeliBorg/HeliBoard/issues/1340 -->
-            <!--<action android:name="android.view.InputMethod" />-->
-            <action android:name="*" />
+            <!-- vibeboard: only the keyboards (services that answer android.view.InputMethod), not every app that has any intent filter: HeliBoard had changed this to the
+                 wildcard action "*", which makes nearly every installed app visible to the keyboard, see https://github.com/HeliBorg/HeliBoard/issues/1340 -->
+            <action android:name="android.view.InputMethod" />
         </intent>
 
         <!-- To detect names of installed apps -->

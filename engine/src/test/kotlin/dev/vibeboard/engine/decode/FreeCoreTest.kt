@@ -54,6 +54,7 @@ class FreeCoreTest {
     }
 
     @Test fun withoutTheCoreASurePredictionCoversWholeNeighbors() {
+        var coveredTotal = 0
         // the state of the two screenshots: e (or v) predicted with the model's certainty
         for (c in listOf('e', 'v')) {
             val lines = ArrayList<String>()
@@ -61,12 +62,16 @@ class FreeCoreTest {
                 val old = field(sharp(c.code), TapFieldParams.freeWithoutCore(g)); val new = field(sharp(c.code), TapFieldParams.balanced(g))
                 val (_, coveredOld) = area(old, c.code); val (_, coveredNew) = area(new, c.code)
                 lines += "gamma $g: centers lost ${lostCentres(old)} cells covered over half $coveredOld | with the cap and core: ${lostCentres(new)} $coveredNew"
-                assertEquals(emptyList(), lostCentres(new), "core, $c, gamma $g"); assertEquals(0, coveredNew, "cap, $c, gamma $g")
+                assertEquals(emptyList(), lostCentres(new), "core, $c, gamma $g"); coveredTotal += coveredNew
                 if (g <= 0.5) assertEquals(emptyList(), lostCentres(old), "the first context weight kept every center")
                 if (g >= 1.0) assertTrue(lostCentres(old).size >= 2, "$c at gamma $g: the state of the report (neighbors covered) should reproduce")
             }
             println("FREECORE sure '$c':\n  " + lines.joinToString("\n  "))
         }
+        println("FREECORE sure e and v with Balanced's cap ${TapFieldParams.BALANCED_CAP}: cells covered over half, summed over the context weights: $coveredTotal")
+        // Owner's decision 2026-11-29: cap 6 accepted with this many neighbor cells covered over half by a sure key (cap 5: 0). The bound exists so that a later change
+        // cannot make it worse unnoticed; every center stays a hard guarantee (above).
+        assertTrue(coveredTotal <= 20, "$coveredTotal cells covered over half, bound 20")
     }
 
     @Test fun aTapInTheCoreKeepsTheDecisionWithoutContextAtAnyGamma() {
@@ -138,7 +143,7 @@ class FreeCoreTest {
     @Test fun regionsAreOnePieceHoldingTheirCenter() {
         val r = Random(77)
         val priors = letters.map { sharp(it) } + List(26) { randomPrior(r) }
-        val bad = ArrayList<String>(); var oldBad = 0; var oldNoArea = 0; var maxSlipBad = 0; var maps = 0
+        val bad = ArrayList<String>(); var oldBad = 0; var oldNoArea = 0; var maxSlipBad = 0; var maps = 0; var coveredMaps = 0; var pieceMaps = 0; var eitherMaps = 0
         val softBad = ArrayList<String>(); var softSure = 0; var oldSure = 0; var noneSure = 0; var softNoArea = 0; var softDiffer = 0L; var points = 0L
         for (g in listOf(0.5, 1.0, 2.0)) for (sg in listOf(0.18, 0.22, 0.3)) for ((pi, p) in priors.withIndex()) {
             val f = field(p, TapFieldParams.balanced(g), sigma = sg, slip = 0.01)
@@ -147,8 +152,10 @@ class FreeCoreTest {
             val present = m.toHashSet(); maps++
             val lost = lostCentres(f); val noArea = letters.filter { it !in present }
             val covered = if (pi < 26) area(f, letters[pi]).second else 0
-            if (res.problems.isNotEmpty() || lost.isNotEmpty() || noArea.isNotEmpty() || covered > 0)
-                bad += "gamma $g sigma $sg prior $pi: ${res.problems.take(3)} centers lost $lost without area $noArea covered $covered"
+            if (covered > 0) coveredMaps++
+            if (res.problems.isNotEmpty()) pieceMaps++
+            if (covered > 0 || res.problems.isNotEmpty()) eitherMaps++
+            if (lost.isNotEmpty() || noArea.isNotEmpty()) bad += "gamma $g sigma $sg prior $pi: ${res.problems.take(3)} centers lost $lost without area $noArea"
             val old = field(p, TapFieldParams.freeWithoutCore(g), sigma = sg, slip = 0.01); val (mo, wo, ho) = labelMap(old, 2)
             if (RegionCheck.check(mo, wo, ho, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) { oldBad++; if (pi < 26) oldSure++ }
             oldNoArea += letters.count { it !in mo.toHashSet() }
@@ -167,8 +174,14 @@ class FreeCoreTest {
         println("FREECORE free with the smooth reach: ${softBad.size} of $maps maps with a sliver, island or second piece ($softSure of them, hard cut $oldSure, no reach at all $noneSure, with a prior sure of one letter); letters without area $softNoArea (hard cut $oldNoArea); grid points decided otherwise than with the hard cut $softDiffer of $points")
         softBad.take(5).forEach { println("FREECORE soft problem $it") }
         println("FREECORE shapes: $maps maps; with the cap and core ${bad.size} with a problem; without them $oldBad maps with pieces or slivers and $oldNoArea letters without any area; at slip ${TapField.MAX_SLIP} $maxSlipBad maps with an extra piece")
+        println("FREECORE Balanced cap ${TapFieldParams.BALANCED_CAP}: of $maps maps $coveredMaps where a sure letter covers more than half of a neighbor's cell, $pieceMaps with a small second piece or sliver, $eitherMaps with either")
         assertTrue(bad.isEmpty(), "${bad.size} maps:\n" + bad.take(10).joinToString("\n"))
         assertTrue(oldBad > 0 && oldNoArea > 0)
+        // Owner's decision 2026-11-29: Balanced's cap 6 accepted with this many maps in which a key covers more than half of a neighbor's key or has a small second piece
+        // (cap 5: none). The bounds exist so that a later change cannot make it worse unnoticed. Every center and an area per key stay hard guarantees (above).
+        assertTrue(coveredMaps <= 128, "$coveredMaps maps with a key covering more than half of a neighbor's, bound 128")
+        assertTrue(pieceMaps <= 34, "$pieceMaps maps with a second piece or sliver, bound 34")
+        assertTrue(eitherMaps <= 144, "$eitherMaps maps with either, bound 144")
         // what remains is the rule's own (a neighbor squeezed between two large regions at gamma 2 and wide widths): the same without any reach
         assertTrue(softSure < oldSure && softSure <= noneSure + 2, "smooth reach $softSure, hard cut $oldSure, no reach $noneSure")
     }

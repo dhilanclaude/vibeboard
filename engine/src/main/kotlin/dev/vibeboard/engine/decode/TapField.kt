@@ -14,7 +14,7 @@ enum class TapMode {
     PROTECTED,
     /** the single decision function without core and cap (a sure key may cover its neighbors); the space bar's floor stays; beyond one pitch a smooth penalty ([TapFieldParams.softReach]) */
     FREE,
-    /** between the two: the context lead capped at 5 nats and the central 40 % of a key decided without context (stored "balanced"; last in the enum so that no stored ordinal moves) */
+    /** between the two: the context lead capped at [TapFieldParams.BALANCED_CAP] nats (6) and the central 40 % of a key decided without context (stored "balanced"; last in the enum so that no stored ordinal moves) */
     BALANCED;
 
     /** the stored value of the setting */
@@ -95,8 +95,12 @@ class TapFieldParams(
         const val BALANCED_CORE = 0.4
         /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
         const val BALANCED_TAPER_END = 0.6
-        /** the largest lead of one key's context term over another's in Balanced (nats; about 150 to 1): below the evidence of a clean hit (see [balanced]) */
-        const val BALANCED_CAP = 5.0
+        /**
+         * the largest lead of one key's context term over another's in Balanced (nats; about 400 to 1), at the evidence of a clean hit (see [balanced]):
+         * 6 rather than 5 from the public-text simulation (a typist with the touch shape of public taps, How We Type: about 1.3 fewer wrong keys per
+         * 1,000 taps at context weight 1; a moderate typist 0.6, a Gaussian one 0.1), with every key keeping its center and an area (FreeCoreTest, TapFieldTailTest; docs section 113)
+         */
+        const val BALANCED_CAP = 6.0
         /** Free's smooth reach (pitches): half a pitch past the one-pitch reach costs 2 nats, one pitch 8 */
         const val FREE_SOFT_REACH = 0.25
         /** beyond this reach penalty (nats) a key is not looked at */
