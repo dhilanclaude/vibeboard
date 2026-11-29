@@ -216,13 +216,30 @@ object KeyBorders {
      * their background to them. A picture that is not for this keyboard, theme or field draws nothing (the keys are drawn as they are).
      */
     @JvmStatic fun begin(canvas: Canvas, view: MainKeyboardView, keyboard: Keyboard) {
+        val t0 = System.nanoTime()
+        try { beginImpl(canvas, view, keyboard) } catch (_: Throwable) { owned = null; applied = null }   // never a crash in onDraw: the keys are drawn as they are
+        if (applied != null) {
+            drawNs += System.nanoTime() - t0; drawN++
+            if (drawN >= DRAW_LOG) { android.util.Log.d("VbKeyBorders", "onDraw of the shapes: mean ${drawNs / drawN / 1000} us over $drawN draws"); drawNs = 0L; drawN = 0 }
+        }
+    }
+
+    /** onDraw's cost of the shapes (debug log every [DRAW_LOG] draws): ns summed, and the number */
+    private var drawNs = 0L
+    private var drawN = 0
+    private const val DRAW_LOG = 100
+
+    private fun beginImpl(canvas: Canvas, view: MainKeyboardView, keyboard: Keyboard) {
         val sh = try { KeyViz.borderShapes(view, keyboard) } catch (_: Throwable) { null }
         if (sh == null) {
             owned = null
             if (applied != null) { applied = null; KeyLabels.shapesGone() }
             return
         }
-        if (sh !== applied) { applied = sh; KeyLabels.attach(view); KeyLabels.shapeTargets(sh.labelTargets, sh.covered) }
+        if (sh !== applied) {
+            applied = sh; KeyLabels.attach(view); KeyLabels.shapeTargets(sh.labelTargets, sh.covered)
+            android.util.Log.d("VbKeyBorders", "shapes drawn: ${sh.outlines.size} outlines, ${sh.owned.size} keys, ${sh.covered.size} without a region")
+        }
         owned = sh.owned
         val l = sh.look
         if (l.bevel > 0f) {
@@ -261,6 +278,7 @@ object KeyBorders {
         val i = java.util.Arrays.binarySearch(sh.labelCodes, VbTouch.mapKey(key.code))
         if (i < 0) return null
         shiftOut[0] = sh.previewDx[i]; shiftOut[1] = sh.previewDy[i]
+        if (shiftOut[0] != 0f || shiftOut[1] != 0f) android.util.Log.d("VbKeyBorders", "preview and popup anchor move by %.0f, %.0f px".format(shiftOut[0], shiftOut[1]))
         return shiftOut
     }
 
