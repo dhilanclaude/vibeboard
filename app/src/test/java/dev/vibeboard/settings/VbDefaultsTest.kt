@@ -26,6 +26,9 @@ class VbDefaultsTest {
 
     private val table by lazy { listOf(
         D("vb_absorb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK, true),   // generation 1 (was off)
+        D("vb_autocap_line_break", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCAP_LINE_BREAK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_LINE_BREAK, true),
+        D("vb_autocap_message_start", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCAP_MESSAGE_START, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_MESSAGE_START, true),
+        D("vb_correct_on_enter", dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_ON_ENTER, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_ON_ENTER, true),
         D("vb_auto_i", dev.vibeboard.typing.VbTypingSettings.PREF_AUTO_I, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTO_I, true),
         D("vb_autocorrect_indicator", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR, false),
         D("vb_autospace_immediate", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE, true),

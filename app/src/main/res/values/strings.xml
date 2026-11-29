@@ -114,6 +114,12 @@
     <string name="auto_cap">Auto-capitalization</string>
     <!-- Description for option to enable auto capitalization of sentences -->
     <string name="auto_cap_summary">Capitalize the first word of each sentence</string>
+    <string name="vb_correct_on_enter">Correct the word when Enter is pressed</string>
+    <string name="vb_correct_on_enter_summary">On: Enter in a field where it starts a new line corrects the word you are typing, as Space does. Off: the word stays exactly as you typed it (no autocorrection, no automatic I, no text replacement, no repair); the suggestions above the keyboard still work until you press Enter. Enter as Send, Search, Go or Done already keeps the word as typed.</string>
+    <string name="vb_autocap_message_start">Capitalize the first word of a message</string>
+    <string name="vb_autocap_message_start_summary">With auto-capitalization on: the first word typed into an empty field starts with a capital. Off: it does not (a capital still follows a sentence end inside the text). Needs auto-capitalization.</string>
+    <string name="vb_autocap_line_break">Capitalize after a line break</string>
+    <string name="vb_autocap_line_break_summary">With auto-capitalization on: the first word of a new line inside a text starts with a capital. Off: it does not. Needs auto-capitalization.</string>
     <!-- Option to edit personal dictionary.-->
     <string name="edit_personal_dictionary">Personal dictionary</string>
     <!-- Name of the main dictionary, as opposed to auxiliary dictionaries (medical/entertainment/sports...) -->
@@ -1416,6 +1422,9 @@ New dictionary:
     <string name="vb_haptic_profile">Key feel</string>
     <string name="vb_haptic_release">Vibrate on key release</string>
     <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
+    <string name="vb_haptic_note_keyboard_off">The system’s Keyboard vibration is off (Settings > Sound and vibration > Vibration and haptics), so the keyboard does not vibrate on key presses, whatever is chosen here.</string>
+    <string name="vb_haptic_note_touch_off">Touch feedback is off in the system settings, so the system’s standard key vibration is used and the options below do not apply.</string>
+    <string name="vb_haptic_open_system">Open the system’s sound and vibration settings</string>
 
     <!-- vibeboard: start suggestions and period flick -->
     <string name="vb_start_title">Start suggestions</string>
