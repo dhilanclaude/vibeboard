@@ -127,10 +127,18 @@ object KeyBorders {
         val mover = BooleanArray(n + 1) { it > 0 && Keys.isAlignable(VbTouch.mapKey(ki.keys[it - 1].code)) && ki.keys[it - 1].backgroundType == Key.BACKGROUND_TYPE_NORMAL }
         val isMover = { l: Int -> l > 0 && l <= n && mover[l] }
         val dec = KeyViz.decider(keyboard, cx, cy, hit, prior, ki, printed)
+        // the printed cell of every key (the key and half its gap at each side, the whole vertical gap below), 1 px wider than it is (the printed cells of a keyboard may miss each other by a pixel):
+        // a pixel outside the cell of its own printed key belongs to no key (the margins of a row that the stock hit boxes give to the edge key), so a key is never drawn into them
+        val cl = IntArray(n * 4)
+        for (i in 0 until n) { val k = ki.keys[i]
+            cl[4 * i] = k.x - k.horizontalGap / 2 - 1; cl[4 * i + 1] = k.y - 1; cl[4 * i + 2] = k.x + k.width + (k.horizontalGap + 1) / 2 + 1; cl[4 * i + 3] = k.y + k.height + k.verticalGap + 1 }
         val decide = Decision { x, y ->
             val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
             val sl = if (s == null) 0 else ki.index[s] ?: 0
-            KeyOutlines.partition(sl, dec.at(x, y), isMover)
+            if (sl == 0) 0 else {
+                val kx = x + cx; val ky = y + cy; val o = 4 * (sl - 1)
+                if (kx < cl[o] || ky < cl[o + 1] || kx >= cl[o + 2] || ky >= cl[o + 3]) 0 else KeyOutlines.partition(sl, dec.at(x, y), isMover)
+            }
         }
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
@@ -140,28 +148,33 @@ object KeyBorders {
         // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)
         val ref = ki.keys.firstOrNull { isMover(ki.index[it] ?: 0) } ?: return null
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
-        val res = KeyOutlines.build(b, isMover, bounds, KeyOutlines.Look(ref.horizontalGap / 2f, ref.verticalGap.toFloat(), look.radius))
+        val res = KeyOutlines.build(b, isMover, bounds, KeyOutlines.Look(ref.horizontalGap / 2f, ref.verticalGap.toFloat(), look.radius, 0.06f * ref.width * ref.height))
         return assemble(keyboard, ki, res, mover, padL, padT, look)
     }
 
     private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look): Shapes {
         val outs = res.outlines
-        val paths = Array(outs.size) { Path() }; val tops = Array(outs.size) { Path() }
-        val allBase = Path(); val allTop = Path()
+        // one path per key (its outlines, the holes of an island of another key cut out by the even-odd rule)
+        val labels = ArrayList<Int>(); for (o in outs) if (o.label !in labels) labels.add(o.label)
+        val paths = Array(labels.size) { Path().also { p -> p.fillType = Path.FillType.EVEN_ODD } }; val tops = Array(labels.size) { Path().also { p -> p.fillType = Path.FillType.EVEN_ODD } }
+        val allBase = Path().also { it.fillType = Path.FillType.EVEN_ODD }; val allTop = Path().also { it.fillType = Path.FillType.EVEN_ODD }
         val shift = Path()
-        for ((i, o) in outs.withIndex()) {
-            val p = paths[i]
+        for (o in outs) {
+            val p = paths[labels.indexOf(o.label)]
             p.moveTo(o.xs[0], o.ys[0]); for (k in 1 until o.size) p.lineTo(o.xs[k], o.ys[k]); p.close()
+        }
+        for (i in labels.indices) {
+            val p = paths[i]
             if (look.bevel > 0f) {
                 p.offset(0f, -look.bevel, shift)
                 // the top layer: the shape without its bottom edge (the stock drawable: the same rounded rectangle one bevel shorter at the bottom)
-                if (!tops[i].op(p, shift, Path.Op.INTERSECT)) { tops[i].reset(); tops[i].addPath(p) }
+                if (!tops[i].op(p, shift, Path.Op.INTERSECT)) { tops[i].reset(); tops[i].fillType = Path.FillType.EVEN_ODD; tops[i].addPath(p) }
             } else tops[i].addPath(p)
             allBase.addPath(p); allTop.addPath(tops[i])
         }
         val failed = res.failed
         val ownedList = ArrayList<Int>(); val coveredSet = HashSet<Int>()
-        val outlined = HashSet<Int>(); for (o in outs) outlined.add(o.label)
+        val outlined = HashSet<Int>(); for (o in outs) if (!o.hole) outlined.add(o.label)
         for (l in 1..ki.keys.size) {
             if (!mover[l] || l in failed) continue
             val code = VbTouch.mapKey(ki.keys[l - 1].code)
@@ -171,7 +184,7 @@ object KeyBorders {
         ownedList.sort()
         // per key: its largest outline gives the label's place and the preview's anchor
         val best = HashMap<Int, KeyOutlines.Outline>()
-        for (o in outs) { val b = best[o.label]; if (b == null || o.area > b.area) best[o.label] = o }
+        for (o in outs) { if (o.hole) continue; val b = best[o.label]; if (b == null || o.area > b.area) best[o.label] = o }
         val codes = ArrayList<Pair<Int, Int>>()
         for ((l, _) in best) codes.add(Pair(VbTouch.mapKey(ki.keys[l - 1].code), l))
         codes.sortBy { it.first }
@@ -184,7 +197,7 @@ object KeyBorders {
             pdx[i] = (o.left + o.right) / 2f - mx; pdy[i] = o.top - (key.y + padT)
             targets[pr.first] = floatArrayOf(ldx[i], ldy[i])
         }
-        val pc = IntArray(outs.size) { VbTouch.mapKey(ki.keys[outs[it].label - 1].code) }
+        val pc = IntArray(labels.size) { VbTouch.mapKey(ki.keys[labels[it] - 1].code) }
         return Shapes(look, outs, paths, tops, allBase, allTop, ownedList.toIntArray(), lc, ldx, ldy, pdx, pdy, targets, coveredSet, pc)
     }
 
