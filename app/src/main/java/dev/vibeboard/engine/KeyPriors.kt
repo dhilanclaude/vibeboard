@@ -298,6 +298,8 @@ object KeyPriors {
             fields.set(i, built)
             return built
         }
+        /** the function of [m] and touch term [tail] built for this state without a posture's centers, if it was built (the comparison of key-target modes replays the decision with it) */
+        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(m.ordinal * 2 + (if (tail) 1 else 0))
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
@@ -369,14 +371,23 @@ object KeyPriors {
      * down, the same for every key), the learned centers and the space bar's learned edge of the personal hit regions ([offsets], null when they are
      * off; with a [prior] the edge without the base rate, [KeyOffset.spaceEdgeContext]), and the context term from [prior] (null: zero, the same function without context). [tail]: the touch term with the tail (default: the one in effect).
      */
-    fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode, tail: Boolean = touchTail): TapField {
+    fun buildField(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, m: TapMode, tail: Boolean = touchTail): TapField =
+        buildFieldWith(geometry, touch, offsets, prior, fieldParams(m, tail))
+
+    /** [buildField] with the parameters [params] given (the comparison of key-target modes, dev.vibeboard.collect.ModesShadow, builds each candidate configuration so) */
+    fun buildFieldWith(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, params: TapFieldParams): TapField {
         val sg = TapField.sharedSigmas(touch)
-        return TapField(geometry, TapField.candidates(geometry), { code ->
+        return TapField(geometry, candidatesOf(geometry), { code ->
             if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
-        }, sg[0], prior, fieldParams(m, tail), sigmaYP = sg[1],
+        }, sg[0], prior, params, sigmaYP = sg[1],
             spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.let { o -> if (prior != null) o.spaceEdgeContext else o.spaceEdge } ?: 0f).toDouble() },
             slip = touch.slip, slipDirections = touch.slipDirections)
     }
+
+    private class Cands(val geometry: KeyboardGeometry, val codes: IntArray)
+    @Volatile private var cands: Cands? = null
+    /** [TapField.candidates] of [geometry], kept for the last layout (a function is built per key press; the array is only read) */
+    private fun candidatesOf(geometry: KeyboardGeometry): IntArray = cands?.takeIf { it.geometry === geometry }?.codes ?: TapField.candidates(geometry).also { cands = Cands(geometry, it) }
 
     /** the touch model of the last prior computed for each layout (signature): the no-context decision function of that layout is built from it */
     private val touchOf = java.util.concurrent.ConcurrentHashMap<String, TouchModel>()

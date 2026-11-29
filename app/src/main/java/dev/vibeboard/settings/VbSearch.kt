@@ -119,6 +119,8 @@ object VbSearch {
             "$COLLECT touch taps offset", VbScreen.DATA),
         VbEntry(DecoderShadow.PREF, R.string.vb_decoder_shadow_title, R.string.vb_decoder_shadow_summary,
             "decoder experimental word log numbers $COLLECT", VbScreen.DATA),
+        VbEntry(dev.vibeboard.collect.ModesShadow.PREF, R.string.vb_compare_modes_title, R.string.vb_compare_modes_summary,
+            "key targets modes compare protected balanced free tail cap shadow measurement $COLLECT", VbScreen.DATA),
         VbEntry(CollectPrefs.WARNINGS, R.string.vb_collect_warnings_title, R.string.vb_collect_warnings_summary,
             "saving problems storage errors message suggestion strip", VbScreen.DATA),
         VbEntry(CollectPrefs.DEBUG_OVERLAY, R.string.vb_debug_overlay_title, R.string.vb_debug_overlay_summary,

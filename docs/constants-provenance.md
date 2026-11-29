@@ -42,6 +42,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.TOUCH_TAIL_SCALE | 4.0 | public | as TOUCH_TAIL_WEIGHT |
 | TapFieldParams.MAX_TAIL_WEIGHT | 0.2 | assumption | bound of the option |
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
+| TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
 
 ## SpaceEdge.kt (the space bar's learned edge)

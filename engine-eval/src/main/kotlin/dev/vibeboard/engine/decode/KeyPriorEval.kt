@@ -128,6 +128,8 @@ fun keyPriorEval(args: List<String>) {
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
             (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
     }
+    // `modes=FILE` (`mnotice=P`): the comparison of key-target modes with simulated labels ([ModesSim])
+    val modesSim = a["modes"]?.let { ModesSim.parse(File(it).readLines(), (a["mnotice"] ?: "0.7").toDouble(), seed) }
     val fieldOffsets = TapField.offsetsOf(dtm)
     val fieldSigma = TapField.sharedSigma(dtm)
     val zeroKey = KeyPrior(DoubleArray(KeyPrior.CODES.size) { 1.0 }, 1.0, 0)   // the cache key of the field without context
@@ -273,6 +275,8 @@ fun keyPriorEval(args: List<String>) {
         val mixCache = HashMap<String, KeyPrior>()
         for ((s, sys) in systems.withIndex()) {
             val fieldCache = java.util.IdentityHashMap<KeyPrior, TapField>()
+            val modeFields = java.util.IdentityHashMap<KeyPrior, Array<TapField>>()
+            var modeTap: Array<TapField>? = null
             val m = metrics[s]
             val out = ArrayList<String>(); val lit = ArrayList<String>()
             val tx = ArrayList<Double>(); val ty = ArrayList<Double>(); val ts = StringBuilder(); var start = 0
@@ -298,6 +302,7 @@ fun keyPriorEval(args: List<String>) {
                 val xs = tx.toDoubleArray(); val ys = ty.toDoubleArray()
                 val r = dec.decode(xs, ys, out.takeLast(2), null, ts.toString())
                 lit.add(ts.toString())
+                modesSim?.token(sys.label, m, sent.getOrNull(tokWi), ts.toString(), r.output)
                 if (dumpOut != null) { dumpOut.println("w $s ${tokSeqs[s]} ${sent.getOrNull(tokWi) ?: "-"} ${lit.last()} ${r.output.replace(' ', '_')}"); tokSeqs[s]++ }
                 tx.clear(); ty.clear(); ts.setLength(0)
                 val p = last
@@ -356,6 +361,7 @@ fun keyPriorEval(args: List<String>) {
                         val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)
                         val field = if (adv) fieldFor(sys, pr, fp) else fieldCache.getOrPut(if (sys.zero) zeroKey else prior) { fieldFor(sys, pr, fp) }
                         k = field.decide(x, y, printedOf(x, y).code)
+                        if (modesSim != null && !adv && !sys.zero) modeTap = modeFields.getOrPut(prior) { Array(modesSim.params.size) { fieldFor(sys, pr, modesSim.params[it]) } }
                         if (dumpOut != null && !adv) {
                             val pc = printedOf(x, y)
                             val sb = StringBuilder(128)
@@ -413,7 +419,11 @@ fun keyPriorEval(args: List<String>) {
                     if (k != st) { m.add("flips"); if (st == aim) m.add("flip_bad$sfx") else if (k == aim) m.add("flip_good$sfx") }
                     if (ts.isEmpty() && k != st) m.add("flips_first")
                 }
-                if (k == 32) flush(x, y) else if (k in 'a'.code..'z'.code || k in '0'.code..'9'.code) { tx += x; ty += y; ts.append(k.toChar()) }
+                if (k == 32) flush(x, y) else if (k in 'a'.code..'z'.code || k in '0'.code..'9'.code) {
+                    tx += x; ty += y; ts.append(k.toChar())
+                    modeTap?.let { fs -> modesSim?.tap(x, y, printedOf(x, y), geometry.pitch, aim, k, fs) }
+                }
+                modeTap = null
             }
             flush()
             // words: end to end (the decoder's output) and literal (the keys as decided), aligned to the intended words
@@ -438,6 +448,7 @@ fun keyPriorEval(args: List<String>) {
     mixTimes.sort()
     if (mixTimes.isNotEmpty()) println("TIMEMIX\tcalls=${mixTimes.size}\tmean_us=%.2f\tp50_us=%.2f\tp95_us=%.2f\tp99_us=%.2f".format(mixTimes.average() / 1e3, mixTimes[mixTimes.size / 2] / 1e3, mixTimes[mixTimes.size * 95 / 100] / 1e3, mixTimes[mixTimes.size * 99 / 100] / 1e3))
     if (modelMetrics.v.isNotEmpty()) println("MODEL\t" + modelMetrics.v.entries.joinToString(";") { "${it.key}=${it.value}" })
+    modesSim?.report()?.forEach { println(it) }
     for ((s, sys) in systems.withIndex()) println("RESULT\t${sys.label}\t" + metrics[s].v.entries.joinToString(";") { "${it.key}=${it.value}" })
 }
 

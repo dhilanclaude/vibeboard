@@ -533,6 +533,7 @@ object VbLearner {
     /** "Reset learned weights": memory, file and backup copy */
     @JvmStatic fun reset() {
         model.clear()
+        try { ModesShadow.forget() } catch (_: Throwable) {}   // the comparison of key-target modes: its shadow learners start over too
         val r = rt ?: return
         run { r.store().erase(); try { LearnedBackup.of(r.app).delete(BackupTransport.Part.LEARNER) } catch (_: Throwable) {} }
     }

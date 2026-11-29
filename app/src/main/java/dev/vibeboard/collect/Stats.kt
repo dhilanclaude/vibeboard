@@ -391,6 +391,7 @@ class StatsStore(private val random: Random = Random()) {
             val ts = Cpu.begin()
             VbPosture.shadow(tap, l.target, this, week)
             TailShadow.observe(tap, l.target, tier == Tier.PLAIN, this, week)
+            ModesShadow.observe(tap, l.target, tier == Tier.PLAIN, this, week, when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 })   // "Compare key-target modes" (off by default): queued here, decided on its own thread
             if (tap.code != l.target) {
                 val k = ConfusionKey(pid, week, tier, l.target, tap.code)
                 confusion[k] = (confusion[k] ?: 0L) + 1
