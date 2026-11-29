@@ -61,8 +61,12 @@ object SwipeSums {
 }
 
 /**
- * The personal parameters from [SwipeSums]: one closed-form step of [SwipeFit] on the sums, shrunk toward the defaults by the number of kept
- * swipes, clamped to hard ranges; the defaults themselves when there are too few swipes or any estimate is not a number or far out of range.
+ * The personal parameters from [SwipeSums]: one closed-form step of [SwipeFit] on the sums, shrunk by the number of kept swipes toward the
+ * population's own maximum-likelihood values ([SwipeParams.mlReference]), clamped to hard ranges; the defaults themselves when there are too few
+ * swipes or any estimate is not a number or far out of range. The defaults are fitted for ranking (docs/engine-swipe.md, section 10), not for the
+ * likelihood of a trace under its own word, so the personal step carries over how this user differs from the population: a spread is the
+ * default times (personal estimate / population estimate), a mean the default plus (personal - population), the move probabilities the
+ * defaults times their ratios. With defaults equal to the reference this is plain shrinkage toward the defaults.
  */
 object SwipePersonal {
     /** pseudo-swipes of the defaults in the shrinkage: theta = (n * estimate + N0 * default) / (n + N0); spreads are shrunk as variances */
@@ -87,7 +91,7 @@ object SwipePersonal {
 
     class Result(val params: SwipeParams, val swipes: Int, val fallback: Boolean)
 
-    fun fit(s: DoubleArray, defaults: SwipeParams, n0: Double = N0, minSwipes: Int = MIN_SWIPES): Result {
+    fun fit(s: DoubleArray, defaults: SwipeParams, n0: Double = N0, minSwipes: Int = MIN_SWIPES, reference: SwipeParams = SwipeParams.mlReference()): Result {
         val n = s[SwipeSums.N]
         val nInt = if (n.isFinite()) n.toInt() else 0
         if (s.size != SwipeSums.SIZE || !(n >= minSwipes) || s.any { !it.isFinite() } || s[SwipeSums.W] <= 0) return Result(defaults.copy(), nInt, true)
@@ -111,19 +115,19 @@ object SwipePersonal {
             PERP_SD to Math.sqrt(vPe))
         if (checks.any { !it.first.sane(it.second) } || !(mt > 0)) return Result(defaults.copy(), nInt, true)
 
-        val d = defaults
+        val d = defaults; val ref = reference
         val w = n / (n + n0)
-        fun mean(est: Double, def: Double, r: Range) = r.clamp(w * est + (1 - w) * def)
-        fun sd(estVar: Double, def: Double, r: Range) = r.clamp(Math.sqrt(w * estVar + (1 - w) * def * def))
+        fun mean(est: Double, refV: Double, def: Double, r: Range) = r.clamp(def + w * (est - refV))
+        fun sd(estVar: Double, refV: Double, def: Double, r: Range) = r.clamp(def * Math.sqrt(w * estVar + (1 - w) * refV * refV) / refV)
         val p = d.copy()
-        p.muX = mean(muX, d.muX, OFFSET); p.muY = mean(muY, d.muY, OFFSET)
-        p.sbX = sd(vbX, d.sbX, OFFSET_SD); p.sbY = sd(vbY, d.sbY, OFFSET_SD)
-        p.sX = sd(vsX, d.sX, SHAPE_SD); p.sY = sd(vsY, d.sY, SHAPE_SD)
-        p.startMuX = mean(smx, d.startMuX, OFFSET); p.startMuY = mean(smy, d.startMuY, OFFSET)
-        p.sStart = sd(vStart, d.sStart, START_SD)
-        p.endShift = mean(al, d.endShift, END_SHIFT); p.sAlong = sd(vAl, d.sAlong, ALONG_SD); p.sPerp = sd(vPe, d.sPerp, PERP_SD)
-        p.kappa = mean(SwipeSums.KAPPAS[kBest], d.kappa, KAPPA)
-        val t = DoubleArray(4) { MOVE.clamp(w * moves[it] / mt + (1 - w) * d.trans[it]) }
+        p.muX = mean(muX, ref.muX, d.muX, OFFSET); p.muY = mean(muY, ref.muY, d.muY, OFFSET)
+        p.sbX = sd(vbX, ref.sbX, d.sbX, OFFSET_SD); p.sbY = sd(vbY, ref.sbY, d.sbY, OFFSET_SD)
+        p.sX = sd(vsX, ref.sX, d.sX, SHAPE_SD); p.sY = sd(vsY, ref.sY, d.sY, SHAPE_SD)
+        p.startMuX = mean(smx, ref.startMuX, d.startMuX, OFFSET); p.startMuY = mean(smy, ref.startMuY, d.startMuY, OFFSET)
+        p.sStart = sd(vStart, ref.sStart, d.sStart, START_SD)
+        p.endShift = mean(al, ref.endShift, d.endShift, END_SHIFT); p.sAlong = sd(vAl, ref.sAlong, d.sAlong, ALONG_SD); p.sPerp = sd(vPe, ref.sPerp, d.sPerp, PERP_SD)
+        p.kappa = mean(SwipeSums.KAPPAS[kBest], ref.kappa, d.kappa, KAPPA)
+        val t = DoubleArray(4) { MOVE.clamp(d.trans[it] * (w * moves[it] / mt + (1 - w) * ref.trans[it]) / ref.trans[it]) }
         val ts = t.sum()
         p.trans = DoubleArray(4) { t[it] / ts }
         return Result(p, nInt, false)

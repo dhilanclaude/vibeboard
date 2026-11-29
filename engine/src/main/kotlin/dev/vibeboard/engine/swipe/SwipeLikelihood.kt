@@ -3,6 +3,7 @@ package dev.vibeboard.engine.swipe
 
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 
@@ -116,7 +117,8 @@ class SwipeScorer(val keys: SwipeKeys, val p: SwipeParams) {
         val n = r.n; val m = path.n
         if (m - 1 > 3 * (n - 1)) return Double.NEGATIVE_INFINITY
         val w = r.spacing / p.corr
-        val sx2 = p.sX * p.sX; val sy2 = p.sY * p.sY; val bx2 = p.sbX * p.sbX; val by2 = p.sbY * p.sbY
+        val k = p.speedScale(r.speed); val k2 = k * k
+        val sx2 = p.sX * p.sX * k2; val sy2 = p.sY * p.sY * k2; val bx2 = p.sbX * p.sbX; val by2 = p.sbY * p.sbY
         if (!viterbi(r, p.muX, p.muY, sx2 + bx2, sy2 + by2, w)) return Double.NEGATIVE_INFINITY
         var rx = 0.0; var ry = 0.0
         for (i in 0 until n) { rx += r.x[i] - path.px[al[i]]; ry += r.y[i] - path.py[al[i]] }
@@ -139,14 +141,23 @@ class SwipeScorer(val keys: SwipeKeys, val p: SwipeParams) {
             if (i > 0) tcount[al[i] - al[i - 1]]++
         }
         ssx *= w; ssy *= w
-        var ll = shapeLoc(ssx, rx, p.muX, sx2, bx2, bigW) + shapeLoc(ssy, ry, p.muY, sy2, by2, bigW)
+        var ll = if (p.tailEps <= 0) shapeLoc(ssx, rx, p.muX, sx2, bx2, bigW) + shapeLoc(ssy, ry, p.muY, sy2, by2, bigW)
+        else {
+            // stray points: each deviation is Gaussian with probability 1 - tailEps, else uniform over the keyboard (TAIL_AREA)
+            val e = p.tailEps; val u = e / SwipeParams.TAIL_AREA; var sh = 0.0
+            for (i in 0 until n) {
+                val dx = r.x[i] - path.px[al[i]] - rx; val dy = r.y[i] - path.py[al[i]] - ry
+                sh += w * ln((1 - e) * exp(lnN(dx, 0.0, sx2) + lnN(dy, 0.0, sy2)) + u)
+            }
+            sh + locOnly(rx, p.muX, sx2, bx2, bigW) + locOnly(ry, p.muY, sy2, by2, bigW)
+        }
         for (d in 0 until 4) ll += w * tcount[d] * ln(p.trans[d])
         val sxs = r.x[0] - path.px[0] - rx; val sys = r.y[0] - path.py[0] - ry
-        val s2 = p.sStart * p.sStart
-        ll += lnN(sxs, p.startMuX, s2) + lnN(sys, p.startMuY, s2)
+        val s2 = p.sStart * p.sStart * k2
+        ll += endTerm(lnN(sxs, p.startMuX, s2) + lnN(sys, p.startMuY, s2))
         val ex = r.x[n - 1] - path.px[m - 1] - rx; val ey = r.y[n - 1] - path.py[m - 1] - ry
         val along = ex * path.dirX + ey * path.dirY; val perp = -ex * path.dirY + ey * path.dirX
-        ll += lnN(along, p.endShift, p.sAlong * p.sAlong) + lnN(perp, 0.0, p.sPerp * p.sPerp)
+        ll += endTerm(lnN(along, p.endShift, p.sAlong * p.sAlong * k2) + lnN(perp, 0.0, p.sPerp * p.sPerp * k2))
         if (stats != null) {
             stats.rbarX = rx; stats.rbarY = ry; stats.ssX = ssx; stats.ssY = ssy; stats.w = bigW
             stats.startX = sxs; stats.startY = sys; stats.endAlong = along; stats.endPerp = perp
@@ -214,5 +225,11 @@ class SwipeScorer(val keys: SwipeKeys, val p: SwipeParams) {
          */
         fun shapeLoc(ss: Double, rbar: Double, mu: Double, vs: Double, vb: Double, bigW: Double): Double =
             -ss / (2 * vs) - 0.5 * bigW * (LN2PI + ln(vs)) + 0.5 * (LN2PI + ln(vs / bigW)) + lnN(rbar, mu, vb + vs / bigW)
+
+        /** [shapeLoc] without its shape part (the sum of the per-point Gaussian terms), for the robust shape term */
+        fun locOnly(rbar: Double, mu: Double, vs: Double, vb: Double, bigW: Double): Double = 0.5 * (LN2PI + ln(vs / bigW)) + lnN(rbar, mu, vb + vs / bigW)
     }
+
+    /** a touch-down or lift-off log-density [g] (two axes) mixed with the stray density: ln((1 - endEps) exp(g) + endEps / TAIL_AREA) */
+    private fun endTerm(g: Double): Double = if (p.endEps <= 0) g else ln((1 - p.endEps) * exp(g) + p.endEps / SwipeParams.TAIL_AREA)
 }

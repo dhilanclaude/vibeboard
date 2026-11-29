@@ -17,9 +17,9 @@ data class ModelProfile(
     val priming: String,
     val note: String = "",
     /** swipes (dev.vibeboard.engine.swipe.SwipeMix): shape log-likelihood at weight 1 + [swipeNgramWeight] x the decoder's language-model score +
-     *  [swipeModelWeight] x the model's whole-word log probability, fitted on public swipes with sentence context (docs/engine-swipe.md) */
-    val swipeNgramWeight: Double = 0.4,
-    val swipeModelWeight: Double = 1.0,
+     *  [swipeModelWeight] x the model's whole-word log probability, fitted on public swipes with sentence context (docs/engine-swipe.md, sections 9.1 and 10.3) */
+    val swipeNgramWeight: Double = 0.3,
+    val swipeModelWeight: Double = 1.4,
     /** a model that is listed by file identity only so that its settings apply; the Language model screen labels it "experimental" (never bundled, never recommended) */
     val experimental: Boolean = false,
 )
@@ -67,10 +67,10 @@ object ModelProfiles {
         "Generic mixture weights; the model's own fit is not known.")
 
     /** the weights fitted for the first model (public text, the model in the loop); the values the rule used before there was a table */
-    val LFM_350M = ModelProfile("lfm2.5-350m", "LFM2.5 350M", true, 0.2, 0.45, DEFAULT_PRIMING, swipeNgramWeight = 0.5, swipeModelWeight = 0.95)
+    val LFM_350M = ModelProfile("lfm2.5-350m", "LFM2.5 350M", true, 0.2, 0.45, DEFAULT_PRIMING, swipeNgramWeight = 0.6, swipeModelWeight = 0.8)
 
     /** fitted on the development split of public text (conditional logit, n-gram weight 0.22, model weight 0.58; the first model's own fit on the same data: 0.22 / 0.49) */
-    val SMOLLM2_135M_Q8_0 = ModelProfile("smollm2-135m-q8_0", "SmolLM2 135M, Q8_0", true, 0.22, 0.58, DEFAULT_PRIMING, swipeNgramWeight = 0.3, swipeModelWeight = 1.05)
+    val SMOLLM2_135M_Q8_0 = ModelProfile("smollm2-135m-q8_0", "SmolLM2 135M, Q8_0", true, 0.22, 0.58, DEFAULT_PRIMING, swipeNgramWeight = 0.4, swipeModelWeight = 1.4)
 
     /**
      * The word-mixture weights of the 4-bit SmolLM2 file. For now the 8-bit file's (the same network, quantized further); the file's own fit replaces them here,

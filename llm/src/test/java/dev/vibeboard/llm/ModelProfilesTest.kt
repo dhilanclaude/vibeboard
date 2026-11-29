@@ -38,12 +38,12 @@ class ModelProfilesTest {
         assertEquals(ModelProfiles.DISTILGPT2_Q8_0, dg); assertTrue(dg.known); assertEquals(0.25, dg.ngramWeight, 0.0); assertEquals(0.52, dg.modelWeight, 0.0)
         val py = ModelProfiles.forFile("ce6edb37d9f0ad999efac787f733fb28c28a1f35c1309756f9dcbb6dbbeeecfa", 76_721_760L)
         assertEquals(ModelProfiles.PYTHIA_70M_Q8_0, py); assertTrue(py.known); assertEquals(0.24, py.ngramWeight, 0.0); assertEquals(0.53, py.modelWeight, 0.0)
-        for (p in listOf(dg, py)) { assertEquals(0.4, p.swipeNgramWeight, 0.0); assertEquals(1.0, p.swipeModelWeight, 0.0) }   // the generic swipe weights
+        for (p in listOf(dg, py)) { assertEquals(0.3, p.swipeNgramWeight, 0.0); assertEquals(1.4, p.swipeModelWeight, 0.0) }   // the generic swipe weights
         val e20 = ModelProfiles.forFile("54f86b88c9a3d18f835f4fdde43a923a2816d8a5cffd5edcfa1fa459e0c65c65", 20_651_424L)
         val e38 = ModelProfiles.forFile("9f71c06817c84afd99543324c20dd7cc717583f5898417c644cd8c29261c63f1", 40_862_656L)
         assertEquals(ModelProfiles.EXPERIMENTAL_20M, e20); assertEquals(ModelProfiles.TT38M, e38)
         assertTrue(e20.known && e20.experimental && e38.known && !e38.experimental); assertEquals(0.25, e20.ngramWeight, 0.0); assertEquals(0.53, e20.modelWeight, 0.0); assertEquals(0.27, e38.ngramWeight, 0.0); assertEquals(0.53, e38.modelWeight, 0.0)
-        for (p in listOf(e20, e38)) { assertEquals(0.4, p.swipeNgramWeight, 0.0); assertEquals(1.0, p.swipeModelWeight, 0.0) }
+        for (p in listOf(e20, e38)) { assertEquals(0.3, p.swipeNgramWeight, 0.0); assertEquals(1.4, p.swipeModelWeight, 0.0) }
         assertTrue(ModelProfiles.files.filter { it.profile.experimental }.size == 1 && ModelProfiles.files.none { it.profile.experimental && it.profile.id.contains("lfm") })
         assertEquals(ModelProfiles.files.size, ModelProfiles.files.map { it.sha256 }.toSet().size, "one entry per file")
         assertNotEquals(q4Sha, q8Sha)

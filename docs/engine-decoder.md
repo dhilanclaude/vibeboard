@@ -4948,3 +4948,15 @@ The night theme (`theme_colors_night`) stays swiftkey (no row), and "Follow syst
 **Wizard picture.** `setup_welcome_image.png` (a light keyboard with a green emoji key that the real keyboard does not have) is replaced by two pictures of the real default keyboard (strip with the starters, number row, letters, bottom row with the emoji key), rendered on the emulator at 1080 px and reduced to 720 px, 40-color PNGs of 14 and 13 KB: `drawable-nodpi` (light) and `drawable-night-nodpi` (dark).
 
 **Findings only.** 9: "comming" is not corrected once the model is imported (decoder acting as the corrector) because the extra letter is a spelling error, not a tap error: the decoder's spelling channel (`vb_spelling_channel`, off by default since build 141 because it made words wrong worse in the benchmark) is what repairs an inserted letter, and "comming" is not in the lexicon but is a likely string for the character model, so the decoder keeps it as typed (unknown-string margin 2.0). Emulator, same typing: no model (stock autocorrect acting): corrected to "coming"; model imported, decoder on, spelling channel off: kept; spelling channel on: corrected; "realy" and "teh" are corrected in all three. An intended trade of two decisions that nobody weighed together; the decoder's scoring was not touched. 10: a slide along the number row with swipe typing off types the digit under the finger at release (HeliBoard's key selection by dragging: the old key is released without input and the key under the finger when it lifts is pressed); one digit per slide. Inherited, not changed.
+
+## 111. Swipes: where they fail, and a likelihood fitted for ranking (branch p2-swipe2, rule version 30, no default changed)
+
+Swipe typing only; taps are unchanged. Details, tables and intervals: [engine-swipe.md](engine-swipe.md), section 10. On the held-out public
+swipe users (17,057 swipes, beam 400 as in the app, n-gram, no model) the decoder goes from 78.0 to 80.2 % top-1 (+2.2, 95 % interval 1.8 to
+2.5) and from 86.2 to 87.7 % top-3; with a model re-ranking the best five, +1.3 to +1.9 top-1 depending on the model. What changed: the swipe
+likelihood's parameters are fitted for ranking (the most swipes whose word ranks first) instead of for the likelihood of a trace under its own
+word, with two new terms (tolerances that grow with drawing speed, and a small share of stray points); a second, wider search pass when the
+first finds no word (no-word swipes 247 to 139); the personal fit now carries a user's difference from the population over to these
+defaults; the model mixture weights are refitted. Decoding costs about 10 % more time (median 3.7 to 4.0 ms on the evaluation machine). The
+largest failure class left is the trace that ends a key or more from the word's last letter. From the public taps, about 0.3 to 1 % of taps
+would start a swipe under HeliBoard's gesture-start rule with swipe typing on (section 10.5); swipe typing stays off by default.
