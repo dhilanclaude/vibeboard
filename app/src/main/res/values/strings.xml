@@ -1605,8 +1605,8 @@ New dictionary:
     <string name="vb_model_on_dormant">It acts once Key targets is not off.</string>
     <string name="vb_model_on_undo">Undo all</string>
     <string name="vb_model_on_keep">Keep</string>
-    <string name="vb_no_model_note">No language model is installed: this does nothing until you add one (Settings, Language model).</string>
-    <string name="vb_decoder_no_model_note">Without a language model the word decoder is not better than the keyboard\'s standard correction: add a model first (Settings, Language model).</string>
+    <string name="vb_no_model_note">Needs a language model (Settings, Language model).</string>
+    <string name="vb_decoder_no_model_note">Without a language model it is no better than the standard correction.</string>
     <string name="vb_llm_verified_summary">Known file: its SHA-256 matches the published file.</string>
     <string name="vb_speed_title">This phone answers late with this model</string>
     <string name="vb_speed_slow">Only <xliff:g id="in_time">%1$d</xliff:g> of <xliff:g id="asked">%2$d</xliff:g> answers (<xliff:g id="share">%3$d</xliff:g>%%) came in time while you typed; the keyboard wants at least <xliff:g id="limit">%4$d</xliff:g>%%, so the model often arrives too late to help.</string>
