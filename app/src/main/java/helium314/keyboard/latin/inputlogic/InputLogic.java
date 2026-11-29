@@ -528,12 +528,13 @@ public final class InputLogic {
                 && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() && !mWordComposer.isVbHandle() ? mWordComposer.getTypedWord() : null, prev);
     }
 
-    // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending
+    // vibeboard: "google. com " -> "google.com ": the word after the automatic space that follows a period was a domain ending, or the part of an
+    // e-mail address up to its "@" ("sam. jones@example." -> "sam.jones@example.": the period was inside the address, no sentence ended there)
     private void vbRejoinDomain(final boolean wasComposingWord, final String typedWord, final int separator) {
         final int wordStart = mVbAutoSpaceWordStart;
         mVbAutoSpaceWordStart = -1;
         if (wordStart < 0 || !wasComposingWord || !mVbKeepDomains()
-                || !dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isDomainEnding(typedWord)) return;
+                || !(dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isDomainEnding(typedWord) || typedWord.indexOf('@') > 0)) return;
         final CharSequence committed = mLastComposedWord.mCommittedWord;
         if (committed == null || !typedWord.equalsIgnoreCase(committed.toString())) return;
         final String wordAndSeparator = committed + new String(Character.toChars(separator));
@@ -541,8 +542,12 @@ public final class InputLogic {
         if (cursor - wordAndSeparator.length() != wordStart) return; // not the word that followed the automatic space
         final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 3, 0);
         if (before == null) return;
-        final String again = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.rejoined(before.toString(), wordAndSeparator);
-        if (again == null) return;
+        final String rejoined = dev.vibeboard.typing.AutospaceExceptions.INSTANCE.rejoined(before.toString(), wordAndSeparator);
+        if (rejoined == null) return;
+        // the capital that the automatic space brought ("google. Com") goes with the space: no sentence starts inside an address. A capital the user
+        // typed with Shift stays (only CapsMode.AUTO is the keyboard's own; AUTO_LOCKED is a field that asks for capitals)
+        final String again = mLastComposedWord.mCapitalizedMode == CapsMode.AUTO && Character.isUpperCase(rejoined.charAt(0))
+                ? rejoined.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + rejoined.substring(1) : rejoined;
         mConnection.deleteTextBeforeCursor(again.length() + 1);
         mConnection.commitText(again, 1);
     }
