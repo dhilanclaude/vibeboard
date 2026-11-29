@@ -525,7 +525,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         // (the suggestion log is switched on here: its off state is the default since generation 1 and no longer stops the decoder, see the end of this test)
         latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setText("")
-        val atStart = DecoderShadow.ngramLoadRequests   // since section 109 the next-word starters ask for the asset when an ordinary field starts (never in another class of field)
+        val atStart = DecoderShadow.ngramLoadRequests   // since section 110 the next-word starters ask for the asset when an ordinary field starts (never in another class of field)
         // a password field: no suggestions, no event
         latinIME.prefs().edit { putBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, true) }
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
