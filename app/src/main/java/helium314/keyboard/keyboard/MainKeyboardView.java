@@ -531,7 +531,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // {@code mPreviewVisibleOffset} has been set appropriately in
         // {@link KeyboardView#showKeyPreview(PointerTracker)}.
         final int pointY = key.getY() + mKeyPreviewDrawParams.getVisibleOffset();
-        popupKeysKeyboardView.showPopupKeysPanel(this, this, pointX, pointY, mKeyboardActionListener);
+        // vibeboard: the popup keys anchor to the moved shape of the key as the preview does (dev.vibeboard.engine.KeyBorders.anchorShift)
+        final float[] vbShift = dev.vibeboard.engine.KeyBorders.anchorShift(key);
+        popupKeysKeyboardView.showPopupKeysPanel(this, this, pointX + (vbShift == null ? 0 : Math.round(vbShift[0])), pointY + (vbShift == null ? 0 : Math.round(vbShift[1])), mKeyboardActionListener);
         return popupKeysKeyboardView;
     }
 
@@ -599,7 +601,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         dev.vibeboard.engine.KeyViz.draw(canvas, this, mKeyDetector); // vibeboard: key targets (debug; one volatile read when off)
         dev.vibeboard.engine.PostureBadge.draw(canvas, this, mKeyDetector); // vibeboard: "Show detected posture" (debug; one volatile read when off)
         dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.OVERLAY, vbCpu0);
-        if (dev.vibeboard.engine.KeyLabels.enabled) dev.vibeboard.engine.KeyLabels.attach(this); // vibeboard: moving key labels
+        if (dev.vibeboard.engine.KeyLabels.on) dev.vibeboard.engine.KeyLabels.attach(this); // vibeboard: moving key labels
     }
 
     @SuppressLint("ClickableViewAccessibility")

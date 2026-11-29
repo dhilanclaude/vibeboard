@@ -290,7 +290,7 @@ public class KeyboardView extends View {
         final Paint paint = mPaint;
         final Drawable background = getBackground();
         // Calculate clip region and set.
-        final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
+        final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty() || dev.vibeboard.engine.KeyBorders.active(); // vibeboard: key borders follow the key shapes: always the whole keyboard
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         // TODO: Confirm if it's really required to draw all keys when hardware acceleration is on.
         if (drawAllKeys || isHardwareAccelerated) {
@@ -299,6 +299,8 @@ public class KeyboardView extends View {
                 canvas.drawColor(Color.BLACK, PorterDuff.Mode.CLEAR);
                 background.draw(canvas);
             }
+            // vibeboard: "Key borders" with moving key shapes: the shapes of the keys' regions are drawn first, under every key's label (dev.vibeboard.engine.KeyBorders)
+            if (this instanceof MainKeyboardView) dev.vibeboard.engine.KeyBorders.begin(canvas, (MainKeyboardView) this, keyboard);
             // Draw all keys.
             for (final Key key : keyboard.getSortedKeys()) {
                 onDrawKey(key, canvas, paint);
@@ -338,7 +340,7 @@ public class KeyboardView extends View {
         final KeyDrawParams params = mKeyDrawParams.mayCloneAndUpdateParams((int) (key.getHeight() * mKeyScaleForText), attr);
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
-        if (!key.isSpacer()) {
+        if (!key.isSpacer() && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))) { // vibeboard: a key whose background the shapes draw
             final Drawable background = key.selectBackgroundDrawable(
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             onDrawKeyBackground(key, canvas, background);
@@ -349,6 +351,9 @@ public class KeyboardView extends View {
     }
 
     // vibeboard: a plain action key is drawn like the other functional keys, not as a round button
+    /** vibeboard: the theme's key drawable (its colors, bevel and corner radius are read from it for the key shapes, dev.vibeboard.engine.KeyBorders) */
+    public Drawable vbKeyBackground() { return mKeyBackground; }
+
     private boolean keepsBackgroundAspectRatio(@NonNull final Key key) {
         return key.needsToKeepBackgroundAspectRatio(mDefaultKeyLabelFlags)
                 && !(key.hasActionKeyBackground() && mColors.getPlainActionKey());
@@ -470,7 +475,7 @@ public class KeyboardView extends View {
             // vibeboard: moving key labels (dev.vibeboard.engine.KeyLabels): the label moves towards the centroid of its key's region, inside its own
             // cell and clear of the hint letter at the top right (one volatile read when the setting is off)
             float vbDx = 0f, vbDy = 0f;
-            if (dev.vibeboard.engine.KeyLabels.enabled && this instanceof MainKeyboardView) {
+            if (dev.vibeboard.engine.KeyLabels.on && this instanceof MainKeyboardView) {
                 final String vbHint = mShowsHints ? key.getHintLabel() : null;
                 final float vbHs = vbHint == null ? 0f : key.selectHintTextSize(params) * mHintFontSizeMultiplier;
                 final float[] vbOff = dev.vibeboard.engine.KeyLabels.offset(this, key, keyWidth, keyHeight, paint.measureText(label), labelCharHeight,
@@ -485,7 +490,7 @@ public class KeyboardView extends View {
             }
             // vibeboard: a key whose printed middle another key's region covers right now has its label dimmed (KeyLabels.isCovered): it reads as covered, not as a missing border
             final int vbAlpha = paint.getAlpha();
-            if (dev.vibeboard.engine.KeyLabels.enabled && this instanceof MainKeyboardView && dev.vibeboard.engine.KeyLabels.isCovered(this, key)) paint.setAlpha(vbAlpha * 2 / 5);
+            if (dev.vibeboard.engine.KeyLabels.on && this instanceof MainKeyboardView && dev.vibeboard.engine.KeyLabels.isCovered(this, key)) paint.setAlpha(vbAlpha * 2 / 5);
             canvas.drawText(label, 0, label.length(), labelX + vbDx, labelBaseline + vbDy, paint);
             paint.setAlpha(vbAlpha);
             // Turn off drop shadow and reset x-scale.

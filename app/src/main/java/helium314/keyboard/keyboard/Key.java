@@ -825,6 +825,9 @@ public class Key implements Comparable<Key> {
                 : mWidth - attrs.mVisualInsetsLeft - attrs.mVisualInsetsRight;
     }
 
+    /** vibeboard: whether the key is drawn pressed (held down, or locked) */
+    public boolean vbPressed() { return mPressed || mLocked; }
+
     /**
      * Informs the key that it has been pressed, in case it needs to change its appearance or
      * state.

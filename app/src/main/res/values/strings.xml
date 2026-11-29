@@ -721,6 +721,7 @@ New dictionary:
     <string name="theme_colors_night">Colors (night)</string>
     <!-- Option for choosing whether we use a theme that provides borders to keys -->
     <string name="key_borders">Key borders</string>
+    <string name="vb_key_borders_summary">Draw every key as its own rounded button. With Key targets on and Show key shapes on, the letter keys\' borders follow the keys: each key is drawn as the area it has right now, with its letter in the middle, and the shapes change with every key press.</string>
     <!-- Option for choosing whether the shift icon should be accent-colored in shift and caps lock modes -->
     <string name="accent_shifted_icon">Accented shift icon</string>
     <!-- Option for choosing auto day/night theme switch -->
@@ -1398,7 +1399,7 @@ New dictionary:
     <string name="vb_show_posture_title">Show detected posture</string>
     <string name="vb_show_posture_summary">A small badge at the left end of the space bar shows whether the keyboard thinks you type with two thumbs, the right thumb or the left thumb, and how sure it is (percent), after every tap. A star means the key centers of that posture are deciding taps. Debug aid; nothing is stored.</string>
     <string name="vb_shape_glide_summary">With Show key shapes on: when the areas change after a key press, the lines glide to their new places in about a tenth of a second instead of jumping. Display only; it never delays a key or a label.</string>
-    <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. Only with Key targets on (Protected or Free). Nothing is stored.</string>
+    <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. With Key borders on, the keys themselves take these shapes instead of lines, and their letters sit in the middle. Only with Key targets on (Protected or Free). Nothing is stored.</string>
     <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>
     <string name="vb_show_key_targets_exact_summary">With the key-target view on: draw the slow, pixel-exact picture (the reference) instead of the borders as line work. Debug only.</string>
     <string name="vb_show_key_targets_title">Show key targets (debug)</string>

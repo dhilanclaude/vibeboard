@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.Drawable
+import android.view.View
+import dev.vibeboard.collect.Keys
+import dev.vibeboard.collect.VbTouch
+import dev.vibeboard.engine.decode.Decision
+import dev.vibeboard.engine.decode.KeyOutlines
+import dev.vibeboard.engine.decode.RegionBorders
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.latin.settings.Settings
+
+/**
+ * "Key borders" together with moving key shapes ("Show key shapes" with Key targets on; docs/engine-decoder.md "Key borders follow the key shapes"): with the theme's key
+ * borders on, each letter key's background is drawn as its CURRENT REGION instead of the printed rectangle, so that the keyboard is a set of bordered keys whose shapes
+ * follow the context, with the label in the middle of each. The lines of the shapes view are not drawn then (the borders are the shapes).
+ *
+ * Look: sampled from the theme's own key drawable (a few small bitmaps per theme, [lookOf]): its fill and bevel colors (also with translucent keys), its pressed colors,
+ * its corner radius. The shape is the region's outline ([KeyOutlines]) eroded by the gap the printed keys leave, so a static region gives the printed key.
+ * Keys that never change (everything but the letters and, with the number row taking part, the digits) keep their stock drawing and their printed cell: a letter's region
+ * borders them along their printed edge ([KeyOutlines.partition]).
+ *
+ * Cost: the outlines are made on the render thread from the same traced borders as the shapes lines, once per picture (cached with it: per context state, layout, theme).
+ * onDraw draws two aggregate paths (the base layer and the top layer of every key) and, for each key held down, its own two cached paths: no allocation per frame.
+ */
+object KeyBorders {
+    /**
+     * The theme's key look: [radius] px, the [bevel] px of its darker bottom edge (0: none); colors as drawn: [base] (the bevel layer, or the whole key if there is no bevel),
+     * [top] (the layer over it) and the same for a pressed key ([pBase], [pTop]); [padX], [padBottom]: what the drawable's own padding adds to the key
+     */
+    class Look(val colors: Any?, val drawable: Any?, val density: Float, val radius: Float, val bevel: Float, val base: Int, val top: Int, val pBevel: Float, val pBase: Int, val pTop: Int)
+
+    /** One picture's shapes (built once, immutable but for the paints' colors): the paths and the per-key data. */
+    class Shapes(val look: Look, val outlines: List<KeyOutlines.Outline>, val paths: Array<Path>, val tops: Array<Path>, val allBase: Path, val allTop: Path,
+                 /** sorted mapped codes of the keys whose background the shapes draw (all outlined letters and those with no region at all) */
+                 val owned: IntArray,
+                 /** the offset from the printed middle of each outlined key to the middle of its shape, by sorted code ([labelCodes]), and the offset of the shape's top / middle for the preview */
+                 val labelCodes: IntArray, val labelDx: FloatArray, val labelDy: FloatArray, val previewDx: FloatArray, val previewDy: FloatArray,
+                 val labelTargets: HashMap<Int, FloatArray>, val covered: Set<Int>, val pathCode: IntArray)
+
+    // ---- the look of the theme's key (main thread)
+
+    @Volatile private var lookCache: Look? = null
+
+    /** the look for [view]'s theme, or null if the shapes are not wanted now: the setting, key targets on, the theme with key borders, no debug overlay */
+    @JvmStatic fun wantedLook(view: View): Look? {
+        if (!KeyViz.shapes || KeyViz.enabled || !KeyPriors.wanted()) return null
+        if (view !is MainKeyboardView) return null
+        val cols = Settings.getValues().mColors
+        if (!cols.hasKeyBorders) return null
+        return lookOf(view, cols)
+    }
+
+    private fun lookOf(view: MainKeyboardView, cols: Any): Look? {
+        val d = view.vbKeyBackground() ?: return null
+        val dens = view.resources.displayMetrics.density
+        lookCache?.let { if (it.colors === cols && it.drawable === d && it.density == dens) return it }
+        return try { sample(d, cols, dens).also { lookCache = it } } catch (_: Throwable) { null }
+    }
+
+    private const val S = 96
+
+    private class Px(val argb: Int) { val a = Color.alpha(argb); val r = Color.red(argb); val g = Color.green(argb); val b = Color.blue(argb) }
+
+    /** the colors the drawable gives a normal and a pressed key, by drawing it into a small bitmap (the stock drawing sets the state again before every key) */
+    private fun sample(d: Drawable, cols: Any, dens: Float): Look {
+        val bm = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bm)
+        val oldBounds = d.copyBounds()
+        try {
+            fun draw(state: IntArray) { d.state = state; d.setBounds(0, 0, S, S); bm.eraseColor(0); d.draw(c) }
+            draw(IntArray(0))
+            val centre = bm.getPixel(S / 2, S / 2); val bottom = bm.getPixel(S / 2, S - 1)
+            // the corner: the alpha missing in the top left 48 x 48 pixels is (1 - pi / 4) r squared
+            var deficit = 0.0
+            for (y in 0 until 48) for (x in 0 until 48) deficit += (255 - Color.alpha(bm.getPixel(x, y))) / 255.0
+            val inset = Color.alpha(bm.getPixel(S / 2, 0)) < 200       // the drawable has a margin of its own: no reading of the corner
+            var radius = if (inset) 5f * dens else Math.sqrt(deficit / (1.0 - Math.PI / 4)).toFloat()
+            radius = radius.coerceIn(0f, 40f)
+            var bevel = 0f
+            if (bottom != centre) { var n = 0; while (n < S / 4 && bm.getPixel(S / 2, S - 1 - n) == bottom) n++; bevel = n.toFloat() }
+            draw(intArrayOf(android.R.attr.state_pressed))
+            val pCentre = bm.getPixel(S / 2, S / 2); val pBottom = bm.getPixel(S / 2, S - 1)
+            var pBevel = 0f
+            if (pBottom != pCentre) { var n = 0; while (n < S / 4 && bm.getPixel(S / 2, S - 1 - n) == pBottom) n++; pBevel = n.toFloat() }
+            val tops = top(centre, bottom, bevel > 0f); val pTops = top(pCentre, pBottom, pBevel > 0f)
+            return Look(cols, d, dens, radius, bevel, if (bevel > 0f) bottom else centre, tops, pBevel, if (pBevel > 0f) pBottom else pCentre, pTops)
+        } finally {
+            d.state = IntArray(0); d.bounds = oldBounds; bm.recycle()
+        }
+    }
+
+    /**
+     * The color of the layer over the bevel layer, given the color at the middle of the key (both layers composited) and the bevel layer's own at the bottom edge: what composited
+     * over the bevel layer gives the middle (the layers are drawn overlapping; with translucent keys the middle is not the top layer's color on its own).
+     */
+    private fun top(centre: Int, bottom: Int, bevel: Boolean): Int {
+        if (!bevel) return centre
+        val c = Px(centre); val b = Px(bottom)
+        if (b.a >= 255 || c.a <= b.a) return centre
+        val ac = c.a / 255.0; val ab = b.a / 255.0
+        val at = (ac - ab) / (1 - ab)
+        if (at <= 0.003) return Color.TRANSPARENT
+        fun ch(cv: Int, bv: Int): Int = ((cv * ac - bv * ab * (1 - at)) / at).toInt().coerceIn(0, 255)
+        return Color.argb((at * 255 + 0.5).toInt().coerceIn(0, 255), ch(c.r, b.r), ch(c.g, b.g), ch(c.b, b.b))
+    }
+
+    // ---- building the shapes (render thread)
+
+    /**
+     * The shapes of the regions of the decision function with [prior] on [keyboard] (view px: key position + the view's padding, [padL], [padT]), or null if the trace hit a
+     * limit or failed its self-check (the caller then draws the keys as they are). [printed]: the printed cells (a long press under "printed keys").
+     */
+    fun build(keyboard: Keyboard, ki: KeyViz.KeyIndex, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, printed: Boolean, look: Look): Shapes? {
+        val n = ki.keys.size
+        if (n == 0 || w <= 0 || h <= 0) return null
+        val cx = -padL; val cy = -padT
+        val mover = BooleanArray(n + 1) { it > 0 && Keys.isAlignable(VbTouch.mapKey(ki.keys[it - 1].code)) && ki.keys[it - 1].backgroundType == Key.BACKGROUND_TYPE_NORMAL }
+        val isMover = { l: Int -> l > 0 && l <= n && mover[l] }
+        val dec = KeyViz.decider(keyboard, cx, cy, hit, prior, ki, printed)
+        val decide = Decision { x, y ->
+            val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
+            val sl = if (s == null) 0 else ki.index[s] ?: 0
+            KeyOutlines.partition(sl, dec.at(x, y), isMover)
+        }
+        val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
+        val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
+        val draw = { a: Int, b: Int -> a != b && (isMover(a) || isMover(b)) }
+        val b = RegionBorders.trace(w, h, sx, sy, draw, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decide)
+        if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, System.nanoTime(), draw, decide) > 0) return null
+        // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)
+        val ref = ki.keys.firstOrNull { isMover(ki.index[it] ?: 0) } ?: return null
+        val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
+        val res = KeyOutlines.build(b, isMover, bounds, KeyOutlines.Look(ref.horizontalGap / 2f, ref.verticalGap.toFloat(), look.radius))
+        return assemble(keyboard, ki, res, mover, padL, padT, look)
+    }
+
+    private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look): Shapes {
+        val outs = res.outlines
+        val paths = Array(outs.size) { Path() }; val tops = Array(outs.size) { Path() }
+        val allBase = Path(); val allTop = Path()
+        val shift = Path()
+        for ((i, o) in outs.withIndex()) {
+            val p = paths[i]
+            p.moveTo(o.xs[0], o.ys[0]); for (k in 1 until o.size) p.lineTo(o.xs[k], o.ys[k]); p.close()
+            if (look.bevel > 0f) {
+                p.offset(0f, -look.bevel, shift)
+                // the top layer: the shape without its bottom edge (the stock drawable: the same rounded rectangle one bevel shorter at the bottom)
+                if (!tops[i].op(p, shift, Path.Op.INTERSECT)) { tops[i].reset(); tops[i].addPath(p) }
+            } else tops[i].addPath(p)
+            allBase.addPath(p); allTop.addPath(tops[i])
+        }
+        val failed = res.failed
+        val ownedList = ArrayList<Int>(); val coveredSet = HashSet<Int>()
+        val outlined = HashSet<Int>(); for (o in outs) outlined.add(o.label)
+        for (l in 1..ki.keys.size) {
+            if (!mover[l] || l in failed) continue
+            val code = VbTouch.mapKey(ki.keys[l - 1].code)
+            ownedList.add(code)
+            if (l !in outlined) coveredSet.add(code)
+        }
+        ownedList.sort()
+        // per key: its largest outline gives the label's place and the preview's anchor
+        val best = HashMap<Int, KeyOutlines.Outline>()
+        for (o in outs) { val b = best[o.label]; if (b == null || o.area > b.area) best[o.label] = o }
+        val codes = ArrayList<Pair<Int, Int>>()
+        for ((l, _) in best) codes.add(Pair(VbTouch.mapKey(ki.keys[l - 1].code), l))
+        codes.sortBy { it.first }
+        val lc = IntArray(codes.size); val ldx = FloatArray(codes.size); val ldy = FloatArray(codes.size); val pdx = FloatArray(codes.size); val pdy = FloatArray(codes.size)
+        val targets = HashMap<Int, FloatArray>()
+        for ((i, pr) in codes.withIndex()) {
+            val key = ki.keys[pr.second - 1]; val o = best[pr.second]!!
+            val mx = key.drawX + padL + key.drawWidth / 2f; val my = key.y + padT + key.height / 2f
+            lc[i] = pr.first; ldx[i] = o.px - mx; ldy[i] = o.py - my
+            pdx[i] = (o.left + o.right) / 2f - mx; pdy[i] = o.top - (key.y + padT)
+            targets[pr.first] = floatArrayOf(ldx[i], ldy[i])
+        }
+        val pc = IntArray(outs.size) { VbTouch.mapKey(ki.keys[outs[it].label - 1].code) }
+        return Shapes(look, outs, paths, tops, allBase, allTop, ownedList.toIntArray(), lc, ldx, ldy, pdx, pdy, targets, coveredSet, pc)
+    }
+
+    // ---- drawing (main thread)
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    /** what the last draw pass drew from: the keys it owns the background of, for [owns] (main thread) */
+    private var owned: IntArray? = null
+    @Volatile private var applied: Shapes? = null
+
+    /** whether shapes are being drawn (a pass of the main keyboard view drew them): the whole keyboard is redrawn then */
+    @JvmStatic fun active(): Boolean = applied != null
+
+    /**
+     * The start of the main keyboard view's draw pass (before any key): the shapes of the current picture are drawn under the keys' labels, and [owns] says which keys leave
+     * their background to them. A picture that is not for this keyboard, theme or field draws nothing (the keys are drawn as they are).
+     */
+    @JvmStatic fun begin(canvas: Canvas, view: MainKeyboardView, keyboard: Keyboard) {
+        val sh = try { KeyViz.borderShapes(view, keyboard) } catch (_: Throwable) { null }
+        if (sh == null) {
+            owned = null
+            if (applied != null) { applied = null; KeyLabels.shapesGone() }
+            return
+        }
+        if (sh !== applied) { applied = sh; KeyLabels.attach(view); KeyLabels.shapeTargets(sh.labelTargets, sh.covered) }
+        owned = sh.owned
+        val l = sh.look
+        if (l.bevel > 0f) {
+            fill.color = l.base; canvas.drawPath(sh.allBase, fill)
+            fill.color = l.top; canvas.drawPath(sh.allTop, fill)
+        } else { fill.color = l.base; canvas.drawPath(sh.allBase, fill) }
+        // the keys held down: their own paths over the others, in the pressed colors
+        val keys = keyboard.sortedKeys
+        for (i in 0 until keys.size) {
+            val k = keys[i]
+            if (!k.vbPressed() || k.isSpacer) continue
+            val code = VbTouch.mapKey(k.code)
+            for (j in sh.pathCode.indices) {
+                if (sh.pathCode[j] != code) continue
+                if (l.pBevel > 0f) { fill.color = l.pBase; canvas.drawPath(sh.paths[j], fill); fill.color = l.pTop; canvas.drawPath(sh.tops[j], fill) }
+                else { fill.color = l.pBase; canvas.drawPath(sh.paths[j], fill) }
+            }
+        }
+    }
+
+    /** whether the shapes draw the background of [key] in this pass (main thread; the stock drawing leaves it out) */
+    @JvmStatic fun owns(key: Key): Boolean {
+        val o = owned ?: return false
+        return key.backgroundType == Key.BACKGROUND_TYPE_NORMAL && java.util.Arrays.binarySearch(o, VbTouch.mapKey(key.code)) >= 0
+    }
+
+    private val shiftOut = FloatArray(2)
+
+    /**
+     * Where the key preview and the popup keys of [key] anchor (main thread): the move (px, shared array) of the preview's horizontal middle and of the key's top edge from
+     * the printed key to its shape; null if the shapes do not draw it (the printed place).
+     */
+    @JvmStatic fun anchorShift(key: Key): FloatArray? {
+        val sh = applied ?: return null
+        if (owned == null) return null
+        val i = java.util.Arrays.binarySearch(sh.labelCodes, VbTouch.mapKey(key.code))
+        if (i < 0) return null
+        shiftOut[0] = sh.previewDx[i]; shiftOut[1] = sh.previewDy[i]
+        return shiftOut
+    }
+
+    /** which look the pictures were made for (part of the rule a picture is reused under) */
+    @JvmStatic fun lookId(): Int = System.identityHashCode(lookCache)
+
+    /** tests and the settings: forget what was drawn */
+    @JvmStatic fun reset() { owned = null; applied = null; lookCache = null }
+}
