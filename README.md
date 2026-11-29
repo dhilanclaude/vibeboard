@@ -32,8 +32,8 @@ Both clips type "This is vibeboard" with the same imported language model and th
 injected taps). After every letter, each key's touch region grows or shrinks with how likely that letter is to come next, and the
 printed letters move to the middle of their regions. **Balanced** (the default, left) caps that pull and fades it out toward each key's
 own center, so every key keeps its middle; **Free** (right) has no cap, so a nearly certain letter can take over its neighbors, whose
-letters are then drawn dimmed. The thin lines are the region borders, a developer view ("Show key shapes") that is off by default and
-was turned on only to make the effect visible. The mode is chosen under Settings > "Typing accuracy" > "Key targets".
+letters are then drawn dimmed. The thin lines are the region borders ("Show key shapes", on by default for a new installation; it can be
+switched off under Settings > "Typing accuracy"). The mode is chosen under Settings > "Typing accuracy" > "Key targets".
 
 ## How it relates to HeliBoard
 
