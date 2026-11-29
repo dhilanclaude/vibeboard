@@ -120,6 +120,8 @@ private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLaun
         val wait = CountDownLatch(1)
         ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute {
             try {
+                // vibeboard: fresh plain copies of the learned data first, loading stores that are not loaded; a file that silently lacks them is worse than no file
+                if (!dev.vibeboard.collect.BackupZip.refreshNow(ctx)) throw Exception(ctx.getString(R.string.vb_backup_not_ready))
                 ctx.getActivity()?.contentResolver?.openOutputStream(uri)?.use { os ->
                     // write files to zip
                     val zipStream = ZipOutputStream(os)

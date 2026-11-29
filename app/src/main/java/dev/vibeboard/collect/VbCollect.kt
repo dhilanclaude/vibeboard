@@ -488,6 +488,26 @@ object VbCollect {
         try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.STATS, st) } catch (_: Throwable) {}
     }
 
+    /**
+     * vibeboard: the bytes of every learned store as the backup copies and the backup file carry them, read NOW (a store that is not loaded yet is loaded: blocking, call
+     * it on a background thread). Null when any store cannot be read (the phone is locked, the keyboard never ran in this process): the caller must not make a file that
+     * silently lacks learned data.
+     */
+    @JvmStatic fun transportParts(): Map<BackupTransport.Part, ByteArray>? {
+        val r = rt ?: return null
+        return try {
+            val st = r.store()
+            if (st.load() != SecureStore.State.READY) return null
+            val parts = LinkedHashMap<BackupTransport.Part, ByteArray>()
+            parts[BackupTransport.Part.STATS] = st.transportBytes() ?: return null
+            parts[BackupTransport.Part.CAPS] = dev.vibeboard.typing.CapsStore.transportBytes() ?: return null
+            parts[BackupTransport.Part.PERSONAL] = dev.vibeboard.personal.VbPersonal.transportBytes() ?: return null
+            parts[BackupTransport.Part.CORRECTIONS] = dev.vibeboard.typing.CorrStore.transportBytes() ?: return null
+            parts[BackupTransport.Part.LEARNER] = VbLearner.transportBytes() ?: return null
+            parts
+        } catch (_: Throwable) { null }
+    }
+
     // ---- backup file (passphrase) and its import, on a background thread
 
     /** The learned data as an encrypted backup file, or a [BackupResult] that says why not. */
