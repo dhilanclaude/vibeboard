@@ -44,8 +44,18 @@ object LearnerSeed {
         val g = t.geometry
         val pid = store.profileId(g)
         val fields = want.associateWith { (m, tail) -> s.field(m, tail) }
-        val out = HashMap<Pair<TapMode, Boolean>, ArrayList<Pair<GammaTap, Int>>>()
-        for (row in store.sample) {
+        val out = rowTaps(store.sample, g, p, pid, s, fields)
+        if (out.isNotEmpty()) VbLearner.seedBlocks(out)
+    }
+
+    /**
+     * The labeled taps among the tap sample's [rows] of profile [pid] (layout [g], pitch [p], snapshot [s]) as the learner of the context weight sees them, under
+     * each function of [fields] (see above for what a row cannot give), keyed as [fields]. The comparison of key-target modes ([ModesShadow]) seeds its learners so too.
+     */
+    @JvmStatic fun <K> rowTaps(rows: List<TapSample>, g: KeyGeometry, p: Double, pid: Int, s: KeyPriors.Snapshot,
+                               fields: Map<K, dev.vibeboard.engine.decode.TapField>): HashMap<K, ArrayList<Pair<GammaTap, Int>>> {
+        val out = HashMap<K, ArrayList<Pair<GammaTap, Int>>>()
+        for (row in rows) {
             if (row.profile != pid) continue
             val v = row.ext.v
             if (v.size < 9 || (v[0] != KeyPriors.READY_SAME && v[0] != KeyPriors.READY_CHANGED)) continue
@@ -64,6 +74,6 @@ object LearnerSeed {
                 out.getOrPut(key) { ArrayList() }.add(GammaTap(ltT - ltC, rl, rc, rp, f.inCore(x, y, pc), tgt == pc, comp == pc) to row.tier.coerceIn(0, 2))
             }
         }
-        if (out.isNotEmpty()) VbLearner.seedBlocks(out)
+        return out
     }
 }

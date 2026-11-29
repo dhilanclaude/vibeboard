@@ -75,6 +75,9 @@ class TapFieldParams(
     /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
     fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
         maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE)
+    /** these parameters with the context lead capped at [c] nats, everything else the same (the comparison of key-target modes compares Balanced's cap at 5 and at 6 on the same taps) */
+    fun withCap(c: Double): TapFieldParams = if (c == capNats) this else TapFieldParams(gamma, c, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale)
 
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
@@ -249,7 +252,7 @@ class TapField(
             }
         }
         colL = kx.toDoubleArray(); colAdd = kv.toDoubleArray(); colR = colL
-        val nb = if (this.slip > 0) TouchModel.slipNeighbours(geometry, codes, slipDirections) else null
+        val nb = if (this.slip > 0) slipNeighboursOf(geometry, codes, slipDirections) else null
         slipTo = Array(n) { i -> nb?.get(i)?.first ?: IntArray(0) }
         slipLn = Array(n) { i -> nb?.get(i)?.second?.let { s -> DoubleArray(s.size) { ln(this.slip * s[it]) } } ?: DoubleArray(0) }
         if (prior != null) {
@@ -469,7 +472,10 @@ class TapField(
         }
 
         private class Topology(val geometry: KeyboardGeometry, val codes: IntArray, val reach: Double, val near: Array<IntArray>, val pair: Array<BooleanArray>)
-        @Volatile private var topology: Topology? = null
+        /** the last few topologies (one per reach in use: the modes' reaches differ, and the comparison of key-target modes builds them in turn) */
+        private val topologies = java.util.concurrent.atomic.AtomicReferenceArray<Topology?>(TOPOLOGIES)
+        @Volatile private var topologyNext = 0
+        private const val TOPOLOGIES = 4
 
         /**
          * Which candidate can take a touch printed on which: the cells share a border, or every key that borders both is a candidate (two keys meeting
@@ -477,7 +483,7 @@ class TapField(
          * a region crossing there would join its key only at a point). With the reach, the touch decides which of them are near enough.
          */
         private fun topologyOf(geometry: KeyboardGeometry, codes: IntArray, keys: Array<Key>, index: Map<Int, Int>, reach: Double): Topology {
-            topology?.let { if (it.geometry === geometry && it.reach == reach && it.codes.contentEquals(codes)) return it }
+            for (i in 0 until TOPOLOGIES) topologies.get(i)?.let { if (it.geometry === geometry && it.reach == reach && it.codes.contentEquals(codes)) return it }
             val n = codes.size; val pitch = geometry.pitch; val all = geometry.keys
             val pair = Array(n) { i -> BooleanArray(n) { j -> i == j || adjacent(keys[i], keys[j], pitch) || run {
                 val via = all.filter { g -> g.code != codes[i] && g.code != codes[j] && adjacent(keys[i], g, pitch) && adjacent(g, keys[j], pitch) }
@@ -486,7 +492,18 @@ class TapField(
             // per key: the candidates whose cell lies within the reach (plus half a pitch of slack) of its cell: all that can be near a touch it is given
             val r = reach * pitch + 0.5 * pitch
             val near = Array(n) { i -> (listOf(i) + (0 until n).filter { j -> j != i && rectDist(keys[i], keys[j]) <= r }).toIntArray() }
-            return Topology(geometry, codes.copyOf(), reach, near, pair).also { topology = it }
+            return Topology(geometry, codes.copyOf(), reach, near, pair).also { topologies.set(topologyNext++ and (TOPOLOGIES - 1), it) }
+        }
+
+        private class Slips(val geometry: KeyboardGeometry, val codes: IntArray, val directions: DoubleArray, val nb: Array<Pair<IntArray, DoubleArray>>)
+        private val slipsCache = java.util.concurrent.atomic.AtomicReferenceArray<Slips?>(TOPOLOGIES)
+        @Volatile private var slipsNext = 0
+        /** [TouchModel.slipNeighbours], kept for the last few layouts (it depends only on the layout, the candidates and the directions; a function is built per key press) */
+        private fun slipNeighboursOf(geometry: KeyboardGeometry, codes: IntArray, directions: DoubleArray): Array<Pair<IntArray, DoubleArray>> {
+            for (i in 0 until TOPOLOGIES) slipsCache.get(i)?.let { if (it.geometry === geometry && it.codes.contentEquals(codes) && it.directions.contentEquals(directions)) return it.nb }
+            val nb = TouchModel.slipNeighbours(geometry, codes, directions)
+            slipsCache.set(slipsNext++ and (TOPOLOGIES - 1), Slips(geometry, codes.copyOf(), directions.copyOf(), nb))
+            return nb
         }
 
         /** distance between two cells (0 when they touch or overlap) */
