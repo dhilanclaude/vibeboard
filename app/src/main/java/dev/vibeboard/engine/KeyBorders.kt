@@ -120,7 +120,7 @@ object KeyBorders {
      * The shapes of the regions of the decision function with [prior] on [keyboard] (view px: key position + the view's padding, [padL], [padT]), or null if the trace hit a
      * limit or failed its self-check (the caller then draws the keys as they are). [printed]: the printed cells (a long press under "printed keys").
      */
-    fun build(keyboard: Keyboard, ki: KeyViz.KeyIndex, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, printed: Boolean, look: Look): Shapes? {
+    internal fun build(keyboard: Keyboard, ki: KeyViz.KeyIndex, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, printed: Boolean, look: Look): Shapes? {
         val n = ki.keys.size
         if (n == 0 || w <= 0 || h <= 0) return null
         val cx = -padL; val cy = -padT
