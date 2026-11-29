@@ -82,7 +82,7 @@ class VbDefaultsTest {
         D("vb_shadow_sample_every", dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY, 4),
         D("vb_shape_legacy", dev.vibeboard.engine.KeyViz.PREF_LEGACY, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_shape_motion", dev.vibeboard.engine.KeyViz.PREF_MOTION, dev.vibeboard.engine.KeyViz.DEFAULT_MOTION, false),
-        D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, false),
+        D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, true),   // generation 3 (was off)
         D("vb_show_key_targets", dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_show_key_targets_exact", dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT, false),
         D("vb_show_key_targets_model", dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL, false),
