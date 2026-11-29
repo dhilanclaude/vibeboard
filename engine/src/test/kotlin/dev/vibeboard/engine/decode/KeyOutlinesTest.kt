@@ -99,6 +99,7 @@ class KeyOutlinesTest {
 
     /** thin necks and slivers of a squeezed key can leave two shapes closer than the gap or touching by a pixel or two: counted, and bounded below */
     private val soft = ArrayList<String>()
+    private val lost = ArrayList<String>()
 
     private fun check(name: String, res: KeyOutlines.Result, decide: (Int, Int) -> Int, problems: MutableList<String>) {
         val present = HashSet<Int>(); for (y in 0 until h step 2) for (x in 0 until w step 2) present.add(decide(x, y))
@@ -160,11 +161,17 @@ class KeyOutlinesTest {
             val b = trace(f)
             val res = KeyOutlines.build(b, movers, bounds, look)
             maps++; shapes += res.outlines.size; failedLabels += res.failed.size
+            val present = HashSet<Int>(); for (y in 0 until h step 3) for (x in 0 until w step 3) present.add(f(x, y))
+            val without = ('a'..'z').filter { it.code in present && res.outlines.none { o -> o.label == it.code && !o.hole } }
+            if (without.isNotEmpty()) { lost.add("$kind '$c' g$g: letters with an area but no outline: $without") }
             check("$kind '$c' g$g", res, f, problems)
         }
         println("KEYOUTLINES $maps maps, $shapes shapes, labels with borders but no shape: $failedLabels, hard problems: ${problems.size}, shapes closer than the gap or overlapping: ${soft.size}")
         problems.take(12).forEach { println("KEYOUTLINES PROBLEM $it") }
         soft.take(6).forEach { println("KEYOUTLINES SOFT $it") }
+        println("KEYOUTLINES maps with a letter that has an area but got no shape: ${lost.size}"); lost.take(10).forEach { println("KEYOUTLINES LOST $it") }
+        // with the core (Balanced, Protected) every letter keeps a region and so a shape; only Free squeezes a key to a sliver that is no shape
+        assertTrue(lost.none { it.startsWith("balanced") || it.startsWith("protected") }, "letters with an area but no shape:\n" + lost.filter { it.startsWith("balanced") || it.startsWith("protected") }.take(8).joinToString("\n"))
         assertTrue(problems.isEmpty(), "${problems.size} problems:\n" + problems.take(10).joinToString("\n"))
         assertTrue(soft.size <= shapes / 40, "${soft.size} pairs of shapes overlap or are closer than the gap (bound ${shapes / 40} of $shapes shapes):\n" + soft.take(8).joinToString("\n"))
         assertTrue(failedLabels <= maps / 5, "labels with borders but no outline: $failedLabels in $maps maps")

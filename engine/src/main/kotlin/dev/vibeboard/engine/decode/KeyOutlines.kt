@@ -143,6 +143,16 @@ object KeyOutlines {
                 c.addLine(l, rev, true)
             }
         }
+        // an open chain whose two ends are both off the edge of the view is a ring the trace did not quite close (an island of another key inside this key's region): closed
+        // by a straight piece if its ends are near each other
+        val it = open.iterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            val s0 = perimeter(c.x[0], c.y[0], w, h); val s1 = perimeter(c.ex(), c.ey(), w, h)
+            if (s0 >= 0 || s1 >= 0) continue
+            var len = 0.0; for (k in 1 until c.n) len += dist(c.x[k], c.y[k], c.x[k - 1], c.y[k - 1])
+            if (c.n >= 3 && dist(c.x[0], c.y[0], c.ex(), c.ey()) <= max(40.0, 0.3 * len)) { closed.add(c); it.remove() }
+        }
         if (open.isNotEmpty()) {
             // join the open chains along the edge of the view into one loop (a key at the edge of the keyboard), then close it
             val cur = open.removeAt(0)
@@ -372,6 +382,32 @@ object KeyOutlines {
         return Pair(dx.toDoubleArray(), dy.toDoubleArray())
     }
 
+    /** whether (x, y) is inside the polygon or within 0.6 px of its border */
+    private fun insideOrNear(px: DoubleArray, py: DoubleArray, x: Double, y: Double): Boolean {
+        val n = px.size
+        var ins = false; var j = n - 1
+        for (k in 0 until n) {
+            if ((py[k] > y) != (py[j] > y) && x < (px[j] - px[k]) * (y - py[k]) / (py[j] - py[k]) + px[k]) ins = !ins
+            if (RegionBorders.segDist2(x, y, px[k], py[k], px[(k + 1) % n], py[(k + 1) % n]) <= 0.36) return true
+            j = k
+        }
+        return ins
+    }
+
+    /**
+     * The eroded loop without the vertices that left the original loop (for a hole: that fell into the original hole): where a part of the region is thinner than the gap (a neck, a
+     * spike) the offset edges cross and the vertices there end up outside; they are dropped, which cuts the part off instead of leaving a sliver that touches the next key.
+     */
+    internal fun dropOutside(sx: DoubleArray, sy: DoubleArray, ex: DoubleArray, ey: DoubleArray, hole: Boolean): Pair<DoubleArray, DoubleArray> {
+        val kx = ArrayList<Double>(); val ky = ArrayList<Double>()
+        for (i in ex.indices) {
+            val near = insideOrNear(sx, sy, ex[i], ey[i])
+            val good = if (hole) !near else near
+            if (good) { kx.add(ex[i]); ky.add(ey[i]) }
+        }
+        return Pair(kx.toDoubleArray(), ky.toDoubleArray())
+    }
+
     /** whether every point of the second polygon lies inside the first or within 0.6 px of its border */
     private fun within(ox: DoubleArray, oy: DoubleArray, px: DoubleArray, py: DoubleArray): Boolean {
         val n = ox.size
@@ -387,23 +423,22 @@ object KeyOutlines {
         return true
     }
 
+    /** tests: why a loop gave no shape */
+    @JvmField internal var debugLog: ((String) -> Unit)? = null
+
     private fun shape(label: Int, p: Pts, bounds: FloatArray, look: Look, hole: Boolean = false): Outline? {
         val n0 = p.n
-        if (n0 < 3) return null
+        if (n0 < 3) { debugLog?.invoke("label $label: loop of $n0 points"); return null }
         val (cx, cy) = clipRect(p.x, p.y, n0, bounds[0].toDouble(), bounds[1].toDouble(), bounds[2].toDouble(), bounds[3].toDouble())
-        if (cx.size < 3) return null
+        if (cx.size < 3) { debugLog?.invoke("label $label: clipped to nothing"); return null }
         val (sx, sy) = simplify(cx, cy, 0.35)
-        if (sx.size < 3 || abs(signedArea(sx, sy, sx.size)) < max(MIN_AREA, look.minArea.toDouble())) return null
-        // the erosion; where a region is thinner than the gap the offset edges cross and the result leaves the region: then half the gap, a quarter, then no shape
-        var ex = DoubleArray(0); var ey = DoubleArray(0); var ok = false
-        for (f in doubleArrayOf(1.0, 0.5, 0.25)) {
-            val (qx, qy) = erode(sx, sy, KeyOutlines.Look(look.insetX * f.toFloat(), look.insetBottom * f.toFloat(), look.radius, look.minArea), hole)
-            if (signedArea(qx, qy, qx.size) * signedArea(sx, sy, sx.size) <= 0 && !hole) continue
-            // (a hole's shape is the hole grown: it must contain the original, not lie within it)
-            val good = if (hole) within(qx, qy, sx, sy) else within(sx, sy, qx, qy)
-            if (good) { ex = qx; ey = qy; ok = true; break }
-        }
-        if (!ok) return null
+        if (sx.size < 3 || abs(signedArea(sx, sy, sx.size)) < max(MIN_AREA, look.minArea.toDouble())) { debugLog?.invoke("label $label: area ${abs(signedArea(sx, sy, sx.size))} of ${sx.size} points below the minimum (hole $hole, raw ${n0} points)"); return null }
+        // the erosion; where a part of the region is thinner than the gap (a neck, a spike) the offset edges cross and a vertex leaves the region: that vertex goes back towards its
+        // place (half, a quarter, not at all) until it is inside again, so that a shape never leaves its region (a neck then pinches instead of vanishing)
+        val (ex0, ey0) = erode(sx, sy, look, hole)
+        if (!hole && signedArea(ex0, ey0, ex0.size) * signedArea(sx, sy, sx.size) <= 0) { debugLog?.invoke("label $label: the erosion turned the loop inside out"); return null }
+        val (ex, ey) = dropOutside(sx, sy, ex0, ey0, hole)
+        if (ex.size < 3) { debugLog?.invoke("label $label: nothing left of ${sx.size} points after the erosion (hole $hole)"); return null }
         val (rx, ry) = round(ex, ey, look.radius.toDouble())
         for (i in rx.indices) { rx[i] = rx[i].coerceIn(bounds[0].toDouble(), bounds[2].toDouble()); ry[i] = ry[i].coerceIn(bounds[1].toDouble(), bounds[3].toDouble()) }
         val n = rx.size
