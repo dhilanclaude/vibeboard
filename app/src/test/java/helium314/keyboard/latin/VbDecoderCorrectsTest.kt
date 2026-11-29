@@ -557,7 +557,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
             assertEquals("vb-decoder", th?.name); assertTrue(th !== Thread.currentThread())
             assertEquals(12, DecoderShadow.captureCount)
             val perCommitMs = DecoderShadow.captureNanos / 1e6 / DecoderShadow.captureCount
-            assertTrue(perCommitMs < 5.0, "the main thread copies the taps: %.3f ms per commit".format(perCommitMs))
+            dev.vibeboard.TestTiming.bound(perCommitMs < 5.0, "the main thread copies the taps: %.3f ms per commit".format(perCommitMs))
             println("VBMEASURE capture on the commit path: %.3f ms per word (main thread)".format(perCommitMs))
         } finally { DecoderShadow.inlineForTest = true }
     }

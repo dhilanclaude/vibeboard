@@ -55,6 +55,7 @@ class KeyUrlFieldTest {
 
     @BeforeTest fun reset() {
         ks.reloadMainKeyboard()
+        drainBackground()   // the key-offset rebuild that the keyboard load starts runs on the collection thread and writes the statistics when it is done
         ShadowInputMethodService.reset()
         VbCollect.data()!!.clear()
         HitEngine.reset(); HitEngine.enabled = true
@@ -66,6 +67,8 @@ class KeyUrlFieldTest {
     }
 
     @AfterTest fun after() { KeyPriors.urlField = false; KeyPriors.resetForTest(); KeyPriors.enabled = KeyPriors.DEFAULT; KeyViz.resetForTest(); HitEngine.reset() }
+
+    private fun drainBackground() { val l = java.util.concurrent.CountDownLatch(1); VbCollect.background { l.countDown() }; assertTrue(l.await(20, java.util.concurrent.TimeUnit.SECONDS), "the collection thread is idle") }
 
     private val kb: Keyboard get() = ks.keyboard!!
     private val sig get() = VbTouch.geometryFor(kb)!!.profile.signature
@@ -132,6 +135,7 @@ class KeyUrlFieldTest {
         VbCollect.startField(latinIME, EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }, Settings.getValues())
         assertTrue(KeyPriors.urlField)
         val data = VbCollect.data()!!
+        drainBackground()
         fun stats() = CollectCodec.toText(CollectData(data.stats, TimingLog { 20779L }, TuningLog { 20779L }), mapOf("app_version" to "t"))
         val before = stats()
         val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
