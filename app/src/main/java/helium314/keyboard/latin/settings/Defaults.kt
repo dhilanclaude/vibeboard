@@ -204,6 +204,7 @@ object Defaults {
     const val PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD = false
     // vibeboard
     const val PREF_VB_GREEK_POPUPS = true
+    const val PREF_VB_SELF_POPUP = false // vibeboard
     const val PREF_VB_NUMBER_KEYS = "none" // vibeboard: long press on the number keys: none, latex, shift, super (the superscripts and fractions of before)
     const val PREF_VB_ENTER_WIDTH = 50 // vibeboard: 0 = narrow Enter (10% of the row), 100 = the earlier wide one (15%), 50 = halfway (12.5%)
     const val PREF_VB_SYMBOLS_WIDTH = 50 // vibeboard: width of the 123 / abc key, same scale and default as the Enter key: 0 = 10% of the row, 100 = 15%, 50 = halfway (12.5%)

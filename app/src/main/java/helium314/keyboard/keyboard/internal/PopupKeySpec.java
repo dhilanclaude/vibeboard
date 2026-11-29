@@ -134,13 +134,13 @@ public final class PopupKeySpec {
 
     @Nullable
     public static PopupKeySpec[] removeRedundantPopupKeys(@Nullable final PopupKeySpec[] popupKeys,
-            @NonNull final LettersOnBaseLayout lettersOnBaseLayout) {
+            @NonNull final LettersOnBaseLayout lettersOnBaseLayout, final int keepCode) {
         if (popupKeys == null) {
             return null;
         }
         final ArrayList<PopupKeySpec> filteredPopupKeys = new ArrayList<>();
         for (final PopupKeySpec popupKey : popupKeys) {
-            if (!lettersOnBaseLayout.contains(popupKey)) {
+            if (!lettersOnBaseLayout.contains(popupKey) || (keepCode > 32 && popupKey.mCode == keepCode)) { // vibeboard: keepCode, the key's own letter (SelfPopup)
                 filteredPopupKeys.add(popupKey);
             }
         }

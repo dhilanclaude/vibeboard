@@ -93,6 +93,8 @@ object VbSearch {
             "hint symbols letters follow move labels corner long press", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.SymbolPos.PREF, R.string.vb_symbol_keys_title, R.string.vb_symbol_keys_summary,
             "long press symbols popup hint key positions learned printed moving key targets context letters", VbScreen.TYPING),
+        VbEntry(dev.vibeboard.layout.SelfPopup.PREF, R.string.vb_self_popup_title, R.string.vb_self_popup_summary,
+            "long press menu popup own letter key itself blocked covered neighbor key targets slide", VbScreen.TYPING),
         VbEntry(KeyPriors.PAUSE_KEY_PREF, R.string.vb_key_targets_pause_title, R.string.vb_key_targets_pause_summary,
             "key targets pause resizing button temporarily disable suspend toggle suggestion strip toolbar context static", VbScreen.TYPING),
         VbEntry(ModelKeyPriors.PREF, R.string.vb_key_priors_model_title, R.string.vb_key_priors_model_summary,

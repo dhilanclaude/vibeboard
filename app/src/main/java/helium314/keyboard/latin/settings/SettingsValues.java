@@ -74,6 +74,7 @@ public class SettingsValues {
     public final boolean mShowNumberRowHints;
     public final boolean mShowsHints;
     public final boolean mVbGreekPopups; // vibeboard
+    public final boolean mVbSelfPopup; // vibeboard
     public final String mVbNumberKeys; // vibeboard
     public final int mVbEnterWidth; // vibeboard
     public final int mVbSymbolsWidth; // vibeboard
@@ -230,6 +231,7 @@ public class SettingsValues {
         mShowNumberRowHints = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW_HINTS, Defaults.PREF_SHOW_NUMBER_ROW_HINTS);
         mShowsHints = prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS);
         mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
+        mVbSelfPopup = prefs.getBoolean(Settings.PREF_VB_SELF_POPUP, Defaults.PREF_VB_SELF_POPUP); // vibeboard
         mVbNumberKeys = prefs.getString(Settings.PREF_VB_NUMBER_KEYS, Defaults.PREF_VB_NUMBER_KEYS); // vibeboard
         mVbEnterWidth = prefs.getInt(Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH); // vibeboard
         mVbSymbolsWidth = prefs.getInt(Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH); // vibeboard
