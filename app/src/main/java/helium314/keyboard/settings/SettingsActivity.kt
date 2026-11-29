@@ -84,15 +84,15 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
             lifecycleScope.launch(Dispatchers.Default) { setContentView(cvDeferred.await()) },
             lifecycleScope.launch(Dispatchers.IO) { cleanUnusedMainDicts(ctx) },
             lifecycleScope.launch(Dispatchers.IO) {
-                crashReportFiles.value = findCrashReports(!BuildConfig.DEBUG && !DebugFlags.DEBUG_ENABLED)
+                crashReportFiles.value = findCrashReports(false) // vibeboard: always offered (they used to be offered only with debug mode on)
             }
         )
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         if (!UncachedInputMethodManagerUtils.isThisImeCurrent(this, imm))
             jobs.add(lifecycleScope.launch(Dispatchers.Default) { KeyboardIconsSet.instance.loadIcons(ctx) }) // otherwise we may crash when displaying toolbar keys
 
-        val spellchecker = intent?.getBooleanExtra("spellchecker", false) ?: false
-        val vbDestination = intent?.getStringExtra("vb_destination") // vibeboard: screen to open first (from the notice in the suggestion strip)
+        val spellchecker = dev.vibeboard.settings.IntentChecks.spellchecker(intent)
+        val vbDestination = dev.vibeboard.settings.IntentChecks.destination(intent) // vibeboard: screen to open first (from the notice in the suggestion strip)
 
         val cv = runBlocking { cvDeferred.await() }
         runBlocking { jobs.joinAll() }
@@ -157,11 +157,17 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
         }
 
         if (intent?.action == Intent.ACTION_VIEW) {
-            intent?.data?.let {
+            // vibeboard: this activity is exported: another app sends the address, so it is checked (a content address only), read with a size limit, and any failure is a
+            // message, not a crash (a bad address, a provider that refuses or throws, a file that is too big)
+            val uri = dev.vibeboard.settings.IntentChecks.dictUri(try { intent?.data } catch (_: Throwable) { null })
+            var ok = false
+            if (uri != null) try {
                 cachedDictionaryFile.delete()
-                FileUtils.copyContentUriToNewFile(it, this, cachedDictionaryFile)
-                dictUriFlow.value = it
-            }
+                FileUtils.copyContentUriToNewFile(uri, this, cachedDictionaryFile, dev.vibeboard.settings.IntentChecks.MAX_DICT_BYTES)
+                dictUriFlow.value = uri
+                ok = true
+            } catch (_: Throwable) { cachedDictionaryFile.delete() }
+            if (!ok) android.widget.Toast.makeText(this, R.string.vb_intent_bad_dict, android.widget.Toast.LENGTH_LONG).show()
             intent = null
         }
 
@@ -198,15 +204,9 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
         KeyboardSwitcher.getInstance().setThemeNeedsReload()
     }
 
-    private fun findCrashReports(onlyUnprotected: Boolean): List<File> {
-        val unprotected = DeviceProtectedUtils.getFilesDir(this)?.listFiles().orEmpty()
-        if (onlyUnprotected)
-            return unprotected.filter { it.name.startsWith("crash_report") }
-
-        val dir = getExternalFilesDir(null)
-        val allFiles = dir?.listFiles()?.toList().orEmpty() + unprotected
-        return allFiles.filter { it.name.startsWith("crash_report") }
-    }
+    // vibeboard: crash reports are written to the app's private folders (see CrashReportExceptionHandler); the shared-storage folder is looked at for reports of older versions
+    private fun findCrashReports(onlyUnprotected: Boolean): List<File> =
+        helium314.keyboard.latin.define.DebugFlags.crashReportFiles(this, !onlyUnprotected)
 
     private fun saveCrashReports(uri: Uri) {
         val files = findCrashReports(false)

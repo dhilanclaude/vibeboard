@@ -1228,7 +1228,7 @@ New dictionary:
     <!-- vibeboard: data collection -->
     <string name="vb_data_title">Your data and privacy</string>
     <string name="vb_data_summary">What is measured, learned and stored on this device, and how to erase it</string>
-    <string name="vb_data_intro">Vibeboard keeps statistics about how you type on this device, mostly as numbers: sums and counts per key, timings and scores. Words are stored in four places only, each encrypted on this device and none of them part of the exported logs: the learned capitals (words you type with a capital letter), the personal store (the words you keep, the pairs and triples you repeat, the words you type after a leading sign such as @, # or /, and web addresses you type in ordinary fields, as scheme, host and the first path segment), the learned corrections (a string you typed and the word you changed it to), and the correction log, which is off unless you switch it on in the developer settings. They leave the phone only in a backup: the Android backup is on by default and the switch is below; with it off only the settings are backed up. The suggestion and timing logs keep their order in time, as word lengths and scores, but no letters. The keyboard itself sends nothing anywhere; you decide when to export or back up. Password, email, web address, incognito and no-learning fields are never collected. Everything below can be deleted here, except the learned corrections (Text correction screen, Learned corrections) and the correction log (developer settings); Erase collected data deletes all of it.</string>
+    <string name="vb_data_intro">Vibeboard keeps statistics about how you type on this device, mostly as numbers: sums and counts per key, timings and scores. Vibeboard stores words in four places, each encrypted on this device and none of them part of the exported logs: the learned capitals (words you type with a capital letter), the personal store (the words you keep, the pairs and triples you repeat, the words you type after a leading sign such as @, # or /, and web addresses you type in ordinary fields, as scheme, host and the first path segment), the learned corrections (a string you typed and the word you changed it to), and the correction log, which is off unless you switch it on in the developer settings. Two more places come from HeliBoard and are NOT encrypted: its typing history (the words you type and the pairs you repeat, in a plain file for each language, listed in What the keyboard has learned) and its clipboard history (on by default: what you copy, in a plain database, deleted after the retention time you set, 10 minutes unless you change it). The typing history keeps nothing from password, incognito, no-learning, e-mail and web address fields; the clipboard history keeps nothing copied while a password, incognito or no-learning field is in use, and no clip that the app marked as sensitive. All of this stays on the phone except in a backup: the Android backup is on by default and the switch is below; with it off only the settings are backed up. The suggestion and timing logs keep their order in time, as word lengths and scores, but no letters. The keyboard itself sends nothing anywhere; you decide when to export or back up. Vibeboard’s own statistics are never collected from password, e-mail, web address, incognito and no-learning fields. Everything below can be deleted here, except the learned corrections (Text correction screen, Learned corrections) and the correction log (developer settings); Erase collected data deletes all of it, including the typing history and the whole clipboard history (pinned clips too).</string>
     <string name="vb_collect_touch_title">Touch statistics</string>
     <string name="vb_collect_touch_summary">Where your thumbs land on each key, and how often two quick taps swap order</string>
     <string name="vb_collect_tuning_title">Suggestion log</string>
@@ -1301,10 +1301,10 @@ New dictionary:
     <string name="vb_data_exported">Export written</string>
     <string name="vb_data_export_failed">Export failed</string>
     <string name="vb_data_erase">Erase collected data</string>
-    <string name="vb_data_erase_summary">Delete everything collected and learned on this device: statistics, logs, learned capitals, your stored words, handles and addresses, learned corrections, learned weights and the correction log</string>
+    <string name="vb_data_erase_summary">Delete everything collected and learned on this device: statistics, logs, learned capitals, your stored words, handles and addresses, learned corrections, learned weights and the correction log, the typing history of every language, the whole clipboard history (pinned clips too) and every plain copy made for the Android backup. A backup made earlier stays where it is.</string>
     <string name="vb_data_caps_count">Learned capitals: %1$d words (encrypted on this device, not in the exported logs)</string>
     <string name="vb_backup_title">Include learned data in Android backup</string>
-    <string name="vb_backup_summary">On: this app\'s Android backup (Google backup and phone-to-phone transfer) carries everything: the settings, the typing history and the clipboard the keyboard keeps, and a plain copy of what was learned (touch statistics, learned capitals, your stored words, pairs, handles and addresses, learned corrections and learned weights), so that a new phone gets it all back. The imported language model is not included: import it again. Off: only the settings are backed up. The copy of the learned data is protected on this phone only by Android\'s file encryption, not by the keyboard\'s own key.</string>
+    <string name="vb_backup_summary">On: this app’s Android backup (Google backup and phone-to-phone transfer) carries everything: the settings, the typing history and the clipboard history the keyboard keeps (both plain files), and a plain copy of what was learned (touch statistics, learned capitals, your stored words, pairs, handles and addresses, learned corrections and learned weights), so that a new phone gets it all back. That copy is refreshed at most once an hour, so it can lag behind by up to an hour. The imported language model is not included: import it again. Off: only the settings are backed up. The copy of the learned data is protected on this phone only by Android’s file encryption, not by the keyboard’s own key.</string>
     <string name="vb_backup_file_make">Make a backup file</string>
     <string name="vb_backup_file_make_summary">Save the learned data to a file you choose, encrypted with a passphrase you type. The passphrase is stored nowhere: without it the file cannot be opened.</string>
     <string name="vb_backup_file_restore">Restore from a backup file</string>
@@ -1323,8 +1323,8 @@ New dictionary:
     <string name="vb_data_caps_forget">Forget learned capitals</string>
     <string name="vb_data_caps_forget_summary">Delete the words that come out with capitals when you type them in lower case</string>
     <string name="vb_data_caps_forget_confirm">Forget the %1$d words that come out with capitals when you type them in lower case? They will come out as you type them until they are learned again. This cannot be undone.</string>
-    <string name="vb_personal_forget_hour_confirm">Delete everything the keyboard learned from your typing in this clock hour and the one before? This cannot be undone.</string>
-    <string name="vb_personal_forget_day_confirm">Delete everything the keyboard learned from your typing in the last 25 hours? This cannot be undone.</string>
+    <string name="vb_personal_forget_hour_confirm">Delete everything the keyboard learned from your typing in this clock hour and the one before, and every word of the typing history that was last used in that time (also a word you typed earlier and again then)? The clipboard history is not touched. This cannot be undone.</string>
+    <string name="vb_personal_forget_day_confirm">Delete everything the keyboard learned from your typing in the last 25 hours, and every word of the typing history that was last used in that time (also a word you typed earlier and again then)? The clipboard history is not touched. This cannot be undone.</string>
     <string name="vb_learned_corrections_forget_all_confirm">Forget all %1$d learned corrections, %2$d blocked corrections and %3$d strings kept as typed? This cannot be undone.</string>
     <string name="vb_learned_corrections_forget_one_confirm">Forget %1$s? This cannot be undone.</string>
     <string name="vb_debug_editor_trace_clear_summary">Clears at once, without asking: the trace is a temporary debug buffer, not learned data</string>
@@ -1334,11 +1334,11 @@ New dictionary:
     <string name="vb_personal_store_summary">Keeps the words you type and keep, the word pairs and triples you repeat, words typed after a leading sign such as @ or #, and web addresses typed in ordinary fields, encrypted on this phone, to rank suggestions and corrections; nothing from password, private, e-mail or address fields</string>
     <string name="vb_personal_counts">Stored: %1$d words, %2$d word pairs, %3$d word triples, %4$d first words after a sentence end, a line break or a message start</string>
     <string name="vb_personal_forget_hour">Forget about the last hour</string>
-    <string name="vb_personal_forget_hour_summary">Delete what was learned in this clock hour and the one before</string>
+    <string name="vb_personal_forget_hour_summary">Delete what was learned in this clock hour and the one before, and the words of the typing history last used in that time (a word typed earlier and again in that time goes too). The clipboard is not touched.</string>
     <string name="vb_personal_forget_day">Forget the last day</string>
-    <string name="vb_personal_forget_day_summary">Delete what was learned in the last 25 hours</string>
+    <string name="vb_personal_forget_day_summary">Delete what was learned in the last 25 hours, and the words of the typing history last used in that time (a word typed earlier and again in that time goes too). The clipboard is not touched.</string>
     <string name="vb_personal_forget_all">Forget everything I typed</string>
-    <string name="vb_personal_forget_all_summary">Delete all stored words and phrases at once</string>
+    <string name="vb_personal_forget_all_summary">Delete all stored words and phrases at once, the typing history of every language and the clipboard clips that are not pinned (pinned clips stay: Erase collected data deletes them)</string>
     <string name="vb_slips_header">Check what was learned</string>
     <string name="vb_slips_title">Check learned words that look like slips</string>
     <string name="vb_slips_summary">One-time clean-up: learned words that look like a typo of, or the beginning of, a common word</string>
@@ -1350,8 +1350,8 @@ New dictionary:
     <string name="vb_slips_forget">Forget checked (%1$d)</string>
     <string name="vb_slips_keep">Keep all</string>
     <string name="vb_slips_confirm">Forget %1$d words and everything learned together with them? This cannot be undone.</string>
-    <string name="vb_personal_forget_all_confirm">Delete all the words and phrases the keyboard has learned from your typing?</string>
-    <string name="vb_personal_off_ask">Nothing will be learned or used now. Also delete the words and phrases already stored?</string>
+    <string name="vb_personal_forget_all_confirm">Delete all the words and phrases the keyboard has learned from your typing, the whole typing history and the clipboard clips that are not pinned? Pinned clips stay.</string>
+    <string name="vb_personal_off_ask">Nothing will be learned or used now. Also delete the words and phrases already stored, and the typing history?</string>
     <string name="vb_personal_delete">Delete</string>
     <string name="vb_learner_header">Learned decision weights</string>
     <string name="vb_learned_weights">Use learned decision weights</string>
@@ -1361,7 +1361,7 @@ New dictionary:
     <string name="vb_learner_reset_confirm">Delete the learned decision weights? The keyboard goes back to its default weights and starts learning again.</string>
     <string name="vb_personal_keep">Keep</string>
     <string name="vb_personal_forgotten">Forgotten</string>
-    <string name="vb_data_erase_confirm">Erase everything that has been collected? This cannot be undone.</string>
+    <string name="vb_data_erase_confirm">Erase everything that has been collected, the typing history and the whole clipboard history, pinned clips too? This cannot be undone.</string>
     <string name="vb_hit_title">Personal hit regions</string>
     <string name="vb_hit_summary">Decide which key you meant by where your thumbs actually land on each key (learned from your typing statistics), instead of by the printed key edges</string>
     <string name="vb_hit_space_title">Space bar edge</string>
@@ -1558,8 +1558,8 @@ New dictionary:
     <string name="vb_key_targets_other">%1$s</string>
     <!-- vibeboard: the list of what the keyboard has learned (Your data and privacy) -->
     <string name="vb_learned_list_title">What the keyboard has learned</string>
-    <string name="vb_learned_list_summary">See the words, capitals, sign words, addresses and corrections it keeps, search them and forget single entries</string>
-    <string name="vb_learned_list_intro">Kept on this device only. Nothing from private fields is stored, so nothing of it is listed.</string>
+    <string name="vb_learned_list_summary">See the words, capitals, sign words, addresses, corrections and typing history it keeps, search them and forget single entries</string>
+    <string name="vb_learned_list_intro">Kept on this device only. The typing history is a plain file; the rest is encrypted. Nothing from private fields is stored, so nothing of it is listed.</string>
     <string name="vb_learned_list_loading">Reading the learned entries…</string>
     <string name="vb_learned_list_search">Search</string>
     <string name="vb_learned_list_none">Nothing here.</string>
@@ -1623,4 +1623,7 @@ New dictionary:
     <string name="vb_advice_stronger"><xliff:g id="file">%1$s</xliff:g></string>
     <string name="vb_stronger_trade">Slightly better corrections in the developer\'s own testing, for about 60% more processor time per answer. The recommended file is the safer choice; this one is for a phone with room to spare.</string>
     <string name="vb_stronger_weak">Other models: on this phone it may answer late. The keyboard checks that after a few hundred words and says so here.</string>
+    <string name="vb_learned_kind_history">Typing history</string>
+    <string name="vb_learned_detail_last_used">Last used: %1$s</string>
+    <string name="vb_intent_bad_dict">This file could not be opened as a dictionary.</string>
 </resources>
