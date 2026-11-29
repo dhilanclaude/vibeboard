@@ -1,3 +1,4 @@
+import java.time.Duration
 // SPDX-License-Identifier: GPL-3.0-only
 plugins {
     kotlin("jvm")
@@ -21,3 +22,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit")
 }
+
+// a hung test run must fail the build, not stall it
+tasks.withType<Test>().configureEach { timeout.set(Duration.ofMinutes(45)) }

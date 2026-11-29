@@ -47,6 +47,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
@@ -735,9 +736,12 @@ class InputLogicTest {
 
     @Test fun timestamp() {
         chainInput("hello")
+        val before = Calendar.getInstance().time.time
         functionalKeyPress(KeyCode.TIMESTAMP)
-        assertEquals(Calendar.getInstance().time.time.toDouble(),
-            getTimestampFormatter(latinIME).parse(text.substring(5))!!.time.toDouble(), 1000.0)
+        val after = Calendar.getInstance().time.time
+        // the formatter has a resolution of one second and cuts the milliseconds off: the text is a time between the start of the second of "before" and "after"
+        val shown = getTimestampFormatter(latinIME).parse(text.substring(5))!!.time
+        assertTrue(shown in (before / 1000 * 1000)..after, "timestamp $shown is not between ${before / 1000 * 1000} and $after")
     }
 
     @Test fun inlineEmojiSearchStart() {

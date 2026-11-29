@@ -130,7 +130,7 @@ class VbInspectorTest : VbInputHarness() {
         DecisionInspector.apply(true)
         val on = (0 until 5).map { perCall() }.sorted()[2]
         println("inspector timing: decide() with the setting off ${"%.3f".format(off)} ms, on ${"%.3f".format(on)} ms per call")
-        assertTrue(on - off < 0.25, "keeping the decision costs well under a quarter of a millisecond: off $off on $on")
+        dev.vibeboard.TestTiming.bound(on - off < 0.25, "keeping the decision costs well under a quarter of a millisecond: off $off on $on")
         assertTrue(DecisionInspector.heldCount() > 0)
     }
 
