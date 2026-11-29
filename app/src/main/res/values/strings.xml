@@ -1422,6 +1422,9 @@ New dictionary:
     <string name="vb_haptic_profile">Key feel</string>
     <string name="vb_haptic_release">Vibrate on key release</string>
     <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
+    <string name="vb_haptic_note_keyboard_off">The system’s Keyboard vibration is off (Settings > Sound and vibration > Vibration and haptics), so the keyboard does not vibrate on key presses, whatever is chosen here.</string>
+    <string name="vb_haptic_note_touch_off">Touch feedback is off in the system settings, so the system’s standard key vibration is used and the options below do not apply.</string>
+    <string name="vb_haptic_open_system">Open the system’s sound and vibration settings</string>
 
     <!-- vibeboard: start suggestions and period flick -->
     <string name="vb_start_title">Start suggestions</string>

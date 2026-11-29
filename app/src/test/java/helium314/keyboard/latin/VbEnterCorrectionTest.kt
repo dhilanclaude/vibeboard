@@ -40,7 +40,7 @@ class VbEnterCorrectionTest : VbInputHarness() {
     private fun multiLine() { ShadowInputMethodService.currentImeOptions = EditorInfo.IME_ACTION_NONE; setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE) }
     private fun action(id: Int) { ShadowInputMethodService.currentImeOptions = id; setInputType(InputType.TYPE_CLASS_TEXT) }
 
-    @BeforeTest fun setUp() { monady(); latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CORRECTION, true); putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) } }
+    @BeforeTest fun setUp() { ShadowInputMethodService.recordEditorActions = true; monady(); latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CORRECTION, true); putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false) } }
 
     @Test fun onByDefaultAndTodaysBehaviorIsKept() {
         assertTrue(VbTypingSettings.DEFAULT_CORRECT_ON_ENTER)
