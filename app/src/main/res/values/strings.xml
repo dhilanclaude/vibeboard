@@ -1614,4 +1614,10 @@ New dictionary:
     <string name="vb_speed_slow">Only <xliff:g id="in_time">%1$d</xliff:g> of <xliff:g id="asked">%2$d</xliff:g> answers (<xliff:g id="share">%3$d</xliff:g>%%) came in time while you typed; the keyboard wants at least <xliff:g id="limit">%4$d</xliff:g>%%, so the model often arrives too late to help.</string>
     <string name="vb_speed_try_lighter">Try the lighter file: <xliff:g id="file">%1$s</xliff:g>.</string>
     <string name="vb_speed_try_switch">Switch off \"Ask the language model about every word\" to save time, or remove the model.</string>
+
+    <!-- vibeboard: the stronger model option next to the recommended file (setup step, cards, model screen) -->
+    <string name="vb_stronger_title">Stronger option</string>
+    <string name="vb_advice_stronger"><xliff:g id="file">%1$s</xliff:g></string>
+    <string name="vb_stronger_trade">Slightly better corrections in the developer\'s own testing, for about 60% more processor time per answer. The recommended file is the safer choice; this one is for a phone with room to spare.</string>
+    <string name="vb_stronger_weak">Other models: on this phone it may answer late. The keyboard checks that after a few hundred words and says so here.</string>
 </resources>

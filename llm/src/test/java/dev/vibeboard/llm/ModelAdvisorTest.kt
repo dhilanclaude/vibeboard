@@ -16,6 +16,7 @@ class ModelAdvisorTest {
     private val tt38m = ModelProfiles.files.first { it.profile == ModelProfiles.TT38M }
     private val tt20m = ModelProfiles.files.first { it.profile == ModelProfiles.EXPERIMENTAL_20M }
     private val smol = ModelProfiles.files.first { it.profile == ModelProfiles.SMOLLM2_135M_Q8_0 }
+    private val distil = ModelProfiles.files.first { it.profile == ModelProfiles.DISTILGPT2_Q8_0 }
 
     private fun phone(ramMb: Long, cores: Int, avail: Long = ramMb / 2, is64: Boolean = true, sdk: Int = 34) = DeviceFacts(ramMb, avail, cores, is64, sdk)
     /** the offers as the project has decided today: tt38m and the public SmolLM2 file; tt20m not published */
@@ -23,7 +24,7 @@ class ModelAdvisorTest {
     private val withLight = today + tt20m.let { KnownModelFile(it.sha256, it.sizeBytes, it.fileName, it.profile, it.obtainUrl, true, it.minTotalRamMb, it.relativeCost, it.cpuMsPerCall, it.costBasis, it.nextWordRank) }
 
     @Test fun todaysOffersAreThePublishedFilesWithAPage() {
-        assertEquals(setOf(tt38m.sha256, smol.sha256), today.map { it.sha256 }.toSet())
+        assertEquals(setOf(tt38m.sha256, smol.sha256, distil.sha256), today.map { it.sha256 }.toSet())
         assertTrue(today.all { it.obtainUrl!!.startsWith("https://") })
         assertEquals(ModelSources.OWN_RELEASES_URL, tt38m.obtainUrl)
     }
@@ -174,5 +175,35 @@ class ModelAdvisorTest {
             }
             assertIs<ImportResult.NoSpace>(ModelStore(java.io.File(dir, "t"), freeSpace = { 10L shl 20 }).stage({ ByteArrayInputStream(data) }, "x.gguf", 400L shl 20), "a believable shortage still says so")
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun theStrongerOptionIsOfferedInTheSetupOnlyOnCapablePhones() {
+        // the rule: 64-bit, 6 GB or more, 8 or more cores (and memory for the file)
+        val strong = ModelAdvisor.advise(phone(8192, 9))
+        assertEquals(distil, strong.stronger); assertTrue(strong.strongerFits); assertEquals(tt38m, strong.primary, "tt38m stays the default recommendation")
+        assertEquals(ModelSources.OWN_RELEASES_URL, distil.obtainUrl); assertEquals(91_293_952L, distil.sizeBytes)
+        assertEquals("021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab", distil.sha256)
+        // weaker phones: listed (model screen, "other models"), not in the setup
+        for (p in listOf(phone(4096, 8), phone(8192, 6), phone(3072, 4), phone(2048, 4))) {
+            val a = ModelAdvisor.advise(p)
+            assertEquals(distil, a.stronger, p.toString()); assertFalse(a.strongerFits, p.toString())
+        }
+        // below the minimum, nothing at all
+        val none = ModelAdvisor.advise(phone(1024, 8)); assertNull(none.stronger); assertFalse(none.strongerFits)
+        assertNull(ModelAdvisor.advise(phone(8192, 8, is64 = false)).stronger)
+        // a bogus reading does not hide it nor claim the phone is capable
+        val bogus = ModelAdvisor.advise(DeviceFacts(0L, 0L, 0, true, 34)); assertEquals(distil, bogus.stronger); assertFalse(bogus.strongerFits)
+        // the stronger option is never the recommended file, and an empty catalog has none
+        assertNull(ModelAdvisor.advise(phone(8192, 8), emptyList()).stronger)
+        assertTrue(distil.strongerOption && !tt38m.strongerOption)
+    }
+
+    @Test fun theSpeedNoticeNamesTheLighterFileForWhicheverModelIsInstalled() {
+        assertEquals(tt38m, lighterThanInstalled(distil.sha256, distil.sizeBytes), "distilgpt2 installed: tt38m is the lighter one")
+        assertNull(lighterThanInstalled(tt38m.sha256, tt38m.sizeBytes), "tt38m is the lightest published file today")
+        assertNull(lighterThanInstalled("00", 1L), "an unknown file: nothing to name")
+        assertEquals(tt38m, lighterThanInstalled(smol.sha256, smol.sizeBytes))
+        // when the lighter tt20m is published it is named for tt38m
+        assertEquals(tt20m.sha256, lighterThanInstalled(tt38m.sha256, tt38m.sizeBytes, withLight)!!.sha256)
     }
 }

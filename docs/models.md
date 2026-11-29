@@ -33,8 +33,9 @@ memory use and desktop timings, not tests on small phones. That is why the keybo
 | `vibeboard-tt38m-v1-Q8_0.gguf` (the project's own, 37.9M parameters) | 40,862,656 bytes | 3 GB | 1.0 (measured on a flagship phone: about 48 ms) | the project's releases page: https://github.com/dhilanclaude/vibeboard/releases |
 | SmolLM2-135M Q8_0 (Apache-2.0) | 144,810,560 bytes | 6 GB | about 3 (estimated from desktop timings) | https://huggingface.co/ggml-org/SmolLM2-135M-GGUF |
 | a lighter project file (tt20m, 18.9M parameters) | 20,651,424 bytes | 2 GB | about 0.6 (estimated) | not published yet |
+| distilgpt2 Q8_0, the stronger option (88M parameters; the upstream DistilGPT2 by Hugging Face, Apache-2.0, converted and quantized by the project) | 91,293,952 bytes | 4 GB | 1.6 (measured: about 79 ms per call) | the same releases page (model card: MODEL_CARD-distilgpt2.md) |
 
-For comparison, the 88M-parameter distilgpt2 measured about 79 ms per call on the same phone (1.6 times tt38m); the larger models the project tried
+The stronger option: on phones with 64-bit, 6 GB or more of memory and 8 or more cores the setup shows distilgpt2 below the recommended file, with its own download and import buttons; it corrected slightly better in the developer's own testing and costs about 60 % more processor time per answer, so tt38m stays the default. On weaker phones it is listed only on the Language model screen under "other models", with the note that it may answer late. The larger models the project tried
 (350M parameters) answered in time for fewer words and corrected no better on public text.
 Each row is a catalog entry with its SHA-256 and size, so the keyboard recognizes the file on import. The catalog also knows other files
 by identity so that their settings apply; only published entries with a page are ever recommended.
@@ -83,3 +84,9 @@ project for 500 million tokens, half of the loss distilled from SmolLM2-135M (Ap
 not stated (Reddit comments, e-mail) and a share-alike source (Wikipedia); the model card published with the file lists every source with its terms
 and the evaluation. On public held-out text its corrections are within noise of the 135M model's and its next-word suggestions are a little
 worse (first suggestion 1.5 points lower), at about a third of the processor time and memory. English only; checked on one flagship phone and on emulators.
+
+## License of the model files
+`vibeboard-tt38m-v1-Q8_0.gguf` is released under the MIT License, copyright "Vibeboard contributors"; the tokenizer stored in it (the truncated SmolLM2-135M
+tokenizer) stays under the Apache License 2.0, and its attribution, the teacher model and the training sources that ask for attribution ship with the file
+(`ATTRIBUTION-model-tt38m.txt`, `LICENSE-model-tt38m.txt`). The model card lists every training source with its terms, including those with no stated license.
+distilgpt2 and SmolLM2 are third-party files under the Apache License 2.0 (attribution in their model cards / on their pages).

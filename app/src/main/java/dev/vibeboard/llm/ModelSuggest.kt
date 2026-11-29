@@ -67,7 +67,7 @@ fun adviceLines(a: ModelAdvice, notes: Boolean = true): List<String> = buildList
         add(stringResource(if (it == BelowMinimumReason.NOT_64_BIT) R.string.vb_advice_none_64 else R.string.vb_advice_none_ram))
     }
     a.lighter?.let { add(stringResource(R.string.vb_advice_lighter, offerLine(it))) }
-    a.larger?.let { add(stringResource(R.string.vb_advice_larger, offerLine(it))) }
+    if (notes) a.larger?.let { add(stringResource(R.string.vb_advice_larger, offerLine(it))) }
     if (notes) for (n in a.notes) add(stringResource(when (n) {
         AdviceNote.CLASS_NOT_MEASURED -> R.string.vb_advice_not_measured
         AdviceNote.NO_LIGHTER_FILE -> R.string.vb_advice_no_lighter
@@ -108,6 +108,16 @@ fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Bool
             } else {
                 // below the minimum there is no file to recommend, but a file the user already has can still be imported
                 OutlinedButton(onClick = { if (!import.busy) picker.launch(pickModelIntent) }) { Text(stringResource(R.string.vb_model_card_import)) }
+            }
+            advice.stronger?.takeIf { advice.strongerFits }?.let { s ->
+                // capable phones (64-bit, 6 GB or more, 8 or more cores): the recommended file first, the stronger option below it with its own buttons
+                Text(stringResource(R.string.vb_stronger_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.vb_advice_stronger, offerLine(s)), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.vb_stronger_trade), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { openInBrowser(ctx, s.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }) { Text(stringResource(R.string.vb_model_card_download)) }
+                    OutlinedButton(onClick = { if (!import.busy) picker.launch(pickModelIntent) }) { Text(stringResource(R.string.vb_model_card_import)) }
+                }
             }
             if (dismissible) TextButton(onClick = onDismiss) { Text(stringResource(R.string.vb_model_card_later)) }
         }
@@ -174,7 +184,7 @@ fun speedNotice(installed: InstalledModel?): String? {
     val c = ModelSpeed.current(ModelProfiles.activeIdentity)
     if (ModelSpeed.verdict(c.asked, c.inTime) != ModelSpeed.Verdict.SLOW) return null
     val a = rememberModelAdvice()
-    val lighter = a.lighter?.takeIf { it.sha256 != installed.sha256 }
+    val lighter = lighterThanInstalled(installed.sha256, installed.sizeBytes) ?: a.lighter?.takeIf { it.sha256 != installed.sha256 && (ModelProfiles.knownFile(installed.sha256, installed.sizeBytes)?.relativeCost ?: 0.0) > (it.relativeCost ?: 0.0) }
     return stringResource(R.string.vb_speed_slow, c.inTime, c.asked, (ModelSpeed.share(c.asked, c.inTime) * 100).toInt(), (ModelSpeed.MIN_IN_TIME_SHARE * 100).toInt()) + " " +
         if (lighter != null) stringResource(R.string.vb_speed_try_lighter, offerLine(lighter)) else stringResource(R.string.vb_speed_try_switch)
 }
