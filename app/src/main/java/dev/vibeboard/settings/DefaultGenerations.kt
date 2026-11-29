@@ -57,6 +57,13 @@ object DefaultGenerations {
             // existing installs at off and the "recommended defaults" action covers it.
             Change(dev.vibeboard.collect.VbPosture.PREF, false, dev.vibeboard.collect.VbPosture.DEFAULT),
         )),
+        Generation(2, "2026-11-29", listOf(
+            // a friend must be able to type an emoji out of the box
+            Change(helium314.keyboard.latin.settings.Settings.PREF_SHOW_EMOJI_KEY, false, helium314.keyboard.latin.settings.Defaults.PREF_SHOW_EMOJI_KEY),
+            // the keyboard follows the system's light / dark setting: light by day (this row), the project's own dark theme by night (unchanged; "day/night mode" is on by default).
+            // An install made before keeps the black theme by day.
+            Change(helium314.keyboard.latin.settings.Settings.PREF_THEME_COLORS, "swiftkey", helium314.keyboard.latin.settings.Defaults.PREF_THEME_COLORS),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

@@ -50,8 +50,12 @@ class ActionKeyColorsTest {
 
     @Test fun onlyTheSwiftKeyThemeIsPlain() {
         val prefs = context.prefs()
-        assertEquals("swiftkey", Defaults.PREF_THEME_COLORS)
-        assertTrue(KeyboardTheme.getColorsForCurrentTheme(context).plainActionKey) // fresh install
+        assertEquals("light", Defaults.PREF_THEME_COLORS)
+        prefs.edit { remove(Settings.PREF_THEME_COLORS); remove(Settings.PREF_THEME_COLORS_NIGHT) }
+        helium314.keyboard.settings.SettingsActivity.forceNight = false
+        try { assertFalse(KeyboardTheme.getColorsForCurrentTheme(context).plainActionKey) } finally { helium314.keyboard.settings.SettingsActivity.forceNight = null } // fresh install by day since generation 2: the light theme, with its colored action key
+        prefs.edit { putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_SWIFTKEY) }   // the project's black theme: an install made before keeps it by day, and it is the night theme
+        assertTrue(KeyboardTheme.getColorsForCurrentTheme(context).plainActionKey)
         for (theme in listOf(KeyboardTheme.THEME_BLACK, KeyboardTheme.THEME_DARK, KeyboardTheme.THEME_LIGHT, KeyboardTheme.THEME_DARKER)) {
             prefs.edit { putString(Settings.PREF_THEME_COLORS, theme); putString(Settings.PREF_THEME_COLORS_NIGHT, theme) }
             val c = KeyboardTheme.getColorsForCurrentTheme(context)

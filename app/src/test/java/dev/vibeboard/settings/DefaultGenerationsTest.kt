@@ -32,8 +32,9 @@ class DefaultGenerationsTest {
         "auto_cap" to false, "use_double_space_period" to false, "backspace_reverts_autocorrect" to false, "vb_keep_lowercase" to true, "vb_absorb_space_after_pick" to false,
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
-    private val gen1 get() = DefaultGenerations.GENERATIONS.single { it.id == 1 }
-    private val active get() = gen1.changes.filter { it.active }
+    /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey")
+    private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active }
 
     /** the value a setting has in an install: the stored one, else the default of the build */
     private fun effective(stored: Map<String, Any?>, key: String, defaults: Map<String, Any>) = stored[key] ?: defaults[key]
@@ -41,7 +42,8 @@ class DefaultGenerationsTest {
     private fun applied(stored: Map<String, Any?>, writes: Map<String, Any>): Map<String, Any?> = stored + writes
 
     @Test fun theOldTableIsBuild143sDefaults() {
-        assertEquals(build143, DefaultGenerations.oldTable())
+        assertEquals(build143, DefaultGenerations.oldTable(1))
+        assertEquals(build150, DefaultGenerations.oldTable())
     }
 
     @Test fun aBuild143InstallWithNothingStoredBehavesTheSameAfterTheUpgrade() {
@@ -49,7 +51,7 @@ class DefaultGenerationsTest {
         val plan = DefaultGenerations.plan(stored, hasLearnedData = false, firstInstallMs = 1_000, lastUpdateMs = 900_000)
         assertEquals(Kind.UPGRADE, plan.kind)
         val after = applied(stored, plan.writes)
-        for (c in active) assertEquals(build143[c.key], effective(after, c.key, DefaultGenerations.newTable()), "${c.key} behaves differently after the upgrade")
+        for (c in active) assertEquals(build150[c.key], effective(after, c.key, DefaultGenerations.newTable()), "${c.key} behaves differently after the upgrade")
         // and the settings the generation did not change get no write
         assertTrue(plan.writes.keys.all { it in active.map { c -> c.key } })
         assertEquals(active.size, plan.writes.size)
@@ -126,10 +128,12 @@ class DefaultGenerationsTest {
         // learned data alone (a backup of the learned stores) counts too
         assertEquals(Kind.UPGRADE, DefaultGenerations.classify(emptyMap(), true, 5_000, 5_000))
         // a backup made by a build with generations carries its marker: nothing is frozen again
-        val withMarker = restored + (DefaultGenerations.MARKER to 1)
+        val withMarker = restored + (DefaultGenerations.MARKER to DefaultGenerations.CURRENT)
         val p2 = DefaultGenerations.plan(withMarker, false, 5_000, 5_000)
         assertEquals(Kind.MARKED, p2.kind)
         assertTrue(p2.writes.isEmpty())
+        // a backup of generation 1 (build 150) has not seen generation 2: only that one's two settings are frozen
+        assertEquals(setOf("show_emoji_key", "theme_colors"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
     }
 
     @Test fun theInAppRestoreOfAnOldBackupKeepsItsOldDefaults() {
@@ -202,7 +206,7 @@ class DefaultGenerationsTest {
             "auto_cap" to true, "use_double_space_period" to true, "backspace_reverts_autocorrect" to true, "vb_keep_lowercase" to false, "vb_absorb_space_after_pick" to true,
             "vb_posture_touch" to true,
         )
-        assertEquals(want, DefaultGenerations.newTable())
+        assertEquals(want, DefaultGenerations.newTable(1))
         // what stays as it was: the word decoder, swipe typing, learned weights, quiet, the inspector, the second opinion
         val code = dev.vibeboard.collect.SettingsBlock.known()
         for ((k, v) in mapOf("vb_decoder_corrects" to false, "vb_swipe_typing" to false, "vb_learned_weights" to false, "vb_quiet" to false, "vb_decision_inspector" to false,
@@ -211,14 +215,33 @@ class DefaultGenerationsTest {
         assertTrue(DefaultGenerations.GENERATIONS.flatMap { it.changes }.none { it.key == "vb_llm_shadow" })
     }
 
+    @Test fun theDecidedDefaultsOfGeneration2() {
+        // a fresh install has the emoji key, and a keyboard that follows the system: light by day, the project's dark theme by night
+        assertEquals(mapOf("show_emoji_key" to true, "theme_colors" to "light"), DefaultGenerations.GENERATIONS.single { it.id == 2 }.changes.associate { it.key to it.new })
+        assertEquals(true, helium314.keyboard.latin.settings.Defaults.PREF_SHOW_EMOJI_KEY)
+        assertEquals("light", helium314.keyboard.latin.settings.Defaults.PREF_THEME_COLORS)
+        assertEquals("swiftkey", helium314.keyboard.latin.settings.Defaults.PREF_THEME_COLORS_NIGHT)   // unchanged: no row
+        assertTrue(DefaultGenerations.GENERATIONS.flatMap { it.changes }.none { it.key == "theme_colors_night" })
+        assertEquals(true, helium314.keyboard.latin.settings.Defaults.PREF_THEME_DAY_NIGHT)   // Android 10 and later: follow the system
+        // an install that has not seen generation 2 (the owner's: stored generation 1, nothing stored for these) keeps no emoji key and the black theme
+        val w = DefaultGenerations.plan(mapOf(DefaultGenerations.MARKER to 1, "auto_cap" to true), false, 1, 900_000).writes
+        assertEquals(false, w["show_emoji_key"]); assertEquals("swiftkey", w["theme_colors"])
+        assertEquals(setOf("show_emoji_key", "theme_colors"), w.keys.filter { it == "show_emoji_key" || it == "theme_colors" }.toSet())
+        // an install made before generations too; what the person set stays
+        val w0 = DefaultGenerations.plan(mapOf("show_emoji_key" to true, "theme_colors" to "dark"), false, 1, 900_000).writes
+        assertFalse("show_emoji_key" in w0); assertFalse("theme_colors" in w0)
+        // a fresh install is frozen at nothing
+        assertTrue(DefaultGenerations.plan(emptyMap(), false, 5_000, 5_000).writes.isEmpty())
+    }
+
     @Test fun useTheRecommendedDefaults() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_recommended", Context.MODE_PRIVATE)
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
         assertEquals(active.map { it.group }.toSet().size, DefaultsMigration.recommendedCount(prefs))
-        assertEquals(17, DefaultsMigration.recommendedCount(prefs))
+        assertEquals(19, DefaultsMigration.recommendedCount(prefs))
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(17, n)
+        assertEquals(19, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)

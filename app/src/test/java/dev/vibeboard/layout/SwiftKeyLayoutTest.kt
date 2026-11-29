@@ -99,11 +99,14 @@ class SwiftKeyLayoutTest {
         "t" to "τ", "u" to "υ", "w" to "ω", "x" to "ξ", "y" to "ψ", "z" to "ζ",
     ).mapValues { it.value.split(" ") }
 
+    /** these tests pin the arithmetic of the bottom row without the emoji key (a fresh install has it since defaults generation 2; the row with it is in SwiftKeyLayoutTest) */
+    @kotlin.test.BeforeTest fun noEmojiKey() { latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, false) } }
+
     @Test fun defaultsForFreshInstall() {
         assertTrue(Defaults.PREF_SHOW_NUMBER_ROW)
         assertTrue(Defaults.PREF_SHOW_HINTS)
         assertTrue(Defaults.PREF_VB_GREEK_POPUPS)
-        assertEquals("swiftkey", Defaults.PREF_THEME_COLORS)
+        assertEquals("light", Defaults.PREF_THEME_COLORS)   // generation 2: follows the system, light by day
         assertEquals("swiftkey", Defaults.PREF_THEME_COLORS_NIGHT)
         assertFalse(Defaults.PREF_THEME_KEY_BORDERS)
         assertTrue(Settings.getValues().mShowsNumberRow)
@@ -212,9 +215,12 @@ class SwiftKeyLayoutTest {
     }
 
     @Test fun emojiAndLanguageKeysFollowTheirSettings() {
-        assertFalse(Defaults.PREF_SHOW_EMOJI_KEY)
+        assertTrue(Defaults.PREF_SHOW_EMOJI_KEY)   // generation 2: a friend can type an emoji out of the box
         assertFalse(Defaults.PREF_SHOW_LANGUAGE_SWITCH_KEY)
         fun codes() = rows(subtype(), KeyboardElement.ALPHABET)[4].map { it.mCode }
+        latinIME.prefs().edit { remove(Settings.PREF_SHOW_EMOJI_KEY) }
+        assertEquals(listOf(KeyCode.SYMBOL_ALPHA, ','.code, KeyCode.EMOJI, ' '.code, '.'.code, '\n'.code), codes())
+        latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, false) }
         assertEquals(5, codes().size)
         latinIME.prefs().edit { putBoolean(Settings.PREF_SHOW_EMOJI_KEY, true) }
         assertEquals(listOf(KeyCode.SYMBOL_ALPHA, ','.code, KeyCode.EMOJI, ' '.code, '.'.code, '\n'.code), codes())
