@@ -1,5 +1,4 @@
-import java.time.Duration
-import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.ApplicationVariant; import java.time.Duration
 
 plugins {
     id("com.android.application")
