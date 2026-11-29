@@ -77,7 +77,7 @@ class Setting(
     val title = context.getString(titleId)
     val description = descriptionId?.let { context.getString(it) }
     internal val titleWords = splitWords(title)
-    internal val allWords = titleWords + splitWords(description.orEmpty()) + splitWords(keywords)
+    internal val allWords = titleWords + splitWords(description.orEmpty()) + splitWords(keywords) + splitWords(dev.vibeboard.settings.VbSearch.newcomerWords[key].orEmpty()) // vibeboard
 
     @Composable
     fun Preference() {
