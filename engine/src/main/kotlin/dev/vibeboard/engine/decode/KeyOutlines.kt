@@ -376,15 +376,35 @@ object KeyOutlines {
         val nx = ceil((maxX - minX + 4 * h) / h).toInt() + 1; val ny = ceil((maxY - minY + 4 * h) / h).toInt() + 1
         val w = nx + 1
         val s = FloatArray(w * (ny + 1))
-        for (j in 0..ny) for (i in 0..nx) {
-            val px = gx0 + i * h; val py = gy0 + j * h
-            var inside = false; var d = Double.MAX_VALUE
-            for (e in 0 until ne) {
-                if ((ay[e] > py) != (by[e] > py)) { val xx = ax[e] + (py - ay[e]) * (bx[e] - ax[e]) / (by[e] - ay[e]); if (xx > px) inside = !inside }
-                val dd = cheb((ax[e] - px) / a, (ay[e] - py) / hh, (bx[e] - px) / a, (by[e] - py) / hh)
-                if (dd < d) d = dd
+        // the distance, only where it matters: each edge updates the grid points within a band of its own (a little beyond the pen's reach); the others are far
+        val far = 6f
+        java.util.Arrays.fill(s, far)
+        val bandX = a + 2 * h; val bandY = hh + 2 * h
+        for (e in 0 until ne) {
+            val i0 = max(0, ceil((min(ax[e], bx[e]) - bandX - gx0) / h).toInt()); val i1 = min(nx, ((max(ax[e], bx[e]) + bandX - gx0) / h).toInt())
+            val j0 = max(0, ceil((min(ay[e], by[e]) - bandY - gy0) / h).toInt()); val j1 = min(ny, ((max(ay[e], by[e]) + bandY - gy0) / h).toInt())
+            for (j in j0..j1) {
+                val py = gy0 + j * h
+                for (i in i0..i1) {
+                    val px = gx0 + i * h
+                    val dd = cheb((ax[e] - px) / a, (ay[e] - py) / hh, (bx[e] - px) / a, (by[e] - py) / hh).toFloat()
+                    if (dd < s[j * w + i]) s[j * w + i] = dd
+                }
             }
-            s[j * w + i] = (if (inside) d else -d).toFloat()
+        }
+        // inside or outside (even-odd) by the crossings of each row
+        val cross = DoubleArray(ne)
+        for (j in 0..ny) {
+            val py = gy0 + j * h
+            var cnt = 0
+            for (e in 0 until ne) if ((ay[e] > py) != (by[e] > py)) { cross[cnt++] = ax[e] + (py - ay[e]) * (bx[e] - ax[e]) / (by[e] - ay[e]) }
+            for (u in 1 until cnt) { val v = cross[u]; var q = u - 1; while (q >= 0 && cross[q] > v) { cross[q + 1] = cross[q]; q-- }; cross[q + 1] = v }
+            var k = 0
+            for (i in 0..nx) {
+                val px = gx0 + i * h
+                while (k < cnt && cross[k] <= px) k++
+                if ((cnt - k) % 2 == 0) s[j * w + i] = -s[j * w + i]
+            }
         }
         // the contour at 1: crossings on the grid's edges (id: 2 * node + 0 for the edge to the right of a node, 1 for the edge below it), directed so that the shape is on the left
         val total = 2 * w * (ny + 1)

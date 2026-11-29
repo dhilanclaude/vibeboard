@@ -143,14 +143,20 @@ object KeyBorders {
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
         val draw = { a: Int, b: Int -> a != b && (isMover(a) || isMover(b)) }
+        val t0 = System.nanoTime()
         val b = RegionBorders.trace(w, h, sx, sy, draw, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decide)
         if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, System.nanoTime(), draw, decide) > 0) return null
+        val t1 = System.nanoTime()
         // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)
         val ref = ki.keys.firstOrNull { isMover(ki.index[it] ?: 0) } ?: return null
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
         val res = KeyOutlines.build(b, isMover, bounds, KeyOutlines.Look(ref.horizontalGap / 2f, ref.verticalGap.toFloat(), look.radius, 0.06f * ref.width * ref.height))
-        return assemble(keyboard, ki, res, mover, padL, padT, look)
+        val t2 = System.nanoTime()
+        return assemble(keyboard, ki, res, mover, padL, padT, look).also { phases = "trace %.0f, outlines %.0f, paths %.0f ms".format((t1 - t0) / 1e6, (t2 - t1) / 1e6, (System.nanoTime() - t2) / 1e6) }
     }
+
+    /** the last picture's time by phase (render thread; debug log) */
+    @Volatile @JvmField var phases = ""
 
     private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look): Shapes {
         val outs = res.outlines
@@ -227,7 +233,7 @@ object KeyBorders {
     /** onDraw's cost of the shapes (debug log every [DRAW_LOG] draws): ns summed, and the number */
     private var drawNs = 0L
     private var drawN = 0
-    private const val DRAW_LOG = 100
+    private const val DRAW_LOG = 50
 
     private fun beginImpl(canvas: Canvas, view: MainKeyboardView, keyboard: Keyboard) {
         val sh = try { KeyViz.borderShapes(view, keyboard) } catch (_: Throwable) { null }
