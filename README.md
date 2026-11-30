@@ -9,6 +9,8 @@ It took its inspiration from [Lokey](https://github.com/Ninnix/lokey), an open-s
 project began as an evaluation of Lokey, and two of its starting ideas come from there: keys that adapt to the likely next letter,
 and a small language model running on the phone. Some of Lokey's code is used here under its MIT license (see [Credits](#credits)).
 
+Many of its defaults, the placement of its symbols, a number of small features and its dark theme are modeled on SwiftKey, the keyboard the maintainer used before: for example where the long-press symbols sit, word-by-word Backspace when held, the paste shortcut in the suggestion strip, and the look of the dark theme. Vibeboard is not affiliated with SwiftKey or Microsoft and contains none of its code; it imitates behavior and appearance only.
+
 **Status: experimental.** It is a personal project with no store listing and no support; releases are occasional. It can change or
 break at any time; do not rely on it as your only keyboard.
 
@@ -63,7 +65,7 @@ Everything below has a switch in Settings; the screen names are given in quotes.
   a model nothing changes. See [Language model](#language-model).
 - **Swipe typing** (Settings > "Swipe typing", off, English only, experimental). Vibeboard's own decoder, measured offline on a public
   data set ([docs/engine-swipe.md](docs/engine-swipe.md)); it does not use HeliBoard's closed-source library.
-- **Typing details**: word-wise Backspace when held, SwiftKey-like layout and theme details, haptic effects ported from
+- **Typing details**: word-wise Backspace when held, the details modeled on SwiftKey (see the paragraph near the top), haptic effects ported from
   [Lokey](https://github.com/Ninnix/lokey), repair of missing and stray spaces, one setting for special keys in address fields, a
   decision inspector for debugging, a new launcher icon, and other small switches.
 - **Statistics on the device** (see [Privacy](#privacy)). Numbers about your typing are collected on the device by default, stay on
@@ -168,6 +170,7 @@ files carry `SPDX-License-Identifier: GPL-3.0-only`. Parts that come from the AO
 - [HeliBoard](https://github.com/Helium314/HeliBoard) by Helium314 and its contributors, and everything it builds on: OpenBoard, the
   AOSP keyboard (LatinIME), LineageOS, Simple Keyboard, Indic Keyboard, FlorisBoard.
 - [Lokey](https://github.com/Ninnix/lokey) (MIT, Nicolo' D'Evangelista): haptic effect tables and parts of the language-model scoring core.
+- SwiftKey (Microsoft): the model for many defaults, the symbol layout and the dark theme. No code or assets are used.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT, the ggml authors) runs the language model.
 - OpenAssistant oasst1 (Apache-2.0) and Anthropic hh-rlhf (MIT): the bundled word-pair counts and unknown-word list were derived from them.
 - "How We Swipe" (MIT) and "How We Type" (see NOTICE): default swipe and touch parameters were fitted on them; the data is not included.
