@@ -190,14 +190,14 @@ object KeyPriors {
         TapMode.FREE -> GAMMA_TAIL_FREE; TapMode.BALANCED -> GAMMA_TAIL_BALANCED; else -> GAMMA_TAIL_PROTECTED
     }
     /**
-     * Two comparison aids (Developer screen, on by default; docs/engine-decoder.md section 123; they may be removed later): [numberRowByTouch] off lets the digits compete under the
-     * context like letters (the rule of 0.3.1-rc2), [freeRestLimits] off lets Free act uncapped from the first tap of a word (before 0.3.1-rc4). Both act at once: the parameters
+     * Two comparison aids (Developer screen; the number row one on by default, the Free one off; docs/engine-decoder.md section 123; they may be removed later): [numberRowByTouch] off lets the digits compete under the
+     * context like letters (the rule of 0.3.1-rc2), [freeRestLimits] ON gives Free Balanced's limits until the first key of a word (rc4 and rc6; off by default since rc7: in Free it could reduce a key to an island, its protected center inside a strongly expected neighbor), off lets Free act uncapped from the first tap (before rc4). Both act at once: the parameters
      * returned by [fieldParams] differ (identity), so every cache that holds a function or a picture made with them is rebuilt ([Snapshot.field] is indexed by [switchBits], [KeyViz.ruleKey] holds them).
      */
     const val PREF_NUMBER_ROW_TOUCH = "vb_number_row_by_touch"
     const val DEFAULT_NUMBER_ROW_TOUCH = TapFieldParams.DIGITS_BY_TOUCH
     const val PREF_FREE_REST_LIMITS = "vb_free_rest_limits"
-    const val DEFAULT_FREE_REST_LIMITS = TapFieldParams.FREE_REST_LIMITS
+    const val DEFAULT_FREE_REST_LIMITS = false
     @Volatile @JvmField var numberRowByTouch = DEFAULT_NUMBER_ROW_TOUCH
     @Volatile @JvmField var freeRestLimits = DEFAULT_FREE_REST_LIMITS
     /** the two switches as one number (0 to 3): the index part of every cache of decision functions */

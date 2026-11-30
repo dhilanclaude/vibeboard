@@ -72,6 +72,8 @@ object DefaultGenerations {
             // "Touch term with a tail": off again (docs section 123). A CORRECTION: installs that never set the switch, including those made fresh with 0.3.0-rc2 or 0.3.1-rc2, must follow the new default, so nothing is frozen
             // at the old "on"; an install that stored a value (a person's choice, or the "off" that generation 1 froze for an install made before it) keeps it.
             Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, true, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, correction = true),
+            // "Free: Balanced's limits until a word's first key" (a comparison aid of 0.3.1-rc4 to rc6, where it acted as the rule): off by default, also a correction (docs section 123)
+            Change(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, true, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, correction = true),
         )),
     )
 

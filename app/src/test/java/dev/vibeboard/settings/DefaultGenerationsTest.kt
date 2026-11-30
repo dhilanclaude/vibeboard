@@ -33,7 +33,7 @@ class DefaultGenerationsTest {
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
-    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_free_rest_limits" to true)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
     /** the rows that freeze an old default on an upgrade (a correction row is followed by existing installs, nothing is frozen for it) */
     private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active && !it.correction }
 
@@ -270,6 +270,28 @@ class DefaultGenerationsTest {
         // contrast: an ordinary (non-correction) change of the same shape IS frozen at the old value
         val gens = listOf(Generation(1, "d", listOf(Change("k", true, false))), Generation(2, "d", listOf(Change("t", true, false, correction = true), Change("u", true, false))))
         assertEquals(mapOf("u" to true), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 1), 1, gens))
+    }
+
+    @Test fun freesRestLimitsAreOffByDefaultAsACorrectionToo() {
+        val key = KeyPriors.PREF_FREE_REST_LIMITS
+        assertFalse(KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        assertTrue(KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // the number row by touch stays on, in every mode
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 4 }.changes.single { it.key == key }
+        assertTrue(row.correction); assertEquals(false, row.new)
+        for (seen in 0..3) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to seen)
+            assertFalse(key in DefaultGenerations.plan(stored, false, 1_000, 900_000).writes, "marker $seen: nothing is frozen for the key")
+        }
+        assertFalse(key in DefaultGenerations.plan(mapOf<String, Any?>("auto_cap" to true), false, 1_000, 900_000).writes)   // an install from before generations too
+        // a stored value is kept; the recommended-defaults action counts and clears it
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_freerest", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
+        assertEquals(1, DefaultsMigration.recommendedCount(prefs))
+        DefaultsMigration.useRecommended(prefs)
+        assertFalse(prefs.contains(key))
+        assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
     }
 
     @Test fun theDecidedDefaultsOfGeneration2() {

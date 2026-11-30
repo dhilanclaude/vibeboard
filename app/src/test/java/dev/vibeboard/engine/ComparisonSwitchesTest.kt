@@ -53,6 +53,19 @@ class ComparisonSwitchesTest {
         return base.withTail(tail)
     }
 
+    @Test fun theShippedDefaultsAreTheNumberRowByTouchAndFreeWithoutRestLimits() {
+        // the number row is decided by touch in every mode; Free has no limits at a word start (as before 0.3.1-rc4); Protected and Balanced are main's
+        assertTrue(KeyPriors.DEFAULT_NUMBER_ROW_TOUCH); assertEquals(false, KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        assertTrue(KeyPriors.numberRowByTouch); assertEquals(false, KeyPriors.freeRestLimits)
+        for (tail in listOf(false, true)) {
+            val free = KeyPriors.fieldParams(TapMode.FREE, tail)
+            assertTrue(free.digitsByTouch); assertEquals(false, free.restLimits)
+            same(free, expected(TapMode.FREE, tail, row = true, rest = false), "Free tail $tail")
+            same(KeyPriors.fieldParams(TapMode.BALANCED, tail), expected(TapMode.BALANCED, tail, true, true), "Balanced tail $tail")
+            same(KeyPriors.fieldParams(TapMode.PROTECTED, tail), expected(TapMode.PROTECTED, tail, true, true), "Protected tail $tail")
+        }
+    }
+
     @Test fun theParametersFollowTheSwitchesAndBothOnIsMain() {
         for (m in listOf(TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)) for (tail in listOf(false, true)) {
             KeyPriors.numberRowByTouch = true; KeyPriors.freeRestLimits = true
