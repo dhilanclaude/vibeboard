@@ -190,6 +190,8 @@ object LlmRuntime {
     }
 
     private fun bindRole(e: LlmEngine, live: Boolean) {
+        // the comparison model computes at the lowest priority, the live one with the user's preset (the roles swap, so this follows the role, not the slot)
+        if (!live) e.setThreadSetup(ThreadSetup.forComparison()) else idlePrefs?.let { e.setThreadSetup(LlmPrefs.threadSetup(it)) }
         if (live) {
             e.modelListener = LlmEngine.ModelListener { g -> modelListener?.onModelChanged(g) }
             e.cpuListener = { purpose, nanos -> cpuListener?.invoke(purpose, nanos) }

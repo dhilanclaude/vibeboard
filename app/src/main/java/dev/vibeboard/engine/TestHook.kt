@@ -30,6 +30,7 @@ object TestHook {
     const val DEFAULT = false
     const val TAG = "VbTestHook"
     const val OFFSETS_FILE = "vb_test_offsets.txt"
+    const val HAPTICS_REQUEST = "vb_test_haptics.txt"
     const val CHECK_MS = 500L
     /** [PriorTouch]: the touch was not in play for a prior at all (setting off, popup or another kind of keyboard) */
     const val NOT_IN_PLAY = -1
@@ -41,6 +42,23 @@ object TestHook {
     @JvmStatic fun apply(p: SharedPreferences, filesDir: File?) {
         dir = filesDir
         set(p.getBoolean(PREF, DEFAULT))
+        if (on) hapticsOnRequest()
+    }
+
+    /**
+     * With the hook on, the file [HAPTICS_REQUEST] in the files directory asks for the haptics decision function's table (a pure function, no vibration): one log line per row
+     * (`haptics N ROW`) and `haptics done lines=N sha=HASH`; the file is removed. For the acceptance step "haptics-table" ([dev.vibeboard.feedback.HapticPlanner.tableLines]).
+     */
+    private fun hapticsOnRequest() {
+        val d = dir ?: return
+        val f = File(d, HAPTICS_REQUEST)
+        try {
+            if (!f.isFile) return
+            f.delete()
+            val lines = dev.vibeboard.feedback.HapticPlanner.tableLines()
+            for ((i, l) in lines.withIndex()) android.util.Log.d(TAG, "haptics $i $l")
+            android.util.Log.d(TAG, "haptics done lines=${lines.size} sha=${dev.vibeboard.feedback.HapticPlanner.tableSha()}")
+        } catch (_: Throwable) { android.util.Log.d(TAG, "haptics failed") }
     }
 
     @JvmStatic fun set(v: Boolean) {
