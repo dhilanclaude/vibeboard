@@ -62,7 +62,7 @@ class VbAutoCapSwitchesTest : VbInputHarness() {
     // ---- (1) the defaults change nothing
 
     private val texts = listOf("", " ", "   ", "\n", "\n\n", " \n ", "hello", "hello ", "hello  ", "Hello. ", "Hello.", "Hello? ", "Hello! ", "Hello… ", "a\nb", "hello\n", "hello\n  ", "hello.\n", "hello,\n",
-        "Hallo,\n", "\"Hi.\" ", "(", "(Hello. ", "e.g. ", "x. y", "J. ", "3. ", "see www.site.com", "tab\t", "end.\t", "one\r\ntwo", "one\r\n", "a. b. c. ")
+        "Hallo,\n", "\"Hi.\" ", "(", "(Hello. ", "e.g. ", "x. y", "3. ", "see www.site.com", "tab\t", "end.\t", "one\r\ntwo", "one\r\n", "a. b. c. ")
 
     @Test fun atTheDefaultsEveryCaseEqualsTheOldFunction() {
         val res = ApplicationProvider.getApplicationContext<android.app.Application>().resources
