@@ -82,7 +82,7 @@ fun KeysSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
                 Text(stringResource(name), Modifier.padding(start = 8.dp))
             }
             Text(stringResource(text), Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyLarge)
-            Image(painterResource(picture), stringResource(description), Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+            Image(painterResource(picture), stringResource(description), Modifier.fillMaxWidth(0.7f).align(Alignment.CenterHorizontally), contentScale = ContentScale.FillWidth)
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState())) {
