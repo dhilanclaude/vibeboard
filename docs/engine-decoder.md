@@ -5286,3 +5286,24 @@ Of the re-tune's gain over 0.3.0-rc2 in this single-tap measure (34.1 to 26.9), 
 **Tests.** `NumberRowTest`: every digit keeps at least 80 % of its printed cell (measured smallest 0.83, with Protected at weight 0.5; Balanced and Free 0.87) in Balanced, Free and Protected at weights 0.5, 1.0, 1.5 and 2.0, with and without the tail, widths 0.15 to 0.35, under the field-start prior, a sure letter of the top row and random priors; with lead 0 the number row is exactly the decision without context; Free keeps every letter's center and at least 25 % of its cell at rest at any weight (measured 0.28), and keeps its reach inside a word; the drawn borders equal the decision at the field start; two taps 1.41 pitches off move a key's center by 0.31 pitch (bound 0.32).
 
 **Not changed.** The tail itself, the starting weights and the caps. Letters at rest still lean toward the likely first letters in Balanced (x keeps 52 % of its cell at an empty field at weight 1.0 with the tail): that is the context term doing what it was tuned for; switching the tail off makes the resting layout nearly regular at a cost of about 0.9 wrong letters per 1,000 at the same weight. Not verified: a real phone; typists whose digit taps scatter differently from their top-row letter taps.
+
+## 121. Key movement in address fields (branch p3-batch5; setting `vb_move_keys_in_url_fields`, off by default: nothing changes for anyone until it is switched on; no rule version change, export schema unchanged)
+
+**What the user sees.** Typing accuracy has one more switch next to "Use my key centers in address fields": "Move keys in address fields", off by default and gray while the key targets are off.
+Off (as before): in a field that declares itself a web address (the URI variation, which is what a browser's address bar declares) the keys follow the learned centers and never move
+(`KeyPriors.aliasFor`, no context). On: such a field gets the key-target mode of ordinary fields (Protected, Balanced or Free as selected), with the context prior from the first letter, with or
+without a space in the text (the search mode of the address bar is not needed). The switch is not a prerequisite of, and does not need, "Use my key centers in address fields": with the
+prior in play the decision is the ordinary one for the address layout; without a ready prior (the first taps, see below) the learned centers without context decide as before.
+
+**How.** `VbCollect.startField` sets `KeyPriors.urlMove` for the field class URI when the switch is on and the mode is not Off (`KeyPriors.urlMoveWanted`); `KeyPriors.wanted()` / `computeWanted()` and the key-shape
+view (`KeyViz.machineryOrUrl`) then treat the field like one where the machinery runs, for the key prior only: the field class itself stays URI, so the decoder, the repair of missing spaces,
+the personal store, the model's second opinion and every collector (taps, words, counters, history) stay off exactly as before (the collector still sees a URI field: nothing is collected,
+counted or stored). An address field composes no word, so `InputLogic.vbKeyPrior` reads the word being typed (the letters and digits before the cursor, at most 48 characters) and the words
+before it from the text, in memory, for the prior; `KeyPriors.stateChanged` takes the taps of that word at the key centers of the layout shown (`centreTaps`, as for a moved cursor), the touch model of
+the address layout is the default one (printed centers: the layout has no learned statistics, and the learned centers of the ordinary layout reach it only through the no-context path above). The number
+row never takes part in context (the rc4 fix) and is not changed here. E-mail fields and password fields are not included (e-mail fields stay static regions as they were, passwords never take part in anything).
+
+**Limits, measured.** On the emulator with the test hook: in an address field with the switch off 0 of 5 taps of one word had a prior, with it on 3 of 5 (the first two taps of a field have none yet: the prior of
+the word start is computed after the field opens), in an ordinary field 5 of 5. The model's letter table is not asked for in address fields (suggestions are off there, and its request is gated on them), so
+the context is the bundled word statistics. The learned centers are not combined with the context in address fields (printed centers of the address layout then). Tests: `UrlMoveTest` (the decision by field class,
+switch and mode), the acceptance step 47 `address-move`.

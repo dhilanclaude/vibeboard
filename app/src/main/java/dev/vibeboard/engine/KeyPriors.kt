@@ -442,6 +442,12 @@ object KeyPriors {
     /** "Use my key centers in address fields" (default on): the tap decision in a web-address field uses the no-context function of the ordinary letters layout */
     const val URL_PREF = "vb_offsets_in_url_fields"
     const val URL_DEFAULT = true
+    /** "Move keys in address fields" (default off): an address field gets the key-target mode of ordinary fields, with context from the first letter ([urlMove]); e-mail and password fields are not part of it */
+    const val URL_MOVE_PREF = "vb_move_keys_in_url_fields"
+    const val URL_MOVE_DEFAULT = false
+    /** the open field is an address field and the switch is on and the key targets are not off (VbCollect sets it at a field start and clears it at its end) */
+    @Volatile @JvmField var urlMove = false
+    @JvmStatic fun urlMoveWanted(cls: dev.vibeboard.collect.FieldClass, switchOn: Boolean, modeOff: Boolean) = cls == dev.vibeboard.collect.FieldClass.URI && switchOn && !modeOff
     /** the open field is a web address and the setting is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
     @Volatile @JvmField var urlField = false
     /** the setting is on and the open field is a web address: the zero-prior regions decide there (and are drawn) */
@@ -529,10 +535,10 @@ object KeyPriors {
     }
 
     /** whether priors are in play now: the setting, and a field where the machinery runs ([VbCollect.machinery]: also private fields, where nothing is kept; never password, e-mail, URI, the lock screen) */
-    @JvmStatic fun wanted(): Boolean = enabled && VbCollect.machinery()
+    @JvmStatic fun wanted(): Boolean = enabled && (VbCollect.machinery() || urlMove)
 
     /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field where the machinery is off */
-    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && VbCollect.machinery()
+    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && (VbCollect.machinery() || urlMove)
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
@@ -809,7 +815,7 @@ object KeyPriors {
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else {
-                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx) centreTaps(t) else reopenedTaps(t)) ?: run { noTapsWhy = try { tapsWhyOf(t) } catch (_: Throwable) { -1 }; return }
+                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx || urlMove) centreTaps(t) else reopenedTaps(t)) ?: run { noTapsWhy = try { tapsWhyOf(t) } catch (_: Throwable) { -1 }; return }
                 if (taps.isEmpty()) return; geometry = taps[0].geometry
             }
             if (taps.any { it.geometry.profile != geometry.profile }) return
