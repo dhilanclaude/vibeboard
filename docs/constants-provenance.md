@@ -124,6 +124,8 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.AHEAD_ID | -1L | design | sentinel id for a computation ahead |
 | KeyPriors.URL_PREF | "vb_offsets_in_url_fields" | design | preference key of "Use my key centers in address fields" |
 | KeyPriors.URL_DEFAULT | true | design | switch default: the learned centers are used in web-address fields |
+| KeyPriors.URL_MOVE_PREF | "vb_move_keys_in_url_fields" | design | preference key of "Move keys in address fields" |
+| KeyPriors.URL_MOVE_DEFAULT | false | design | switch default: off, an address field keeps static learned centers until the user turns movement on |
 | KeyPriors.WHY_NONE | 0 | design | counter code (prior.why.NAME): no reason, the prior was ready |
 | KeyPriors.WHY_RUNNING | 1 | design | counter code: the job for the state was computing |
 | KeyPriors.WHY_QUEUED | 2 | design | counter code: the state was requested, its job had not started |
