@@ -5185,3 +5185,44 @@ the median typist loses nothing. The two most worth learning per user next: alph
 **Tooling** (engine-eval): `EvalMain typistcheck` (held-out likelihood grid and the registered-key check of a typist against real labeled
 taps), `SimRates.farSubWord`. The per-typist fits, the sweeps and their summaries are scripts outside the repository that take the public data
 as input; they can be run again when it grows.
+
+## 118. Key borders follow the key shapes (branch p3-borders; no rule version change, no default changed, export schema unchanged)
+
+**What the user sees.** With the theme's "Key borders" on, Key targets on and "Show key shapes" on, each letter key is drawn as its current region: the outline of the area a tap would give that
+key right now, eroded by the gap the printed keys leave, with the corners rounded to the theme's key radius, filled and bordered as the theme draws a normal key (its colors, its darker bottom edge,
+its pressed color). The keyboard looks like a set of bordered keys whose shapes breathe with the context, with every letter in the middle of its shape. The lines of "Show key shapes" are not drawn
+then (the borders are the shapes). Keys that never change (Shift, Backspace, the symbol key, comma, space, period, Enter, the emoji key, and the number row unless it takes part) keep their stock
+drawing and their printed cell: a letter's shape ends at their printed edge, with the normal gap. A key that has no region at the moment (possible in Free) is drawn with no background and its
+faint label, as the lines view shows it. With Key targets off, or Key borders off, nothing changes (the stock drawing, or the lines).
+
+**How the shapes are made** (`KeyBorders`, `KeyOutlines`; all on the render thread of `KeyViz`, from the same trace as the shapes lines).
+- The decision map is the real one, with two changes: the keys that never change keep their printed cell whatever the function says (`KeyOutlines.partition`), and a pixel outside the printed cell
+  of its own key (the margins a row leaves at its ends, which the stock hit boxes give to the edge key) belongs to no key. `RegionBorders.trace` then finds the borders of the movers, including
+  those against "no key"; the picture is made in view coordinates (key position plus the view's padding), so that it lines up with the keys the view draws.
+- `KeyOutlines.build` chains the lines of each key at their end points (a loop; an open chain at the edge of the view is closed along the edge by the shorter way, corners included; a ring the trace
+  did not quite close is closed), clips the loop to the keyboard, thins it, and takes the gap off it. The gap is not a polygon offset (that fails at necks and spikes) but the contour at 1 of a
+  distance field: the distance of a grid point to the region's border in the norm of the pen rectangle [-gap/2, gap/2] x [0, vertical gap] (the printed key is its cell eroded by that rectangle: half
+  the horizontal gap at each side, the whole vertical gap at the bottom, none at the top), on a grid of a fortieth of the region's size, marching squares with linear interpolation, the loops
+  thinned again and their corners (more than 17 degrees of turn) rounded to the radius with quadratic pieces, as far as the pieces on each side allow. A slanted border leaves the same kind of gap as
+  a printed one (2 a |nx| + b |ny|); a part of the region thinner than the pen is gone; an island of another key inside the region is a hole (the even-odd rule fills it right); a region smaller than
+  6 % of a key is no shape (the key has no region, as the lines view says). Tests: `KeyOutlinesTest` (a static region gives the printed key within a pixel and a half; over 90 maps of the real
+  decision function in Protected, Balanced and Free: every outline closed, finite, inside the keyboard, no two keys' shapes overlapping or closer than the gap, every letter of Balanced and
+  Protected has a shape, a key without area has none; the chain, the erosion, the rounding on their own).
+- `KeyBorders.Look` is read from the theme's own key drawable (a few small bitmaps per theme, cached by the theme's colors and the density): its fill and its bevel (the darker edge at the bottom: a
+  base layer and a top layer one bevel shorter, also with translucent keys, where the top layer's color is solved from the composite), its pressed colors, its corner radius (from the alpha missing in
+  the corner). Nothing about a theme is coded, so the light, dark, black, user-defined, image and swiftkey themes and the Rounded and Holo styles all come out as the theme draws a key.
+- The result is cached with the picture (`Picture.borders`; per context state, layout, theme: the rule key of a picture contains the look): per key one `Path` (even-odd, its outlines and holes) and
+  its top layer (the path and its copy shifted up by the bevel, intersected once, at render time), and two aggregate paths for all keys.
+
+**How they are drawn.** `KeyboardView.onDrawKeyboard` calls `KeyBorders.begin` before the keys: two `drawPath` calls (base layer, top layer) for every shape, then for each key held down its own two
+paths in the pressed colors; `onDrawKey` leaves out the stock background of a letter key whose background the shapes own (`KeyBorders.owns`). No allocation per frame, and the whole keyboard is redrawn
+(the partial redraw of a software canvas would clip the shapes). Nothing in `begin` can throw (a failure draws the stock keys). The labels: `KeyLabels.shapeTargets` puts every letter at once at
+the label point of its shape (the field's point farthest from the border, pulled a quarter of the way to the centroid), unclamped to the printed cell (the shape may lie beyond it; the clearance
+from the hint symbols stays); the labels' own pipeline stands aside while the shapes drive them, and the keys with no region are dimmed. The key preview and the popup keys anchor to the moved
+shape (`KeyBorders.anchorShift`: the shift of the shape's middle and top from the printed key). A long press under "Long-press symbols use" and the "hold" toolbar key show the cached static pictures
+(the printed or learned regions), made by the same code, so they draw static shapes.
+
+**Cost.** Measured with the key-press trace on the emulator (software-rendered, slower than a phone; `scripts/vibeboard_borders_lat_vm.sh`, 4 sentences, 149 key presses per configuration): the whole main-thread cost of a key release, p50 / p90 in ms, Balanced: borders off + lines 0.76 / 1.16; borders on + shapes 0.75 / 1.14; borders on + key targets off (stock) 0.71 / 1.08 (Free: 0.73 / 1.14 and 0.74 / 1.10); Key borders and targets both off 0.73 / 1.04. The new look is not slower than the lines on the key release. Frames while typing as fast as adb can tap (dumpsys gfxinfo, software-rendered emulator, 50th / 90th percentile): lines 65 / 97 ms, shapes 69 / 101 ms (Free 65 / 97), stock rounded keys 61 / 85 ms: the shapes cost one more `drawPath` pair per frame, a few ms on the emulator's software renderer. The picture is made off the main thread: render thread p50 37 ms for the lines and 52 ms for the shapes on the emulator (the trace is the bulk; the outlines of all keys take about 13 ms there and 2 ms on a desktop JVM, `KeyOutlinesTest`, the paths 3 to 5 ms). Per frame nothing is computed: the cached paths are drawn.
+
+**Not done / limits.** The "Glide between key shapes" setting does not animate the filled shapes (they change in one frame, with their labels). A region that is not reached by any ray from a key's
+middle (an island away from every seed) is not found, as in the lines. In Free with a strong context some shapes are irregular, as the regions are.
