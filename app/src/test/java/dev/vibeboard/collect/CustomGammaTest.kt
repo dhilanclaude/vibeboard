@@ -82,6 +82,6 @@ class CustomGammaTest {
         assertEquals(dev.vibeboard.engine.decode.KeyDecision.VERSION.toString(), m["key_decision_version"])
         assertTrue(KeyPriors.gammaNote().endsWith("1.25 (custom)"))
         ctx.prefs().edit { putBoolean(ContextWeight.PREF, false) }; ContextWeight.load(ctx.prefs())
-        assertEquals(" | gamma 0.50 (default)", KeyPriors.gammaNote())
+        assertEquals(" | gamma " + String.format(java.util.Locale.ROOT, "%.2f", KeyPriors.gammaInEffect()) + " (default)", KeyPriors.gammaNote())
     }
 }

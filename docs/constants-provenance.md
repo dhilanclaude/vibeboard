@@ -118,7 +118,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20): the weight of the rule before the decision function (KeyPriors.RULE, KeyTargetShadow's comparison); the plain touch term's common start until 0.3.2 |
 | KeyPriors.GAMMA_PLAIN_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists, the plain touch term: fewest wrong letter keys; held out -0.60 per 1,000 against 0.5 (docs/engine-decoder.md "The constants against public typists"; at rest: section 126) |
 | KeyPriors.GAMMA_PLAIN_BALANCED | 1.0 | public | as GAMMA_PLAIN_PROTECTED: Balanced (cap 6), held out -5.3 per 1,000 against 0.5 |
-| KeyPriors.GAMMA_PLAIN_FREE | 1.0 | public | as GAMMA_PLAIN_PROTECTED: the public fit for Free is 1.25 (held out -7.7 per 1,000 against 0.5); 1.0 is the largest value below it with which the labels stay put without a context (KeyTargetModesTest) |
+| KeyPriors.GAMMA_PLAIN_FREE | 0.9 | public | as GAMMA_PLAIN_PROTECTED: the public fit for Free is 1.25 (held out -7.7 per 1,000 against 0.5); 0.9 is the largest value tried below it with which the labels stay put without a context (KeyTargetModesTest) |
 | KeyPriors.CAP_NATS | 3.0 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20) |
 | KeyPriors.CORE | 0.5 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); the core of a key's cell |
 | KeyPriors.UNKNOWN_FLOOR | 0.05 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); floor for a letter the model does not know |
