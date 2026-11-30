@@ -56,6 +56,8 @@ object TapTerms {
 
     /** [gammaTap] for both touch terms: the one in effect, and the other in shadow (its gLive NaN: it decided nothing; docs/engine-decoder.md "A touch term with a tail") */
     fun gammaTaps(t: Tap, target: Int): List<GammaObs> {
+        // "Trust taps more in acronyms": a tap decided with the reduced weight in an acronym-like word is not evidence for the weight of ordinary words (a confident wrong prediction there is what the reduction is for)
+        if (t.acroInfo and 4 != 0) return emptyList()
         val live = KeyPriors.touchTail
         val a = gammaTap(t, target, live) ?: return emptyList()
         val b = gammaTap(t, target, !live) ?: return listOf(a)
