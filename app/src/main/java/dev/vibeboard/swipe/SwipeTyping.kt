@@ -185,6 +185,8 @@ object SwipeTyping {
         @Volatile var capital: String? = null
         /** the swipe deleted right before this one, in whose place this one was made (at most [MAX_ATTEMPTS] in a row): perhaps meant for the word that stands in the end */
         @Volatile var earlier: Decoded? = null
+        /** the last answer of [fits]: the same word is asked about several times */
+        @Volatile var fitted: Pair<String, Boolean>? = null
     }
     /** the swipe came out as [top]; [placed]: a learned correction's word that was put in its place; [start]: at a sentence start */
     private class Pairing(val top: String, val placed: String?, val start: Boolean)
@@ -307,9 +309,11 @@ object SwipeTyping {
         val asked = best.take(SwipeMix.CANDIDATES).map { it.word }
         val five = found.all.take(SwipeLearner.CANDS)
         val scores = info?.scores?.let { s -> DoubleArray(five.size) { i -> asked.indexOf(five[i].word).let { j -> if (j in s.indices) s[j] else Double.NaN } } }
+        // judged by the words that were in the running: those the model was asked about, or the decoder's best and the one the learned weights preferred to them
+        val answered = info?.scores?.takeIf { it.size == asked.size }
         val judged = if (Keep.ticket() < 0 || five.size < 2) null
-            else if (scores == null) Judged(0, w0, five.map { it.word }, five.map { alt(it, 0.0) })
-            else Judged(SwipeModel.learnerKey(), SwipeModel.defaults(), five.map { it.word }, five.mapIndexed { i, c -> alt(c, scores[i]) })
+            else if (answered != null) best.take(asked.size).let { l -> Judged(SwipeModel.learnerKey(), SwipeModel.defaults(), l.map { it.word }, l.mapIndexed { i, c -> alt(c, answered[i]) }) }
+            else (if (ordered[0] in five) five else five + ordered[0]).let { l -> Judged(0, w0, l.map { it.word }, l.map { alt(it, 0.0) }) }
         val row = if (logging()) try {
             SwipeLog.row(VbCollect.dayNumber(), dev.vibeboard.collect.BuildMark.versionCode, found.all, found.all.size, ranked.map { it.word },
                 info?.let { SwipeModel.Info(it.status, it.waitMs, scores) }, found.trace, kg, found.trimmed, SwipeLog.lastStart, dev.vibeboard.collect.VbPosture.deciding.ordinal,
@@ -393,34 +397,38 @@ object SwipeTyping {
             SwipeLog.outcome(r, if (x.slot <= 1) SwipeLog.OUT_KEPT else SwipeLog.OUT_REPLACED, if (x.slot <= 1) 0 else x.slot, x.d.rankOf(x.word), x.slot - 1)
             submit(r)
         }
-        if (x.slot > 0) { learn(x.d, x.word); outcome(x.d, x.word, x.slot != 1); teachAttempts(x.d.earlier, x.word) }
+        if (x.slot > 0) { val seen = HashSet<String>(); learn(x.d, x.word); outcome(x.d, x.word, x.slot != 1, seen); teachAttempts(x.d.earlier, x.word, seen) }
         else {   // typed by taps after the swipe (and those before it) was deleted: evidence for the typed word wherever a trace fits it
             teachAttempts(x.d, x.word)
             if (Keep.allowed(x.d.ticket)) dev.vibeboard.personal.VbPersonal.onSwipeConfirmed(x.word)
         }
-        if (x.slot <= 1) x.d.capital?.let { if (Keep.allowed(x.d.ticket)) LearnedCapitals.swipeKept(it) }
+        if (x.slot == 1) x.d.capital?.let { if (Keep.allowed(x.d.ticket)) LearnedCapitals.swipeKept(it) }
     }
 
     /** [w] was committed in place of the kept word of [x], changed by hand: the trace was meant for [w] if the search had found it, else it teaches nothing. */
     private fun fixed(x: Waiting, w: String) {
         x.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_FIXED, 0, x.d.rankOf(w), x.d.words.indexOf(w)); submit(it) }
         if (w == x.word) return
+        val seen = HashSet<String>()
         if (x.slot > 0 || x.d.meant(w)) {
             if (x.d.fits(w)) learn(x.d, w)
-            outcome(x.d, w, true)
+            outcome(x.d, w, true, seen)
         }
-        teachAttempts(x.d.earlier, w)
+        teachAttempts(x.d.earlier, w, seen)
     }
 
     /** [d] and the swipes deleted right before it ([Decoded.earlier]) */
     private fun attempts(d: Decoded?): Sequence<Decoded> = generateSequence(d) { it.earlier }
     /** Each of those swipes that was meant for [w], the word that stands in their place, teaches it. */
-    private fun teachAttempts(d: Decoded?, w: String) { for (a in attempts(d)) if (a.meant(w)) { learn(a, w); outcome(a, w, true) } }
+    private fun teachAttempts(d: Decoded?, w: String, seen: MutableSet<String> = HashSet()) { for (a in attempts(d)) if (a.meant(w)) { learn(a, w); outcome(a, w, true, seen) } }
 
-    /** What [d]'s swipe ended as, for the learned corrections and the mixture's learner ([byUser]: the user put it there); nothing from a private field, at the swipe or now. */
-    private fun outcome(d: Decoded, word: String, byUser: Boolean) {
+    /**
+     * What [d]'s swipe ended as, for the learned corrections and the mixture's learner ([byUser]: the user put it there); nothing from a private field, at the swipe or now.
+     * [seen]: the words the attempts at one word came out as so far; several that came out as the same word are one correction (the user changed it once), though each trace teaches its shape.
+     */
+    private fun outcome(d: Decoded, word: String, byUser: Boolean, seen: MutableSet<String> = HashSet()) {
         if (!Keep.allowed(d.ticket)) return
-        d.pairing?.let { p -> LearnedCorrections.swipeFinished(p.top, word, p.start, byUser && word != p.top && d.fits(word), if (p.placed != null && word == p.top) p.placed else null) }
+        d.pairing?.takeIf { seen.add(it.top) }?.let { p -> LearnedCorrections.swipeFinished(p.top, word, p.start, byUser && word != p.top && d.fits(word), if (p.placed != null && word == p.top) p.placed else null) }
         d.judged?.let { j ->
             val y = j.words.indexOf(word); val acting = j.words.indexOf(d.words.getOrNull(0))
             if (y >= 0 && acting >= 0) VbLearner.onSwipe(j.key, j.w0, j.alts, y, acting, byUser && y != acting)
@@ -432,7 +440,8 @@ object SwipeTyping {
      * Whether the trace fits [w], a word that came in this swipe's place: its shape score is within [SwipeDecoder.EVIDENCE_MARGIN] of the best candidate's, whether or not the search found it or
      * any dictionary has it (a name). Otherwise the user changed their mind, and the trace says nothing about it.
      */
-    private fun Decoded.fits(w: String): Boolean = try {
+    private fun Decoded.fits(w: String): Boolean = fitted?.takeIf { it.first == w }?.second ?: fitsNow(w).also { fitted = w to it }
+    private fun Decoded.fitsNow(w: String): Boolean = try {
         val best = all.maxOfOrNull { it.logLik }
         val shape = all.getOrNull(rankOf(w))?.logLik ?: if (best == null) null else shapeFor(w)
         best != null && shape != null && shape >= best - SwipeDecoder.EVIDENCE_MARGIN
@@ -461,10 +470,17 @@ object SwipeTyping {
         finishDeleted()
     }
 
-    /** The cursor was moved by something else than typing. [emptied]: the field lost its text (a send). Otherwise the last swipe's fate is unknown: it teaches nothing. */
+    /**
+     * The cursor was moved by something else than typing. [emptied]: the field lost its text (a send), the waiting swipes are decided. Otherwise the last swipe's fate is
+     * unknown and it teaches nothing; those that wait for more words go on waiting, because the cursor may have gone to one of them ([reopened] comes right after this).
+     */
     @JvmStatic fun cursorMoved(emptied: Boolean) {
-        if (!emptied) { pending?.row?.let { submit(it) }; pending = null }
-        flush(emptied)
+        if (emptied) { flush(true); return }
+        pending?.row?.let { submit(it) }; pending = null
+        finishDeleted(); earlier = null
+        // a word that had been re-opened and was left without a commit
+        val left = synchronized(waiting) { waiting.filter { it.reopened }.also { waiting.removeAll(it) } }
+        for (x in left) settle(x)
     }
 
     /** Backspace right after the swipe removed the word: it teaches nothing for that word; it waits for the word typed or swiped in its place, which it teaches if the trace fits it ([fits]) */
@@ -472,7 +488,7 @@ object SwipeTyping {
         finishDeleted()
         val d = pending
         pending = null
-        if (d != null) { d.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_DELETED, 0, -2, -2) }; afterDelete = d }
+        if (d != null) { d.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_DELETED, 0, -2, -2) }; attempts(d).elementAtOrNull(MAX_ATTEMPTS - 1)?.earlier = null; afterDelete = d }
         count(C_DELETED); count(keptCounter(0))
     }
 
@@ -505,7 +521,7 @@ object SwipeTyping {
     private fun afterDeleted(w: String, isWord: Boolean, batch: Boolean) {
         val d = afterDelete ?: return
         afterDelete = null
-        if (batch) earlier = d.also { if (attempts(it).count() >= MAX_ATTEMPTS) it.earlier = null }   // judged by the word that stands in the end (settle)
+        if (batch) earlier = d   // judged by the word that stands in the end (settle)
         else if (isWord && attempts(d).any { it.meant(w) }) synchronized(waiting) { waiting.addLast(Waiting(d, w, 0, 0, null)) }
         val r = d.row ?: return
         if (!isWord) { submit(r); return }   // not a word (punctuation, digits): the row stays "deleted"

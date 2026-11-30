@@ -272,6 +272,7 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         val have = HashSet(sl.words)
         var best = Double.NEGATIVE_INFINITY
         for (v in logLik) if (v > best) best = v
+        if (best == Double.NEGATIVE_INFINITY) return Scored(sl, logLik)   // nothing found: no score a hint could be held against
         val found = ArrayList<Triple<String, IntArray, Double>>()
         for (w in hints) {
             if (!have.add(w)) continue
@@ -307,8 +308,8 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         for (i in sl.words.indices) {
             if (logLik[i] == Double.NEGATIVE_INFINITY) continue
             var l = lms[i]
-            if (sl.lexOf[i] == 1) l = max(l, tries[1].lex.lp[sl.wordIdx[i]])
-            out += SwipeCandidate(sl.words[i], logLik[i], l, l + alpha * logLik[i], user = sl.lexOf[i] == 1, logLmBase = base[i])
+            if (sl.lexOf[i] == 1) l = max(l, tries[1].lex.lp[sl.wordIdx[i]])   // a word of the user's dictionaries: known to the background too, not something the user's writing adds
+            out += SwipeCandidate(sl.words[i], logLik[i], l, l + alpha * logLik[i], user = sl.lexOf[i] == 1, logLmBase = base[i] + (l - lms[i]))
         }
         out.sortByDescending { it.score }
         if (out.isNotEmpty()) {

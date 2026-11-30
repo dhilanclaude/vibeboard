@@ -694,7 +694,8 @@ model was already measured and dropped (engine-decoder.md, section 89). `appRefe
   knows how much evidence is left. Four weeks is a round value (no public data follows one swiper over weeks).
 - **Two more words.** A kept swipe teaches (and writes its row) once two more words were committed, as a tapped word's labels wait; the field's end, a
   hidden keyboard or an emptied field (a send) decide at once. Before, the next key decided, a later fix by hand changed nothing, and the last swipe before an
-  app's own Send button was lost. Any other cursor move drops the swipe whose fate is unknown.
+  app's own Send button was lost (an app that restarts its input without ending the field decides too). Any other cursor move drops the last swipe, whose fate is unknown; the ones before it
+  go on waiting, because the cursor may have gone to one of them to change it.
 - **Corrections.** A swiped word changed by hand within those two words (outcome 6), or deleted and typed or swiped again, teaches its trace for the word
   that came in its place, if the search had found that word for the trace and the new word is kept; otherwise nothing (section 13 replaces this condition). On the public data this is
   neither better nor worse than kept swipes alone (`corr` against `kept`).
@@ -723,13 +724,14 @@ per-swipe offset out already. Not built. Posture: no thumb model (engine-decoder
 
 The search does not propose the right word for 8 to 9 % of these swipes; no ranking can repair that. `SwipeDecoder.withHints` scores words the search did not
 find if the user's own writing names them: the store's known continuations of the context (15) and its 2,000 most frequent words. Cheap tests first (first and last keys near the trace's ends, a path about as
-long as the trace), then the full shape score, at most 8 words within 12 nats of the best. Held-out writers (store of 10,000 words, no model, personal ranking on):
+long as the trace), then the full shape score, at most 8 words within 12 nats of the best. If the search found nothing there is no score to hold them against and they are not used. Held-out writers (store of 10,000 words, no model, personal ranking on):
 
-| candidates added | top-1 | fixed / broken | top-3 | time (desktop, the decode itself 8 to 13 ms) |
+| candidates added | top-1 | fixed / broken | top-3 | time (desktop, the decode itself 6 to 13 ms) |
 |---|---|---|---|---|
-| continuations | +0.22 [0.15, 0.31] | 24 / 0 | +0.26 | 0.1 ms |
-| **and the 2,000 most frequent words** | **+1.72 [1.45, 2.00]** | 189 / 4 | +2.13 | 1 to 2 ms |
+| continuations | +0.22 [0.15, 0.30] | 37 / 1 | +0.27 | 0.03 to 0.1 ms |
+| **and the 2,000 most frequent words** | **+1.56 [1.35, 1.79]** | 263 / 10 | +2.04 | 1 to 2 ms |
 
+16,183 swipes of 15 writers (an earlier run of two thirds of them gave +1.72 [1.45, 2.00]).
 On the other 14 writers (for choosing): 200 words +0.67, 500 +1.05, 2,000 +1.46; with a store of only 1,000 words +0.43; the n-gram's followers add 0.05 and are left out. With the model re-ranking
 (200 words, followers included) +1.09 [0.91, 1.26] held out. **Control:** part of this is the search losing common words, whoever writes them: the lexicon's commonest 1,000 / 5,000 / 20,000 words as hints give +0.37 /
 +0.57 / +1.12 at 1.6 / 8 / 32 ms, and beams of 800 / 1,600 alone reach +1.0 / +1.6 over beam 400 at 7 / 15 ms more. The user's own words are the cheap way there.
@@ -767,7 +769,9 @@ swipes, 100 noticed errors), a band of 0.7 to 1.4 and small steps: it moved noth
 ### 12.5 The weight of the user's own words with a model
 
 `USER_WEIGHT` 1.1 (was 0.5, the taps'): held-out writers +0.20 [0.02, 0.40] top-1, +0.09 [0.05, 0.13] top-3. A joint refit of all three (n-gram 0.45, model 1.2) was no better there and
-worse on How-We-Swipe's sentences (-0.18 [-0.36, -0.02], 17,057 swipes), so the n-gram and model weights stay. One model only (tt38m).
+worse on How-We-Swipe's sentences (-0.18 [-0.36, -0.02], 17,057 swipes), so the n-gram and model weights stay. One model only (tt38m). What raises a word of the user's dictionaries
+to its dictionary level is part of the background (n-gram weight), not of the user's writing: with 1.1 a contact's rare name got an advantage no writing stands behind. On these writers that
+changes 5 first words of 157,545 swipes (4 fixed, 0 broken).
 
 ### 12.6 Reproducing
 
@@ -788,7 +792,8 @@ first word is wrong (How-We-Swipe test users, 3,237; dev users alike), accepted 
 | another word of the same first letter | 1.4 | 0.5 |
 | a likely next word of the sentence (a change of mind) | 0.5 | 0.1 |
 
-- **Attempts.** Up to three swipes deleted in a row are held; each whose trace fits the word that stands in the end teaches it (swipe, Backspace, swipe, Backspace, typed). The typed word itself
+- **Attempts.** Up to three swipes deleted in a row are held; each whose trace fits the word that stands in the end teaches it (swipe, Backspace, swipe, Backspace, typed).
+  Attempts that came out as the same word are one learned correction: the user changed it once. The typed word itself
   waits for two more words; changed by hand before that, the traces are judged by what it was changed into.
 - **What it teaches.** The shape sums (11.2), the learned corrections (12.3; a pair's word is also a hint from then on, since what the search missed once it may miss again), the mixture's learner only where the word is among the
   decoder's best five (a wider set was worse on real traces: +0.07 to -0.02 on the writers for choosing), and the personal store: a word no dictionary knows that was kept once

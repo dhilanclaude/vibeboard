@@ -405,6 +405,7 @@ object VbPersonal {
         if (r == null) return
         run {
             model.clear(); waiting.clear()
+            dev.vibeboard.swipe.SwipeTyping.forgetHints()
             r.store().erase()
             try { LearnedBackup.of(r.app).delete(BackupTransport.Part.PERSONAL) } catch (_: Throwable) {}
             dev.vibeboard.shadow.DecoderShadow.userWordLearned()
@@ -418,7 +419,6 @@ object VbPersonal {
         run {
             waiting.clear()
             model.forgetSince(nowHour() - hours)
-            dev.vibeboard.swipe.SwipeTyping.forgetHints()
             rewrite(r)
         }
     }
@@ -427,7 +427,7 @@ object VbPersonal {
     @JvmStatic fun removeWord(word: String) {
         val r = rt ?: return
         val f = PersonalFilter.fold(word)
-        run { if (model.removeWord(f)) { dev.vibeboard.swipe.SwipeTyping.forgetHints(); rewrite(r) } }
+        run { if (model.removeWord(f)) rewrite(r) }
     }
 
     /**
@@ -504,6 +504,7 @@ object VbPersonal {
 
     /** after a forget: the file and (if switched on) the backup copy are rewritten at once */
     private fun rewrite(r: Rt) {
+        dev.vibeboard.swipe.SwipeTyping.forgetHints()   // every removal of a word comes here (or to [forgetAll])
         if (!loaded) return
         val st = r.store()
         if (st.save(force = true, minIntervalMs = 0)) try { LearnedBackup.of(r.app).sync(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}

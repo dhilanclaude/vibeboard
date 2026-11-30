@@ -17,12 +17,14 @@ import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.ShadowTouch
 import dev.vibeboard.swipe.SwipeTyping
 import dev.vibeboard.typing.CorrectionModel
+import dev.vibeboard.typing.LearnedCapitals
 import dev.vibeboard.typing.LearnedCorrections
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.latin.common.InputPointers
 import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
@@ -219,7 +221,7 @@ class VbSwipeLearnTest : VbInputHarness() {
         swipe("to"); backspace(); swipe("to"); backspace()
         type("too x y ")
         assertEquals(2, taught())
-        assertEquals(2.0, LearnedCorrections.swipePairs().single().correctedTotal, 1e-6)
+        assertEquals(1.0, LearnedCorrections.swipePairs().single().correctedTotal, 1e-6)   // both traces teach the shape, but the user changed the word once
         assertEquals("too", LearnedCorrections.swipePairs().single().word)
     }
 
@@ -259,6 +261,56 @@ class VbSwipeLearnTest : VbInputHarness() {
             SwipeTyping.idleMoment()
             assertEquals(0, SwipeTyping.hintCountForTest(), "what was read before is out of date")
         } finally { SwipeTyping.hintsReadForTest = null }
+        SwipeTyping.idleMoment(); assertEquals(1, SwipeTyping.hintCountForTest())
+    }
+
+    @Test fun onlyTheLastThreeAttemptsAreHeld() {
+        repeat(4) { swipe("to"); backspace() }
+        type("too x y ")
+        assertEquals(SwipeTyping.MAX_ATTEMPTS, taught())
+        assertEquals(1.0, LearnedCorrections.swipePairs().single().correctedTotal, 1e-6)
+    }
+
+    @Test fun theCapitalOfADeletedSwipeIsNotLearned() {
+        LearnedCapitals.model.clear()
+        try {
+            repeat(3) {
+                FakeKeyboard.element = KeyboardElement.ALPHABET_MANUAL_SHIFTED
+                swipe("to")
+                FakeKeyboard.element = KeyboardElement.ALPHABET
+                assertEquals("we To ", text)
+                backspace()
+                type("too x y "); setText("we ")
+            }
+            assertNull(LearnedCapitals.formFor("to"))
+        } finally { FakeKeyboard.element = KeyboardElement.ALPHABET; LearnedCapitals.model.clear() }
+    }
+
+    @Test fun aSwipedWordFixedAfterTheCursorWentToItTeachesWhatItBecame() {
+        swipe("to"); type("x ")
+        assertEquals("we to x ", text)
+        setCursorPosition(5)                                                  // the end of "to"
+        assertEquals(0, taught(), "the cursor moved to it: its fate is open")
+        type("o ")
+        setCursorPosition(text.length); type("x y ")
+        assertEquals("too", LearnedCorrections.swipePairs().single().word)
+        assertEquals(1, taught())
+    }
+
+    @Test fun aSwipeBeforeTheAppRestartsItsInputIsDecided() {
+        SwipeTyping.outcomesForTest.clear()
+        swipe("hello")
+        latinIME.mHandler.onStartInputView(android.view.inputmethod.EditorInfo().also { it.inputType = android.text.InputType.TYPE_CLASS_TEXT }, true)
+        handleMessages()
+        assertTrue(SwipeTyping.keptCounter(1) in SwipeTyping.outcomesForTest, "${SwipeTyping.outcomesForTest}")
+        assertEquals(1, taught())
+    }
+
+    @Test fun wordsForgottenInTheCleanUpAreNoHintsEither() = withStore {
+        repeat(3) { VbPersonal.model.observe("hello", null, null, 480_000L); VbPersonal.model.observe("world", null, null, 480_000L) }
+        SwipeTyping.forgetHints(); SwipeTyping.idleMoment()
+        assertEquals(2, SwipeTyping.hintCountForTest())
+        VbPersonal.forgetWords(listOf("hello")); assertEquals(0, SwipeTyping.hintCountForTest())
         SwipeTyping.idleMoment(); assertEquals(1, SwipeTyping.hintCountForTest())
     }
 }
