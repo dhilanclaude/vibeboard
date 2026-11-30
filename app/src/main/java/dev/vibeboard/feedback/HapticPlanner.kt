@@ -83,6 +83,42 @@ object HapticPlanner {
 
     fun planRelease(profile: String, strength: Int, caps: Caps): Plan = effect(profile, false, strength, caps)
 
+    // ---- the table as text (the acceptance step and a unit test read it; no vibration is played)
+
+    private fun describe(p: Plan): String = when (p) {
+        is Plan.None -> "none"
+        is Plan.Classic -> "classic"
+        is Plan.Predefined -> "effect" + p.effect
+        is Plan.Composition -> "comp:" + p.pulses.joinToString("+") { "p" + it.primitive + "@" + String.format(java.util.Locale.ROOT, "%.2f", it.scale) + "d" + it.delayMs }
+        is Plan.Waveform -> "wave:" + p.timingsMs.joinToString(",") + "/" + p.amplitudes.joinToString(",")
+    }
+
+    /** the device classes of the table: name and [Caps] (modern primitives, system taps, no primitives with and without amplitude control, before Oreo) */
+    val TABLE_CAPS = listOf(
+        "s34_prims" to Caps(34, true, booleanArrayOf(true, true, true), false),
+        "s31_system" to Caps(31, true, booleanArrayOf(false, false, false), true),
+        "s29_noamp" to Caps(29, false, booleanArrayOf(false, false, false), false),
+        "s28_amp" to Caps(28, true, booleanArrayOf(false, false, false), false),
+        "s24_classic" to Caps(24, false, booleanArrayOf(false, false, false), false),
+    )
+    val TABLE_STRENGTHS = listOf(0, 20, 40, 60, 66, 100)
+
+    /**
+     * The decision function's whole table as text lines: one per (device class, profile, phase) with the plan for each strength, then one per event for the default profile and
+     * strength on the modern device. Pure, plays nothing. The test hook logs it for the acceptance run on a build ([dev.vibeboard.engine.TestHook]); a unit test pins its checksum.
+     */
+    fun tableLines(): List<String> {
+        val out = ArrayList<String>()
+        for ((cn, caps) in TABLE_CAPS) for (p in profiles) for (down in listOf(true, false))
+            out.add("$cn ${p.id} ${if (down) "down" else "up"} " + TABLE_STRENGTHS.joinToString(" ") { s -> "$s=" + describe(effect(p.id, down, s, caps)) })
+        val modern = TABLE_CAPS[0].second
+        for (e in HapticEvent.values()) out.add("event ${e.name} " + describe(plan(e, DEFAULT_PROFILE, DEFAULT_STRENGTH, modern)))
+        return out
+    }
+
+    /** a short checksum of [tableLines] (SHA-256, first 16 hex digits) */
+    fun tableSha(): String = java.security.MessageDigest.getInstance("SHA-256").digest(tableLines().joinToString("\n").toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
     /** Lokey's Feedback.effect(profile, down, strength), with the "strength 0 = off" check of Feedback.tap */
     fun effect(profile: String, down: Boolean, strength: Int, caps: Caps): Plan {
         if (strength <= 0) return Plan.None
