@@ -123,7 +123,7 @@ licenses are listed in [NOTICE](NOTICE) and on that screen.
 
 Prerequisites (this is all that is needed; the versions are pinned in the Gradle files):
 
-- JDK 17
+- JDK 21 (the app's unit tests need it: Robolectric runs SDK 36 on Java 21 only; the app and its libraries are still Java 17 bytecode)
 - Android SDK with platform 37 (compile and target SDK 37), the NDK versions `28.0.13004108` (app) and `28.2.13676358` (language-model
   library) and CMake `3.31.6`, all from the SDK manager. Gradle downloads the matching build tools itself once you have accepted the SDK licenses.
 - Git, for the `llama.cpp` submodule. Your SDK location goes in `local.properties` (`sdk.dir=/path/to/sdk`; the file is ignored by git),
@@ -156,7 +156,6 @@ APKs are written to `app/build/outputs/apk/`.
 Please use the issue tracker of this repository. Include the version (Settings > About), the Android version and phone model, the app you
 typed in, and what you expected. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
 (see [Privacy](#privacy)). Pull requests are welcome; run the unit tests first (all of them must pass) and keep to the conventions below.
-[CONTRIBUTING.md](CONTRIBUTING.md) and [AI_USAGE.md](AI_USAGE.md) are HeliBoard's documents, kept for reference.
 
 ## License
 
