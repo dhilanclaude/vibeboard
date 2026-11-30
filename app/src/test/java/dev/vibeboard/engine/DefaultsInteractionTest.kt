@@ -31,7 +31,7 @@ class DefaultsInteractionTest {
     /** One configuration of all factors; [shipped] is what a fresh install of this build has. */
     data class Setup(
         val mode: TapMode, val tail: Boolean, val learn: Boolean, val model: Boolean, val centers: String, val shapes: Boolean, val emoji: Boolean,
-        val gammaPlain: Double, val gammaTailP: Double, val gammaTailB: Double, val gammaTailF: Double,
+        val gammaPlainP: Double, val gammaPlainB: Double, val gammaPlainF: Double, val gammaTailP: Double, val gammaTailB: Double, val gammaTailF: Double,
         val cap: Double, val core: Double, val taperEnd: Double, val softReach: Double, val tailW: Double, val tailS: Double,
         val sd: Double, val slip: Double, val floor: Double, val punctBase: Double,
         val digitsByTouch: Boolean, val digitLead: Double, val restLimits: Boolean,
@@ -87,7 +87,7 @@ class DefaultsInteractionTest {
         assertTrue(v.any { it.contains("of its cell (bound ${AtRestGuardTest.MIN_DIGIT_SHARE})") }, "the 0.3.1-rc2 combination passed the digit property")
         // and in that rule, the two changed defaults of the incident one at a time and together (Balanced, empty field, printed centers): the digits' smallest share
         for (tail in listOf(false, true)) for (g in listOf(0.5, KeyPriors.GAMMA_TAIL_BALANCED)) {
-            val s = rc2.copy(tail = tail, gammaPlain = if (tail) rc2.gammaPlain else g, gammaTailB = g, learn = false, model = false)
+            val s = rc2.copy(tail = tail, gammaPlainB = if (tail) rc2.gammaPlainB else g, gammaTailB = g, learn = false, model = false)
             val c = configs(s, TapMode.BALANCED).first()
             val r = AtRest.regions(AtRest.field(c, AtRest.EMPTY_FIELD), c.layout)
             println("INTER 0.3.1-rc2 rule, Balanced, tail=$tail weight $g: digits keep at least %.3f of their cells at an empty field".format(java.util.Locale.ROOT, AtRest.digits.minOf { r.ownShare(it) }))
@@ -99,7 +99,8 @@ class DefaultsInteractionTest {
             mode = KeyPriors.DEFAULT_MODE, tail = KeyPriors.DEFAULT_TOUCH_TAIL, learn = VbLearner.DEFAULT_LEARN_GAMMA, model = ModelKeyPriors.DEFAULT,
             // posture centers are dormant until both calibration rounds exist: a fresh install has none
             centers = "none", shapes = KeyViz.DEFAULT_SHAPES, emoji = helium314.keyboard.latin.settings.Defaults.PREF_SHOW_EMOJI_KEY,
-            gammaPlain = KeyPriors.GAMMA, gammaTailP = KeyPriors.GAMMA_TAIL_PROTECTED, gammaTailB = KeyPriors.GAMMA_TAIL_BALANCED, gammaTailF = KeyPriors.GAMMA_TAIL_FREE,
+            gammaPlainP = KeyPriors.GAMMA_PLAIN_PROTECTED, gammaPlainB = KeyPriors.GAMMA_PLAIN_BALANCED, gammaPlainF = KeyPriors.GAMMA_PLAIN_FREE,
+            gammaTailP = KeyPriors.GAMMA_TAIL_PROTECTED, gammaTailB = KeyPriors.GAMMA_TAIL_BALANCED, gammaTailF = KeyPriors.GAMMA_TAIL_FREE,
             cap = TapFieldParams.BALANCED_CAP, core = TapFieldParams.BALANCED_CORE, taperEnd = TapFieldParams.BALANCED_TAPER_END, softReach = TapFieldParams.FREE_SOFT_REACH,
             tailW = TapFieldParams.TOUCH_TAIL_WEIGHT, tailS = TapFieldParams.TOUCH_TAIL_SCALE, sd = ShadowTouch.DEFAULT_SD, slip = ShadowTouch.SLIP,
             floor = KeyPriors.UNKNOWN_FLOOR, punctBase = PunctuationPrior.BASE,
@@ -171,7 +172,10 @@ class DefaultsInteractionTest {
             Recorded("KeyPriors.GAMMA_TAIL_BALANCED", { KeyPriors.GAMMA_TAIL_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaTailB = v as Double) },
             Recorded("KeyPriors.GAMMA_TAIL_FREE", { KeyPriors.GAMMA_TAIL_FREE }, 1.0, 0.5) { s, v -> s.copy(gammaTailF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CAP", { TapFieldParams.BALANCED_CAP }, 6.0, 5.0) { s, v -> s.copy(cap = v as Double) },
-            Recorded("KeyPriors.GAMMA", { KeyPriors.GAMMA }, 0.5, 0.5) { s, v -> s.copy(gammaPlain = v as Double) },
+            // the plain touch term's starts went from the common 0.5 to 0.75 / 1.0 / 1.25 in 0.3.2 (the public fit of the re-tune; docs section 126)
+            Recorded("KeyPriors.GAMMA_PLAIN_PROTECTED", { KeyPriors.GAMMA_PLAIN_PROTECTED }, 0.75, 0.5) { s, v -> s.copy(gammaPlainP = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_BALANCED", { KeyPriors.GAMMA_PLAIN_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaPlainB = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_FREE", { KeyPriors.GAMMA_PLAIN_FREE }, 1.25, 0.5) { s, v -> s.copy(gammaPlainF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CORE", { TapFieldParams.BALANCED_CORE }, 0.4, 0.4) { s, v -> s.copy(core = v as Double) },
             Recorded("TapFieldParams.BALANCED_TAPER_END", { TapFieldParams.BALANCED_TAPER_END }, 0.6, 0.6) { s, v -> s.copy(taperEnd = v as Double) },
             Recorded("TapFieldParams.FREE_SOFT_REACH", { TapFieldParams.FREE_SOFT_REACH }, 0.25, 0.25) { s, v -> s.copy(softReach = v as Double) },
@@ -209,6 +213,7 @@ class DefaultsInteractionTest {
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.DEFAULT_FREE_REST_LIMITS" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.CAP_NATS" to "the rule before the decision function (KeyPriors.RULE, comparisons only)",
+            "KeyPriors.GAMMA" to "the rule before the decision function (KeyPriors.RULE); no longer a start of the decision since 0.3.2",
             "KeyPriors.CORE" to "the rule before the decision function", "KeyPriors.REACH" to "the rule before the decision function",
             "KeyPriors.YIELD_REPAIR_MS" to "timing", "KeyPriors.KEEP" to "cache", "KeyPriors.AHEAD_QUEUE" to "queue", "KeyPriors.AHEAD_ID" to "sentinel",
             "KeyPriors.DOWN_MAX_MS" to "timing",
@@ -250,7 +255,7 @@ class DefaultsInteractionTest {
             val kp = KeyPriorParams(unknownFloor = s.floor)
             val out = ArrayList<AtRest.Config>()
             for (m in if (only != null) listOf(only) else listOf(TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)) {
-                val start = if (!s.tail) s.gammaPlain else when (m) { TapMode.PROTECTED -> s.gammaTailP; TapMode.BALANCED -> s.gammaTailB; else -> s.gammaTailF }
+                val start = if (!s.tail) (when (m) { TapMode.PROTECTED -> s.gammaPlainP; TapMode.BALANCED -> s.gammaPlainB; else -> s.gammaPlainF }) else when (m) { TapMode.PROTECTED -> s.gammaTailP; TapMode.BALANCED -> s.gammaTailB; else -> s.gammaTailF }
                 val gs = if (s.learn) listOf(start, AtRest.gammaLo, AtRest.gammaHi).distinct() else listOf(start)
                 for (g in gs) for (sharp in if (s.model) listOf(false, true) else listOf(false)) {
                     val b = TapFieldParams.of(m, g, s.tail)!!
