@@ -190,13 +190,13 @@ object KeyPriors {
      * term's weight shrinks toward (dev.vibeboard.collect.VbLearner). Chosen on public typists as the tail's (How We Type, Jiang et al., CHI 2020: per-typist touch models of
      * 40 training typists, public text, 20 other typists held out): the weight with the fewest wrong letter keys with the plain term is 0.75 in Protected, 1.0 in Balanced
      * (cap 6) and 1.25 in Free, and on the held-out typists these starts have 0.60, 5.3 and 7.7 fewer wrong keys per 1,000 letter taps than the earlier common start of 0.5. Free
-     * starts at 0.9, the largest value tried under 1.25 (0.9, 1.0, 1.1, 1.25) with which the labels stay put without a context in the unit suite (KeyTargetModesTest: the comma moves
-     * 3.2 px at 1.0, the period 3.2 px at 1.1, the comma 4.7 px at 1.25, against a bound of 3 px)
+     * starts at 0.75: with 0.9 and above the labels do not stay put without a context in the unit suite (KeyTargetModesTest, bound 3 px: the comma moves 3.06 px at 0.9,
+     * 3.2 px at 1.0, the period 3.2 px at 1.1, the comma 4.7 px at 1.25); 0.75 keeps a margin, as Protected's start
      * ([GAMMA]; docs/engine-decoder.md "The constants against public typists"). Checked at rest with the shipped defaults by AtRestGuardTest (docs section 127).
      */
     const val GAMMA_PLAIN_PROTECTED = 0.75
     const val GAMMA_PLAIN_BALANCED = 1.0
-    const val GAMMA_PLAIN_FREE = 0.9
+    const val GAMMA_PLAIN_FREE = 0.75
     /** the default context weight of mode [m] with or without the tail */
     @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) when (m) {
         TapMode.FREE -> GAMMA_PLAIN_FREE; TapMode.BALANCED -> GAMMA_PLAIN_BALANCED; else -> GAMMA_PLAIN_PROTECTED
