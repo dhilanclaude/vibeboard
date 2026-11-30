@@ -96,6 +96,8 @@ object TestHook {
     private fun logPhase(name: String, phase: String) {
         android.util.Log.d(TAG, "savephase store=$name phase=$phase t=${SystemClock.uptimeMillis()}")
         if (stallMs > 0 && phase != "tmp_open") try { Thread.sleep(stallMs) } catch (_: InterruptedException) {}
+    }
+
     /**
      * With the hook on, the file [SHAPES_REQUEST] in the files directory asks for the next picture of the key shapes as numbers, made with the context in effect
      * (or with none expected: a mode without context): the decision at every pixel of the view ([KeyViz.labels], what a tap gets there) against the printed cells.
