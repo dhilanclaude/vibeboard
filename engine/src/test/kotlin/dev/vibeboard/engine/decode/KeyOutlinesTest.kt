@@ -156,16 +156,21 @@ class KeyOutlinesTest {
     @Test fun movingRegionsGiveClosedInsetNonOverlappingShapes() {
         val problems = ArrayList<String>()
         var maps = 0; var shapes = 0; var failedLabels = 0
+        val times = ArrayList<Double>()
         for (kind in listOf("free", "balanced", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b', 'q', 'p', 'z', 'm')) for (g in listOf(0.5, 1.0, 2.0)) {
             val f = field(kind, c, g)
             val b = trace(f)
+            val t0 = System.nanoTime()
             val res = KeyOutlines.build(b, movers, bounds, look)
+            times.add((System.nanoTime() - t0) / 1e6)
             maps++; shapes += res.outlines.size; failedLabels += res.failed.size
             val present = HashSet<Int>(); for (y in 0 until h step 3) for (x in 0 until w step 3) present.add(f(x, y))
             val without = ('a'..'z').filter { it.code in present && res.outlines.none { o -> o.label == it.code && !o.hole } }
             if (without.isNotEmpty()) { lost.add("$kind '$c' g$g: letters with an area but no outline: $without") }
             check("$kind '$c' g$g", res, f, problems)
         }
+        times.sort()
+        println("KEYOUTLINES time of KeyOutlines.build per map (JVM, includes the warm-up of the first maps): median %.1f ms, 90th %.1f ms, worst %.1f ms".format(times[times.size / 2], times[times.size * 9 / 10], times.last()))
         println("KEYOUTLINES $maps maps, $shapes shapes, labels with borders but no shape: $failedLabels, hard problems: ${problems.size}, shapes closer than the gap or overlapping: ${soft.size}")
         problems.take(12).forEach { println("KEYOUTLINES PROBLEM $it") }
         soft.take(6).forEach { println("KEYOUTLINES SOFT $it") }
