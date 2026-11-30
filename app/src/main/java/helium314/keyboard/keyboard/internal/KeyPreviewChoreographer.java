@@ -95,7 +95,11 @@ public final class KeyPreviewChoreographer {
         // parent key. If it doesn't fit in this {@link KeyboardView}, it is moved inward to fit and
         // the left/right background is used if such background is specified.
         int keyPreviewPosition;
-        int previewX = key.getDrawX() - (previewWidth - keyDrawWidth) / 2 + originX;
+        // vibeboard: with the key borders following the key shapes the preview anchors to the moved shape (dev.vibeboard.engine.KeyBorders.anchorShift)
+        final float[] vbShift = dev.vibeboard.engine.KeyBorders.anchorShift(key);
+        final int vbDx = vbShift == null ? 0 : Math.round(vbShift[0]);
+        final int vbDy = vbShift == null ? 0 : Math.round(vbShift[1]);
+        int previewX = key.getDrawX() + vbDx - (previewWidth - keyDrawWidth) / 2 + originX;
         if (previewX < originX) {
             previewX = originX;
             keyPreviewPosition = KeyPreviewView.POSITION_LEFT;
@@ -112,7 +116,7 @@ public final class KeyPreviewChoreographer {
 
         // The key preview is placed vertically above the top edge of the parent key with an
         // arbitrary offset.
-        int previewY = key.getY() - previewHeight + key.getHeight() - mParams.mPreviewOffset
+        int previewY = key.getY() + vbDy - previewHeight + key.getHeight() - mParams.mPreviewOffset
                 + CoordinateUtils.y(originCoords);
 
         ViewLayoutUtils.placeViewAt(keyPreviewView, previewX, previewY, previewWidth, previewHeight);

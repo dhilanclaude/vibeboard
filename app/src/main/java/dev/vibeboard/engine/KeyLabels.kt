@@ -34,6 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger
 object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
+    /** labels move now: the switch, or the key shapes drive them ([shapeTargets]: "Key borders" with moving shapes puts each label in the middle of its shape) */
+    @Volatile @JvmField var on = false
+    @Volatile private var shaped = false
     /** the raster step: a ninth of a key width (12 px on a phone of 1080 px), at least 3 px */
     const val STEP_PER_KEY = 9
     fun stepOf(keyboard: Keyboard): Int = maxOf(3, keyboard.mMostCommonKeyWidth / STEP_PER_KEY)
@@ -42,6 +45,7 @@ object KeyLabels {
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
+        this.on = on || shaped
         if (!on) post { liveSet(null, null) }
     }
 
@@ -76,6 +80,7 @@ object KeyLabels {
 
     /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
     private fun request() {
+        if (shaped) return
         val view = viewRef?.get() ?: return
         val keyboard = view.keyboard ?: return
         if (!wanted(keyboard)) { liveSet(null, null); return }
@@ -192,6 +197,7 @@ object KeyLabels {
     private fun liveSet(sig: String?, t: HashMap<Int, FloatArray>?) {
         liveSig = sig; liveTarget = t ?: HashMap()
         if (t == null) liveCovered = emptySet()
+        if (shaped) return
         if (!holding) { if (t == null) covered = emptySet() else covered = liveCovered; setTargets(sig, t) }
     }
 
@@ -201,6 +207,7 @@ object KeyLabels {
      * letter has moved.
      */
     @JvmStatic fun holdChanged() {
+        if (shaped) return          // the shapes (hold pictures included) place the labels
         val h = SymbolPos.hold
         if (h != null) {
             if (!enabled && current.isEmpty()) return
@@ -214,6 +221,7 @@ object KeyLabels {
 
     /** main thread: new targets ([sig] null: back to the printed places) */
     private fun setTargets(sig: String?, t: HashMap<Int, FloatArray>?) {
+        if (shaped) return
         targetSig = sig
         target = t ?: HashMap()
         if (t == null) { computedState = -1L; computedSig = null }
@@ -225,6 +233,7 @@ object KeyLabels {
 
     /** one animation step: every label a 1/framesLeft part of the way to its target; the keys that moved are redrawn */
     private fun frame() {
+        if (shaped) return
         val cpu0 = dev.vibeboard.collect.Cpu.begin()
         try { frameImpl() } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0) }
     }
@@ -261,7 +270,7 @@ object KeyLabels {
     @JvmStatic fun offset(view: Any, key: Key, w: Float, h: Float, lw: Float, lh: Float, hw: Float, hh: Float, pw: Float, ph: Float): FloatArray? {
         if (current.isEmpty() || view !== viewRef?.get()) return null
         val c = current[VbTouch.mapKey(key.code)] ?: return null
-        if (!place(c[0], c[1], w, h, lw, lh, hw, hh, pw, ph, out)) return null
+        if (!place(c[0], c[1], w, h, lw, lh, hw, hh, pw, ph, out, !shaped)) return null
         return out
     }
 
@@ -271,9 +280,10 @@ object KeyLabels {
      * bottom right); first clamped into the key, then shortened along its direction until it is clear of both hints. Writes [out]; false if the
      * result is no move at all.
      */
-    @JvmStatic fun place(dx: Float, dy: Float, w: Float, h: Float, lw: Float, lh: Float, hw: Float, hh: Float, pw: Float, ph: Float, out: FloatArray): Boolean {
+    @JvmStatic fun place(dx: Float, dy: Float, w: Float, h: Float, lw: Float, lh: Float, hw: Float, hh: Float, pw: Float, ph: Float, out: FloatArray, inCell: Boolean = true): Boolean {
         val m = 0.04f * minOf(w, h)
-        val maxX = maxOf(0f, w / 2 - lw / 2 - m); val maxY = maxOf(0f, h / 2 - lh / 2 - m)
+        // [inCell] false (the label follows a key SHAPE, which may lie beyond the printed cell): no clamp into the cell, only the clearance from the hints below
+        val maxX = if (inCell) maxOf(0f, w / 2 - lw / 2 - m) else Float.MAX_VALUE; val maxY = if (inCell) maxOf(0f, h / 2 - lh / 2 - m) else Float.MAX_VALUE
         var x = dx.coerceIn(-maxX, maxX); var y = dy.coerceIn(-maxY, maxY)
         // the area of the label box over the hint boxes: a move may never cover more of a hint than the printed place does (often 0; on keys whose
         // hint sits close to the label, a small overlap at the printed place that the label may move away from but not further into)
@@ -310,7 +320,25 @@ object KeyLabels {
         return followOut
     }
 
+    /**
+     * "Key borders" with moving shapes (main thread, from the keyboard view's draw pass): every label goes at once to the middle of its key's SHAPE ([t]: offset by mapped code,
+     * [cov]: the keys with no region, dimmed); the labels' own pipeline stands aside while this holds ([shapesGone] ends it).
+     */
+    @JvmStatic fun shapeTargets(t: Map<Int, FloatArray>, cov: Set<Int>) {
+        shaped = true; on = true
+        current.clear(); for ((c, v) in t) current[c] = v.copyOf()
+        target = HashMap(t); covered = cov; framesLeft = 0
+    }
+
+    /** the shapes no longer drive the labels: the switch's own labels return (or none) */
+    @JvmStatic fun shapesGone() {
+        if (!shaped) return
+        shaped = false; on = enabled
+        current.clear(); target = HashMap(); covered = emptySet(); framesLeft = 0; computedState = -1L; computedSig = null
+        post { request(); viewRef?.get()?.invalidateAllKeys() }
+    }
+
     /** tests */
-    fun resetForTest() { holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { shaped = false; on = false; holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }

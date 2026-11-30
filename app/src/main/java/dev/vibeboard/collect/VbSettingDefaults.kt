@@ -101,6 +101,7 @@ object VbSettingDefaults {
         "vb_number_keys" to Defaults.PREF_VB_NUMBER_KEYS,
         "vb_slide_opens_popup" to Defaults.PREF_VB_SLIDE_POPUP,
         "vb_slide_opens_popup_letters" to Defaults.PREF_VB_SLIDE_POPUP_LETTERS,
+        "vb_slide_opens_popup_distance" to Defaults.PREF_VB_SLIDE_POPUP_DISTANCE,
         "vb_start_suggestions_enabled" to Defaults.PREF_VB_START_ENABLED,
         "vb_symbols_width" to Defaults.PREF_VB_SYMBOLS_WIDTH,
         "vb_hints_follow_labels" to dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,

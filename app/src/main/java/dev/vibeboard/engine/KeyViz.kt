@@ -218,7 +218,9 @@ object KeyViz {
         @JvmField var animStart = 0L
         /** the field this picture was asked for ([fieldGen] at the request): a picture of another field is never drawn nor published */
         @JvmField var gen = -1L
-        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines }
+        /** "Key borders" with moving shapes ([KeyBorders]): the keys' backgrounds as their regions, drawn by the keyboard view itself under the labels; no lines then */
+        @JvmField var borders: KeyBorders.Shapes? = null
+        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines; it.borders = borders }
     }
 
     /**
@@ -378,7 +380,7 @@ object KeyViz {
     // ---- the fast path: the borders as line work (RegionBorders), drawn as paths; the pixel-exact picture above stays as the reference
 
     /** the keys of a keyboard as the regions see them, for the last keyboard (render thread) */
-    private class KeyIndex(val keyboard: Keyboard, val keys: Array<Key>, val index: IdentityHashMap<Key, Int>, val rule: BooleanArray, val space: Int)
+    internal class KeyIndex(val keyboard: Keyboard, val keys: Array<Key>, val index: IdentityHashMap<Key, Int>, val rule: BooleanArray, val space: Int)
     @Volatile private var keyIndexCache: KeyIndex? = null
     private fun keyIndex(keyboard: Keyboard): KeyIndex {
         keyIndexCache?.let { if (it.keyboard === keyboard) return it }
@@ -391,7 +393,7 @@ object KeyViz {
     }
 
     /** the real decision of a new touch at view pixel (x, y) with [prior] (null: none in play) as a label: index + 1 into the keys, 0 for none */
-    private fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex, printed: Boolean = false): Decision {
+    internal fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex, printed: Boolean = false): Decision {
         if (printed) return Decision { x, y -> val k = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }   // a long press under "printed keys"
         val zero = KeyPriors.zeroFor(keyboard)
         val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
@@ -486,10 +488,18 @@ object KeyViz {
      */
     fun renderFast(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, priorInEffect: Boolean, priorExpected: Boolean, w: Int, h: Int,
                    shapesOnly: Boolean = false, eventAt: Long = 0L, printed: Boolean = false,
+                   look: KeyBorders.Look? = null, padL: Int = 0, padT: Int = 0,
                    privateField: Boolean = dev.vibeboard.collect.Keep.isPrivate() && dev.vibeboard.collect.VbCollect.machinery()): Picture? {
         if (w <= 0 || h <= 0) return null
         val t0 = System.nanoTime()
         val ki = keyIndex(keyboard)
+        if (look != null && shapesOnly) {      // "Key borders" with moving shapes: the keys' backgrounds as their regions (KeyBorders), no lines
+            val sh = KeyBorders.build(keyboard, ki, hit, if (priorInEffect) prior else null, w, h, padL, padT, printed, look)
+            lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastStat = "borders " + (sh?.outlines?.size ?: -1) + " outlines (" + KeyBorders.phases + ")"
+            if (sh == null) { fastFailed.incrementAndGet(); return null }
+            fastPictures.incrementAndGet()
+            return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), Labels(0, 0, ki.keys, IntArray(0)), "", null, null, null, true, eventAt).also { it.borders = sh }
+        }
         val effPrior = if (priorInEffect) prior else null
         val eff = borders(keyboard, cx, cy, hit, effPrior, w, h, printed)
         lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals; lastStat = straightStat(eff, ki)
@@ -557,7 +567,9 @@ object KeyViz {
                       /** [fieldGen] when the request was made */
                       val gen: Long = 0L,
                       /** a picture of the rule of a long press ([SymbolPos.hold]) instead of the live one */
-                      val hold: SymbolKeys? = null)
+                      val hold: SymbolKeys? = null,
+                      /** "Key borders" with moving shapes: the theme's key look (null: not wanted) and the view's padding (view px = key position + padding) */
+                      val look: KeyBorders.Look? = null, val padL: Int = 0, val padT: Int = 0)
 
     // ---- "Long-press symbols use": while a long press lasts the shapes are those of the rule (the cached static picture, drawn at once), then the live picture returns
 
@@ -578,7 +590,7 @@ object KeyViz {
         val kb = d.keyboard ?: return
         if (v.width <= 0 || v.height <= 0 || !KeyPriors.applicable(kb)) return
         val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
-        pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(), false, false, v.width, v.height, !enabled, SystemClock.uptimeMillis(), fieldGen, h))
+        pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(), false, false, v.width, v.height, !enabled, SystemClock.uptimeMillis(), fieldGen, h, KeyBorders.wantedLook(v), v.paddingLeft, v.paddingTop))
         executor.execute { runPending() }
     }
 
@@ -613,7 +625,7 @@ object KeyViz {
             val d = detector ?: return
             val key = holdKey(r.keyboard, h, d, r.w, r.h)
             if (holdPics[h]?.key == key) { if (SymbolPos.hold == h) main.post { showHold(h, key, r) }; return }
-            val pic = renderFast(r.keyboard, r.cx, r.cy, if (h == SymbolKeys.PRINTED) null else r.hit, null, false, false, r.w, r.h, r.shapesOnly, r.eventAt, h == SymbolKeys.PRINTED) ?: return
+            val pic = renderFast(r.keyboard, r.cx, r.cy, if (h == SymbolKeys.PRINTED) null else r.hit, null, false, false, r.w, r.h, r.shapesOnly, r.eventAt, h == SymbolKeys.PRINTED, r.look, r.padL, r.padT) ?: return
             pic.gen = r.gen
             if (r.gen != fieldGen) return
             holdPics[h] = HoldPic(key, pic)
@@ -666,7 +678,7 @@ object KeyViz {
 
     /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
     /** the decision rule in force: switching Protected and Free, a new context weight or holding the key targets must redraw the shapes even when the prior is the same */
-    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${KeyPriors.isStatic}|${KeyPriors.enabled}" } catch (_: Throwable) { "" }
+    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" } catch (_: Throwable) { "" }
 
     private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
         if (l.rule != ruleKey()) return false
@@ -723,7 +735,7 @@ object KeyViz {
             if (v.width <= 0 || v.height <= 0) return
             android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
-                KeyPriors.wanted() && !KeyPriors.paused, priorExpected(), v.width, v.height, !enabled, eventAt, fieldGen))   // paused: no prior is expected, the picture is the decision without context
+                KeyPriors.wanted() && !KeyPriors.paused, priorExpected(), v.width, v.height, !enabled, eventAt, fieldGen, null, KeyBorders.wantedLook(v), v.paddingLeft, v.paddingTop))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
         } catch (_: Throwable) {}
     }
@@ -769,7 +781,7 @@ object KeyViz {
             }
             val t0 = SystemClock.uptimeMillis()
             android.util.Log.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
-            val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt)
+            val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt, false, r.look, r.padL, r.padT)
             if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
@@ -843,12 +855,28 @@ object KeyViz {
             if (viewRef?.get() !== view || this.detector !== detector) { viewRef = WeakReference(view); this.detector = detector; askedFor = null }
             val kb = detector.keyboard ?: return
             val p = picture
+            // "Key borders": a picture made for another look (theme, setting) is replaced, whatever its keyboard
+            if (p != null && (p.borders != null || p.shapesOnly) && p.borders?.look !== KeyBorders.wantedLook(view)) {
+                if (p.borders != null || KeyBorders.wantedLook(view) != null) { picture = null; last = null; askedFor = null; request(); return }
+            }
             if ((p == null || p.keyboard !== kb) && askedFor !== kb) request()
             // the last picture stays until a new one is ready, also on another keyboard object with the same keys (Shift); never on other keys
             if (p == null || p.w != view.width || p.h != view.height) return
             if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return
+            if (p.borders != null) return            // the keys' own backgrounds (KeyBorders), drawn by the keyboard view under the labels
             drawPicture(canvas, p, view)
         } catch (_: Throwable) {}
+    }
+
+    /** the shapes to draw for [keyboard] on [view] now (main thread, from the keyboard view's draw pass): the picture's, if it is made for this keyboard, size, theme and field; else null */
+    internal fun borderShapes(view: View, kb: Keyboard): KeyBorders.Shapes? {
+        val p = picture ?: return null
+        val sh = p.borders ?: return null
+        if (!active() || p.w != view.width || p.h != view.height) return null
+        if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return null
+        if (!mayShow(p.gen, machineryOrUrl()) || !wantedOrUrl()) return null
+        if (KeyBorders.wantedLook(view) !== sh.look) return null
+        return sh
     }
 
     /** tests */

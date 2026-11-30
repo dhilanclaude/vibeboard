@@ -61,6 +61,12 @@ class LocaleKeyboardInfos(dataStream: InputStream?, locale: Locale) {
             popupKeys["!"] = mutableListOf("¡")
         if (labelQuestion !in popupKeys)
             popupKeys[labelQuestion] = if (labelQuestion == "?") mutableListOf("¿") else mutableListOf("?", "¿")
+        // vibeboard: in English the period key's long-press menu offers "?" (the default entry: typed when the finger lifts without sliding) and "!"
+        // only, because every other punctuation mark is on a key of its own or on a long press of another key. The longer list below stays for the
+        // other languages (see VbPeriodPopupTest). Address and e-mail fields use the TLD menu instead (UrlKeys), and the settings "more popup keys"
+        // (more or all) still add the full list behind these two.
+        if ("punctuation" !in popupKeys && locale.language == "en")
+            popupKeys["punctuation"] = mutableListOf("?", "!")
         if ("punctuation" !in popupKeys)
             popupKeys["punctuation"] = mutableListOf("${Key.POPUP_KEYS_AUTO_COLUMN_ORDER}8", "\\,", "?", "!", "#", ")", "(", "/", ";", "'", "@", ":", "-", "\"", "+", "\\%", "&")
     }

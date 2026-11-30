@@ -124,6 +124,7 @@ class VbDefaultsTest {
         D("vb_number_keys", Settings.PREF_VB_NUMBER_KEYS, Defaults.PREF_VB_NUMBER_KEYS, "none"),
         D("vb_slide_opens_popup", Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP, true),
         D("vb_slide_opens_popup_letters", Settings.PREF_VB_SLIDE_POPUP_LETTERS, Defaults.PREF_VB_SLIDE_POPUP_LETTERS, true),
+        D("vb_slide_opens_popup_distance", Settings.PREF_VB_SLIDE_POPUP_DISTANCE, Defaults.PREF_VB_SLIDE_POPUP_DISTANCE, 50),
         D("vb_start_suggestions_enabled", Settings.PREF_VB_START_ENABLED, Defaults.PREF_VB_START_ENABLED, true),
         D("vb_symbols_width", Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH, 50),
         // defaults that are not constants of their own (read where they are used, or written in the screen)

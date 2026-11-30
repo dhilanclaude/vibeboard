@@ -346,10 +346,21 @@ object VbCollect {
         hideNow(r)
     }
 
-    /** a single-line text field of a Mozilla browser with the Go action: its address bar (web page fields use the other actions or a multi-line type) */
-    internal fun isMozillaAddressBar(ei: EditorInfo): Boolean =
-        ei.packageName?.startsWith("org.mozilla.") == true && (ei.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_GO &&
-            (ei.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0
+    /**
+     * The class a field declares by its input type alone: [FieldClass.EMAIL] or [FieldClass.URI] for a text field with that variation, else null (then the
+     * other rules decide). Nothing else classes a field as an address: not the package, not the action. (Until build 117 a Mozilla browser's single-line field with
+     * the Go action counted as the address bar whatever it declared; Firefox's own bar declares the URI variation, and an input inside a web page that sits in a
+     * form gets the Go action too, so that rule took page inputs for the bar. A page input of type url or search declares the URI variation, like the bar: it is
+     * an address field; the two cannot be told apart.)
+     */
+    internal fun variationClass(inputType: Int): FieldClass? {
+        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return null
+        return when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldClass.EMAIL
+            InputType.TYPE_TEXT_VARIATION_URI -> FieldClass.URI
+            else -> null
+        }
+    }
 
     private fun fieldClassOf(context: Context, ei: EditorInfo?, sv: SettingsValues): FieldClass {
         if (ei == null) return FieldClass.UNKNOWN
@@ -358,13 +369,7 @@ object VbCollect {
         if (ia.mIsPasswordField || isPasswordEditor(ei)) return FieldClass.PASSWORD
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
-        if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
-            val variation = ei.inputType and InputType.TYPE_MASK_VARIATION
-            if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return FieldClass.EMAIL
-            if (variation == InputType.TYPE_TEXT_VARIATION_URI) return FieldClass.URI
-            // Firefox's address bar, whatever variation it declares (not a password or e-mail field, which are above): its package and the Go action of a single line
-            if (isMozillaAddressBar(ei)) return FieldClass.URI
-        }
+        variationClass(ei.inputType)?.let { return it } // e-mail or address by the declared variation, nothing else (see variationClass)
         if (ei.packageName == context.packageName) return FieldClass.OWN_APP
         // private fields: the machinery runs, nothing is kept (Keep)
         if (ia.mNoLearning) return FieldClass.NO_LEARNING

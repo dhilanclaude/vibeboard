@@ -119,7 +119,7 @@ class SlideOpensPopupTest {
     @Test fun realKeys() {
         latinIME.prefs().edit { putString(Settings.PREF_VB_NUMBER_KEYS, "super") } // the number keys have popups in this value of the number key setting only
         val kb = keyboard(KeyboardElement.ALPHABET)
-        assertTrue(kb.eligible('.'.code)) // the period key: slide right selects "?"
+        assertTrue(kb.eligible('.'.code)) // the period key: its menu holds "?" and "!"
         assertTrue(kb.eligible('e'.code))
         assertTrue(kb.eligible('1'.code))
         assertFalse(kb.eligible(' '.code))
@@ -127,7 +127,7 @@ class SlideOpensPopupTest {
         assertFalse(kb.eligible(KeyCode.SHIFT))
         assertFalse(kb.eligible(KeyCode.SYMBOL_ALPHA))
         assertFalse(kb.eligible('.'.code, free = false)) // swipe / gesture typing input mode active
-        assertTrue(kb.key('.'.code).popupKeys!!.map { it.mLabel }.take(3) == listOf(",", "?", "!"))
+        assertEquals(listOf("?", "!"), kb.key('.'.code).popupKeys!!.map { it.mLabel })
         // letters can be excluded separately
         latinIME.prefs().edit { putBoolean(Settings.PREF_VB_SLIDE_POPUP_LETTERS, false) }
         assertFalse(kb.eligible('e'.code))
@@ -143,5 +143,51 @@ class SlideOpensPopupTest {
         val kb = keyboard(KeyboardElement.ALPHABET)
         assertFalse(SlideOpensPopup.eligible(null, kb, true))
         assertFalse(SlideOpensPopup.eligible(kb.key('e'.code), null, true))
+    }
+
+    // ---- the distance setting (vb_slide_opens_popup_distance, percent of the key's width) ----
+
+    @Test fun distanceSettingDefaultsToTheOldThreshold() {
+        assertEquals(50, Defaults.PREF_VB_SLIDE_POPUP_DISTANCE)
+        assertEquals(SlideOpensPopup.THRESHOLD, SlideOpensPopup.DEFAULT_PERCENT / 100f)
+        assertEquals("vb_slide_opens_popup_distance", Settings.PREF_VB_SLIDE_POPUP_DISTANCE)
+        assertEquals(50, Settings.getValues().mVbStart.slideOpensPopupPercent)
+        // the default distance gives exactly the old decisions
+        for (d in listOf(0, 20, 49, 50, 51, 60, 100))
+            assertEquals(SlideOpensPopup.movedFarEnough(d, 0, 100), SlideOpensPopup.movedFarEnough(d, 0, 100, 50), "d=$d")
+    }
+
+    @Test fun distanceSettingMovesTheCutoff() {
+        assertFalse(SlideOpensPopup.movedFarEnough(25, 0, 100, 25))
+        assertTrue(SlideOpensPopup.movedFarEnough(26, 0, 100, 25))
+        assertFalse(SlideOpensPopup.movedFarEnough(70, 0, 100, 75))
+        assertTrue(SlideOpensPopup.movedFarEnough(76, 0, 100, 75))
+        assertTrue(SlideOpensPopup.movedFarEnough(0, -60, 100, 50)) // any direction
+        assertFalse(SlideOpensPopup.movedFarEnough(100, 0, 100, 100))
+        assertTrue(SlideOpensPopup.movedFarEnough(101, 0, 100, 100))
+        // outside the slider's range the nearest end is used
+        assertTrue(SlideOpensPopup.movedFarEnough(26, 0, 100, 10))
+        assertFalse(SlideOpensPopup.movedFarEnough(24, 0, 100, 10))
+        assertFalse(SlideOpensPopup.movedFarEnough(100, 0, 100, 300))
+        assertTrue(SlideOpensPopup.movedFarEnough(101, 0, 100, 300))
+        // the distance scales with the key's width
+        assertTrue(SlideOpensPopup.movedFarEnough(16, 0, 50, 25))
+        assertFalse(SlideOpensPopup.movedFarEnough(12, 0, 50, 25))
+    }
+
+    @Test fun distanceIsReadFromThePreferenceAndKeptInItsRange() {
+        latinIME.prefs().edit { putInt(Settings.PREF_VB_SLIDE_POPUP_DISTANCE, 30) }
+        assertEquals(30, Settings.getValues().mVbStart.slideOpensPopupPercent)
+        latinIME.prefs().edit { putInt(Settings.PREF_VB_SLIDE_POPUP_DISTANCE, 5) }
+        assertEquals(SlideOpensPopup.MIN_PERCENT, Settings.getValues().mVbStart.slideOpensPopupPercent)
+        latinIME.prefs().edit { putInt(Settings.PREF_VB_SLIDE_POPUP_DISTANCE, 400) }
+        assertEquals(SlideOpensPopup.MAX_PERCENT, Settings.getValues().mVbStart.slideOpensPopupPercent)
+    }
+
+    @Test fun switchOffMakesEveryKeyIneligibleWhateverTheDistance() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_VB_SLIDE_POPUP, false); putInt(Settings.PREF_VB_SLIDE_POPUP_DISTANCE, 25) }
+        val kb = keyboard(KeyboardElement.ALPHABET)
+        assertFalse(kb.eligible('.'.code))
+        assertFalse(kb.eligible('e'.code))
     }
 }

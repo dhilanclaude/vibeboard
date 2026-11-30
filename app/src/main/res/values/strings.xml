@@ -727,6 +727,7 @@ New dictionary:
     <string name="theme_colors_night">Colors (night)</string>
     <!-- Option for choosing whether we use a theme that provides borders to keys -->
     <string name="key_borders">Key borders</string>
+    <string name="vb_key_borders_summary">Draw every key as its own rounded button. With Key targets on and Show key shapes on, the letter keys\' borders follow the keys: each key is drawn as the area it has right now, with its letter in the middle, and the shapes change with every key press.</string>
     <!-- Option for choosing whether the shift icon should be accent-colored in shift and caps lock modes -->
     <string name="accent_shifted_icon">Accented shift icon</string>
     <!-- Option for choosing auto day/night theme switch -->
@@ -1400,7 +1401,7 @@ New dictionary:
     <string name="vb_show_posture_title">Show detected posture</string>
     <string name="vb_show_posture_summary">A small badge at the left end of the space bar shows whether the keyboard thinks you type with two thumbs, the right thumb or the left thumb, and how sure it is (percent), after every tap. A star means the key centers of that posture are deciding taps. Debug aid; nothing is stored.</string>
     <string name="vb_shape_glide_summary">With Show key shapes on: when the areas change after a key press, the lines glide to their new places in about a tenth of a second instead of jumping. Display only; it never delays a key or a label.</string>
-    <string name="vb_show_key_shapes_summary">Draws thin outlines around the areas the keys have right now, so you can see which key a tap would give where. The outlines move a little with every key you press. Needs Key targets to be on (Protected, Balanced or Free). Nothing is stored.</string>
+    <string name="vb_show_key_shapes_summary">Draws thin outlines around the areas the keys have right now, so you can see which key a tap would give where. The outlines move a little with every key you press. With Key borders on, the keys themselves take these shapes instead, with their letters in the middle. Needs Key targets to be on (Protected, Balanced or Free). Nothing is stored.</string>
     <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>
     <string name="vb_show_key_targets_exact_summary">With the key-target view on: draw the slow, pixel-exact picture (the reference) instead of the borders as line work. Debug only.</string>
     <string name="vb_show_key_targets_title">Show key targets (debug)</string>
@@ -1436,9 +1437,13 @@ New dictionary:
     <string name="vb_start_not_set">Not set</string>
     <string name="vb_start_dialog_info">A word or a short phrase, inserted exactly as written. Leave empty for none.</string>
     <string name="vb_start_hint">Tap to choose words to suggest in an empty box</string>
-    <string name="vb_slide_popup">Slide to open the long-press menu</string>
-    <string name="vb_slide_popup_summary">Touch a key that has a long-press menu and slide: the menu opens at once, without holding</string>
-    <string name="vb_slide_popup_letters">Also for letter keys</string>
+    <string name="vb_slide_popup">Sliding off a key opens its long-press menu</string>
+    <string name="vb_slide_popup_summary">On: touch a key that has a long-press menu and slide a little, and the menu opens at once, without holding (the distance is set below). Off: only holding for the long-press time opens it, and a finger that slides off a key to another key types that other key when it lifts, as in HeliBoard. A long press itself is not affected.</string>
+    <string name="vb_slide_popup_swipe_note">Swipe typing is on: a slide that starts on a letter key is a swipe and never opens the menu, whatever is set here. Other keys, such as the period, keep it.</string>
+    <string name="vb_slide_popup_distance">How far the finger must slide</string>
+    <string name="vb_slide_popup_distance_value">%1$d%% of a key\'s width</string>
+    <string name="vb_slide_popup_distance_summary">Measured from where the finger touched down. The default, 50 percent, is half a key. Smaller opens the menu sooner but also for a finger that rolls a little; larger needs a deliberate slide. A finger that has already left the key opens nothing. Not used while the switch above is off.</string>
+    <string name="vb_slide_popup_letters">Also on letter keys</string>
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Keys</string>

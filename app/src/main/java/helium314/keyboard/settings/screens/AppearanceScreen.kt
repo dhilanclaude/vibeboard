@@ -194,7 +194,7 @@ fun createAppearanceSettings(context: Context) = listOf(
                 default = Defaults.PREF_THEME_COLORS_NIGHT
             )
     },
-    Setting(context, Settings.PREF_THEME_KEY_BORDERS, R.string.key_borders) {
+    Setting(context, Settings.PREF_THEME_KEY_BORDERS, R.string.key_borders, R.string.vb_key_borders_summary) {
         SwitchPreference(it, Defaults.PREF_THEME_KEY_BORDERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_THEME_DAY_NIGHT, R.string.day_night_mode, R.string.day_night_mode_summary) {
