@@ -98,15 +98,15 @@ class FunctionKeysTest {
         assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(1000, 0.0)); assertEquals(FunctionKeys.BIAS_MIN, FunctionKeys.bias(0, 1000.0))
     }
 
-    /** taps aimed at the emoji key and at its neighbors (their own touch spread), decided with the context expecting the neighbor at [pn]: printed in docs section 123 */
+    /** taps aimed at the emoji key and at its neighbors (their own touch spread), decided with the context expecting the neighbor at [pn]: printed in docs section 124 */
     @Test fun whatItCostsAndWhatItGains() {
         val r = Random(5)
         fun gauss(sx: Double, sy: Double): DoubleArray { val w = if (r.nextDouble() < 0.04) 2.0 else 0.94; return doubleArrayOf(r.nextGaussian() * sx * w * 108, r.nextGaussian() * sy * w * 108) }
-        for (s in listOf(0.22, 0.28)) for (pn in listOf(0.1, 0.5, 0.9)) for (share in listOf(0.0005, 0.004, 0.05)) {
+        for ((g, tail) in listOf(0.5 to false, 1.0 to true)) for (s in listOf(0.22, 0.28)) for (pn in listOf(0.1, 0.5, 0.9)) for (share in listOf(0.0005, 0.004, 0.05)) {
             var lost = 0; var n = 0; var slips = 0; var saved = 0; var wrong = 0
             for ((code, ax) in listOf(120 to 0.0, 122 to 0.0, 44 to 0.0, 32 to -1.5)) {
                 val prior = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == code) pn else (1 - pn) / (KeyPrior.CODES.size - 1) }, 0.0, 1)
-                val f = TapField(geo, codes, { null }, s, prior, TapFieldParams.balanced(1.0).withTail(true), sigmaYP = s * 1.14, slip = 0.01)
+                val f = TapField(geo, codes, { null }, s, prior, TapFieldParams.balanced(g).withTail(tail), sigmaYP = s * 1.14, slip = 0.01)
                 val k = geo.byCode[code]!!
                 repeat(20_000) {
                     val a = gauss(s, s * 1.14)
@@ -117,8 +117,9 @@ class FunctionKeysTest {
                     if (geo.printedKey(x2, y2) === emoji) { slips++; when (f.decideFunction(x2, y2, emoji, share, 0.0)) { code -> saved++; TapField.KEEP -> {}; else -> wrong++ } }
                 }
             }
-            println("FNKEYS sim lead %.0f sd %.2f p %.1f share %.4f: emoji taps lost %.1f%%, slips into emoji saved %.0f%% of %d (to another key %d)".format(FunctionKeys.MAX_LEAD, s, pn, share, 100.0 * lost / n, 100.0 * saved / maxOf(1, slips), slips, wrong))
-            assertTrue(lost < 0.2 * n, "emoji taps lost"); assertTrue(saved > 0.3 * slips, "slips saved"); assertTrue(wrong < 0.05 * slips, "slips to a third key")
+            println("FNKEYS sim tail $tail lead %.0f sd %.2f p %.1f share %.4f: emoji taps lost %.1f%%, slips into emoji saved %.0f%% of %d (to another key %d)".format(FunctionKeys.MAX_LEAD, s, pn, share, 100.0 * lost / n, 100.0 * saved / maxOf(1, slips), slips, wrong))
+            assertTrue(lost < 0.2 * n, "emoji taps lost"); assertTrue(saved > (if (share > 0.01) 0.2 else 0.45) * slips, "slips saved")   // a key often pressed on purpose gives up little to a neighbor that is not expected
+            assertTrue(wrong < 0.05 * slips, "slips to a third key")
         }
     }
 

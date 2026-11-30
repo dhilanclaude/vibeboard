@@ -26,7 +26,7 @@ object FunctionKeys {
     /** the range of the learned correction (nats) */
     const val BIAS_MIN = -2.0
     const val BIAS_MAX = 2.0
-    /** the most another key's context term may lead the function key's (nats), whatever the context and the correction say (2: no islands, and a simulated typist's slips are mostly caught; 3 and 4 catch a little more and lose up to twice as many meant presses, docs section 123) */
+    /** the most another key's context term may lead the function key's (nats), whatever the context and the correction say (2: no islands, and most of a simulated typist's slips are caught; 3 and 4 catch a little more, leave islands and, with the touch tail, lose up to twice as many meant presses, docs section 124) */
     const val MAX_LEAD = 2.0
     /** a share is never taken as less than this */
     const val MIN_SHARE = 1e-4
