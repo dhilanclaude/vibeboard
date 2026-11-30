@@ -16,7 +16,7 @@ import java.util.IdentityHashMap
 import kotlin.math.exp
 
 /**
- * "Key shapes over function keys" (setting [PREF], off by default; docs/engine-decoder.md "Key shapes over function keys"): with key targets on and a context
+ * "Key targets over function keys" (setting [PREF], off by default; docs/engine-decoder.md "Key targets over function keys"): with key targets on and a context
  * ready, a touch in the cell of Shift, 123, the language key, Emoji, Backspace or Enter may go to a neighboring letter, the space bar, comma or period
  * ([TapField.decideFunction]). Off, nothing here runs and nothing is counted.
  *

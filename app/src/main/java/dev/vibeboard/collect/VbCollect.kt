@@ -191,7 +191,7 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
-        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key shapes over function keys" (off by default)
+        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default)
         if (fnOn) r.executor.execute { try { dev.vibeboard.engine.FnKeys.load(r.data.stats.counterSums(dev.vibeboard.engine.FnKeys.PREFIX)) } catch (_: Throwable) {} }
         if (fnOn != dev.vibeboard.engine.FnKeys.on) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)

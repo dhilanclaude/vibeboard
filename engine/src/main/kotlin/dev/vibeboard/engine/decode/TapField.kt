@@ -186,7 +186,7 @@ class TapFieldParams(
  * closer than a quarter pitch below the letter's learned center.
  *
  * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and, with [decide], never lose area: a
- * touch in their printed cell stays theirs (with the option "Key shapes over function keys" such a touch is decided by [decideFunction]). Immutable; any thread.
+ * touch in their printed cell stays theirs (with the option "Key targets over function keys" such a touch is decided by [decideFunction]). Immutable; any thread.
  */
 class TapField(
     val geometry: KeyboardGeometry,

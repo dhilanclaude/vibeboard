@@ -4,7 +4,7 @@ package dev.vibeboard.engine.decode
 import kotlin.math.ln
 
 /**
- * Key shapes over the function keys (the option "Key shapes over function keys"; docs/engine-decoder.md "Key shapes over function keys"): the numbers
+ * Key targets over the function keys (the option "Key targets over function keys"; docs/engine-decoder.md "Key targets over function keys"): the numbers
  * [TapField.decideFunction] decides with. Which function key is wanted cannot be read from the text, so a function key has no prior of its own: it has a
  * share of the presses ([share]), learned from how often it was pressed on purpose, and a correction ([bias]) learned from how often the presses in its
  * cell turned out to be slips. Pure functions of counts; any thread.

@@ -59,7 +59,7 @@ object KeyOutlines {
      * The label of a pixel for the outlines: the keys that never change ([movers] false) keep their printed cell whatever the decision says, and the movers
      * share the rest: [stock] is the label of the printed cell, [decided] the decision function's. A decision for a fixed key on a mover's cell stays with the mover.
      */
-    /** [partition] with the option "Key shapes over function keys": a function key ([gives]) gives a pixel to the mover the decision gives it to */
+    /** [partition] with the option "Key targets over function keys": a function key ([gives]) gives a pixel to the mover the decision gives it to */
     @JvmStatic fun partition(stock: Int, decided: Int, movers: (Int) -> Boolean, gives: (Int) -> Boolean): Int =
         if (gives(stock) && movers(decided)) decided else partition(stock, decided, movers)
     @JvmStatic fun partition(stock: Int, decided: Int, movers: (Int) -> Boolean): Int = if (!movers(stock)) stock else if (movers(decided)) decided else stock

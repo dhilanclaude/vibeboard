@@ -1213,7 +1213,7 @@ object KeyPriors {
         if (why != null) { why[0] = -1; why[1] = -1 }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         if (!oldRule) {
-            if (FnKeys.plays(keyboard, stock)) {   // "Key shapes over function keys" (off by default): a touch printed on a function key
+            if (FnKeys.plays(keyboard, stock)) {   // "Key targets over function keys" (off by default): a touch printed on a function key
                 val c = FnKeys.decide(s, keyboard, x, y, stock, why)
                 return if (c == TapField.KEEP) stock else keyFor(keyboard, c) ?: stock
             }

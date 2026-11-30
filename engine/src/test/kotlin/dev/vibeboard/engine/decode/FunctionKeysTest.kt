@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Key shapes over the function keys ([TapField.decideFunction], [FunctionKeys]): synthetic geometry (the standard one with an emoji key) and priors. */
+/** Key targets over the function keys ([TapField.decideFunction], [FunctionKeys]): synthetic geometry (the standard one with an emoji key) and priors. */
 class FunctionKeysTest {
     private val emoji = Key(-9, 3.0 * 108, 657.0, 108.0, 142.0)
     private val geo: KeyboardGeometry = KeyboardGeometry.standard().let { g ->

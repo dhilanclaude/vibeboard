@@ -49,7 +49,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
 
-## FunctionKeys.kt (key shapes over the function keys)
+## FunctionKeys.kt (key targets over the function keys)
 
 | constant | value | class | source |
 |---|---|---|---|

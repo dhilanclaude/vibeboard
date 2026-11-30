@@ -46,7 +46,7 @@ object KeyBorders {
                  /** the offset from the printed middle of each outlined key to the middle of its shape, by sorted code ([labelCodes]), and the offset of the shape's top / middle for the preview */
                  val labelCodes: IntArray, val labelDx: FloatArray, val labelDy: FloatArray, val previewDx: FloatArray, val previewDy: FloatArray,
                  val labelTargets: HashMap<Int, FloatArray>, val covered: Set<Int>, val pathCode: IntArray,
-                 /** "Key shapes over function keys": what the letters took of the function keys [bitten] (view px, with the gap between keys), null: nothing */
+                 /** "Key targets over function keys": what the letters took of the function keys [bitten] (view px, with the gap between keys), null: nothing */
                  val bite: Path? = null, val bitten: Array<Key> = emptyArray())
 
     // ---- the look of the theme's key (main thread)
@@ -128,7 +128,7 @@ object KeyBorders {
         val cx = -padL; val cy = -padT
         val mover = BooleanArray(n + 1) { it > 0 && Keys.isAlignable(VbTouch.mapKey(ki.keys[it - 1].code)) && ki.keys[it - 1].backgroundType == Key.BACKGROUND_TYPE_NORMAL }
         val isMover = { l: Int -> l > 0 && l <= n && mover[l] }
-        // "Key shapes over function keys": the function keys that can lose area (their stock background is then drawn without the part a letter took, [biteFor])
+        // "Key targets over function keys": the function keys that can lose area (their stock background is then drawn without the part a letter took, [biteFor])
         val giver = BooleanArray(n + 1) { it > 0 && !printed && FnKeys.plays(keyboard, ki.keys[it - 1]) }
         val gives = { l: Int -> l > 0 && l <= n && giver[l] }
         val dec = KeyViz.decider(keyboard, cx, cy, hit, prior, ki, printed)

@@ -34,7 +34,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** "Key shapes over function keys" on the real keyboard (synthetic priors): off it changes nothing, on only the function keys' cells, and the picture is the decision. */
+/** "Key targets over function keys" on the real keyboard (synthetic priors): off it changes nothing, on only the function keys' cells, and the picture is the decision. */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class])
 class FnKeysTest {

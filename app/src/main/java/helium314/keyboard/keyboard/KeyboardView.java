@@ -343,7 +343,7 @@ public class KeyboardView extends View {
         if (!key.isSpacer() && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))) { // vibeboard: a key whose background the shapes draw
             final Drawable background = key.selectBackgroundDrawable(
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
-            // vibeboard: "Key shapes over function keys": the part of a function key a letter's shape took is left out
+            // vibeboard: "Key targets over function keys": the part of a function key a letter's shape took is left out
             final android.graphics.Path vbBite = this instanceof MainKeyboardView ? dev.vibeboard.engine.KeyBorders.biteFor(key) : null;
             if (vbBite == null) onDrawKeyBackground(key, canvas, background);
             else {

@@ -227,7 +227,7 @@ class Tap(
     /** the printed key under the touch (the stock detection's key, [VbTouch.mapKey] code; [NO_CODE] if not known) and, when the key prior changed the key
      *  (priorState READY_CHANGED), the key the static rule gave ([NO_CODE] otherwise): memory only, for the key-target shadow ([KeyTargetTally]) */
     var stockCode = NO_CODE
-    /** the touch was printed on a function key and the option "Key shapes over function keys" gave it to this key (the shadows of the other rules leave it out: they have no such rule) */
+    /** the touch was printed on a function key and the option "Key targets over function keys" gave it to this key (the shadows of the other rules leave it out: they have no such rule) */
     var fromFunction = false
     var staticCode = NO_CODE
 
