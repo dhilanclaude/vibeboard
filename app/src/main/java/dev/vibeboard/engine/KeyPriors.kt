@@ -173,13 +173,15 @@ object KeyPriors {
     /** that switch (read at the start of a field and when the settings change it) */
     @Volatile @JvmField var touchTail = DEFAULT_TOUCH_TAIL
     /**
-     * The default context weight of the touch term with the tail, per mode: the weight the public simulation finds best with that term, scaled by the ratio
-     * today's default (0.5) has to the best weight with the single Gaussian there, so that the tail starts as conservative as the term it replaces
-     * (docs/engine-decoder.md "A touch term with a tail"). Also the center the learner of that term's weight shrinks toward.
+     * The default context weight of the touch term with the tail, per mode, and the center the learner of that term's weight shrinks toward.
+     * Chosen on public typists (How We Type, Jiang et al., CHI 2020: per-typist touch models of 40 training typists; public text; 20 other typists
+     * held out): the weight with the fewest wrong letter keys is 0.75 in Protected and 1.0 in Balanced and Free, and on the held-out typists these
+     * starts have 0.8, 5.7 and 7.6 fewer wrong keys per 1,000 letter taps than the earlier common start of 0.5 (docs/engine-decoder.md
+     * "The constants against public typists").
      */
-    const val GAMMA_TAIL_PROTECTED = 0.5
-    const val GAMMA_TAIL_BALANCED = 0.5
-    const val GAMMA_TAIL_FREE = 0.5
+    const val GAMMA_TAIL_PROTECTED = 0.75
+    const val GAMMA_TAIL_BALANCED = 1.0
+    const val GAMMA_TAIL_FREE = 1.0
     val FIELD_PROTECTED_TAIL = TapFieldParams.protected(GAMMA_TAIL_PROTECTED).withTail(true)
     val FIELD_FREE_TAIL = TapFieldParams.free(GAMMA_TAIL_FREE).withTail(true)
     val FIELD_BALANCED_TAIL = TapFieldParams.balanced(GAMMA_TAIL_BALANCED).withTail(true)

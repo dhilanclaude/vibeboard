@@ -31,17 +31,19 @@ class SimRates(
     val extraWord: Double = 0.01, val extraRepeat: Double = 0.2, val extraAdjacent: Double = 0.2, val extraOther: Double = 0.6,
     val missedWord: Double = 0.005, val doubleFactor: Double = 8.0,
     val swapWord: Double = 0.003,
+    /** per word: one letter replaced by a letter that is not adjacent to it (a sequence or spelling slip, not a touch error); counter words.sub_far, absent: 0 */
+    val farSubWord: Double = 0.0,
 ) {
     companion object {
         fun fromCounters(c: (String) -> Double): SimRates {
             val words = listOf("exact", "sub1", "several", "missed_double", "missed_other", "extra_repeat", "extra_adjacent", "extra_other",
-                "transposition_same", "transposition_cross").sumOf { c("words.$it") }
+                "transposition_same", "transposition_cross", "sub_far").sumOf { c("words.$it") }
             if (words < 50) return SimRates()
             val er = c("words.extra_repeat") + 1; val ea = c("words.extra_adjacent") + 1; val eo = c("words.extra_other") + 1
             val et = er + ea + eo
             return SimRates((er + ea + eo - 3) / words, er / et, ea / et, eo / et,
                 (c("words.missed_double") + c("words.missed_other")) / words, 8.0,
-                (c("words.transposition_same") + c("words.transposition_cross")) / words)
+                (c("words.transposition_same") + c("words.transposition_cross")) / words, c("words.sub_far") / words)
         }
     }
 }
@@ -110,6 +112,11 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
                 else -> 'a'.code + rnd.nextInt(26)
             }
             letters.add(pos, code)
+        }
+        if (rates.farSubWord > 0.0 && letters.isNotEmpty() && rnd.nextDouble() < rates.farSubWord) {
+            val i = rnd.nextInt(letters.size); val near = adjacent[letters[i]]!!
+            val cand = ('a'..'z').map { it.code }.filter { it != letters[i] && it !in near }
+            letters[i] = cand[rnd.nextInt(cand.size)]
         }
         return letters.toIntArray()
     }

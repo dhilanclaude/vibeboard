@@ -86,6 +86,15 @@ class PostureStoreTest {
         assertNull(VbPosture.decidingTable("sig", null), "no personal centres: nothing")
     }
 
+    @Test fun uncalibratedTheSwitchOnKeepsThePooledCentres() {
+        // dormant until calibrated: with the switch on but no calibration rounds the decision keeps the pooled centers (the test hooks still force a posture)
+        val pooled = OffsetTable("sig", listOf(KeyOffset('a'.code, 3f, 4f, 10)), emptyList())
+        VbPosture.forget()
+        VbPosture.live = true; VbPosture.forced = null
+        assertTrue(!VbPosture.calibrated())
+        assertNull(VbPosture.decidingTable("sig", pooled), "not calibrated: the pooled centers")
+    }
+
     @Test fun sideUnknownTableIsBetweenTheTwoOneThumbTablesAndTowardTwoThumbs() {
         fun t(x: Float, y: Float) = OffsetTable("sig", listOf(KeyOffset('a'.code, x, y, 10), KeyOffset(' '.code, 1f, 1f, 10)), emptyList())
         val two = t(10f, 0f); val right = t(30f, 8f); val left = t(-10f, 0f)

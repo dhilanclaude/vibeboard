@@ -96,7 +96,7 @@ class LearnerMigrationTest {
         assertTrue(!KeyPriors.fieldParams(TapMode.FREE).tail); assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
         // the re-estimate fills the tail's Free block (once: afterwards nothing is due)
         val r = Random(9)
-        VbLearner.seedBlocks(mapOf((TapMode.FREE to true) to List(9000) { synthetic(r, 1.1) to 0 }))
+        VbLearner.seedBlocks(mapOf((TapMode.FREE to true) to List(9000) { synthetic(r, 1.6) to 0 }))
         assertEquals(9000L, VbLearner.model.tailFree.taps); assertEquals(seeded0 + 9000, VbLearner.model.seeded)
         assertTrue(VbLearner.seedWanted().isEmpty())
         KeyPriors.touchTail = true

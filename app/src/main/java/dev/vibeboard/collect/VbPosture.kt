@@ -73,7 +73,7 @@ object VbPosture {
 
     /** everything in memory goes (the erase of the collected data) */
     @Synchronized @JvmStatic fun forget() {
-        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1; learnedFrom = null; sideStore = null
+        detector = PostureDetector(); post = detector.posterior(); deciding = Posture.TWO; unknownOne = false; lastMap = -1; learnedFrom = null; sideStore = null; sideR = null; sideL = null
         synchronized(tables) { tables.clear() }; synchronized(mixed) { mixed.clear() }
         synchronized(calibRows) { calibRows.clear() }; calibrating = -1
     }
@@ -167,12 +167,23 @@ object VbPosture {
      * With the switch on every posture has its own: a one-thumb posture while the detector is sure of it (posterior >= 0.6), else the two-thumb
      * centers, learned from the taps attributed to two thumbs only, so that a stretch of one-handed tapping does not move them. One thumb with the side
      * unknown (likely, but neither side at the threshold): the mixture of both one-thumb models ([unknownTable]).
+     *
+     * Dormant until calibrated: until both one-thumb calibration rounds are stored ([calibrated]) the decision keeps the pooled centers, exactly as
+     * with the switch off, while the detector, the per-posture sums and the shadow counters go on learning. Simulated new users (public typists, How We
+     * Type) who never calibrate lose with the centers in effect: 0.6 more wrong keys per 1,000 letter taps in their words 201 to 1,000 and 0.2 in
+     * words 1,001 to 5,000 when they never type one-handed, about as much when they do so for a tenth of their words, and only those typing one-handed
+     * half of the time gain (about 1 per 1,000 after 1,000 words, none if the side is mostly read wrong)
+     * (docs/engine-decoder.md "The constants against public typists"). The test hooks ([forced], [forcedUnknown]) bypass the wait.
      */
     @JvmStatic fun decidingTable(signature: String, pooled: OffsetTable?): OffsetTable? {
         if (!live || pooled == null) return null
+        if (!calibrated() && forced == null && !forcedUnknown) return null
         if (unknownOne) return try { unknownTable(signature, pooled, rightShare) } catch (_: Throwable) { null }   // never let the mixture break a key decision
         return tableFor(signature, pooled, deciding)
     }
+
+    /** both one-thumb calibration rounds are stored (the posture centers decide only then; see [decidingTable]) */
+    @JvmStatic fun calibrated(): Boolean = sideR != null && sideL != null
 
     /**
      * The centers of [posture] for [signature]: the pooled centers moved by the posture's own taps ([PostureCentres]: per group with 20 taps
