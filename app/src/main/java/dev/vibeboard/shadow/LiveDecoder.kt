@@ -122,7 +122,7 @@ object LiveDecoder {
     /** 29: the decoder's touch model takes its heavy tail from public taps (4 % x 4, was 4 % x 3) and its per-letter move rates use the letters and doubled letters per word of the public text (4.8 / 0.09, were 4.3 / 0.3) (docs section "Constants from public data") */
     /** 30: swipes only: the likelihood fitted for ranking, a speed-dependent tolerance, stray points and a second search pass when the first finds no word (docs/engine-swipe.md section 10); taps unchanged */
     /** 31: stray spaces: the join of two tokens needs 4 nats (LiveParams.JOIN_MARGIN, was 5); key targets with the touch tail start from (and their learners shrink toward) context weights 0.75 / 1.0 / 1.0 in Protected / Balanced / Free (were 0.5) (docs section "The constants against public typists") */
-    const val RULE_VERSION = 31
+    const val RULE_VERSION = 32
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).

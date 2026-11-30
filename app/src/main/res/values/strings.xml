@@ -1376,7 +1376,7 @@ New dictionary:
     <string name="vb_hit_space_bold">Bold</string>
     <string name="vb_default_marker">(default)</string>
     <string name="vb_key_targets_title">Key targets (experimental)</string>
-    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too.</string>
+    <string name="vb_key_targets_summary">This decides which key a tap goes to. Off: the printed keys (with your personal hit regions if they are on). Protected: near the border between two keys the tap goes to the key that is more likely next in the word you are typing; the middle of every key always stays that key. Free: the same with looser limits (a smaller protected middle, the central 40 % of each key), so keys can grow and shrink more but never cover the middle of another key; the space bar never disappears and Shift, Backspace, Enter and 123 never lose area. In both, comma and period take part too. The number row follows where you tap: what you type can move its borders only a little. Before the first letter of a word no key covers another in any mode.</string>
     <string name="vb_key_targets_off">Off</string>
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
