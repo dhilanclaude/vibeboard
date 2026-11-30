@@ -107,7 +107,11 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.PAUSE_KEY_PREF | "vb_key_targets_pause_button" | design | preference key of the setting that shows a button to hold the key targets still |
 | KeyPriors.PAUSE_KEY_DEFAULT | false | design | switch default: the pause button is hidden |
 | KeyPriors.PREF_TOUCH_TAIL | "vb_touch_tail" | design | preference key of the touch term with a tail |
-| KeyPriors.DEFAULT_TOUCH_TAIL | true | design | switch default: the touch term with a tail is on (docs/engine-decoder.md "A touch term with a tail") |
+| KeyPriors.DEFAULT_TOUCH_TAIL | false | design | switch default: the touch term with a tail is off (on in generations 1 to 3; docs/engine-decoder.md "A touch term with a tail" and section 123) |
+| KeyPriors.PREF_NUMBER_ROW_TOUCH | "vb_number_row_by_touch" | design | preference key of the comparison aid "Number row decided by touch" (docs/engine-decoder.md section 123) |
+| KeyPriors.DEFAULT_NUMBER_ROW_TOUCH | TapFieldParams.DIGITS_BY_TOUCH | design | switch default: on, the number row is decided by touch (the rule since 0.3.1-rc4) |
+| KeyPriors.PREF_FREE_REST_LIMITS | "vb_free_rest_limits" | design | preference key of the comparison aid "Free: Balanced's limits until a word's first key" |
+| KeyPriors.DEFAULT_FREE_REST_LIMITS | TapFieldParams.FREE_REST_LIMITS | design | switch default: on, Free keeps Balanced's limits at a word start (the rule since 0.3.1-rc4) |
 | KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_BALANCED | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_FREE | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
