@@ -152,10 +152,14 @@ APKs are written to `app/build/outputs/apk/`.
 
 ## Reporting bugs and contributing
 
-Please use the issue tracker of this repository. Include the version (Settings > About), the Android version and phone model, the app you
-typed in, and what you expected. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
-(see [Privacy](#privacy)). Pull requests are welcome; run the unit tests first (all of them must pass) and keep to the conventions below.
+Please use the issue tracker of this repository: the templates ask for the version (Settings > About), the phone, the Android version and
+how to reproduce the problem. **Do not attach exports, logs or screenshots of what you typed** (see [Privacy](#privacy)). Pull requests
+are welcome; run the unit tests first (all of them must pass) and keep to the conventions below. The project is maintained by its owner
+with AI assistance, so review takes time.
 [CONTRIBUTING.md](CONTRIBUTING.md) and [AI_USAGE.md](AI_USAGE.md) are HeliBoard's documents, kept for reference.
+
+- [CHANGELOG.md](CHANGELOG.md): what changed in each published version, and what the version names (rc, dev) mean.
+- [SECURITY.md](SECURITY.md): how to report a privacy or security problem without making it public.
 
 ## License
 
