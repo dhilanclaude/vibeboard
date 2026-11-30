@@ -50,6 +50,8 @@ class PredictControllerTest {
         override fun predictor(lead: String, capitalize: Boolean): Predictor? { asked.add(lead to capitalize); return if (capitalize) capPredictor ?: predictor else predictor }
         override fun personalTable(): PersonalTable? = table
         override fun startTable(): PersonalTable? = startTableValue ?: table
+        var shippedStartersValue: List<String>? = null
+        override fun shippedStarters(): List<String>? = shippedStartersValue
         var sampled = true
         val lowJobs = ArrayList<Job>()
         override fun shadowSampled() = sampled
@@ -68,6 +70,9 @@ class PredictControllerTest {
         override fun timing(stage: String, ms: Float, n: Int) { timings.add(stage) }
         val prev = ArrayList<String>()
         override fun countPrev(name: String) { prev.add(name) }
+        val counts = ArrayList<String>(); val startsShown = ArrayList<Int>()
+        override fun count(metric: String) { counts.add(metric) }
+        override fun startsShown(source: Int) { startsShown.add(source) }
     }
 
     private val flat = object : LanguageModel { override val name = "flat"; override fun score(context: List<String>, candidates: List<String>) = DoubleArray(candidates.size) { -5.0 } }
@@ -247,6 +252,38 @@ class PredictControllerTest {
         startAt(hist3, "That was funny. ")
         env.runPosted()
         assertEquals(null, shownSet)
+    }
+
+    @Test fun theFirstFieldShowsTheShippedStartersWhileTheTablesAreNotReady() {
+        env.ready = false
+        env.startTableValue = null; env.table = null     // the n-gram tables are not ready (the process just started)
+        env.shippedStartersValue = listOf("i", "the", "what", "how", "this")
+        startAt(words(), "")
+        env.runPosted()
+        assertEquals(listOf("the", "i", "what"), slots(shownSet), "the n-gram's best sentence starts, from the shipped list")
+        assertEquals(listOf(1), sink.startsShown, "reported once as the shipped list")
+        assertTrue("pred.start_no_table" in sink.counts && "pred.start_shipped" in sink.counts)
+        // a word of the user's history keeps its slot
+        shownSet = null
+        val histLol = SuggestedWords(arrayListOf(info("lol", hist)), null, null, false, false, false, InputStyle.BEGINNING_OF_SENTENCE_PREDICTION, SuggestedWords.NOT_A_SEQUENCE_NUMBER)
+        startAt(histLol, "That was funny. ")
+        env.runPosted()
+        assertEquals(listOf("i", "lol", "the"), slots(shownSet))
+        // not mid-sentence, and not when there is no list (not English, personal predictions off)
+        shownSet = null
+        startAt(words("lol"), "That was ")
+        env.runPosted()
+        assertEquals(null, shownSet)
+        env.shippedStartersValue = null
+        startAt(words(), "That was funny. ")
+        env.runPosted()
+        assertEquals(null, shownSet)
+        // once the tables are ready their ranking is used, as before
+        env.startTableValue = startTable(null); sink.startsShown.clear()
+        startAt(words(), "That was funny. ")
+        env.runPosted()
+        assertEquals(listOf("the", "i", "so"), slots(shownSet))
+        assertEquals(listOf(2), sink.startsShown)
     }
 
     @Test fun atAStartALateOrMissingModelAnswerGivesWayToTheTablesStarts() {

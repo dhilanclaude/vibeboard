@@ -72,6 +72,11 @@ object VbPredict {
             val t = PredictIndexStore.tables() ?: run { dev.vibeboard.shadow.DecoderShadow.wantNgramForPredictions(); return null }
             return PersonalTable(store, params, t.lm, t.lexicon, t.followers)
         }
+        override fun shippedStarters(): List<String>? {
+            if (personalParams(withModel = false) == null) return null   // the personal predictions are switched off: no starters either (as before)
+            if (helium314.keyboard.latin.settings.Settings.getValues()?.mLocale?.language != "en") return null   // the n-gram, and so the list, is English only
+            return ShippedStarters.words(app)
+        }
         override fun startTable(): PersonalTable? {
             val params = personalParams(withModel = false) ?: return null
             val t = PredictIndexStore.tables() ?: run { dev.vibeboard.shadow.DecoderShadow.wantNgramForPredictions(); return null }
@@ -105,6 +110,7 @@ object VbPredict {
         override fun attachCtx(eventId: Long, ctx: ModelCtx) = eventId != 0L && VbCollect.attachCtx(eventId, ctx)
         override fun tapPred(slot: Int) = VbCollect.tapPred(slot)
         override fun count(metric: String) { VbCollect.countArm(metric) }
+        override fun startsShown(source: Int) { StartTiming.shown(source) }
         override fun countPrev(name: String) { VbCollect.countOnly("prevmsg." + name) }
         // the personal ranking is timed only while data is collected (numbers only, as for "suggest")
         override fun timing(stage: String, ms: Float, n: Int) { if (stage != PredictController.STAGE_PERSONAL || VbCollect.collecting()) Timing.record(stage, ms, n) }

@@ -533,7 +533,7 @@ object VbLearner {
         out["mix_margin_in_effect"] = dev.vibeboard.llm.MixWeights.format(if (lw != null) lw.kWord else dev.vibeboard.llm.MixWeights.margin(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN))
     }
 
-    /** schema 48, numbers only: one line per swipe learner (in order of last use), `swipe_learner_<n>`: model (1 with a model), events, n_eff, noticed, ready, then default / estimate / applied of each weight */
+    /** schema 49, numbers only: one line per swipe learner (in order of last use), `swipe_learner_<n>`: model (1 with a model), events, n_eff, noticed, ready, then default / estimate / applied of each weight */
     private fun exportSwipes(out: MutableMap<String, String>) = model.withSwipes { m ->
         out["swipe_learner_fields"] = "model,events,n_eff,noticed,ready,skipped,fallbacks,changed,changed_learned,changed_default,weights(default/estimate/applied)"
         for ((i, l) in m.values.toList().asReversed().withIndex()) {

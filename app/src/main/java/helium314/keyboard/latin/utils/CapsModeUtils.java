@@ -244,12 +244,14 @@ public final class CapsModeUtils {
                 | TextUtils.CAP_MODE_SENTENCES) & reqModes;
         final int noCaps = (TextUtils.CAP_MODE_CHARACTERS | TextUtils.CAP_MODE_WORDS) & reqModes;
         int state = START;
+        int vbWordEnd = -1; // vibeboard: index after the last letter of the word that ends with the period (abbreviations: AbbreviationsEn)
         while (j > 0) {
             c = cs.charAt(--j);
             switch (state) {
             case START:
                 if (Character.isLetter(c)) {
                     state = WORD;
+                    vbWordEnd = j + 1;
                 } else if (Character.isWhitespace(c)) {
                     return noCaps;
                 } else if (Character.isDigit(c) && spacingAndPunctuations.mUsesGermanRules) {
@@ -264,7 +266,8 @@ public final class CapsModeUtils {
                 } else if (spacingAndPunctuations.isSentenceSeparator(c)) {
                     state = PERIOD;
                 } else {
-                    return caps;
+                    // vibeboard: a word, a period, a space: a sentence end, unless the word is a common abbreviation ("Main St. is", "Mr. Smith", "J. K. Rowling"; English only)
+                    return vbAbbreviation(cs, j, vbWordEnd, spacingAndPunctuations) ? noCaps : caps;
                 }
                 break;
             case PERIOD:
@@ -294,7 +297,21 @@ public final class CapsModeUtils {
             }
         }
         // Here we arrived at the start of the line. This should behave exactly like whitespace.
+        if (WORD == state && vbAbbreviation(cs, -1, vbWordEnd, spacingAndPunctuations)) return noCaps; // vibeboard: "Dr. " at the very start of the text
         return (START == state || LETTER == state) ? noCaps : caps;
+    }
+
+    /**
+     * vibeboard: whether the word of letters that ends at [wordEnd] (exclusive) and has the character at [before] (or the start of the text, -1) in front of it is a common English
+     * abbreviation: then the period after it (and a space) is not taken as a sentence end ([AbbreviationsEn]). English locales only; a word glued to a digit ("1st") is not one.
+     */
+    private static boolean vbAbbreviation(final CharSequence cs, final int before, final int wordEnd,
+            final SpacingAndPunctuations spacingAndPunctuations) {
+        if (!spacingAndPunctuations.mUsesAmericanTypography || wordEnd < 0) return false;
+        int start = wordEnd;
+        while (start > 0 && start - 1 > before && Character.isLetter(cs.charAt(start - 1))) start--;
+        if (before >= 0 && start - 1 == before && Character.isDigit(cs.charAt(before))) return false;
+        return AbbreviationsEn.isAbbreviation(cs, start, wordEnd);
     }
 
     /**

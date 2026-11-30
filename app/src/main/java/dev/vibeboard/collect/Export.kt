@@ -63,8 +63,9 @@ object CollectCodec {
     /** 45: the top-level settings block (the preferences in effect: key, type, value, default, changed; text settings only as key names in omitted; docs/vibeboard-collect-schema.md) */
     /** 46: the touch term with a tail: header fields key_touch_tail, key_decision_versions, learner_gamma_seeded, learn_gamma_tail_free/_protected/_balanced; counters touch_tail.* (docs/vibeboard-collect-schema.md) */
     /** 47: the comparison of key-target modes: header fields compare_modes, compare_modes_configs, compare_modes_acting, compare_modes_gamma, compare_modes_cap; counters modes.* (docs/vibeboard-collect-schema.md) */
-    /** 48: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
-    const val SCHEMA = 48
+    /** 48: tap position and key group: header fields kpos_positions, kpos_who, kpos_groups, kpos_whats, kpos_rare (the vocabulary); counters kpos.POSITION.WHO.GROUP.WHAT (docs/vibeboard-collect-schema.md) */
+    /** 49: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
+    const val SCHEMA = 49
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",

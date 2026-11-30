@@ -47,6 +47,13 @@ data class ThreadSetup(
         /** index of the preset that [setup] is, whatever its poll level (the poll level is a setting of its own); 0 when none */
         fun presetIndex(setup: ThreadSetup): Int = PRESETS.indexOfFirst { it.copy(poll = setup.poll) == setup }.coerceAtLeast(0)
 
+        /**
+         * The comparison model's compute threads (2026-11-30, docs/engine-decoder.md "Two models at once"): the LOWEST priority, whatever the live model's preset, sleeping between pieces
+         * of work and never confined to the fast cores. The docs always said the comparison model runs at the lowest priority; only its queue position and its Java worker thread were, its compute
+         * pool took the live model's preset, so a comparison call that was running when the next live work arrived shared the cores with it at the same priority.
+         */
+        fun forComparison() = ThreadSetup(pool = true, priority = PRIORITY_LOW, affinity = false, singleThreads = 0, poll = POLL_WAIT)
+
         fun priorityName(p: Int) = when (p) { PRIORITY_LOW -> "low"; PRIORITY_FOREGROUND -> "fg"; else -> "normal" }
     }
 }

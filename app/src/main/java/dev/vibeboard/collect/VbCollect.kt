@@ -303,6 +303,7 @@ object VbCollect {
         closeGate(r) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
         dev.vibeboard.engine.KeyPriors.urlField = cls == FieldClass.URI && context.prefs().getBoolean(dev.vibeboard.engine.KeyPriors.URL_PREF, dev.vibeboard.engine.KeyPriors.URL_DEFAULT) // an address field: the learned key centers are read, nothing is kept
+        dev.vibeboard.engine.KeyPriors.urlMove = dev.vibeboard.engine.KeyPriors.urlMoveWanted(cls, context.prefs().getBoolean(dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT), dev.vibeboard.engine.KeyPriors.modeFrom(context.prefs()) == dev.vibeboard.engine.decode.TapMode.OFF) // key movement in an address field (nothing is kept)
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
@@ -329,6 +330,7 @@ object VbCollect {
     @JvmStatic fun fieldEnded() = safe { r ->
         try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
         dev.vibeboard.engine.KeyPriors.urlField = false
+        dev.vibeboard.engine.KeyPriors.urlMove = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.endField()
@@ -602,7 +604,7 @@ object VbCollect {
             val lc = dev.vibeboard.typing.LearnedCorrections
             val s = r.data.stats
             withDay["learned_corrections_pairs"] = lc.pairCount().toString()
-            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 48
+            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 49
             withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
@@ -611,6 +613,7 @@ object VbCollect {
             try { dev.vibeboard.llm.MixWeights.load(r.app.prefs()) } catch (_: Throwable) {}   // schema 27: the setting as stored (the export may run before any word was decided in this process)
             try { VbLearner.exportMeta(withDay, VbLearner.live) } catch (_: Throwable) {}
             try { ModesShadow.exportMeta(withDay) } catch (_: Throwable) {}   // schema 47: the comparison of key-target modes
+            try { TapPosition.exportMeta(withDay) } catch (_: Throwable) {}   // schema 48: the vocabulary of the kpos.* counters
             // schema 23: what the user taught on the review screen, counts only (never the strings)
             withDay["learned_corrections_blocked"] = lc.blockedCount().toString()
             withDay["learned_corrections_protected"] = lc.protectedCount().toString()

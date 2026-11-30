@@ -647,7 +647,7 @@ and the tap replay. Modes: `hwsclass` (SwipeClassify.kt), `classtab` (SwipeClass
 alpha, `csys=ngram+model wn= wm= wn2= wm2=` for the model mixture, `fit=1` for the per-swipe alpha and mixture weight fits), `shapefit`,
 `tapreplay` (SwipeTapReplay.kt).
 
-## 11. Learning on a par with taps (branch swipe-learning, rule version 32, export schema 48)
+## 11. Learning on a par with taps (branch swipe-learning, rule version 33, export schema 49)
 
 What tapped words learned and swiped words did not, what was done about it, and what was left out on evidence.
 
@@ -707,7 +707,7 @@ model was already measured and dropped (engine-decoder.md, section 89). `appRefe
 
 Not on a par here: per-key geometry and tap-learned offsets (11.2, 12.1), learned corrections and the learned mixture weights (section 12).
 
-## 12. What typing knows that swiping can use; learned corrections and weights for swipes (rule version 33)
+## 12. What typing knows that swiping can use; learned corrections and weights for swipes (rule version 34)
 
 Data: the 29 public writers of section 11.1 (14 to choose on, 15 held out; traces of the How-We-Swipe fit users for the former, of its test users for the
 latter), the project's model vibeboard-tt38m, and How-We-Swipe itself. Dumps: `swipefeat`, analyses: `swipelab`, `swipehints`, `taptransfer` (12.6).

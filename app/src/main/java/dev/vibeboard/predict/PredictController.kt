@@ -63,6 +63,8 @@ interface PredictEnv {
     fun submitLow(text: String, gather: (List<TokenScore>) -> List<String>, done: (LlmOutcome<PredictResult>) -> Unit) { done(LlmOutcome.NoModel) }
     /** the model's answer was handled (shown or not): a picture of the keyboard's own that waits for it is drawn now ([StripHold]); default nothing */
     fun released() {}
+    /** the starters shipped with the app (the n-gram's best sentence starts, best first) when the real tables are not ready; null: none (switched off, not English, no asset). Main thread, quick. */
+    fun shippedStarters(): List<String>? = null
 }
 
 /** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
@@ -80,6 +82,8 @@ interface PredictSink {
     fun countPrev(name: String) {}
     /** the decision inspector's Suggestions page is open: the stages below report what they ranked (numbers stay in memory, nothing is stored) */
     fun inspectOn(): Boolean = false
+    /** starter words were drawn in an empty field: [source] 1 the shipped list, 2 the ranking over the n-gram tables (once per process is enough: [StartTiming]) */
+    fun startsShown(source: Int) {}
     /**
      * A stage of the strip at this position decided ([stage] "model" or "personal"): [outcome] what became of its answer (shown, same as the strip, late,
      * touched, newer request, no answer), [ms] after the request, [ranked] / [table] its full ranking, [arranged] the slots it put on the strip (null: none).
@@ -310,7 +314,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      */
     private fun personalWithoutModel(req: StripRequest, ctx: List<String>, atStart: Boolean): Boolean {
         try {
-            val pt = (if (atStart) env.startTable() else env.personalTable()) ?: run { if (atStart) sink.count("pred.start_no_table"); return false }
+            val pt = (if (atStart) env.startTable() else env.personalTable()) ?: run { if (atStart) { sink.count("pred.start_no_table"); return shippedStarts(req) }; return false }
             val shown = req.shown
             val hb = ArrayList<HbCand>(MAX_HB)
             for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
@@ -345,12 +349,32 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     }
 
     /**
+     * At a sentence, line or field start while the n-gram tables are not ready (the first field after the process started): the starters shipped with the app fill the slots the keyboard's own
+     * strip leaves empty ([ShippedStarters]), under the same rule as the table's own words ([deliverPersonal] with fillOnly: history words stay, nothing is drawn if nothing changes). True if started.
+     */
+    private fun shippedStarts(req: StripRequest): Boolean {
+        val words = env.shippedStarters() ?: return false
+        if (words.isEmpty()) return false
+        val shown = req.shown
+        val before = slotWords(shown)
+        val histSlots = BooleanArray(3)
+        for (i in 0 until minOf(3, shown.size)) histSlots[LIST_TO_SLOT[i]] = shown.getInfo(i).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY
+        if (!(0..2).any { before[it] == null || !histSlots[it] }) return false
+        val id = seq.incrementAndGet(); latest = id
+        val epoch = touchEpoch.get(); val start = env.nowMs()
+        val ranked = words.take(SHIPPED_TAKE).mapIndexed { i, w -> TableRanked(w, -i.toDouble(), 0.0, false, false, -1, 0) }
+        sink.count("pred.start_shipped")
+        env.postMain { deliverPersonal(req, id, epoch, start, before, ranked, fillOnly = true, keep = histSlots, atStart = true, shipped = true) }
+        return true
+    }
+
+    /**
      * Main thread: the personal ranking is in; it replaces the strip under the same rule as the model's answer (nothing typed, touched or newer since).
      * [fillOnly]: the store lifted nothing (a sentence, line or field start): the words of the slots in [keep] (the user's history) stay, the ranking fills
      * the others.
      */
     private fun deliverPersonal(req: StripRequest, id: Long, epoch: Int, start: Long, before: List<String?>, ranked: List<TableRanked>, fillOnly: Boolean = false,
-                                keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false) {
+                                keep: BooleanArray = BooleanArray(3) { true }, atStart: Boolean = false, shipped: Boolean = false) {
         try {
             if (id != latest || epoch != touchEpoch.get() || (pointersDown > 0 && !req.held) || !req.stillCurrent()) {
                 if (sink.inspectOn()) sink.inspect("personal", "not shown: " + when { id != latest -> "a newer request"; !req.stillCurrent() -> "typed or changed since"; else -> "a touch since the request" }, (env.nowMs() - start).toFloat(), null, ranked, null)
@@ -372,6 +396,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 PredSlot(if (r.byStore || (r.hbRank < 0 && r.lifted)) 3 else if (r.hbRank >= 0 && shown.getInfo(r.hbRank).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null, r.code) }
                 ?: if (w != null) shown.suggestedWordInfoList.firstOrNull { it.word.equals(w, ignoreCase = true) }?.let { PredSlot(if (it.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY) 0 else 1, null) } else null }
             req.show(build(shown, arranged, "personal", slots.map { it?.source ?: -1 }))
+            if (atStart) sink.startsShown(if (shipped) 1 else 2)
             if (sink.inspectOn()) sink.inspect("personal", "shown", pms, null, ranked, arranged)
             if (fillOnly) sink.count("pred.start_filled")
             sink.attachPred(req.eventId, PredEvent(1, Math.round((env.nowMs() - start) / 5f) * 5f, slots, -1))
@@ -440,6 +465,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     companion object {
         const val MAX_AGE_MS = 250L
+        /** how many of the shipped starters are offered to the strip (it takes three; the others stand in when a history word keeps a slot) */
+        const val SHIPPED_TAKE = 6
         /** the hold of the keyboard's own strip while a warm model answers ([holdMs]) */
         const val HOLD_MAX_MS = 120L
         const val HOLD_SLACK_MS = 15L

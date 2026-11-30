@@ -13,7 +13,7 @@ import java.util.Random
  * What the personal store does for swiped words (mode `swipewriters`; docs/engine-swipe.md, section 11). Stand-in users: public writers, one text file of
  * messages each, oldest first ([writers]=DIR). The store learns the [hist] words before word [start] (every word counts as kept), the next [test] words are
  * swiped: each with a real How-We-Swipe trace of that word by a random participant of the [split] users where one exists, else a simulated one. Systems, all
- * with the user-word trie as the app has it: ngram (the app until schema 47) and personal ([PersonalLm] on top). Reported pooled and paired, 95 % intervals over writers.
+ * with the user-word trie as the app has it: ngram (the app until schema 48) and personal ([PersonalLm] on top). Reported pooled and paired, 95 % intervals over writers.
  */
 class SwipeWriterEval(private val e: SwipeEval) {
     fun run() {

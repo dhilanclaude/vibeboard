@@ -90,9 +90,9 @@ class OneFieldTest {
             val prior = if (f % 4 == 0) null else randomPrior(rnd)
             val mode = if (f % 2 == 0) TapMode.PROTECTED else TapMode.FREE
             val off = randomOffsets(rnd, 0.15)
-            val eq = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!)                       // the default: one width, no edge
-            val eq2 = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!, sigmaYP = s, spaceEdge = { 0.0 })
-            val an = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!, sigmaYP = s * 1.3)
+            val eq = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!.withDigitsByTouch(false))   // the default: one width, no edge (the earlier function has no number row by touch)
+            val eq2 = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!.withDigitsByTouch(false), sigmaYP = s, spaceEdge = { 0.0 })
+            val an = TapField(geo, cands, off, s, prior, TapFieldParams.of(mode)!!.withDigitsByTouch(false), sigmaYP = s * 1.3)
             repeat(2000) {
                 val x = rnd.nextDouble() * geo.widthPx; val y = top + rnd.nextDouble() * (bottom - top)
                 val p = printed(x, y).code

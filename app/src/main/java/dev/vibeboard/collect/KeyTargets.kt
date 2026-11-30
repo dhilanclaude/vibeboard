@@ -100,4 +100,35 @@ object KeyTargetTally {
         job.count(words(mode), 1)
         for ((n, v) in acc) job.count(n, v)
     }
+
+    /**
+     * Counts the labeled taps of [job] by position and key group (`kpos.POSITION.WHO.GROUP.WHAT`, see [TapPosition]), for the taps made with key targets in play. [static]: each label's
+     * key under the plain rule ([staticCodes]). A tap whose prior was ready and changed the key is `changed`; of those `wrong` = the decided key is not the label's target, `harm` = the plain rule's
+     * key was the target, `help` = the decided key was the target and the plain rule's was not. Any thread; numbers only.
+     */
+    fun countPositions(job: KeyTargetJob, static: IntArray) {
+        val acc = LinkedHashMap<String, Long>()
+        fun add(pos: String, dg: String, pg: String, what: String) {
+            acc[TapPosition.name(pos, TapPosition.DECIDED, dg, what)] = (acc[TapPosition.name(pos, TapPosition.DECIDED, dg, what)] ?: 0L) + 1
+            acc[TapPosition.name(pos, TapPosition.PRINTED, pg, what)] = (acc[TapPosition.name(pos, TapPosition.PRINTED, pg, what)] ?: 0L) + 1
+        }
+        for (k in job.labels.indices) {
+            if (k >= static.size || job.states[k] < 0) continue
+            val l = job.labels[k]; val t = l.tap
+            if (t.priorState == KeyPriors.NOT_IN_PLAY) continue
+            val pos = TapPosition.position(t)
+            val dg = TapPosition.group(t.code, t.geometry)
+            val pg = TapPosition.group(if (t.stockCode != Tap.NO_CODE) t.stockCode else t.code, t.geometry)
+            add(pos, dg, pg, TapPosition.TAPS)
+            if (t.priorState == KeyPriors.NOT_READY) continue
+            add(pos, dg, pg, TapPosition.READY)
+            if (t.priorState != KeyPriors.READY_CHANGED || static[k] == t.code) continue
+            add(pos, dg, pg, TapPosition.CHANGED)
+            val decidedRight = t.code == l.target; val plainRight = static[k] == l.target
+            if (!decidedRight) add(pos, dg, pg, TapPosition.WRONG)
+            if (plainRight && !decidedRight) add(pos, dg, pg, TapPosition.HARM)
+            if (decidedRight && !plainRight) add(pos, dg, pg, TapPosition.HELP)
+        }
+        for ((n, v) in acc) job.count(n, v)
+    }
 }

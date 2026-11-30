@@ -137,6 +137,8 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     dev.vibeboard.engine.HitEngine.SPACE_DEFAULT, description = stringResource(R.string.vb_hit_space_summary)) { VbCollect.refreshConfig(ctx) }
                 SwitchPreference(stringResource(R.string.vb_offsets_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_PREF, default = dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
                     description = stringResource(R.string.vb_offsets_in_url_summary))
+                SwitchPreference(stringResource(R.string.vb_move_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, default = dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT,
+                    description = stringResource(R.string.vb_move_in_url_summary), enabled = keyOn)
                 PreferenceCategory(stringResource(R.string.vb_posture_header))
                 SwitchPreference(stringResource(R.string.vb_posture_touch_title), key = dev.vibeboard.collect.VbPosture.PREF, default = dev.vibeboard.collect.VbPosture.DEFAULT,
                     description = stringResource(R.string.vb_posture_touch_summary)) { on -> dev.vibeboard.collect.VbPosture.live = on }

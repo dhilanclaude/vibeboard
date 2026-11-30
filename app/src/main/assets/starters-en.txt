@@ -1,0 +1,26 @@
+# The n-gram asset (ngram-en.bin) most frequent sentence starts, best first: the starters of an empty field before the n-gram tables are ready (dev.vibeboard.predict.ShippedStarters).
+# Made by AssetFollowers.top at the sentence start, the first 24 entries that are words; StarterTableTest keeps this file equal to what the n-gram gives.
+i
+the
+what
+how
+this
+can
+it
+you
+in
+if
+is
+i'm
+however
+a
+do
+for
+here
+to
+they
+so
+it's
+as
+there
+and

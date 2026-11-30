@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * What a swipe of the pool teaches follows from where the defaults rank its word: in the strip (rank 0-2) it is kept or picked; further down the
  * list it is deleted and typed again ("corr": learned from the correction); not found: nothing. Variants:
- *  - all: every swipe with its true word (an oracle of the outcome); kept: strip only, against [SwipeParams.mlReference] (the app until schema 47); corr: kept and corrected;
+ *  - all: every swipe with its true word (an oracle of the outcome); kept: strip only, against [SwipeParams.mlReference] (the app until schema 48); corr: kept and corrected;
  *  - shipped: corr against the rounded [SwipeParams.appReference], what the app does;
  *  - evid: shipped, and the words that were typed in the place of a wrong swipe count by the fit of the trace ([SwipeDecoder.EVIDENCE_MARGIN]) and not by the list;
  *  - +ref: compared with the population's estimates under the app's own alignment and selection instead of [SwipeParams.mlReference];

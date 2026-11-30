@@ -45,6 +45,7 @@ object KeyTargetShadow : KeyTargetHook {
             // the prior was in play for this word: the other rule is the static one, which every touch remembered
             val static = KeyTargetTally.staticCodes(job)
             KeyTargetTally.count(job, static, KeyTargetTally.MODE_ON)
+            KeyTargetTally.countPositions(job, static)   // schema 48: by tap position and key group (kpos.*)
             // the third rule, the model-mixed prior: decided after the word on the decoder's thread from the snapshot each touch used
             if (ModelKeyPriors.shadowWanted()) DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modelShadow(job, static) } }
             // the modes of "Key targets" side by side on these taps (each touch kept its snapshot)

@@ -65,7 +65,7 @@ class DualModelTest {
     @AfterTest fun tearDown() {
         live.shutdown(); cmp.shutdown(); model.delete()
         CascadeLive.resetForTest(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null)
-        DualModel.onForTest = null; DualModel.comparisonEngineForTest = null; DualModel.liveEngineForTest = null
+        DualModel.onForTest = null; DualModel.comparisonEngineForTest = null; DualModel.liveEngineForTest = null; DualModel.resetLoadForTest()
         Keep.resetForTest(); Quiet.on = false; DualPredict.reset()
     }
 
@@ -119,6 +119,29 @@ class DualModelTest {
         assertEquals(null, t2.cmpScores)
         liveBackend.stepDelayMs = 0
         keepBusy.join()
+    }
+
+    @Test fun afterALateOrSlowLiveAnswerTheComparisonSkipsItsTurnForAWhile() {
+        DualModel.resetLoadForTest()
+        val n = cmpBackend.contexts.size
+        DualModel.noteLiveLate()
+        assertTrue(DualModel.underLoad())
+        val t = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
+        DualModel.afterLive(t, "I wrote ")
+        assertEquals(DualLog.SKIPPED_BUSY, t.cmpStatus, "a late live answer: the comparison model is not asked")
+        Thread.sleep(100)
+        assertEquals(n, cmpBackend.contexts.size, "the comparison model was not even asked")
+        // a live call that took longer than the slow-call limit starts the same back-off
+        DualModel.resetLoadForTest()
+        DualModel.liveCall(DualModel.SLOW_LIVE_CALL_MS * 2 * 1_000_000L, 0L)
+        assertTrue(DualModel.underLoad())
+        DualModel.resetLoadForTest()
+        DualModel.liveCall(10 * 1_000_000L, 0L)
+        assertTrue(!DualModel.underLoad(), "a quick call does not")
+        // and the back-off ends: the comparison runs again
+        val t2 = CascadeLive.Ticket("k2", "teh", listOf("the", "teh"), 40, true)
+        DualModel.afterLive(t2, "I wrote ")
+        waitFor { t2.cmpStatus == DualLog.COMPARED }
     }
 
     @Test fun aPrivateFieldOrQuietModeAsksNothingAndRecordsNothing() {

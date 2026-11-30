@@ -512,6 +512,17 @@ public final class InputLogic {
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
         String vbTyped = mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "";
+        if (prior && dev.vibeboard.engine.KeyPriors.urlMove && !mWordComposer.isComposingWord()) { // vibeboard: an address field composes nothing: the word being typed is the letters before the cursor (read in memory, nothing is kept)
+            try {
+                final CharSequence before = mConnection.getTextBeforeCursor(48, 0);
+                if (before != null) {
+                    int i = before.length();
+                    while (i > 0 && Character.isLetterOrDigit(before.charAt(i - 1))) i--;
+                    vbTyped = before.subSequence(i, before.length()).toString();
+                    if (!vbTyped.isEmpty()) prev = mConnection.getNgramContextFromNthPreviousWord(Settings.getValues().mSpacingAndPunctuations, 2).extractPrevWordsContextArray();
+                }
+            } catch (final Throwable ignored) { }
+        }
         if (prior && mWordComposer.isComposingWord() && mWordComposer.isCursorFrontOrMiddleOfComposingWord()) { // a re-opened word with the cursor inside it: the next key goes there (the letters before the cursor, as after the move)
             final int c = mWordComposer.getVbCursorPositionWithinWord();
             if (c >= 0 && c < vbTyped.codePointCount(0, vbTyped.length())) vbTyped = vbTyped.substring(0, vbTyped.offsetByCodePoints(0, c));

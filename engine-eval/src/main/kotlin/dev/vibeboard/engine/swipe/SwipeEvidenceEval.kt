@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * `swipeevidence`: a swipe came out wrong, was deleted, and a word was typed by taps in its place: when is the trace evidence for the typed word? (docs/engine-swipe.md, section 13.) On the swipes of
  * [split] whose first word is wrong: how often a rule accepts the word that was meant, and how often it accepts another word (the user changed their mind): a word drawn by frequency,
  * a word of the same first letter drawn by frequency, the word before and the word after it in the list by frequency (no relation), and the n-gram's likely words after the context. Rules: in the search's list (the app until
- * rule 33); shape within m nats of the best candidate's; the same, and no other rule. Also with the meant word taken out of the lexicon (a name the search cannot find).
+ * rule 34); shape within m nats of the best candidate's; the same, and no other rule. Also with the meant word taken out of the lexicon (a name the search cannot find).
  */
 class SwipeEvidenceEval(private val e: SwipeEval) {
     fun run() {

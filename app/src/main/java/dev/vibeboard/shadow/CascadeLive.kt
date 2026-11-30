@@ -361,7 +361,7 @@ object CascadeLive {
             NOT_NEEDED -> Timing.record("cascade_not_needed", 0f, 1)
             USED_READY -> Timing.record("cascade_ready", 0f, 1)
             USED_WAITED -> Timing.record("cascade_waited", wait ?: 0f, 1)
-            TIMED_OUT -> Timing.record("cascade_timeout", wait ?: 0f, 1)
+            TIMED_OUT -> { Timing.record("cascade_timeout", wait ?: 0f, 1); try { DualModel.noteLiveLate() } catch (_: Throwable) {} }
             else -> Timing.record("cascade_unavailable", 0f, 1)
         }
         val used = status == USED_READY || status == USED_WAITED
