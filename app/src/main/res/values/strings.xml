@@ -1173,6 +1173,8 @@ New dictionary:
     <string name="vb_llm_category_threads">Advanced: model threads</string>
     <string name="vb_offsets_in_url_title">Use my key centers in address fields</string>
     <string name="vb_offsets_in_url_summary">In fields for a web address the keys follow where you tap (the centers and widths learned in other fields). No suggestions, no language model, and nothing typed there is learned, counted or stored.</string>
+    <string name="vb_move_in_url_title">Move keys in address fields</string>
+    <string name="vb_move_in_url_summary">Off (as before): in a field for a web address the keys follow where you tap and stay still. On: they move there as in ordinary fields (Protected, Balanced or Free as chosen under Key targets), from the first letter, also when the field holds a search with a space. The word typed so far is read for it in memory only; nothing typed there is learned, counted or stored, and the language model\'s letter table is not used there. E-mail and password fields are not included.</string>
     <string name="vb_llm_category_memory">Memory</string>
     <string name="vb_llm_idle">Unload the model when idle</string>
     <string name="vb_llm_idle_summary">Unloaded <xliff:g id="choice">%1$s</xliff:g>. Tap to change: after 10 minutes, after 1 hour or never. A loaded model keeps its memory (a small one is about its file size) but uses no processor time while you do not type, and the first word of a field is decided with it at once. After it is unloaded the keyboard loads it again, which takes about half a second.</string>

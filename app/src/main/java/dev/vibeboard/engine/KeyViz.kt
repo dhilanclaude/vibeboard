@@ -130,7 +130,7 @@ object KeyViz {
         val stock = KeyDetector.stockKeyAt(keyboard, x, y) ?: return s
         return KeyPriors.decideAlias(alias, keyboard, x, y, s, stock)
     }
-    private fun machineryOrUrl() = VbCollect.machinery() || KeyPriors.urlWanted()
+    private fun machineryOrUrl() = VbCollect.machinery() || KeyPriors.urlWanted() || KeyPriors.urlMove
     private fun wantedOrUrl() = KeyPriors.wanted() || KeyPriors.urlWanted()
 
     fun base(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, w: Int, h: Int): Base {

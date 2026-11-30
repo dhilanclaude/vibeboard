@@ -116,6 +116,7 @@ class VbDefaultsTest {
         D("vb_word_memory", dev.vibeboard.typing.VbTypingSettings.PREF_WORD_MEMORY, dev.vibeboard.typing.VbTypingSettings.DEFAULT_WORD_MEMORY, true),
         D("vb_comma_width", Settings.PREF_VB_COMMA_WIDTH, Defaults.PREF_VB_COMMA_WIDTH, 100),
         D("vb_enter_width", Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH, 50),
+        D("vb_move_keys_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT, false),
         D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),
         D("vb_haptic_profile", Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE, "cherry_brown"),
         D("vb_haptic_release", Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE, false),

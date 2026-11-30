@@ -113,6 +113,8 @@ object VbSearch {
             "key targets shapes outlines borders regions lines draw show visualize", VbScreen.TYPING),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DEVELOPER),
+        VbEntry(KeyPriors.URL_MOVE_PREF, R.string.vb_move_in_url_title, R.string.vb_move_in_url_summary,
+            "key targets address url web browser field move moving keys context search bar", VbScreen.TYPING),
         VbEntry(KeyPriors.URL_PREF, R.string.vb_offsets_in_url_title, R.string.vb_offsets_in_url_summary,
             "key targets address url web browser field centers offsets learned", VbScreen.TYPING),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,
