@@ -48,6 +48,19 @@ class DefaultsInteractionTest {
         assertTrue(unknown.isEmpty(), "changed defaults this test does not know: $unknown. Add each to SETTING_EFFECTS (what it does to the key decision) or to NOT_DECISION_SETTINGS (why it does not reach it)")
     }
 
+    @Test fun everyDecisionDefaultChangeSaysWhetherInstallsFollow() {
+        // a new default of a setting that feeds the key decision or the touch term must say, on purpose, whether existing installs are frozen at the old value
+        // or follow it (a correction): the choice decided what 0.3.1-rc2's installs kept after the tail was turned off again
+        val rows = DefaultGenerations.GENERATIONS.flatMap { g -> g.changes.filter { it.key in SETTING_EFFECTS && it.active }.map { "${g.id}:${it.key}" to it.correction } }
+        val missing = rows.filter { it.first !in INSTALL_POLICY }.map { it.first }
+        assertTrue(missing.isEmpty(), "changed defaults of the key decision without a recorded choice: $missing. Decide whether existing installs are frozen at the old value " +
+            "(Change.correction = false) or follow the new default (correction = true), and record it in INSTALL_POLICY")
+        val differ = rows.filter { it.first in INSTALL_POLICY && INSTALL_POLICY[it.first] != it.second }
+        assertTrue(differ.isEmpty(), "the generations table and INSTALL_POLICY disagree: " + differ.joinToString { "${it.first} correction=${it.second}, recorded ${INSTALL_POLICY[it.first]}" })
+        val stale = INSTALL_POLICY.keys - rows.map { it.first }.toSet()
+        assertTrue(stale.isEmpty(), "INSTALL_POLICY names rows that do not exist (or no longer change anything): $stale")
+    }
+
     @Test fun everyDecisionConstantIsRecordedAtItsValue() {
         val listed = registryConstants()
         assertTrue(listed.size >= 20, "the registry sections were not read (${listed.size} constants): docs/constants-provenance.md moved?")
@@ -55,7 +68,8 @@ class DefaultsInteractionTest {
         assertTrue(unknown.isEmpty(), "constants of the key decision this test does not know: $unknown. Add each to CONSTANTS (with its previous value), GUARDS or NOT_FACTORS")
         val moved = (CONSTANTS.map { Triple(it.name, it.live(), it.recorded) } + GUARDS.map { Triple(it.name, it.live(), it.recorded) }).filter { it.second.toString() != it.third.toString() }
         assertTrue(moved.isEmpty(), "constants changed since they were recorded: " + moved.joinToString { "${it.first} is ${it.second}, recorded ${it.third}" } +
-            ". Record the change in CONSTANTS (previous = the recorded value, recorded = the new one): the pairs then test the new value against the old with every other factor")
+            ". Record the change in CONSTANTS (previous = the recorded value, recorded = the new one): the pairs then test the new value against the old with every other factor. " +
+            "A constant reaches every install at once (nothing can be frozen): if existing installs must keep the old behavior, make it a setting with a row in DefaultGenerations")
     }
 
     @Test fun everyPairOfChangedDefaultsKeepsTheAtRestProperties() {
@@ -89,7 +103,8 @@ class DefaultsInteractionTest {
             cap = TapFieldParams.BALANCED_CAP, core = TapFieldParams.BALANCED_CORE, taperEnd = TapFieldParams.BALANCED_TAPER_END, softReach = TapFieldParams.FREE_SOFT_REACH,
             tailW = TapFieldParams.TOUCH_TAIL_WEIGHT, tailS = TapFieldParams.TOUCH_TAIL_SCALE, sd = ShadowTouch.DEFAULT_SD, slip = ShadowTouch.SLIP,
             floor = KeyPriors.UNKNOWN_FLOOR, punctBase = PunctuationPrior.BASE,
-            digitsByTouch = TapFieldParams.DIGITS_BY_TOUCH, digitLead = TapFieldParams.DIGIT_LEAD, restLimits = TapFieldParams.FREE_REST_LIMITS,
+            // the Developer switches of 0.3.1-rc7 at their defaults: the number row by touch on, Free's limits at a word start off
+            digitsByTouch = KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, digitLead = TapFieldParams.DIGIT_LEAD, restLimits = KeyPriors.DEFAULT_FREE_REST_LIMITS,
         )
 
         /** what a changed default of [DefaultGenerations] does to the key decision (key: the stored preference) */
@@ -104,6 +119,26 @@ class DefaultsInteractionTest {
             KeyViz.PREF_SHAPES to { s, v -> s.copy(shapes = v as Boolean) },
             // the emoji key in the bottom row: the space bar is one key narrower
             Settings.PREF_SHOW_EMOJI_KEY to { s, v -> s.copy(emoji = v as Boolean) },
+            // "Free: Balanced's limits until a word's first key" (Developer; off since 0.3.1-rc7)
+            KeyPriors.PREF_FREE_REST_LIMITS to { s, v -> s.copy(restLimits = v as Boolean) },
+        )
+
+        /**
+         * For every change of a default that reaches the key decision or the touch term (a row of [DefaultGenerations] whose key is in [SETTING_EFFECTS]): whether
+         * existing installs FOLLOW it (true: a correction, [DefaultGenerations.Change.correction]; they get the new default) or are FROZEN at the old value (false;
+         * only fresh installs get the new one). Written down on purpose for each row: [everyDecisionDefaultChangeSaysWhetherInstallsFollow] fails for a new row
+         * that is missing here or that disagrees with its row. Key: "generation:preference".
+         */
+        val INSTALL_POLICY: Map<String, Boolean> = mapOf(
+            "1:" + KeyPriors.MODE_PREF to false,                 // Key targets Balanced: fresh installs only (an install made before keeps Off)
+            "1:" + ModelKeyPriors.PREF to false,
+            "1:" + VbLearner.PREF_LEARN_GAMMA to false,
+            "1:" + KeyPriors.PREF_TOUCH_TAIL to false,           // the tail on for fresh installs (0.3.0 / 0.3.1-rc2) ...
+            "1:" + VbPosture.PREF to false,
+            "2:" + Settings.PREF_SHOW_EMOJI_KEY to false,
+            "3:" + KeyViz.PREF_SHAPES to false,
+            "4:" + KeyPriors.PREF_TOUCH_TAIL to true,            // ... and off again for every install that never set it (0.3.1-rc7, a correction)
+            "4:" + KeyPriors.PREF_FREE_REST_LIMITS to true,      // Free's limits at a word start off for everyone (0.3.1-rc7, a correction)
         )
 
         /** changed defaults that do not reach the key decision, and why */
@@ -153,6 +188,8 @@ class DefaultsInteractionTest {
             Recorded("TapFieldParams.DIGITS_BY_TOUCH", { TapFieldParams.DIGITS_BY_TOUCH }, true, false) { s, v -> s.copy(digitsByTouch = v as Boolean) },
             Recorded("TapFieldParams.DIGIT_LEAD", { TapFieldParams.DIGIT_LEAD }, 2.0, 0.0) { s, v -> s.copy(digitLead = v as Double) },
             Recorded("TapFieldParams.FREE_REST_LIMITS", { TapFieldParams.FREE_REST_LIMITS }, true, false) { s, v -> s.copy(restLimits = v as Boolean) },
+            // the Developer switch "Number row decided by touch" (0.3.1-rc7): its default is the guard's
+            Recorded("KeyPriors.DEFAULT_NUMBER_ROW_TOUCH", { KeyPriors.DEFAULT_NUMBER_ROW_TOUCH }, true, false) { s, v -> s.copy(digitsByTouch = v as Boolean) },
         )
 
         /** registry constants of those sections that are not factors of the decision at rest */
@@ -170,6 +207,7 @@ class DefaultsInteractionTest {
             "KeyPriors.DEFAULT" to "the earlier on/off switch (aliased by the mode)",
             "KeyPriors.LABELS_PROTECTED_DEFAULT" to "drawing", "KeyPriors.LABELS_FREE_DEFAULT" to "drawing", "KeyPriors.PAUSE_KEY_DEFAULT" to "a button",
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",
+            "KeyPriors.DEFAULT_FREE_REST_LIMITS" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.CAP_NATS" to "the rule before the decision function (KeyPriors.RULE, comparisons only)",
             "KeyPriors.CORE" to "the rule before the decision function", "KeyPriors.REACH" to "the rule before the decision function",
             "KeyPriors.YIELD_REPAIR_MS" to "timing", "KeyPriors.KEEP" to "cache", "KeyPriors.AHEAD_QUEUE" to "queue", "KeyPriors.AHEAD_ID" to "sentinel",
@@ -194,10 +232,8 @@ class DefaultsInteractionTest {
 
         fun factors(): List<Factor> {
             val out = ArrayList<Factor>()
-            val rows = LinkedHashMap<String, DefaultGenerations.Change>()
-            for (g in DefaultGenerations.GENERATIONS) for (c in g.changes) if (c.key in SETTING_EFFECTS) rows.putIfAbsent(c.key, c)
-            // a key changed twice: from its first old value to its latest new one
-            for ((k, c) in rows) { val latest = DefaultGenerations.newTable()[k]!!; out += Factor(k, c.old, latest, SETTING_EFFECTS[k]!!) }
+            // one factor per change (a key changed twice, like the tail, is two factors: on in generation 1, off again in generation 4)
+            for (g in DefaultGenerations.GENERATIONS) for (c in g.changes) if (c.key in SETTING_EFFECTS) out += Factor("${c.key} (generation ${g.id})", c.old, c.new, SETTING_EFFECTS[c.key]!!)
             for (r in CONSTANTS) out += Factor(r.name, r.previous, r.live(), r.set)
             return out
         }

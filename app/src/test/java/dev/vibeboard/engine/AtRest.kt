@@ -182,7 +182,8 @@ object AtRest {
     // ---- one configuration
     class Config(val mode: TapMode, val tail: Boolean, val gamma: Double, val offsets: String = "none", val params: TapFieldParams? = null, val label: String = "",
                  val layout: Layout = standard, val touch: TouchModel? = null, val priorOf: ((Ctx) -> KeyPrior)? = null, val checkDrift: Boolean = false) {
-        fun params(): TapFieldParams? = params ?: TapFieldParams.of(mode, gamma, tail)
+        /** the parameters as the keyboard makes them: the mode's, then the switches of the number row and of Free's limits at a word start at their defaults (KeyPriors.withSwitches) */
+        fun params(): TapFieldParams? = params ?: TapFieldParams.of(mode, gamma, tail)?.let { KeyPriors.withSwitches(it, mode) }
         override fun toString() = (if (label.isEmpty()) "" else "$label: ") + "mode $mode, touch term ${if (tail) "with the tail" else "single Gaussian"}, weight %.2f, learned centers %s".format(java.util.Locale.ROOT, gamma, offsets) +
             (if (layout !== standard) ", $layout" else "")
     }
