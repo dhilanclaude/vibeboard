@@ -18,7 +18,7 @@ object TapTerms {
     val FIELDS = listOf(
         "kt_ready", "kt_mode", "kt_comp", "kt_lt_t_100", "kt_lt_c_100", "kt_sigma_100", "kt_lpn_100", "kt_lpm_100", "kt_model",
         "mv_same_dir", "mv_same_dist", "mv_same_dt", "mv_prev_dir", "mv_prev_dist", "mv_prev_dt", "mv_alt", "mv_rollover",
-        "kt_vc", "kt_why", "kt_cause")
+        "kt_vc", "kt_why", "kt_cause", "kt_acro")
     /** the number of fields written by schemas 25 to 27 (older rows are padded with -1 for the later ones) */
     const val FIELDS_V25 = 17
     /** the values of one row (compared by content, so that equal samples are equal) */
@@ -127,6 +127,7 @@ object TapTerms {
         out[17] = BuildMark.versionCode
         out[18] = t.priorWhy
         out[19] = if (t.priorWordStart) t.priorCause else -1
+        out[20] = t.acroInfo   // schema 49: 0 ordinary word; else kind (1 caps lock, 2 capitals, 3 learned) + 4 reduced weight decided + 8 the other rule would have decided another key
         return out
     }
 }
