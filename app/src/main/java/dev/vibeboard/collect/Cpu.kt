@@ -17,7 +17,7 @@ object Quiet {
     @Volatile @JvmField var on = DEFAULT
 
     /** counters that are still counted with the switch on: the battery line itself and the words (the data screen's word count) */
-    @JvmStatic fun countsAnyway(name: String): Boolean = name.startsWith("cpu.") || name.startsWith("words.") || name == "chars_typed"
+    @JvmStatic fun countsAnyway(name: String): Boolean = name.startsWith("cpu.") || name.startsWith("words.") || name.startsWith(dev.vibeboard.engine.FnKeys.PREFIX) /* what the function keys learn from (only with that option) */ || name == "chars_typed"
 }
 
 /**

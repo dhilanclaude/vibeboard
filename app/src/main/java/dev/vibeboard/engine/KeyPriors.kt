@@ -1183,6 +1183,10 @@ object KeyPriors {
         if (why != null) { why[0] = -1; why[1] = -1 }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         if (!oldRule) {
+            if (FnKeys.plays(keyboard, stock)) {   // "Key shapes over function keys" (off by default): a touch printed on a function key
+                val c = FnKeys.decide(s, keyboard, x, y, stock, why)
+                return if (c == TapField.KEEP) stock else keyFor(keyboard, c) ?: stock
+            }
             val code = s.field(mode).decide(x.toDouble(), y.toDouble(), pc, why)
             return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }
         }
@@ -1366,6 +1370,7 @@ class PriorTouch {
         if (first) {
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
+            if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out) } catch (_: Throwable) {}
         }
         return out
     }

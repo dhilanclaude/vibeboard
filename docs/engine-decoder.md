@@ -5324,3 +5324,25 @@ Two models at once (section 84) says the comparison model runs at the lowest pri
 
 ### The haptics decision table for the test hook
 `HapticPlanner.tableLines()` renders the whole pure decision table (5 device classes x 8 profiles x press/release x 6 strengths, and the events) as text, `tableSha()` its checksum; the hidden test hook logs it when `vb_test_haptics.txt` is in the files directory at a field start, for an acceptance step; `HapticPlannerTableTest` pins the shape, the rules (strength 0 plays nothing, the oldest class falls back to the system vibration, a release is one pulse, every profile's press is its own) and the checksum.
+
+## 123. Key shapes over function keys (branch function-key-targets; setting `vb_function_key_targets`, off by default: nothing changes and nothing is counted until it is switched on; no rule version change, export schema unchanged)
+
+**What the user sees.** Typing accuracy has "Key shapes over function keys" under "Show key shapes", off by default and gray while the key targets are off. On: a tap near the edge of Shift, 123, the language key, Emoji, Backspace or Enter may go to the letter, space bar, comma or period beside it. The middle of these keys always stays theirs, and they never gain area. Without a ready context (the first tap of a field, a password field, key targets paused) they keep their whole key as before.
+
+**The decision** (`TapField.decideFunction`, `FunctionKeys`, `FnKeys`). Only a touch whose printed cell is a function key's comes here, so every letter's border with every other letter is what it was. The function key scores with the touch term alone, a neighbor (sharing a border with it; digits left out) with its touch term plus its lead gamma (ln P(k | context) - ln share) + correction, at most 2 nats (`MAX_LEAD`), faded out toward the middle of the function key by Balanced's smooth core, in every mode. A neighbor that does not have the nearest point of its own cell takes nothing, so what it takes is one piece with its region. The text does not say when a function key is wanted, so its share is not a prediction: it is how often that key is pressed on purpose among all presses, at a word start and inside a word, learned from the counters and shrunk to a starting value (300 pseudo-presses).
+
+**Slips** (`FnWatch`, main thread, memory only). What a press was is read from the keys after it. It was a slip if it was undone at once and the next key is one whose cell is within a key of the touch: Emoji, 123 or the language key switched back without being used; Shift pressed again, not as a double tap; the character Backspace deleted typed again; Enter followed by Backspace. Used for what it is, it was meant. Everything else is unknown and is not learned from. A touch that went to a neighbor was a slip if its character stays, and meant if it is deleted at once and the function key pressed. Only meant presses make up a key's share; the correction is ln((slips + 4) / (expected + 4)) within 2 nats, where expected is the sum of the slip's probabilities the touch term and the context gave the same presses. An Enter that sends a message cannot be recognized as a slip.
+
+**Numbers.** No public data has taps on function keys, so this is a simulation only (`FunctionKeysTest.whatItCostsAndWhatItGains`: Gaussian taps with a 4 % x 4 tail aimed at an emoji key and at x, z, comma and the space bar's end beside it; Balanced at weight 1.0 with the tail; the context gives the neighbor 0.1, 0.5 or 0.9; share 0.0005 or 0.004):
+
+| largest lead | taps meant for Emoji lost (width 0.22 / 0.28) | slips into Emoji that go to the aimed key | smallest share of its cell a function key keeps, any prior and width | new islands in 60 maps |
+|---|---|---|---|---|
+| 2 (taken) | 2-5 % / 8-16 % | 61-72 % | 0.44 | 0 |
+| 3 | 4-10 % / 11-29 % | 72-85 % | 0.35 | 1 |
+| 4 | 6-16 % / 15-38 % | 78-88 % | 0.24 | 3 |
+
+With a share of 0.05 (Backspace's start) 0.4-4 % of the meant taps are lost at lead 2. The starting shares, the weights and the bounds are assumptions (docs/constants-provenance.md).
+
+**Drawing.** The shapes' lines follow the decision. With Key borders on, a letter's shape is drawn over the part of the function key it took; the space bar, comma and period keep their printed shape there, as they do everywhere, though their taps follow the decision.
+
+**Not changed, not verified.** The shadows that compare other rules and the learner of the context weight leave out a tap that came from a function key. Moving labels ignore what a key took of a function key. Not verified: a phone, and whether the slip rules find most slips.

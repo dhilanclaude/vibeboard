@@ -110,6 +110,7 @@ object KeyTargetShadow : KeyTargetHook {
             val taps = job.taps
             var withModel = 0; var mode: String? = null
             for (t in taps) {
+                if (t.fromFunction) continue   // these rules know nothing of the function keys
                 val s = t.priorSnap as? KeyPriors.Snapshot ?: continue
                 if (s.model == null) continue
                 withModel++
@@ -169,6 +170,7 @@ object KeyTargetShadow : KeyTargetHook {
             var any = false
             for (k in 0 until n) {
                 val t = job.labels[k].tap
+                if (t.fromFunction) continue   // these rules know nothing of the function keys
                 val s = t.priorSnap as? KeyPriors.Snapshot ?: continue
                 if (job.states[k] < 0 || k >= static.size) continue
                 any = true

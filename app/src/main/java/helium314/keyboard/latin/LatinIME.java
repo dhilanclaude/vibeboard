@@ -1525,6 +1525,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
         if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: nothing is sent to the editor while the inspector is typed into
+        dev.vibeboard.engine.FnKeys.forget(); // vibeboard
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
         dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a pick starts a new position like a key
         if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard

@@ -111,7 +111,7 @@ object ModesShadow {
      * word kept as typed (plain), 1 autocorrected, 2 picked or corrected (the live learner's tiers).
      */
     @JvmStatic fun observe(t: Tap, target: Int, plain: Boolean, store: StatsStore, week: Int, tier: Int = if (plain) 0 else 2) {
-        if (!on) return
+        if (!on || t.fromFunction) return
         try {
             val s = t.priorSnap as? KeyPriors.Snapshot ?: return
             if (t.priorState != KeyPriors.READY_SAME && t.priorState != KeyPriors.READY_CHANGED) return

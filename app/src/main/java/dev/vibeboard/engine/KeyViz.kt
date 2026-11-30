@@ -678,7 +678,7 @@ object KeyViz {
 
     /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
     /** the decision rule in force: switching Protected and Free, a new context weight or holding the key targets must redraw the shapes even when the prior is the same */
-    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" } catch (_: Throwable) { "" }
+    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}" else "") } catch (_: Throwable) { "" }
 
     private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
         if (l.rule != ruleKey()) return false

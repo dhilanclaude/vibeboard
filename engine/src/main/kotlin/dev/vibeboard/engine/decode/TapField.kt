@@ -182,8 +182,8 @@ class TapFieldParams(
  * give it, and with a prior the edge slides with the two keys' prior terms like every other border. Guards: at most 0.3 pitch up, never down, never
  * closer than a quarter pitch below the letter's learned center.
  *
- * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and never lose area: a touch in
- * their printed cell stays theirs. Immutable; any thread.
+ * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and, with [decide], never lose area: a
+ * touch in their printed cell stays theirs (with the option "Key shapes over function keys" such a touch is decided by [decideFunction]). Immutable; any thread.
  */
 class TapField(
     val geometry: KeyboardGeometry,
@@ -451,6 +451,51 @@ class TapField(
     }
 
     /**
+     * The key for a touch at ([x], [y]) printed on the function key with the cell [cell] (not a candidate): the code of the candidate that takes it, or
+     * [KEEP]. The function key scores with the same touch term as a candidate (its center stretched to a segment when it is wide) and no context; a
+     * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share]) + [bias], at most [FunctionKeys.MAX_LEAD], times the weight
+     * of the smooth core around the function key's middle ([TapFieldParams.BALANCED_CORE], in every mode), in which the key keeps the touch whatever
+     * the candidates' learned centers say. A candidate that does not have the nearest point of its own cell takes nothing (no islands). A candidate the context does not expect leads by a negative amount, and a candidate's own cell is never
+     * touched by this function: the function keys only lose area. Without a prior: [KEEP]. [why] as in [decide]. [odds] (null or size >= 1): the best
+     * candidate's score less the function key's without [bias] (nats; negative infinity when none is in play), for the learner of the correction.
+     */
+    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null): Int {
+        if (why != null) { why[0] = -2; why[1] = -2 }
+        if (odds != null) odds[0] = Double.NEGATIVE_INFINITY
+        if (prior == null) return KEEP
+        val w = taperWeight(cell, x, y, TapFieldParams.BALANCED_CORE, TapFieldParams.BALANCED_TAPER_END)
+        if (w <= 0.0) return KEEP
+        val half = max(0.0, (cell.w - pitch) / 2)
+        val dx = max(max(cell.cx - half - x, x - cell.cx - half), 0.0); val dy = y - cell.cy
+        val sf = ownTouch(-dx * dx * inv - dy * dy * invY)
+        val lnShare = ln(max(share, FunctionKeys.MIN_SHARE))
+        var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY
+        var mask = 1 shl 25
+        for (i in 0 until n) {
+            if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
+            val pen = reachPenalty(i, x, y)
+            if (pen < 0) continue
+            mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
+            val raw = params.gamma * (lnP[i] - lnShare)
+            val t = logTouchIdx(i, x, y) - pen
+            fun lead(v: Double) = min(v, FunctionKeys.MAX_LEAD).let { if (it > 0) w * it else it }
+            val s = t + lead(raw + bias)
+            if (s > bs) { bs = s; best = i }
+            if (odds != null) ob = max(ob, t + lead(raw) - sf)
+        }
+        if (odds != null) odds[0] = ob
+        // only a key that has the point of its own cell nearest to the touch: what it takes is then one piece with the rest of its region
+        if (best >= 0) {
+            val k = keys[best]; val e = 0.01 * pitch
+            val px = x.coerceIn(k.cx - k.w / 2 + e, k.cx + k.w / 2 - e); val py = y.coerceIn(k.cy - k.h / 2 + e, k.cy + k.h / 2 - e)
+            if (decide(px, py, codes[best]) != codes[best]) { best = -1; mask = mask or (1 shl 29) }
+        }
+        val c = if (best < 0) KEEP else codes[best]
+        if (why != null) { why[0] = mask; why[1] = c }
+        return c
+    }
+
+    /**
      * Among the keys this function could give a touch at ([x], [y]) printed on [printed] (near the touch and not past a function key, as in [decide]),
      * the one other than [exclude] whose touch term is highest; -1 if there is none. The competitor of a tap in the per-tap record.
      */
@@ -477,13 +522,11 @@ class TapField(
     }
 
     /** the smooth core's weight on another key's context lead over the printed key [pk] at ([x], [y]) (see [TapFieldParams.taper]) */
-    private fun taperWeight(pk: Key, x: Double, y: Double): Double {
+    private fun taperWeight(pk: Key, x: Double, y: Double, u0: Double = taperE, u1: Double = taperEndE): Double {
         val ax = 2 * (x - pk.cx) / pk.w; val ay = 2 * (y - pk.cy) / pk.h
         val a2 = ax * ax; val b2 = ay * ay
         val u = sqrt(sqrt(a2 * a2 + b2 * b2))
-        val u0 = taperE
         if (u <= u0) return 0.0
-        val u1 = taperEndE
         if (u >= u1) return 1.0
         val t = (u - u0) / (u1 - u0)
         return t * t * (3 - 2 * t)
@@ -537,6 +580,9 @@ class TapField(
     }
 
     companion object {
+        /** [decideFunction]: the function key keeps the touch */
+        const val KEEP = Int.MIN_VALUE
+
         /**
          * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
          * nats below the letter's own (a neighbor's share is at most a half), above the widest gap the context term could open at the first context weight (0.5 x ln 10^4 = 4.6). A
