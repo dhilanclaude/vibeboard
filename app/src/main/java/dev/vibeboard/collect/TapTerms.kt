@@ -86,7 +86,7 @@ object TapTerms {
         val rl = field.lnPrior(target) - mx; val rc = field.lnPrior(comp) - mx
         if (!rl.isFinite() || !rc.isFinite()) return null
         val rp = if (field.isCandidate(pc)) field.lnPrior(pc) - mx else rl
-        return dev.vibeboard.engine.learn.GammaTap(ltT - ltC, rl, rc, if (rp.isFinite()) rp else rl, field.inCore(x, y, pc), target == pc, comp == pc)
+        return dev.vibeboard.engine.learn.GammaTap(ltT - ltC, rl, rc, if (rp.isFinite()) rp else rl, field.inCore(x, y, pc), target == pc, comp == pc, field.capInEffect)
     }
 
     private fun compute(t: Tap, target: Int): IntArray {

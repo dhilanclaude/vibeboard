@@ -243,6 +243,8 @@ class TapField(
     private val restCore: Boolean = atRest && params.taper == 0.0 && params.core == 0.0
     private val taperE: Double = if (restCore) TapFieldParams.BALANCED_CORE else params.taper
     private val taperEndE: Double = if (restCore) TapFieldParams.BALANCED_TAPER_END else params.taperEnd
+    /** the cap on the context lead this field applies (nats; [TapFieldParams.capNats], or Balanced's at rest with [TapFieldParams.restLimits]): the learner of the context weight models the decision with it */
+    val capInEffect: Double get() = capE
     /** the prior term of each candidate (cap applied, core not: that depends on the touch) */
     private val term = DoubleArray(n)
     /** the floored log prior of each candidate the context term is made of (NaN without a prior) and the largest of them (the learner of gamma reads them) */

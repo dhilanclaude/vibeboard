@@ -17,12 +17,15 @@ import kotlin.math.sqrt
  * (Protected); [labelPrinted] / [compPrinted]: the label / the competitor is the printed key.
  */
 class GammaTap(val dTouch: Double, val rLabel: Double, val rComp: Double, val rPrinted: Double = rLabel, val core: Boolean = false,
-               val labelPrinted: Boolean = false, val compPrinted: Boolean = false) {
+               val labelPrinted: Boolean = false, val compPrinted: Boolean = false,
+               /** the cap the field applied to this tap when it differs from the mode's (Free at a word start: Balanced's; TapField.capInEffect); NaN: the mode's */
+               val capNats: Double = Double.NaN) {
     /**
-     * The label's decision margin over the competitor at the context weight [g] under the cap [cap] (TapField: a key's context term is
+     * The label's decision margin over the competitor at the context weight [g] under the cap [capMode] of the mode, or this tap's own [capNats] (TapField: a key's context term is
      * max(g (ln P - max ln P), -cap); inside the core no key but the printed one gains more from the context than the printed key). Positive: the label wins.
      */
-    fun margin(g: Double, cap: Double): Double {
+    fun margin(g: Double, capMode: Double): Double {
+        val cap = if (capNats.isNaN()) capMode else capNats
         var tl = max(g * rLabel, -cap); var tc = max(g * rComp, -cap)
         if (core) { val tp = max(g * rPrinted, -cap); if (!labelPrinted) tl = min(tl, tp); if (!compPrinted) tc = min(tc, tp) }
         return dTouch + tl - tc

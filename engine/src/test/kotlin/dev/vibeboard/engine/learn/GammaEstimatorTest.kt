@@ -106,7 +106,7 @@ class GammaEstimatorTest {
                 val a = codes[r.nextInt(codes.size)]; val b = codes[r.nextInt(codes.size)]
                 if (a == b) continue
                 val mx = f.maxLnPrior
-                val tap = GammaTap(0.7, f.lnPrior(a) - mx, f.lnPrior(b) - mx)
+                val tap = GammaTap(0.7, f.lnPrior(a) - mx, f.lnPrior(b) - mx, capNats = f.capInEffect)   // Free at a word start (touches 0) applies Balanced's cap
                 assertEquals(0.7 + f.term(a) - f.term(b), tap.margin(params.gamma, params.capNats), 1e-9)
             }
         }
