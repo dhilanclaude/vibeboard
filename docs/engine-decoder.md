@@ -5226,3 +5226,39 @@ shape (`KeyBorders.anchorShift`: the shift of the shape's middle and top from th
 
 **Not done / limits.** The "Glide between key shapes" setting does not animate the filled shapes (they change in one frame, with their labels). A region that is not reached by any ray from a key's
 middle (an island away from every seed) is not found, as in the lines. In Free with a strong context some shapes are irregular, as the regions are.
+
+## 119. Sliding off a key, and the period key's menu (branch p3-batch4; no rule version change, defaults generation unchanged, export schema unchanged)
+
+**Sliding off a key opens its long-press menu (a switch and a distance).** The shortcut is `SlideOpensPopup` (Vibeboard's own, not HeliBoard's): with swipe typing off, a touch on a key that has a
+menu opens the menu as soon as the finger has moved more than a fraction of the key's width from where it went down, as if the long-press timer had fired at the finger. The fraction was a
+constant, 0.5 (half a key). Now:
+- `vb_slide_opens_popup` (the switch, unchanged key, default on = what the keyboard did) is "Sliding off a key opens its long-press menu", and the new `vb_slide_opens_popup_distance` (an int, percent of
+  the key's width, 25 to 100 in steps of 5, default 50 = the old constant) is "How far the finger must slide", gray while the switch is off. `vb_slide_opens_popup_letters` ("Also on letter keys")
+  moves with them and is gray while the switch is off or swipe typing is on. All three rows moved from the Preferences screen to Typing accuracy, next to "Long-press symbols use" and "Add each key's own
+  letter to its long-press menu", and are in the settings search under that screen. A stored value outside the range is held to it when read (`VbStartSettings.slideOpensPopupPercent`).
+- With the switch off, `PointerTracker` takes the inherited path: the long-press timer opens the menu (it is not cancelled by moving inside the key), a finger that stays on its key until it lifts
+  types that key as a tap does, and a finger that moves on to another key (past the edge and the key-hysteresis distance, 8 dp) is dragged onto it: the lift types the key under the finger (HeliBoard's
+  key selection by dragging; on the emulator a fast slide of 1.6 key widths to the right from "e" typed "r", one of 0.7 widths typed "e"), and holding there opens that key's menu. With the switch on,
+  a slide that opens the menu goes on as before (the entry under the finger is typed at the lift).
+- Interplay. Swipe typing on: the shortcut is never offered for a letter key (the slide is the swipe; `SlideOpensPopup.inputModeFree`), other keys such as the period keep it, so the summary says so and the
+  letters row is gray. The swipe start allowance (build 124) and the long-press timeout are untouched: the allowance only acts when swipe typing is on. "Long-press symbols use": the shortcut calls the same
+  `onLongPressed` as the timer, so the key whose symbol or menu is used is chosen from the touch-down point by the rule in both cases. "Add each key's own letter to its long-press menu": the own letter is part of
+  the menu that opens; with the shortcut off it is reached by a long press and a short slide. Tests: `SlideOpensPopupTest` (the distance, its range, the default equal to the old constant, the switch).
+
+**The period key's long-press menu.** In English, in ordinary text fields, the menu holds "?" (the first entry, the one a long press that does not slide types) and "!" only, because the other marks are on
+keys of their own or on long presses of other keys. The English subtypes use the layout `swiftkey_functional` whose period key listed the whole punctuation set itself (and had no other source: its
+group id switches off the default popups), so that list is now `?` and `!`. HeliBoard's own English layouts (qwerty and the others) get the period's menu from the language's key texts, and English has no
+file there, so the built-in default list applies; for the language "en" that default is now `?`, `!` as well (`LocaleKeyboardInfos`). Other languages keep their lists (the de default and the es, ca,
+bn, hi... files). Address fields (with "Special keys in URL fields" on) and e-mail fields keep the menu of top-level domains; with the switch off, or HeliBoard's "show TLD popup keys" off, the ordinary
+menu of the field is now `?`, `!`. On the symbols pages the menu stays "…". The inherited settings: the popup key sources ("more popup keys": more, all) add their full punctuation list behind
+the two on layouts that take the menu from the language's texts (HeliBoard's own layouts; the shipped English layout lists its two entries itself and ignores them); "Remove redundant popups", the number
+row and its hints, and the popup order do not touch the period key (checked in `VbPeriodPopupTest` on both kinds of layout). This is a layout default, so it applies to existing installs on the next keyboard
+build (intended).
+
+**Firefox page inputs are not the address bar.** `VbCollect.fieldClassOf` took any single-line field of a Mozilla package with the Go action for the address bar, whatever variation it declared (builds 116 and
+117). Recorded with Firefox for Android 161 on an emulator (the editor's `dumpsys input_method`): the real address bar declares input type 0x11 (the URI variation) and options 0x2000002 (Go, no fullscreen), so it
+never needed the rule; an input of a web page declares 0x480a1 (web-edit-text, auto-correct) with options 0x12000002 when it is the only input of a form (Go) or 0x12000001 outside a form (the same with and without
+autocomplete / autocorrect attributes), a textarea 0x4c0a1 with 0x12000001, type=email 0x21, and type=url or type=search 0x11 (declared like the bar and not to be told apart from it). The rule is gone: only the declared
+variation makes an address or e-mail field (`VbCollect.variationClass`), so a page's search box is an ordinary field (moving keys, corrections as the page's flags ask) and a page input of type url or search stays an
+address field. Other special cases in that function: none for Chrome (its address bar declares 0x80011, the URI variation); the password, lock-screen, own-app, no-learning and incognito rules are unchanged.
+Test: `UrlFieldClassTest` with the recorded values.
