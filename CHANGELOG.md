@@ -11,6 +11,25 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Not yet in a published build (on the main branch)
+
+These changes are in the source, built and tested, and will come with the next pre-release. Development builds (`0.3.2-devN`) and the
+release candidates built from `main` (`0.3.1-rc8`) are not published as releases.
+
+- **Share statistics with the developer (optional).** Settings > Your data and privacy > "Share statistics with the developer" makes a small
+  file of numbers only (how taps land on the keys, how often corrections act, which switches are on; no text of any kind, no device model),
+  shows you exactly what it holds, and only if you tap Share hands it to Android's share sheet. Nothing is sent by the keyboard, which still
+  has no internet permission.
+- **Trust taps more in acronyms** (Settings > Typing accuracy, on by default). In a word that looks like an acronym or initialism (Caps Lock on,
+  two or more capitals typed with Shift, or the start of an acronym you have typed before) the keyboard leans less on its guess of the next
+  letter and the word correction leaves the word alone, so "the LLM and the GPU" stays as typed.
+- The language model's answer for the word you are typing comes before the model's key table for the next word.
+- More tests before a release: the keyboard at rest with the shipped settings and every combination of changed defaults are checked, so that
+  the distorted key areas of 0.3.1-rc2 cannot return unnoticed. No default setting changed.
+- For people who build the project: JDK 21 is documented as the requirement (the unit tests need it); a Nix development shell (`flake.nix`);
+  a test no longer writes to the home folder; the inherited HeliBoard contribution guide was replaced by this repository's CONTRIBUTING.md; issue
+  and pull request templates, SECURITY.md and this changelog. Thanks to dmanam for pull requests #1, #2 and #4.
+
 ## 0.3.1-rc7 (2026-11-30, pre-release)
 
 - Fixes a serious problem of 0.3.1-rc2: on a new install, in an empty text field, the number keys shrank to small patches and the letters
