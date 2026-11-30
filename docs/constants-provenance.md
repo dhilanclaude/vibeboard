@@ -85,7 +85,66 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | LiveParams.CHAT_LETTER_BONUS | 4.0 | simulation | section "Short words" |
 | LiveParams.P_OMIT_HYPHEN | 0.2 | simulation | section "Hyphens" |
 | LiveParams.P_STRAY_SPACE | 0.001 | assumption | generic round value (section "Stray spaces") |
-| LiveParams.JOIN_MARGIN | 5.0 | simulation | section "Stray spaces" |
+| LiveParams.JOIN_MARGIN | 4.0 | simulation | public typists (How We Type per-typist simulation, 40 training / 20 held-out typists), section "The constants against public typists"; earlier 5 (section "Stray spaces") |
 | LiveParams.P_DOUBLE_SPACE | 0.0005 | assumption | generic round value (double-space period) |
 | LiveParams.END_MARGIN | 4.0 | simulation | rule 21 |
 | LiveParams.P_BKSP_LETTER | 0.9 | assumption | round value (section "A Backspace tap read as a missed letter") |
+
+## KeyPriors.kt (key decisions: context weights, caps, preferences)
+
+| constant | value | class | source |
+|---|---|---|---|
+| KeyPriors.PREF | "vb_key_priors" | design | preference key of the earlier on/off switch (true means Protected, false Off, until the Key targets setting has been chosen) |
+| KeyPriors.DEFAULT | false | design | switch default of the earlier on/off switch |
+| KeyPriors.MODE_PREF | "vb_key_targets" | design | preference key of the "Key targets" setting (off, protected, balanced or free) |
+| KeyPriors.LABELS_PROTECTED_PREF | "vb_key_labels_protected" | design | preference key of "Move key labels" in Protected |
+| KeyPriors.LABELS_FREE_PREF | "vb_key_labels_free" | design | preference key of "Move key labels" in Free (Balanced follows it) |
+| KeyPriors.LABELS_PROTECTED_DEFAULT | true | design | switch default: labels move in Protected |
+| KeyPriors.LABELS_FREE_DEFAULT | true | design | switch default: labels move in Free and Balanced |
+| KeyPriors.PAUSE_KEY_PREF | "vb_key_targets_pause_button" | design | preference key of the setting that shows a button to hold the key targets still |
+| KeyPriors.PAUSE_KEY_DEFAULT | false | design | switch default: the pause button is hidden |
+| KeyPriors.PREF_TOUCH_TAIL | "vb_touch_tail" | design | preference key of the touch term with a tail |
+| KeyPriors.DEFAULT_TOUCH_TAIL | true | design | switch default: the touch term with a tail is on (docs/engine-decoder.md "A touch term with a tail") |
+| KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
+| KeyPriors.GAMMA_TAIL_BALANCED | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
+| KeyPriors.GAMMA_TAIL_FREE | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
+| KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20); the weight the learner starts from |
+| KeyPriors.CAP_NATS | 3.0 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20) |
+| KeyPriors.CORE | 0.5 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); the core of a key's cell |
+| KeyPriors.UNKNOWN_FLOOR | 0.05 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); floor for a letter the model does not know |
+| KeyPriors.REACH | 1.0 | geometry | one letter pitch: the prior may only choose a key whose cell is that close to the touch (docs/engine-decoder.md section 34) |
+| KeyPriors.YIELD_REPAIR_MS | 15L | assumption | how long the missing-space repair waits at most for a due prior (milliseconds); a round value for thread scheduling, no data |
+| KeyPriors.KEEP | 12 | assumption | number of priors kept for states that may recur or were computed ahead; a round value for the cache, no data |
+| KeyPriors.AHEAD_QUEUE | 3 | assumption | number of computations ahead waiting at most; a round value for the queue, no data |
+| KeyPriors.THREAD | "vb-key-prior" | design | name of the prior's worker thread |
+| KeyPriors.KNOB_FILE | "vb_debug_prior" | design | name of the debug knob file (tests and comparisons only) |
+| KeyPriors.AHEAD_ID | -1L | design | sentinel id for a computation ahead |
+| KeyPriors.URL_PREF | "vb_offsets_in_url_fields" | design | preference key of "Use my key centers in address fields" |
+| KeyPriors.URL_DEFAULT | true | design | switch default: the learned centers are used in web-address fields |
+| KeyPriors.WHY_NONE | 0 | design | counter code (prior.why.NAME): no reason, the prior was ready |
+| KeyPriors.WHY_RUNNING | 1 | design | counter code: the job for the state was computing |
+| KeyPriors.WHY_QUEUED | 2 | design | counter code: the state was requested, its job had not started |
+| KeyPriors.WHY_SUPERSEDED | 3 | design | counter code: the thread was still busy with the job of a replaced state |
+| KeyPriors.WHY_LOCK | 4 | design | counter code: the job waited for the decoder, busy with other work |
+| KeyPriors.WHY_REBUILD | 5 | design | counter code: the decoder or the lexicon was being built |
+| KeyPriors.WHY_FIELD | 6 | design | counter code: the first tap in a field |
+| KeyPriors.WHY_MOVED | 7 | design | counter code: the cursor moved or the context changed outside typing |
+| KeyPriors.WHY_NO_TAPS | 8 | design | counter code: no prior possible for the state (unknown word, no taps, taps of several layouts) |
+| KeyPriors.WHY_FAILED | 9 | design | counter code: the job failed |
+| KeyPriors.WHY_ROLLOVER | 10 | design | counter code: a second finger went down while the first was down, and nothing was computed ahead |
+| KeyPriors.WHY_GEOMETRY | 11 | design | counter code: the prior of the state was for another layout |
+| KeyPriors.WHY_BEHIND_AHEAD | 12 | design | counter code: the thread was busy computing ahead for another state |
+| KeyPriors.CAUSE_OTHER | 0 | design | counter code (prior.ws.cause.NAME): any other cause of a word-start state |
+| KeyPriors.CAUSE_SPACE | 1 | design | counter code: a plain Space after a word |
+| KeyPriors.CAUSE_SPACE_CORRECTED | 2 | design | counter code: a Space that changed the word (an autocorrection) |
+| KeyPriors.CAUSE_PUNCT | 3 | design | counter code: a punctuation mark committed the word |
+| KeyPriors.CAUSE_ENTER | 4 | design | counter code: Enter |
+| KeyPriors.CAUSE_BACKSPACE | 5 | design | counter code: Backspace |
+| KeyPriors.CAUSE_PICK | 6 | design | counter code: a suggestion was picked |
+| KeyPriors.CAUSE_FIELD | 7 | design | counter code: a field started or the keyboard was shown |
+| KeyPriors.CAUSE_MOVED | 8 | design | counter code: the cursor moved or a word was re-opened |
+| KeyPriors.DOWN_MAX_MS | 1500L | assumption | how long a computation ahead for a finger that is down stays valid (milliseconds); a round bound on a cache entry, no data |
+| KeyPriors.NOT_IN_PLAY | 0 | design | outcome code for the collector: the prior was not in play |
+| KeyPriors.NOT_READY | 1 | design | outcome code: in play but not ready (late or missing) |
+| KeyPriors.READY_SAME | 2 | design | outcome code: ready and the key unchanged |
+| KeyPriors.READY_CHANGED | 3 | design | outcome code: ready and it changed the key |

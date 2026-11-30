@@ -30,9 +30,11 @@ object LiveParams {
     const val CHAT_LETTER_BONUS = 4.0
     /** probability that the hyphen of a hyphenated dictionary word was not typed (DecoderParams.pOmitHyphen) */
     const val P_OMIT_HYPHEN = 0.2
-    /** stray spaces: the prior of a Space tap inside a word that was not meant at all, and the margin a join needs */
+    /** stray spaces: the prior of a Space tap inside a word that was not meant at all, and the margin a join needs (4 nats since rule version 31: public
+     * typists of How We Type, docs/engine-decoder.md "The constants against public typists": on held-out typists sentences with a stray space have 0.2
+     * points fewer words wrong than with 5, clean sentences none more) */
     const val P_STRAY_SPACE = 0.001
-    const val JOIN_MARGIN = 5.0
+    const val JOIN_MARGIN = 4.0
     /** a word's end and two Space taps both meant (the double-space period): the prior against the first tap read as the word's last letter, and the margin that reading needs */
     const val P_DOUBLE_SPACE = 0.0005
     const val END_MARGIN = 4.0
