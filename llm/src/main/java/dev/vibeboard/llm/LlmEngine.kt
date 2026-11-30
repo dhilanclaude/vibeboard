@@ -530,7 +530,7 @@ class LlmEngine(
             if (running) backend.cancelSafely()
             wake.signalAll()
         }
-        thread.join(waitMs)
+        if (waitMs > 0) thread.join(waitMs)   // waitMs <= 0: never wait (the service's main thread calls it from onDestroy)
     }
 
     // ---- scheduling ----
