@@ -702,6 +702,8 @@ object VbCollect {
 
     /** tests: kept swipes waiting for their batch */
     @JvmStatic fun swipeBatchSizeForTest(): Int = rt?.collector?.swipeBatchSize() ?: 0
+    /** the test hook's stores log: sizes of the touch statistics in memory (numbers only) */
+    @JvmStatic fun testCounts(): String = rt?.data?.stats?.let { s -> "chars=${s.counterTotal(Counter.CHARS)} ctotal=${s.counterSums("").values.sum()}" } ?: "chars=-1 ctotal=-1"
 
     // ---- composing text and commits
 
