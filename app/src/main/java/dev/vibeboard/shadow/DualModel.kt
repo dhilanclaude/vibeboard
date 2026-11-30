@@ -36,6 +36,20 @@ object DualModel {
     /** how long a comparison request waits for the live model to finish what it has just answered (ms) before it counts as skipped */
     const val GATE_MS = 25L
     private const val MEMORY_EVERY_MS = 300_000L
+    /**
+     * The comparison model also skips its turn while the phone looks loaded (2026-11-30): for [LOAD_BACKOFF_MS] after a live decision that was late (the cascade timed out at the commit) or whose model call took
+     * longer than [SLOW_LIVE_CALL_MS] wall time, so that it never adds its CPU to a moment in which the live model is already slow. Counted as skipped ("dual.skipped_load"), status 2 in the record.
+     */
+    const val LOAD_BACKOFF_MS = 3_000L
+    const val SLOW_LIVE_CALL_MS = 80L
+    @Volatile private var loadedUntilMs = 0L
+    private fun nowMs() = System.nanoTime() / 1_000_000L
+    /** the live model was late or slow just now (any thread) */
+    @JvmStatic fun noteLiveLate() { loadedUntilMs = nowMs() + LOAD_BACKOFF_MS }
+    /** the comparison model is held back because of [noteLiveLate] */
+    @JvmStatic fun underLoad(): Boolean = nowMs() < loadedUntilMs
+    /** tests */
+    @JvmStatic fun resetLoadForTest() { loadedUntilMs = 0L }
 
     @JvmStatic fun init(context: Context, p: SharedPreferences?) {
         app = context.applicationContext; prefs = p
@@ -81,6 +95,7 @@ object DualModel {
         if (!on() || Quiet.on || !Keep.allowed(t.keepTicket)) return
         val e = engine() ?: return
         t.liveProfile = ModelProfiles.active; t.cmpProfile = LlmRuntime.comparisonProfile
+        if (underLoad()) { t.cmpStatus = DualLog.SKIPPED_BUSY; VbCollect.countOnly("dual.skipped_load"); return }
         if (e.state != LlmEngine.State.Ready) { t.cmpStatus = DualLog.SKIPPED_NOT_READY; wake(); return }
         t.cmpStatus = DualLog.NO_ANSWER
         VbCollect.countOnly("dual.asked")
@@ -128,7 +143,7 @@ object DualModel {
     private fun rssKb(): Long = try { java.io.File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmRSS:") }?.filter { it.isDigit() }?.toLongOrNull() ?: 0L } catch (_: Throwable) { 0L }
 
     /** each model's calls while the comparison is on (wall and CPU of the model's threads, microseconds): the cost of the shadow, and of each model per call */
-    @JvmStatic fun liveCall(wallNs: Long, cpuNs: Long) { if (on()) calls("dual.live.", wallNs, cpuNs) }
+    @JvmStatic fun liveCall(wallNs: Long, cpuNs: Long) { if (on()) { calls("dual.live.", wallNs, cpuNs); if (wallNs / 1_000_000L > SLOW_LIVE_CALL_MS) noteLiveLate() } }
     private fun cmpCall(wallNs: Long, cpuNs: Long) { if (Quiet.on || !Keep.allowed()) return; calls("dual.cmp.", wallNs, cpuNs) }
     private fun calls(p: String, wallNs: Long, cpuNs: Long) {
         VbCollect.countOnly(p + "calls"); VbCollect.countOnly(p + "wall_us", wallNs / 1000); VbCollect.countOnly(p + "cpu_us", cpuNs.coerceAtLeast(0L) / 1000)
