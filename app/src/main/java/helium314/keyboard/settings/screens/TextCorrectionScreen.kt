@@ -70,6 +70,7 @@ fun TextCorrectionScreen(
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
         if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
         if (autocorrectEnabled) Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT else null,
+        VbTypingSettings.PREF_CORRECT_ON_ENTER,
         Settings.PREF_AUTO_CAP,
         VbTypingSettings.PREF_AUTOCAP_MESSAGE_START,
         VbTypingSettings.PREF_AUTOCAP_LINE_BREAK,
@@ -202,6 +203,12 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.auto_cap, R.string.auto_cap_summary
     ) {
         SwitchPreference(it, Defaults.PREF_AUTO_CAP)
+    },
+    // vibeboard: Enter ends a word like Space does; off: the word is committed exactly as typed (on = what the keyboard always did)
+    Setting(context, VbTypingSettings.PREF_CORRECT_ON_ENTER,
+        R.string.vb_correct_on_enter, R.string.vb_correct_on_enter_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_CORRECT_ON_ENTER)
     },
     // vibeboard: two exceptions to the sentence capital, shown gray while auto-capitalization is off; on = what the keyboard always did
     Setting(context, VbTypingSettings.PREF_AUTOCAP_MESSAGE_START,
