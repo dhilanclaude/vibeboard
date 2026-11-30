@@ -30,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -70,13 +71,14 @@ fun ShareScreen(onClickBack: () -> Unit) {
             if (showFile && b is Built.Ready) {
                 Column(Modifier.fillMaxSize().padding(innerPadding)) {
                     Text(stringResource(R.string.vb_share_view_title), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
+                    val fg = MaterialTheme.colorScheme.onSurface.toArgb()   // the text view does not take the Compose theme by itself (its default color was nearly the color of the page)
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { c -> TextView(c).apply {
                                 typeface = Typeface.MONOSPACE; textSize = 10f; movementMethod = ScrollingMovementMethod(); isVerticalScrollBarEnabled = true
                             } },
-                            update = { tv -> if (tv.text.length != b.result.text.length) tv.text = b.result.text },
+                            update = { tv -> tv.setTextColor(fg); if (tv.text.length != b.result.text.length) tv.text = b.result.text },
                         )
                     }
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {
