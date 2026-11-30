@@ -66,6 +66,7 @@ class VbDefaultsTest {
         D("vb_key_priors_model", dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT, true),
         D("vb_key_targets", dev.vibeboard.engine.KeyPriors.MODE_PREF, dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref, "balanced"),   // generation 1 (was off)
         D("vb_learn_gamma", dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA, true),
+        D("vb_learn_emails", dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_EMAILS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_EMAILS, true),
         D("vb_learn_on_restore", dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_ON_RESTORE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_ON_RESTORE, true),
         D("vb_learned_capitals", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CAPITALS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS, true),
         D("vb_learned_corrections", dev.vibeboard.typing.VbTypingSettings.PREF_LEARNED_CORRECTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS, true),
@@ -239,6 +240,7 @@ class VbDefaultsTest {
         VbTypingSettings.PREF_KEEP_LOWERCASE=VbTypingSettings.DEFAULT_KEEP_LOWERCASE
         VbTypingSettings.PREF_LEARNED_CAPITALS=VbTypingSettings.DEFAULT_LEARNED_CAPITALS
         VbTypingSettings.PREF_LEARNED_CORRECTIONS=VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS
+        VbTypingSettings.PREF_LEARN_EMAILS=VbTypingSettings.DEFAULT_LEARN_EMAILS
         VbTypingSettings.PREF_LEARN_ON_RESTORE=VbTypingSettings.DEFAULT_LEARN_ON_RESTORE
         VbTypingSettings.PREF_MODEL_EVERY_WORD=VbTypingSettings.DEFAULT_MODEL_EVERY_WORD
         VbTypingSettings.PREF_PERSONAL_PREDICTIONS=VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS

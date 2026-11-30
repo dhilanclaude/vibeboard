@@ -49,13 +49,13 @@ object VbTyping {
      * decoder's, learned corrections and forms, splits, completions), so that Shift and Caps Lock change the case of what the strip shows and not which words it
      * shows; shortcut expansions and app-defined entries stay exactly as written. Exact duplicates that the case makes are removed (the first is kept).
      */
-    fun applyShiftCase(suggestions: MutableList<SuggestedWordInfo>, mode: CapsMode, locale: Locale, from: Int = 1) {
+    fun applyShiftCase(suggestions: MutableList<SuggestedWordInfo>, mode: CapsMode, locale: Locale, from: Int = 1, asIs: Collection<String> = emptyList()) {
         if (mode == CapsMode.OFF) return
         val seen = HashSet<String>()
         var i = from
         while (i < suggestions.size) {
             val info = suggestions[i]
-            val keep = info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED)
+            val keep = info.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) || info.isKindOf(SuggestedWordInfo.KIND_APP_DEFINED) || info.word in asIs
             val w = if (keep) info.word else shiftCase(info.word, mode, locale)
             if (!seen.add(w)) { suggestions.removeAt(i); continue }
             if (w != info.word) suggestions[i] = info.copy(word = w)

@@ -48,6 +48,7 @@ object VbSettingDefaults {
         "vb_key_priors_model" to dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
         "vb_key_targets" to dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref,
         "vb_learn_gamma" to dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA,
+        "vb_learn_emails" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_EMAILS,
         "vb_learn_on_restore" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_ON_RESTORE,
         "vb_learned_capitals" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CAPITALS,
         "vb_learned_corrections" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARNED_CORRECTIONS,

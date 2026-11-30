@@ -103,7 +103,7 @@ object VbPersonal {
         val st = r.store()
         if (st.load() != SecureStore.State.READY) return
         loaded = true
-        if (model.renameAddresses { dev.vibeboard.typing.AddressRule.storedForm(it) }) scheduleSave(r) // vibeboard: addresses kept in an older, longer form are cut to the stored form
+        if (model.renameAddresses { dev.vibeboard.typing.AddressRule.storedEntry(it) }) scheduleSave(r) // vibeboard: addresses kept in an older, longer form are cut to the stored form
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
             for (e in waiting) { model.observe(e[0] as String, e[1] as String?, e[2] as String?, e[3] as Long, e[5] as Int, e[6] as String?, e[7] == true); if (e[4] == true) model.markKnown(e[0] as String) }
@@ -135,7 +135,9 @@ object VbPersonal {
      * Whether the store may be used for words typed with [sv], as read-only knowledge: switch, HeliBoard's personalized suggestions, the field and the
      * lock. Also in private fields, where nothing is recorded ([allowed]); never in password, e-mail and address fields or the keyboard's own app.
      */
-    @JvmStatic fun usable(sv: SettingsValues?): Boolean {
+    @JvmStatic fun usable(sv: SettingsValues?): Boolean = usable(sv, false)
+
+    private fun usable(sv: SettingsValues?, emailFields: Boolean): Boolean {
         if (sv == null || !enabled() || rt == null || lockedField) return false
         if (!sv.mUsePersonalizedDicts) return false
         val ia = sv.mInputAttributes
@@ -144,11 +146,22 @@ object VbPersonal {
         if (r != null && ia.mTargetApplicationPackageName == r.app.packageName) return false
         if (ia.mInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val v = ia.mInputType and InputType.TYPE_MASK_VARIATION
-            if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI
+            if (!emailFields && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) return false
+            if (v == InputType.TYPE_TEXT_VARIATION_URI
                 || v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return false
         }
         return true
     }
+
+    /** Whether the known e-mail addresses (and nothing else of the store) may be used with [sv]: where [usable] holds, and in e-mail fields; only with "Learn e-mail addresses" on. */
+    @JvmStatic fun emailsUsable(sv: SettingsValues?): Boolean = sv != null && sv.mVbTyping.learnEmails && usable(sv, true)
+
+    /** Whether an e-mail address typed with [sv] may be kept: [emailsUsable], and a field where something may be kept and that did not ask for no suggestions. */
+    @JvmStatic fun emailsAllowed(sv: SettingsValues?): Boolean = emailsUsable(sv) && !sv!!.mIncognitoModeEnabled && !sv.mInputAttributes.mNoLearning &&
+        sv.mInputAttributes.mShouldShowSuggestions && dev.vibeboard.collect.Keep.allowed()
+
+    /** The store for the known e-mail addresses right now, or null (see [modelForUse], [emailsUsable]). */
+    @JvmStatic fun modelForEmails(): PersonalModel? = if (loaded && emailsUsable(Settings.getValues())) model else null
 
     /** The store for the suggestion pipeline and the decoder right now, or null (switched off, not loaded, empty, locked, or a field where nothing is used). Any thread, never blocks. */
     @JvmStatic fun modelForUse(): PersonalModel? = if (loaded && usable(Settings.getValues())) model else null
@@ -256,10 +269,23 @@ object VbPersonal {
         } catch (_: Throwable) {}
     }
 
+    /**
+     * An e-mail address the user typed or picked (dev.vibeboard.typing.EmailTokens): kept as one entry of the address class ("~" + [form], the stored form from
+     * AddressRule.storedEmail), known from the second use like a word. Also from e-mail fields, from which nothing else is kept.
+     */
+    @JvmStatic fun onEmail(sv: SettingsValues?, form: String) {
+        try {
+            if (!emailsAllowed(sv) || form.length > 100 || form.any { it.isWhitespace() }) return
+            if (usable(sv)) recorder.endOfField()   // the pending word is kept with what it had: the address is no context for it, nor it for the address
+            kept(PersonalModel.ADDRESS_PREFIX + form, null, null, false)
+            VbCollect.countOnly("emails.kept")
+        } catch (_: Throwable) {}
+    }
+
     /** whether the token [name] after the sign [kind] (sign + name, or "~" + address) is known: kept twice or restored, as a word is (docs/engine-decoder.md, section "Words after a sign"); the correctors leave a known one as typed */
     @JvmStatic fun tokenKnown(kind: Char, name: String): Boolean = modelForUse()?.handleKnown(kind, name) ?: false
 
-    /** The known addresses (without the "~"), most used first. */
+    /** The known addresses (without the "~"; e-mail addresses too), most used first. */
     @JvmStatic fun knownAddresses(): List<String> {
         val l = ArrayList<Pair<String, Int>>()
         forEachHandle(PersonalModel.ADDRESS_PREFIX[0]) { a, f -> l += a to f }
@@ -495,7 +521,7 @@ object VbPersonal {
     @JvmStatic fun canImport(): Boolean = try { rt?.store()?.load() == SecureStore.State.READY } catch (_: Throwable) { false }
 
     @JvmStatic fun importOlder(bytes: ByteArray): SecureStore.ImportResult = try {
-        rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.importOlder(bytes).also { _ -> if (model.renameAddresses { a -> dev.vibeboard.typing.AddressRule.storedForm(a) }) rt?.let { r -> scheduleSave(r) } } } else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
+        rt?.store()?.let { if (it.load() == SecureStore.State.READY) { loaded = true; it.importOlder(bytes).also { _ -> if (model.renameAddresses { a -> dev.vibeboard.typing.AddressRule.storedEntry(a) }) rt?.let { r -> scheduleSave(r) } } } else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
     } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
 
     /** tests: forget the runtime (the model is cleared too) */
