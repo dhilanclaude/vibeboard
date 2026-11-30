@@ -250,4 +250,15 @@ class VbSwipeLearnTest : VbInputHarness() {
             VbPersonal.forgetAll(); assertEquals(0, SwipeTyping.hintCountForTest())
         } finally { VbPersonal.resetForTest(); VbPersonal.lockedForTest = null; VbPersonal.inlineForTest = false }
     }
+
+    @Test fun aWordForgottenWhileTheHintsAreReadDoesNotComeBack() = withStore {
+        repeat(3) { VbPersonal.model.observe("hello", null, null, 480_000L); VbPersonal.model.observe("world", null, null, 480_000L) }
+        SwipeTyping.forgetHints()
+        try {
+            SwipeTyping.hintsReadForTest = { SwipeTyping.hintsReadForTest = null; VbPersonal.removeWord("hello") }
+            SwipeTyping.idleMoment()
+            assertEquals(0, SwipeTyping.hintCountForTest(), "what was read before is out of date")
+        } finally { SwipeTyping.hintsReadForTest = null }
+        SwipeTyping.idleMoment(); assertEquals(1, SwipeTyping.hintCountForTest())
+    }
 }

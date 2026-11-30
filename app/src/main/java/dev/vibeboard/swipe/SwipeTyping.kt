@@ -143,6 +143,9 @@ object SwipeTyping {
     /** the most frequent words of the personal store, read at idle moments */
     @Volatile private var hints: List<String> = emptyList()
     @Volatile private var hintsReadMs = 0L
+    /** counts the times words were forgotten: a list read before one of them is dropped, not used (the store is read and changed on different threads) */
+    private var hintsAge = 0
+    private val hintsLock = Any()
     private val readingHints = java.util.concurrent.atomic.AtomicBoolean(false)
     /** how many of them, and how often they are read at most */
     const val HINT_WORDS = 2000
@@ -153,18 +156,21 @@ object SwipeTyping {
         val now = android.os.SystemClock.uptimeMillis()
         if (hintsReadMs != 0L && now - hintsReadMs < HINTS_MS || !readingHints.compareAndSet(false, true)) return
         hintsReadMs = maxOf(1L, now)
+        val age = synchronized(hintsLock) { hintsAge }
         val job = Runnable {
             // and the words the user has put in the place of swipes: what the search missed once it may miss again
-            try { val l = LinkedHashSet(dev.vibeboard.personal.VbPersonal.frequentWords(HINT_WORDS)); for (p in LearnedCorrections.swipePairs()) l += p.word.lowercase(Locale.ROOT); if (l.isNotEmpty()) hints = l.toList() } catch (_: Throwable) {} finally { readingHints.set(false) }
+            try { val l = LinkedHashSet(dev.vibeboard.personal.VbPersonal.frequentWords(HINT_WORDS)); for (p in LearnedCorrections.swipePairs()) l += p.word.lowercase(Locale.ROOT); hintsReadForTest?.invoke(); synchronized(hintsLock) { if (l.isNotEmpty() && age == hintsAge) hints = l.toList() } } catch (_: Throwable) {} finally { readingHints.set(false) }
         }
         if (inlineForTest) job.run() else VbCollect.background(job).also { if (VbCollect.data() == null) readingHints.set(false) }
     }
 
+    /** tests: runs between the reading of the words and their use */
+    @JvmField var hintsReadForTest: (() -> Unit)? = null
     /** tests: how many hint words are held */
     @JvmStatic fun hintCountForTest() = hints.size
 
     /** Words were removed from the personal store: the list is read again. */
-    @JvmStatic fun forgetHints() { hints = emptyList(); hintsReadMs = 0L }
+    @JvmStatic fun forgetHints() { synchronized(hintsLock) { hintsAge++; hints = emptyList(); hintsReadMs = 0L } }
 
     // ---- the last swipes, until their outcome is known (memory only: dropped at the outcome, never stored)
 
