@@ -34,6 +34,11 @@ fun main(args: Array<String>) {
         "buildchars" -> buildChars(args.drop(1))
         "keyprior" -> { keyPriorEval(args.drop(1)); System.out.flush(); Runtime.getRuntime().halt(0) }
         "keyprior-merge" -> keyPriorMerge(args.drop(1))
+        "regions" -> regionAreas(args.drop(1))
+        "regioncost" -> regionCost(args.drop(1))
+        "regionlearned" -> regionLearned(args.drop(1))
+        "regioncost2" -> regionCost2(args.drop(1))
+        "regionmin" -> regionMin(args.drop(1))
         "predict" -> predictEval(args.drop(1))
         "personal" -> personalEval(args.drop(1))
         "boundary-prep" -> boundaryPrep(args.drop(1))

@@ -14,7 +14,7 @@ android {
         minSdk = 21
         targetSdk = 37
         versionCode = 197
-        versionName = "0.3.1-rc3"
+        versionName = "0.3.1-rc4"
         ndk {
             abiFilters.clear()
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))

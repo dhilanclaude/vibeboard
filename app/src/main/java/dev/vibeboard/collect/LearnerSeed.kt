@@ -71,7 +71,7 @@ object LearnerSeed {
                 if (!f.isCandidate(tgt) || !f.isCandidate(comp)) continue
                 val ltT = f.logTouch(tgt, x, y); val ltC = f.logTouch(comp, x, y)
                 if (!ltT.isFinite() || !ltC.isFinite() || abs(ltT - ltC) > TapTerms.PLAUSIBLE_NATS) continue
-                out.getOrPut(key) { ArrayList() }.add(GammaTap(ltT - ltC, rl, rc, rp, f.inCore(x, y, pc), tgt == pc, comp == pc) to row.tier.coerceIn(0, 2))
+                out.getOrPut(key) { ArrayList() }.add(GammaTap(ltT - ltC, rl, rc, rp, f.inCore(x, y, pc), tgt == pc, comp == pc, f.capInEffect) to row.tier.coerceIn(0, 2))
             }
         }
         return out

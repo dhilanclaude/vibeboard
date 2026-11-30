@@ -36,6 +36,9 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.BALANCED_CORE | 0.4 | design | Balanced: the context term fades in from 40 % of the way from a key's center to its edge |
 | TapFieldParams.BALANCED_TAPER_END | 0.6 | design | ... and is fully in at 60 % |
 | TapFieldParams.BALANCED_CAP | 6.0 | simulation | public text with a typist of the How We Type touch shape: about 1.3 fewer wrong keys per 1,000 taps than 5, every center and area kept (section 113) |
+| TapFieldParams.DIGITS_BY_TOUCH | true | design | the key prior has no reliable information about digits (only the flat share of an unknown word): the choice between a digit and another key uses the touch term and at most DIGIT_LEAD of context (section 120) |
+| TapFieldParams.DIGIT_LEAD | 2.0 | public | How We Type typists (top-row residuals for digit taps: the public data has no digit taps) on public text: digits decided as a letter 65 to 24 per 1,000 at the learned width, letters 26.9 to 28.0; every digit keeps at least 87 % of its cell at weights 0.5 to 2.0 (section 120) |
+| TapFieldParams.FREE_REST_LIMITS | true | design | a word-start prior is broad: Free uses Balanced's cap and core until a key of the word is pressed (section 120) |
 | TapFieldParams.FREE_SOFT_REACH | 0.25 | geometry | Free's reach penalty in key pitches: half a pitch past one pitch costs 2 nats |
 | TapFieldParams.SOFT_MAX | 40.0 | assumption | numerical bound: a key this far beyond the reach is not looked at |
 | TapFieldParams.TOUCH_TAIL_WEIGHT | 0.04 | public | How We Type letter taps (4 % x 4 against 4 % x 3, x 5, x 8: section 102) |
