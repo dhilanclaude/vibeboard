@@ -42,7 +42,7 @@ object DefaultGenerations {
             Change(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, false, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT),
             Change(dev.vibeboard.engine.ModelKeyPriors.PREF, false, dev.vibeboard.engine.ModelKeyPriors.DEFAULT),
             Change(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, false, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA),
-            Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, false, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL),
+            Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, false, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL),   // dormant since 2026-11-30 on purpose (old == new == off): nothing is frozen, so every install that never set the switch follows the off default on update
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS),
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS, "off", dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START),
             Change(dev.vibeboard.collect.CollectPrefs.TUNING, true, dev.vibeboard.collect.CollectPrefs.DEF_TUNING),

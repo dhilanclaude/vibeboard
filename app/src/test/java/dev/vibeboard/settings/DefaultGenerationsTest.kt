@@ -73,11 +73,18 @@ class DefaultGenerationsTest {
         assertFalse(prefs.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT))
         assertFalse(prefs.getBoolean(dev.vibeboard.engine.ModelKeyPriors.PREF, dev.vibeboard.engine.ModelKeyPriors.DEFAULT))
         assertFalse(prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA))
-        assertFalse(prefs.getBoolean(KeyPriors.PREF_TOUCH_TAIL, KeyPriors.DEFAULT_TOUCH_TAIL))
+        assertFalse(prefs.getBoolean(KeyPriors.PREF_TOUCH_TAIL, KeyPriors.DEFAULT_TOUCH_TAIL))   // the row is dormant (off to off): nothing is stored for it, the default (off) applies
         assertTrue(prefs.getBoolean(dev.vibeboard.collect.CollectPrefs.TUNING, dev.vibeboard.collect.CollectPrefs.DEF_TUNING))
         assertTrue(prefs.getBoolean(dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING))
         assertTrue(prefs.getBoolean(dev.vibeboard.predict.VbPredict.PREF_PREVMSG_SHADOW, dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW))
         assertEquals(DefaultGenerations.CURRENT, prefs.getInt(DefaultGenerations.MARKER, -1))
+    }
+
+    @Test fun theTouchTailRowIsDormantAndNothingIsFrozenForIt() {
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 1 }.changes.single { it.key == KeyPriors.PREF_TOUCH_TAIL }
+        assertFalse(row.active)
+        assertFalse(KeyPriors.DEFAULT_TOUCH_TAIL)
+        assertFalse(KeyPriors.PREF_TOUCH_TAIL in DefaultGenerations.freezeWrites(emptyMap(), 0))
     }
 
     @Test fun storedValuesAreNeverOverwritten() {
@@ -199,9 +206,10 @@ class DefaultGenerationsTest {
     }
 
     @Test fun theDecidedDefaultsOfGeneration1() {
+        // vb_touch_tail: on when generation 1 was first decided, off again since 2026-11-30 (the row is dormant: old and new are both off)
         val want = mapOf(
             "vb_key_targets" to "balanced", "vb_key_labels_protected" to true, "vb_key_labels_free" to true, "vb_hints_follow_labels" to true,
-            "vb_key_priors_model" to true, "vb_learn_gamma" to true, "vb_touch_tail" to true, "vb_completions" to true, "vb_swipe_start_ms" to "200",
+            "vb_key_priors_model" to true, "vb_learn_gamma" to true, "vb_touch_tail" to false, "vb_completions" to true, "vb_swipe_start_ms" to "200",
             "vb_collect_tuning" to false, "vb_collect_timing" to false, "vb_prevmsg_shadow" to false,
             "auto_cap" to true, "use_double_space_period" to true, "backspace_reverts_autocorrect" to true, "vb_keep_lowercase" to false, "vb_absorb_space_after_pick" to true,
             "vb_posture_touch" to true,

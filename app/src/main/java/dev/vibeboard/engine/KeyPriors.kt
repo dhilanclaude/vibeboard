@@ -164,12 +164,13 @@ object KeyPriors {
     val FIELD_FREE = TapFieldParams.free(0.5)
     val FIELD_BALANCED = TapFieldParams.balanced(0.5)
     /**
-     * "Touch term with a tail" (on by default since generation 1; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
+     * "Touch term with a tail" (off by default; it was on in generation 1 until 2026-11-30; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
      * a wide Gaussian ([TapFieldParams.TOUCH_TAIL_WEIGHT]) instead of the single Gaussian. Either way the other term is compared tap by tap in shadow
      * (dev.vibeboard.collect.TailShadow) and has its own learned context weight (dev.vibeboard.collect.VbLearner), so switching loses nothing.
      */
     const val PREF_TOUCH_TAIL = "vb_touch_tail"
-    const val DEFAULT_TOUCH_TAIL = true
+    // off since 2026-11-30: a fresh install showed the number row reduced to small regions at an empty field with the tail at context weight 1.0; off restores a regular resting layout
+    const val DEFAULT_TOUCH_TAIL = false
     /** that switch (read at the start of a field and when the settings change it) */
     @Volatile @JvmField var touchTail = DEFAULT_TOUCH_TAIL
     /**
