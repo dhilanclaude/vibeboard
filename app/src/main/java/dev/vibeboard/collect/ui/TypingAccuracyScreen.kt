@@ -43,6 +43,8 @@ import dev.vibeboard.collect.KeyKind
 import dev.vibeboard.collect.SecureStore
 import dev.vibeboard.collect.VbCollect
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.preferences.ListPreference
@@ -104,6 +106,20 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 // vibeboard: the key's own letter in its long-press menu (reaches a key a neighbor covers); the keyboard is built again
                 SwitchPreference(stringResource(R.string.vb_self_popup_title), key = dev.vibeboard.layout.SelfPopup.PREF, default = dev.vibeboard.layout.SelfPopup.DEFAULT,
                     description = stringResource(R.string.vb_self_popup_summary)) { helium314.keyboard.keyboard.KeyboardLayoutSet.onKeyboardThemeChanged(); helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
+                // vibeboard: sliding off a key opens its long-press menu: the switch, how far the finger must move, and whether letter keys take part (these rows used to be on the Preferences screen)
+                val slideOn = prefs.getBoolean(Settings.PREF_VB_SLIDE_POPUP, Defaults.PREF_VB_SLIDE_POPUP)
+                val swipeOn = prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING)
+                SwitchPreference(stringResource(R.string.vb_slide_popup), key = Settings.PREF_VB_SLIDE_POPUP, default = Defaults.PREF_VB_SLIDE_POPUP,
+                    description = stringResource(R.string.vb_slide_popup_summary) + (if (swipeOn) "\n" + stringResource(R.string.vb_slide_popup_swipe_note) else ""))
+                helium314.keyboard.settings.preferences.SliderPreference(
+                    name = stringResource(R.string.vb_slide_popup_distance), key = Settings.PREF_VB_SLIDE_POPUP_DISTANCE,
+                    default = Defaults.PREF_VB_SLIDE_POPUP_DISTANCE,
+                    range = dev.vibeboard.start.SlideOpensPopup.MIN_PERCENT.toFloat()..dev.vibeboard.start.SlideOpensPopup.MAX_PERCENT.toFloat(),
+                    stepSize = dev.vibeboard.start.SlideOpensPopup.STEP_PERCENT, enabled = slideOn,
+                    description = { stringResource(R.string.vb_slide_popup_distance_value, it) },
+                )
+                SwitchPreference(stringResource(R.string.vb_slide_popup_letters), key = Settings.PREF_VB_SLIDE_POPUP_LETTERS, default = Defaults.PREF_VB_SLIDE_POPUP_LETTERS,
+                    enabled = slideOn && !swipeOn)
                 // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
                     description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)

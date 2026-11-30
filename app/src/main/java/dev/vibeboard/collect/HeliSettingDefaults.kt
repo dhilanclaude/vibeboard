@@ -157,6 +157,7 @@ object HeliSettingDefaults {
         Settings.PREF_VB_NUMBER_KEYS to Defaults.PREF_VB_NUMBER_KEYS,
         Settings.PREF_VB_SLIDE_POPUP to Defaults.PREF_VB_SLIDE_POPUP,
         Settings.PREF_VB_SLIDE_POPUP_LETTERS to Defaults.PREF_VB_SLIDE_POPUP_LETTERS,
+        Settings.PREF_VB_SLIDE_POPUP_DISTANCE to Defaults.PREF_VB_SLIDE_POPUP_DISTANCE,
         Settings.PREF_VB_START_ENABLED to Defaults.PREF_VB_START_ENABLED,
         Settings.PREF_VB_START_SUGGESTION_PREFIX to null,
         Settings.PREF_VB_SYMBOLS_WIDTH to Defaults.PREF_VB_SYMBOLS_WIDTH,

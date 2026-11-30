@@ -21,6 +21,12 @@ object SlideOpensPopup {
      */
     const val THRESHOLD = 0.5f
 
+    /** the setting vb_slide_opens_popup_distance, in percent of a key's width: default (= [THRESHOLD]) and the range of the slider */
+    const val DEFAULT_PERCENT = 50
+    const val MIN_PERCENT = 25
+    const val MAX_PERCENT = 100
+    const val STEP_PERCENT = 5
+
     private val excludedCodes = setOf(
         Constants.CODE_SPACE, KeyCode.DELETE, KeyCode.SHIFT, KeyCode.CAPS_LOCK, KeyCode.SYMBOL_ALPHA, KeyCode.SYMBOL, KeyCode.ALPHA,
         KeyCode.LANGUAGE_SWITCH, KeyCode.NUMPAD, KeyCode.DPAD,
@@ -55,10 +61,11 @@ object SlideOpensPopup {
     fun inputModeFree(code: Int, gesturesHandled: Boolean, keySwipeAllowed: Boolean): Boolean =
         !keySwipeAllowed && !(gesturesHandled && code > 0 && Character.isLetter(code))
 
-    /** the finger is ([dx], [dy]) pixels from where it went down, on a key [keyWidth] pixels wide */
+    /** the finger is ([dx], [dy]) pixels from where it went down, on a key [keyWidth] pixels wide; it opens the menu beyond [percent] of the key width */
     @JvmStatic
-    fun movedFarEnough(dx: Int, dy: Int, keyWidth: Int): Boolean {
-        val limit = THRESHOLD * keyWidth
+    @JvmOverloads
+    fun movedFarEnough(dx: Int, dy: Int, keyWidth: Int, percent: Int = DEFAULT_PERCENT): Boolean {
+        val limit = percent.coerceIn(MIN_PERCENT, MAX_PERCENT) / 100f * keyWidth
         return dx.toLong() * dx + dy.toLong() * dy > limit * limit
     }
 }

@@ -216,4 +216,5 @@ object Defaults {
     const val PREF_VB_START_ENABLED = true
     const val PREF_VB_SLIDE_POPUP = true
     const val PREF_VB_SLIDE_POPUP_LETTERS = true
+    const val PREF_VB_SLIDE_POPUP_DISTANCE = 50 // percent of a key's width (half a key, the distance the shortcut always used)
 }

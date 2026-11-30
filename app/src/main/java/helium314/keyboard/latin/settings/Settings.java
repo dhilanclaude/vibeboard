@@ -173,6 +173,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_VB_START_SUGGESTION_PREFIX = "vb_start_suggestion_"; // plus 1, 2, 3
     public static final String PREF_VB_SLIDE_POPUP = "vb_slide_opens_popup";
     public static final String PREF_VB_SLIDE_POPUP_LETTERS = "vb_slide_opens_popup_letters";
+    public static final String PREF_VB_SLIDE_POPUP_DISTANCE = "vb_slide_opens_popup_distance";
     public static final String PREF_POPUP_KEYS_ORDER = "popup_keys_order";
     public static final String PREF_POPUP_KEYS_HINT_ORDER = "popup_keys_labels_order";
     public static final String PREF_SHOW_POPUP_HINTS = "show_popup_hints";

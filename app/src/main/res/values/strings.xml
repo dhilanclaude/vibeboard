@@ -1437,9 +1437,13 @@ New dictionary:
     <string name="vb_start_not_set">Not set</string>
     <string name="vb_start_dialog_info">A word or a short phrase, inserted exactly as written. Leave empty for none.</string>
     <string name="vb_start_hint">Tap to choose words to suggest in an empty box</string>
-    <string name="vb_slide_popup">Slide to open the long-press menu</string>
-    <string name="vb_slide_popup_summary">Touch a key that has a long-press menu and slide: the menu opens at once, without holding</string>
-    <string name="vb_slide_popup_letters">Also for letter keys</string>
+    <string name="vb_slide_popup">Sliding off a key opens its long-press menu</string>
+    <string name="vb_slide_popup_summary">On: touch a key that has a long-press menu and slide a little, and the menu opens at once, without holding (the distance is set below). Off: only holding for the long-press time opens it, and a finger that slides off a key types nothing, as in HeliBoard. A long press itself is not affected.</string>
+    <string name="vb_slide_popup_swipe_note">Swipe typing is on: a slide that starts on a letter key is a swipe and never opens the menu, whatever is set here. Other keys, such as the period, keep it.</string>
+    <string name="vb_slide_popup_distance">How far the finger must slide</string>
+    <string name="vb_slide_popup_distance_value">%1$d%% of a key\'s width</string>
+    <string name="vb_slide_popup_distance_summary">Measured from where the finger touched down. The default, 50 percent, is half a key. Smaller opens the menu sooner but also for a finger that rolls a little; larger needs a deliberate slide. A finger that has already left the key opens nothing. Not used while the switch above is off.</string>
+    <string name="vb_slide_popup_letters">Also on letter keys</string>
 
     <!-- vibeboard: layout -->
     <string name="vb_category_layout">Keys</string>

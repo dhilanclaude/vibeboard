@@ -1518,7 +1518,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mVbSlideCandidate = false; // the finger already left the key, or the popup is open
             return false;
         }
-        if (!SlideOpensPopup.movedFarEnough(x - mStartX, y - mStartY, key.getWidth())) return false;
+        if (!SlideOpensPopup.movedFarEnough(x - mStartX, y - mStartY, key.getWidth(), Settings.getValues().mVbStart.getSlideOpensPopupPercent())) return false;
         mVbSlideCandidate = false;
         onMoveKey(x, y); // updates mLastX / mLastY, which the panel is positioned at
         onLongPressed();
