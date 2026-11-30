@@ -36,7 +36,7 @@ class GammaLearnTest {
 
     @BeforeTest fun setUp() {
         Keep.resetForTest(); VbLearner.resetForTest(); VbLearner.inlineForTest = true; VbLearner.lockedForTest = false
-        ContextWeight.setCustom(null); ctx.prefs().edit { clear(); oldDefaults() }; KeyPriors.mode = TapMode.FREE; VbLearner.learnGamma = false; KeyPriors.touchTail = false
+        ContextWeight.setCustom(null); ctx.prefs().edit { clear(); oldDefaults() }; KeyPriors.mode = TapMode.FREE; VbLearner.learnGamma = false; KeyPriors.touchTail = false; KeyPriors.numberRowByTouch = KeyPriors.DEFAULT_NUMBER_ROW_TOUCH; KeyPriors.freeRestLimits = KeyPriors.DEFAULT_FREE_REST_LIMITS
         VbLearner.markLoadedForTest()
     }
     @AfterTest fun tearDown() { ContextWeight.setCustom(null); VbLearner.learnGamma = false; VbLearner.resetForTest(); KeyPriors.mode = TapMode.PROTECTED; Keep.resetForTest() }

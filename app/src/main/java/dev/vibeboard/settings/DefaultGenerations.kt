@@ -25,9 +25,9 @@ object DefaultGenerations {
      * One setting whose default changed: [old] is what the default was (a literal: it is history), [new] what it is now. [aliases] are older preferences that
      * decide the setting when stored (the migration does not write over them). [group] names the setting as the person sees it: rows that share a group are
      * one setting (the two stored switches behind "Move key labels"). A row whose old and new values are equal is dormant (nothing to freeze or to clear): it
-     * only holds the place of a default that may change before release.
+     * only holds the place of a default that may change before release. A row with [correction] = true is a default change that EXISTING installs must follow: an install with nothing stored for the key is NOT frozen at the old value (it gets the new default on the update, as a fresh install does), an install that stored a value keeps it; the row still counts as a change for "Use the recommended defaults".
      */
-    class Change(val key: String, val old: Any, val new: Any, val aliases: List<String> = emptyList(), val group: String = key) {
+    class Change(val key: String, val old: Any, val new: Any, val aliases: List<String> = emptyList(), val group: String = key, val correction: Boolean = false) {
         val active: Boolean get() = old != new
     }
 
@@ -42,7 +42,7 @@ object DefaultGenerations {
             Change(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, false, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT),
             Change(dev.vibeboard.engine.ModelKeyPriors.PREF, false, dev.vibeboard.engine.ModelKeyPriors.DEFAULT),
             Change(dev.vibeboard.collect.VbLearner.PREF_LEARN_GAMMA, false, dev.vibeboard.collect.VbLearner.DEFAULT_LEARN_GAMMA),
-            Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, false, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL),
+            Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, false, true),   // literal: it was on from generation 1 to 0.3.1-rc6 (generation 4 turns it off again as a correction),
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS),
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS, "off", dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START),
             Change(dev.vibeboard.collect.CollectPrefs.TUNING, true, dev.vibeboard.collect.CollectPrefs.DEF_TUNING),
@@ -68,6 +68,13 @@ object DefaultGenerations {
             // "Show key shapes" (thin outlines of the key areas, next to Key targets): on for a fresh install; an install made before keeps it off unless it was switched on
             Change(dev.vibeboard.engine.KeyViz.PREF_SHAPES, false, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES),
         )),
+        Generation(4, "2026-11-30", listOf(
+            // "Touch term with a tail": off again (docs section 123). A CORRECTION: installs that never set the switch, including those made fresh with 0.3.0-rc2 or 0.3.1-rc2, must follow the new default, so nothing is frozen
+            // at the old "on"; an install that stored a value (a person's choice, or the "off" that generation 1 froze for an install made before it) keeps it.
+            Change(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, true, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, correction = true),
+            // "Free: Balanced's limits until a word's first key" (a comparison aid of 0.3.1-rc4 to rc6, where it acted as the rule): off by default, also a correction (docs section 123)
+            Change(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, true, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id
@@ -89,7 +96,7 @@ object DefaultGenerations {
     /**
      * The writes that keep an install that has seen generation [from] (0: none) at the behavior it has: for every changed setting with no stored value (in
      * [stored], the preferences as they are, key to value) the old default as an explicit value. A stored value is never overwritten, a setting an alias of
-     * which is stored is left to that alias, a row whose old and new values are equal needs nothing. Generations are taken in order, so a key that two
+     * which is stored is left to that alias, a row whose old and new values are equal needs nothing, nor does a [Change.correction] (those installs follow the new default). Generations are taken in order, so a key that two
      * generations changed gets the old value of the first one the install has not seen. Idempotent: applying the writes and asking again gives none.
      */
     fun freezeWrites(stored: Map<String, Any?>, from: Int, gens: List<Generation> = GENERATIONS): Map<String, Any> {
@@ -97,7 +104,7 @@ object DefaultGenerations {
         for (g in gens.sortedBy { it.id }) {
             if (g.id <= from) continue
             for (c in g.changes) {
-                if (!c.active || c.key in stored || c.key in out) continue
+                if (!c.active || c.correction || c.key in stored || c.key in out) continue
                 if (c.aliases.any { it in stored }) continue
                 out[c.key] = c.old
             }

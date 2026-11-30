@@ -33,8 +33,9 @@ class DefaultGenerationsTest {
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
-    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
-    private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active }
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_free_rest_limits" to true)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
+    /** the rows that freeze an old default on an upgrade (a correction row is followed by existing installs, nothing is frozen for it) */
+    private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active && !it.correction }
 
     /** the value a setting has in an install: the stored one, else the default of the build */
     private fun effective(stored: Map<String, Any?>, key: String, defaults: Map<String, Any>) = stored[key] ?: defaults[key]
@@ -105,7 +106,7 @@ class DefaultGenerationsTest {
         assertTrue(plan.writes.isEmpty())
         assertEquals(DefaultGenerations.CURRENT, plan.marker)
         val after = applied(emptyMap(), plan.writes)
-        for (c in active) assertEquals(c.new, effective(after, c.key, DefaultGenerations.newTable()))
+        for (c in active) assertEquals(DefaultGenerations.newTable()[c.key], effective(after, c.key, DefaultGenerations.newTable()))
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_fresh", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         DefaultsMigration.apply(prefs, plan)
@@ -220,7 +221,7 @@ class DefaultGenerationsTest {
         assertEquals(mapOf("vb_show_key_shapes" to true), DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.associate { it.key to it.new })
         assertEquals(false, DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.single().old)
         assertEquals(true, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES)
-        assertEquals(3, DefaultGenerations.CURRENT)
+        assertEquals(4, DefaultGenerations.CURRENT)
         assertEquals(mapOf<String, Any>("vb_show_key_shapes" to false), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2), 2))
         assertEquals(emptyMap<String, Any>(), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2, "vb_show_key_shapes" to true), 2))
         assertEquals(DefaultGenerations.Kind.FRESH, DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).kind)
@@ -228,6 +229,70 @@ class DefaultGenerationsTest {
         assertEquals(false, DefaultGenerations.plan(mapOf("show_emoji_key" to true), false, 1000L, 1000L).writes["vb_show_key_shapes"])   // an upgrade from before generations: the old default is stored
     }
 
+
+    @Test fun theTouchTailIsOffAgainAndExistingInstallsFollowIt() {
+        val key = KeyPriors.PREF_TOUCH_TAIL
+        assertFalse(KeyPriors.DEFAULT_TOUCH_TAIL)
+        assertEquals(false, DefaultGenerations.newTable()[key])
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 4 }.changes.single { it.key == key }
+        assertTrue(row.correction); assertTrue(row.active); assertEquals(true, row.old); assertEquals(false, row.new)
+        // an install made fresh with 0.3.0-rc2 or 0.3.1-rc2 (marker 1 or 3, nothing stored for the switch: it was on only because it was the default)
+        for (seen in 1..3) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to seen, "auto_cap" to true)
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertEquals(Kind.MARKED, plan.kind)
+            assertFalse(key in plan.writes, "marker $seen: the old default 'on' must not be written for the tail")
+            assertEquals(4, plan.marker)
+            assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()), "marker $seen: off after the update")
+        }
+        // an install that stored a value keeps it, both ways (a person turned it on; or turned it off by hand)
+        for (v in listOf(true, false)) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to 3, key to v)
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertFalse(key in plan.writes)
+            assertEquals(v, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()))
+        }
+        // an install from before generations: the tail was off there (generation 1's old value is stored, as for the other keys), and stays off
+        val w0 = DefaultGenerations.plan(mapOf<String, Any?>("auto_cap" to true), false, 1_000, 900_000)
+        assertEquals(false, w0.writes[key])
+        // a fresh install: nothing stored, the default (off)
+        assertTrue(key !in DefaultGenerations.plan(emptyMap(), false, 5_000, 5_000).writes)
+        // on the real preferences: the update leaves the switch unstored, the reader gets the new default; a stored "on" survives
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_tail", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putString("some_old_setting", "x").commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertFalse(prefs.contains(key))
+        assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
+        assertEquals(4, prefs.getInt(DefaultGenerations.MARKER, -1))
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
+        // contrast: an ordinary (non-correction) change of the same shape IS frozen at the old value
+        val gens = listOf(Generation(1, "d", listOf(Change("k", true, false))), Generation(2, "d", listOf(Change("t", true, false, correction = true), Change("u", true, false))))
+        assertEquals(mapOf("u" to true), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 1), 1, gens))
+    }
+
+    @Test fun freesRestLimitsAreOffByDefaultAsACorrectionToo() {
+        val key = KeyPriors.PREF_FREE_REST_LIMITS
+        assertFalse(KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        assertTrue(KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // the number row by touch stays on, in every mode
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 4 }.changes.single { it.key == key }
+        assertTrue(row.correction); assertEquals(false, row.new)
+        for (seen in 0..3) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to seen)
+            assertFalse(key in DefaultGenerations.plan(stored, false, 1_000, 900_000).writes, "marker $seen: nothing is frozen for the key")
+        }
+        assertFalse(key in DefaultGenerations.plan(mapOf<String, Any?>("auto_cap" to true), false, 1_000, 900_000).writes)   // an install from before generations too
+        // a stored value is kept; the recommended-defaults action counts and clears it
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_freerest", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
+        assertEquals(1, DefaultsMigration.recommendedCount(prefs))
+        DefaultsMigration.useRecommended(prefs)
+        assertFalse(prefs.contains(key))
+        assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
+    }
 
     @Test fun theDecidedDefaultsOfGeneration2() {
         // a fresh install has the emoji key, and a keyboard that follows the system: light by day, the project's dark theme by night
@@ -252,10 +317,9 @@ class DefaultGenerationsTest {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_recommended", Context.MODE_PRIVATE)
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
-        assertEquals(active.map { it.group }.toSet().size, DefaultsMigration.recommendedCount(prefs))
-        assertEquals(20, DefaultsMigration.recommendedCount(prefs))
+        assertEquals(19, DefaultsMigration.recommendedCount(prefs))   // 20 settings had a frozen old default; the touch tail's frozen "off" is the default again since generation 4
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(20, n)
+        assertEquals(19, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)
