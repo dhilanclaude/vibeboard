@@ -30,11 +30,7 @@
     { "label": "space" },
     { "$": "keyboard_state_selector",
       "alphabet": { "$": "variation_selector",
-        "default":  { "label": "period", "width": 0.15, "labelFlags": 1073741824, "groupId": -1, "popup": { "relevant": [
-          { "label": "!autoColumnOrder!8" }, { "label": "\\," }, { "label": "?" }, { "label": "!" }, { "label": "#" },
-          { "label": ")" }, { "label": "(" }, { "label": "/" }, { "label": ";" }, { "label": "'" }, { "label": "@" },
-          { "label": ":" }, { "label": "-" }, { "label": "\"" }, { "label": "+" }, { "label": "%" }, { "label": "&" }
-        ] } },
+        "default":  { "label": "period", "width": 0.15, "labelFlags": 1073741824, "groupId": -1, "popup": { "relevant": [ { "label": "?" }, { "label": "!" } ] } },
         "email":    { "label": "period", "width": 0.15, "labelFlags": 1073741824 },
         "uri":      { "label": "period", "width": 0.15, "labelFlags": 1073741824 }
       },

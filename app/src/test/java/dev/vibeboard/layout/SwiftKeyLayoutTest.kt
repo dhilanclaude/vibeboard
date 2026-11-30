@@ -132,9 +132,8 @@ class SwiftKeyLayoutTest {
         assertEquals(' '.code, r[4][2].mCode)
         assertEquals('\n'.code, r[4][4].mCode)
         assertTrue(r[4].none { it.mCode == KeyCode.EMOJI || it.mCode == KeyCode.LANGUAGE_SWITCH })
-        // period: , ? ! first, then the other punctuation
-        assertEquals(listOf(",", "?", "!"), r[4][3].popups().take(3))
-        assertTrue(r[4][3].popups().containsAll(listOf("#", "@", "&")))
+        // period: "?" (the default entry) and "!" only: the other marks are on keys of their own or on long presses of other keys (VbPeriodPopupTest)
+        assertEquals(listOf("?", "!"), r[4][3].popups())
         // enter reaches emoji
         assertTrue(r[4][4].mPopupKeys!!.any { it.mCode == KeyCode.EMOJI })
     }
@@ -287,15 +286,17 @@ class SwiftKeyLayoutTest {
         return kb to helium314.keyboard.keyboard.PopupKeysKeyboard.Builder(latinIME, key, kb, false, 0, 0, android.graphics.Paint()).build()
     }
 
-    @Test fun periodPopupEntriesAreLetterKeySizedAndQuestionMarkIsRightOfComma() {
+    @Test fun periodPopupEntriesAreLetterKeySizedAndQuestionMarkIsTheDefaultEntry() {
         val (kb, popup) = popupOf('.'.code)
         val period = kb.sortedKeys.first { it.code == '.'.code }
         val letter = kb.sortedKeys.first { it.code == 'e'.code }
         assertTrue(period.width > letter.width) // 1.5 keys
         assertTrue(popup.sortedKeys.all { it.width <= letter.width }, "popup entry width ${popup.sortedKeys.map { it.width }} vs letter ${letter.width}")
-        val x = popup.sortedKeys.associate { it.label to it.x }
-        assertTrue(x["?"]!! > x[","]!!, "? right of the default comma: $x; period x=${period.x} w=${period.width} letter w=${letter.width} kb=${kb.mId.width}")
-        assertTrue(x["!"]!! < x[","]!!, "! left of the default comma: $x")
+        // "?" is the default entry: it is the one under the finger when the menu opens (a long press that does not slide types it), "!" is its neighbor
+        val under = popup.sortedKeys.single { it.x <= popup.defaultCoordX && popup.defaultCoordX < it.x + it.width }
+        assertEquals("?", under.label, "default entry: ${popup.sortedKeys.map { it.label to it.x }} default x ${popup.defaultCoordX}")
+        assertEquals(setOf("!", "?"), popup.sortedKeys.map { it.label }.toSet())
+        assertEquals(2, popup.sortedKeys.size)
         // the same for popups of normal-width keys and the space bar: entries never wider than a letter key
         for (code in listOf('e'.code, ' '.code, '1'.code)) {
             rows(subtype(), KeyboardElement.ALPHABET)
