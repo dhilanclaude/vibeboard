@@ -2,7 +2,7 @@
 package dev.vibeboard.engine.decode
 
 /**
- * "Trust taps more in acronyms" (setting `vb_acronym_trust`, on by default; docs/engine-decoder.md section 124).
+ * "Trust taps more in acronyms" (setting `vb_acronym_trust`, on by default; docs/engine-decoder.md section 125).
  *
  * The letters of an acronym or initialism (LLM, GPU, NASA) are nearly unpredictable to a language model trained on running text: its next-letter table is
  * confident there, and wrong. This object decides, from what the user typed, whether the word being typed is "acronym-like", and what then changes:
@@ -19,7 +19,7 @@ package dev.vibeboard.engine.decode
  *     (a word that is still to be completed: a prefix shorter than the learned word).
  */
 object AcronymLike {
-    /** the factor of the key decision's context weight in an acronym-like word (see docs section 124 for the choice) */
+    /** the factor of the key decision's context weight in an acronym-like word (see docs section 125 for the choice) */
     const val CONTEXT_FACTOR = 0.25
     /** capitals typed with Shift that make a word acronym-like (the tap's own capital counts) */
     const val MIN_CAPITALS = 2

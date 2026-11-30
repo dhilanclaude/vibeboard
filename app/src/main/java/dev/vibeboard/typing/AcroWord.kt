@@ -8,7 +8,7 @@ import helium314.keyboard.latin.CapsMode
 
 /**
  * "Trust taps more in acronyms" (setting [PREF], on by default): the state of the word being typed that decides whether it is acronym-like
- * ([AcronymLike], docs/engine-decoder.md section 124), kept for the key decision at the next touch.
+ * ([AcronymLike], docs/engine-decoder.md section 125), kept for the key decision at the next touch.
  *
  * [update] is called on the main thread after every key the input logic has handled, with the composing word as typed (case kept) and the shift state the word started in;
  * [kindAt] reads it at a touch together with the keyboard's shift state at that moment (the keyboard shows the shifted letters before the tap, so the tap's own Shift counts).
@@ -69,7 +69,7 @@ object AcroWord {
         VbCollect.countOnly(Counters.WORDS_DETECTED); VbCollect.countOnly(Counters.WORDS_DETECTED + "." + Counters.kindName(kind))
     }
 
-    /** the counters, numbers only (docs/engine-decoder.md section 124; the export lists them under touch.counters) */
+    /** the counters, numbers only (docs/engine-decoder.md section 125; the export lists them under touch.counters) */
     object Counters {
         const val WORDS_DETECTED = "acro.words_detected"
         /** labeled words with at least one acronym-like tap; `acro.words.CLASS`: by the word class of the labeling */

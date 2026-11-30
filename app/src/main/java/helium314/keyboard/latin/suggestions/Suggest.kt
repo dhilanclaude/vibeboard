@@ -159,7 +159,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         )
         // vibeboard: a correction the user blocked on the review screen, or a protected typed string, is never made (LearnedCorrections.blocks)
         // vibeboard: "Trust taps more in acronyms": a word typed as an acronym (two capitals typed with Shift, or Caps Lock) is left alone by the keyboard's own autocorrection too,
-        // unless the word it would become is a learned all-capitals word (dev.vibeboard.typing.AcroWord, docs/engine-decoder.md section 124)
+        // unless the word it would become is a learned all-capitals word (dev.vibeboard.typing.AcroWord, docs/engine-decoder.md section 125)
         val vbAcroWord = !resultsArePredictions && typedWordString.isNotEmpty() && dev.vibeboard.typing.AcroWord.typedWordIs(typedWordString, wordComposer.capitalizedMode)
         val vbAcroStock = vbAcroWord && vbHasAutoCorrection && !dev.vibeboard.typing.LearnedCapitals.isAllCapsLearned((suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: "")
         if (vbAcroStock) dev.vibeboard.typing.AcroWord.suppressed("autocorrect")
