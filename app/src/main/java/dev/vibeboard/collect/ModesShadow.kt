@@ -57,7 +57,7 @@ object ModesShadow {
          * if they were in effect (the live learner's value, else the default); with [cap].
          */
         fun params(learned: Double? = null): TapFieldParams {
-            val p = if (learned != null && ContextWeight.custom() == null) KeyPriors.withSwitches(TapFieldParams.of(mode, learned, tail)!!) else KeyPriors.fieldParams(mode, tail)
+            val p = if (learned != null && ContextWeight.custom() == null) KeyPriors.withSwitches(TapFieldParams.of(mode, learned, tail)!!, mode) else KeyPriors.fieldParams(mode, tail)
             return if (cap.isNaN()) p else p.withCap(cap)
         }
         /** whether this is the configuration in effect */

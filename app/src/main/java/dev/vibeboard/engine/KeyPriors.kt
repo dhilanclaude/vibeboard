@@ -161,7 +161,7 @@ object KeyPriors {
     @Volatile @JvmField var oldRule = false
     /** the decision function's weights per mode (generic values, docs/engine-decoder.md "One decision function") */
     val FIELD_PROTECTED = TapFieldParams.protected(0.5)
-    val FIELD_FREE = TapFieldParams.free(0.5)
+    val FIELD_FREE = TapFieldParams.free(0.5, restLimits = DEFAULT_FREE_REST_LIMITS)
     val FIELD_BALANCED = TapFieldParams.balanced(0.5)
     /**
      * "Touch term with a tail" (off by default; it was on from generation 1 to 0.3.1-rc6 and was switched off again by a correction in generation 4, docs/engine-decoder.md section 123; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
@@ -183,7 +183,7 @@ object KeyPriors {
     const val GAMMA_TAIL_BALANCED = 1.0
     const val GAMMA_TAIL_FREE = 1.0
     val FIELD_PROTECTED_TAIL = TapFieldParams.protected(GAMMA_TAIL_PROTECTED).withTail(true)
-    val FIELD_FREE_TAIL = TapFieldParams.free(GAMMA_TAIL_FREE).withTail(true)
+    val FIELD_FREE_TAIL = TapFieldParams.free(GAMMA_TAIL_FREE, restLimits = DEFAULT_FREE_REST_LIMITS).withTail(true)
     val FIELD_BALANCED_TAIL = TapFieldParams.balanced(GAMMA_TAIL_BALANCED).withTail(true)
     /** the default context weight of mode [m] with or without the tail */
     @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) GAMMA else when (m) {
@@ -203,21 +203,25 @@ object KeyPriors {
     /** the two switches as one number (0 to 3): the index part of every cache of decision functions */
     @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0)
     private val switchedMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, Array<TapFieldParams?>>())
-    /** [p] with the two comparison aids applied: [p] itself while both are on; else one object per [p] and state (the caches compare parameters by identity) */
-    @JvmStatic fun withSwitches(p: TapFieldParams): TapFieldParams {
+    /**
+     * [p], the parameters of mode [m], with the two comparison aids applied: the number row by touch as [numberRowByTouch] says, and, for Free, the limits at a word start as
+     * [freeRestLimits] says. [p] itself when it already is so (the defaults: the very objects of the modes); else one object per [p] and state (the caches compare parameters by identity).
+     */
+    @JvmStatic fun withSwitches(p: TapFieldParams, m: TapMode): TapFieldParams {
         val row = numberRowByTouch; val rest = freeRestLimits
-        if ((row || !p.digitsByTouch) && (rest || !p.restLimits)) return p
+        val wantRow = row && p.digitsByTouch; val wantRest = if (m == TapMode.FREE) rest else p.restLimits
+        if (wantRow == p.digitsByTouch && wantRest == p.restLimits) return p
         val bits = (if (row) 1 else 0) or (if (rest) 2 else 0)
         val arr = switchedMemo.getOrPut(p) { arrayOfNulls(4) }
         arr[bits]?.let { return it }
-        val q = p.withDigitsByTouch(row && p.digitsByTouch).withRestLimits(rest && p.restLimits)
+        val q = p.withDigitsByTouch(wantRow).withRestLimits(wantRest)
         arr[bits] = q
         return q
     }
     /** the parameters of mode [m] with the touch term in effect */
     fun fieldParams(m: TapMode): TapFieldParams = fieldParams(m, touchTail)
     /** the parameters of mode [m] with the touch term [tail] (the shadow compares the term that is not in effect) */
-    fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams = withSwitches(baseFieldParams(m, tail))
+    fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams = withSwitches(baseFieldParams(m, tail), m)
     private fun baseFieldParams(m: TapMode, tail: Boolean): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> paramsOf(m, c, tail)?.let { return it } }
@@ -236,7 +240,7 @@ object KeyPriors {
         val i = m.ordinal * 2 + (if (tail) 1 else 0)
         val c = paramsMemo[i]
         if (c != null && c.gamma == gamma) return c
-        val p = TapFieldParams.of(m, gamma, tail) ?: return null
+        val p = TapFieldParams.of(m, gamma, tail)?.let { if (m == TapMode.FREE) it.withRestLimits(DEFAULT_FREE_REST_LIMITS) else it } ?: return null
         paramsMemo[i] = p
         return p
     }
