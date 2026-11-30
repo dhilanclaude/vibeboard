@@ -164,12 +164,12 @@ object KeyPriors {
     val FIELD_FREE = TapFieldParams.free(0.5)
     val FIELD_BALANCED = TapFieldParams.balanced(0.5)
     /**
-     * "Touch term with a tail" (on by default since generation 1; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
+     * "Touch term with a tail" (off by default; it was on from generation 1 to 0.3.1-rc6 and was switched off again by a correction in generation 4, docs/engine-decoder.md section 123; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
      * a wide Gaussian ([TapFieldParams.TOUCH_TAIL_WEIGHT]) instead of the single Gaussian. Either way the other term is compared tap by tap in shadow
      * (dev.vibeboard.collect.TailShadow) and has its own learned context weight (dev.vibeboard.collect.VbLearner), so switching loses nothing.
      */
     const val PREF_TOUCH_TAIL = "vb_touch_tail"
-    const val DEFAULT_TOUCH_TAIL = true
+    const val DEFAULT_TOUCH_TAIL = false
     /** that switch (read at the start of a field and when the settings change it) */
     @Volatile @JvmField var touchTail = DEFAULT_TOUCH_TAIL
     /**
@@ -189,10 +189,36 @@ object KeyPriors {
     @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) GAMMA else when (m) {
         TapMode.FREE -> GAMMA_TAIL_FREE; TapMode.BALANCED -> GAMMA_TAIL_BALANCED; else -> GAMMA_TAIL_PROTECTED
     }
+    /**
+     * Two comparison aids (Developer screen, on by default; docs/engine-decoder.md section 123; they may be removed later): [numberRowByTouch] off lets the digits compete under the
+     * context like letters (the rule of 0.3.1-rc2), [freeRestLimits] off lets Free act uncapped from the first tap of a word (before 0.3.1-rc4). Both act at once: the parameters
+     * returned by [fieldParams] differ (identity), so every cache that holds a function or a picture made with them is rebuilt ([Snapshot.field] is indexed by [switchBits], [KeyViz.ruleKey] holds them).
+     */
+    const val PREF_NUMBER_ROW_TOUCH = "vb_number_row_by_touch"
+    const val DEFAULT_NUMBER_ROW_TOUCH = TapFieldParams.DIGITS_BY_TOUCH
+    const val PREF_FREE_REST_LIMITS = "vb_free_rest_limits"
+    const val DEFAULT_FREE_REST_LIMITS = TapFieldParams.FREE_REST_LIMITS
+    @Volatile @JvmField var numberRowByTouch = DEFAULT_NUMBER_ROW_TOUCH
+    @Volatile @JvmField var freeRestLimits = DEFAULT_FREE_REST_LIMITS
+    /** the two switches as one number (0 to 3): the index part of every cache of decision functions */
+    @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0)
+    private val switchedMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, Array<TapFieldParams?>>())
+    /** [p] with the two comparison aids applied: [p] itself while both are on; else one object per [p] and state (the caches compare parameters by identity) */
+    @JvmStatic fun withSwitches(p: TapFieldParams): TapFieldParams {
+        val row = numberRowByTouch; val rest = freeRestLimits
+        if ((row || !p.digitsByTouch) && (rest || !p.restLimits)) return p
+        val bits = (if (row) 1 else 0) or (if (rest) 2 else 0)
+        val arr = switchedMemo.getOrPut(p) { arrayOfNulls(4) }
+        arr[bits]?.let { return it }
+        val q = p.withDigitsByTouch(row && p.digitsByTouch).withRestLimits(rest && p.restLimits)
+        arr[bits] = q
+        return q
+    }
     /** the parameters of mode [m] with the touch term in effect */
     fun fieldParams(m: TapMode): TapFieldParams = fieldParams(m, touchTail)
     /** the parameters of mode [m] with the touch term [tail] (the shadow compares the term that is not in effect) */
-    fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams {
+    fun fieldParams(m: TapMode, tail: Boolean): TapFieldParams = withSwitches(baseFieldParams(m, tail))
+    private fun baseFieldParams(m: TapMode, tail: Boolean): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> paramsOf(m, c, tail)?.let { return it } }
         // "Learn the context weight from my typing" (vb_learn_gamma, on by default since generation 1): the mode's learned value once its evidence suffices (dev.vibeboard.collect.VbLearner;
@@ -279,8 +305,8 @@ object KeyPriors {
         @Volatile var publishedNs = 0L
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
-        /** the built functions per mode and touch term (index mode x 2 + tail) */
-        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2)
+        /** the built functions per mode and touch term (index (mode x 2 + tail) x 4 + the two comparison aids) */
+        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 4)
         @Volatile private var postureField: PostureField? = null
         /** the single decision function of [m] for this state with the touch term in effect (built once per mode, any thread; immutable) */
         fun field(m: TapMode): TapField = field(m, touchTail)
@@ -289,17 +315,17 @@ object KeyPriors {
             // vibeboard: the posture-conditional centers (switch vb_posture_touch, on by default since generation 1; docs/engine-decoder.md "Posture"): only for a
             // one-thumb posture the detector is sure enough of; two thumbs (and the switch off) keep the function below exactly
             dev.vibeboard.collect.VbPosture.decidingTable(signature, offsets)?.let { pt ->
-                postureField?.let { if (it.table === pt && it.mode == m && it.field.params.tail == tail) return it.field }
+                postureField?.let { if (it.table === pt && it.mode == m && it.field.params === fieldParams(m, tail)) return it.field }
                 return buildField(geometry, touch, pt, prior, m, tail).also { postureField = PostureField(pt, m, it) }
             }
-            val i = m.ordinal * 2 + (if (tail) 1 else 0)
+            val i = (m.ordinal * 2 + (if (tail) 1 else 0)) * 4 + switchBits()
             fields.get(i)?.let { return it }
             val built = buildField(geometry, touch, offsets, prior, m, tail)
             fields.set(i, built)
             return built
         }
         /** the function of [m] and touch term [tail] built for this state without a posture's centers, if it was built (the comparison of key-target modes replays the decision with it) */
-        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(m.ordinal * 2 + (if (tail) 1 else 0))
+        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get((m.ordinal * 2 + (if (tail) 1 else 0)) * 4 + switchBits())
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }

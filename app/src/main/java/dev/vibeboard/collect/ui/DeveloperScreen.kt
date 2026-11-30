@@ -155,6 +155,18 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                         dev.vibeboard.engine.KeyPriors.touchTail = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
                     }
                 }
+                // vibeboard: two comparison aids for the number-row fix of 0.3.1-rc4 (both on by default = the shipped rule; they act at once and may be removed later; docs/engine-decoder.md section 123)
+                androidx.compose.runtime.key(gTick) {
+                    SwitchPreference(stringResource(R.string.vb_number_row_touch_title), key = dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, description = stringResource(R.string.vb_number_row_touch_summary)) { on ->
+                        dev.vibeboard.engine.KeyPriors.numberRowByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
+                    SwitchPreference(stringResource(R.string.vb_free_rest_limits_title), key = dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, description = stringResource(R.string.vb_free_rest_limits_summary),
+                        enabled = dev.vibeboard.engine.KeyPriors.modeFrom(ctx.prefs()) == dev.vibeboard.engine.decode.TapMode.FREE) { on ->
+                        dev.vibeboard.engine.KeyPriors.freeRestLimits = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
+                }
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_model))
                 LlmDeveloperSection()
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_compat))
