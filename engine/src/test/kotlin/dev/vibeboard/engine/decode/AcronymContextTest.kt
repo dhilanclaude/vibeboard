@@ -46,6 +46,7 @@ class AcronymContextTest {
             return 1.01
         }
         val bf = border(ff); val br = border(fr)
+        println("ACRO borders: full weight $bf pitch, reduced $br pitch")
         assertEquals(n, ff.decide(km.cx - bf * geo.pitch, km.cy, m), "the key it changes to is the predicted one")
         assertTrue(bf < 0.15, "at full weight the confident wrong prediction takes the key almost from its middle (border at $bf pitch)")
         assertTrue(br > 0.35, "at the reduced weight the key keeps most of its cell (border at $br pitch)")
