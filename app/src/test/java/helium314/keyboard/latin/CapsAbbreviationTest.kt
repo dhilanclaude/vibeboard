@@ -29,7 +29,7 @@ class CapsAbbreviationTest {
 
     // text before the cursor, whether the next word gets a sentence capital
     private val table = listOf(
-        // the owner's case and the other street words
+        // street words (the case that was reported) and the others
         "Main St. " to false, "Fifth Ave. " to false, "Sunset Blvd. " to false, "Oak Rd. " to false, "12 Elm Ct. " to false, "Apt. " to false, "Ste. " to false,
         // titles
         "Mr. " to false, "Mrs. " to false, "Ms. " to false, "Dr. " to false, "I asked Prof. " to false, "Hello, Sgt. " to false, "Rev. " to false, "St. " to false, "Gov. " to false,
