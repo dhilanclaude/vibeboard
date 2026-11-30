@@ -109,11 +109,11 @@ class ShareExportTest {
 
     @Test fun anythingThatIsNotOnTheListIsLeftOutAndCounted() {
         val base = ShareExport.build(normal(plant = false), env())
-        val more = ShareExport.build(normal(plant = false, extraCounters = listOf("zzz_new_feature.count" to 9L, "words.brand_new" to 2L, "prior.b9.new_thing" to 3L), meta = mapOf("brand_new_header" to "12")), env())
+        val more = ShareExport.build(normal(plant = false, extraCounters = listOf("zzz_new_feature.count" to 9L, "words.brand_new" to 2L, "prior.b9.new_thing" to 3L, "fnkey.taps" to 4L, "fnkey.shift.taps" to 5L, "fnkey.long_press.ms" to 6L), meta = mapOf("brand_new_header" to "12")), env())
         assertTrue(base.ok && more.ok)
         assertTrue(normal(plant = false, extraCounters = listOf("zzz_new_feature.count" to 9L)).contains("zzz_new_feature.count"))
-        for (n in listOf("zzz_new_feature.count", "words.brand_new", "prior.b9.new_thing", "brand_new_header")) assertFalse(more.text.contains(n), n)
-        assertEquals(base.dropped + 4, more.dropped)
+        for (n in listOf("zzz_new_feature.count", "words.brand_new", "prior.b9.new_thing", "fnkey.taps", "fnkey.shift.taps", "fnkey.long_press.ms", "brand_new_header")) assertFalse(more.text.contains(n), n)
+        assertEquals(base.dropped + 7, more.dropped)
         // the known counters are in, so the test is not passing because everything is out
         for (n in listOf("words.exact", "autocorrect.fired", "kpos.field.dec.top.taps")) assertTrue(base.text.contains("\"$n\""), n)
         assertTrue(base.text.contains("\"learned_corrections_automatic\":\"4\""))
@@ -124,7 +124,7 @@ class ShareExportTest {
             "modes.free_tail.taps", "modes.free_gauss.balanced5_tail.differs", "modes.free_tail.pair.free_gauss~free_tail.a_right.plain", "engine_taps.row2"))
             assertTrue(ShareAllowlist.counterAllowed(ok), ok)
         for (bad in listOf("words.exactly", "words.exact.x", "sigils.kept", "handles.kept", "addresses.kept", "words_skipped.email", "personal.fix", "app.dev.vibeboard.keyboard", "words.MARKERWORD",
-            "prior.bx.touches", "kpos.field.dec.top.taps.extra", "kpos.field.dec.legs.taps", "modes.free_tail.unknown", "", "words.exact\nwords.exact", "chars_typed ", "pick.slot.x"))
+            "prior.bx.touches", "fnkey.taps", "fnkey.shift.taps", "fnkey.a.b.c", "kpos.field.dec.top.taps.extra", "kpos.field.dec.legs.taps", "modes.free_tail.unknown", "", "words.exact\nwords.exact", "chars_typed ", "pick.slot.x"))
             assertFalse(ShareAllowlist.counterAllowed(bad), bad)
         assertTrue(ShareAllowlist.stageAllowed("suggest") && !ShareAllowlist.stageAllowed("MARKERSTAGE"))
     }

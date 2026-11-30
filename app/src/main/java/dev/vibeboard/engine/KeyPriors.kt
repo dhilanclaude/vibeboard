@@ -192,7 +192,7 @@ object KeyPriors {
      * (cap 6) and 1.25 in Free, and on the held-out typists these starts have 0.60, 5.3 and 7.7 fewer wrong keys per 1,000 letter taps than the earlier common start of 0.5. Free
      * starts at 0.9, the largest value tried under 1.25 (0.9, 1.0, 1.1, 1.25) with which the labels stay put without a context in the unit suite (KeyTargetModesTest: the comma moves
      * 3.2 px at 1.0, the period 3.2 px at 1.1, the comma 4.7 px at 1.25, against a bound of 3 px)
-     * ([GAMMA]; docs/engine-decoder.md "The constants against public typists"). Checked at rest with the shipped defaults by AtRestGuardTest (docs section 126).
+     * ([GAMMA]; docs/engine-decoder.md "The constants against public typists"). Checked at rest with the shipped defaults by AtRestGuardTest (docs section 127).
      */
     const val GAMMA_PLAIN_PROTECTED = 0.75
     const val GAMMA_PLAIN_BALANCED = 1.0
