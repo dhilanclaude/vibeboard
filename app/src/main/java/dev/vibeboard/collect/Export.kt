@@ -780,7 +780,7 @@ object CollectCodec {
     }
 
     /** Minimal pull parser for the JSON this codec writes (and any JSON with the same structure). */
-    private class Pull(private val r: Reader) {
+    internal class Pull(private val r: Reader) {
         private var peeked = -2
 
         private fun peek(): Int { if (peeked == -2) peeked = r.read(); return peeked }
@@ -857,6 +857,14 @@ object CollectCodec {
         fun endObjectIfEmpty(): Boolean = tryChar('}')
         fun colon() = expect(':')
         fun nextElement(): Boolean = tryChar(',')
+
+        /** Reads one value of any type into maps, lists, numbers (Long, or Double for a fraction or exponent), strings, booleans and null; used for the parts the share export keeps. */
+        fun any(): Any? = when (ws()) {
+            '"'.code -> string()
+            '['.code -> { val l = ArrayList<Any?>(); array { l.add(any()) }; l }
+            '{'.code -> { val m = LinkedHashMap<String, Any?>(); obj { n -> m[n] = any() }; m }
+            else -> token().let { t -> when (t) { "null" -> null; "true" -> true; "false" -> false; else -> t.toLongOrNull() ?: t.toDouble() } }
+        }
 
         /** Skips one value of any type. */
         fun skip() {
