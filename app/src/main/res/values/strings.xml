@@ -1175,6 +1175,11 @@ New dictionary:
     <string name="vb_llm_category_threads">Advanced: model threads</string>
     <string name="vb_offsets_in_url_title">Use my key centers in address fields</string>
     <string name="vb_offsets_in_url_summary">In fields for a web address the keys follow where you tap (the centers and widths learned in other fields). No suggestions, no language model, and nothing typed there is learned, counted or stored.</string>
+    <string name="vb_function_keys_set_title">Which function keys</string>
+    <string name="vb_function_keys_set_summary">With "Key targets over function keys" on: all of Shift, 123, the language key, Emoji, Backspace and Enter (as before), or only 123, Enter and Emoji. The narrow choice leaves Shift, Backspace and the language key with their whole keys, so a tap near their edges never goes to a letter, the space bar, comma or period.</string>
+    <string name="vb_function_keys_set_all">All (as before)</string>
+    <string name="vb_function_keys_set_narrow">Only ?123, Enter and emoji</string>
+    <string name="vb_function_keys_set_off_note">Needs "Key targets over function keys" to be on. Nothing changes while it is off.</string>
     <string name="vb_function_keys_title">Key targets over function keys</string>
     <string name="vb_function_keys_summary">Off (as before): Shift, 123, the language key, Emoji, Backspace and Enter keep their whole key. On: near their edges a tap may go to the letter, space bar, comma or period beside them when that is likelier. The middle of these keys always stays theirs. How often you press each of them on purpose, and how often by accident (for example Emoji, straight back to the letters, then the key next to it), is learned from the keys that follow, as counts only and only in fields that are collected from. Needs Key targets to be on (Protected, Balanced or Free).</string>
     <string name="vb_move_in_url_title">Move keys in address fields</string>

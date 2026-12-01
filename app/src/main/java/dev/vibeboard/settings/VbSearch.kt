@@ -121,6 +121,8 @@ object VbSearch {
             "key targets shapes outlines borders regions lines draw show visualize", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.FnKeys.PREF, R.string.vb_function_keys_title, R.string.vb_function_keys_summary,
             "key targets shapes function keys shift emoji enter backspace 123 symbols language accidental press slip", VbScreen.TYPING),
+        VbEntry(dev.vibeboard.engine.FnKeys.SET_PREF, R.string.vb_function_keys_set_title, R.string.vb_function_keys_set_summary,
+            "key targets function keys which shift emoji enter backspace 123 symbols only narrow all", VbScreen.TYPING),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.typing.AcroWord.PREF, R.string.vb_acronym_trust_title, R.string.vb_acronym_trust_summary,

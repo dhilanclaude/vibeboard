@@ -29,6 +29,24 @@ object FnKeys {
 
     @Volatile @JvmField var on = DEFAULT
 
+    /** "Which function keys" (under the setting above): every function key as before ([SET_ALL], the default), or only 123, Enter and Emoji ([SET_NARROW]); a stored string choice, the key never changes */
+    const val SET_PREF = "vb_function_key_targets_set"
+    const val SET_ALL = "all"
+    const val SET_NARROW = "narrow"
+    const val SET_DEFAULT = SET_ALL
+    val SETS = listOf(SET_ALL, SET_NARROW)
+
+    /** true: only the kinds of [NARROW_KINDS] take part (any other stored value reads as [SET_ALL]) */
+    @Volatile @JvmField var narrow = false
+
+    /** the keys that stay in the narrow choice: Shift and Backspace are pressed too often on purpose and the language key is not a punctuation neighbor */
+    val NARROW_KINDS = setOf(Kind.SYMBOLS, Kind.ENTER, Kind.EMOJI)
+
+    /** whether a function key of this kind is part of the choice now (the decision, the picture and the counters ask this) */
+    @JvmStatic fun inSet(k: Kind) = !narrow || k in NARROW_KINDS
+
+    @JvmStatic fun setFrom(stored: String?) = if (stored == SET_NARROW) SET_NARROW else SET_ALL
+
     @JvmStatic fun kindOf(code: Int): Kind? = when (code) {
         KeyCode.SHIFT -> Kind.SHIFT
         KeyCode.SYMBOL_ALPHA, KeyCode.SYMBOL -> Kind.SYMBOLS
@@ -102,7 +120,7 @@ object FnKeys {
     }
 
     /** whether [stock] is a function key that may lose area on [keyboard] now */
-    @JvmStatic fun plays(keyboard: Keyboard, stock: Key) = on && !KeyPriors.oldRule && kindOf(stock.code) != null && KeyPriors.applicable(keyboard)
+    @JvmStatic fun plays(keyboard: Keyboard, stock: Key) = on && !KeyPriors.oldRule && kindOf(stock.code)?.let { inSet(it) } == true && KeyPriors.applicable(keyboard)
 
     /** the code (mapped) that takes a touch printed on the function key [stock], [TapField.KEEP] when it keeps it or takes no part */
     /** [acro]: the touch is in an acronym-like word, so the context weight is the reduced one (as for letters, "Trust taps more in acronyms") */
@@ -122,7 +140,7 @@ object FnKeys {
         val start = s.prior.touches == 0
         VbCollect.countOnly(PREFIX + ALL + "." + bin(start))
         val k = kindOf(stock.code)
-        if (k == null || cellOf(keyboard, stock) == null) return
+        if (k == null || !inSet(k) || cellOf(keyboard, stock) == null) return
         val odds = DoubleArray(1)
         decide(s, keyboard, x, y, stock, null, odds, acro)
         val near = HashSet<Int>()
@@ -140,7 +158,7 @@ object FnKeys {
     @JvmStatic fun erased() = watch.drop()
 
     /** tests */
-    fun resetForTest() { on = DEFAULT; rates = Rates.of(emptyMap()); cells = null; watch.drop() }
+    fun resetForTest() { on = DEFAULT; narrow = false; rates = Rates.of(emptyMap()); cells = null; watch.drop() }
 }
 
 /**
