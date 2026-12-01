@@ -6,6 +6,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbTouch
+import dev.vibeboard.engine.decode.FunctionKeys
 import dev.vibeboard.engine.decode.KeyOutlines
 import dev.vibeboard.engine.decode.KeyPrior
 import dev.vibeboard.engine.decode.KeyPriorParams
@@ -89,6 +90,53 @@ class FnKeysTest {
         latinIME.prefs().edit { putBoolean(FnKeys.PREF, false) }
         VbCollect.refreshConfig(latinIME)
         assertFalse(FnKeys.on)
+    }
+
+    @Test fun theChoiceIsAllByDefaultAndTheKeyIsStable() {
+        assertEquals("all", FnKeys.SET_DEFAULT); assertEquals("vb_function_key_targets_set", FnKeys.SET_PREF); assertFalse(FnKeys.narrow)
+        assertEquals("all", FnKeys.setFrom(null)); assertEquals("all", FnKeys.setFrom("anything else")); assertEquals("narrow", FnKeys.setFrom("narrow"))
+        assertEquals(setOf(FunctionKeys.Kind.SYMBOLS, FunctionKeys.Kind.ENTER, FunctionKeys.Kind.EMOJI), FnKeys.NARROW_KINDS)
+        for (k in FunctionKeys.Kind.entries) assertTrue(FnKeys.inSet(k), "all: $k")
+        latinIME.prefs().edit { putBoolean(FnKeys.PREF, true); putString(FnKeys.SET_PREF, "narrow") }
+        VbCollect.refreshConfig(latinIME)
+        assertTrue(FnKeys.on); assertTrue(FnKeys.narrow)
+        assertEquals(FunctionKeys.Kind.entries.filter { FnKeys.inSet(it) }.toSet(), FnKeys.NARROW_KINDS)
+        latinIME.prefs().edit { remove(FnKeys.SET_PREF) }
+        VbCollect.refreshConfig(latinIME)
+        assertFalse(FnKeys.narrow)
+        latinIME.prefs().edit { remove(FnKeys.SET_PREF) }
+    }
+
+    @Test fun theNarrowChoiceLeavesShiftBackspaceAndTheLanguageKeyTheirWholeKeys() {
+        val took = HashSet<Int>()
+        for (c in "x a.m".map { it.code } + ','.code) {
+            KeyPriors.publishForTest(snapshot(peaked(c)))
+            FnKeys.on = true; FnKeys.narrow = false; val all = map()
+            FnKeys.narrow = true; val narrow = map()
+            for ((p, k) in all) {
+                val s = stock(p.first, p.second)
+                val kind = FnKeys.kindOf(s.code)
+                if (kind == null || kind in FnKeys.NARROW_KINDS) assertEquals(k, narrow[p], "the narrow choice changed $p (${s.code})")
+                else { assertEquals(s, narrow[p], "a key the narrow choice leaves alone lost area at $p"); if (all[p] !== s) took.add(s.code) }
+            }
+            FnKeys.on = false; val offNarrow = map(); FnKeys.narrow = false; val off = map()
+            assertEquals(off, offNarrow, "with the option off the choice changes nothing")
+        }
+        assertTrue(took.isNotEmpty(), "with all, some key outside the narrow set must have lost area here, else this test shows nothing")
+    }
+
+    @Test fun thePictureFollowsTheNarrowChoice() {
+        FnKeys.on = true; FnKeys.narrow = true
+        for (c in listOf(32, 'x'.code, 'm'.code)) {
+            val s = snapshot(peaked(c)); KeyPriors.publishForTest(s)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+            val ov = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), s, w, h)
+            var differ = 0
+            for (y in 0 until h) for (x in 0 until w) { d.vbRefresh(); if (d.detectHitKey(x, y) !== ov.keyAt(x, y)) differ++ }
+            assertEquals(0, differ, "narrow: overlay pixels different from the tap decision")
+        }
+        FnKeys.narrow = false; val a = KeyViz.ruleKey(kb); FnKeys.narrow = true; assertTrue(a != KeyViz.ruleKey(kb), "the cached picture is keyed by the choice")
     }
 
     @Test fun onlyTheFunctionKeysCellsChangeAndOnlyWithTheOptionOn() {

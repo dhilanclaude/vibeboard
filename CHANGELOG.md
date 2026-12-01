@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
 - **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
   "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still
   one tap away in the suggestion strip. (One exception stays: a correction that changes the word's length, such as "helo" to "hello", still continues
