@@ -5475,7 +5475,45 @@ Before, an e-mail address typed in an ordinary field was taken apart: for `sam.j
 **Offered** while the token typed so far is the start of a known address: from the third character in ordinary fields, the first in e-mail fields (two at most). A pick replaces the whole token, also after part of the domain. Never auto-corrected toward. Not handled: `sam.jo` in an ordinary field after the period's automatic space (the token is then `jo`); the cache can hold the composing word twice after a read inside a batch (as before this change), which `EmailTokens.once` undoes.
 
 
-## 131. The space bar never takes a touch inside the comma or the period (branch p3-spacepunct; version 0.3.2-dev14; part of the comma-and-period rule, no new setting; no rule version change, export schema unchanged)
+## 131. A one-shot Shift capitalizes one letter when the next touch overlaps it (branch p3-shift; version 0.3.2-dev15; no rule version change, export schema unchanged, no setting)
+
+The report: after one tap on Shift, two letters typed quickly with two thumbs both came out as capitals ("THe" for "The"); in the editor trace the two
+letters were committed 34 ms apart, so the second finger went down before the first was lifted.
+
+How stock HeliBoard handles that overlap: when a second finger presses a key while the alphabet is one-shot shifted (Shift tapped and released) or
+automatically shifted, `KeyboardState.onPressKey` resets the keyboard to the unshifted layout at once (the AOSP rule for two fingers in action). The
+pointer tracker of the second finger sees that its own press changed the layout and decides its key again on the new keyboard
+(`PointerTracker.onDownEventInternal`, the same in `processDraggingFingerInToNewKey`); the first finger keeps the key it went down on, the capital.
+Result: one capital, then a lowercase letter.
+
+The cause in Vibeboard: with key targets on (Protected, Balanced or Free) the decision of a touch goes through `PriorTouch.detect`, which keeps the key of its first
+decision and returns it again for any later decision within a quarter key of the same point (so that press, move and release agree, section 18). The
+second decision after the layout change is made at the same point, so `PriorTouch` returned the key kept from the SHIFTED keyboard, whose code is the
+capital, and the second letter was typed in capitals. Key targets Off keeps nothing and was not affected; non-overlapping taps were not affected at any gap
+(the first letter's release unshifts the keyboard before the second finger goes down, and a new touch starts with nothing kept).
+
+The fix: the tracker tells the key detector when a press changed the layout under its own finger (`KeyDetector.vbRelayout` before the second decision);
+`PriorTouch.relayout` drops the kept key, reads the acronym-like state again from the new keyboard (its shift state is the corrected one), and the next
+decision is made on the new keyboard and kept in its place. The first finger is untouched (it keeps its key, as in stock). Counters and the test hook
+still record the touch's first decision only.
+
+Kept as before: Caps Lock (no reset), Shift held while tapping letters (chording: the Shift key is pressed, no reset), the Shift double tap, the
+automatic capital (also reset by a second finger, now one capital as in stock), and the acronym detection (it counts the capitals actually typed;
+`AcroWord` reads the word as typed).
+
+Tests: `VbShiftRolloverTest` (real keyboard view, injected multi-touch with `ACTION_POINTER_DOWN` / `ACTION_POINTER_UP`, in Off, Protected, Balanced and Free):
+overlapping letters in both release orders, with sentence capitalization on and off and the acronym setting on and off; the automatic capital with
+overlapping letters; non-overlapping letters at 0, 20, 34, 60 and 100 ms gaps; Caps Lock with overlapping letters; Shift held while tapping (also
+overlapping); two Shift capitals are still acronym-like and one is not. Without the fix the overlapping cases fail in Protected, Balanced and Free ("TH"), not in Off.
+
+On the emulator (injected multi-touch through `InputManager`, a CAP_SENTENCES field, the keyboard warmed so that the decoder and the touch model are in
+place): before the fix, Shift then t and h overlapping (second finger down 36 ms after the first, the two letters committed 34 ms apart) gave "THe"
+in Free (with moved labels and key shapes, sentence capitalization on or off, the acronym setting on or off) and in Protected, in 0.3.2-dev11 and
+0.3.0-rc2, and in Free in 0.3.1-rc7; Off, and stock HeliBoard (upstream branch, debug build), gave "The". Taps that did not overlap gave one capital at 20, 34, 60
+and 100 ms gaps in every build. Balanced did not give two capitals on the emulator before the fix (three cases, 0.3.2-dev11; not
+explained: the unit test, which has no context prior, reproduces it in Balanced too). After the fix every case gives one capital; Caps Lock and Shift held while tapping give capitals as before.
+
+## 132. The space bar never takes a touch inside the comma or the period (branch p3-spacepunct; version 0.3.2-dev16; part of the comma-and-period rule, no new setting; no rule version change, export schema unchanged)
 
 **What.** With comma and period decided by touch (section 129) the context may still nudge a neighbor ahead of them by up to `TapFieldParams.DIGIT_LEAD` (2 nats). After a word the language source puts about 84 % on the space bar and 4 to 6 % on the marks, so the nudge always favors the bar, and a tap on the inner part of a mark's cell (the side toward the bar) was still decided as the bar. New parameter `TapFieldParams.barOffMarks` (constant `BAR_OFF_MARKS`, true wherever `punctByTouch` is; `withPunctByTouch` switches both, `withBarOffMarks` only this one): inside the printed cell of the comma and of the period, as the decision has it (the key's width, moved with its learned center, `TapField.markCellAt`), the space bar never wins a touch, whatever the context, the mode or the weight: a touch there that the decision of 0.3.2-dev11 gave to the bar goes to that mark, and every touch that decision gave to another key is decided exactly as before. So the marks' borders with the letters above and with the function keys keep the bounded 2-nat rule to the pixel, the space bar's own cell, its borders with the letters and its learned top edge (`spaceEdge` only moves the bar's border with the letters) are untouched, and nothing outside the two cells changes (`PunctByTouchTest`: 0 of 13,000 random points outside the cells differ; inside the cells every non-bar decision is unchanged). The wrapper is `TapField.decide` over the earlier body (`decideWithBar`); the cell is one more discrete input of the decision (bit 24 of the `why` block) so that the picture, drawn from `decide`, follows.
 

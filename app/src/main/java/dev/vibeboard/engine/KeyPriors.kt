@@ -1393,6 +1393,8 @@ object KeyPriors {
 class PriorTouch {
     private var snap: KeyPriors.Snapshot? = null
     private var kept: Key? = null
+    /** the keyboard changed under this finger after [kept] was decided ([relayout]): the next decision is kept in its place */
+    private var relaid = false
     private var keptX = 0; private var keptY = 0
     private var first = true
     /** the kind of acronym-like word this touch is in (set when the finger goes down; [dev.vibeboard.typing.AcroWord]), NONE for an ordinary word */
@@ -1404,7 +1406,7 @@ class PriorTouch {
     private var hookWhy = TestHook.NOT_IN_PLAY; private var hookInfo = 0; private var logged = false; private var hookExtra = ""
 
     fun begin(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
+        kept = null; relaid = false; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         KeyPriors.firstFinger()
         acro = acroKind(keyboard)
         if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
@@ -1414,7 +1416,7 @@ class PriorTouch {
     }
 
     fun beginSecond(keyboard: Keyboard?) {
-        kept = null; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
+        kept = null; relaid = false; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         acro = acroKind(keyboard)
         if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
         snap = KeyPriors.usableSecond(keyboard)
@@ -1442,6 +1444,18 @@ class PriorTouch {
 
     fun otherFinger() { snap = null }
 
+    /**
+     * The keyboard changed under this finger while it is down: its own press ended a one-shot or automatic Shift because another finger is down
+     * (KeyboardState resets the shift when a second finger presses, as stock does), or switched the layout. The tracker then decides the key of
+     * the press again on the new keyboard; the key kept from the first decision belongs to the OLD keyboard (on a shifted one its code is the capital
+     * letter) and must not be returned for it, or a one-shot Shift capitalizes two overlapping letters. The next decision is made on [keyboard], in the
+     * acronym state that keyboard shows, and kept in its place.
+     */
+    fun relayout(keyboard: Keyboard?) {
+        if (kept != null) { kept = null; relaid = true }
+        acro = acroKind(keyboard)
+    }
+
     fun detect(keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key {
         val k = kept
         if (k != null) {
@@ -1457,13 +1471,13 @@ class PriorTouch {
                 val al = KeyPriors.aliasFor(keyboard)
                 val o = if (al == null) static else KeyPriors.decideAlias(al, keyboard, x, y, static, stock)
                 if (first) acroNote(null, null)
-                if (al != null && first) { first = false; kept = o; keptX = x; keptY = y }
+                if (al != null && (first || relaid)) { first = false; relaid = false; kept = o; keptX = x; keptY = y }
                 if (TestHook.on) hook(keyboard, o, false)
                 return o
             }
             val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
             if (first) acroNote(null, null)
-            if (first) { first = false; kept = out; keptX = x; keptY = y }
+            if (first) { first = false; kept = out; keptX = x; keptY = y } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
             if (TestHook.on) hook(keyboard, out, false)
             return out
         }
@@ -1482,7 +1496,7 @@ class PriorTouch {
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
             if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
-        }
+        } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
         return out
     }
 }

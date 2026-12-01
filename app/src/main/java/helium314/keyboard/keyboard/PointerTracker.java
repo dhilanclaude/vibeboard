@@ -757,6 +757,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 final int yOffset = keyboardChangeOccupiedHeightDifference;
                 keyboardChangeOccupiedHeightDifference = 0;
                 CoordinateUtils.set(mDownCoordinates, x, y + yOffset);
+                mKeyDetector.vbRelayout(mPointerId); // vibeboard: the key kept from the old layout must not be typed (see PriorTouch.relayout)
                 key = onDownKey(x, y + yOffset, eventTime);
                 vbSymY = y + yOffset;
             }
@@ -905,6 +906,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // to the new keyboard layout.
         Key key = newKey;
         if (callListenerOnPressAndCheckKeyboardLayoutChange(key, 0)) {
+            mKeyDetector.vbRelayout(mPointerId); // vibeboard: as at touch-down
             key = onMoveKey(x, y);
         }
         onMoveToNewKey(key, x, y);

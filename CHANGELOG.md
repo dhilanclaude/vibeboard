@@ -16,6 +16,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 These changes are in the source, built and tested, and will come with the next pre-release. Development builds (`0.3.2-devN`) and the
 release candidates built from `main` (`0.3.1-rc8`) are not published as releases.
 
+- **Fixed: one tap on Shift capitalized two letters typed quickly with two thumbs.** When the second letter's finger went down before
+  the first was lifted, both letters came out as capitals ("THe") with key targets on (Protected, Balanced or Free; Off was not affected).
+  Now only the first letter is a capital, as in stock HeliBoard. Caps Lock, Shift held while typing, the Shift double tap and the automatic
+  capital at a sentence start work as before.
 - **Comma and period are decided by touch** (the switch "Comma and period decided by touch" is on the
   Developer screen, on by default). After a word the keyboard's guess strongly favors the space bar, and at a higher context weight that
   made taps on the inner part of the comma and the period come out as a space. Like the number row, the two keys now go to the touch, with the
