@@ -43,6 +43,7 @@ object SettingsBlock {
             dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS to Choice(setOf("nothing", "picker"), "nothing"),
             dev.vibeboard.engine.KeyPriors.MODE_PREF to Choice(TapMode.entries.map { it.pref }.toSet(), dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref),
             dev.vibeboard.engine.HitEngine.SPACE_PREF to Choice(SpaceEdgeMode.entries.map { it.pref }.toSet(), SpaceEdgeMode.DEFAULT_PREF),
+            dev.vibeboard.engine.FnKeys.SET_PREF to Choice(dev.vibeboard.engine.FnKeys.SETS.toSet(), dev.vibeboard.engine.FnKeys.SET_DEFAULT),
             dev.vibeboard.engine.SymbolPos.PREF to Choice(dev.vibeboard.engine.SymbolKeys.entries.map { it.pref }.toSet(), dev.vibeboard.engine.SymbolPos.DEFAULT),
         )
     }

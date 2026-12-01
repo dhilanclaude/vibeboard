@@ -213,9 +213,13 @@ class WordMemory {
      * what they typed ("hel", a stray Space corrected it to another word, Backspace, then "lo"), so the composer is set back to the typed string
      * with its touches and the letter follows it; the whole word is decided at its real end (docs/engine-decoder.md, section "Stray spaces").
      * Returns the typed string (the caller puts it into the editor) or null when this does not apply.
+     * Only a letter continues the typed string, and only after a correction that changed the length of the word (a fragment completed): a dash, an apostrophe
+     * or any other character, and a correction of the same length (a transposition or a wrong key: "teh" -> "the"), go on from the word as corrected.
      */
-    fun continueTyped(composer: WordComposer): String? {
+    fun continueTyped(composer: WordComposer, codePoint: Int): String? {
+        if (!Character.isLetter(codePoint)) return null
         val e = resumedEntry ?: return null
+        if (e.typed.length == e.committed.length) return null
         if (e.kind != Kind.AUTOCORRECTED || !composer.isResumedFromMemory || composer.isBatchMode || resumedSplitBefore != 0) return null
         if (composer.isCursorFrontOrMiddleOfComposingWord || resumedText != composer.typedWord || composer.typedWord != e.committed) return null
         if (e.typed == e.committed || e.typed.isEmpty() || !e.typed.all { it.isLetter() || it == '\'' }) return null
@@ -263,6 +267,13 @@ class WordMemory {
         if (!composer.isResumedFromMemory || composer.isBatchMode || composer.typedWord != text) return null
         return resumedSuggestions
     }
+
+    /**
+     * The strings of the resumed entry that only restore (or rewrite) the text in exactly this form, so Shift does not set their case: a split or a join, and a word made at a
+     * second Space ([splitPrefixLength], [isJoinRestore], [isForcedRestore]).
+     */
+    fun fixedForms(): List<String> = resumedEntry?.takeIf { it.forced || resumedSplitBefore > 0 || isJoin(it) }
+        ?.let { e -> listOf(e.typed, e.committed).filter { it != resumedText } } ?: emptyList()
 
     private fun displayFor(entry: Entry, wordText: String): SuggestedWords? {
         if (entry.candidates.size <= 1 && !isJoin(entry) && !entry.forced) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)

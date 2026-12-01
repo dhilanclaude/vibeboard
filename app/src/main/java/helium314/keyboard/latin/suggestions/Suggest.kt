@@ -96,7 +96,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             && typedWordString.isNotEmpty() && dev.vibeboard.personal.VbPersonal.tokenKnown(vbTokenKind, (wordComposer.vbHandlePrefix + typedWordString).lowercase()))
         val isCorrectionEnabled = vbCorrectionSwitch && !vbHandle
         val resultsArePredictions = !wordComposer.isComposingWord
-        val capsMode = getCapsModeForTyping(wordComposer, keyboard)
+        val capsMode = getCapsModeForTyping(wordComposer, keyboard, vbIgnoresShift(wordComposer, inputStyleIfNotPrediction))
         // vibeboard: everything below (suggestions, autocorrection, typed word validity) works on lower-cased suggestions
         // when the user asked for no capital, so what the strip shows and what gets committed cannot disagree
         val vb = Settings.getValues().mVbTyping
@@ -474,7 +474,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
     ): SuggestedWords {
         // For transforming words that don't come from a dictionary, because it's our best bet
         val locale = mDictionaryFacilitator.mainLocale
-        val capsMode = getCapsModeForGesture(wordComposer, keyboard)
+        val capsMode = getCapsModeForGesture(wordComposer, keyboard, vbIgnoresShift(wordComposer, inputStyle))
         // vibeboard: swipe typing with the Vibeboard decoder (vb_swipe_typing) instead of the gesture library
         if (Settings.getValues().mVbTyping.swipeTyping)
             return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
@@ -687,8 +687,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         }
 
         /** returns CapsMode.MANUAL, CapsMode.MANUAL_LOCKED, or CAPS_MODE_OFF */
-        private fun getCapsModeForTyping(wordComposer: WordComposer, keyboard: Keyboard): CapsMode {
-            val capsMode = keyboard.mId.element.capsMode
+        private fun getCapsModeForTyping(wordComposer: WordComposer, keyboard: Keyboard, vbIgnoreShift: Boolean): CapsMode {
+            val capsMode = if (vbIgnoreShift) CapsMode.OFF else keyboard.mId.element.capsMode // vibeboard: vbIgnoreShift
             if (capsMode == CapsMode.MANUAL || capsMode == CapsMode.MANUAL_LOCKED)
                 return capsMode
             // we have some auto-mode which we ignore
@@ -698,10 +698,14 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             return CapsMode.OFF
         }
 
+        // vibeboard: "Shift capitalizes suggestions" off: Shift pressed after the word was typed (or swiped) is only for the next letter
+        private fun vbIgnoresShift(wordComposer: WordComposer, inputStyle: InputStyle) = !Settings.getValues().mVbTyping.shiftSuggestions && wordComposer.isComposingWord
+            && inputStyle != InputStyle.UPDATE_BATCH && inputStyle != InputStyle.TAIL_BATCH && VbTyping.shiftAfterWord(wordComposer.typedWord)
+
         /** returns CapsMode.MANUAL, CapsMode.MANUAL_LOCKED, or CAPS_MODE_OFF */
         // maybe could check the details in differences to getCapsModeForTyping and unify?
-        private fun getCapsModeForGesture(wordComposer: WordComposer, keyboard: Keyboard): CapsMode {
-            val capsMode = keyboard.mId.element.capsMode
+        private fun getCapsModeForGesture(wordComposer: WordComposer, keyboard: Keyboard, vbIgnoreShift: Boolean): CapsMode {
+            val capsMode = if (vbIgnoreShift) CapsMode.OFF else keyboard.mId.element.capsMode // vibeboard: vbIgnoreShift
             if (capsMode == CapsMode.MANUAL || capsMode == CapsMode.MANUAL_LOCKED)
                 return capsMode
             if (wordComposer.isAllUpperCase) return CapsMode.MANUAL_LOCKED

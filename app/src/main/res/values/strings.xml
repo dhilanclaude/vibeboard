@@ -1009,6 +1009,8 @@ New dictionary:
     <string name="vb_auto_i_summary">Commit i, i\'m, i\'ll, i\'ve and i\'d as I, I\'m, I\'ll, I\'ve and I\'d. Backspace right after undoes it.</string>
     <string name="vb_keep_lowercase">Keep suggestions lowercase</string>
     <string name="vb_keep_lowercase_summary">Suggestions and corrections only have capital letters when you type them with Shift or caps lock</string>
+    <string name="vb_shift_suggestions">Shift capitalizes suggestions</string>
+    <string name="vb_shift_suggestions_summary">Pressing Shift at the end of a word, or inside a word you go back to, capitalizes its suggestions; caps lock makes them all capitals, and turning Shift off changes them back</string>
     <string name="vb_learned_capitals">Learn capitals</string>
     <string name="vb_learned_capitals_summary">A word you keep typing with capitals (GPU, NASA, a name) comes out that way when you type it in lower case; typed once, a capital is only kept</string>
     <string name="vb_best_in_middle">Word to enter in the middle</string>
@@ -1173,6 +1175,11 @@ New dictionary:
     <string name="vb_llm_category_threads">Advanced: model threads</string>
     <string name="vb_offsets_in_url_title">Use my key centers in address fields</string>
     <string name="vb_offsets_in_url_summary">In fields for a web address the keys follow where you tap (the centers and widths learned in other fields). No suggestions, no language model, and nothing typed there is learned, counted or stored.</string>
+    <string name="vb_function_keys_set_title">Which function keys</string>
+    <string name="vb_function_keys_set_summary">With "Key targets over function keys" on: all of Shift, 123, the language key, Emoji, Backspace and Enter (as before), or only 123, Enter and Emoji. The narrow choice leaves Shift, Backspace and the language key with their whole keys, so a tap near their edges never goes to a letter, the space bar, comma or period.</string>
+    <string name="vb_function_keys_set_all">All (as before)</string>
+    <string name="vb_function_keys_set_narrow">Only ?123, Enter and emoji</string>
+    <string name="vb_function_keys_set_off_note">Needs "Key targets over function keys" to be on. Nothing changes while it is off.</string>
     <string name="vb_function_keys_title">Key targets over function keys</string>
     <string name="vb_function_keys_summary">Off (as before): Shift, 123, the language key, Emoji, Backspace and Enter keep their whole key. On: near their edges a tap may go to the letter, space bar, comma or period beside them when that is likelier. The middle of these keys always stays theirs. How often you press each of them on purpose, and how often by accident (for example Emoji, straight back to the letters, then the key next to it), is learned from the keys that follow, as counts only and only in fields that are collected from. Needs Key targets to be on (Protected, Balanced or Free).</string>
     <string name="vb_move_in_url_title">Move keys in address fields</string>
@@ -1540,6 +1547,8 @@ New dictionary:
     <string name="vb_number_row_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to a number key types that number, and what you have typed can move the borders of the number row only a little. Off: the numbers compete with the letters under the context like any other key (as in 0.3.1 release candidate 2), so at an empty field the likeliest first letters can take area from them. Takes effect at once.</string>
     <string name="vb_punct_model_title">Comma and period odds from the language model</string>
     <string name="vb_punct_model_summary">Off by default. With a language model installed and "Comma and period decided by touch" on: after a word, the comma, the period and the space bar take their odds from the model\'s own answer for that word (the question the keyboard already asks it), instead of fixed shares. Where the model is sure that a comma or a period comes next (after "however", at the end of a sentence), a tap that lands just beside that key can count for it; where it is not sure, nothing changes. If the answer is late, the fixed shares are used. Nothing is stored.</string>
+    <string name="vb_punct_context_lead_title">Comma and period can grow when likely</string>
+    <string name="vb_punct_context_lead_summary">On by default. With "Comma and period decided by touch" on: where what you have typed makes a comma or a period likely (after a finished word, at the end of a sentence), the key may take a little of the letter or key beside it, so a tap that lands just beside it still counts for the mark. The context can move the border by a limited amount only, and the space bar never takes a tap inside the comma or the period. Off: only the neighbors may gain on the comma and the period through the context. Takes effect at once.</string>
     <string name="vb_punct_touch_title">Comma and period decided by touch</string>
     <string name="vb_punct_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to the comma or the period types it, and what you have typed can move their borders (with the space bar, the letters above and the keys beside them) only a little. Off: the comma and the period compete under the context like any other key, so after a word, where the space bar is far likelier, the space bar can take part of them. Takes effect at once.</string>
     <string name="vb_free_rest_limits_title">Free: Balanced\'s limits until a word\'s first key</string>
@@ -1727,4 +1736,12 @@ New dictionary:
     <string name="vb_popups_reset_all_confirm">Reset the long-press menus of all keys of the layout %1$s to their defaults?</string>
     <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
     <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
+    <string name="vb_popups_key_button_hint">Key %1$s, hint %2$s</string>
+    <string name="vb_popups_hint_title">Hint shown on the key</string>
+    <string name="vb_popups_hint_default">Default (%1$s)</string>
+    <string name="vb_popups_hint_nothing">none</string>
+    <string name="vb_popups_hint_none">None</string>
+    <string name="vb_popups_hint_button">Hint: %1$s</string>
+    <string name="vb_popups_hint_note">Only an entry of this menu can be the hint. To show another character, add it to the menu first.</string>
+    <string name="vb_popups_hint_off">Key hints are turned off (Preferences > Show key hints): no hint is drawn, whatever you choose here.</string>
 </resources>

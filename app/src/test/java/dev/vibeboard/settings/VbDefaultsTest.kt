@@ -86,6 +86,7 @@ class VbDefaultsTest {
         D("vb_shadow_sample_every", dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY, 4),
         D("vb_shape_legacy", dev.vibeboard.engine.KeyViz.PREF_LEGACY, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_shape_motion", dev.vibeboard.engine.KeyViz.PREF_MOTION, dev.vibeboard.engine.KeyViz.DEFAULT_MOTION, false),
+        D("vb_shift_suggestions", dev.vibeboard.typing.VbTypingSettings.PREF_SHIFT_SUGGESTIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SHIFT_SUGGESTIONS, true),
         D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, true),   // generation 3 (was off)
         D("vb_show_key_targets", dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_show_key_targets_exact", dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT, false),
@@ -123,6 +124,7 @@ class VbDefaultsTest {
         D("vb_enter_width", Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH, 50),
         D("vb_move_keys_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT, false),
         D("vb_function_key_targets", dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT, false),
+        D("vb_function_key_targets_set", dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.FnKeys.SET_DEFAULT, "all"),
         D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),
         D("vb_haptic_profile", Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE, "cherry_brown"),
         D("vb_haptic_release", Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE, false),
@@ -251,6 +253,7 @@ class VbDefaultsTest {
         VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE=VbTypingSettings.DEFAULT_PUNCT_EATS_TYPED_SPACE
         VbTypingSettings.PREF_REPAIR_MISSING_SPACES=VbTypingSettings.DEFAULT_REPAIR_MISSING_SPACES
         VbTypingSettings.PREF_REPAIR_STRAY_SPACES=VbTypingSettings.DEFAULT_REPAIR_STRAY_SPACES
+        VbTypingSettings.PREF_SHIFT_SUGGESTIONS=VbTypingSettings.DEFAULT_SHIFT_SUGGESTIONS
         VbTypingSettings.PREF_SPACE_AFTER_PICK=VbTypingSettings.DEFAULT_SPACE_AFTER_PICK
         VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL=VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL
         VbTypingSettings.PREF_SPELLCHECK_UNDERLINE=VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE

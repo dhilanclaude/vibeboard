@@ -90,6 +90,13 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 // which keys the targets may take area from (about the decision, not the drawing: directly under the mode)
                 SwitchPreference(stringResource(R.string.vb_function_keys_title), key = dev.vibeboard.engine.FnKeys.PREF, default = dev.vibeboard.engine.FnKeys.DEFAULT,
                     description = stringResource(R.string.vb_function_keys_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
+                // "Which function keys": all of them (as before, the default) or only 123, Enter and Emoji; grayed with a note while the switch above is off (or the targets are)
+                val fnOn = keyOn && prefs.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)
+                val fnSetting = remember { Setting(ctx, dev.vibeboard.engine.FnKeys.SET_PREF, R.string.vb_function_keys_set_title) { } }
+                ListPreference(fnSetting,
+                    dev.vibeboard.engine.FnKeys.SETS.map { s -> (stringResource(if (s == dev.vibeboard.engine.FnKeys.SET_NARROW) R.string.vb_function_keys_set_narrow else R.string.vb_function_keys_set_all)) to s },
+                    dev.vibeboard.engine.FnKeys.SET_DEFAULT, description = stringResource(R.string.vb_function_keys_set_summary), enabled = fnOn,
+                    note = if (fnOn) null else stringResource(R.string.vb_function_keys_set_off_note)) { VbCollect.refreshConfig(ctx) }
                 // vibeboard: "Show key shapes": the outlines of the areas the keys have right now, next to the key targets (on for a fresh install since defaults generation 3)
                 SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
                     description = stringResource(R.string.vb_show_key_shapes_summary), enabled = keyOn)
@@ -137,6 +144,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_punct_model_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL,
                     description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_punct_model_summary),
                     enabled = keyOn && punctTouchOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) { on -> dev.vibeboard.engine.KeyPriors.punctModel = on; dev.vibeboard.engine.KeyPriors.invalidate() }
+                // vibeboard: "Comma and period can grow when likely" (on by default, a correction in generation 6; needs the comma and period by touch rule, docs section "Comma and period can grow when likely")
+                SwitchPreference(stringResource(R.string.vb_punct_context_lead_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD,
+                    description = stringResource(R.string.vb_punct_context_lead_summary), enabled = keyOn && punctTouchOn) { on -> dev.vibeboard.engine.KeyPriors.punctContextLead = on; dev.vibeboard.engine.KeyPriors.invalidate() }
                 // vibeboard: "Trust taps more in acronyms" (on by default): less context in a word typed as an acronym; the word decoder and the autocorrection leave it alone (docs section 125)
                 SwitchPreference(stringResource(R.string.vb_acronym_trust_title), key = dev.vibeboard.typing.AcroWord.PREF, default = dev.vibeboard.typing.AcroWord.DEFAULT,
                     description = stringResource(R.string.vb_acronym_trust_summary)) { on -> dev.vibeboard.typing.AcroWord.trust = on }

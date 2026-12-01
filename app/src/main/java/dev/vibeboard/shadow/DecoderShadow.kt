@@ -436,11 +436,13 @@ object DecoderShadow : DecoderHook {
         val wait = if (touchModels[sig]?.touch?.personal == false) EARLY_REBUILD_MS else REBUILD_MS
         if (last != null && now - last < wait) return
         touchRequested[sig] = now
+        val generation = touchGeneration
         VbCollect.background {
             val data = VbCollect.data() ?: return@background
             val kg = usableGeometry(g) ?: return@background
             val cpu0 = Cpu.begin()
-            touchModels[sig] = Entry(kg, ShadowTouch.build(data.stats.snapshot(), g, kg, now))
+            val entry = Entry(kg, ShadowTouch.build(data.stats.snapshot(), g, kg, now))
+            synchronized(touchModels) { if (generation == touchGeneration) touchModels[sig] = entry }   // forgotten while it waited or was built: not stored
             Cpu.end(Cpu.Stage.TOUCH_MODEL, cpu0)
         }
     }
@@ -452,7 +454,9 @@ object DecoderShadow : DecoderHook {
      * The collected statistics were erased: the personal touch models fitted from them go too, at once. Until enough taps are collected again the decoder uses the printed-center
      * model (before this, a model fitted from the erased taps kept deciding for up to [REBUILD_MS], which made a run's first minutes depend on what had been typed before the erase).
      */
-    @JvmStatic fun forgetTouchModels() { touchModels.clear(); touchRequested.clear(); shadowDefaults.clear() }
+    @JvmStatic fun forgetTouchModels() = synchronized(touchModels) { touchGeneration++; touchModels.clear(); touchRequested.clear(); shadowDefaults.clear() }
+    /** counts the times the models were forgotten: one that was asked for before that is not stored after it */
+    @Volatile private var touchGeneration = 0
     /** tests: how many touch models are held */
     @JvmStatic fun touchModelCountForTest() = touchModels.size
 
@@ -651,7 +655,7 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; touchModels.clear(); touchRequested.clear(); shadowDefaults.clear(); usable.clear(); lastCheckMs = 0L
+        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; forgetTouchModels(); usable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
         KeyTargetShadow.reset()
     }
