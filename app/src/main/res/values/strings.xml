@@ -1699,6 +1699,8 @@ New dictionary:
     <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
     <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
     <string name="vb_keys_setup_continue">Continue</string>
+    <!-- vibeboard: the first-run line about learning, on the enable step of the setup wizard (before the keyboard is enabled); keep it in step with PRIVACY.md -->
+    <string name="vb_setup_learning_line">Vibeboard records how you type, on this phone only, from the first word: numbers about where your taps land and how fast you type, and the words you use, so that it can learn your typing. Nothing is recorded in password fields. Nothing leaves the phone unless you export or share it yourself; by default Android\'s backup also carries a plain copy of what it learned (you can switch that off). You can see, switch off or erase all of it in Settings > Your data and privacy.</string>
     <!-- Long-press menus (Preferences) -->
     <string name="vb_popups_title">Long-press menus</string>
     <string name="vb_popups_summary">Choose what the long-press menu of each key holds</string>

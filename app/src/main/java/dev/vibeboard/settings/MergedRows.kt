@@ -137,6 +137,18 @@ object KeyTargets {
 
     fun mode(prefs: SharedPreferences): String = dev.vibeboard.engine.KeyPriors.modeFrom(prefs).pref
 
+    /**
+     * The person chose [mode] (on the Key targets row, or in the setup step): Free also turns on "Pause key resizing button", unless the person has set that switch themselves.
+     * The switch is stored only when its row is toggled (nothing else writes [dev.vibeboard.engine.KeyPriors.PAUSE_KEY_PREF]; the defaults migration does not list it), so a stored
+     * value, on or off, is a choice the person made and no stored value means never touched: no separate marker is needed. Any other mode leaves the button as it is.
+     * Returns true when the button was turned on now.
+     */
+    fun freeTurnsOnPauseButton(prefs: SharedPreferences, mode: String?): Boolean {
+        if (mode != "free" || prefs.contains(dev.vibeboard.engine.KeyPriors.PAUSE_KEY_PREF)) return false
+        prefs.edit { putBoolean(dev.vibeboard.engine.KeyPriors.PAUSE_KEY_PREF, true) }
+        return true
+    }
+
     /** the Move key labels switch: the stored switch of the active mode (off while key targets are off) */
     fun labelsOn(prefs: SharedPreferences): Boolean = dev.vibeboard.engine.KeyPriors.labelsFrom(prefs, dev.vibeboard.engine.KeyPriors.modeFrom(prefs))
 
