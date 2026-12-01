@@ -40,6 +40,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
   worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
   you go back to: a pick replaces the whole word. Off: Shift is only for the next letter (pull request #10 by dmanam).
+- **Erasing the collected data also drops a touch model that is still being made.** Fix. A model asked for just before "Erase collected data" could be
+  stored just after it and decide, fitted from the erased taps, for a few minutes. It is now thrown away.  (pull request #11 by dmanam)
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 

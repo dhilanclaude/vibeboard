@@ -669,6 +669,7 @@ object VbCollect {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
             dev.vibeboard.engine.FnKeys.erased()
             r.executor.execute { try { r.store().erase(); dev.vibeboard.engine.FnKeys.load(emptyMap()); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
+            r.executor.execute { try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} } // vibeboard: again: a model asked for since the first time was built from the data that was still there
             r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
