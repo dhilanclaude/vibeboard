@@ -16,6 +16,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 These changes are in the source, built and tested, and will come with the next pre-release. Development builds (`0.3.2-devN`) and the
 release candidates built from `main` (`0.3.1-rc8`) are not published as releases.
 
+- **Comma and period are decided by touch** (the switch "Comma and period decided by touch" is on the
+  Developer screen, on by default). After a word the keyboard's guess strongly favors the space bar, and at a higher context weight that
+  made taps on the inner part of the comma and the period come out as a space. Like the number row, the two keys now go to the touch, with the
+  guess allowed only a small nudge, so a tap on the comma is a comma. The plain touch term's starting context weight is now 1.0 in Balanced and
+  Free (Protected stays 0.75); in the public-typist benchmark that is 4.8 to 6 fewer wrong letters per 1,000 taps than the earlier 0.55.
 - **Share statistics with the developer (optional).** Settings > Your data and privacy > "Share statistics with the developer" makes a small
   file of numbers only (how taps land on the keys, how often corrections act, which switches are on; no text of any kind, no device model),
   shows you exactly what it holds, and only if you tap Share hands it to Android's share sheet. Nothing is sent by the keyboard, which still
