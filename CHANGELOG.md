@@ -93,6 +93,7 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
   a test no longer writes to the home folder; the inherited HeliBoard contribution guide was replaced by this repository's CONTRIBUTING.md; issue
   and pull request templates, SECURITY.md and this changelog. Thanks to dmanam for pull requests #1, #2 and #4.
 - For contributors: a test (`SettingKeyStabilityTest`) now fails if a setting key that an earlier published build stored is renamed or removed, because that would silently drop a user's choice on an update; `tools/published-setting-keys.sh` extends the list of published keys when a release is published.
+- For contributors: an architecture map (docs/ARCHITECTURE.md), build steps from a bare Ubuntu machine and with Nix in README.md and CONTRIBUTING.md, and a private way to report a vulnerability in SECURITY.md. No change to the keyboard.
 
 ## 0.3.1-rc7 (2026-11-30, pre-release)
 
