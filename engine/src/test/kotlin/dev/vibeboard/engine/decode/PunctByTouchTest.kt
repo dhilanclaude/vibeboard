@@ -78,14 +78,15 @@ class PunctByTouchTest {
     }
 
     @Test fun theContextCannotTurnATouchIntoACommaOrAPeriod() {
-        // if the decision with context gives a mark, the decision without context gives it too (the lead belongs to the other keys)
+        // if the decision with context gives a mark, the decision without context gives it too (the lead belongs to the other keys); with the switch "Comma and period can grow
+        // when likely" off (markAllowance 0: the rule of 0.3.2-dev31; with it on, a likely mark may lead, MarkAllowanceTest)
         val r = Random(11)
         val zero = TapFieldParams.balanced(0.0)
         for (k in 0 until 30) {
             val pr = if (k == 0) afterWord() else randomPrior(r)
             val g = 0.5 + 1.5 * r.nextDouble()
             for (p in modes(g, k % 2 == 0)) {
-                val f = field(p, pr); val z = field(p.withGamma(0.0), null)
+                val f = field(p.withMarkAllowance(0.0), pr); val z = field(p.withGamma(0.0), null)
                 for (i in 0 until 400) {
                     val x = r.nextDouble() * 1080.0; val y = 440.0 + r.nextDouble() * 280.0
                     val pk = geo.printedKey(x, y).code; if (pk !in codes.toList()) continue

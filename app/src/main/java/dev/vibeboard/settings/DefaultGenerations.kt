@@ -79,6 +79,10 @@ object DefaultGenerations {
             // "Comma and period decided by touch" (docs section "Comma and period by touch"): on. A CORRECTION: the context took part of the comma and the period after a word at a high context weight (the language source knows no punctuation), so every install follows the new default; an install that stored a value keeps it.
             Change(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, false, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH, correction = true),
         )),
+        Generation(6, "2026-12-01", listOf(
+            // "Comma and period can grow when likely" (docs section "Comma and period can grow when likely"): on. A CORRECTION: a mark the context favors may lead the letter beside it by up to 2 nats (fewer wrong commas and periods, no letter, space or digit worse in the benchmark), so every install follows the new default; an install that stored a value keeps it. A new setting: "old" is the rule before it (off).
+            Change(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, false, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

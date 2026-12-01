@@ -44,4 +44,36 @@ class ShiftCaseTest {
         assertEquals(listOf("iPhone", "Should", "I"), inCase(CapsMode.MANUAL, "iPhone", "should", "I"))
         assertEquals(listOf("IPHONE", "SHOULD", "I"), inCase(CapsMode.MANUAL_LOCKED, "iPhone", "should", "I"))
     }
+
+    @Test fun theSuggestionsOfAFinishedWordGetTheCaseOfShiftWithTheWordInTheMiddle() {
+        fun at(mode: CapsMode, word: String, vararg w: String, asIs: List<String> = emptyList()) = VbTyping.wordInCase(words(*w), word, mode, Locale.ENGLISH, true, asIs)
+        fun SuggestedWords.list() = suggestedWordInfoList.map { it.word }
+        val shift = at(CapsMode.MANUAL, "hello", "hello", "hells", "help")
+        assertEquals(listOf("hello", "Hello", "Hells", "Help"), shift.list())
+        assertTrue(shift.willAutoCorrect)
+        assertEquals("hello", shift.typedWordInfo!!.word)
+        assertEquals(listOf("hello", "HELLO", "HELLS", "HELP"), at(CapsMode.MANUAL_LOCKED, "hello", "hello", "hells", "help").list())
+        // the word is not first, and the list has it twice
+        assertEquals(listOf("hello", "Hello", "Helo", "Help"), at(CapsMode.MANUAL, "hello", "helo", "hello", "hello", "help").list())
+        // nothing changes: nothing to correct
+        assertFalse(at(CapsMode.MANUAL, "Hello", "Hello", "hells").willAutoCorrect)
+        assertEquals(listOf("hello", "Hello", "hel lo"), at(CapsMode.MANUAL, "hello", "hello", "hel lo", asIs = listOf("hel lo")).list())
+        for (m in listOf(CapsMode.OFF, CapsMode.AUTO, CapsMode.AUTO_LOCKED)) { val w = words("hello", "hells"); assertTrue(VbTyping.wordInCase(w, "hello", m, Locale.ENGLISH, true) === w) }
+        val other = words("world"); assertTrue(VbTyping.wordInCase(other, "hello", CapsMode.MANUAL, Locale.ENGLISH, true) === other, "not the suggestions of that word")
+    }
+
+    @Test fun aWordShownInAnotherCaseIsKnown() {
+        for (s in listOf("straße", "Straße", "STRASSE")) assertTrue(VbTyping.isCaseOf(s, "straße", Locale.GERMAN), s)
+        assertFalse(VbTyping.isCaseOf("Strasse", "straße", Locale.GERMAN))
+        assertFalse(VbTyping.isCaseOf("Hells", "hello", Locale.ENGLISH))
+    }
+
+    @Test fun anEmailAddressKeepsItsForm() {
+        assertEquals(listOf("sam", "Sam", "sam@example.org"), VbTyping.wordInCase(words("sam", "sam@example.org"), "sam", CapsMode.MANUAL, Locale.ENGLISH, true).suggestedWordInfoList.map { it.word })
+    }
+
+    @Test fun shiftAfterTheWordIsNotTheShiftItWasTypedWith() {
+        for (w in listOf("hello", "Hello", "don't", "h", "a1")) assertTrue(VbTyping.shiftAfterWord(w), w)
+        for (w in listOf("HELLO", "H", "mcDON", "DON'", "", "12")) assertFalse(VbTyping.shiftAfterWord(w), w)
+    }
 }

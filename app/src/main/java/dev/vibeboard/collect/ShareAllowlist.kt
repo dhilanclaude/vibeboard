@@ -415,6 +415,7 @@ posture.shadow_two.taps
 posture.swipes
 posture.switches
 posture.taps.left
+posture.taps.one_unknown
 posture.taps.right
 posture.taps.two
 prevmsg.all.b#

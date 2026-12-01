@@ -23,7 +23,11 @@ import helium314.keyboard.latin.utils.SubtypeSettings
  */
 object PopupMenusModel {
     /** a key of the picture: [defaults] and [current] are popup specs (the text of an entry is [PopupEdits.shown]) */
-    class MenuKey(val label: String, val x: Int, val y: Int, val w: Int, val h: Int, val defaults: List<String>, val current: List<String>)
+    class MenuKey(
+        val label: String, val x: Int, val y: Int, val w: Int, val h: Int, val defaults: List<String>, val current: List<String>,
+        /** the hint label the key has now (null: none), and the one it has by default ("Select hint source"); both as the keyboard has them, before the global hint switches */
+        val hint: String? = null, val defaultHint: String? = null,
+    )
 
     /** the keys of one layout, in rows from top to bottom; [languages] are the enabled languages that use it */
     class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int)
@@ -59,7 +63,7 @@ object PopupMenusModel {
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
             if (!listed(p) || l.label != p.label || !seen.add(p.label!!)) continue
-            keys.add(MenuKey(p.label!!, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs()))
+            keys.add(MenuKey(p.label!!, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel))
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }
@@ -81,7 +85,13 @@ object PopupMenusModel {
         helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard()
     }
 
-    /** [store] with the menu of [key] on [layout] set to [wanted] (the entries, in order): an edit only when it differs from the default */
-    fun withMenu(store: PopupEdits.Store, layout: String, key: MenuKey, wanted: List<String>): PopupEdits.Store =
-        PopupEdits.with(store, layout, key.label, PopupEdits.diff(key.defaults, wanted))
+    /**
+     * [store] with the menu of [key] on [layout] set to [wanted] (the entries, in order) and the hint choice [hint] (null: Default, [PopupEdits.HINT_NONE]: none, else an entry):
+     * an edit only when it differs from the default. A hint that is no longer an entry of the new menu is dropped (back to Default).
+     */
+    fun withMenu(store: PopupEdits.Store, layout: String, key: MenuKey, wanted: List<String>, hint: String? = store.edit(layout, key.label)?.hint): PopupEdits.Store =
+        PopupEdits.with(store, layout, key.label, PopupEdits.diff(key.defaults, wanted, hint))
+
+    /** whether hints are drawn at all (Preferences > Show hints) */
+    fun hintsOn(): Boolean = Settings.getValues()?.mShowsHints ?: true
 }

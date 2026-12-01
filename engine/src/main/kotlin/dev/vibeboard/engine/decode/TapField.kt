@@ -111,44 +111,55 @@ class TapFieldParams(
      * (the rule of 0.3.2-dev16, the bundled odds' rule); a prior without model odds never gives an allowance either.
      */
     val markLead: Double = 0.0,
+    /**
+     * With [punctByTouch] and a context (a key prior): the least (nats) that comma and period may LEAD the keys beside them through the context, whatever the prior is (the owner's
+     * decision of 2026-12-01, docs section "Comma and period can grow when likely"). The allowance of a mark is the larger of this and the model odds' own ([markLead]). A key that is
+     * not decided by touch gains over a mark at most [digitLead] and at least minus the allowance, so a mark the context finds likelier than the letter beside it by up to this many
+     * nats takes the touches near their shared border; a letter the context favors over the mark keeps the border it has (the lead only moves a border towards the mark). 0: marks never
+     * lead (the rule of 0.3.2-dev31). With no context (no prior) nothing changes either way; with [digitLead] 0 (the touch term alone) the allowance is not used.
+     */
+    val markAllowance: Double = 0.0,
 ) {
     /** whether the touch term has the tail */
     val tail: Boolean get() = tailWeight > 0.0
 
     /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
     fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with the context lead capped at [c] nats, everything else the same (the comparison of key-target modes compares Balanced's cap at 5 and at 6 on the same taps) */
     fun withCap(c: Double): TapFieldParams = if (c == capNats) this else TapFieldParams(gamma, c, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with [TapFieldParams.digitsByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withDigitsByTouch(on: Boolean): TapFieldParams = if (on == digitsByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with [TapFieldParams.restLimits] [on] or off, everything else the same (the comparison with the rule before) */
     fun withRestLimits(on: Boolean): TapFieldParams = if (on == restLimits) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with the context weight [g], everything else the same ("Trust taps more in acronyms" multiplies it, [AcronymLike.CONTEXT_FACTOR]) */
     fun withGamma(g: Double): TapFieldParams = if (g == gamma) this else TapFieldParams(g, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with the mark lead [l] of [markLead], everything else the same */
     fun withMarkLead(l: Double): TapFieldParams = if (l == markLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l, markAllowance)
+    /** these parameters with the mark allowance [a] of [markAllowance], everything else the same */
+    fun withMarkAllowance(a: Double): TapFieldParams = if (a == markAllowance) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, a)
     /** these parameters with the lead [l] of [digitLead], everything else the same */
     fun withDigitLead(l: Double): TapFieldParams = if (l == digitLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
     /** these parameters with [TapFieldParams.punctByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withPunctByTouch(on: Boolean): TapFieldParams = if (on == punctByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead, markAllowance)
 
     /** these parameters with [TapFieldParams.barOffMarks] [on] or off, everything else the same (the comparison with the decision before) */
     fun withBarOffMarks(on: Boolean): TapFieldParams = if (on == barOffMarks) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead, markAllowance)
 
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
-        fun protected(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS)
+        fun protected(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
         /** the operating point of "Free": no core, no cap, the space bar floored at 2 %, the reach smooth beyond one pitch ([FREE_SOFT_REACH]) */
-        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS)
+        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
         /**
          * The operating point of "Balanced": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [BALANCED_CAP] nats; and a
          * small core, [BALANCED_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
@@ -156,7 +167,7 @@ class TapFieldParams(
          * hard one-pitch reach, leaving slivers where it cut): the slip tail holds the touch evidence of a clean hit to about 5-6 nats, while the context
          * term opened gamma x ln 10^4 (9.2 nats at gamma 1, 18 at 2). Section "Free keeps every key's middle" of docs/engine-decoder.md.
          */
-        fun balanced(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = BALANCED_CAP, reach = 1.0, spaceFloor = 0.02, taper = BALANCED_CORE, taperEnd = BALANCED_TAPER_END, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS)
+        fun balanced(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = BALANCED_CAP, reach = 1.0, spaceFloor = 0.02, taper = BALANCED_CORE, taperEnd = BALANCED_TAPER_END, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
         /** Free with the hard one-pitch cut (builds before the smooth reach; tests and the simulation) */
         fun freeWithoutCore(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
         /** the central fraction of a printed key that Balanced keeps for that key (see [balanced]) */
@@ -169,6 +180,10 @@ class TapFieldParams(
         const val PUNCT_BY_TOUCH = true
         /** [TapFieldParams.barOffMarks] with [PUNCT_BY_TOUCH]: the space bar never takes a touch inside the printed cell of comma or period (the owner's rule of 2026-12-01; docs section "The space bar and the marks") */
         const val BAR_OFF_MARKS = true
+        /** [TapFieldParams.markAllowance] in every mode with [PUNCT_BY_TOUCH]: comma and period may lead the keys beside them through the context (the owner's decision of 2026-12-01; docs section "Comma and period can grow when likely") */
+        const val MARK_CONTEXT_LEAD = true
+        /** the allowance (nats) that [MARK_CONTEXT_LEAD] gives comma and period: the same as the others' lead over a mark, [DIGIT_LEAD] (measured at 1, 2, 3 and without a limit; 2 gains nearly all of it) */
+        const val MARK_ALLOWANCE = 2.0
         /** [TapFieldParams.restLimits] of Free */
         const val FREE_REST_LIMITS = true
         /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
@@ -373,6 +388,8 @@ class TapField(
             for (i in 0 until n) term[i] = max(params.gamma * (lp[i] - maxLp), -capE)
             digitTerm = (0 until n).filter { isDigit[it] }.maxOfOrNull { term[it] } ?: 0.0
             if (params.markLead > 0.0 && params.punctByTouch && prior.modelMarks) for (i in 0 until n) if (isPunct[i]) { val p = prior.prob(codes[i]); if (p > 0.5) markAllow[i] = min(params.markLead, ln(p / (1 - p))) }
+            // comma and period may lead the keys beside them by at least the allowance whatever the prior says (docs "Comma and period can grow when likely"); the model odds' own allowance may be larger
+            if (params.markAllowance > 0.0 && params.punctByTouch && params.digitLead > 0.0) for (i in 0 until n) if (isPunct[i]) markAllow[i] = max(markAllow[i], params.markAllowance)
             for (i in 0 until n) apartRef[i] = if (isDigit[i]) digitTerm else term[i]
             System.arraycopy(lp, 0, lnP, 0, n); maxLnPrior = maxLp
         }

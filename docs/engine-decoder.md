@@ -5593,3 +5593,125 @@ So the rule takes 0.6 per 1,000 off the marks on text A (2 %) and 0.8 on text B,
 **Guards.** `PunctShadowTest` (app, 14 tests; one or more per group of counters: the kinds; the window with Backspace after typing, a shift, a pause; the off-state counters with a disagreement undone, one kept and an agreement with its baseline; taps without odds; an agreement on a letter beside the marks (evaluated, no window); an expired window and a failed shadow; a full queue; the on-state counters and a snapshot with no bare values; the rule's key from the off shadow equal to the live decision with the switch on at every grid point for four odds (5,488 decisions, 0 differ); a password field, the incognito switch and an ordinary field through the collector; every counter name on the share allowlist and nothing else), `BareMarksTest` (engine, 2 tests), `ShareExportTest` (the names pass and the counter is in the share text). Device: acceptance step 61 `punct-shadow` (with the model installed the counters move with the switch off and on; steps 59 still sees `wend=have` only with the switch on).
 
 **Not verified.** No real phone: the answer's time against the tap (as in section 134); the shadow reads the odds of the typed string, which for a misspelled string are those of the misspelling; a state kept for an identical word with odds already in it leaves the touch out with the switch on (`failed`); a letter touch far from the marks and the bar's row is never evaluated, so a decision the rule changes there is not seen; corrections other than a Backspace (a picked suggestion, an autocorrection that changes the text) are not read as undoing the key.
+
+## 136. Posture counter: one thumb, side unknown (branch p3-posturetie; no setting, no default changed; no rule version change; one new counter name, export schema unchanged)
+
+A tap whose posterior said one thumb but gave the right and the left thumb the same weight (no touch ellipse in the events, or the side model not
+resolved yet) was counted by `posture.taps.*` as "right", because the most probable posture is the first of a tie. The data screen's "Detected:" line
+and the export therefore showed right-thumb typing that the detector had not decided (the decision itself, the badge and `posture.deciding.*`
+already treated it as "one thumb, side unknown").
+
+Now `posture.taps.one_unknown` counts the taps whose decision state after the tap is "one thumb, side unknown" (the same state as
+`PostureDetector.oneSideUnknown`); `posture.taps.two|right|left` count the other taps as before. The data screen shows the share as "one thumb, side unknown". Numbers only: registered like the other posture counters (export:
+all counters; share allowlist: `posture.taps.one_unknown`). `posture.switches` still reads the most probable posture as before (right to left and back);
+nothing about a key decision, a learned center or the sums that unknown-side taps add to the right and left posture changed (that is a separate question).
+Test: `PostureStoreTest.unknownSideTapsAreCountedAsUnknownNotRight`.
+
+## 138. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (branch p3-posturetie; no setting, no default changed; no rule version change; export schema 51)
+
+**What it was.** A one-thumb tap whose side is not known (no touch ellipse, or the side model not resolved yet) adds its landing to the right-thumb
+sums and to the left-thumb sums by the posterior (half each when the side is unknown). Calibrating later did not remove them: the left thumb's
+centers kept the right thumb's earlier taps (section 136's finding; device check 2026-12-01: mean dx -0.02 after 1200 left taps with +0.3 true).
+
+**What it does now** (owner's decision, 2026-12-01). The per-thumb sums (`touch.posture`, per profile, posture and key) keep the side-unknown share apart,
+in two more posture slots with the same five numbers: slot 4 is the part of the right-thumb sums that came from side-unknown taps, slot 5 the same for the
+left thumb. A tap counts as side-unknown when its posterior after the tap is the state of section 136 (`PostureDetector.oneSideUnknown`: one thumb at
+0.75 or more, neither side at 0.6). The centers of a thumb are derived from slot 1 + slot 4 (right) or slot 2 + slot 5 (left), so before the calibration
+nothing changes (the same sums, added in another order). When both calibration rounds (right thumb, left thumb) are stored:
+1. a new side-unknown tap no longer adds to slots 4 and 5 (its two-thumb part, slot 0, and the pooled centers learn it as before);
+2. the sums in slots 4 and 5 of the profile fade at every tap of that profile by 0.5^(1/10000): they halve every 10,000 taps. This is the half-life of the key
+   decision learner (`WordLearner.HALF_LIFE`, in events), the one learner constant counted in taps. The tap half-life of the pooled offsets is one week of use,
+   but the posture sums carry no week, so a per-tap half-life of the same order is the one that fits: for a typical week of several thousand taps the
+   side-unknown share halves in about a week of use, and while the side-known taps accumulate it is soon a few percent. The side-known sums (slots 1 and 2) never fade, as before.
+   Redoing a round does not undo the fade; deleting the rounds stops it (and new side-unknown taps enter again).
+
+**Existing stores (schema 50 and older, migrated when read).** The old sums mix both kinds and the split cannot be recovered per tap. The store's share of
+side-unknown one-thumb taps u = `posture.one_side_unknown` / (`posture.one_side_unknown` + `posture.one_side_known`) (counters of all weeks) is moved from every
+right and left cell into slots 4 and 5 (u of each number), so the right thumb's total is unchanged and the calibration fades the share that was most likely
+unknown-side. Without these counters nothing moves. The approximation: the counters count taps with one-thumb probability 0.5 or more, the sums every
+tap with weight 0.001 or more. A store written by this version has schema 51 and is not split again (an older backup merged into it is split when read).
+
+**Export.** `touch.posture` rows may carry posture 4 and 5 (numbers only, same fields). Readers that take the posture as 0 to 2 can add slot 4 to 1 and slot 5 to 2.
+
+**Check.** Unit simulation `PostureStoreTest.perThumbCentersConvergeToTheSideKnownTapsAfterCalibration`: 1000 side-unknown taps landing 0.4 pitch left of the
+right thumb's side-known taps (before the calibration the right thumb's mean dx is then more than 0.3 pitch off, as the test asserts), then the two
+rounds, then 20,000 side-known taps: the right thumb's mean dx is within 0.004 pitch of what the 20,000 side-known taps alone give (without the fade, 400 of 20,400
+weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTapsStillEnterThePerThumbSumsAsToday`,
+`afterCalibrationNewUnknownSideTapsDoNotEnterThePerThumbSums`, `theUnknownSideSumsFadeByTheHalfLifeAfterCalibration`,
+`anOlderStoreIsSplitByTheShareOfUnknownSideTapsWhenRead`.
+## 137. Shift at the end of a word sets the case of its suggestions (branch shift-suggestions; setting `vb_shift_suggestions`, on by default; no rule version change, export schema unchanged)
+
+**What.** Shift pressed at the end of a word capitalizes the suggestions for it, caps lock (Shift twice, quickly) makes them all capitals, and Shift off again brings them back (a slow second press turns Shift off, as everywhere). A pick replaces the word. Space inserts the middle word in its new case where "Auto-correct capitalized suggestions" is on (HeliBoard's setting, unchanged).
+
+**What was there.** For a word just typed, HeliBoard does this and did it here (`Suggest.getCapsModeForTyping`, `VbTyping.applyShiftCase`). Two kinds of words were left out: a word gone back to (Backspace over the Space, or the cursor), whose strip is the one kept in the word memory, and a swiped word, where Shift counted as the next key: it settled the swipe, so the strip went over to predictions and a pick could no longer replace the word.
+
+**How.** `VbTyping.wordInCase` sets the case of a finished list: the word as it stands first (hidden), the word in its new case in the middle, the others after it, with the rules of `shiftCase` (iPhone stays iPhone under Shift). It is used on the word memory's list (`InputLogic.vbRememberedInCase`) and on the strip of the last swipe (`vbShiftAfterSwipe`, `vbSwipeStripInCase`), always from the list without Shift. E-mail addresses keep their form, and so do the typed string and the split of a split, join or second-Space correction, which restore only as they are. The swipe stays open while only Shift is pressed: the next letter or swipe settles it as before, Backspace still removes the word, and a pick in another case counts for the slot of the word it is. Learned capitals take no evidence from it (what is picked is not typed, `LearnedCapitals.observe`).
+
+**Inside a word.** The same with the cursor inside a word gone back to, or in front of it: the suggestions are for the whole word and a pick replaces it, while a letter or Space goes in where the cursor is (Space never inserts the new case there). Moving the cursor in the word while Shift is on keeps the case (`restartSuggestions` showed the remembered list without it); such a list never corrects at Space, as Shift may be from before the word was gone back to. A word without any suggestion (a name, "don't" in a dictionary that lacks it) kept its capitalized form in the strip after Shift was off, at the end of a word too, because HeliBoard then keeps the older list; a list that is the same word in another case is no longer kept (`vbOlderInCase`).
+
+**Off.** Shift after the last letter is only for the next letter; a word typed with Shift or caps lock has its suggestions in that case as before.
+
+**Tests.** `ShiftCaseTest`, `VbShiftWordEndTest`, `VbShiftWordEndTouchTest` (real touches: single, double, slow and third press), `VbSwipeTypingTest`, `VbSpaceRepairTest`.
+
+
+## 140. Which function keys: the narrow choice of "Key targets over function keys" (branch p3-fnkeyset; setting `vb_function_key_targets_set`, a string choice, default "all" so nothing changes for anyone; no rule version change, export schema unchanged)
+
+**What the user sees.** Directly under "Key targets over function keys" (section 128, by dmanam, pull request #5) Typing accuracy has "Which function keys" with two choices: "All (as before)", the default, and "Only ?123, Enter and emoji". The row is grayed with "Needs ..." while the switch above it (or the key targets) is off. Nothing about the first switch changes: with "All" every function key takes part as in section 128.
+
+**The decision.** The narrow choice is a filter on which function keys take part (`FnKeys.inSet`, `FnKeys.NARROW_KINDS`): 123 (also the "ABC" side of it), Enter and Emoji. Shift, Backspace and the language key then keep their whole printed key like any key that is no function key: a tap near their edge never goes to a letter, the space bar, comma or period. The rule for the keys that stay in is the one of section 128, with the same learned shares and corrections. `FnKeys.plays` is the one place the decision, the key borders and the picture ask, so the picture follows the decision; the cached picture's key (`KeyViz.ruleKey`) includes the choice. The counters of section 128 (`fnkey.*`) are counted for the keys that take part only; the number of all presses (`fnkey.all.*`) is counted as before. Any stored value other than "narrow" reads as "all".
+
+**Why this choice.** In a simulation of comma and period taps, function-key targets for all six keys gain on the marks but cost some taps meant for Shift (Shift is pressed on purpose far more often than a thumb slips onto it), while for 123, Enter and Emoji alone most of the gain stays and the function keys' own taps are not worse. The numbers come from stand-in taps for the function keys, not from a measurement on a phone.
+
+**Not verified.** A phone. The setting is not frozen by a defaults generation: it only has an effect once the switch of section 128 is on, and its default keeps that switch's behavior.
+
+**Tests.** `FnKeysTest` (the default and the stable key; with "narrow" only 123, Enter and Emoji change cells, Shift, Backspace and the language key keep theirs; the picture equals the decision; the cached picture is keyed by the choice), `DefaultsInteractionTest` (listed, follows), `VbDefaultsTest`, `SettingsBlockCoverageTest`, `VbSearchTest`.
+
+## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branch p3-dashrevert; no setting, no default changed; no rule version change, export schema unchanged)
+
+**What the owner saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
+
+**Cause.** Section 57 (stray spaces, setting `vb_repair_stray_spaces`, on by default): a corrected word re-opened by Backspace over its Space is set back to the string that was typed, with its taps, when the next character is typed at its end (`WordMemory.continueTyped`), so that "hel" + stray Space + "lo" is decided as one word. The rule applied to every correction and to every character, a dash and an apostrophe included. It is our code, not HeliBoard's. The HeliBoard "Backspace reverts the autocorrection" path was not involved (it is off by default in Vibeboard; with it on, Backspace itself restores the typed word, as the setting says).
+
+**Fix.** `continueTyped` now takes the character and answers only for a letter, and only when the correction changed the length of the word (a fragment that was completed: "hwl" -> "he'll"). A dash, an apostrophe, any other character, and a correction of the same length (a transposition or a wrong key: "teh" -> "the", "cst" -> "cat") go on from the word as corrected. The typed string comes back only through the strip (tap it) or, with the setting on, through Backspace. A word that was not corrected, a picked word and a swiped word never had this rule and are unchanged.
+
+**Not fixed.** A correction that changes the length ("helo" -> "hello", then Backspace and a letter) still continues from the typed string: it cannot be told from a fragment completed at a stray Space without the user's intent. A dash after it goes on from the corrected word.
+
+**Tests.** `VbDashRevertTest` (dash, apostrophe and letter after a corrected word, the stock and the decoder's correction, the strip still restores the typed string, an uncorrected word, Backspace reverting with its setting on, a dash after a length-changing correction), `VbStrayJoinTest` (the stray-space continuation unchanged).
+## 141. Comma and period can grow when likely (branch p3-markslead; setting `vb_punct_context_lead`, on by default, defaults generation 6 (a correction: installs follow it); rule version 36; export schema unchanged)
+
+**What.** With comma and period decided by touch (section 129) the context could let a neighbor (a letter, the space bar) lead over a mark by up to `TapFieldParams.DIGIT_LEAD` (2 nats), never a mark over its neighbor
+(section 132 added the bar rule; section 134 a mark the language model is sure of, off by default). The anatomy of the wrong commas and periods (2026-12-01, owner's decision the same day) showed that what is left
+is the border with the letter above (z, m) and with the bar, which the context was not allowed to move towards the mark. Now a mark may lead by up to `TapFieldParams.MARK_ALLOWANCE` = 2.0 nats too: in the choice among the keys
+decided by touch (`TapField.decide`, `decideBrute`), a key that is not decided by touch gains over the best of them at most `digitLead` and at least minus that mark's allowance, `markAllow[mark] = max(the model odds' own
+allowance, markAllowance)`, set where the context terms are built, for comma and period only. A letter the context favors over the mark keeps the border it had (its lead is positive, the clamp at minus 2 is not reached);
+a mark the context finds likelier than the letter beside it by up to 2 nats takes the touches that are within 2 nats of the border on touch alone. Digits, the bar rule (the bar never takes a touch inside a mark's
+cell), the function keys and every key's center are unchanged. With no context (no prior), with comma and period not by touch, and with `digitLead` 0 (the touch term alone) the allowance is not used.
+
+**Switch and generation.** `TapFieldParams.markAllowance` (a new parameter, default `MARK_ALLOWANCE` in the three modes with `punctByTouch`, else 0); `TapFieldParams.MARK_CONTEXT_LEAD` = true. Setting
+`vb_punct_context_lead` ("Comma and period can grow when likely", key targets screen next to the punctuation switch, searchable, grayed without key targets and without comma and period by touch), `KeyPriors.punctContextLead`,
+bit 16 of `KeyPriors.switchBits()` (the decision-function caches have 32 slots per mode and tail), `withSwitches` sets the allowance, `KeyViz.ruleKey` holds it, so the drawn regions follow the decision. Defaults generation 6
+(2026-12-01): a correction row (old false, new true): an install that never set the switch follows the new default, an install that stored a value keeps it ("Use the recommended defaults" removes the key). Rule version 36.
+Constants: `MARK_CONTEXT_LEAD`, `MARK_ALLOWANCE` and the key and default of the switch are in docs/constants-provenance.md and recorded in `DefaultsInteractionTest` (setting effect, install policy "follows", constants).
+
+**Numbers (the real engine code of this branch).** A benchmark of the wrong comma and period taps (60 public How We Type typists, 1,500 typed-looking sentences, 5.21 M letter
+taps, 51,450 comma / 54,229 period / 36,046 question-mark taps per landing model, paired, 95 % intervals over typists, plain touch term, tail off) on `TapFieldParams.of(mode, 1.0)` with the switch off (`withMarkAllowance(0.0)`, the rule
+of 0.3.2-dev31) against the parameters as the app builds them. Per 1,000 taps, difference to the rule before, S = a loosely aimed mark (real bar-row bias), L = the stand-in (bottom letter row):
+
+| | marks S | marks L | letters | digits | space (real taps) | function keys |
+|---|---|---|---|---|---|---|
+| Balanced, model table | -28.00 [9.35] (82.6 to 54.6) | -6.06 [3.19] (32.6 to 26.6) | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Free, model table | -28.04 [9.37] | -6.08 [3.20] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Balanced, bundled n-gram | -28.17 [9.38] | -6.11 [3.23] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Free, bundled n-gram | -28.20 [9.40] | -6.12 [3.23] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+
+Comma S -33.1 [10.4], period S -24.2 [8.6], question mark S -26.4 [9.7]. The same benchmark with a re-implementation of the rule gave the same numbers to the first decimal. Allowances of 1 / 2 / 3 nats and without
+a limit gave -17 / -28 / -33 / -33.5 for marks S: 2 takes nearly all of it and is the border the others already have over a mark.
+
+**Guards.** `AtRestGuardTest` (every mark keeps at least 0.80 of its cell at rest, function keys exact, the drawn regions equal the decision) and `DefaultsInteractionTest` (the switch and the constant as factors in every pair) pass with the
+rule on; `MarkAllowanceTest` (engine): with no context, with a flat context, and where every key beside the marks is favored over them the switch changes no decision; with context only the marks gain, a mark never loses a touch it had,
+more allowance never takes a touch back, every gained touch is within the allowance of touch alone (`logTouch(mark) - logTouch(key it took it from) >= -2`), every key's center keeps its key, `decide` equals the brute-force definition,
+the bar takes no touch inside a mark's cell; `PunctContextLeadGuardTest` (app): the switch, its effect on the modes' parameters, the generation row, and at rest the decisions without context are equal with the switch on and off and with
+context only a mark gains. Two engine tests that said "the context cannot turn a touch into a mark" now state it for the rule off (allowance 0), the model-odds guard measures its switch with this one off.
+
+**Not verified.** No phone; the marks' own landing scatter is bounded (S, L), not measured; the context is in-vocabulary text (a quarter of non-words gave the same picture with a re-implementation: letters +0.01); the app
+learns centers for letters and digits only, none for the marks.

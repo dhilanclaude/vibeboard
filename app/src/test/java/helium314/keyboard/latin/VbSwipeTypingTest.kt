@@ -134,6 +134,114 @@ class VbSwipeTypingTest : VbInputHarness() {
         assertEquals(listOf(SwipeTyping.keptCounter(2)), SwipeTyping.outcomesForTest)
     }
 
+    /** Shift, as the keyboard sends it: the layout has changed already */
+    private fun shift(e: KeyboardElement) {
+        FakeKeyboard.element = e
+        latinIME.onEvent(helium314.keyboard.event.Event.createSoftwareKeypressEvent(helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode.SHIFT, 0, -1, -1, false))
+        handleMessages()
+    }
+
+    @Test fun shiftAfterASwipeSetsTheCaseOfItsSuggestions() {
+        swipe("hello")
+        val had = strip
+        assertTrue(had.size >= 2, "$had")
+        val caps = had.map { it.replaceFirstChar { c -> c.uppercaseChar() } }
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        assertEquals(listOf("hello") + caps, strip)
+        shift(KeyboardElement.ALPHABET_SHIFT_LOCKED)
+        assertEquals(listOf("hello") + had.map { it.uppercase() }, strip)
+        shift(KeyboardElement.ALPHABET)
+        assertEquals(had, strip, "Shift off: as before")
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        assertEquals("hello ", text, "the text waits for the pick")
+        assertEquals(emptyList<String>(), SwipeTyping.outcomesForTest, "the swipe is still open")
+        pick("Hello")
+        assertEquals("Hello ", text)
+        assertEquals(listOf(SwipeTyping.keptCounter(1)), SwipeTyping.outcomesForTest, "the same word")
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        swipe("world")
+        assertEquals("Hello world ", text)
+    }
+
+    @Test fun shiftAfterASwipeAndAnotherWordOfIt() {
+        swipe("hello")
+        val second = strip[1]
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); shift(KeyboardElement.ALPHABET_SHIFT_LOCKED)
+        pick(second.uppercase())
+        assertEquals(second.uppercase() + " ", text)
+        assertEquals(listOf(SwipeTyping.keptCounter(2)), SwipeTyping.outcomesForTest, "the swipe's second word")
+    }
+
+    @Test fun shiftAfterASwipeThenTheNextWord() {
+        swipe("hello")
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        swipe("world")                                                    // Shift was for this word
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        assertEquals("hello World ", text)
+        assertEquals("World", strip.first())
+        assertEquals(listOf(SwipeTyping.keptCounter(1)), SwipeTyping.outcomesForTest)
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        FakeKeyboard.element = KeyboardElement.ALPHABET_MANUAL_SHIFTED; key('A'.code); FakeKeyboard.element = KeyboardElement.ALPHABET
+        assertEquals("hello World A", text)
+        setText("")
+        swipe("hello"); shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); FakeKeyboard.element = KeyboardElement.ALPHABET
+        backspace()
+        assertEquals("", text, "Backspace still undoes the swipe")
+        swipe("hello"); shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); FakeKeyboard.element = KeyboardElement.ALPHABET
+        type(".")
+        assertEquals("hello. ", text)
+    }
+
+    @Test fun shiftAfterASwipeWithoutAnAutomaticSpace() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING, false) }
+        setText("")
+        swipe("hello")
+        assertEquals("hello", text)
+        val had = strip
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        assertEquals(listOf("Hello", had[1].replaceFirstChar { it.uppercaseChar() }), strip.subList(1, 3))
+        shift(KeyboardElement.ALPHABET_SHIFT_LOCKED)
+        assertEquals(listOf("HELLO", had[1].uppercase()), strip.subList(1, 3))
+        shift(KeyboardElement.ALPHABET)
+        assertEquals(had, strip)
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        pick("Hello")
+        assertEquals("Hello", text.trimEnd())
+        setText("")
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        swipe("hello"); shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); key(' '.code)
+        assertEquals("Hello ", text, "Space takes the middle word")
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+    }
+
+    @Test fun shiftInsideASwipedWordGoneBackTo() {
+        swipe("hello"); swipe("world")
+        assertEquals("hello world ", text)
+        for (at in listOf(2, 5)) {
+            setCursorPosition(at)
+            val had = strip
+            assertTrue(had.first() == "hello" && had.size >= 2, "$had")
+            shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+            assertEquals("Hello", strip[1]); assertTrue(strip.drop(1).all { it.first().isUpperCase() }, "$strip")
+            shift(KeyboardElement.ALPHABET_SHIFT_LOCKED)
+            assertEquals("HELLO", strip[1])
+            shift(KeyboardElement.ALPHABET)
+            assertEquals(had, strip)
+        }
+        setCursorPosition(2); shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); pick("Hello")
+        assertEquals("Hello world ", text)
+    }
+
+    @Test fun shiftAfterASwipeWithTheSwitchOff() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_SHIFT_SUGGESTIONS, false) }
+        setText("")
+        swipe("hello")
+        shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        assertFalse("Hello" in strip, "$strip")
+        assertEquals(listOf(SwipeTyping.keptCounter(1)), SwipeTyping.outcomesForTest)
+    }
+
     @Test fun lowerCaseUnlessShiftAndTheAutomaticI() {
         setText("the ")
         swipe("hello")

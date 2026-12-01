@@ -11,10 +11,37 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Not yet in a published build (on the main branch)
+## Unreleased
 
+- **Choose the hint shown on each key** (Settings > Preferences > Long-press menus). For a key you pick on that screen, "Hint shown on the key" is Default (what
+  "Select hint source" gives, as before), None, or one entry of the key's own menu; to show another character, add it to the menu first. The choice is part of the
+  key's long-press menu edit (kept by the settings backup, cleared by "Reset to default"), falls back to Default if that entry leaves the menu, and is not drawn while
+  key hints are off. The picture of the layout on that screen shows each key's hint.
+- **Comma and period grow when the text makes them likely** (key targets screen, "Comma and period can grow when likely", on by default, also for
+  installs that never set it). After a finished word or at the end of a sentence, a comma or a period may take a little of the letter or key beside
+  it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
+  comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
+  space bar or digits. Off: the rule of the build before.
+- **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
+- **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
+  "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still
+  one tap away in the suggestion strip. (One exception stays: a correction that changes the word's length, such as "helo" to "hello", still continues
+  from the typed letters when the next character is a letter, for the stray Space repair.)
+- **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
+  tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
+  "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
+  learns, is unchanged.
+- **After you calibrate the posture, the keyboard stops learning the thumbs from taps whose side it could not tell.** Change. Taps with one thumb whose side was
+  unknown went half into the right thumb's and half into the left thumb's learned key centers, and stayed there after the calibration. Once both
+  calibration rounds (right thumb and left thumb) exist, new such taps no longer enter those centers, and what they added fades (half in about 10,000
+  taps). What you had learned before is split by how many of your one-thumb taps had an unknown side. Before you calibrate nothing changes; the export holds the
+  split as two more rows of the same numbers (export version 51).
+- **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
+  "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
+  worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
+  you go back to: a pick replaces the whole word. Off: Shift is only for the next letter (pull request #10 by dmanam).
 - **Erasing the collected data also drops a touch model that is still being made.** Fix. A model asked for just before "Erase collected data" could be
-  stored just after it and decide, fitted from the erased taps, for a few minutes. It is now thrown away.
+  stored just after it and decide, fitted from the erased taps, for a few minutes. It is now thrown away.  (pull request #11 by dmanam)
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 
