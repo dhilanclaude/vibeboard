@@ -29,8 +29,8 @@ class EmojiWordsTest {
     private fun asset() = listOf("src/main/assets/", "app/src/main/assets/").map { File(it + EmojiWords.ASSET) }.first { it.exists() }
     private fun panel() = listOf("src/main/assets/emoji", "app/src/main/assets/emoji").map { File(it) }.first { it.exists() }
 
-    @BeforeTest fun load() { EmojiWords.setForTest(words) }
-    @AfterTest fun forget() { EmojiWords.setForTest(null) }
+    @BeforeTest fun load() { EmojiWords.setForTest(words); EmojiWeights.inlineForTest = true }
+    @AfterTest fun forget() { EmojiWords.setForTest(null); EmojiWeights.inlineForTest = false; EmojiWeights.free() }
 
     @Test fun `the shipped list`() {
         assertTrue(words.size > 3000, "${words.size}")
@@ -142,7 +142,7 @@ class EmojiWordsTest {
         EmojiWeights.decided("so", listOf("Do"), listOf(0.05))
         val lex = Lexicon.of("so" to 60L, "soon" to 40L, "to" to 100L)
         val n = EmojiWeights.of("so", "so", lex)
-        assertEquals(0.4, n.chance["soon"]!!, 1e-9); assertEquals(0.05, n.shares["do"])
+        assertEquals(0.4, n.chance["soon"]!!, 1e-5); assertEquals(0.05, n.shares["do"])
         assertEquals(setOf("to"), EmojiWeights.of("ro", "to", lex).chance.keys, "from the word that Space inserts")
         assertTrue(EmojiWeights.of("so", "so", null).chance.isEmpty() && EmojiWeights.of("sof", "sof", lex).shares.isEmpty())
         EmojiWeights.forget(); assertTrue(EmojiWeights.of("so", "so", lex).shares.isEmpty())

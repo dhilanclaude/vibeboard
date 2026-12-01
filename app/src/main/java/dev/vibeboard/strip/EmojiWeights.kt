@@ -29,11 +29,27 @@ object EmojiWeights {
         decided = Decided(typed, alternatives.withIndex().mapNotNull { (i, a) -> shares.getOrNull(i)?.let { a.lowercase() to it } }.toMap())
     }
 
+    /** the sums of the lexicon in memory; made on a thread of their own, until then the words have no chances */
+    @Volatile private var sums: WordChance? = null
+    private val making = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** tests: make them at once */
+    @Volatile var inlineForTest = false
+
+    private fun sumsOf(lexicon: Lexicon): WordChance? {
+        sums?.let { if (it.lex === lexicon) return it }
+        if (inlineForTest) return WordChance(lexicon).also { sums = it }
+        if (making.compareAndSet(false, true)) Thread({ try { sums = WordChance(lexicon) } catch (_: Throwable) { } finally { making.set(false) } }, "emoji-sums").apply { priority = Thread.MIN_PRIORITY }.start()
+        return null
+    }
+
     /** the numbers for [typed] when [center] is the word in the middle of the strip, the one that Space inserts */
     @JvmStatic fun of(typed: String, center: String?, lexicon: Lexicon?): Word {
         val from = (center ?: typed).lowercase().replace('’', '\'')
-        return Word(if (lexicon == null || from.length < MIN_PREFIX) emptyMap() else WordChance.of(lexicon, from), decided?.takeIf { it.typed == typed }?.shares ?: emptyMap())
+        return Word(if (lexicon == null || from.length < MIN_PREFIX) emptyMap() else sumsOf(lexicon)?.of(from) ?: emptyMap(), decided?.takeIf { it.typed == typed }?.shares ?: emptyMap())
     }
+
+    /** the lexicon is no longer used (the switch went off): its sums go */
+    @JvmStatic fun free() { sums = null }
     /** a shorter beginning says nothing about the word */
     private const val MIN_PREFIX = 2
 

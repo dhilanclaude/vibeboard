@@ -1208,7 +1208,7 @@ public final class InputLogic {
         mVbEmoji = null;
         final boolean on = vbEmojiOn(sv, words);
         dev.vibeboard.strip.EmojiWeights.modelWanted = on && dev.vibeboard.strip.EmojiWords.covers(mDictionaryFacilitator.getMainLocale());
-        if (!on) return null;
+        if (!on) { if (!sv.mSuggestEmojis) dev.vibeboard.strip.EmojiWeights.free(); return null; }
         try {
             mVbEmoji = vbFindEmoji(sv, words);
         } catch (final Throwable ignored) { }

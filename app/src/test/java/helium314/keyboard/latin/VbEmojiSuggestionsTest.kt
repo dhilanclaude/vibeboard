@@ -93,13 +93,14 @@ class VbEmojiSuggestionsTest : VbInputHarness() {
 
     @Test fun `the lexicon says whether the word is finished`() {
         dev.vibeboard.shadow.DecoderShadow.setAppForTest(null)
+        dev.vibeboard.strip.EmojiWeights.inlineForTest = true
         try {
             dev.vibeboard.shadow.DecoderShadow.installLexiconForTest(dev.vibeboard.engine.decode.Lexicon.of("hat" to 10L, "hated" to 990L, "cake" to 900L, "cakes" to 100L))
             FakeDictionary.typing["hat"] = listOf(word("hat"), word("hats", 900000), word("hated", 800000))
             FakeDictionary.typing["cake"] = listOf(word("cake"), word("cakes", 900000), word("caked", 800000))
             type("hat"); assertNull(emoji(), "hated is meant")
             setText(""); type("cake"); assertEquals("🍰", emoji())
-        } finally { dev.vibeboard.shadow.DecoderShadow.reset() }
+        } finally { dev.vibeboard.shadow.DecoderShadow.reset(); dev.vibeboard.strip.EmojiWeights.inlineForTest = false; dev.vibeboard.strip.EmojiWeights.free() }
     }
 
     @Test fun `the words, their order and what Space inserts do not change`() {

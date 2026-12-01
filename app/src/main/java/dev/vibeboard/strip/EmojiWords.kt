@@ -21,6 +21,8 @@ object EmojiWords {
     class Entry(val emoji: String, val strength: Double)
 
     @Volatile private var table: Map<String, Entry>? = null
+    /** the last words of the phrases of the list */
+    @Volatile private var ends: Set<String> = emptySet()
     private val started = AtomicBoolean(false)
 
     /** whether the list is for the language; elsewhere the emoji come from an installed emoji dictionary */
@@ -31,13 +33,18 @@ object EmojiWords {
         val assets = context.applicationContext.assets
         Thread({
             try {
-                table = assets.open(ASSET).bufferedReader().useLines { parse(it) }
+                set(assets.open(ASSET).bufferedReader().useLines { parse(it) })
             } catch (e: Throwable) {
                 Log.w("EmojiWords", "emoji words not read", e)
                 started.set(false)
             }
         }, "emoji-words").start()
     }
+
+    private fun set(words: Map<String, Entry>?) { ends = words?.keys?.filter { ' ' in it }?.mapTo(HashSet()) { it.substringAfterLast(' ') } ?: emptySet(); table = words }
+
+    /** whether a phrase of the list ends in [word] (lower case): the others need no look at the words before them */
+    fun endsPhrase(word: String) = word in ends
 
     fun parse(lines: Sequence<String>): Map<String, Entry> {
         val m = HashMap<String, Entry>(8192)
@@ -64,5 +71,5 @@ object EmojiWords {
     }
 
     /** tests: the list as it is in the asset, or null to forget it */
-    fun setForTest(words: Map<String, Entry>?) { table = words; started.set(words != null) }
+    fun setForTest(words: Map<String, Entry>?) { set(words); started.set(words != null) }
 }

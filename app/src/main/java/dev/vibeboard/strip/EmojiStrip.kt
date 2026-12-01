@@ -55,7 +55,7 @@ object EmojiStrip {
     private fun best(all: List<Match>) = all.maxByOrNull { it.worth }?.takeIf { it.worth >= EmojiWeights.MIN_VALUE }
 
     private fun longest(before: List<String>, word: String): Pair<EmojiWords.Entry, Int>? {
-        for (p in before) EmojiWords.lookup(p + word)?.let { return it to p.length }
+        if (EmojiWords.endsPhrase(word.lowercase().replace('’', '\''))) for (p in before) EmojiWords.lookup(p + word)?.let { return it to p.length }
         return EmojiWords.lookup(word)?.let { it to 0 }
     }
 
