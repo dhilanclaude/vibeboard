@@ -239,6 +239,10 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_REPAIR_STRAY_SPACES = dev.vibeboard.shadow.StrayJoin.DEFAULT
         const val PREF_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.PREF
         const val DEFAULT_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.DEFAULT
+        const val PREF_STRIP_PASTE_KEEP = dev.vibeboard.strip.PasteStrip.PREF_KEEP
+        const val DEFAULT_STRIP_PASTE_KEEP = dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP
+        const val PREF_STRIP_PASTE_KEEP_HOURS = dev.vibeboard.strip.PasteStrip.PREF_KEEP_HOURS
+        const val DEFAULT_STRIP_PASTE_KEEP_HOURS = dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_HOURS
         const val PREF_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL
         const val DEFAULT_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL
         const val PREF_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER

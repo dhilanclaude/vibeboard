@@ -5715,3 +5715,21 @@ context only a mark gains. Two engine tests that said "the context cannot turn a
 
 **Not verified.** No phone; the marks' own landing scatter is bounded (S, L), not measured; the context is in-vocabulary text (a quarter of non-words gave the same picture with a re-implementation: letters +0.01); the app
 learns centers for letters and digits only, none for the marks.
+
+## 142. The paste button alone in the bar, and keeping it (branch p3-clipstrip; settings `vb_strip_paste_keep` and `vb_strip_paste_keep_hours`, off and "never" by default; no rule version change, export schema unchanged)
+
+Builds on section 85 (the paste button in the suggestion strip).
+
+- **Wide when alone.** When the strip has no other suggestion to show, the paste button is the whole bar, one wide button, instead of the third slot beside
+  two blank ones. With one suggestion the button keeps the right third; with three it replaces the third, as before.
+- **Keep it.** "Keep the paste suggestion until used or dismissed" (Settings > Text correction, off by default). Off, the rule of section 85 holds: typing in a
+  field while the button is showing ends the offer for that copy. On, typing neither ends nor hides it; it ends when the clip is pasted, dismissed (the x on the
+  wide button, a swipe or a long press), replaced by a newer copy, or older than the timeout "Stop keeping it after" (`vb_strip_paste_keep_hours`: never, 1, 6, 24
+  or 168 hours, stored as hours, 0 = never). The age is the clip's own time stamp; a clip without one never times out. The end of an offer is the same stored number
+  as before (`vb_strip_paste_ended`).
+- **Safeguards.** The keep rule applies to a clip only when Android says it is not sensitive (`android.content.extra.IS_SENSITIVE`, the key of
+  `ClipDescription.EXTRA_IS_SENSITIVE` since Android 13, read by `ClipboardManagerCompat.getClipSensitivity`); a sensitive clip, or one whose sensitivity
+  cannot be told (before Android 7), keeps the rule of section 85 (dots instead of text, ends on typing). No paste button is offered in a password field, an
+  incognito field or a field that asked for no personalized learning (`PasteStrip.fieldAllowed`), with or without the setting; HeliBoard's own clipboard
+  suggestion (used when the strip's paste button is off) follows the same rule.
+- Tests: `PasteStripKeepTest` (the keep rule, sensitivity, timeout, fields), `PasteStripTest` unchanged; defaults in `VbDefaultsTest` and `DefaultsInteractionTest`.
