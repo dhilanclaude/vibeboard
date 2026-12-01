@@ -202,6 +202,8 @@ object DecoderShadow : DecoderHook {
 
     /** tests: returns when everything queued on the builder thread so far has run */
     @JvmStatic fun awaitBuilderForTest() { try { builder.submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+    /** tests: returns when every decoder job queued so far has run (and so has what it handed to the collection's thread); the timeout only guards against a hang */
+    @JvmStatic fun awaitDecoderForTest() { try { thread.submit {}.get(60, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {}; VbCollect.drainForTest() }
     @JvmStatic fun retriggerForTest() = retryLexiconIfDue()
 
     private fun currentLocale(): Locale = try { RichInputMethodManager.getInstance().currentSubtypeLocale } catch (_: Throwable) { Locale.getDefault() }

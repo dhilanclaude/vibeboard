@@ -370,6 +370,9 @@ object VbPersonal {
         dev.vibeboard.predict.PredictIndexStore.markStale()
     }
 
+    /** tests: returns when everything queued on this store's thread so far has run (a timeout of 30 s only guards against a hang) */
+    @JvmStatic fun drainForTest() { try { executor.submit {}.get(30, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+
     private fun scheduleSave(r: Rt) {
         if (inlineForTest) return   // tests save explicitly
         // written by the one writer ([dev.vibeboard.collect.SaveHub]) with the other stores, on this store's own thread

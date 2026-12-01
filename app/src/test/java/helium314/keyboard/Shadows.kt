@@ -409,3 +409,16 @@ class ShadowInputMethodService {
         override fun commitContent(p0: InputContentInfo, p1: Int, p2: Bundle?): Boolean = TODO("Not yet implemented")
     }
 }
+
+/**
+ * SharedPreferences hands its disk writes to android.app.QueuedWork, which runs them on a looper thread of its own ("queued-work-looper"); a commit() waits for its write on a latch.
+ * Under Robolectric that looper sometimes never ran the commit's write (a lost wake-up of the paused looper, in a brand-new looper thread; thread dumps of a hung test run and of a hung gate:
+ * the main thread in App.onCreate, DefaultsMigration.apply -> commit(), the looper thread idle), and the whole test run stood still until its timeout. Here the write runs on the calling
+ * thread: no looper, no latch, nothing to lose, and an apply() is on disk when it returns (registered for every test in robolectric.properties).
+ */
+@Implements(className = "android.app.QueuedWork", isInAndroidSdk = false)
+object ShadowQueuedWorkInline {
+    @JvmStatic
+    @Implementation
+    fun queue(work: Runnable, shouldDelay: Boolean) { work.run() }
+}

@@ -66,6 +66,7 @@ class VbPrivateFieldsTest : VbInputHarness() {
     private var computed = 0
 
     @BeforeTest fun everythingOn() {
+        dev.vibeboard.collect.SaveHub.resetForTest()   // nothing of an earlier test is left waiting to be written into this one's files
         VbCollect.corrCipherForTest = FakeCipher()
         Keep.resetForTest(); Keep.lateMs = 0L
         FakeDictionary.valid["the"] = 5000; FakeDictionary.valid["hello"] = 5000; FakeDictionary.valid["world"] = 5000
@@ -116,6 +117,7 @@ class VbPrivateFieldsTest : VbInputHarness() {
 
     /** everything that could keep something: the export (statistics, counters, timing, the suggestion log and its export fields), every file of the app, the trace, learned data */
     private fun fingerprint(): String {
+        dev.vibeboard.collect.SaveHub.flushForTest()   // what the hub would write after a hide, awaited: a private session must leave these files as they were even then
         drain()
         val out = java.io.ByteArrayOutputStream()
         assertTrue(VbCollect.export(out, mapOf("test" to "1")))
@@ -140,6 +142,7 @@ class VbPrivateFieldsTest : VbInputHarness() {
         typeTaps("hello world "); slippedCat(); type(" ")
         typeTaps("we have "); backspace(); backspace()
         VbCollect.fieldEnded(); VbCollect.keyboardHidden(); drain()
+        dev.vibeboard.collect.SaveHub.flushForTest()   // "then saved": the one writer's round, now and awaited on every store's thread (its timer is off in unit tests), so the files below are the saved state and nothing is left to write
         assertTrue(VbCollect.data()!!.stats.counterTotal(dev.vibeboard.collect.Counter.CHARS) > 0 || !VbCollect.data()!!.stats.isEmpty(), "the ordinary field was collected")
     }
 

@@ -356,6 +356,9 @@ object CorrStore {
         rt?.store()?.let { if (it.load() == SecureStore.State.READY) it.importOlder(bytes) else SecureStore.ImportResult.NOT_READY } ?: SecureStore.ImportResult.NOT_READY
     } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
 
+    /** tests: returns when everything queued on this store's thread so far has run (a timeout of 30 s only guards against a hang) */
+    @JvmStatic fun drainForTest() { try { executor.submit {}.get(30, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+
     /** the pairs changed: saved a little later (once for a burst of changes) */
     @JvmStatic fun changed() {
         val r = rt ?: return
