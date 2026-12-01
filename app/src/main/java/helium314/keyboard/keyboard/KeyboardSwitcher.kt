@@ -71,6 +71,7 @@ class KeyboardSwitcher private constructor() {
         view.keyboardActionListener = latinIME.mKeyboardActionListener
         latinIME.prefs().registerOnSharedPreferenceChangeListener(view)
         clipboardHistory = view
+        view.requestApplyInsets() // vibeboard: the window gave out its insets before the view existed, and does so again only on request (else the navigation bar covers the bottom row)
         return view
     }
     private var clipboardHistory: ClipboardHistoryView? = null
@@ -80,6 +81,7 @@ class KeyboardSwitcher private constructor() {
         view.setHardwareAcceleratedDrawingEnabled(isHardwareAcceleratedDrawingEnabled)
         view.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         emojiPalettes = view
+        view.requestApplyInsets() // vibeboard: the window gave out its insets before the view existed, and does so again only on request (else the navigation bar covers the bottom row)
         return view
     }
     private var emojiPalettes: EmojiPalettesView? = null
