@@ -95,7 +95,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "1536m"; it.timeout.set(Duration.ofMinutes(45)) } // vibeboard: the suite outgrew the default 512 MB heap of the test worker (OutOfMemoryError in VbWordMemoryTest after the decoder tests were added)
+            all { it.maxHeapSize = "1536m"; it.timeout.set(Duration.ofMinutes(45)); it.systemProperty("vb.savehub.manual", "true") } // vibeboard: the suite outgrew the default 512 MB heap of the test worker (OutOfMemoryError in VbWordMemoryTest after the decoder tests were added)
         }
     }
 
