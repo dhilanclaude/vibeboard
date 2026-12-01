@@ -20,6 +20,9 @@ cd vibeboard
 ./gradlew :app:testDebugUnitTest           # the app's unit tests
 ```
 
+The `llama.cpp` submodule is fetched from a mirror under the maintainer's account (`.gitmodules`). After pulling, run
+`git submodule sync --recursive` (then `git submodule update --init`), so that an existing clone follows the new address.
+
 On Nix (Linux, x86_64) `nix develop` opens a shell with the right JDK and Android SDK (`flake.nix`, pull request #2); using it means accepting
 the Android SDK license. Flakes must be enabled first (README, "With Nix"). The first Gradle run downloads dependencies; the app tests take several minutes on a laptop.
 
