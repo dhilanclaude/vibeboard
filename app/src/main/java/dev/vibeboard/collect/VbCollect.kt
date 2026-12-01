@@ -191,11 +191,15 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
+        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default)
+        if (fnOn) r.executor.execute { try { dev.vibeboard.engine.FnKeys.load(r.data.stats.counterSums(dev.vibeboard.engine.FnKeys.PREFIX)) } catch (_: Throwable) {} }
+        if (fnOn != dev.vibeboard.engine.FnKeys.on) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
         dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
         dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
         ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
@@ -296,9 +300,11 @@ object VbCollect {
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.engine.KeyPriors.fieldIdentity(editorInfo?.let { "${it.packageName}/${it.fieldId}/${it.fieldName}/${it.inputType}/${it.imeOptions}" }) /* "Pause key resizing" ends with another field */; dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) // the hidden test hook (off by default)
+        dev.vibeboard.engine.FnKeys.forget() // an app that restarts its input ends no field
         SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // an app that restarts its input ends no field: its swipes are decided here, before the gate changes
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         closeGate(r) // ... then the gate is set for this one
@@ -329,10 +335,12 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
         dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyPriors.urlMove = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.FnKeys.forget()
         r.collector.endField()
         latest = null
         forgetWordState()
@@ -342,8 +350,10 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.FnKeys.forget()
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()
@@ -603,6 +613,7 @@ object VbCollect {
             val lc = dev.vibeboard.typing.LearnedCorrections
             val s = r.data.stats
             withDay["learned_corrections_pairs"] = lc.pairCount().toString()
+            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 50
             withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
@@ -651,7 +662,8 @@ object VbCollect {
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
-            r.executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
+            dev.vibeboard.engine.FnKeys.erased()
+            r.executor.execute { try { r.store().erase(); dev.vibeboard.engine.FnKeys.load(emptyMap()); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
             r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store
@@ -702,6 +714,8 @@ object VbCollect {
 
     /** tests: kept swipes waiting for their batch */
     @JvmStatic fun swipeBatchSizeForTest(): Int = rt?.collector?.swipeBatchSize() ?: 0
+    /** the test hook's stores log: sizes of the touch statistics in memory (numbers only) */
+    @JvmStatic fun testCounts(): String = rt?.data?.stats?.let { s -> "chars=${s.counterTotal(Counter.CHARS)} ctotal=${s.counterSums("").values.sum()} words=${s.counterSums("words.").values.sum()}" } ?: "chars=-1 ctotal=-1 words=-1"
 
     // ---- composing text and commits
 

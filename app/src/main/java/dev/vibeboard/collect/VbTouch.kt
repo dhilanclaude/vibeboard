@@ -35,11 +35,15 @@ object VbTouch {
         var priorState = 0
         /** the stock key under the touch and the static rule's key where the prior changed it (Tap.stockCode, Tap.staticCode) */
         var stockCode = Tap.NO_CODE
+        var fromFunction = false
         var staticCode = Tap.NO_CODE
         /** the key prior snapshot of the touch (Tap.priorSnap) */
         var priorSnap: Any? = null
         /** the rest of what the key prior did (KeyPriors.takeDownInfo, packed) */
         var priorInfo = 0
+        /** "Trust taps more in acronyms" (KeyPriors.takeDownAcro, takeDownAcroAlt; Tap.acroInfo, Tap.acroAlt) */
+        var acroInfo = 0
+        var acroAlt = Tap.NO_CODE
     }
 
     private const val MAX_POINTERS = 16
@@ -88,6 +92,8 @@ object VbTouch {
         val static = try { dev.vibeboard.engine.KeyPriors.takeDownStatic() } catch (_: Throwable) { Tap.NO_CODE }
         val snap = try { dev.vibeboard.engine.KeyPriors.takeDownSnapshot() } catch (_: Throwable) { null }
         val info = try { dev.vibeboard.engine.KeyPriors.takeDownInfo() } catch (_: Throwable) { 0 }
+        val acro = try { dev.vibeboard.engine.KeyPriors.takeDownAcro() } catch (_: Throwable) { 0 }
+        val acroAlt = try { dev.vibeboard.engine.KeyPriors.takeDownAcroAlt() } catch (_: Throwable) { Tap.NO_CODE }
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
@@ -96,12 +102,14 @@ object VbTouch {
             s.priorState = prior
             s.priorSnap = snap
             s.priorInfo = info
+            s.acroInfo = acro; s.acroAlt = acroAlt
             // the key this finger will most likely type is known now: the prior of the state after it is prepared ahead (KeyPriors.touchDown)
             if (key != null) try { dev.vibeboard.engine.KeyPriors.touchDown(pointerId, key.code, s.x, s.y, s.downMs) } catch (_: Throwable) {}
             // and the model's letter table of the word after Space or a mark (docs section 82)
             if (key != null) try { dev.vibeboard.predict.VbPredict.specAtDown(key.code) } catch (_: Throwable) {}
             s.staticCode = if (prior == dev.vibeboard.engine.KeyPriors.READY_CHANGED && static != Tap.NO_CODE) mapKey(static) else Tap.NO_CODE
             s.stockCode = (stockKey ?: key)?.let { mapKey(it.code) } ?: Tap.NO_CODE
+            s.fromFunction = key != null && stockKey != null && stockKey !== key && dev.vibeboard.engine.FnKeys.kindOf(stockKey.code) != null
             s.engineActive = key != null && stockKey != null
             s.engineDiffers = s.engineActive && stockKey!!.code != key!!.code
         } catch (_: Throwable) {}
@@ -138,12 +146,14 @@ object VbTouch {
             tap.upMs = upMs
             tap.priorState = s.priorState
             dev.vibeboard.engine.KeyPriors.unpackInfo(s.priorInfo, tap)
+            tap.fromFunction = s.fromFunction
+            tap.acroInfo = s.acroInfo; tap.acroAlt = s.acroAlt
             tap.stockCode = s.stockCode; tap.staticCode = s.staticCode; tap.priorSnap = s.priorSnap
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
             if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {
                 tap.engineGained = true // only the bar's movable top edge can turn a letter press into Space
-                VbCollect.countOnly(Counter.ENGINE_SPACE_GAINED)
+                if (!s.fromFunction) VbCollect.countOnly(Counter.ENGINE_SPACE_GAINED)
             }
             if (s.engineActive) {
                 val row = geometry.rowOf(tap.code)

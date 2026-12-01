@@ -137,7 +137,7 @@ object VbPosture {
     @JvmStatic fun shadow(tap: Tap, target: Int, store: StatsStore, week: Int) {
         try {
             val pd = tap.postureDeciding
-            if (tap.posture == null || !Keys.isAlignable(target) && target != Keys.SPACE) return
+            if (tap.fromFunction || tap.posture == null || !Keys.isAlignable(target) && target != Keys.SPACE) return
             val pre = when (pd) { 0 -> "posture.shadow_two."; UNKNOWN -> "posture.shadow_unknown."; else -> "posture.shadow." }
             store.count(week, pre + "taps")
             val sig = tap.geometry.profile.signature

@@ -19,7 +19,7 @@ object TailShadow {
         try {
             val s = t.priorSnap as? KeyPriors.Snapshot ?: return
             if (t.priorState != KeyPriors.READY_SAME && t.priorState != KeyPriors.READY_CHANGED) return
-            if (KeyPriors.oldRule) return
+            if (KeyPriors.oldRule || t.fromFunction) return
             val mode = KeyPriors.mode
             if (mode == TapMode.OFF) return
             val fg = s.field(mode, false); val ft = s.field(mode, true)

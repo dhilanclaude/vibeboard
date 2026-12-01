@@ -79,11 +79,13 @@ class KeepGateTest {
         "collect/CorrLogStore.kt" to "gate:collect/CorrLogStore.kt",                  // the correction log
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
+        "collect/AtomicFiles.kt" to "exception: a helper that replaces a small file whole; what it writes is handed over by callers that are gated (the correction log counters) or are user actions (the blacklist)",
         "collect/ui/BackupControls.kt" to "exception: settings screen",
         "collect/ui/VibeboardDataScreen.kt" to "exception: settings screen (a preference switch of the editor trace, set after its confirmation dialog)",
         "collect/ui/DeveloperScreen.kt" to "exception: settings screen (the editor trace switch set after its confirmation dialog, the context weight)",
         "collect/ShareFiles.kt" to "exception: the share export: a numbers-only text built by an allowlist (ShareExport) from what the stores hold under their own gates, written to the cache only on the person's tap on Share; the install identifier is a random number",
         "collect/ui/ShareScreen.kt" to "exception: settings screen (writes the share file after a tap on Share, through ShareFiles)",
+        "settings/KeysSetupStep.kt" to "exception: setup screen (writes the one key targets preference after a tap on Continue, never anything typed)",
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
         "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",

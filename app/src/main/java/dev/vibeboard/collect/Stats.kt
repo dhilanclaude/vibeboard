@@ -271,6 +271,13 @@ class StatsStore(private val random: Random = Random()) {
         return t
     }
 
+    /** The sums the personal swipe fit is made from: every profile, older weeks faded ([dev.vibeboard.engine.swipe.SwipeSums.faded]); null if there are none. */
+    @Synchronized fun swipeSumsForFit(): DoubleArray? {
+        val byWeek = HashMap<Int, DoubleArray>()
+        for ((k, a) in swipeSums) { val t = byWeek.getOrPut(k.week) { DoubleArray(a.size) }; for (i in t.indices) t[i] += a.getOrElse(i) { 0.0 } }
+        return dev.vibeboard.engine.swipe.SwipeSums.faded(byWeek)
+    }
+
     /** One finished near-edge observation. */
     @Synchronized fun addNearEdge(k: EdgeKey, deleted: Boolean) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
@@ -350,6 +357,7 @@ class StatsStore(private val random: Random = Random()) {
             return
         }
         count(week, Counter.wordClass(cls))
+        if (r.labels.any { (it.tap.acroInfo and 3) != 0 }) { count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS); count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS + "." + Counter.wordClass(cls).removePrefix("words.")) }   // "Trust taps more in acronyms": the word had an acronym-like tap
         if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
         val targets = java.util.IdentityHashMap<Tap, Int>()
         for (l in r.labels) {
@@ -367,6 +375,7 @@ class StatsStore(private val random: Random = Random()) {
         val tap = l.tap
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
+        if (!Quiet.on) dev.vibeboard.typing.AcroWord.onLabel(tap, l.target) { n -> count(week, n) }   // "Trust taps more in acronyms": the acronym-like tap and what the label says of the two rules
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
         val quiet = Quiet.on
         // every tier weighs the same (docs/engine-decoder.md, "Learning the context weight": the tiers split taps by what happened to the word)

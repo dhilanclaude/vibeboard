@@ -179,7 +179,7 @@ Schema 13. `{"fields": [...], "rows": [...]}`, rows `[profile, week, n, sum_inv_
 sum_w, sum_start_x, sum_start_y, sum_start_norm2, sum_end_along, sum_end_along2, sum_end_perp2, moves_stay, moves_1, moves_2, moves_3, ll_kappa_0 .. ll_kappa_5]`:
 the personal swipe statistics (setting `vb_swipe_personal`, used only with `vb_swipe_typing`), additive sums over kept swipes from which the swipe decoder's personal
 parameters are fitted (docs/engine-swipe.md 8.1; `dev.vibeboard.engine.swipe.SwipeSums`). Per kept swipe (the swiped word stayed, or the strip's second or third word
-replaced it; a swipe deleted by Backspace right after adds nothing), the trace is aligned to the kept word's path with the parameters in use, and these numbers are added,
+replaced it, and two more words were committed or the field ended without a change by hand; schema 50: a swipe that was deleted or changed is added for the word that came in its place if the trace fits that word (its shape score is within 12 nats of the best candidate's), else not at all), the trace is aligned to the kept word's path with the default parameters (schema 47 and before: those in use), and these numbers are added,
 all in key pitches: `n` 1; `sum_inv_w` 1/W (W = the trace's effective number of points, its length in pitches); the global offset of the trace from the path (x, y) and
 its square; the weighted squared deviations around that offset (x, y) and W; the touch-down point's deviation (x, y) and its squared norm; the lift-off point's
 deviation along the last direction of motion, its square, and the squared deviation across it; the counts of the four alignment moves (stay, advance 1, 2, 3 path
@@ -192,7 +192,7 @@ no letter, no order, no time and no text is in a row. Until schema 41 the sums w
 
 Same gating as the taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off, nothing
 while the incognito switch is on). "Erase collected data" removes the rows and the parameters fitted from them. The fit (`SwipePersonal`) runs off
-the main thread at idle moments (field end, keyboard hidden) from all rows added up; the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
+the main thread at idle moments (field end, keyboard hidden) from all rows, older weeks faded (half-life four weeks with data; schema 50); the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
 shows how many kept swipes are behind the current fit (0 below 10: the defaults).
 
 ### touch.counters
@@ -262,8 +262,9 @@ does not exist, a word without a path).
 - `model`: 0 no model, no context or no answer; 1 skipped (the wait plan expected the answer too late); 2 timeout; 3 answered in time, order kept;
   4 answered in time and changed the first word. `model_wait_ms`: how long the swipe waited for it.
 - `committed`: the decoder's rank of the word that was committed (the strip's first word; above 0 when the model reordered).
-- `outcome`: 1 kept; 2 replaced by a strip word (`outcome_slot` 2 or 3); 3 deleted by Backspace right after, with nothing (no word) typed in its
-  place before the field ended or the next swipe; 4 deleted and a word typed by taps in its place; 5 deleted and swiped again.
+- `outcome`: 0 unknown (schema 50: the cursor was moved right after the swipe); 1 kept; 2 replaced by a strip word (`outcome_slot` 2 or 3); 3 deleted by Backspace right after, with nothing (no word) typed in its
+  place before the field ended or the next swipe; 4 deleted and a word typed by taps in its place; 5 deleted and swiped again; 6 (schema 50) kept at first,
+  then changed by hand before two more words were committed (`final_rank`: the word it was changed into, -2 unknown).
 - `final_rank`: the final word's place in the decoder's whole ranked list (0 = the decoder's first word; -1 not found by the search at all;
   -2 unknown). For outcome 4 and 5 the final word is the next word committed after the delete. `final_strip`: its place in the strip (0..2; -1 not
   shown). For a final word the search did not find (`final_rank` -1): `final_in_lexicon` (1 in the main or the user's lexicon), `final_shape_100`
@@ -278,6 +279,9 @@ does not exist, a word without a path).
   `personal` (kept swipes behind the personal swipe parameters in use, 0 the defaults); `user_cands` (candidates from the user's words).
 - per candidate `c0` .. `c4` in the decoder's order: `shape_100` (shape log-likelihood), `lm_100` (the decoder's language-model score),
   `model_100` (the model's whole-word log probability when it answered in time), `user` (1 from the user's words), `strip` (place in the strip, -1).
+- at the end of the row (schema 50; `-99999` in older rows): `c0_user_lm_100` .. `c4_user_lm_100`, the part of `lm_100` that comes from the user's own words (0: none).
+
+Counters (schema 50): `swipe.pair_new` / `swipe.pair_corrected` / `swipe.pair_kept` / `swipe.pair_undone` (learned corrections of swiped words: first correction, another one, the pair's word kept, taken back), `swipe.pair_automatic` / `swipe.pair_offered` (a pair's word was put in place / into the strip). Header (schema 49): `swipe_learner_fields`, `swipe_learner_<n>` (the swipe ranking's learned weights, numbers only).
 
 Counters (no schema change): `swipe.guard.timer_moving` / `swipe.guard.timer_resting` (what the long-press timer found on a letter or digit while
 gestures were handled: a swipe starting, or a long press); `longpress.letter` (long presses on a letter or digit that stayed long presses, counted at
@@ -375,7 +379,7 @@ computed: the decoder does not decide the token); `would_in_time_index` the cand
 the replay from the scores as logged (late scores included, unsure words only). Readers of older documents find seven numbers.
 
 **Schema 18: what the learned corrections did; the adaptive commit wait and the model's failures** (branch p2-llmwait). Export-only top-level keys (strings,
-like `exported_day`): `learned_corrections_pairs` pairs stored now; `learned_corrections_automatic` committed words that a learned pair replaced automatically
+like `exported_day`): `learned_corrections_pairs` pairs stored now; `learned_corrections_swipe_pairs` (schema 50) pairs of swiped words; `learned_corrections_automatic` committed words that a learned pair replaced automatically
 (kept or undone later) since the data was last erased; `learned_corrections_offered` committed words for which a pair's correction was in the strip, whatever
 was chosen; `learned_corrections_undone` automatic replacements the user undid; `learned_corrections_automatic_pairs` pairs that are automatic now. Before
 schema 18 `learned_corrections_automatic` was the number of pairs automatic at export time (an undo takes a pair back below the threshold, so it was often 0
@@ -813,6 +817,8 @@ Since defaults generation 1 (docs/engine-decoder.md section 107) an install made
 
 **Schema 48: tap position and key group** (branch p3-maint; docs/engine-decoder.md section 122, "How often the context changes a key, by tap position and key group"). Export-only header fields, fixed identifiers only: `kpos_positions` (`field,word,later`), `kpos_who` (`dec,prt`), `kpos_groups` (`digit,top,home,bottom,rare,space,other`), `kpos_whats` (`taps,ready,changed,wrong,harm,help`) and `kpos_rare` (the rare letters, `qzxj`): the vocabulary of the new counters, so that a reader needs no source. Counters (no other change): `kpos.POSITION.WHO.GROUP.WHAT`. POSITION: `field` the first tap after a field started (or the keyboard was shown), `word` the first tap of any other word, `later` every later tap of a word. WHO: `dec` the key the keyboard decided, `prt` the key printed under the touch point (the stock detection's key). GROUP of that key: `digit`; `top`, `home`, `bottom` the letter rows (the top letter row is `top` whether or not a number row sits above it) without the rare letters; `rare` q z x j; `space`; `other` (punctuation, other letters, unknown). WHAT: `taps` (labeled taps made with key targets in play), `ready` (the context was ready for the tap), `changed` (the context changed the key from the plain rule's), and of the changed taps `wrong` (the final text says the decided key was not the intended one: the labeling of the `keyshadow.*` counters), `harm` (the plain rule's key was the intended one and the decided key was not) and `help` (the decided key was the intended one and the plain rule's was not). They are made where the labels of the key-target shadow are made, so they follow its rules: only fields that are collected from (never a password, e-mail, address, incognito or other private field), only words whose final text is known, only taps made with key targets in play (a word typed with them off has none); numbers only, nothing stored that is text. Older documents have none of them.
 
+**Schema 49: "Trust taps more in acronyms"** (branch p3-acronym; docs/engine-decoder.md section 125; setting `vb_acronym_trust`, on by default; rule version 33). Every row of `touch.sample` and `touch.sample_space` gains one element after `kt_cause`, named `kt_acro` in the `fields` list: 0 the tap was in an ordinary word; otherwise the kind of acronym-like word, 1 Caps Lock on, 2 at least two capitals typed with Shift (the automatic capital at a sentence start does not count), 3 the typed prefix starts a learned all-capitals word, plus 4 when the reduced context weight decided the key (the setting on), plus 8 when the other rule (the full weight while the setting is on, the reduced one while it is off) would have decided another key; -1 in rows of earlier documents. New counters (numbers only, under `touch.counters`): `acro.words_detected` and `acro.words_detected.caps_lock|capitals|learned` (words whose first acronym-like tap was of that kind), `acro.words` and `acro.words.CLASS` (labeled words with an acronym-like tap, by the word classes of `words.CLASS`), `acro.taps`, `acro.taps.wrong` and `acro.taps.KIND` (labeled taps in such words; the key pressed was not the label), `acro.differs.on.n|reduced_right|full_right|neither` and the same under `acro.differs.off.` (taps where the reduced and the full weight give different keys, with the setting on and, as a shadow, off; how often the final text agreed with the reduced weight's key, the full weight's key, neither), `acro.suppressed.decoder|autocorrect` and `acro.would_suppress.decoder|autocorrect` (a replacement of an acronym-like typed word was left out, once per word; with the setting off, as a shadow). Same gate as every tap row: nothing from a private field. No letters are stored.
+
 ## The share export
 
 `dev.vibeboard.collect.ShareExport`, reached from Settings > Your data and privacy > "Share statistics with the developer". A second, much smaller document for people who send their numbers to the developer. It is **opt-in and manual**
@@ -845,3 +851,5 @@ The finished text is checked once more against the same rules (`ShareExport.veri
 
 Size: a typical file is a few tens of kilobytes (about 40 KB for 20,000 synthetic taps; real use has more counters, still under 200 KB). `dropped` is the number of named fields and rows of the normal export that were left out (about 30 for an ordinary phone).
 The share screen shows the exact text in a scrollable view, the size, the number left out and the identifier, and hands that same text to the share sheet as `application/json` through a file provider whose only folder is the cache's `share/` folder (older shares are deleted when a new one is written).
+
+**Function keys** (branch function-key-targets; docs/engine-decoder.md section 128; no schema change). Only with the option "Key targets over function keys" on, and only in fields that are collected from: counters `fnkey.all.BIN` (first decisions of touches with a ready context; BIN `start` at a word start, `inside` inside a word), `fnkey.KEY.BIN.WHAT` (KEY `shift`, `symbols`, `language`, `emoji`, `backspace`, `enter`; WHAT `intended`, `slip`, `unknown` for presses the key got, `taken_kept`, `taken_back`, `taken_unknown` for touches in its cell that went to another key) and `fnkey.KEY.expected` (thousandths: the sum of the slip probabilities of the presses with a known outcome). They are what the option learns from, so they are kept with "Only what typing needs" on as well. No text, no order, no time.

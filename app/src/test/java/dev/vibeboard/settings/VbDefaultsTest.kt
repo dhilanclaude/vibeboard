@@ -106,6 +106,7 @@ class VbDefaultsTest {
         D("vb_test_offsets.txt", dev.vibeboard.engine.TestHook.OFFSETS_FILE, dev.vibeboard.engine.TestHook.DEFAULT, false),
         D("vb_touch_tail", dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, false),   // generation 1 turned it on; generation 4 (a correction: installs follow it) turned it off again
         D("vb_number_row_by_touch", dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, true),   // comparison aid, new in 0.3.1-rc7 (the rule of rc4 and rc6: on)
+        D("vb_acronym_trust", dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT, true),   // new key (0.3.2): "Trust taps more in acronyms", on for every install (no earlier state to keep)
         D("vb_free_rest_limits", dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, false),   // comparison aid, new in 0.3.1-rc7 (off: Free as before rc4; a correction)
         D("vb_prevmsg_shadow", dev.vibeboard.predict.VbPredict.PREF_PREVMSG_SHADOW, dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW, false),   // generation 1 (was on)
         D("show_emoji_key", Settings.PREF_SHOW_EMOJI_KEY, Defaults.PREF_SHOW_EMOJI_KEY, true),   // generation 2 (was off)
@@ -120,6 +121,7 @@ class VbDefaultsTest {
         D("vb_comma_width", Settings.PREF_VB_COMMA_WIDTH, Defaults.PREF_VB_COMMA_WIDTH, 100),
         D("vb_enter_width", Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH, 50),
         D("vb_move_keys_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT, false),
+        D("vb_function_key_targets", dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT, false),
         D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),
         D("vb_haptic_profile", Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE, "cherry_brown"),
         D("vb_haptic_release", Settings.PREF_VB_HAPTIC_RELEASE, Defaults.PREF_VB_HAPTIC_RELEASE, false),

@@ -644,6 +644,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        final long vbT0 = android.os.SystemClock.uptimeMillis(); // vibeboard: how long the main thread spends here (the test hook logs it)
         dev.vibeboard.collect.SaveHub.flushAll("destroy"); // vibeboard
         dev.vibeboard.engine.KeyViz.release(); // vibeboard
         try { unregisterReceiver(mVbShutdownReceiver); } catch (RuntimeException ignored) { }
@@ -656,6 +657,7 @@ public class LatinIME extends InputMethodService implements
         super.onDestroy();
         mHandler.removeCallbacksAndMessages(null);
         deallocateMemory();
+        if (dev.vibeboard.engine.TestHook.on) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "destroy ms=" + (android.os.SystemClock.uptimeMillis() - vbT0)); // vibeboard
     }
 
     private boolean isImeSuppressedByHardwareKeyboard() {
@@ -1525,6 +1527,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
         if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: nothing is sent to the editor while the inspector is typed into
+        dev.vibeboard.engine.FnKeys.forget(); // vibeboard
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
         dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a pick starts a new position like a key
         if (dev.vibeboard.start.VbStart.handlePick(this, mInputLogic.mSuggestedWords, suggestionInfo)) return; // vibeboard

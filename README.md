@@ -123,11 +123,12 @@ licenses are listed in [NOTICE](NOTICE) and on that screen.
 
 Prerequisites (this is all that is needed; the versions are pinned in the Gradle files):
 
-- JDK 17
+- JDK 21 (the app's unit tests need it: Robolectric runs SDK 36 on Java 21 only; the app and its libraries are still Java 17 bytecode)
 - Android SDK with platform 37 (compile and target SDK 37), the NDK versions `28.0.13004108` (app) and `28.2.13676358` (language-model
   library) and CMake `3.31.6`, all from the SDK manager. Gradle downloads the matching build tools itself once you have accepted the SDK licenses.
 - Git, for the `llama.cpp` submodule. Your SDK location goes in `local.properties` (`sdk.dir=/path/to/sdk`; the file is ignored by git),
   or in the `ANDROID_HOME` environment variable.
+- On Nix (Linux, x86_64), `nix develop` opens a shell with the JDK and the Android SDK at these versions (`flake.nix`; using it means accepting the Android SDK license).
 
 ```
 git clone --recurse-submodules https://github.com/dhilanclaude/vibeboard.git
@@ -153,10 +154,14 @@ APKs are written to `app/build/outputs/apk/`.
 
 ## Reporting bugs and contributing
 
-Please use the issue tracker of this repository. Include the version (Settings > About), the Android version and phone model, the app you
-typed in, and what you expected. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
-(see [Privacy](#privacy)). Pull requests are welcome; run the unit tests first (all of them must pass) and keep to the conventions below.
-[CONTRIBUTING.md](CONTRIBUTING.md) and [AI_USAGE.md](AI_USAGE.md) are HeliBoard's documents, kept for reference.
+Please use the issue tracker of this repository: the templates ask for the version (Settings > About), the phone, the Android version and
+how to reproduce the problem. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
+(see [Privacy](#privacy)). Pull requests are welcome, from friends and from strangers alike: [CONTRIBUTING.md](CONTRIBUTING.md) says what
+the maintainer's check expects (all unit tests pass, JDK 21) and how a pull request is merged (your commits and authorship are kept). The
+project is maintained by its owner with AI assistance, so review takes time.
+
+- [CHANGELOG.md](CHANGELOG.md): what changed in each published version, and what the version names (rc, dev) mean.
+- [SECURITY.md](SECURITY.md): how to report a privacy or security problem without making it public.
 
 ## License
 

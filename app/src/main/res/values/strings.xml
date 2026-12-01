@@ -1173,6 +1173,8 @@ New dictionary:
     <string name="vb_llm_category_threads">Advanced: model threads</string>
     <string name="vb_offsets_in_url_title">Use my key centers in address fields</string>
     <string name="vb_offsets_in_url_summary">In fields for a web address the keys follow where you tap (the centers and widths learned in other fields). No suggestions, no language model, and nothing typed there is learned, counted or stored.</string>
+    <string name="vb_function_keys_title">Key targets over function keys</string>
+    <string name="vb_function_keys_summary">Off (as before): Shift, 123, the language key, Emoji, Backspace and Enter keep their whole key. On: near their edges a tap may go to the letter, space bar, comma or period beside them when that is likelier. The middle of these keys always stays theirs. How often you press each of them on purpose, and how often by accident (for example Emoji, straight back to the letters, then the key next to it), is learned from the keys that follow, as counts only and only in fields that are collected from. Needs Key targets to be on (Protected, Balanced or Free).</string>
     <string name="vb_move_in_url_title">Move keys in address fields</string>
     <string name="vb_move_in_url_summary">Off (as before): in a field for a web address the keys follow where you tap and stay still. On: they move there as in ordinary fields (Protected, Balanced or Free as chosen under Key targets), from the first letter, also when the field holds a search with a space. The word typed so far is read for it in memory only; nothing typed there is learned, counted or stored, and the language model\'s letter table is not used there. E-mail and password fields are not included.</string>
     <string name="vb_llm_category_memory">Memory</string>
@@ -1284,7 +1286,7 @@ New dictionary:
     <string name="vb_completions">Show completions while typing</string>
     <string name="vb_completions_summary">While you type a word, the strip offers the word you are most likely heading for, so long words need fewer letters. The middle slot still shows what Space will insert.</string>
     <string name="vb_learned_corrections">Learn my corrections</string>
-    <string name="vb_learned_corrections_summary">When you keep changing a word you typed into the same small variant (an apostrophe, a letter or two), the keyboard offers that variant, and corrects it for you once you have made the change at least 3 times and in at least 3 of every 4 uses. Undo it once and it is corrected less. Nothing is learned in password, incognito, no-learning, e-mail or address fields.</string>
+    <string name="vb_learned_corrections_summary">When you keep changing a word you typed into the same small variant (an apostrophe, a letter or two), the keyboard offers that variant, and corrects it for you once you have made the change at least 3 times and in at least 3 of every 4 uses. Undo it once and it is corrected less. Nothing is learned in password, incognito, no-learning, e-mail or address fields. Swiped words that you keep replacing by the same other word are learned the same way.</string>
     <string name="vb_learned_corrections_list">Learned corrections</string>
     <string name="vb_learned_corrections_list_summary">%1$d learned, %2$d corrected automatically</string>
     <string name="vb_learned_corrections_none">No learned corrections yet.</string>
@@ -1300,6 +1302,7 @@ New dictionary:
     <string name="vb_learned_corrections_blocked_title">Never made (blocked on the review screen)</string>
     <string name="vb_learned_corrections_protected_title">Kept as typed (no corrector changes them)</string>
     <string name="vb_learned_corrections_taught">taught</string>
+    <string name="vb_learned_corrections_swiped">swiped</string>
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>
@@ -1364,7 +1367,7 @@ New dictionary:
     <string name="vb_personal_delete">Delete</string>
     <string name="vb_learner_header">Learned decision weights</string>
     <string name="vb_learned_weights">Use learned decision weights</string>
-    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps against the language models. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults). The key targets\' context weight has its own switch (Key targets: context weight).</string>
+    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps and swipes against the language models. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults). The key targets\' context weight has its own switch (Key targets: context weight).</string>
     <string name="vb_learner_reset">Reset learned weights</string>
     <string name="vb_learner_reset_summary">Delete the learned numbers and go back to the defaults</string>
     <string name="vb_learner_reset_confirm">Delete the learned decision weights? The keyboard goes back to its default weights and starts learning again.</string>
@@ -1397,6 +1400,8 @@ New dictionary:
     <string name="vb_self_popup_summary">Every letter key\'s long-press menu also holds the key\'s own letter (a capital while Shift is on), right beside the first entry, on the side toward the middle of the keyboard (left of it at the right edge). What a long press without sliding types does not change. A key whose menu is a single symbol now shows a menu of two entries, and a key without a menu gets a menu of its own letter, so these symbols come a little slower: they type when the finger lifts, not at once. Useful with "Long-press symbols use" set to the learned or printed keys: a covered key is then typed by a long press at its place and a short slide to its letter (typed like a tap of the key, but not counted in the touch statistics).</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. On by default; while off, the data collection only counts what it would have changed</string>
+    <string name="vb_acronym_trust_title">Trust taps more in acronyms</string>
+    <string name="vb_acronym_trust_summary">On: in a word typed as an acronym or initialism (two capitals typed with Shift, Caps Lock, or the start of a word you always type in capitals) the keys follow where you tap with little help from the predicted next letters, and the word suggestion and autocorrection leave such a word alone unless it becomes a learned all-capitals word. Off: acronyms are treated like any other word.</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_shapes_header">Key shapes</string>
@@ -1673,4 +1678,14 @@ New dictionary:
     <string name="vb_share_subject">Vibeboard anonymous statistics</string>
     <string name="vb_share_no_app">No app could be opened to share the file.</string>
     <string name="vb_share_new_id_done">New identifier made</string>
+    <string name="vb_keys_setup_title">How should the keys adapt to you?</string>
+    <string name="vb_keys_setup_intro">While you type, the keyboard moves the borders between keys toward the letter you are most likely to type next. Choose how far it may go.</string>
+    <string name="vb_keys_setup_balanced">Balanced (default)</string>
+    <string name="vb_keys_setup_balanced_text">Every key keeps its center; only the edges between keys move.</string>
+    <string name="vb_keys_setup_free">Free</string>
+    <string name="vb_keys_setup_free_text">Keys can grow and shrink more, as long as no key covers the middle of another.</string>
+    <string name="vb_keys_setup_balanced_picture">The keys in Balanced mode: every key keeps its center</string>
+    <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
+    <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
+    <string name="vb_keys_setup_continue">Continue</string>
 </resources>

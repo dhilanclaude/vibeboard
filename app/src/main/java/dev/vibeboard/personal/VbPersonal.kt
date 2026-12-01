@@ -169,6 +169,9 @@ object VbPersonal {
     /** The store's words with their user-dictionary frequency, for the decoder's trie of user words (background thread; nothing with the switch off or before the file was read). */
     @JvmStatic fun forEachTrieWord(sink: (String, Int) -> Unit) { if (enabled() && loaded) model.forEachWord(sink) }
 
+    /** The store's most frequent known words (no handles), for the swipe decoder's hints; nothing with the switch off or before the file was read, or while the store is being written. A background thread. */
+    @JvmStatic fun frequentWords(n: Int): List<String> = if (enabled() && loaded) model.topWords(n) else emptyList()
+
     // ---- hooks (main thread)
 
     /** A field starts (InputLogic.startInput): the previous field's pending word is kept; the lock state is read once for the field. */
@@ -299,6 +302,26 @@ object VbPersonal {
     }
 
 
+    /**
+     * [word] was kept after it was typed by taps in the place of a deleted swipe whose trace fits it: the user wrote it twice, in two ways. A word no dictionary knows and the store has kept only
+     * once counts one more use, so that it is known (and can be swiped) now and not after the next time; not a string that looks like a slip ([SlipEvidence]: the tap may be the mistake). Same gate as [onLearn].
+     */
+    @JvmStatic fun onSwipeConfirmed(word: String) {
+        try {
+            val r = rt ?: return
+            if (!allowed(Settings.getValues())) return
+            val w = PersonalFilter.accept(word) ?: return
+            run {
+                if (!loaded || suspectNow(w)) return@run
+                val lex = dev.vibeboard.shadow.DecoderShadow.mainLexicon() ?: return@run
+                if (lex.indexOf(w) >= 0 || model.countOf(w) <= 0.0 || model.userF(w) >= 1 || model.doubts(w)) return@run
+                if (model.observe(w, null, null, nowHour())) wordBecameKnown()
+                VbCollect.countOnly("personal.swipe_confirmed")
+                scheduleSave(r)
+            }
+        } catch (_: Throwable) {}
+    }
+
     /** For the list on the data screen (a background thread): every word of the store with its uses and whether it is known, nothing while the switch is off or the file is not read. */
     @JvmStatic fun listWords(): List<Triple<String, Int, Boolean>> {
         if (!loaded || !enabled()) return emptyList()
@@ -403,10 +426,12 @@ object VbPersonal {
         val r = rt
         try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
         model.clear()
+        dev.vibeboard.swipe.SwipeTyping.forgetHints()
         try { dev.vibeboard.collect.VbLearner.reset() } catch (_: Throwable) {} // vibeboard: the learned decision weights go with everything typed
         if (r == null) return
         run {
             model.clear(); waiting.clear()
+            dev.vibeboard.swipe.SwipeTyping.forgetHints()
             r.store().erase()
             try { LearnedBackup.of(r.app).delete(BackupTransport.Part.PERSONAL) } catch (_: Throwable) {}
             dev.vibeboard.shadow.DecoderShadow.userWordLearned()
@@ -505,6 +530,7 @@ object VbPersonal {
 
     /** after a forget: the file and (if switched on) the backup copy are rewritten at once */
     private fun rewrite(r: Rt) {
+        dev.vibeboard.swipe.SwipeTyping.forgetHints()   // every removal of a word comes here (or to [forgetAll])
         if (!loaded) return
         val st = r.store()
         if (st.save(force = true, minIntervalMs = 0)) try { LearnedBackup.of(r.app).sync(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
