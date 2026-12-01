@@ -138,6 +138,10 @@ object HitGuard {
     @JvmStatic fun priorSecond(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?) =
         try { touch.beginSecond(keyboard) } catch (_: Throwable) { failed(); touch.otherFinger() }
 
+    // the keyboard changed under a finger that is down (see [PriorTouch.relayout])
+    @JvmStatic fun priorRelayout(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?) =
+        try { touch.relayout(keyboard) } catch (_: Throwable) { failed(); touch.otherFinger() }
+
     // main-thread time of one touch event (down or up), for the timing log (histogram only)
     @JvmStatic fun touchMainTime(action: Int, ns: Long) =
         try { KeyPriors.touchMainTime(action, ns) } catch (_: Throwable) {}

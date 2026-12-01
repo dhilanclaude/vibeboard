@@ -75,6 +75,13 @@ public class KeyDetector {
         dev.vibeboard.engine.HitGuard.priorSecond(mVbPrior, mKeyboard);
     }
 
+    // vibeboard: the keyboard changed under finger [pointerId] while it is down (its own press ended a one-shot or automatic Shift because another finger
+    // is down, or switched the layout): its next decision is made on the new keyboard, not taken from the old one
+    public void vbRelayout(final int pointerId) {
+        vbPointer(pointerId);
+        dev.vibeboard.engine.HitGuard.priorRelayout(mVbPrior, mKeyboard);
+    }
+
     // vibeboard: the stock decision at a touch point if the personal hit regions are in use (null otherwise), to see where they differ
     public Key vbStockKey(final int x, final int y) {
         return (mVbHit == null && !mVbPrior.getActive()) ? null : detectStockHitKey(x, y);
