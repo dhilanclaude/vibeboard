@@ -24,4 +24,9 @@ dependencies {
 }
 
 // a hung test run must fail the build, not stall it
-tasks.withType<Test>().configureEach { timeout.set(Duration.ofMinutes(45)) }
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(45))
+    // the engine tests are CPU-bound sweeps of independent cases: test classes run in parallel JVMs (a quarter of the cores, at most 8), and the sweeps inside a class use every core (Sweep in the tests)
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 8)
+    maxHeapSize = "2g"
+}

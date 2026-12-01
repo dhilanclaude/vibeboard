@@ -64,6 +64,7 @@ abstract class VbInputHarness {
     }
 
     @BeforeTest fun resetHarness() {
+        dev.vibeboard.collect.SaveHub.resetForTest()   // no round of an earlier test is left waiting for this one (the hub's timer is off in unit tests: SaveHub)
         dev.vibeboard.collect.Keep.resetForTest(); dev.vibeboard.collect.Keep.lateMs = 0L   // the gate open; timing right after a private field kept in these tests
         // the double space period countdown starts at 0, which counts as running while the clock is young
         android.os.SystemClock.setCurrentTimeMillis(3_600_000L)
@@ -174,7 +175,7 @@ abstract class VbInputHarness {
         var rounds = 0
         while (rounds++ < 1000) {
             if (deliverEditorUpdates()) continue
-            val msg = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else if (vbDelayedMessages.isNotEmpty()) vbDelayedMessages.removeAt(0) else break
+            val msg = vbNextMessage() ?: break
             latinIME.mHandler.handleMessage(msg)
         }
     }
@@ -182,8 +183,14 @@ abstract class VbInputHarness {
 
 
 internal var vbCurrentScript = ScriptUtils.SCRIPT_LATIN
-internal val vbMessages = mutableListOf<Message>()
-internal val vbDelayedMessages = mutableListOf<Message>()
+/** The fake handler's queues. Any thread may post to a real Handler (the collection's, the decoder's and the model's threads do), so these are copy-on-write lists and every take or removal goes through [vbNextMessage] or the list's own lock: a plain ArrayList lost an element under a concurrent add and the test thread read a null message ("msg is null"). */
+internal val vbMessages = java.util.concurrent.CopyOnWriteArrayList<Message>()
+internal val vbDelayedMessages = java.util.concurrent.CopyOnWriteArrayList<Message>()
+
+/** the next message to handle (immediate ones first), or null when none waits; atomic against posts and removals from other threads */
+internal fun vbNextMessage(): Message? = synchronized(vbMessages) {
+    if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else if (vbDelayedMessages.isNotEmpty()) vbDelayedMessages.removeAt(0) else null
+}
 
 /** the keyboard element the fake keyboard reports, i.e. the shift state */
 internal object FakeKeyboard {
@@ -219,7 +226,7 @@ class VbShadowHandler {
     @Implementation
     fun hasMessages(what: Int): Boolean = vbMessages.any { it.what == what } || vbDelayedMessages.any { it.what == what }
     @Implementation
-    fun removeMessages(what: Int) { vbMessages.removeAll { it.what == what }; vbDelayedMessages.removeAll { it.what == what } }
+    fun removeMessages(what: Int) { synchronized(vbMessages) { vbMessages.removeAll { it.what == what }; vbDelayedMessages.removeAll { it.what == what } } }
 }
 
 @Implements(KeyboardSwitcher::class)

@@ -13,8 +13,8 @@ android {
         applicationId = "dev.vibeboard.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = 214
-        versionName = "0.3.2-dev11"
+        versionCode = 215
+        versionName = "0.3.2-dev12"
         ndk {
             abiFilters.clear()
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
@@ -95,7 +95,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "1536m"; it.timeout.set(Duration.ofMinutes(45)) } // vibeboard: the suite outgrew the default 512 MB heap of the test worker (OutOfMemoryError in VbWordMemoryTest after the decoder tests were added)
+            all { it.maxHeapSize = "1536m"; it.timeout.set(Duration.ofMinutes(45)); it.systemProperty("vb.savehub.manual", "true") } // vibeboard: the suite outgrew the default 512 MB heap of the test worker (OutOfMemoryError in VbWordMemoryTest after the decoder tests were added)
         }
     }
 

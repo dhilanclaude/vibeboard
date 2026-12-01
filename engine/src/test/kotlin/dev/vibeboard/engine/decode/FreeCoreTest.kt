@@ -134,6 +134,10 @@ class FreeCoreTest {
         return Triple(g, w, h)
     }
 
+    /** what one (weight, width, prior) case of [regionsAreOnePieceHoldingTheirCenter] found; the cases are independent and are computed on every core, then added up in the order of the loop */
+    private class Row(val g: Double, val sg: Double, val pi: Int, val bad: String?, val pieces: Boolean, val covered: Boolean, val oldBad: Boolean, val oldNoArea: Int,
+                      val softSure: Boolean, val noneSure: Boolean, val softBad: String?, val softNoArea: Int, val softDiffer: Long, val points: Long, val maxSlipBad: Boolean, val lostAtMaxSlip: List<Char>)
+
     /**
      * The shapes of Free at the context weights the learner can apply: every letter keeps one piece (raster crumbs of up to 4 cells of 2 px aside) that
      * holds its own printed center, no letter covers more than half of another's cell, for priors sure of each letter and random ones, at the user-level
@@ -143,33 +147,52 @@ class FreeCoreTest {
     @Test fun regionsAreOnePieceHoldingTheirCenter() {
         val r = Random(77)
         val priors = letters.map { sharp(it) } + List(26) { randomPrior(r) }
-        val bad = ArrayList<String>(); var oldBad = 0; var oldNoArea = 0; var maxSlipBad = 0; var maps = 0; var coveredMaps = 0; var pieceMaps = 0; var eitherMaps = 0
-        val softBad = ArrayList<String>(); var softSure = 0; var oldSure = 0; var noneSure = 0; var softNoArea = 0; var softDiffer = 0L; var points = 0L
-        for (g in listOf(0.5, 1.0, 2.0)) for (sg in listOf(0.18, 0.22, 0.3)) for ((pi, p) in priors.withIndex()) {
+        val cases = ArrayList<Triple<Double, Double, Int>>()
+        for (g in listOf(0.5, 1.0, 2.0)) for (sg in listOf(0.18, 0.22, 0.3)) for (pi in priors.indices) cases += Triple(g, sg, pi)
+        // (no random number is drawn inside a case: the priors above are made first, so the cases can run in any order)
+        val rows = Sweep.map(cases) { (g, sg, pi) ->
+            val p = priors[pi]
             val f = field(p, TapFieldParams.balanced(g), sigma = sg, slip = 0.01)
             val (m, w, h) = labelMap(f, 2)
             val res = RegionCheck.check(m, w, h, minWidth = 4, tipPx = 4, crumbsOk = true)
-            val present = m.toHashSet(); maps++
-            val lost = lostCentres(f); val noArea = letters.filter { it !in present }
+            val lost = lostCentres(f); val present = m.toHashSet(); val noArea = letters.filter { it !in present }
             val covered = if (pi < 26) area(f, letters[pi]).second else 0
-            if (covered > 0) coveredMaps++
-            if (res.problems.isNotEmpty()) pieceMaps++
-            if (covered > 0 || res.problems.isNotEmpty()) eitherMaps++
-            if (lost.isNotEmpty() || noArea.isNotEmpty()) bad += "gamma $g sigma $sg prior $pi: ${res.problems.take(3)} centers lost $lost without area $noArea"
             val old = field(p, TapFieldParams.freeWithoutCore(g), sigma = sg, slip = 0.01); val (mo, wo, ho) = labelMap(old, 2)
-            if (RegionCheck.check(mo, wo, ho, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) { oldBad++; if (pi < 26) oldSure++ }
-            oldNoArea += letters.count { it !in mo.toHashSet() }
+            val oldPresent = mo.toHashSet()
             // Free with the smooth reach: the large regions stay (letters may have no area), but no sliver, island or second piece
             val fs = field(p, TapFieldParams.free(g), sigma = sg, slip = 0.01); val (ms, ws, hs) = labelMap(fs, 2)
             val rs = RegionCheck.check(ms, ws, hs, minWidth = 4, tipPx = 4, crumbsOk = true)
-            if (rs.problems.isNotEmpty() && pi < 26) softSure++
-            if (pi < 26) { val (mn, wn, hn) = labelMap(field(p, TapFieldParams(gamma = g, reach = Double.POSITIVE_INFINITY, spaceFloor = 0.02), sigma = sg, slip = 0.01), 2); if (RegionCheck.check(mn, wn, hn, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) noneSure++ }
-            if (rs.problems.isNotEmpty()) softBad += "gamma $g sigma $sg prior $pi: ${rs.problems.take(2)}"
-            softNoArea += letters.count { it !in ms.toHashSet() }
-            for (q in ms.indices) { points++; if (ms[q] != mo[q]) softDiffer++ }
+            val softPresent = ms.toHashSet()
+            var differ = 0L; for (q in ms.indices) if (ms[q] != mo[q]) differ++
             val fx = field(p, TapFieldParams.balanced(g), sigma = sg, slip = TapField.MAX_SLIP); val (mx, wx, hx) = labelMap(fx, 2)
-            if (RegionCheck.check(mx, wx, hx, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty()) maxSlipBad++
-            assertEquals(emptyList(), lostCentres(fx), "slip ${TapField.MAX_SLIP}, gamma $g sigma $sg prior $pi")
+            Row(g, sg, pi,
+                bad = if (lost.isNotEmpty() || noArea.isNotEmpty()) "gamma $g sigma $sg prior $pi: ${res.problems.take(3)} centers lost $lost without area $noArea" else null,
+                pieces = res.problems.isNotEmpty(), covered = covered > 0,
+                oldBad = RegionCheck.check(mo, wo, ho, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty(),
+                oldNoArea = letters.count { it !in oldPresent },
+                softSure = rs.problems.isNotEmpty() && pi < 26,
+                noneSure = pi < 26 && labelMap(field(p, TapFieldParams(gamma = g, reach = Double.POSITIVE_INFINITY, spaceFloor = 0.02), sigma = sg, slip = 0.01), 2)
+                    .let { (mn, wn, hn) -> RegionCheck.check(mn, wn, hn, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty() },
+                softBad = if (rs.problems.isNotEmpty()) "gamma $g sigma $sg prior $pi: ${rs.problems.take(2)}" else null,
+                softNoArea = letters.count { it !in softPresent }, softDiffer = differ, points = ms.size.toLong(),
+                maxSlipBad = RegionCheck.check(mx, wx, hx, minWidth = 4, tipPx = 4, crumbsOk = true).problems.isNotEmpty(), lostAtMaxSlip = lostCentres(fx))
+        }
+        val bad = ArrayList<String>(); var oldBad = 0; var oldNoArea = 0; var maxSlipBad = 0; var maps = 0; var coveredMaps = 0; var pieceMaps = 0; var eitherMaps = 0
+        val softBad = ArrayList<String>(); var softSure = 0; var oldSure = 0; var noneSure = 0; var softNoArea = 0; var softDiffer = 0L; var points = 0L
+        for (row in rows) {
+            maps++
+            if (row.covered) coveredMaps++
+            if (row.pieces) pieceMaps++
+            if (row.covered || row.pieces) eitherMaps++
+            row.bad?.let { bad += it }
+            if (row.oldBad) { oldBad++; if (row.pi < 26) oldSure++ }
+            oldNoArea += row.oldNoArea
+            if (row.softSure) softSure++
+            if (row.noneSure) noneSure++
+            row.softBad?.let { softBad += it }
+            softNoArea += row.softNoArea; softDiffer += row.softDiffer; points += row.points
+            if (row.maxSlipBad) maxSlipBad++
+            assertEquals(emptyList(), row.lostAtMaxSlip, "slip ${TapField.MAX_SLIP}, gamma ${row.g} sigma ${row.sg} prior ${row.pi}")
         }
         println("FREECORE free with the smooth reach: ${softBad.size} of $maps maps with a sliver, island or second piece ($softSure of them, hard cut $oldSure, no reach at all $noneSure, with a prior sure of one letter); letters without area $softNoArea (hard cut $oldNoArea); grid points decided otherwise than with the hard cut $softDiffer of $points")
         softBad.take(5).forEach { println("FREECORE soft problem $it") }
