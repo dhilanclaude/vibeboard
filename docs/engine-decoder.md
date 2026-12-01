@@ -5654,7 +5654,7 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 **Tests.** `ShiftCaseTest`, `VbShiftWordEndTest`, `VbShiftWordEndTouchTest` (real touches: single, double, slow and third press), `VbSwipeTypingTest`, `VbSpaceRepairTest`.
 
 
-## 139. Which function keys: the narrow choice of "Key targets over function keys" (branch p3-fnkeyset; setting `vb_function_key_targets_set`, a string choice, default "all" so nothing changes for anyone; no rule version change, export schema unchanged)
+## 140. Which function keys: the narrow choice of "Key targets over function keys" (branch p3-fnkeyset; setting `vb_function_key_targets_set`, a string choice, default "all" so nothing changes for anyone; no rule version change, export schema unchanged)
 
 **What the user sees.** Directly under "Key targets over function keys" (section 128, by dmanam, pull request #5) Typing accuracy has "Which function keys" with two choices: "All (as before)", the default, and "Only ?123, Enter and emoji". The row is grayed with "Needs ..." while the switch above it (or the key targets) is off. Nothing about the first switch changes: with "All" every function key takes part as in section 128.
 
@@ -5665,3 +5665,14 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 **Not verified.** A phone. The setting is not frozen by a defaults generation: it only has an effect once the switch of section 128 is on, and its default keeps that switch's behavior.
 
 **Tests.** `FnKeysTest` (the default and the stable key; with "narrow" only 123, Enter and Emoji change cells, Shift, Backspace and the language key keep theirs; the picture equals the decision; the cached picture is keyed by the choice), `DefaultsInteractionTest` (listed, follows), `VbDefaultsTest`, `SettingsBlockCoverageTest`, `VbSearchTest`.
+## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branch p3-dashrevert; no setting, no default changed; no rule version change, export schema unchanged)
+
+**What the owner saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
+
+**Cause.** Section 57 (stray spaces, setting `vb_repair_stray_spaces`, on by default): a corrected word re-opened by Backspace over its Space is set back to the string that was typed, with its taps, when the next character is typed at its end (`WordMemory.continueTyped`), so that "hel" + stray Space + "lo" is decided as one word. The rule applied to every correction and to every character, a dash and an apostrophe included. It is our code, not HeliBoard's. The HeliBoard "Backspace reverts the autocorrection" path was not involved (it is off by default in Vibeboard; with it on, Backspace itself restores the typed word, as the setting says).
+
+**Fix.** `continueTyped` now takes the character and answers only for a letter, and only when the correction changed the length of the word (a fragment that was completed: "hwl" -> "he'll"). A dash, an apostrophe, any other character, and a correction of the same length (a transposition or a wrong key: "teh" -> "the", "cst" -> "cat") go on from the word as corrected. The typed string comes back only through the strip (tap it) or, with the setting on, through Backspace. A word that was not corrected, a picked word and a swiped word never had this rule and are unchanged.
+
+**Not fixed.** A correction that changes the length ("helo" -> "hello", then Backspace and a letter) still continues from the typed string: it cannot be told from a fragment completed at a stray Space without the user's intent. A dash after it goes on from the corrected word.
+
+**Tests.** `VbDashRevertTest` (dash, apostrophe and letter after a corrected word, the stock and the decoder's correction, the strip still restores the typed string, an uncorrected word, Backspace reverting with its setting on, a dash after a length-changing correction), `VbStrayJoinTest` (the stray-space continuation unchanged).
