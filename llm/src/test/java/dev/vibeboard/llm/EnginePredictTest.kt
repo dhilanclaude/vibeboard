@@ -55,6 +55,19 @@ class EnginePredictTest {
         assertIs<LlmOutcome.Failed>(e.predictAndWait("x ") { emptyList() }, "the backend has no next tokens")
     }
 
+    @Test fun theChanceOfAnEmojiIsReadFromTheSameDistributionWhenAsked() {
+        val b = FakeBackend().apply { topTokenList = listOf(TokenScore(7, -1f)); emojiNext = 0.25 }
+        val e = engine(b); e.setModel(model.path)
+        e.predictAndWait("so ") { emptyList() }
+        assertEquals(0, b.calls.count { it == "emojiStart" }, "nobody asked")
+        val got = ArrayList<Pair<String, Double>>()
+        e.emojiTap = { t, p -> got += t to p }
+        e.predictAndWait("so fun ") { emptyList() }
+        assertEquals(listOf("so fun " to 0.25), got)
+        e.emojiTap = { _, _ -> throw IllegalStateException() }
+        assertIs<LlmOutcome.Done<PredictResult>>(e.predictAndWait("so ") { emptyList() }, "an error there does not cost the prediction")
+    }
+
     @Test fun anEmptyGatherSkipsScoring() {
         val b = FakeBackend().apply { topTokenList = listOf(TokenScore(1, -1f)) }
         val e = engine(b); e.setModel(model.path)

@@ -17,7 +17,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   emoji dictionary came after the words of the strip and were never seen. Now an emoji that fits the word you type, or will likely type, can take the
   place of the third suggestion when it is the better offer; there is never more than one. Tapping it replaces the word while you type it and adds the emoji
   after a space. The list is built in (English, about 3,900 words and phrases) and replaces the emoji dictionary in English suggestions; other languages
-  use an installed emoji dictionary. Suggestions, autocorrection and what Space inserts do not change. Emoji search is as it was.
+  use an installed emoji dictionary. With a language model, its estimate of how likely an emoji is at this point in the text makes an emoji more or less
+  likely to be shown. Suggestions, autocorrection and what Space inserts do not change. Emoji search is as it was.
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard

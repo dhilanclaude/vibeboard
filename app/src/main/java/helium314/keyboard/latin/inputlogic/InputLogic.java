@@ -1206,7 +1206,9 @@ public final class InputLogic {
     // vibeboard: "Suggest emojis": the emoji that takes the right slot of the strip with [words], null: none (dev.vibeboard.strip.EmojiStrip)
     @Nullable public SuggestedWordInfo vbEmojiFor(final SettingsValues sv, final SuggestedWords words) {
         mVbEmoji = null;
-        if (!vbEmojiOn(sv, words)) return null;
+        final boolean on = vbEmojiOn(sv, words);
+        dev.vibeboard.strip.EmojiWeights.modelWanted = on && dev.vibeboard.strip.EmojiWords.covers(mDictionaryFacilitator.getMainLocale());
+        if (!on) return null;
         try {
             mVbEmoji = vbFindEmoji(sv, words);
         } catch (final Throwable ignored) { }

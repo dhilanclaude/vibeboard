@@ -40,7 +40,7 @@ object EmojiStrip {
         val worth = LinkedHashMap<String, Double>(); val phrase = HashMap<String, Int>()
         for ((w, p) in chance) {
             val (entry, length) = longest(before, w) ?: continue
-            worth.merge(entry.emoji, p * EmojiWeights.value(entry.strength)) { a, b -> a + b }
+            worth.merge(entry.emoji, p * EmojiWeights.value(entry.strength) * EmojiWeights.modelFactor(EmojiWeights.chanceAfter(textBefore.toString() + w))) { a, b -> a + b }
             phrase.merge(entry.emoji, length) { a, _ -> a }   // the most likely word's phrase: the middle one and the typed one come first
         }
         return best(worth.map { (e, v) -> Match(e, phrase.getValue(e), v * EmojiWeights.recentFactor(recent(e))) })
@@ -49,7 +49,7 @@ object EmojiStrip {
     /** The emoji after a finished word: [textBefore] ends with it and one space; the longest phrase that has one. */
     @JvmStatic fun afterWord(textBefore: CharSequence, recent: (String) -> Int = { -1 }): Match? {
         val entry = phraseStarts(textBefore).firstNotNullOfOrNull { EmojiWords.lookup(it.trimEnd()) } ?: return null
-        return best(listOf(Match(entry.emoji, 0, EmojiWeights.value(entry.strength) * EmojiWeights.recentFactor(recent(entry.emoji)))))
+        return best(listOf(Match(entry.emoji, 0, EmojiWeights.value(entry.strength) * EmojiWeights.modelFactor(EmojiWeights.chanceAfter(textBefore)) * EmojiWeights.recentFactor(recent(entry.emoji)))))
     }
 
     private fun best(all: List<Match>) = all.maxByOrNull { it.worth }?.takeIf { it.worth >= EmojiWeights.MIN_VALUE }

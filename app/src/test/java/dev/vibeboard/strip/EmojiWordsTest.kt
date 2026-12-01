@@ -93,6 +93,29 @@ class EmojiWordsTest {
         assertTrue(EmojiWeights.value(3.0) == 2 * EmojiWeights.value(2.0) && EmojiWeights.value(99.0) == EmojiWeights.value(9.0))
     }
 
+    @Test fun `the model says whether an emoji fits here`() {
+        try {
+            assertEquals(1.0, EmojiWeights.modelFactor(null)); assertEquals(1.0, EmojiWeights.modelFactor(6e-5), 1e-9)
+            assertTrue(EmojiWeights.modelFactor(3e-4) > 2.0 && EmojiWeights.modelFactor(1e-5) < 0.6)
+            assertEquals(4.0, EmojiWeights.modelFactor(0.5), 1e-9); assertEquals(0.125, EmojiWeights.modelFactor(0.0), 1e-9)
+            // the cascade's answer: comma, period, space, emoji per string
+            EmojiWeights.afterStrings("I want ", listOf("pizza", "pizzas"), floatArrayOf(0.1f, 0.1f, 0.5f, 1e-6f, 0.1f, 0.1f, 0.5f, -1f))
+            assertEquals(1e-6, EmojiWeights.chanceAfter("I want pizza")!!, 1e-12)
+            assertEquals(1e-6, EmojiWeights.chanceAfter("i want Pizza ")!!, 1e-12, "the same place after the space, whatever the case")
+            assertNull(EmojiWeights.chanceAfter("I want pizzas"), "not known for this one")
+            assertNull(EmojiWeights.chanceAfter("we want pizza")); assertNull(EmojiWeights.chanceAfter("pizza"))
+            assertNull(found("pizza", before = "I want "), "the model sees no emoji here")
+            assertNull(after("I want pizza ")); assertEquals("🍕", after("more pizza "))
+            // a prediction's answer, newer
+            EmojiWeights.afterText("I want pizza", 1e-3)
+            assertEquals("🍕", after("I want pizza ")); assertEquals("🍕" to 0, found("pizza", before = "I want "))
+            assertTrue(EmojiStrip.whileTyping("pizza", "pizza", none, "I want ")!!.worth > EmojiStrip.whileTyping("pizza", "pizza", none, "more ")!!.worth * 2)
+            EmojiWeights.afterText("home", 1e-2); assertEquals("🏠", after("home "), "a weak word, but a place for an emoji")
+            EmojiWeights.afterText("more pizza", -1.0); assertNull(EmojiWeights.chanceAfter("more pizza"), "not known")
+            EmojiWeights.forget(); assertNull(EmojiWeights.chanceAfter("home"))
+        } finally { EmojiWeights.forget() }
+    }
+
     private fun after(before: String) = EmojiStrip.afterWord(before)?.emoji
 
     @Test fun `after a word`() {

@@ -40,7 +40,9 @@ data class TokenScore(val id: Int, val logProb: Float)
  */
 data class WordScore(val word: String, val firstLogProb: Float, val logProb: Float, val tokenCount: Int,
                      /** the model's probability that the next token begins with a comma / a period / a space after this word (the row that gives the word its end probability); -1 where not known */
-                     val endComma: Float = -1f, val endPeriod: Float = -1f, val endSpace: Float = -1f) {
+                     val endComma: Float = -1f, val endPeriod: Float = -1f, val endSpace: Float = -1f,
+                     /** the same for a space and an emoji (part of [endSpace]) */
+                     val endEmoji: Float = -1f) {
     val scorable get() = logProb.isFinite()
 }
 
@@ -101,6 +103,8 @@ interface LlmBackend {
     fun nextWords(k: Int, prefix: String): List<WordScore>
     /** The [k] best next tokens after the context set by [setContext], best first; [wordStartsOnly]: only tokens that begin a word. Empty on failure. */
     fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> = emptyList()
+    /** The probability that the next token after the context set by [setContext] begins with a space and an emoji; -1 where not known. */
+    fun emojiStart(): Double = -1.0
     /** The text of each token id as the vocabulary spells it ("" where unknown); context independent. */
     fun tokenPieces(ids: IntArray): List<String> = List(ids.size) { "" }
     /** First token of [lead] + word for each word (context independent), -1 where the word cannot be tokenized. */
@@ -146,6 +150,8 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
             a.getOrElse(8) { 0.0 } != 0.0, a.getOrElse(9) { 0.0 } != 0.0, a.getOrElse(10) { 0.0 }.toInt(), a.getOrElse(11) { 0.0 }.toInt())
     }
 
+    override fun emojiStart(): Double = if (NativeLlm.ensureLibrary()) NativeLlm.emojiStart() else -1.0
+
     override fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> {
         val a = NativeLlm.topTokens(k, wordStartsOnly)
         if (a.isEmpty() || a[0].toInt() != LlmStatus.OK || a.size % 2 != 1) return emptyList()
@@ -167,7 +173,7 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
         val status = a[0].toInt()
         val scores = words.mapIndexed { i, w ->
             WordScore(w, a[h + SCORE_STRIDE * i].toFloat(), a[h + 1 + SCORE_STRIDE * i].toFloat(), a[h + 2 + SCORE_STRIDE * i].toInt(),
-                a[h + 3 + SCORE_STRIDE * i].toFloat(), a[h + 4 + SCORE_STRIDE * i].toFloat(), a[h + 5 + SCORE_STRIDE * i].toFloat())
+                a[h + 3 + SCORE_STRIDE * i].toFloat(), a[h + 4 + SCORE_STRIDE * i].toFloat(), a[h + 5 + SCORE_STRIDE * i].toFloat(), a[h + 6 + SCORE_STRIDE * i].toFloat())
         }
         return ScoreInfo(status, a[1], a[2], a[3], a[4], a[5], a[6].toInt(), a[7].toInt(), scores, memoHits = a[10].toInt(), rows = a[11].toInt(),
             flatGroups = a[12].toInt(), costFixedMs = a[13], costRowMs = a[14])
@@ -180,8 +186,8 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
     private companion object {
         /** numbers before the per-word triples in NativeLlm.scoreWords (see vb_llm_jni.cpp) */
         const val SCORE_HEADER = 15
-        /** numbers per scored word: first-token log probability, whole-word log probability, tokens, then the word-end odds (comma, period, space) */
-        const val SCORE_STRIDE = 6
+        /** numbers per scored word: first-token log probability, whole-word log probability, tokens, then the word-end odds (comma, period, space, emoji) */
+        const val SCORE_STRIDE = 7
     }
 
     override fun setStrategy(strategy: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setStrategy(strategy) }

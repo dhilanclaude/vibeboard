@@ -98,8 +98,8 @@ struct WordScore {
     float first_lp = -INFINITY;  // log P(first token | context)
     float lp = -INFINITY;        // log P(all tokens, then the word ends | context); -inf if not scorable
     int n_tokens = 0;
-    // P(the next token begins with a comma / a period / a space) after the word's last token (the row that gives the word its end probability); -1: not known
-    float end_c = -1.0f, end_p = -1.0f, end_s = -1.0f;
+    // P(the next token begins with a comma / a period / a space / a space and an emoji) after the word's last token (the row that gives the word its end probability); -1: not known
+    float end_c = -1.0f, end_p = -1.0f, end_s = -1.0f, end_e = -1.0f;
 };
 
 struct ScoreStats {
@@ -197,6 +197,8 @@ public:
     // word_starts_only: only tokens that begin a word the way the context asks for (a leading space when the text ended in a space,
     // else a plain word start): the first tokens of the continuations a keyboard can suggest. Needs set_context first.
     Status top_tokens(int k, bool word_starts_only, std::vector<TokenLp> &out) const;
+    // P(the next token begins with a space and an emoji) after the context; -1 without one.
+    double emoji_start() const;
     // First token of lead+word for each word (lead: " " or "" as Split::lead says), -1 where the word cannot be tokenised.
     // Independent of the context (used to index a lexicon by first token).
     std::vector<Token> first_tokens(const std::vector<std::string> &words, const std::string &lead) const;
@@ -257,7 +259,7 @@ private:
         int seq = -1;
         double cum = 0;
         float end_lp = -INFINITY;
-        float odds[3] = {-1.0f, -1.0f, -1.0f};   // word-end odds of the row (comma, period, space)
+        float odds[4] = {-1.0f, -1.0f, -1.0f, -1.0f};   // word-end odds of the row (comma, period, space, emoji)
         std::string text;        // next_words: word text so far (after the lead)
     };
     struct Tree {
@@ -305,7 +307,8 @@ private:
 
     std::vector<std::string> pieces_;
     std::vector<uint8_t> is_end_;       // token ends the current word (starts with space/punctuation/newline, or EOG)
-    std::vector<uint8_t> cls_;          // piece begins with a comma (1), a period (2) or a space (4): the word-end odds
+    std::vector<Token> emoji_starts_;   // the pieces that begin with a space and an emoji
+    std::vector<uint8_t> cls_;          // piece begins with a comma (1), a period (2), a space (4; with an emoji after it 12): the word-end odds
     std::vector<uint8_t> start_plain_;  // piece begins with a word character (candidate without leading space)
     std::vector<uint8_t> start_space_;  // piece is a space followed by a word character
     std::vector<Token> prefix_;         // BOS + priming tokens

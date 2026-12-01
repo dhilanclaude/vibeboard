@@ -49,6 +49,8 @@ internal object NativeLlm {
     @JvmStatic external fun nextWords(k: Int, prefix: String): Array<String>
     @JvmStatic external fun nextWordScores(): DoubleArray
     @JvmStatic external fun topTokens(k: Int, wordStartsOnly: Boolean): DoubleArray
+    /** the probability that the next token after the context begins with a space and an emoji, -1 where not known */
+    @JvmStatic external fun emojiStart(): Double
     @JvmStatic external fun tokenPieces(ids: IntArray): Array<String>
     @JvmStatic external fun firstTokens(words: Array<String>, lead: String): IntArray
 }

@@ -37,7 +37,46 @@ object EmojiWeights {
     /** a shorter beginning says nothing about the word */
     private const val MIN_PREFIX = 2
 
-    @JvmStatic fun forget() { decided = null }
+    @JvmStatic fun forget() { decided = null; afterWord = null; afterText = null }
+
+    // ---- how likely an emoji is at this point, by the language model
+
+    /** whether the strip can use it ([EmojiStrip] on, English): the answers the model gives anyway are then read for it */
+    @Volatile @JvmField var modelWanted = false
+
+    /** the end of a text (lower case, without the space at its end) and how likely an emoji comes next; the newest answer only */
+    private class Next(val at: Map<String, Double>)
+    @Volatile private var afterWord: Next? = null
+    @Volatile private var afterText: Next? = null
+    private const val TAIL = 40
+    private fun tail(text: CharSequence) = text.subSequence(maxOf(0, text.length - TAIL - 8), text.length).toString().trimEnd().lowercase().takeLast(TAIL)
+
+    /** model worker: the cascade's answer about [strings] after [context], with the word-end odds [e] of each ([dev.vibeboard.glue.LlmGlue.END_ODDS] per string, -1 where unknown) */
+    fun afterStrings(context: String, strings: List<String>, e: FloatArray) {
+        val n = dev.vibeboard.glue.LlmGlue.END_ODDS
+        val m = HashMap<String, Double>()
+        for ((i, s) in strings.withIndex()) {
+            val p = e.getOrNull(n * i + n - 1) ?: continue
+            if (p >= 0f) m[tail(context.trimEnd() + (if (context.isBlank()) "" else " ") + s)] = p.toDouble()
+        }
+        if (m.isNotEmpty()) afterWord = Next(m)
+    }
+
+    /** model worker: a next-word prediction read [text] */
+    fun afterText(text: String, p: Double) { if (p >= 0) afterText = Next(mapOf(tail(text) to p)) }
+
+    /** how likely an emoji comes after [text], null if the model has not said */
+    fun chanceAfter(text: CharSequence): Double? { val t = tail(text); return afterText?.at?.get(t) ?: afterWord?.at?.get(t) }
+
+    /**
+     * What the model's chance [p] of an emoji does to the worth of one. On public tweets the odds that an emoji follows a word grow with p to the power 0.5 to 0.65 where the list
+     * has an emoji (docs/engine-decoder.md, section 139); [USUAL] is p at an ordinary one of those places. Which emoji the models do not know: that is the list's.
+     */
+    fun modelFactor(p: Double?): Double = if (p == null) 1.0 else (p.coerceAtLeast(1e-12) / USUAL).pow(POWER).coerceIn(1 / MODEL_RANGE_DOWN, MODEL_RANGE_UP)
+    private const val USUAL = 6e-5
+    private const val POWER = 0.6
+    private const val MODEL_RANGE_DOWN = 8.0
+    private const val MODEL_RANGE_UP = 4.0
 
     /** keystrokes that an emoji of this strength saves on average when its word is the one meant: how often one wants it, times finding it in the emoji panel; one more strength is twice that */
     fun value(strength: Double): Double = (UNIT * 2.0.pow(strength)).coerceAtMost(MAX_VALUE)
