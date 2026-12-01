@@ -33,6 +33,8 @@ class GestureGuard {
     private var deferPending = false
     private var deferDone = false
     private var timerCounted = false
+    /** the swipe start distance of this finger, in key widths (setting vb_swipe_start_distance; [START_KEY_WIDTHS] by default) */
+    private var startKw = START_KEY_WIDTHS
     /** the long press's popup is open but not final yet (swipe start allowance, see [longPressFired]); [longPressed] is true meanwhile */
     var tentative = false; private set
     private var settleAt = 0L
@@ -44,7 +46,8 @@ class GestureGuard {
     private var n = 0; private var at = 0
 
     /** the finger went down at ([x], [y]) on the key [code] (0: no key) at [time] */
-    fun down(x: Int, y: Int, code: Int, time: Long = 0L, popup: Boolean = false) {
+    fun down(x: Int, y: Int, code: Int, time: Long = 0L, popup: Boolean = false, startPercent: Int = DEFAULT_START_PERCENT) {
+        startKw = startPercent / 100.0
         downTime = time; downPopup = popup; atTimer = false; atPopup = false; tentative = false
         deferPending = false; deferDone = false; timerCounted = false
         longPressed = false; swipeStarted = false; downX = x; downY = y; downCode = code
@@ -86,7 +89,7 @@ class GestureGuard {
         sample(x, y, time)
         settle(time)
         if (!tentative || keyWidth <= 0) return false
-        val slop = SLOP_KEY_WIDTHS * keyWidth
+        val slop = slopKeyWidths() * keyWidth
         if (maxDistSq < slop * slop && !fast(time, keyWidth)) return false
         if (heading) { tentative = false; return false }
         tentative = false; longPressed = false; swipeStarted = true; atTimer = true; atPopup = true
@@ -111,6 +114,22 @@ class GestureGuard {
             if ((vx * dx + vy * dy) / (vl * dl) >= COS_HEAD && vl <= dl + HEAD_OVERSHOOT * keyWidth) return true
         }
         return false
+    }
+
+    /**
+     * The rest limit at the timer, in key widths: [SLOP_KEY_WIDTHS] at the default start distance, growing with a larger one (so that a long start distance is not
+     * undone by the timer) and never more than the start distance when that is smaller.
+     */
+    fun slopKeyWidths(): Double = if (startKw >= START_KEY_WIDTHS) SLOP_KEY_WIDTHS * startKw / START_KEY_WIDTHS else minOf(SLOP_KEY_WIDTHS, startKw)
+
+    /**
+     * Whether the finger has gone far enough from where it went down for a word swipe to start (HeliBoard's own fast-move start included): always at the default start
+     * distance or a smaller one (the move that is long enough starts the swipe by itself, see [moved]); with a larger one, only once the finger has gone that far.
+     */
+    fun distanceMet(keyWidth: Int): Boolean {
+        if (!guarded || keyWidth <= 0 || startKw <= START_KEY_WIDTHS) return true
+        val lim = startKw * keyWidth
+        return maxDistSq >= lim * lim
     }
 
     /** moving at [SPEED_KEY_WIDTHS_PER_S] or faster over the last [SPEED_WINDOW_MS] before [now] */
@@ -165,7 +184,7 @@ class GestureGuard {
     fun moved(x: Int, y: Int, keyWidth: Int, gestures: Boolean, time: Long = 0L): Boolean {
         sample(x, y, time)
         if (swipeStarted || longPressed || !guarded || !gestures || keyWidth <= 0) return false
-        val lim = START_KEY_WIDTHS * keyWidth
+        val lim = startKw * keyWidth
         if (maxDistSq < lim * lim) return false
         swipeStarted = true
         return true
@@ -180,7 +199,7 @@ class GestureGuard {
         deferPending = false
         if (!guarded || !gestures || keyWidth <= 0 || longPressed) return true
         if (swipeStarted) return false
-        val slop = SLOP_KEY_WIDTHS * keyWidth
+        val slop = slopKeyWidths() * keyWidth
         val moving = maxDistSq >= slop * slop || fast(now, keyWidth)
         if (moving) { swipeStarted = true; atTimer = true }
         if (!timerCounted) { timerCounted = true; count(if (moving) C_TIMER_MOVING else C_TIMER_RESTING) } // a deferred long press asks twice
@@ -208,6 +227,8 @@ class GestureGuard {
     companion object {
         /** before the timer fires, this far from the start is a swipe at once (phase2a-82's only criterion) */
         const val START_KEY_WIDTHS = 0.5
+        /** [START_KEY_WIDTHS] as a percent of a key width, the default of the setting vb_swipe_start_distance */
+        const val DEFAULT_START_PERCENT = 50
         /**
          * At the timer: moved this far = not resting. A fifth of a key is about Android's touch slop (8 dp) on a phone keyboard; resting fingers drift less
          * (docs/engine-swipe.md section 9.7).

@@ -8,6 +8,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -36,8 +37,18 @@ class SettingsBlockCoverageTest {
         assertTrue(missing.isEmpty(), "settings the export block does not know (add them to HeliSettingDefaults, VbSettingDefaults or SettingsBlock.CHOICES): $missing")
     }
 
-    @Test fun everyStringSettingWithAClosedSetOfValuesIsAChoiceOrOmitted() {
-        // a string preference outside CHOICES is omitted by design; the ones below have a closed set and are listed as choices
-        for (k in listOf(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS)) assertTrue(k in SettingsBlock.CHOICES, "$k is a closed choice")
+    @Test fun theSwipeStartAllowanceIsANumberInTheExportWhateverFormItIsStoredIn() {
+        val k = dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS
+        assertTrue(k !in SettingsBlock.CHOICES, "it is a slider now, not a choice")
+        fun entry(stored: Any?): String {
+            val json = SettingsBlock.render(if (stored == null) emptyMap() else mapOf(k to stored), SettingsBlock.known(), SettingsBlock.CHOICES)
+            return json.substringAfter("{\"key\":\"$k\"").substringBefore("}")
+        }
+        assertEquals(",\"type\":\"int\",\"value\":200,\"default\":200,\"changed\":0", entry(null))
+        assertEquals(",\"type\":\"int\",\"value\":0,\"default\":200,\"changed\":1", entry("off"))
+        for ((s, ms) in listOf("150" to 150, "200" to 200, "300" to 300, "250" to 250, "500" to 500))
+            assertEquals(",\"type\":\"int\",\"value\":$ms,\"default\":200,\"changed\":${if (ms == 200) 0 else 1}", entry(s), s)
+        val d = SettingsBlock.known()[dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE]
+        assertEquals(50, d)
     }
 }

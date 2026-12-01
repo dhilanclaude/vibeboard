@@ -165,13 +165,20 @@ class GestureGuardAllowanceTest {
         }
     } as SharedPreferences
 
-    @Test fun theSettingReads200ByDefaultAndOnlyTheOfferedValues() {
+    @Test fun theSettingReads200ByDefaultAndEveryOldStoredValue() {
         assertEquals(200, VbTypingSettings.swipeStartMs(prefsWith(null)))   // the default since generation 1
         assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("off")))
         assertEquals(150, VbTypingSettings.swipeStartMs(prefsWith("150")))
         assertEquals(200, VbTypingSettings.swipeStartMs(prefsWith("200")))
         assertEquals(300, VbTypingSettings.swipeStartMs(prefsWith("300")))
-        assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("250")))
+        assertEquals(250, VbTypingSettings.swipeStartMs(prefsWith("250")))   // the slider's steps are read too
+        assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("0")))
+        assertEquals(500, VbTypingSettings.swipeStartMs(prefsWith("500")))
+        assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("501")))
+        assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("garbage")))
+        assertEquals("off", VbTypingSettings.swipeStartToStored(0))
+        assertEquals("150", VbTypingSettings.swipeStartToStored(150))
+        for (ms in 0..500 step 50) assertEquals(ms, VbTypingSettings.swipeStartFromStored(VbTypingSettings.swipeStartToStored(ms)))
         assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith("-1")))
         assertEquals(0, VbTypingSettings.swipeStartMs(prefsWith(7)))
         assertEquals("vb_swipe_start_ms", VbTypingSettings.PREF_SWIPE_START_MS)

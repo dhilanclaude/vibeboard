@@ -29,12 +29,13 @@ fun SwitchPreference(
     setting: Setting,
     default: Boolean,
     enabled: Boolean = true, // vibeboard: false grays the row
+    note: String? = null, // vibeboard: a line that starts the description (why the row is grayed)
     allowCheckedChange: (Boolean) -> Boolean = { true },
     onCheckedChange: (Boolean) -> Unit = { }
 ) {
     SwitchPreference(
         name = setting.title,
-        description = setting.description,
+        description = if (note != null) note + (setting.description?.let { "\n" + it } ?: "") else setting.description,
         key = setting.key,
         default = default,
         enabled = enabled,

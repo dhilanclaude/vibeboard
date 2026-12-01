@@ -1259,8 +1259,14 @@ New dictionary:
     <string name="vb_swipe_preview_text">Show the swiped word in a bubble</string>
     <string name="vb_swipe_preview_text_summary">For a moment after each swipe, the word also appears in a bubble over the keyboard (or at the finger). The trail is not affected. Only matters with swipe typing on.</string>
     <string name="vb_swipe_start_ms">Swipe start allowance</string>
-    <string name="vb_swipe_start_ms_summary">A press that starts moving like a swipe within this time after touching down is a swipe, not a long press: the popup closes without typing anything and the swipe goes on from where the finger went down. Sliding toward a popup key still selects it. Off: a long press is final at the long press timeout.</string>
+    <string name="vb_swipe_start_ms_summary">A press that starts moving like a swipe within this time after touching down is a swipe, not a long press: the popup closes without typing anything and the swipe goes on from where the finger went down. Sliding toward a popup key still selects it. 0 (off): a long press is final at the long press timeout. Default 200 ms.</string>
+    <string name="vb_swipe_start_distance">Swipe start distance</string>
+    <string name="vb_swipe_start_distance_summary">How far a finger must travel from where it touched down before the press counts as a swipe. Smaller starts a swipe sooner but also for a finger that rolls a little while typing; larger needs a more deliberate slide. The default, 50 percent, is half a key.</string>
+    <string name="vb_swipe_start_distance_value">%1$d%% of a key\'s width</string>
     <string name="vb_swipe_start_off">Off</string>
+    <string name="vb_needs_setting">Needs \u201c%1$s\u201d</string>
+    <string name="vb_needs_haptic_style">Needs the Vibeboard vibration style</string>
+    <string name="vb_needs_bigram">Needs \u201cNext-word suggestions\u201d</string>
     <string name="vb_swipe_start_ms_value">%d ms</string>
     <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does). English only.</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>

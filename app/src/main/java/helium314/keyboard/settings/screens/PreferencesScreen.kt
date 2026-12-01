@@ -57,14 +57,11 @@ fun PreferencesScreen(
         Settings.PREF_POPUP_ON,
         if (AudioAndHapticFeedbackManager.getInstance().hasVibrator())
             Settings.PREF_VIBRATE_ON else null,
-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
-            Settings.PREF_VB_HAPTIC_STYLE else null, // vibeboard
-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && vbHapticVibeboard(prefs))
-            Settings.PREF_VB_HAPTIC_STRENGTH else null, // vibeboard
-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && vbHapticVibeboard(prefs))
-            Settings.PREF_VB_HAPTIC_PROFILE else null, // vibeboard
-        if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && vbHapticVibeboard(prefs))
-            Settings.PREF_VB_HAPTIC_RELEASE else null, // vibeboard
+        // vibeboard: always listed (the search lists them): grayed with the reason while their parent switch is off, never left out
+        Settings.PREF_VB_HAPTIC_STYLE,
+        Settings.PREF_VB_HAPTIC_STRENGTH,
+        Settings.PREF_VB_HAPTIC_PROFILE,
+        Settings.PREF_VB_HAPTIC_RELEASE,
         if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) && !vbHapticVibeboard(prefs))
             Settings.PREF_VIBRATION_DURATION_SETTINGS else null,
         if (prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON))
@@ -113,6 +110,17 @@ fun PreferencesScreen(
 private fun vbHapticVibeboard(prefs: android.content.SharedPreferences) =
     HapticPlanner.usesVibeboardStyle(prefs.getString(Settings.PREF_VB_HAPTIC_STYLE, Defaults.PREF_VB_HAPTIC_STYLE))
 
+// vibeboard: why a haptic row is grayed (null: it is not): "Vibrate on keypress" is off, or the style is not the Vibeboard one (rows that only that style uses)
+@Composable
+private fun vbHapticNote(needsVibeboardStyle: Boolean): String? {
+    val prefs = LocalContext.current.prefs()
+    return when {
+        !prefs.getBoolean(Settings.PREF_VIBRATE_ON, Defaults.PREF_VIBRATE_ON) -> stringResource(R.string.vb_needs_setting, stringResource(R.string.vibrate_on_keypress))
+        needsVibeboardStyle && !vbHapticVibeboard(prefs) -> stringResource(R.string.vb_needs_haptic_style)
+        else -> null
+    }
+}
+
 fun createPreferencesSettings(context: Context) = listOf(
     // vibeboard
     Setting(context, Settings.PREF_VB_HAPTIC_STYLE, R.string.vb_haptic_style) {
@@ -123,7 +131,8 @@ fun createPreferencesSettings(context: Context) = listOf(
                 stringResource(R.string.vb_haptic_style_classic) to HapticPlanner.STYLE_CLASSIC
             ),
             Defaults.PREF_VB_HAPTIC_STYLE,
-            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current)
+            enabled = vbHapticNote(false) == null && !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
+            note = vbHapticNote(false)
         )
     },
     Setting(context, Settings.PREF_VB_HAPTIC_STRENGTH, R.string.vb_haptic_strength) { setting ->
@@ -132,9 +141,9 @@ fun createPreferencesSettings(context: Context) = listOf(
             name = setting.title,
             key = setting.key,
             default = Defaults.PREF_VB_HAPTIC_STRENGTH,
-            description = { it.toInt().toString() },
+            description = { it.toInt().toString() + (vbHapticNote(true)?.let { n -> "\n" + n } ?: "") },
             range = 1f..100f,
-            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
+            enabled = vbHapticNote(true) == null && !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
             onValueChanged = { it?.let { s -> VbHaptics.preview(prefs.getString(Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE), s.toInt()) } }
         )
     },
@@ -144,11 +153,12 @@ fun createPreferencesSettings(context: Context) = listOf(
             it,
             HapticPlanner.profiles.map { p -> "${p.name} (${p.kind})" to p.id },
             Defaults.PREF_VB_HAPTIC_PROFILE,
-            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current)
+            enabled = vbHapticNote(true) == null && !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
+            note = vbHapticNote(true)
         ) { id -> VbHaptics.preview(id, prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH)) }
     },
     Setting(context, Settings.PREF_VB_HAPTIC_RELEASE, R.string.vb_haptic_release, R.string.vb_haptic_release_summary) {
-        SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE, enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current))
+        SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE, enabled = vbHapticNote(true) == null && !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current), note = vbHapticNote(true))
     },
     Setting(context, Settings.PREF_VB_GREEK_POPUPS, R.string.vb_greek_popups, R.string.vb_greek_popups_summary) {
         SwitchPreference(it, Defaults.PREF_VB_GREEK_POPUPS) { KeyboardSwitcher.getInstance().reloadKeyboard() }

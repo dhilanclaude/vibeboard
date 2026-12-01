@@ -141,6 +141,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** vb_swipe_start_ms: swipe start allowance in ms, 0 = off (see [swipeStartMs] and dev.vibeboard.swipe.GestureGuard) */
     val swipeStartMs = swipeStartMs(prefs)
 
+    /** vb_swipe_start_distance: how far a finger must travel from where it went down before the press counts as a swipe, percent of a key width (see [swipeStartDistancePercent]) */
+    val swipeStartDistancePercent = swipeStartDistancePercent(prefs)
+
     /** vb_swipe_preview_text: the swiped word shown in a bubble over the keyboard (HeliBoard's gesture floating preview), off by default */
     val swipePreviewText = swipePreviewText(prefs)
 
@@ -254,13 +257,38 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SWIPE_START_MS = "vb_swipe_start_ms"
         const val SWIPE_START_OFF = "off"
         const val DEFAULT_SWIPE_START = "200"
-        /** the choices of the swipe start allowance (ms): [PREF_SWIPE_START_MS] stores "off" or one of these */
+        /** the swipe start allowance as a slider: 0 (off) to [SWIPE_START_MAX_MS] in steps of [SWIPE_START_STEP_MS]; it was a choice of off, 150, 200 and 300 ms */
+        const val DEFAULT_SWIPE_START_MS = 200
+        const val SWIPE_START_MAX_MS = 500
+        const val SWIPE_START_STEP_MS = 50
+        /** the old choices (ms); the stored form is still the old one: "off" or the number as text, so that an older build reads 150, 200 and 300 and takes any other value as off */
         val SWIPE_START_CHOICES = listOf(150, 200, 300)
 
-        /** Swipe start allowance in ms: 0 (off) or one of [SWIPE_START_CHOICES]; anything else stored reads as off. */
+        /** a stored allowance (text "off" or a number, or an Int) in ms: 0 (off) to [SWIPE_START_MAX_MS]; anything else reads as off */
+        @JvmStatic fun swipeStartFromStored(v: Any?): Int = when (v) {
+            is String -> v.trim().toIntOrNull()
+            is Int -> v
+            else -> null
+        }?.takeIf { it in 0..SWIPE_START_MAX_MS } ?: 0
+
+        /** the form the slider stores: "off" for 0, else the number as text (what older builds read) */
+        @JvmStatic fun swipeStartToStored(ms: Int): String = if (ms <= 0) SWIPE_START_OFF else ms.toString()
+
+        /** Swipe start allowance in ms: 0 = off. Reads the old stored strings ("off", "150", "200", "300") and the slider's. */
         @JvmStatic fun swipeStartMs(prefs: android.content.SharedPreferences): Int {
             val v = try { prefs.getString(PREF_SWIPE_START_MS, DEFAULT_SWIPE_START) } catch (_: ClassCastException) { null }
-            return v?.toIntOrNull()?.takeIf { it in SWIPE_START_CHOICES } ?: 0
+            return swipeStartFromStored(v)
+        }
+
+        const val PREF_SWIPE_START_DISTANCE = "vb_swipe_start_distance"
+        /** the swipe start distance, percent of a key width: the default is what the keyboard always did (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS) */
+        const val DEFAULT_SWIPE_START_DISTANCE = 50
+        const val SWIPE_START_DISTANCE_MIN = 20
+        const val SWIPE_START_DISTANCE_MAX = 150
+        const val SWIPE_START_DISTANCE_STEP = 5
+        @JvmStatic fun swipeStartDistancePercent(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_SWIPE_START_DISTANCE, DEFAULT_SWIPE_START_DISTANCE) } catch (_: ClassCastException) { DEFAULT_SWIPE_START_DISTANCE }
+            return v.coerceIn(SWIPE_START_DISTANCE_MIN, SWIPE_START_DISTANCE_MAX)
         }
         const val PREF_SPELLCHECK_UNDERLINE = "vb_spellcheck_underline"
         /** the old on/off switch, only read when PREF_SPACE_SWIPE_SENSITIVITY was never set (off becomes "off", on becomes the default) */
