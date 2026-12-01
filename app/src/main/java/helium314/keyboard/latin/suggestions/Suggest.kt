@@ -310,12 +310,17 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 VbDecoderStrip.putAlternatives(suggestionsList, hs.completions, if (handleCorrection != null) 2 else 1)
             }
         }
+        var emails: List<String> = emptyList()
         // vibeboard: addresses the user typed before (kept twice): offered while the token typed so far is a prefix of one (with or without the scheme and "www.");
         // a pick replaces the whole token (InputLogic), not only the composing word
         if (!resultsArePredictions && !wordComposer.isBatchMode && !Settings.getValues().mIncognitoModeEnabled && typedWordString.isNotEmpty()) {
             val run = (wordComposer.vbTokenBefore ?: "") + typedWordString
             val addr = dev.vibeboard.shadow.HandleCorrect.addressCompletions(run, 2)
-            dev.vibeboard.shadow.HandleCorrect.offeredAddresses = addr.toSet()
+            // vibeboard: e-mail addresses the user typed before ("Learn e-mail addresses"), also in e-mail fields; picked like a web address
+            val emailField = helium314.keyboard.latin.utils.InputTypeUtils.isUriOrEmailType(Settings.getValues().mInputAttributes.mInputType)
+            emails = dev.vibeboard.shadow.HandleCorrect.emailCompletions(run, emailField, 2)
+            dev.vibeboard.shadow.HandleCorrect.offeredAddresses = addr.toSet() + emails
+            if (emails.isNotEmpty()) VbDecoderStrip.putAlternatives(suggestionsList, emails, if (emailField || run.contains('@')) 1 else 2)
             if (addr.isNotEmpty()) VbDecoderStrip.putAlternatives(suggestionsList, addr, if (run.contains("://") || run.startsWith("www.")) 1 else 2)
         }
         // vibeboard: completions of a compound's last side ("non-kube" -> "non-kubectl"), the user's words first (section "Hyphens")
@@ -341,7 +346,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             } catch (_: Throwable) {}
         }
         // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)
-        if (!vbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1)
+        if (!vbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1, emails)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
             vbWillAutoCorrect,

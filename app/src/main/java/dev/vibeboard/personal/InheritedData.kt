@@ -94,6 +94,7 @@ object InheritedData {
 
     /** "Erase collected data": the typing history, the whole clipboard history (pinned clips too) and every plain copy for the Android backup. */
     @JvmStatic fun eraseAll(ctx: Context) {
+        dev.vibeboard.typing.EmailTokens.resetAll() // vibeboard: nothing held (EmailTokens) is learned after the erase
         clearHistory(ctx)
         clearClipboard(ctx, true)
         try { LearnedBackup.of(ctx.applicationContext).deleteAll() } catch (_: Throwable) {}

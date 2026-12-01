@@ -147,7 +147,7 @@ class VbSigilTest : VbInputHarness() {
 
     @Test fun ordinaryTextIsNoAddress() {
         repeat(3) { type("and/or e.g./i.e john@example.org /test ") }
-        assertTrue(addresses().isEmpty(), addresses().toString())
+        assertEquals(setOf("john@example.org"), addresses(), "an e-mail address is one (VbEmailTest), the rest is ordinary text")
     }
 
     @Test fun aKnownAddressIsOfferedForAPrefixWithOrWithoutSchemeAndWww() {

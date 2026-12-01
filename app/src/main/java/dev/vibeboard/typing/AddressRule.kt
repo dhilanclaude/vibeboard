@@ -74,6 +74,34 @@ object AddressRule {
         return if (form.length in 6..200 && form.none { Character.isISOControl(it) }) form else null
     }
 
+    /**
+     * THE STORED FORM of an e-mail address typed by the user, or null when the token before the cursor is none: the whole address in lower case, without
+     * brackets, quotes and marks around it and without "mailto:". One "@", a local part of letters, digits and "._%+-'" (no period at its ends or twice in
+     * a row), a host of the shape label(.label)+ with a last label of two or more letters.
+     */
+    @JvmStatic fun storedEmail(text: CharSequence): String? {
+        var start = text.length
+        val stop = maxOf(0, start - MAX_RUN)
+        while (start > stop && !Character.isWhitespace(text[start - 1])) start--
+        var run = text.subSequence(start, text.length).toString().trimStart { OPENERS.indexOf(it) >= 0 }.trimEnd { it in ".,;:!?)]}>\"'" }
+        if (run.startsWith("mailto:", ignoreCase = true)) run = run.substring(7)
+        val at = run.indexOf('@')
+        if (at <= 0 || at != run.lastIndexOf('@') || run.length > 100) return null
+        val local = run.substring(0, at)
+        if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.contains("..") || local.none { it.isLetterOrDigit() } ||
+            !local.all { it.isLetterOrDigit() || it in "._%+-'" }) return null
+        val labels = run.substring(at + 1).split('.')
+        if (labels.size < 2 || labels.any { it.isEmpty() || it.startsWith('-') || it.endsWith('-') || !it.all { c -> c.isLetterOrDigit() || c == '-' } }) return null
+        if (labels.last().length < 2 || !labels.last().all { it.isLetter() }) return null
+        return run.lowercase()
+    }
+
+    /** the stored form of an entry of the address class: a web address or an e-mail address */
+    @JvmStatic fun storedEntry(entry: String): String? = storedForm(entry) ?: storedEmail(entry)
+
+    /** whether an entry of the address class is an e-mail address (a web address is never kept with an "@") */
+    @JvmStatic fun isEmailEntry(entry: String): Boolean = storedEmail(entry) == entry
+
     // label(.label)+ , the last label of two or more letters, an optional :port, then a slash
     private fun domainWithPath(run: String): Boolean {
         val slash = run.indexOf('/')

@@ -123,6 +123,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_LEARNED_CORRECTIONS,
         VbTypingSettings.KEY_LEARNED_CORRECTIONS_LIST,
         VbTypingSettings.PREF_LEARN_ON_RESTORE,
+        VbTypingSettings.PREF_LEARN_EMAILS,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
         if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PERSONAL_PREDICTIONS else null,
@@ -531,6 +532,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_learn_on_restore, R.string.vb_learn_on_restore_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_LEARN_ON_RESTORE)
+    },
+    Setting(context, VbTypingSettings.PREF_LEARN_EMAILS, // vibeboard
+        R.string.vb_learn_emails, R.string.vb_learn_emails_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_LEARN_EMAILS)
     },
     Setting(context, VbTypingSettings.PREF_COMPLETIONS, // vibeboard
         R.string.vb_completions, R.string.vb_completions_summary

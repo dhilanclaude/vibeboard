@@ -107,6 +107,12 @@ public final class InputLogic {
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
+    private SettingsValues mVbEmailSv = null; // vibeboard: the settings of the field the user types in (an address typed there is kept under them when the field has ended)
+    private int mVbEmailTicket = -1; // vibeboard: and the gate it was typed under (dev.vibeboard.collect.Keep)
+    private final dev.vibeboard.typing.EmailTokens mVbEmails = new dev.vibeboard.typing.EmailTokens(form -> { // vibeboard: "Learn e-mail addresses"
+        if (dev.vibeboard.collect.Keep.allowed(mVbEmailTicket)) dev.vibeboard.personal.VbPersonal.onEmail(mVbEmailSv, form);
+        return kotlin.Unit.INSTANCE;
+    });
     private boolean mVbAddrPick = false; // vibeboard: a learned address is being picked (it replaces the whole token and is kept as an address)
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
     private int mVbPeriodSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period, whatever the "keep domains" setting: it follows a period the user typed no space after, so it starts no sentence (the personal store)
@@ -177,6 +183,7 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
+        vbEmailFieldEnded(); // vibeboard: an app that restarts its input ends no field
         vbMessageStart(settingsValues); // vibeboard: before the connection forgets the previous text (an app that restarts its field at a send)
         mConnection.onStartInput();
         mVbUnverified = true; // vibeboard: not read from the live field yet (see vbVerifyAgainstEditor)
@@ -239,6 +246,7 @@ public final class InputLogic {
      * Clean up the input logic after input is finished.
      */
     public void finishInput() {
+        vbEmailFieldEnded(); // vibeboard
         mVbUnverified = true; // vibeboard: until a start (or the check on the next key) has read the field from the live connection
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
@@ -267,6 +275,8 @@ public final class InputLogic {
      */
     public InputTransaction onTextInput(SettingsValues settingsValues, Event event, CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         String rawText = event.getTextToCommit().toString();
+        vbEmailTyped(settingsValues); // vibeboard
+        mVbEmails.typedText(rawText); // vibeboard
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
                 SystemClock.uptimeMillis(), mSpaceState,
                 getActualCapsMode(settingsValues, keyboardCapsMode));
@@ -407,7 +417,8 @@ public final class InputLogic {
         mVbRestoring = vbRestore;
         // vibeboard: a learned address picked while its first part is typed replaces the whole token: the composing region is widened over the part before the
         // composing word (kept as an address when the Space after it comes, never as a word); a word picked right after a sign (/ @ # ...) is kept as that sign's word
-        final boolean vbAddrPick = mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !vbUriOrEmailField(settingsValues)
+        final boolean vbAddrPick = mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
+                && (!vbUriOrEmailField(settingsValues) || dev.vibeboard.typing.AddressRule.isEmailEntry(suggestion)) // an e-mail address is offered in e-mail fields too
                 && mWordComposer.getVbTokenBefore() != null && dev.vibeboard.shadow.HandleCorrect.offeredAddresses.contains(suggestion);
         if (vbAddrPick && !mWordComposer.getVbTokenBefore().isEmpty()) {
             final int vbEnd = mConnection.getExpectedSelectionStart();
@@ -419,6 +430,7 @@ public final class InputLogic {
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
         } finally { mVbRestoring = false; mVbAddrPick = false; }
+        if (vbAddrPick && dev.vibeboard.typing.AddressRule.isEmailEntry(suggestion)) { vbEmailTyped(settingsValues); mVbEmails.picked(suggestion); } // vibeboard: kept once more (no Space need follow)
         if (vbPickSign != dev.vibeboard.typing.Handles.NONE) dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, vbPickSign, suggestion, false);
         if (vbRestore) dev.vibeboard.shadow.DecoderShadow.userWordLearned(); // vibeboard: the decoder's small trie of user words is read again soon
         mConnection.endBatchEdit();
@@ -808,6 +820,7 @@ public final class InputLogic {
         }
         VbCollect.userMovedCursor(); // vibeboard
 
+        mVbEmails.cursorJumped(); // vibeboard
         mVbWordMemory.onCursorJump(); // vibeboard
         mVbSwipeWord = null; // vibeboard
         dev.vibeboard.swipe.SwipeTyping.cursorMoved(newSelStart == 0 && newSelEnd == 0 && oldSelStart > 0 && !mConnection.hasTextAfterCursor()); // vibeboard
@@ -1465,6 +1478,8 @@ public final class InputLogic {
         }
         mSpaceState = SpaceState.NONE;
         final SettingsValues sv = inputTransaction.getSettingsValues();
+        vbEmailTyped(sv); // vibeboard
+        mVbEmails.typed(codePoint); // vibeboard
 
         // wrap / unwrap selected text in codepoint pairs
         if (!mWordComposer.isComposingWord() && mConnection.hasSelection()) { // we should never be composing when something is selected
@@ -2187,6 +2202,7 @@ public final class InputLogic {
     }
 
     void unlearnWord(String word, SettingsValues settingsValues, DictionaryFacilitator.UnlearnEvent event) {
+        if (mVbEmails.forget(word)) return; // vibeboard: it was still held (dev.vibeboard.typing.EmailTokens), so it was never learned
         NgramContext ngramContext = mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2);
         long timeStampInSeconds = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
         mDictionaryFacilitator.unlearnFromUserHistory(word, ngramContext, timeStampInSeconds, event);
@@ -2442,6 +2458,23 @@ public final class InputLogic {
         // vibeboard: a handle (a word typed right after "@") is never a word of HeliBoard's history or of the personal store; a username is kept as a handle when
         // it ends (not at the "_" or "." inside it), with what was typed of it before this word (dev.vibeboard.typing.Handles, VbPersonal.onHandle)
         if (mVbAddrPick) return; // vibeboard: a picked address is kept as an address (below), never as a word
+        // vibeboard: "Learn e-mail addresses": the pieces of an address are no words, the address is kept as one entry; a word that may turn out to be a piece is
+        // held until the next commit (dev.vibeboard.typing.EmailTokens). Not for a word the user restored, nor for one after a leading sign (@name, #tag).
+        final boolean vbSign = mWordComposer.isComposingWord() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE && mWordComposer.getVbHandlePrefix() != null;
+        if (settingsValues.mVbTyping.getLearnEmails() && !mVbRestoring && !vbSign) {
+            final String vbNow = dev.vibeboard.typing.EmailTokens.once(mConnection.vbCachedTextBeforeCursor(), mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", word); // the word just committed at its end
+            final boolean[] vbLater = { false }; // a word learned at once reads the live text, one that was held the text as it was
+            final boolean vbHandleWord = mWordComposer.isComposingWord() && mWordComposer.isVbHandle();
+            final boolean vbAtPeriodStart = !vbHandleWord && !vbUriOrEmailField(settingsValues) && vbAfterPeriodSpace(word);
+            final int vbTicket = dev.vibeboard.collect.Keep.ticket();
+            final boolean vbHold = !vbUriOrEmailField(settingsValues) && !vbHandleWord && dev.vibeboard.personal.VbPersonal.allowed(settingsValues);
+            mVbEmails.commit(word, vbNow == null ? "" : vbNow, mVbCommitSeparator, vbHold || vbHandleWord, () -> dev.vibeboard.collect.Keep.allowed(vbTicket), () -> {
+                if (!vbHandleWord) vbLearnWord(settingsValues, word, wasAutoCapitalized, ngramContext, timeStampInSeconds, vbAtPeriodStart, false,
+                        n -> !vbLater[0] ? mConnection.getTextBeforeCursor(n, 0) : vbNow == null ? null : vbNow.substring(Math.max(0, vbNow.length() - n)));
+            });
+            vbLater[0] = true;
+            return;
+        }
         if (mWordComposer.isComposingWord() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE) {
             final String vbPrefix = mWordComposer.getVbHandlePrefix();
             if (vbPrefix != null && dev.vibeboard.typing.Handles.endsToken(mVbCommitSeparator, mWordComposer.getVbHandleKind()))
@@ -2449,6 +2482,36 @@ public final class InputLogic {
             // vibeboard: the word after a handle, hashtag or TeX command is no word of the store or the history; after any other sign (/test) it is one as before
             if (mWordComposer.isVbHandle()) return;
         }
+        vbLearnWord(settingsValues, word, wasAutoCapitalized, ngramContext, timeStampInSeconds, !vbUriOrEmailField(settingsValues) && vbAfterPeriodSpace(word), mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0));
+    }
+
+    // vibeboard: the user types in the field with these settings (dev.vibeboard.typing.EmailTokens)
+    private void vbEmailTyped(final SettingsValues settingsValues) {
+        mVbEmailSv = settingsValues;
+        mVbEmailTicket = dev.vibeboard.collect.Keep.ticket();
+    }
+
+    // vibeboard: the field ended or is restarted: an address still being typed is kept, from the connection's cache (the editor may be another one already)
+    private void vbEmailFieldEnded() {
+        try {
+            final String text = mConnection.vbCachedTextBeforeCursor();
+            final String typed = mWordComposer.getTypedWord();
+            mVbEmails.fieldEnded(text == null ? "" : dev.vibeboard.typing.EmailTokens.once(text, typed, typed));
+        } catch (final Throwable ignored) { mVbEmails.reset(); }
+        mVbEmailSv = null; mVbEmailTicket = -1;
+    }
+
+    // vibeboard: a word that follows the automatic space after a period (the "com" of "example.com", the "bar" of "foo.bar") starts no sentence
+    private boolean vbAfterPeriodSpace(final String word) {
+        boolean vbJoined = mVbPeriodSpaceWordStart >= 0 && mConnection.getExpectedSelectionEnd() - word.length() == mVbPeriodSpaceWordStart;
+        if (vbJoined) { final CharSequence vbT = mConnection.getTextBeforeCursor(word.length() + 2, 0); vbJoined = vbT != null && vbT.length() == word.length() + 2 && vbT.charAt(0) == '.' && vbT.charAt(1) == ' '; }
+        mVbPeriodSpaceWordStart = -1;
+        return vbJoined;
+    }
+
+    // vibeboard: what is learned of a committed word (the store, HeliBoard's history); [before] reads the text before the cursor as it was at the commit
+    private void vbLearnWord(final SettingsValues settingsValues, final String word, final boolean wasAutoCapitalized, @NonNull final NgramContext ngramContext,
+            final int timeStampInSeconds, final boolean vbJoined, final boolean restored, final dev.vibeboard.glue.TextSource before) {
         // vibeboard: in an address or e-mail field (URI and e-mail input types) no word is learned, as the personal store has never learned there
         // (VbPersonal.usable). Nothing corrects a word in such a field (no autocorrection while it holds an address), so a word kept there is no
         // evidence that the user meant it: a typo typed into address and e-mail fields became known after two or three such fields and was then
@@ -2457,12 +2520,8 @@ public final class InputLogic {
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
             return;
         }
-        // vibeboard: a word that follows the automatic space after a period (the "com" of "example.com", the "bar" of "foo.bar") starts no sentence: no start is read for it
-        boolean vbJoined = mVbPeriodSpaceWordStart >= 0 && mConnection.getExpectedSelectionEnd() - word.length() == mVbPeriodSpaceWordStart;
-        if (vbJoined) { final CharSequence vbT = mConnection.getTextBeforeCursor(word.length() + 2, 0); vbJoined = vbT != null && vbT.length() == word.length() + 2 && vbT.charAt(0) == '.' && vbT.charAt(1) == ' '; }
-        mVbPeriodSpaceWordStart = -1;
-        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, vbJoined ? null : n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
-        if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, restored, vbJoined ? null : before); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
+        if (restored) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
         else
             mDictionaryFacilitator.addToUserHistory(word, wasAutoCapitalized, ngramContext,
