@@ -30,7 +30,7 @@ import java.util.concurrent.ArrayBlockingQueue
  */
 object PunctShadow {
     const val PREFIX = "punct_shadow."
-    /** tests may turn the counters off; the app never does (the counters are numbers only and the owner approved them) */
+    /** tests may turn the counters off; the app never does (the counters are numbers only) */
     @Volatile @JvmField var on = true
     /** touches waiting at most; more are dropped (counted) */
     const val QUEUE = 32
