@@ -74,7 +74,7 @@ class VbShiftRolloverTest {
 
     // ---- the cases ----
 
-    private val modes = listOf(TapMode.OFF, TapMode.PROTECTED, TapMode.FREE)
+    private val modes = listOf(TapMode.OFF, TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)
 
     @Test fun `one Shift tap then two overlapping letters gives one capital in every key-target mode`() {
         for (mode in modes) for (autoCap in listOf(false, true)) for (trust in listOf(true, false)) {
@@ -93,12 +93,9 @@ class VbShiftRolloverTest {
     }
 
     @Test fun `overlapping letters lifted in the other order also give one capital`() {
-        for (mode in modes) {
-            setUp(mode, autoCap = false)
-            tapShift()
-            overlap('t', 'h', firstUpFirst = false)
-            assertEquals("Th", text(), "mode=$mode")
-        }
+        // every mode is typed before anything is judged, so that a failure names all the modes it happens in
+        val got = modes.associateWith { mode -> setUp(mode, autoCap = false); tapShift(); overlap('t', 'h', firstUpFirst = false); text() }
+        assertEquals(modes.associateWith { "Th" }, got)
     }
 
     @Test fun `quick letters that do not overlap give one capital at any gap`() {
@@ -146,6 +143,8 @@ class VbShiftRolloverTest {
             elapse(80); overlap('e', 'n', firstUpFirst = false)
             assertEquals("THEN", text(), "mode=$mode")
             assertEquals(KeyboardElement.ALPHABET_SHIFT_LOCKED, element, "$mode")
+            tapShift(); settle()   // Caps Lock off again: every iteration starts from the same state
+            assertEquals(KeyboardElement.ALPHABET, element, "$mode")
         }
     }
 
@@ -174,8 +173,6 @@ class VbShiftRolloverTest {
             putBoolean(AcroWord.PREF, trust)
         }
         KeyPriors.resetForTest(); KeyPriors.setMode(mode)
-        // the touch model of this layout (on a phone it comes from the stored statistics or the defaults): without one no key-target decision is in play
-        VbTouch.geometryFor(ks.keyboard!!)?.let { g -> KeyPriors.setTouchForTest(g.profile.signature, TouchModel.simple(ShadowTouch.keyboardGeometry(g), 0.25, tailWeight = 0.04, tailScale = 3.0)) }
         AcroWord.trust = trust; AcroWord.update("", null)
         ShadowInputMethodService.reset()
         prefix = before
@@ -192,7 +189,11 @@ class VbShiftRolloverTest {
         assertEquals(mode != TapMode.OFF, KeyPriors.enabled, "key targets on or off as asked")
         if (mode != TapMode.OFF) {
             assertEquals(mode, KeyPriors.mode, "the key-target mode is in effect")
-            kotlin.test.assertNotNull(KeyPriors.zeroFor(ks.keyboard), "the key-target decision is in play for a touch")
+            // the touch model of this layout (on a phone it comes from the stored statistics once the decoder is built): without one no key-target decision is in play
+            val kb = ks.keyboard!!
+            val g = kotlin.test.assertNotNull(VbTouch.geometryFor(kb), "geometry of ${kb.mId.element}")
+            KeyPriors.setTouchForTest(g.profile.signature, TouchModel.simple(ShadowTouch.keyboardGeometry(g), 0.25, tailWeight = 0.04, tailScale = 3.0))
+            kotlin.test.assertNotNull(KeyPriors.zeroFor(kb), "the key-target decision is in play for a touch (enabled=${KeyPriors.enabled} oldRule=${KeyPriors.oldRule} mode=${KeyPriors.mode} element=${kb.mId.element})")
         }
     }
 

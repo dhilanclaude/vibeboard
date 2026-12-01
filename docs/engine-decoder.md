@@ -5464,3 +5464,41 @@ The printed keys alone (no decision): letters 58.9, comma / period 49.6, digits 
 **Future design (not built).** The comma, the period and the space bar should take their odds from the language model itself instead of the bundled statistics' fixed split of the word-end mass (84 / 6 / 4 %). The decoder already asks the model at the end of each word; the next-token distribution of that same call, with the context ending in the complete word (no trailing space), holds the probability that a comma, a period (or another sentence-final mark) or a space follows this word (`PunctuationPrior.masses` already adds up the pieces that begin with a mark). Used as the context term of those three keys it would tell "however" (a comma follows) from "help" (a period or a space), which the fixed shares cannot, and the 2-nat bound of the rule above could then be raised where the model is sure, up to the touch of the benchmark's 49. What it needs: (1) the position of the request: the keyboard reads the model's table once per word, at the word start; the end-of-word call must be the one whose result is kept for the marks, and a probe that asked the model with the finished word as a trailing partial word got the distribution for the wrong position (the context call drops a trailing partial word), so the context has to be set to end with the word as a complete word; (2) timing: the answer must be there when the first tap after the word arrives (a few hundred milliseconds after the last letter), so the request pre-empts the next word's key-table job as the word's decision request already does, with a fallback to the fixed split when it is late; (3) a benchmark text with real sentence punctuation (the public text of the benchmark has no sentence-final period and almost no comma: it was cut at the end of sentences) and with taps aimed at the space bar, which are not counted today, so that the side of the trade the bar wins is measured too; (4) then a calibrated bound on how far the model's odds may move a border, chosen on that text and on the phone's timing.
 
 **Not verified.** The typists' scatter for the comma and the period is a stand-in (the public data has no bottom-row taps: the bottom letter row's residuals are applied). The benchmark has no space taps and no sentence-final marks (the future design asks for both). The emulator check is one build, one Balanced setting. The rule has no effect where comma and period are not decided by the key-target function (address fields, keyboards without the layout's candidates).
+
+## 130. A one-shot Shift capitalizes one letter when the next touch overlaps it (branch p3-shift; version 0.3.2-dev13; no rule version change, export schema unchanged, no setting)
+
+The report: after one tap on Shift, two letters typed quickly with two thumbs both came out as capitals ("THe" for "The"); in the editor trace the two
+letters were committed 34 ms apart, so the second finger went down before the first was lifted.
+
+How stock HeliBoard handles that overlap: when a second finger presses a key while the alphabet is one-shot shifted (Shift tapped and released) or
+automatically shifted, `KeyboardState.onPressKey` resets the keyboard to the unshifted layout at once (the AOSP rule for two fingers in action). The
+pointer tracker of the second finger sees that its own press changed the layout and decides its key again on the new keyboard
+(`PointerTracker.onDownEventInternal`, the same in `processDraggingFingerInToNewKey`); the first finger keeps the key it went down on, the capital.
+Result: one capital, then a lowercase letter.
+
+The cause in Vibeboard: with key targets on (Protected, Balanced or Free) the decision of a touch goes through `PriorTouch.detect`, which keeps the key of its first
+decision and returns it again for any later decision within a quarter key of the same point (so that press, move and release agree, section 18). The
+second decision after the layout change is made at the same point, so `PriorTouch` returned the key kept from the SHIFTED keyboard, whose code is the
+capital, and the second letter was typed in capitals. Key targets Off keeps nothing and was not affected; non-overlapping taps were not affected at any gap
+(the first letter's release unshifts the keyboard before the second finger goes down, and a new touch starts with nothing kept).
+
+The fix: the tracker tells the key detector when a press changed the layout under its own finger (`KeyDetector.vbRelayout` before the second decision);
+`PriorTouch.relayout` drops the kept key, reads the acronym-like state again from the new keyboard (its shift state is the corrected one), and the next
+decision is made on the new keyboard and kept in its place. The first finger is untouched (it keeps its key, as in stock). Counters and the test hook
+still record the touch's first decision only.
+
+Kept as before: Caps Lock (no reset), Shift held while tapping letters (chording: the Shift key is pressed, no reset), the Shift double tap, the
+automatic capital (also reset by a second finger, now one capital as in stock), and the acronym detection (it counts the capitals actually typed;
+`AcroWord` reads the word as typed).
+
+Tests: `VbShiftRolloverTest` (real keyboard view, injected multi-touch with `ACTION_POINTER_DOWN` / `ACTION_POINTER_UP`, in Off, Protected, Balanced and Free):
+overlapping letters in both release orders, with sentence capitalization on and off and the acronym setting on and off; the automatic capital with
+overlapping letters; non-overlapping letters at 0, 20, 34, 60 and 100 ms gaps; Caps Lock with overlapping letters; Shift held while tapping (also
+overlapping); two Shift capitals are still acronym-like and one is not. Without the fix the overlapping cases fail in Protected, Balanced and Free ("TH"), not in Off.
+
+On the emulator (injected multi-touch through `InputManager`, a CAP_SENTENCES field, the keyboard warmed so that the decoder and the touch model are in
+place): before the fix, Shift then t and h overlapping (second finger down 36 ms after the first, the two letters committed 34 ms apart) gave "THe"
+in Free (with moved labels and key shapes, sentence capitalization on or off, the acronym setting on or off) and in Protected, in 0.3.2-dev11 and
+0.3.0-rc2, and in Free in 0.3.1-rc7; Off, and stock HeliBoard (upstream branch, debug build), gave "The". Taps that did not overlap gave one capital at 20, 34, 60
+and 100 ms gaps in every build. Balanced did not give two capitals on the emulator before the fix (three cases, 0.3.2-dev11; not
+explained: the unit test, which has no context prior, reproduces it in Balanced too). After the fix every case gives one capital; Caps Lock and Shift held while tapping give capitals as before.
