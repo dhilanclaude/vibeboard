@@ -5665,6 +5665,7 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 **Not verified.** A phone. The setting is not frozen by a defaults generation: it only has an effect once the switch of section 128 is on, and its default keeps that switch's behavior.
 
 **Tests.** `FnKeysTest` (the default and the stable key; with "narrow" only 123, Enter and Emoji change cells, Shift, Backspace and the language key keep theirs; the picture equals the decision; the cached picture is keyed by the choice), `DefaultsInteractionTest` (listed, follows), `VbDefaultsTest`, `SettingsBlockCoverageTest`, `VbSearchTest`.
+
 ## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branch p3-dashrevert; no setting, no default changed; no rule version change, export schema unchanged)
 
 **What the owner saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
