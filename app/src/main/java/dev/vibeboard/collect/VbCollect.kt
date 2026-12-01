@@ -193,7 +193,8 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
         val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default)
         if (fnOn) r.executor.execute { try { dev.vibeboard.engine.FnKeys.load(r.data.stats.counterSums(dev.vibeboard.engine.FnKeys.PREFIX)) } catch (_: Throwable) {} }
-        if (fnOn != dev.vibeboard.engine.FnKeys.on) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
+        val fnNarrow = dev.vibeboard.engine.FnKeys.setFrom(p.getString(dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.FnKeys.SET_DEFAULT)) == dev.vibeboard.engine.FnKeys.SET_NARROW   // "Which function keys" (all, as before, by default)
+        if (fnOn != dev.vibeboard.engine.FnKeys.on || fnNarrow != dev.vibeboard.engine.FnKeys.narrow) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.narrow = fnNarrow; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
