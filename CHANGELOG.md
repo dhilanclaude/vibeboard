@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
+  "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still
+  one tap away in the suggestion strip. (One exception stays: a correction that changes the word's length, such as "helo" to "hello", still continues
+  from the typed letters when the next character is a letter, for the stray Space repair.)
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
