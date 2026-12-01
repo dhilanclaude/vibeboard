@@ -122,6 +122,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.PREF_TOUCH_TAIL | "vb_touch_tail" | design | preference key of the touch term with a tail |
 | KeyPriors.DEFAULT_TOUCH_TAIL | false | design | switch default: the touch term with a tail is off (on in generations 1 to 3; docs/engine-decoder.md "A touch term with a tail" and section 123) |
 | KeyPriors.PREF_NUMBER_ROW_TOUCH | "vb_number_row_by_touch" | design | preference key of the comparison aid "Number row decided by touch" (docs/engine-decoder.md section 123) |
+| KeyPriors.PREF_PUNCT_TOUCH | "vb_punct_by_touch" | design | preference key of the comparison aid "Comma and period decided by touch" (docs/engine-decoder.md section 129) |
 | KeyPriors.DEFAULT_NUMBER_ROW_TOUCH | TapFieldParams.DIGITS_BY_TOUCH | design | switch default: on, the number row is decided by touch (the rule since 0.3.1-rc4) |
 | KeyPriors.DEFAULT_PUNCT_TOUCH | TapFieldParams.PUNCT_BY_TOUCH | design | switch default: on, comma and period are decided by touch (0.3.2-dev11; a correction, existing installs follow) |
 | KeyPriors.PREF_FREE_REST_LIMITS | "vb_free_rest_limits" | design | preference key of the comparison aid "Free: Balanced's limits until a word's first key" |

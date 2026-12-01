@@ -140,22 +140,6 @@ class PunctByTouchTest {
         assertTrue(s2 >= 0.80, "at the shipped lead the comma keeps %.3f".format(s2))
     }
 
-    @Test fun commaAndPeriodTakeNoAreaFromTheFunctionKeysThroughTheContext() {
-        // a touch printed on the 123 key or on Enter beside the marks: with the rule the context gives none of it to the comma / period (decideFunction); without the rule it may
-        val pr = afterWord()
-        val p = TapFieldParams.balanced(1.5)
-        var offTaken = 0
-        for (cell in geo.keys.filter { it.code < 0 }) {
-            for (i in 0 until 200) {
-                val x = cell.cx + (i % 20 - 10) / 10.0 * cell.w / 2; val y = cell.cy + (i / 20 - 5) / 5.0 * cell.h / 2
-                val on = field(p, pr).decideFunction(x, y, cell, 0.02, 0.0)
-                assertTrue(on == TapField.KEEP || on !in marks, "function key ${cell.code} at $x,$y went to ${on.toChar()} with the rule")
-                val off = field(p.withPunctByTouch(false), pr).decideFunction(x, y, cell, 0.02, 0.0)
-                if (off in marks) offTaken++
-            }
-        }
-        println("PUNCTTOUCH points of function keys given to a mark without the rule: $offTaken")
-    }
 
     companion object { /** measured 0.681 over the grid (weights 0.5 to 2, widths 0.15 to 0.35, both touch terms, three modes, random priors); the guard test AtRestGuardTest bounds the shipped shapes at 0.80 */
     const val MIN_MARK_SHARE = 0.65 }

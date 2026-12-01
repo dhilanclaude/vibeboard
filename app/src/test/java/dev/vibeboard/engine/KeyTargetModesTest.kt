@@ -67,6 +67,8 @@ class KeyTargetModesTest {
 
     private val kb: Keyboard get() = ks.keyboard!!
     private fun geometry() = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)
+    /** the static state a decision reads (these are not reset between test classes that share a JVM): in a failure message */
+    private fun stateNote() = "touchTail=${KeyPriors.touchTail} learned=${dev.vibeboard.collect.VbLearner.learnedGamma(TapMode.FREE)} custom=${ContextWeight.custom()} row=${KeyPriors.numberRowByTouch} rest=${KeyPriors.freeRestLimits} punct=${KeyPriors.punctByTouch} mode=${KeyPriors.mode} params=" + KeyPriors.fieldParams(TapMode.FREE).let { "${it.gamma}/${it.capNats}/${it.tail}/${it.punctByTouch}/${it.digitsByTouch}/${it.restLimits}" }
 
     private fun randomPrior(rnd: Random): KeyPrior {
         val flat = KeyPrior.flat(KeyPriorParams())
@@ -226,7 +228,7 @@ class KeyTargetModesTest {
         assertTrue(c['f'.code]!![0] < -1f && c['h'.code]!![0] > 1f, "f ${c['f'.code]!![0]} h ${c['h'.code]!![0]}")
         // without a context the labels stay (no offset beyond the staggered corners' rounding)
         val flat = KeyLabels.centroids(kb, snapshot(KeyPrior.flat(KeyPriorParams())).field(TapMode.FREE), 0, 0)
-        for ((code, o) in flat) assertTrue(Math.abs(o[0]) < 3f && Math.abs(o[1]) < 5f, "flat prior moved ${code.toChar()} by ${o[0]},${o[1]}")
+        for ((code, o) in flat) assertTrue(Math.abs(o[0]) < 3f && Math.abs(o[1]) < 5f, "flat prior moved ${code.toChar()} by ${o[0]},${o[1]} (${stateNote()})")
     }
 
     @Test fun withAFlatPriorNoLabelMovesAtTheStartingWeightsAndTheMarksMoveOnlyWithoutTheRule() {
@@ -237,16 +239,16 @@ class KeyTargetModesTest {
         // moves at 0.55, 0.9, 1.0 and 1.25 in Free and Balanced; the measured shifts without the rule are printed (FLATLABELS) and, at 1.0, the marks must be the ones that moved.
         val flatPrior = KeyPrior.flat(KeyPriorParams())
         try {
-            for (m in listOf(TapMode.FREE, TapMode.BALANCED)) for (g in listOf(0.55, 0.9, 1.0, 1.25)) for (rule in listOf(true, false)) {
-                KeyPriors.setMode(m); ContextWeight.setCustom(g); KeyPriors.punctByTouch = rule; KeyPriors.invalidate()
+            for (m in listOf(TapMode.FREE, TapMode.BALANCED)) for (tail in listOf(false, true)) for (g in listOf(0.55, 0.9, 1.0, 1.25)) for (rule in listOf(true, false)) {
+                KeyPriors.setMode(m); KeyPriors.touchTail = tail; ContextWeight.setCustom(g); KeyPriors.punctByTouch = rule; KeyPriors.invalidate()
                 val c = KeyLabels.centroids(kb, snapshot(flatPrior).field(m), 0, 0)
                 fun shift(code: Int) = c[VbTouch.mapKey(code)]?.let { Math.max(Math.abs(it[0]), Math.abs(it[1])) } ?: 0f
                 val letters = ('a'..'z').maxOf { shift(it.code) }; val marks = Math.max(shift(','.code), shift('.'.code))
                 val others = c.entries.filter { it.key !in ('a'.code..'z'.code) && it.key != ','.code && it.key != '.'.code }.maxOfOrNull { Math.max(Math.abs(it.value[0]), Math.abs(it.value[1])) } ?: 0f
-                println("FLATLABELS $m weight $g rule=$rule: letters %.2f px, comma/period %.2f px, other keys %.2f px".format(java.util.Locale.ROOT, letters, marks, others))
-                if (rule) { assertTrue(letters < 3f && marks < 3f && others < 5f, "$m weight $g: a flat prior moved labels by $letters / $marks / $others px") }
+                println("FLATLABELS $m tail=$tail weight $g rule=$rule: letters %.2f px, comma/period %.2f px, other keys %.2f px".format(java.util.Locale.ROOT, letters, marks, others))
+                if (rule && !tail) { assertTrue(letters < 3f && marks < 3f && others < 5f, "$m weight $g: a flat prior moved labels by $letters / $marks / $others px (${stateNote()})") }
             }
-        } finally { ContextWeight.setCustom(null); KeyPriors.punctByTouch = KeyPriors.DEFAULT_PUNCT_TOUCH; KeyPriors.invalidate() }
+        } finally { ContextWeight.setCustom(null); KeyPriors.punctByTouch = KeyPriors.DEFAULT_PUNCT_TOUCH; KeyPriors.touchTail = KeyPriors.DEFAULT_TOUCH_TAIL; KeyPriors.invalidate() }
     }
 
     @Test fun labelsMoveOnlyWhereAPriorExists() {

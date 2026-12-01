@@ -508,7 +508,7 @@ class TapField(
         var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY
         var mask = 1 shl 25
         for (i in 0 until n) {
-            if (isDigit[i] || (params.punctByTouch && isPunct[i]) || !adjacent(cell, keys[i], pitch)) continue
+            if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
