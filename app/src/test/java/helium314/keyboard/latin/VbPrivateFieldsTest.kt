@@ -8,6 +8,7 @@ import dev.vibeboard.collect.CollectPrefs
 import dev.vibeboard.collect.CorrLog
 import dev.vibeboard.collect.FakeCipher
 import dev.vibeboard.collect.Keep
+import dev.vibeboard.collect.SaveHub
 import dev.vibeboard.collect.TestKb
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
@@ -119,13 +120,15 @@ class VbPrivateFieldsTest : VbInputHarness() {
     private fun fingerprint(): String {
         dev.vibeboard.collect.SaveHub.flushForTest()   // what the hub would write after a hide, awaited: a private session must leave these files as they were even then
         drain()
+        VbCollect.corrLogStore()!!.flushCounts()   // the correction log's count of words is kept in memory until a save round writes it: whenever that is, it is compared here
         val out = java.io.ByteArrayOutputStream()
         assertTrue(VbCollect.export(out, mapOf("test" to "1")))
         // without the settings block (schema 44): it holds the keyboard's own switches, which a test changes on purpose, not anything kept
         val doc = java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(out.toByteArray())).readBytes().toString(Charsets.UTF_8).trimEnd().replace(Regex(",\"settings\":[{].*[}]\$", RegexOption.DOT_MATCHES_ALL), "}")
         val sb = StringBuilder("export=").append(sha(doc.toByteArray()))
         val roots = listOf(latinIME.filesDir.parentFile!!, VbCollect.credentialFilesDir(latinIME)).distinct()
-        for (root in roots) root.walkTopDown().filter { it.isFile && !it.path.contains("shared_prefs") && !(it.path.contains("/dicts/") && it.name == "main.dict") }  // the main dictionary is not typing data.sortedBy { it.path }
+        for (root in roots) root.walkTopDown().filter { it.isFile && !it.path.contains("shared_prefs") && !(it.path.contains("/dicts/") && it.name == "main.dict") }  // the main dictionary is not typing data
+            .sortedBy { it.path }   // the order of a directory changes when a file is replaced
             .forEach { sb.append('\n').append(it.path.removePrefix(root.path)).append('=').append(sha(it.readBytes())) }
         sb.append("\ntrace=").append(EditorTrace.size()).append(':').append(sha(EditorTrace.export().toByteArray()))
         sb.append("\npairs=").append(LearnedCorrections.pairs().joinToString { "${it.typed}>${it.word}" })
@@ -138,6 +141,7 @@ class VbPrivateFieldsTest : VbInputHarness() {
 
     /** a session in an ordinary field first, so that every store has something in it, then saved */
     private fun ordinaryData() {
+        SaveHub.flushAll("export")   // the changes of earlier tests and sessions: else the round due after 50 of them comes at any moment, on another thread ("export": not counted)
         field(normal)
         typeTaps("hello world "); slippedCat(); type(" ")
         typeTaps("we have "); backspace(); backspace()
