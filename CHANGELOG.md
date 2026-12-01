@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Not yet in a published build (on the main branch)
+
+- **Erasing the collected data also drops a touch model that is still being made.** Fix. A model asked for just before "Erase collected data" could be
+  stored just after it and decide, fitted from the erased taps, for a few minutes. It is now thrown away.
+
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
