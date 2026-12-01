@@ -5593,3 +5593,16 @@ So the rule takes 0.6 per 1,000 off the marks on text A (2 %) and 0.8 on text B,
 **Guards.** `PunctShadowTest` (app, 14 tests; one or more per group of counters: the kinds; the window with Backspace after typing, a shift, a pause; the off-state counters with a disagreement undone, one kept and an agreement with its baseline; taps without odds; an agreement on a letter beside the marks (evaluated, no window); an expired window and a failed shadow; a full queue; the on-state counters and a snapshot with no bare values; the rule's key from the off shadow equal to the live decision with the switch on at every grid point for four odds (5,488 decisions, 0 differ); a password field, the incognito switch and an ordinary field through the collector; every counter name on the share allowlist and nothing else), `BareMarksTest` (engine, 2 tests), `ShareExportTest` (the names pass and the counter is in the share text). Device: acceptance step 61 `punct-shadow` (with the model installed the counters move with the switch off and on; steps 59 still sees `wend=have` only with the switch on).
 
 **Not verified.** No real phone: the answer's time against the tap (as in section 134); the shadow reads the odds of the typed string, which for a misspelled string are those of the misspelling; a state kept for an identical word with odds already in it leaves the touch out with the switch on (`failed`); a letter touch far from the marks and the bar's row is never evaluated, so a decision the rule changes there is not seen; corrections other than a Backspace (a picked suggestion, an autocorrection that changes the text) are not read as undoing the key.
+
+## 136. Posture counter: one thumb, side unknown (branch p3-posturetie; no setting, no default changed; no rule version change; one new counter name, export schema unchanged)
+
+A tap whose posterior said one thumb but gave the right and the left thumb the same weight (no touch ellipse in the events, or the side model not
+resolved yet) was counted by `posture.taps.*` as "right", because the most probable posture is the first of a tie. The data screen's "Detected:" line
+and the export therefore showed right-thumb typing that the detector had not decided (the decision itself, the badge and `posture.deciding.*`
+already treated it as "one thumb, side unknown").
+
+Now `posture.taps.one_unknown` counts the taps whose decision state after the tap is "one thumb, side unknown" (the same state as
+`PostureDetector.oneSideUnknown`); `posture.taps.two|right|left` count the other taps as before. The data screen shows the share as "one thumb, side unknown". Numbers only: registered like the other posture counters (export:
+all counters; share allowlist: `posture.taps.one_unknown`). `posture.switches` still reads the most probable posture as before (right to left and back);
+nothing about a key decision, a learned center or the sums that unknown-side taps add to the right and left posture changed (that is a separate question).
+Test: `PostureStoreTest.unknownSideTapsAreCountedAsUnknownNotRight`.
