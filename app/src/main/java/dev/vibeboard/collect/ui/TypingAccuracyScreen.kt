@@ -82,7 +82,10 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val modeNames = KeyTargets.modes().map { m -> stringResource(when (m) { "off" -> R.string.vb_key_targets_off; "protected" -> R.string.vb_key_targets_protected; "free" -> R.string.vb_key_targets_free
                     "balanced" -> R.string.vb_key_targets_balanced; else -> R.string.vb_key_targets_other }, m) to m }
                 val keyMode = KeyTargets.mode(prefs)
-                ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
+                ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { chosen ->
+                    KeyTargets.freeTurnsOnPauseButton(prefs, chosen) // Free also shows the pause button unless the person set that switch before
+                    VbCollect.refreshConfig(ctx)
+                }
                 val keyOn = keyMode != "off"
                 // which keys the targets may take area from (about the decision, not the drawing: directly under the mode)
                 SwitchPreference(stringResource(R.string.vb_function_keys_title), key = dev.vibeboard.engine.FnKeys.PREF, default = dev.vibeboard.engine.FnKeys.DEFAULT,
