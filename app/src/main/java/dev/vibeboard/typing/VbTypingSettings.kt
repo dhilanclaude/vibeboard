@@ -129,6 +129,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
     val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
 
+    /** an e-mail address typed in full is kept as one entry and offered whole; its pieces are no words ([EmailTokens]) */
+    val learnEmails = prefs.getBoolean(PREF_LEARN_EMAILS, DEFAULT_LEARN_EMAILS)
+
     /** swipe typing with the Vibeboard decoder (see dev.vibeboard.swipe.SwipeTyping) */
     val swipeTyping = prefs.getBoolean(PREF_SWIPE_TYPING, DEFAULT_SWIPE_TYPING)
 
@@ -244,6 +247,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"
         const val DEFAULT_CASCADE_WAIT_MS = 40L
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
+        const val PREF_LEARN_EMAILS = "vb_learn_emails"
         const val PREF_SWIPE_TYPING = "vb_swipe_typing"
         const val PREF_SWIPE_PERSONAL = "vb_swipe_personal"
         const val PREF_SWIPE_PREVIEW_TEXT = "vb_swipe_preview_text"
@@ -267,6 +271,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val SPACE_LONG_PRESS_NOTHING = "nothing"
         const val SPACE_LONG_PRESS_PICKER = "picker"
         const val DEFAULT_LEARN_ON_RESTORE = true
+        const val DEFAULT_LEARN_EMAILS = true
         const val DEFAULT_SWIPE_TYPING = false
         const val DEFAULT_SWIPE_PERSONAL = true
         const val DEFAULT_SWIPE_PREVIEW_TEXT = false

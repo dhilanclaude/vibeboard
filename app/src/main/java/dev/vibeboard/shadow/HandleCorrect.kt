@@ -39,12 +39,12 @@ object HandleCorrect {
     private val knownByKind = java.util.concurrent.ConcurrentHashMap<Char, Known>()
 
     /** the known handles, most used first, and a trie of those made of letters only (cached by the store's change count) */
-    private fun knownHandles(kind: Char): Known? {
-        val m = VbPersonal.modelForUse() ?: return null
+    private fun knownHandles(kind: Char, m: PersonalModel? = VbPersonal.modelForUse()): Known? {
+        if (m == null) return null
         val stamp = m.changeCount()
         knownByKind[kind]?.takeIf { it.stamp == stamp }?.let { return it }
         val all = ArrayList<Pair<String, Int>>()
-        VbPersonal.forEachHandle(kind) { h, f -> all += h to f }
+        m.forEachHandle(kind) { h, f -> all += h to f }
         val letters = all.filter { (h, _) -> h.length >= 2 && h.all { it in 'a'..'z' } }
         // the stored frequency is 100 + 10 log2(1 + count): back to a count
         val lex = if (letters.isEmpty()) null else Lexicon(letters.map { it.first }.toTypedArray(),
@@ -117,7 +117,18 @@ object HandleCorrect {
         val k = knownHandles(PersonalModel.ADDRESS_PREFIX[0])
         val r = run.lowercase(); val rb = bare(r)
         if (k == null || rb.length < 3) emptyList()
-        else k.all.asSequence().map { it.first }.filter { it.length > run.length && (it.lowercase().startsWith(r) || bare(it.lowercase()).startsWith(rb)) }.take(max).toList()
+        else k.all.asSequence().map { it.first }.filter { !it.contains('@') && it.length > run.length && (it.lowercase().startsWith(r) || bare(it.lowercase()).startsWith(rb)) }.take(max).toList()
+    } catch (_: Throwable) { emptyList() }
+
+    /**
+     * The known e-mail addresses that begin with [run] (the token typed so far, the composing word included), most used first: from the first character in an
+     * e-mail field ([emailField]), from the third elsewhere. Nothing with "Learn e-mail addresses" off.
+     */
+    @JvmStatic fun emailCompletions(run: String, emailField: Boolean, max: Int): List<String> = try {
+        val k = knownHandles(PersonalModel.ADDRESS_PREFIX[0], VbPersonal.modelForEmails())
+        val r = run.lowercase()
+        if (k == null || r.length < (if (emailField) 1 else 3)) emptyList()
+        else k.all.asSequence().map { it.first }.filter { it.length > r.length && it.startsWith(r) && it.contains('@') }.take(max).toList()
     } catch (_: Throwable) { emptyList() }
 
     /** tests: forget the cached handles */

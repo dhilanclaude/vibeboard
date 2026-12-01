@@ -799,6 +799,7 @@ class InputLogicTest {
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_AFTER_PICK, false) // vibeboard: phantom space after a pick
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, false) // vibeboard: deferred space after punctuation
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_PUNCT_EATS_TYPED_SPACE, false) // vibeboard
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_EMAILS, false) // vibeboard: a word before a period is learned at once, also when it is a part of an e-mail address (VbEmailTest has the rule)
             putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) // vibeboard: HeliBoard default
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DIGITS_IN_WORDS, false) // vibeboard
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_FIX_DIGIT_SLIPS, false) // vibeboard
