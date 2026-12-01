@@ -75,6 +75,10 @@ object DefaultGenerations {
             // "Free: Balanced's limits until a word's first key" (a comparison aid of 0.3.1-rc4 to rc6, where it acted as the rule): off by default, also a correction (docs section 123)
             Change(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, true, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, correction = true),
         )),
+        Generation(5, "2026-12-01", listOf(
+            // "Comma and period decided by touch" (docs section "Comma and period by touch"): on. A CORRECTION: the context took part of the comma and the period after a word at a high context weight (the language source knows no punctuation), so every install follows the new default; an install that stored a value keeps it.
+            Change(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, false, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

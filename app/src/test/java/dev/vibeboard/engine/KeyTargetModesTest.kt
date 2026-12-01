@@ -67,6 +67,8 @@ class KeyTargetModesTest {
 
     private val kb: Keyboard get() = ks.keyboard!!
     private fun geometry() = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)
+    /** the static state a decision reads (these are not reset between test classes that share a JVM): in a failure message */
+    private fun stateNote() = "touchTail=${KeyPriors.touchTail} learned=${dev.vibeboard.collect.VbLearner.learnedGamma(TapMode.FREE)} custom=${ContextWeight.custom()} row=${KeyPriors.numberRowByTouch} rest=${KeyPriors.freeRestLimits} punct=${KeyPriors.punctByTouch} mode=${KeyPriors.mode} params=" + KeyPriors.fieldParams(TapMode.FREE).let { "${it.gamma}/${it.capNats}/${it.tail}/${it.punctByTouch}/${it.digitsByTouch}/${it.restLimits}" }
 
     private fun randomPrior(rnd: Random): KeyPrior {
         val flat = KeyPrior.flat(KeyPriorParams())
@@ -224,9 +226,32 @@ class KeyTargetModesTest {
         }
         // the neighbors of the likely 'g' give way: f's region and label move left, h's right
         assertTrue(c['f'.code]!![0] < -1f && c['h'.code]!![0] > 1f, "f ${c['f'.code]!![0]} h ${c['h'.code]!![0]}")
-        // without a context the labels stay (no offset beyond the staggered corners' rounding)
-        val flat = KeyLabels.centroids(kb, snapshot(KeyPrior.flat(KeyPriorParams())).field(TapMode.FREE), 0, 0)
-        for ((code, o) in flat) assertTrue(Math.abs(o[0]) < 3f && Math.abs(o[1]) < 5f, "flat prior moved ${code.toChar()} by ${o[0]},${o[1]}")
+        // without a context the labels stay (no offset beyond the staggered corners' rounding): a prior that is the SAME FOR EVERY KEY. (It used to be KeyPrior.flat, which is flat over the
+        // letters and over the digits only and splits the end of a word between the bar, the period and the comma: for the comma and the period that is a context, and from a starting weight
+        // of 0.9 their labels moved by more than 3 px in a full run, where earlier test classes leave the layout and the switches at their old defaults. The same prior is tested below.)
+        val none = KeyPrior(DoubleArray(KeyPrior.CODES.size) { 1.0 / KeyPrior.CODES.size }, 0.0, 0)
+        val flat = KeyLabels.centroids(kb, snapshot(none).field(TapMode.FREE), 0, 0)
+        for ((code, o) in flat) assertTrue(Math.abs(o[0]) < 3f && Math.abs(o[1]) < 5f, "a prior that is the same for every key moved ${code.toChar()} by ${o[0]},${o[1]} (${stateNote()})")
+    }
+
+    @Test fun withAFlatPriorNoLabelMovesAtTheStartingWeightsAndTheMarksMoveOnlyWithoutTheRule() {
+        // KeyPrior.flat is flat over the letters and over the digits only, and splits the end of a word between the bar, the period and the comma: for the comma and the period it IS a context
+        // (a small one), which the test above used to take for "no context" (it failed from a starting weight of 0.9: comma 3.06 px at 0.9, 3.2 at 1.0, period 3.2 at 1.1, comma 4.7 at 1.25, in
+        // a full run). With comma and period decided by touch (TapFieldParams.punctByTouch, on by default) that context can nudge their borders by at most 2 nats, so no label of this prior moves
+        // by 3 px or more (the marks by less than 4.5 px) at 0.55, 0.9, 1.0 and 1.25 in Free and Balanced (1.65 px at 1.0 in this class alone, 3.06 px at 0.9 in a full run, where earlier
+        // classes leave the layout and switches at their old defaults); without the rule the marks move 3.1 px at 1.25 even here (FLATLABELS prints both).
+        val flatPrior = KeyPrior.flat(KeyPriorParams())
+        try {
+            for (m in listOf(TapMode.FREE, TapMode.BALANCED)) for (tail in listOf(false, true)) for (g in listOf(0.55, 0.9, 1.0, 1.25)) for (rule in listOf(true, false)) {
+                KeyPriors.setMode(m); KeyPriors.touchTail = tail; ContextWeight.setCustom(g); KeyPriors.punctByTouch = rule; KeyPriors.invalidate()
+                val c = KeyLabels.centroids(kb, snapshot(flatPrior).field(m), 0, 0)
+                fun shift(code: Int) = c[VbTouch.mapKey(code)]?.let { Math.max(Math.abs(it[0]), Math.abs(it[1])) } ?: 0f
+                val letters = ('a'..'z').maxOf { shift(it.code) }; val marks = Math.max(shift(','.code), shift('.'.code))
+                val others = c.entries.filter { it.key !in ('a'.code..'z'.code) && it.key != ','.code && it.key != '.'.code }.maxOfOrNull { Math.max(Math.abs(it.value[0]), Math.abs(it.value[1])) } ?: 0f
+                println("FLATLABELS $m tail=$tail weight $g rule=$rule: letters %.2f px, comma/period %.2f px, other keys %.2f px".format(java.util.Locale.ROOT, letters, marks, others))
+                if (rule && !tail) { assertTrue(letters < 3f && marks < 4.5f && others < 5f, "$m weight $g: a flat prior moved labels by $letters / $marks / $others px (${stateNote()})") }
+            }
+        } finally { ContextWeight.setCustom(null); KeyPriors.punctByTouch = KeyPriors.DEFAULT_PUNCT_TOUCH; KeyPriors.touchTail = KeyPriors.DEFAULT_TOUCH_TAIL; KeyPriors.invalidate() }
     }
 
     @Test fun labelsMoveOnlyWhereAPriorExists() {

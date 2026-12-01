@@ -88,6 +88,8 @@ object AtRest {
     val typed: IntArray get() = standard.typed
     val functionKeys: List<Int> get() = standard.functionKeys
     val digits: List<Int> = "1234567890".map { it.code }
+    /** comma and period: decided by touch like the digits (TapFieldParams.punctByTouch) */
+    val marks: List<Int> = listOf(','.code, '.'.code)
     val letters: List<Int> = ('a'..'z').map { it.code }
 
     // ---- the shipped fresh-install configuration (the constants the keyboard reads)
@@ -115,7 +117,9 @@ object AtRest {
     val MID_WORD = Ctx("mid-word after q (u near-certain)", listOf("the"), "q")
     /** "2" typed after "at": the decoder reads the tap as the letter nearest to it, as the keyboard does (the lexicon has no digits) */
     val IN_NUMBER = Ctx("in a number after 2", listOf("at"), "2")
-    val CONTEXTS = listOf(EMPTY_FIELD, AFTER_PERIOD, AFTER_SPACE, MID_WORD, IN_NUMBER)
+    /** "thank you" typed: the word could end here, so the bar is far likelier than the comma and the period (about 84 % against 4-6 %), the case that cut the marks at a high weight */
+    val AFTER_WORD = Ctx("after a word that could end (thank you)", listOf("thank"), "you")
+    val CONTEXTS = listOf(EMPTY_FIELD, AFTER_PERIOD, AFTER_SPACE, MID_WORD, IN_NUMBER, AFTER_WORD)
     val REST_CONTEXTS = CONTEXTS.filter { it.atRest }
 
     private class Lm(val dec: Decoder, val mass: SubtreeMass)
