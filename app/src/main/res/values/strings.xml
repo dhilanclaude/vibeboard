@@ -1396,6 +1396,8 @@ New dictionary:
     <string name="vb_self_popup_summary">Every letter key\'s long-press menu also holds the key\'s own letter (a capital while Shift is on), right beside the first entry, on the side toward the middle of the keyboard (left of it at the right edge). What a long press without sliding types does not change. A key whose menu is a single symbol now shows a menu of two entries, and a key without a menu gets a menu of its own letter, so these symbols come a little slower: they type when the finger lifts, not at once. Useful with "Long-press symbols use" set to the learned or printed keys: a covered key is then typed by a long press at its place and a short slide to its letter (typed like a tap of the key, but not counted in the touch statistics).</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. On by default; while off, the data collection only counts what it would have changed</string>
+    <string name="vb_acronym_trust_title">Trust taps more in acronyms</string>
+    <string name="vb_acronym_trust_summary">On: in a word typed as an acronym or initialism (two capitals typed with Shift, Caps Lock, or the start of a word you always type in capitals) the keys follow where you tap with little help from the predicted next letters, and the word suggestion and autocorrection leave such a word alone unless it becomes a learned all-capitals word. Off: acronyms are treated like any other word.</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_shapes_header">Key shapes</string>
@@ -1523,7 +1525,11 @@ New dictionary:
     <string name="vb_learn_gamma_title">Learn the context weight from my typing</string>
     <string name="vb_learn_gamma_summary">Off: the default context weight decides (or your custom number). On: in each mode (Free, Protected) the key targets use the context weight the keyboard learned from your taps in words you keep, it corrects or you correct, once it has enough of them; your custom number still wins. It goes back to the default by itself when the learned value does worse on your recent taps. Numbers only; erased by Reset learned weights.</string>
     <string name="vb_touch_tail_title">Touch term with a tail</string>
-    <string name="vb_touch_tail_summary">Off: the key targets read each tap with one bell curve around every key. On: a narrow curve and a wide one (4 % of taps) fitted on public tap data, so a tap far from a key counts less against that key and the context decides more there. It has its own learned context weight. Either way the keyboard counts, numbers only, how often the other reading would have chosen another key and which of the two your final text kept.</string>
+    <string name="vb_touch_tail_summary">Experimental, off by default. It can make key areas look irregular, for example small or oddly shaped areas for rarely typed keys at the start of a text. Off: the key targets read each tap with one bell curve around every key. On: a narrow curve and a wide one (4 % of taps) fitted on public tap data, so a tap far from a key counts less against that key and the context decides more there. It has its own learned context weight. Either way the keyboard counts, numbers only, how often the other reading would have chosen another key and which of the two your final text kept.</string>
+    <string name="vb_number_row_touch_title">Number row decided by touch</string>
+    <string name="vb_number_row_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to a number key types that number, and what you have typed can move the borders of the number row only a little. Off: the numbers compete with the letters under the context like any other key (as in 0.3.1 release candidate 2), so at an empty field the likeliest first letters can take area from them. Takes effect at once.</string>
+    <string name="vb_free_rest_limits_title">Free: Balanced\'s limits until a word\'s first key</string>
+    <string name="vb_free_rest_limits_summary">A comparison aid, off by default; it may be removed later; only used with Key targets set to Free (gray otherwise). Off (the default): Free has no limits from the first tap (as before 0.3.1 release candidate 4). On: before the first key of a word, Free keeps Balanced\'s limits, so no key can cover another there; it can also reduce a key to a small island, its protected center inside a strongly expected neighbor. Takes effect at once.</string>
     <string name="vb_learned_gamma_title">Learned context weight</string>
     <string name="vb_learned_gamma_summary">What the keyboard has learned per mode, with its evidence, next to the default and the value in effect</string>
     <string name="vb_strip_paste">Paste button in the suggestions</string>
@@ -1641,4 +1647,41 @@ New dictionary:
     <string name="vb_learned_kind_history">Typing history</string>
     <string name="vb_learned_detail_last_used">Last used: %1$s</string>
     <string name="vb_intent_bad_dict">This file could not be opened as a dictionary.</string>
+
+    <!-- vibeboard: share anonymous statistics with the developer (dev.vibeboard.collect.ShareExport, ui/ShareScreen) -->
+    <string name="vb_share_title">Share anonymous statistics with the developer</string>
+    <string name="vb_share_row">Share statistics with the developer</string>
+    <string name="vb_share_summary">Look at a numbers-only file and send it yourself, if you want. Nothing is sent from here</string>
+    <string name="vb_share_intro">This makes a small file of numbers about how you tap on the keys and how often the keyboard\'s corrections act, so that its defaults can be tuned for people other than the developer. Nothing is sent from this screen: you look at the exact file first, and only if you tap Share does Android ask which app to send it with (mail, messages, a cloud folder). If you do nothing, nothing leaves your phone, and the keyboard never sends anything by itself.</string>
+    <string name="vb_share_contains_title">What is in the file</string>
+    <string name="vb_share_contains">Counts and sums only: where your taps land on each key, which keys are confused, how long the keyboard\'s steps take, how often each correction acted, and which switches and choices are set in the settings (never a text you entered there). Also the Android version, a rough screen size class (small, phone or tablet), the week, the app version and a random identifier.</string>
+    <string name="vb_share_never_title">What is never in it</string>
+    <string name="vb_share_never">No words and no text of any kind: not what you typed, not what the keyboard learned, no fragments and no hashes of text, no app names, no clipboard, no contacts. Not the phone\'s maker or model, not the screen\'s pixel size, and no time finer than a week.</string>
+    <string name="vb_share_id_title">Random identifier</string>
+    <string name="vb_share_id_text">%1$s. It is the same in every file you share, so the developer can tell that two files come from one phone, and from nothing else. Make a new one whenever you want the files to be unlinked.</string>
+    <string name="vb_share_preparing">Preparing the file…</string>
+    <string name="vb_share_unavailable">The file could not be made (no data collected yet, or collection is off).</string>
+    <string name="vb_share_failed_check">The file was not shown or shared because it did not pass the check against the allowlist. Nothing was written.</string>
+    <string name="vb_share_summary_line">The file is %1$d KB. It passed the check against the allowlist. %2$d items of the normal export were left out because they are not on the list.</string>
+    <string name="vb_share_left_out">Left out, for example: the sampled taps, the word logs, the phone\'s maker and model, pixel sizes, text settings, the battery block and the counters that are not on the list.</string>
+    <string name="vb_share_view">View the file</string>
+    <string name="vb_share_hide">Hide the file</string>
+    <string name="vb_share_view_title">The exact file that Share hands over</string>
+    <string name="vb_share_refresh">Prepare it again</string>
+    <string name="vb_share_new_id">New identifier</string>
+    <string name="vb_share_send">Share…</string>
+    <string name="vb_share_chooser">Send the statistics file with</string>
+    <string name="vb_share_subject">Vibeboard anonymous statistics</string>
+    <string name="vb_share_no_app">No app could be opened to share the file.</string>
+    <string name="vb_share_new_id_done">New identifier made</string>
+    <string name="vb_keys_setup_title">How should the keys adapt to you?</string>
+    <string name="vb_keys_setup_intro">While you type, the keyboard moves the borders between keys toward the letter you are most likely to type next. Choose how far it may go.</string>
+    <string name="vb_keys_setup_balanced">Balanced (default)</string>
+    <string name="vb_keys_setup_balanced_text">Every key keeps its center; only the edges between keys move.</string>
+    <string name="vb_keys_setup_free">Free</string>
+    <string name="vb_keys_setup_free_text">Keys can grow and shrink more, as long as no key covers the middle of another.</string>
+    <string name="vb_keys_setup_balanced_picture">The keys in Balanced mode: every key keeps its center</string>
+    <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
+    <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
+    <string name="vb_keys_setup_continue">Continue</string>
 </resources>

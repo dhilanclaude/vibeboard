@@ -132,7 +132,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 }
                 Preference(name = stringResource(R.string.vb_gamma_value), enabled = customGammaOn,
                     description = stringResource(R.string.vb_gamma_value_summary, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.shown(ctx.prefs())),
-                        dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.GAMMA)),
+                        dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.defaultGammaNow())),
                     onClick = { editingGamma = true })
                 Preference(name = stringResource(R.string.vb_gamma_reset), description = stringResource(R.string.vb_gamma_reset_summary),
                     enabled = customGammaOn || dev.vibeboard.engine.ContextWeight.stored(ctx.prefs()) != null, onClick = {
@@ -153,6 +153,18 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                     SwitchPreference(stringResource(R.string.vb_touch_tail_title), key = dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL,
                         default = dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL, description = stringResource(R.string.vb_touch_tail_summary)) { on ->
                         dev.vibeboard.engine.KeyPriors.touchTail = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
+                }
+                // vibeboard: two comparison aids for the number-row fix of 0.3.1-rc4 (both on by default = the shipped rule; they act at once and may be removed later; docs/engine-decoder.md section 123)
+                androidx.compose.runtime.key(gTick) {
+                    SwitchPreference(stringResource(R.string.vb_number_row_touch_title), key = dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, description = stringResource(R.string.vb_number_row_touch_summary)) { on ->
+                        dev.vibeboard.engine.KeyPriors.numberRowByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
+                    SwitchPreference(stringResource(R.string.vb_free_rest_limits_title), key = dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, description = stringResource(R.string.vb_free_rest_limits_summary),
+                        enabled = dev.vibeboard.engine.KeyPriors.modeFrom(ctx.prefs()) == dev.vibeboard.engine.decode.TapMode.FREE) { on ->
+                        dev.vibeboard.engine.KeyPriors.freeRestLimits = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
                     }
                 }
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_model))
@@ -228,7 +240,7 @@ internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibe
         })
         if (s.fallbacks > 0) sb.append("; fell back to the default ").append(s.fallbacks).append(if (s.fallbacks == 1L) " time" else " times")
     }
-    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.GAMMA)).append(". ")
+    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.defaultGammaNow())).append(". ")
     if (km == dev.vibeboard.engine.decode.TapMode.OFF) sb.append("Key targets are off.")
     else sb.append("In effect now (").append(km.name.lowercase().replaceFirstChar { it.uppercase() }).append("): ")
         .append(f(dev.vibeboard.engine.KeyPriors.fieldParams(km).gamma)).append(" (").append(dev.vibeboard.engine.KeyPriors.gammaSource(km)).append(")")

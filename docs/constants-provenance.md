@@ -107,11 +107,18 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.PAUSE_KEY_PREF | "vb_key_targets_pause_button" | design | preference key of the setting that shows a button to hold the key targets still |
 | KeyPriors.PAUSE_KEY_DEFAULT | false | design | switch default: the pause button is hidden |
 | KeyPriors.PREF_TOUCH_TAIL | "vb_touch_tail" | design | preference key of the touch term with a tail |
-| KeyPriors.DEFAULT_TOUCH_TAIL | true | design | switch default: the touch term with a tail is on (docs/engine-decoder.md "A touch term with a tail") |
+| KeyPriors.DEFAULT_TOUCH_TAIL | false | design | switch default: the touch term with a tail is off (on in generations 1 to 3; docs/engine-decoder.md "A touch term with a tail" and section 123) |
+| KeyPriors.PREF_NUMBER_ROW_TOUCH | "vb_number_row_by_touch" | design | preference key of the comparison aid "Number row decided by touch" (docs/engine-decoder.md section 123) |
+| KeyPriors.DEFAULT_NUMBER_ROW_TOUCH | TapFieldParams.DIGITS_BY_TOUCH | design | switch default: on, the number row is decided by touch (the rule since 0.3.1-rc4) |
+| KeyPriors.PREF_FREE_REST_LIMITS | "vb_free_rest_limits" | design | preference key of the comparison aid "Free: Balanced's limits until a word's first key" |
+| KeyPriors.DEFAULT_FREE_REST_LIMITS | false | design | switch default: off, Free has no limits at a word start (before 0.3.1-rc4; a correction, docs/engine-decoder.md section 123) |
 | KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_BALANCED | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_FREE | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
-| KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20); the weight the learner starts from |
+| KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20): the weight of the rule before the decision function (KeyPriors.RULE, KeyTargetShadow's comparison); the plain touch term's common start until 0.3.2 |
+| KeyPriors.GAMMA_PLAIN_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists, the plain touch term: fewest wrong letter keys; held out -0.60 per 1,000 against 0.5 (docs/engine-decoder.md "The constants against public typists"; at rest: section 127) |
+| KeyPriors.GAMMA_PLAIN_BALANCED | 0.55 | public | as GAMMA_PLAIN_PROTECTED: the fit for Balanced (cap 6) is 1.0 (held out -5.3 per 1,000 against 0.5); 0.55 is the largest value with which every point of the empty-field tap test (center and 0.3 key around every digit and q, z, x) gets its printed key (docs section 127) |
+| KeyPriors.GAMMA_PLAIN_FREE | 0.55 | public | as GAMMA_PLAIN_BALANCED: the fit for Free is 1.25 (held out -7.7 per 1,000 against 0.5); 0.55 for the empty-field tap test (and from 0.9 up the labels move without a context: KeyTargetModesTest) |
 | KeyPriors.CAP_NATS | 3.0 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20) |
 | KeyPriors.CORE | 0.5 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); the core of a key's cell |
 | KeyPriors.UNKNOWN_FLOOR | 0.05 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); floor for a letter the model does not know |
@@ -153,3 +160,12 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.NOT_READY | 1 | design | outcome code: in play but not ready (late or missing) |
 | KeyPriors.READY_SAME | 2 | design | outcome code: ready and the key unchanged |
 | KeyPriors.READY_CHANGED | 3 | design | outcome code: ready and it changed the key |
+
+## AcronymLike.kt (acronym-like words: the context factor and the decoder's limit)
+
+| constant | value | class | source |
+|---|---|---|---|
+| AcronymLike.CONTEXT_FACTOR | 0.25 | design | the context weight in an acronym-like word is a quarter of the mode's: a sure wrong prediction (11 nats at weight 1.2 in Free) falls below the touch evidence of a clean tap (about 5 nats at the generic width) and keeps a small say at a border; no data of anyone's typing can choose it (docs section 125) |
+| AcronymLike.MIN_CAPITALS | 2 | design | two capitals typed with Shift: one capital is a name's initial or I (docs section 125) |
+| AcronymLike.MIN_LEARNED_PREFIX | 2 | assumption | two letters of a learned all-capitals word before its start counts, so that a single first letter does not change every word that begins with it |
+| AcronymLike.FAR_NATS_PER_LETTER | -2.0 | geometry | the touch density per tap at the generic width 0.23 key pitches is about +1.1 nats at a key's middle and -2.0 nats at 0.57 pitch: on average a tap at the edge of its key |

@@ -193,7 +193,10 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
-        dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (on by default since generation 1)
+        dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
+        dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
+        dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
         ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
@@ -604,7 +607,7 @@ object VbCollect {
             val lc = dev.vibeboard.typing.LearnedCorrections
             val s = r.data.stats
             withDay["learned_corrections_pairs"] = lc.pairCount().toString()
-            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 49
+            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 50
             withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()
@@ -704,6 +707,8 @@ object VbCollect {
 
     /** tests: kept swipes waiting for their batch */
     @JvmStatic fun swipeBatchSizeForTest(): Int = rt?.collector?.swipeBatchSize() ?: 0
+    /** the test hook's stores log: sizes of the touch statistics in memory (numbers only) */
+    @JvmStatic fun testCounts(): String = rt?.data?.stats?.let { s -> "chars=${s.counterTotal(Counter.CHARS)} ctotal=${s.counterSums("").values.sum()} words=${s.counterSums("words.").values.sum()}" } ?: "chars=-1 ctotal=-1 words=-1"
 
     // ---- composing text and commits
 

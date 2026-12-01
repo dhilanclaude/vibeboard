@@ -647,7 +647,7 @@ and the tap replay. Modes: `hwsclass` (SwipeClassify.kt), `classtab` (SwipeClass
 alpha, `csys=ngram+model wn= wm= wn2= wm2=` for the model mixture, `fit=1` for the per-swipe alpha and mixture weight fits), `shapefit`,
 `tapreplay` (SwipeTapReplay.kt).
 
-## 11. Learning on a par with taps (branch swipe-learning, rule version 33, export schema 49)
+## 11. Learning on a par with taps (branch swipe-learning, rule version 34, export schema 50)
 
 What tapped words learned and swiped words did not, what was done about it, and what was left out on evidence.
 
@@ -707,7 +707,7 @@ model was already measured and dropped (engine-decoder.md, section 89). `appRefe
 
 Not on a par here: per-key geometry and tap-learned offsets (11.2, 12.1), learned corrections and the learned mixture weights (section 12).
 
-## 12. What typing knows that swiping can use; learned corrections and weights for swipes (rule version 34)
+## 12. What typing knows that swiping can use; learned corrections and weights for swipes (rule version 35)
 
 Data: the 29 public writers of section 11.1 (14 to choose on, 15 held out; traces of the How-We-Swipe fit users for the former, of its test users for the
 latter), the project's model vibeboard-tt38m, and How-We-Swipe itself. Dumps: `swipefeat`, analyses: `swipelab`, `swipehints`, `taptransfer` (12.6).
@@ -800,3 +800,19 @@ first word is wrong (How-We-Swipe test users, 3,237; dev users alike), accepted 
   counts one more use, so that it is known, and can be swiped, at once. Not a string that looks like a slip (`SlipEvidence`).
 - **Effect on the shape fit** (test users, half of their swipes, against no fit): +0.24 [-0.11, 0.64] top-1 and +0.27 [-0.02, 0.61] top-3, with the list's rule +0.11 [-0.25, 0.54] and +0.22 [-0.05, 0.52]. Within the noise.
 - **Not evidence:** another word (the trace does not fit it), a swipe that gave no word at all (there is no best candidate to compare with), hyphenated words and words of one key, anything after the cursor moved or the field ended, private fields.
+
+### 13.1 Saving the new state (merged after section 126, "Saves that survive process death")
+
+Every piece of state this branch adds goes through a store that the saves work already covers, and is marked changed in the same way, so the loss bound of that section (a kill loses at most 2 minutes or about 50 changes of a store, 20 seconds after the keyboard was hidden; a file is written as a temporary file, fsync, atomic rename, on the store's own thread; an unreadable file is never overwritten) holds for it:
+
+| New state | Where | How it is saved |
+|---|---|---|
+| the swipe learners (weights, sums; format 5) | `learner.bin`, with the tap learners | `VbLearner.onSwipe` counts the swipe (`LearnerModel.touched`) and asks for the save (`scheduleSave`: `SaveHub.dirty("learner")`), the same call a tap's word makes; `encode` writes the swipe learners under the same lock; `mergeOlder` adds an older copy's swipe evidence; a file of format 4 is still read |
+| swiped-word pairs | `corrections.bin` ("S" lines) | `LearnedCorrections.swipeFinished` calls `CorrStore.changed()` (`SaveHub.dirty("corrections")`, the typed pairs' path) |
+| capital forms from Shift swipes | `caps.bin` | `LearnedCapitals.swipeKept` calls `CapsStore.changed()` (`SaveHub.dirty("caps")`) |
+| the extra use of a personal-store word | `personal.bin` | `VbPersonal.onSwipeConfirmed` calls `scheduleSave` (`SaveHub.dirty("personal")`) |
+| five integers per swipe-log row, the `swipe.*` counters, faded sums | `collect.bin` | the collector's own save (`SaveHub.dirty("collector")`) |
+
+Not saved, on purpose: a swipe that waits for its outcome (two more words, or the field's end) and the list of the 2,000 most frequent words for the hints are in memory only; a kill loses the swipes that were still waiting (the last two words' worth), which is inside the bound above. `SwipeSavesTest` writes a learner with swipe state through the same `SecureStore` and checks that a kill at each phase of a save leaves the old state whole, that a cut-off file is not overwritten by an empty learner, that a swipe makes the store write again, and that an older copy's swipe evidence is merged.
+
+**Version numbers.** Taken after main's at merge time: rule version 34 (the user's own words weigh in) and 35 (frequent words and continuations as candidates, learned corrections, learned weights), export schema 50 (main's 49 is the acronym trust's `kt_acro`), learner format 5 (main's is 4; format 4 files are still read). The sections above say "rule version 33/34, export schema 49" in the original text of the branch: they are 34/35 and 50 here.
