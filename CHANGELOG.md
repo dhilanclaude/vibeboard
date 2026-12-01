@@ -22,6 +22,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   calibration rounds (right thumb and left thumb) exist, new such taps no longer enter those centers, and what they added fades (half in about 10,000
   taps). What you had learned before is split by how many of your one-thumb taps had an unknown side. Before you calibrate nothing changes; the export holds the
   split as two more rows of the same numbers (export version 51).
+- **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
+  "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
+  worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
+  you go back to: a pick replaces the whole word. Off: Shift is only for the next letter.
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 

@@ -5607,7 +5607,7 @@ all counters; share allowlist: `posture.taps.one_unknown`). `posture.switches` s
 nothing about a key decision, a learned center or the sums that unknown-side taps add to the right and left posture changed (that is a separate question).
 Test: `PostureStoreTest.unknownSideTapsAreCountedAsUnknownNotRight`.
 
-## 137. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (branch p3-posturetie; no setting, no default changed; no rule version change; export schema 51)
+## 138. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (branch p3-posturetie; no setting, no default changed; no rule version change; export schema 51)
 
 **What it was.** A one-thumb tap whose side is not known (no touch ellipse, or the side model not resolved yet) adds its landing to the right-thumb
 sums and to the left-thumb sums by the posterior (half each when the side is unknown). Calibrating later did not remove them: the left thumb's
@@ -5639,3 +5639,16 @@ rounds, then 20,000 side-known taps: the right thumb's mean dx is within 0.004 p
 weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTapsStillEnterThePerThumbSumsAsToday`,
 `afterCalibrationNewUnknownSideTapsDoNotEnterThePerThumbSums`, `theUnknownSideSumsFadeByTheHalfLifeAfterCalibration`,
 `anOlderStoreIsSplitByTheShareOfUnknownSideTapsWhenRead`.
+## 137. Shift at the end of a word sets the case of its suggestions (branch shift-suggestions; setting `vb_shift_suggestions`, on by default; no rule version change, export schema unchanged)
+
+**What.** Shift pressed at the end of a word capitalizes the suggestions for it, caps lock (Shift twice, quickly) makes them all capitals, and Shift off again brings them back (a slow second press turns Shift off, as everywhere). A pick replaces the word. Space inserts the middle word in its new case where "Auto-correct capitalized suggestions" is on (HeliBoard's setting, unchanged).
+
+**What was there.** For a word just typed, HeliBoard does this and did it here (`Suggest.getCapsModeForTyping`, `VbTyping.applyShiftCase`). Two kinds of words were left out: a word gone back to (Backspace over the Space, or the cursor), whose strip is the one kept in the word memory, and a swiped word, where Shift counted as the next key: it settled the swipe, so the strip went over to predictions and a pick could no longer replace the word.
+
+**How.** `VbTyping.wordInCase` sets the case of a finished list: the word as it stands first (hidden), the word in its new case in the middle, the others after it, with the rules of `shiftCase` (iPhone stays iPhone under Shift). It is used on the word memory's list (`InputLogic.vbRememberedInCase`) and on the strip of the last swipe (`vbShiftAfterSwipe`, `vbSwipeStripInCase`), always from the list without Shift. E-mail addresses keep their form, and so do the typed string and the split of a split, join or second-Space correction, which restore only as they are. The swipe stays open while only Shift is pressed: the next letter or swipe settles it as before, Backspace still removes the word, and a pick in another case counts for the slot of the word it is. Learned capitals take no evidence from it (what is picked is not typed, `LearnedCapitals.observe`).
+
+**Inside a word.** The same with the cursor inside a word gone back to, or in front of it: the suggestions are for the whole word and a pick replaces it, while a letter or Space goes in where the cursor is (Space never inserts the new case there). Moving the cursor in the word while Shift is on keeps the case (`restartSuggestions` showed the remembered list without it); such a list never corrects at Space, as Shift may be from before the word was gone back to. A word without any suggestion (a name, "don't" in a dictionary that lacks it) kept its capitalized form in the strip after Shift was off, at the end of a word too, because HeliBoard then keeps the older list; a list that is the same word in another case is no longer kept (`vbOlderInCase`).
+
+**Off.** Shift after the last letter is only for the next letter; a word typed with Shift or caps lock has its suggestions in that case as before.
+
+**Tests.** `ShiftCaseTest`, `VbShiftWordEndTest`, `VbShiftWordEndTouchTest` (real touches: single, double, slow and third press), `VbSwipeTypingTest`, `VbSpaceRepairTest`.
