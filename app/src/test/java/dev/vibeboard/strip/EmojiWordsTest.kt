@@ -110,9 +110,9 @@ class EmojiWordsTest {
             EmojiWeights.afterText("I want pizza", 1e-3)
             assertEquals("🍕", after("I want pizza ")); assertEquals("🍕" to 0, found("pizza", before = "I want "))
             assertTrue(EmojiStrip.whileTyping("pizza", "pizza", none, "I want ")!!.worth > EmojiStrip.whileTyping("pizza", "pizza", none, "more ")!!.worth * 2)
-            EmojiWeights.afterText("home", 1e-2); assertEquals("🏠", after("home "), "a weak word, but a place for an emoji")
+            assertNull(after("music ")); EmojiWeights.afterText("music", 1e-2); assertEquals("🎵", after("music "), "a weak word, but a place for an emoji")
             EmojiWeights.afterText("more pizza", -1.0); assertNull(EmojiWeights.chanceAfter("more pizza"), "not known")
-            EmojiWeights.forget(); assertNull(EmojiWeights.chanceAfter("home"))
+            EmojiWeights.forget(); assertNull(EmojiWeights.chanceAfter("music"))
         } finally { EmojiWeights.forget() }
     }
 
