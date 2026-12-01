@@ -51,7 +51,8 @@ Everything below has a switch in Settings; the screen names are given in quotes.
 
 - **Key targets that follow your thumbs** (Settings > "Typing accuracy"). The keyboard keeps numbers about where your taps land
   relative to each key and moves the invisible hit regions to match ("Personal hit regions", on; "Space bar edge", on). Near the border
-  of two keys, an experimental option lets the likelier next letter win ("Key targets", off). "Long-press symbols use" chooses which
+  of two keys, "Key targets" lets the likelier next letter win, within limits: Off, Protected, **Balanced (the default)** or Free (the
+  setting is still labeled experimental in the app). "Long-press symbols use" chooses which
   key a long press takes its symbol from (default: the key the tap went to). "Show key shapes" draws the regions.
 - **A word decoder** (`engine/`). It judges words by how well your touches fit the word's keys and how likely the word is
   (dictionary, a small built-in word-pair table, your own words). By default it runs in *shadow mode*: it only records numbers about what
@@ -59,7 +60,9 @@ Everything below has a switch in Settings; the screen names are given in quotes.
 - **Your own words** (Settings > "Your data and privacy"). The keyboard learns the words and frequent word pairs you type
   ("personal language store", on), the capitals you use ("learned capitals", on) and small corrections you make yourself ("learned
   corrections", on), and uses them for suggestions, next-word prediction and autocorrection. "What the keyboard has learned" lists
-  every entry of those three stores and every word of HeliBoard's typing history (the clipboard history is on the keyboard's clipboard screen, not in that list); you can remove entries one by one or everything at once.
+  the entries of those three stores and the words of HeliBoard's typing history (the clipboard history is on the keyboard's clipboard screen, not in that list). One gap: an e-mail address or a
+  web address, and a word typed after a sign such as `@` or `#`, is stored the first time you type it but appears in that list only from the second time (until then only "Forget everything I typed" and "Erase collected data" remove it).
+  You can remove listed entries one by one or everything at once.
 - **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it scores
   suggestions and, with the decoder switch on, acts as a second opinion where the decoder is unsure (Settings > "Language model"). Without
   a model nothing changes. See [Language model](#language-model).
@@ -69,7 +72,7 @@ Everything below has a switch in Settings; the screen names are given in quotes.
   [Lokey](https://github.com/Ninnix/lokey), repair of missing and stray spaces, one setting for special keys in address fields, a
   decision inspector for debugging, a new launcher icon, and other small switches.
 - **Statistics on the device** (see [Privacy](#privacy)). Numbers about your typing are collected on the device by default, stay on
-  it, and leave it only if you export a file by hand or leave Android backup on.
+  it, and leave it only if you export a file by hand, tap Share on the optional share screen, make the backup file, or leave Android backup on.
 
 How well each part is known to work:
 
@@ -89,8 +92,8 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
 - No INTERNET permission, so the app cannot send anything over the network by itself.
 - **Stored on the device** (in the app's private, encrypted storage): numbers about your taps and typing (offsets from key centers,
   timings, counters, short logs of word *shapes* without letters), and, as words, the learned capitals, your personal word store (words,
-  word pairs and triples with counts), the learned corrections, and, only if you switch on a developer aid, a correction log. Nothing is
-  recorded in password fields; the list of other fields where nothing is recorded is in PRIVACY.md.
+  word pairs and triples with counts, and the web and e-mail addresses you type in full), the learned corrections, and, only if you switch on a developer aid, a correction log. Nothing is
+  recorded in password fields; the list of other fields where nothing is recorded is in PRIVACY.md. The one thing kept from an e-mail field is an e-mail address typed in full (setting "Learn e-mail addresses", on by default, Settings > Text correction), also one of another person's that you type in ordinary text; it is stored the first time you type it.
 - **Also stored, plain and not encrypted (HeliBoard's own)**: the typing history (the words you type and the pairs you repeat, a file per language; not in password, no-learning, incognito, address and e-mail fields) and the clipboard history (**on by default**: what you copy, kept 10 minutes unless you change it, pinned clips until you delete them; nothing copied while a password, no-learning or incognito field is in use). Both are in the Android backup (on by default; the switch is on the data screen) and in the settings backup file. The plain copy of the learned data that the Android backup carries is refreshed at most once an hour and can lag behind by up to an hour.
 - **See it**: Settings > "Your data and privacy" shows counts and, under "What the keyboard has learned", the stored entries.
 - **Delete it**: the same screen has switches for each part, "Forget the last hour / day / everything I typed", "Forget learned
@@ -118,6 +121,21 @@ which returns what the import turned on.
 
 A model has its own license, separate from this repository's license; read it before use. The models the app knows by name and their
 licenses are listed in [NOTICE](NOTICE) and on that screen.
+
+## Updates
+
+Vibeboard is not in an app store and does not look for updates itself (it has no internet permission), so you fetch a new build yourself:
+
+- **By hand.** Open the [Releases page](https://github.com/dhilanclaude/vibeboard/releases) of this repository, download the newest APK
+  and open it. Android installs it over the old build as an ordinary update and keeps your settings and everything the keyboard learned.
+  (The first time, Android asks you to allow installs from the app you opened the file with.) Every build so far is marked "pre-release"
+  there; what the names mean is in [CHANGELOG.md](CHANGELOG.md).
+- **With Obtainium** (an app that installs and updates apps from their GitHub releases): add this repository's address as the source and
+  switch on pre-releases, because every build so far is one. The maintainer has not tried this; it is how Obtainium follows any GitHub project.
+- **Why an update installs over the old build:** every build from 0.3.0-rc2 on is signed with the one Vibeboard release key (certificate
+  SHA-256 `26:A7:EB:62:DD:63:0E:60:1F:C3:56:3D:0A:0B:76:78:C2:43:D7:C8:59:07:66:6A:26:5D:93:5A:71:A1:91:6B`), and Android accepts an
+  update only from the same key. A build signed with another key (a debug build you made yourself, an earlier private test build) cannot be
+  installed over it: uninstall first, which deletes the app's data. Make the backup file first (Settings > Advanced > Backup and restore).
 
 ## Building
 
