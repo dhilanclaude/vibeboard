@@ -90,4 +90,14 @@ class EmailTokensTest {
         commit("sam", "sam", "."); assertTrue(e.forget("sam")); assertFalse(e.forget("sam"))
         commit("next", "next", " "); assertEquals(listOf("next"), learned)
     }
+
+    @Test fun aWordHeldWhenTheStoreIsErasedIsNeverLearned() {
+        commit("see", "see", " "); commit("you", "see you", "."); assertEquals(listOf("see"), learned)   // "you" is held for the next commit
+        EmailTokens.resetAll()                                                                              // Forget all / Erase
+        commit("then", "see you. then", " ")
+        assertEquals(listOf("see", "then"), learned); assertTrue(kept.isEmpty())
+        // an "@" typed before the erase does not keep an address after it
+        at(); EmailTokens.resetAll(); commit("sam@example.com", "sam@example.com", " ")
+        assertTrue(kept.isEmpty())
+    }
 }

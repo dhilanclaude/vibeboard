@@ -423,6 +423,7 @@ object VbPersonal {
 
     /** "Forget everything I typed" (and "Erase collected data"): memory, file and backup copy, at once. */
     @JvmStatic fun forgetAll() {
+        dev.vibeboard.typing.EmailTokens.resetAll() // vibeboard: a word held for the next commit (EmailTokens) is not learned after the erase
         val r = rt
         try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
         model.clear()

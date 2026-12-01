@@ -14,17 +14,21 @@ class EmailTokens(private val keep: (String) -> Unit) {
     private val held = ArrayList<Held>(3)
     /** the user typed an "@" and what became of it is not known yet: text that was pasted, filled in or there before is never kept */
     private var armed = false
+    /** the erase generation this one has seen: when [resetAll] moved it, what is held is dropped before anything else happens */
+    private var seen = epoch
+    private fun current() { if (seen != epoch) { seen = epoch; reset() } }
 
     /** a character the user typed */
-    fun typed(codePoint: Int) { if (codePoint == '@'.code) armed = true }
+    fun typed(codePoint: Int) { current(); if (codePoint == '@'.code) armed = true }
     /** a key that puts in several characters ("@example.com") */
-    fun typedText(text: CharSequence) { if (text.contains('@')) armed = true }
+    fun typedText(text: CharSequence) { current(); if (text.contains('@')) armed = true }
 
     /**
      * A word is committed with [separator]; [text] is the text before the cursor, the word at its end; [learn] learns it. [mayHold]: it may be learned at all
      * (a word that may not goes to [learn] at once, which refuses it); [valid]: asked when a held word is learned later.
      */
     fun commit(word: String, text: CharSequence, separator: String?, mayHold: Boolean, valid: () -> Boolean, learn: Runnable) {
+        current()
         val run = Handles.tokenBefore(text)
         val last = held.lastOrNull()
         // the part of an address that follows a period is joined to it only when its "@" has come ("sam. jones@example." is "sam.jones@example." a moment later)
@@ -41,10 +45,11 @@ class EmailTokens(private val keep: (String) -> Unit) {
     }
 
     /** a learned address was picked from the strip ([form]): kept once more, the pieces typed of it are no words */
-    fun picked(form: String) { settle(form); armed = false; keep(form) }
+    fun picked(form: String) { current(); settle(form); armed = false; keep(form) }
 
     /** the field ends with [text] before the cursor: an address still being typed is kept, the words held are learned */
     fun fieldEnded(text: CharSequence) {
+        current()
         val run = Handles.tokenBefore(text)
         val form = if (armed) AddressRule.storedEmail(run) else null
         if (form != null) { settle(run); tokenEnded(form) } else flush()
@@ -52,10 +57,11 @@ class EmailTokens(private val keep: (String) -> Unit) {
     }
 
     /** the cursor jumped: what is before it now is not what was being typed */
-    fun cursorJumped() { flush(); armed = false }
+    fun cursorJumped() { current(); flush(); armed = false }
 
     /** [word] is unlearned (Backspace into it): true if it was held, and so was never learned */
     fun forget(word: String): Boolean {
+        current()
         val i = held.indexOfLast { it.word == word }
         if (i < 0) return false
         // only the part typed last can be unlearned and typed again; the ones before it stay held
@@ -64,7 +70,7 @@ class EmailTokens(private val keep: (String) -> Unit) {
     }
 
     /** nothing held is learned (the store was erased) */
-    fun reset() { held.clear(); armed = false }
+    fun reset() { held.clear(); armed = false; seen = epoch }
 
     private fun tokenEnded(form: String) { if (armed) keep(form); armed = false }
 
@@ -88,6 +94,11 @@ class EmailTokens(private val keep: (String) -> Unit) {
     companion object {
         /** the signs the keyboard commits a word at that may go on inside an address */
         const val INSIDE = "._%+-"
+
+        @Volatile private var epoch = 0
+
+        /** The store was erased (Forget all, Erase): every instance drops what it holds, at its next call, so a word held now is never learned after the erase. */
+        @JvmStatic fun resetAll() { epoch++ }
 
         /**
          * The connection's cached text [text] with the word at its end once: after a read from the editor inside a batch the cache can hold the composing word
