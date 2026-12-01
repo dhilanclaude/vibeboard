@@ -102,6 +102,61 @@ class SwipeDecoderTest {
         assertTrue(d.decode(trace("zoe"), emptyList(), uniform, 10).none { it.word == "zoe" })
     }
 
+    @Test fun theUsersOwnCountsWeighInThroughThePersonalLm() {
+        // "to" and "too" have the same path; the background prefers "to". A user who keeps writing "me too" gets "too" after "me", and only there
+        val d = SwipeDecoder(lex, geo)
+        val store = dev.vibeboard.engine.personal.PersonalModel()
+        repeat(60) { store.observe("me", null, null, 480_000L + it); store.observe("too", "me", null, 480_000L + it) }
+        repeat(60) { store.observe("to", "went", null, 480_000L + it) }
+        var on = true
+        val plm = dev.vibeboard.engine.personal.PersonalLm(unigram, { w -> unigram.score(emptyList(), listOf(w))[0] }, lex) { if (on) store else null }
+        assertEquals("to", d.decode(trace("to"), listOf("me"), unigram, 3).first().word)
+        val mine = d.decode(trace("to"), listOf("me"), plm, 3)
+        assertEquals("too", mine.first().word)
+        assertTrue(mine.first().logLm > mine.first().logLmBase)
+        assertEquals("to", d.decode(trace("to"), listOf("went"), plm, 3).first().word)
+        // the store switched off: exactly the background's order and scores, and no user part
+        on = false
+        val off = d.decode(trace("to"), listOf("me"), plm, 3); val bg = d.decode(trace("to"), listOf("me"), unigram, 3)
+        assertEquals(bg.map { it.word to it.score }, off.map { it.word to it.score })
+        assertTrue(off.all { it.logLm == it.logLmBase })
+    }
+
+    @Test fun aHintIsScoredEvenIfTheSearchDroppedItAndOnlyIfItFitsTheTrace() {
+        val p = SwipeParams(); p.beam = 1; p.prune = 0.0; p.retryBeam = 0; p.shortlist = 1                 // a search that loses nearly everything
+        val d = SwipeDecoder(lex, geo, p)
+        val sl = assertNotNull(d.shortlist(trace("hello")))
+        val ll = d.rescore(sl)
+        val missing = listOf("hello", "quiet", "the").filter { it !in sl.words }
+        assertTrue("quiet" in missing && "the" in missing)
+        val x = d.withHints(sl, ll, listOf("hello", "quiet", "the", "notaword", "q"))
+        assertTrue("hello" in x.sl.words, "${x.sl.words}")
+        assertTrue("quiet" !in x.sl.words && "the" !in x.sl.words && "notaword" !in x.sl.words, "${x.sl.words}")   // far from the trace, or in no lexicon
+        assertEquals(x.sl.words.size, x.logLik.size); assertEquals(x.sl.words.size, x.sl.words.toSet().size)
+        assertEquals(d.shapeOf(trace("hello"), "hello")!!, x.logLik[x.sl.words.indexOf("hello")], 1e-9)
+        assertEquals("hello", d.decode(trace("hello"), emptyList(), unigram, 3, listOf("hello")).first().word)
+        // no hints: exactly the search's own result
+        assertEquals(d.decode(trace("hello"), emptyList(), unigram, 3).map { it.word }, d.decode(trace("hello"), emptyList(), unigram, 3, emptyList()).map { it.word })
+    }
+
+    @Test fun hintsNeedAWordTheSearchFound() {
+        val p = SwipeParams(); p.beam = 1; p.prune = 0.0; p.retryBeam = 0; p.shortlist = 1                 // as in the test above: the search loses "hello"
+        val d = SwipeDecoder(lex, geo, p)
+        val sl = assertNotNull(d.shortlist(trace("hello")))
+        assertTrue("hello" !in sl.words && "hello" in d.withHints(sl, d.rescore(sl), listOf("hello")).sl.words)
+        val none = DoubleArray(sl.words.size) { Double.NEGATIVE_INFINITY }
+        assertEquals(sl.words, d.withHints(sl, none, listOf("hello")).sl.words, "nothing to hold a hint against: the caller tries another reading of the trace first")
+    }
+
+    @Test fun aWordOfTheUsersDictionaryIsNotWeighedAsTheUsersWriting() {
+        val d = SwipeDecoder(lex, geo)
+        d.userLex = dev.vibeboard.engine.decode.UserWords.build(lex, listOf("helmo" to 200))
+        val plm = dev.vibeboard.engine.personal.PersonalLm(unigram, { w -> unigram.score(emptyList(), listOf(w))[0] }, lex) { null }
+        val c = d.decode(trace("helmo"), emptyList(), plm, 10).first { it.word == "helmo" }
+        assertTrue(c.user && c.logLm > unigram.score(emptyList(), listOf("helmo"))[0], "the dictionary raises it")
+        assertEquals(c.logLm, c.logLmBase, 1e-9)                              // a background word, not a personal one
+    }
+
     @Test fun tapsAreNotSwipes() {
         val d = SwipeDecoder(lex, geo)
         assertTrue(d.decode(SwipeTrace(intArrayOf(500, 503), intArrayOf(300, 301), intArrayOf(0, 30)), emptyList(), uniform).isEmpty())

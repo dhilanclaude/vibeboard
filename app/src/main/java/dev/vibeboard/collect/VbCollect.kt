@@ -304,6 +304,7 @@ object VbCollect {
         SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // an app that restarts its input ends no field: its swipes are decided here, before the gate changes
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         closeGate(r) // ... then the gate is set for this one
@@ -334,6 +335,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
         dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyPriors.urlMove = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
@@ -348,6 +350,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.FnKeys.forget()
@@ -610,6 +613,7 @@ object VbCollect {
             val lc = dev.vibeboard.typing.LearnedCorrections
             val s = r.data.stats
             withDay["learned_corrections_pairs"] = lc.pairCount().toString()
+            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 50
             withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()

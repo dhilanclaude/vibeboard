@@ -65,7 +65,8 @@ object CollectCodec {
     /** 47: the comparison of key-target modes: header fields compare_modes, compare_modes_configs, compare_modes_acting, compare_modes_gamma, compare_modes_cap; counters modes.* (docs/vibeboard-collect-schema.md) */
     /** 48: tap position and key group: header fields kpos_positions, kpos_who, kpos_groups, kpos_whats, kpos_rare (the vocabulary); counters kpos.POSITION.WHO.GROUP.WHAT (docs/vibeboard-collect-schema.md) */
     /** 49: sampled taps gain kt_acro (0 an ordinary word; otherwise the kind of acronym-like word, 1 caps lock, 2 capitals typed with Shift, 3 the start of a learned all-capitals word, plus 4 when the reduced context weight decided the key and 8 when the other rule would have decided another key; -1 rows of earlier documents); counters acro.* (setting "Trust taps more in acronyms", vb_acronym_trust; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 125) */
-    const val SCHEMA = 49
+    /** 50: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
+    const val SCHEMA = 50
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -500,10 +501,9 @@ object CollectCodec {
                 }
                 "swipe_log" -> p.obj { m ->
                     if (m == "rows") {
-                        val nf = dev.vibeboard.swipe.SwipeLog.FIELDS.size
                         p.array {
                             val r = ArrayList<Int>(); p.array { _ -> r += p.int() }
-                            if (r.size == nf) stats.swipeLog.add(r.toIntArray())
+                            dev.vibeboard.swipe.SwipeLog.padded(r.toIntArray())?.let { stats.swipeLog.add(it) }
                         }
                     } else p.skip()
                 }
