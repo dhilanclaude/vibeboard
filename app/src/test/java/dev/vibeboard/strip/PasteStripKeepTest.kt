@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.strip
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** "Keep the paste suggestion until used or dismissed" (vb_strip_paste_keep) and the fields where no paste is offered. */
+class PasteStripKeepTest {
+    private fun offer(stamp: Long = 100L) = PasteOffer().also { it.sync(stamp) }
+
+    private fun inputs(
+        password: Boolean = false, private: Boolean = false, expired: Boolean = false, visible: Boolean = true,
+    ) = PasteStrip.Inputs(true, password, visible, true, false, false, false, false, false, false, private, expired)
+
+    @Test fun theSettingIsOffByDefaultAndTheTimeoutIsNone() {
+        assertFalse(PasteStrip.DEFAULT_KEEP)
+        assertEquals(0, PasteStrip.DEFAULT_KEEP_HOURS)
+        assertEquals(listOf(0, 1, 6, 24, 168), PasteStrip.KEEP_HOURS_CHOICES)
+    }
+
+    // the old rule is untouched while the setting is off
+
+    @Test fun offTypingStillEndsTheOffer() {
+        val o = offer()
+        o.onTyped(chipVisible = true)
+        assertFalse(o.visible())
+        o.onFieldStart()
+        assertFalse(o.visible())
+    }
+
+    // on
+
+    @Test fun keptTypingNeitherEndsNorHidesTheOffer() {
+        val o = offer()
+        o.onTyped(chipVisible = true, keep = true)
+        assertTrue(o.visible(keep = true))
+        o.onFieldStart()
+        assertTrue(o.visible(keep = true))
+        o.sync(100) // asked again: the same clip, the same offer
+        assertTrue(o.visible(keep = true))
+    }
+
+    @Test fun keptStillEndsWhenPasted() {
+        val o = offer()
+        o.onTyped(chipVisible = true, keep = true)
+        o.onPasted()
+        assertFalse(o.visible(keep = true))
+        o.sync(100)
+        assertFalse(o.visible(keep = true), "not offered again for that clip")
+    }
+
+    @Test fun keptStillEndsWhenDismissed() {
+        val o = offer()
+        o.onDismissed()
+        assertFalse(o.visible(keep = true))
+        o.onFieldStart(); o.sync(100)
+        assertFalse(o.visible(keep = true))
+    }
+
+    @Test fun keptIsReplacedByANewerCopy() {
+        val o = offer()
+        o.onTyped(chipVisible = true, keep = true)
+        o.sync(200)
+        assertTrue(o.visible(keep = true))
+        assertEquals(200L, o.stamp)
+    }
+
+    @Test fun anExpiredKeptOfferEnds() {
+        val o = offer()
+        o.onExpired()
+        assertFalse(o.visible(keep = true))
+        o.sync(100)
+        assertFalse(o.visible(keep = true))
+    }
+
+    // the clip's sensitivity
+
+    @Test fun aSensitiveClipIsNeverKept() {
+        assertTrue(PasteStrip.keeps(true, false))
+        assertFalse(PasteStrip.keeps(true, true), "marked sensitive (EXTRA_IS_SENSITIVE)")
+        assertFalse(PasteStrip.keeps(true, null), "cannot be told (before Android 7)")
+        assertFalse(PasteStrip.keeps(false, false), "setting off")
+    }
+
+    @Test fun aSensitiveClipFollowsTheOldRuleWhateverTheSetting() {
+        val keep = PasteStrip.keeps(true, true)
+        val o = offer()
+        o.onTyped(chipVisible = true, keep = keep)
+        assertFalse(o.visible(keep), "typing ended the offer of a sensitive clip")
+    }
+
+    // the timeout
+
+    private val hour = 3_600_000L
+    private val t0 = 1_800_000_000_000L
+
+    @Test fun noTimeoutNeverExpires() {
+        assertFalse(PasteStrip.expired(true, 0, t0, t0 + 400 * 24 * hour))
+    }
+
+    @Test fun aTimeoutExpiresAfterItsHours() {
+        assertFalse(PasteStrip.expired(true, 6, t0, t0 + 6 * hour))
+        assertTrue(PasteStrip.expired(true, 6, t0, t0 + 6 * hour + 1))
+        assertFalse(PasteStrip.expired(true, 168, t0, t0 + 167 * hour))
+        assertTrue(PasteStrip.expired(true, 168, t0, t0 + 169 * hour))
+    }
+
+    @Test fun aTimeoutOnlyAppliesToAKeptClip() {
+        assertFalse(PasteStrip.expired(false, 1, t0, t0 + 100 * hour))
+    }
+
+    @Test fun aClipWithoutARealStampNeverExpires() {
+        assertFalse(PasteStrip.expired(true, 1, 1L, t0 + 100 * hour))
+        assertFalse(PasteStrip.expired(true, 1, 0L, t0))
+    }
+
+    // fields
+
+    @Test fun noPasteInPasswordIncognitoOrNoLearningFields() {
+        assertTrue(PasteStrip.fieldAllowed(password = false, incognito = false, noLearning = false))
+        assertFalse(PasteStrip.fieldAllowed(password = true, incognito = false, noLearning = false))
+        assertFalse(PasteStrip.fieldAllowed(password = false, incognito = true, noLearning = false))
+        assertFalse(PasteStrip.fieldAllowed(password = false, incognito = false, noLearning = true))
+    }
+
+    @Test fun theRuleHidesTheChipInAPrivateFieldAndWhenExpired() {
+        assertTrue(PasteStrip.show(inputs()))
+        assertFalse(PasteStrip.show(inputs(password = true)))
+        assertFalse(PasteStrip.show(inputs(private = true)))
+        assertFalse(PasteStrip.show(inputs(expired = true)))
+        assertFalse(PasteStrip.show(inputs(visible = false)))
+    }
+
+    @Test fun aSensitiveOrPrivateCaseNeverGetsALongLivedChipTogether() {
+        // a private field: not shown whatever the keep flag; and keeps() is false for a sensitive clip, so neither path shows a kept chip
+        val keep = PasteStrip.keeps(true, false)
+        val o = offer(); o.onTyped(chipVisible = true, keep = keep)
+        assertTrue(o.visible(keep))
+        assertFalse(PasteStrip.show(inputs(private = true, visible = o.visible(keep))))
+    }
+}

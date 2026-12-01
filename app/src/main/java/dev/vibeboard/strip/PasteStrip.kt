@@ -9,16 +9,36 @@ package dev.vibeboard.strip
  * 3 minutes. Vibeboard's strip is rarely neutral in an empty field: the sentence-start predictions arrive a moment after the field opens and replace the chip
  * (they do not go through HeliBoard's check), completions replace it after the first letter. With the setting on HeliBoard's chip is never built (so there is
  * never more than one paste affordance) and this one takes the RIGHT slot of the strip, the third suggestion's, while the other two slots keep their suggestions.
+ * When there is no other suggestion to show, the chip is the whole strip: one wide button.
  *
  * There is no timer. The chip's life is a function of events on the clip ([PasteOffer]): a copy creates an offer; the offer is shown whenever a text field is
  * open and nothing has been typed in it since the field opened (or since the copy); it ends when the clip is pasted (by the chip or by any paste of the keyboard),
  * when a character is typed while the chip is visible (the user chose not to paste; the clip is not offered again), when the chip is swiped or long-pressed
- * away, or when a newer copy replaces the clip. Never in a password field; a clip that the app marked as sensitive shows the paste icon and dots, never any of
- * its text.
+ * away, or when a newer copy replaces the clip. Never in a password, incognito or no-learning field; a clip that the app marked as sensitive shows the paste icon
+ * and dots, never any of its text.
+ *
+ * "Keep the paste suggestion until used or dismissed" (`vb_strip_paste_keep`, off by default): typing no longer ends or hides the offer; it ends only when the clip
+ * is pasted, dismissed (the close button of the wide chip, a swipe or a long press), replaced by a newer copy, or older than the chosen timeout
+ * (`vb_strip_paste_keep_hours`, 0 = none). It never applies to a clip that Android marks as sensitive, nor to a clip whose sensitivity cannot be known (before
+ * Android 7): those keep the rule above.
  */
 object PasteStrip {
     const val PREF = "vb_strip_paste"
     const val DEFAULT = true
+
+    /** "Keep the paste suggestion until used or dismissed" */
+    const val PREF_KEEP = "vb_strip_paste_keep"
+    const val DEFAULT_KEEP = false
+
+    /** the optional timeout of the kept suggestion, in hours; 0 = until used or dismissed */
+    const val PREF_KEEP_HOURS = "vb_strip_paste_keep_hours"
+    const val DEFAULT_KEEP_HOURS = 0
+
+    /** the choices of [PREF_KEEP_HOURS]: no timeout, 1 hour, 6 hours, 1 day, 1 week */
+    val KEEP_HOURS_CHOICES: List<Int> = listOf(0, 1, 6, 24, 168)
+
+    /** a clip time stamp below this (a missing one, 1) is not a time: a clip with such a stamp never times out */
+    private const val MIN_REAL_STAMP = 1_000_000_000_000L
 
     /** the timestamp of the last clip whose offer ended (a number, no text): a restart of the keyboard does not bring an ended offer back */
     const val PREF_ENDED = "vb_strip_paste_ended"
@@ -32,8 +52,22 @@ object PasteStrip {
     val offer = PasteOffer()
 
     /**
+     * Whether the keep setting applies to this clip: the setting is on and Android says (and only if it says) that the clip is not sensitive.
+     * [sensitive] is `ClipboardManagerCompat.getClipSensitivity`: true = marked sensitive, false = not, null = cannot be told (before Android 7).
+     */
+    fun keeps(keepOn: Boolean, sensitive: Boolean?): Boolean = keepOn && sensitive == false
+
+    /** a kept clip older than [hours] (0 = never) at [nowMillis], for a clip copied at [stampMillis] */
+    fun expired(keeping: Boolean, hours: Int, stampMillis: Long, nowMillis: Long): Boolean =
+        keeping && hours > 0 && stampMillis >= MIN_REAL_STAMP && nowMillis - stampMillis > hours * 3_600_000L
+
+    /** whether the strip may offer a paste in this field at all: not in a password, incognito or no-learning field */
+    fun fieldAllowed(password: Boolean, incognito: Boolean, noLearning: Boolean): Boolean = !password && !incognito && !noLearning
+
+    /**
      * What the rule looks at besides the offer: [offerVisible] is [PasteOffer.visible]; [clipTextBlank] (only for a text clip), [numberField] and [clipIsNumber] keep
-     * text out of number fields like HeliBoard's chip; [composing] and [hasSelection] hide it while a word is being typed or text is selected.
+     * text out of number fields like HeliBoard's chip; [composing] and [hasSelection] hide it while a word is being typed or text is selected. [privateField]: the
+     * field is an incognito or no-learning one (a password field is [passwordField]).
      */
     class Inputs(
         val on: Boolean,
@@ -46,10 +80,12 @@ object PasteStrip {
         val clipIsNumber: Boolean,
         val composing: Boolean,
         val hasSelection: Boolean,
+        val privateField: Boolean = false,
+        val expired: Boolean = false,
     )
 
     fun show(i: Inputs): Boolean {
-        if (!i.on || i.passwordField || !i.offerVisible || i.composing || i.hasSelection) return false
+        if (!i.on || i.passwordField || i.privateField || i.expired || !i.offerVisible || i.composing || i.hasSelection) return false
         return if (i.clipHasText) !i.clipTextBlank && !(i.numberField && !i.clipIsNumber)
         else i.clipHasImage && !i.numberField
     }
@@ -74,8 +110,8 @@ class PasteOffer(var endedStamp: Long = 0L) {
     var live = false; private set
     var typedSince = false; private set
 
-    /** shown now (in a field that qualifies): the offer is live and nothing was typed since the field opened or since the copy */
-    fun visible() = live && !typedSince
+    /** shown now (in a field that qualifies): the offer is live and nothing was typed since the field opened or since the copy; with [keep] typing does not hide it */
+    fun visible(keep: Boolean = false) = live && (keep || !typedSince)
 
     /** the clip now on the clipboard: a different clip than the offer's is a new copy (a newer copy replaces the offer; one that was never offered gets one) */
     fun sync(clipStamp: Long) {
@@ -88,17 +124,20 @@ class PasteOffer(var endedStamp: Long = 0L) {
     /** a text field opened (or restarted): typing starts counting from here */
     fun onFieldStart() { typedSince = false }
 
-    /** a character was typed; with the chip visible that is the user's choice not to paste: the offer ends */
-    fun onTyped(chipVisible: Boolean) {
-        if (chipVisible && visible()) end()
+    /** a character was typed; with the chip visible that is the user's choice not to paste: the offer ends (unless the clip is [keep]ed) */
+    fun onTyped(chipVisible: Boolean, keep: Boolean = false) {
+        if (chipVisible && visible(keep) && !keep) end()
         typedSince = true
     }
 
     /** the clip was pasted, by the chip or by any other paste of the keyboard */
     fun onPasted() = end()
 
-    /** swiped or long-pressed away */
+    /** swiped, long-pressed or closed away */
     fun onDismissed() = end()
+
+    /** the kept clip is older than the chosen timeout */
+    fun onExpired() = end()
 
     private fun end() {
         if (!live) return

@@ -279,8 +279,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     /** vibeboard: the paste chip (setting vb_strip_paste, dev.vibeboard.strip.PasteStrip) in the last slot of the strip, the third suggestion's. A strip of three suggestions
-     *  keeps its first two; one suggestion keeps two thirds; an empty or punctuation strip keeps only the left two thirds blank. */
-    fun vbSetPasteChip(chip: View) {
+     *  keeps its first two; one suggestion keeps two thirds; an empty or punctuation strip: the chip alone, the whole width. */
+    fun vbSetPasteChip(chip: View, keep: Boolean = false) {
         val n = suggestionsStrip.childCount
         fun params(weight: Float) = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight)
         if (n == 5) {
@@ -291,9 +291,10 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestionsStrip.getChildAt(0).layoutParams = params(2f)
             suggestionsStrip.addView(chip, params(1f))
         } else {
+            // no other suggestion to show: the chip is the whole bar, one wide button (with a close button while the clip is kept: the way to dismiss it)
             suggestionsStrip.removeAllViews()
-            suggestionsStrip.addView(View(context), params(2f))
             suggestionsStrip.addView(chip, params(1f))
+            if (keep) chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
         }
         if (!toolbarContainer.isVisible) suggestionsStrip.isVisible = true
     }

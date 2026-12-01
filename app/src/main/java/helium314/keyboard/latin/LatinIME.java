@@ -1453,7 +1453,7 @@ public class LatinIME extends InputMethodService implements
         if (!hasSuggestionStripView() || !mClipboardHistoryManager.vbPasteOn()) return;
         final View chip = mClipboardHistoryManager.vbPasteChip(getCurrentInputEditorInfo(), mInputLogic.vbPasteBlocked(), mSuggestionStripView);
         if (chip == null) return;
-        mSuggestionStripView.vbSetPasteChip(chip);
+        mSuggestionStripView.vbSetPasteChip(chip, mClipboardHistoryManager.vbKeepActive());
         dev.vibeboard.inspect.SuggestInspector.picture("paste chip", java.util.Arrays.asList(null, null, "(paste)"), false, null, null); // vibeboard: the chip took the right slot
         if (mSettings.getCurrent().mAutoHideToolbar) mSuggestionStripView.setToolbarVisibility(false);
         mVbPasteChipShown = mSuggestionStripView.vbStripShown();
