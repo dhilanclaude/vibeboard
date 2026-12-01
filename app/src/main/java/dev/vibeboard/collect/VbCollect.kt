@@ -191,6 +191,9 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
+        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default)
+        if (fnOn) r.executor.execute { try { dev.vibeboard.engine.FnKeys.load(r.data.stats.counterSums(dev.vibeboard.engine.FnKeys.PREFIX)) } catch (_: Throwable) {} }
+        if (fnOn != dev.vibeboard.engine.FnKeys.on) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
@@ -297,6 +300,7 @@ object VbCollect {
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.engine.KeyPriors.fieldIdentity(editorInfo?.let { "${it.packageName}/${it.fieldId}/${it.fieldName}/${it.inputType}/${it.imeOptions}" }) /* "Pause key resizing" ends with another field */; dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) // the hidden test hook (off by default)
+        dev.vibeboard.engine.FnKeys.forget() // an app that restarts its input ends no field
         SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
         readConfig(r, context.prefs())
         val cls = fieldClassOf(context, editorInfo, sv)
@@ -334,6 +338,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.urlMove = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.FnKeys.forget()
         r.collector.endField()
         latest = null
         forgetWordState()
@@ -345,6 +350,7 @@ object VbCollect {
     @JvmStatic fun keyboardHidden() = safe { r ->
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
+        dev.vibeboard.engine.FnKeys.forget()
         r.collector.keyboardHidden()
         latest = null
         if (r.collector.seeing) dev.vibeboard.shadow.DecoderShadow.idleMoment()
@@ -652,7 +658,8 @@ object VbCollect {
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
-            r.executor.execute { try { r.store().erase(); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
+            dev.vibeboard.engine.FnKeys.erased()
+            r.executor.execute { try { r.store().erase(); dev.vibeboard.engine.FnKeys.load(emptyMap()); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
             r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else
             try { dev.vibeboard.personal.VbPersonal.forgetAll() } catch (_: Throwable) {} // vibeboard: and the personal language store

@@ -25,6 +25,7 @@ release candidates built from `main` (`0.3.1-rc8`) are not published as releases
   letter and the word correction leaves the word alone, so "the LLM and the GPU" stays as typed.
   The key-shape picture and the moving labels follow it: they are drawn with the same reduced weight from the moment the word becomes acronym-like until it stops.
 - **Setup asks how the keys should adapt** (Balanced, the default, or Free), with a picture of each, after the language model step and before the switch to the keyboard. Skipping the step keeps Balanced; the choice can be changed later in Settings > Typing accuracy > Key targets.
+- **Key targets over function keys** (Settings > Typing accuracy, off by default; pull request #5 by dmanam): with it on, a tap near the edge of Shift, 123, the language key, Emoji, Backspace or Enter may go to the letter, space bar, comma or period beside it, when the likely next key says so. Off, nothing changes and nothing is counted. In an acronym-like word the function keys use the same reduced context as the letters.
 - The language model's answer for the word you are typing comes before the model's key table for the next word.
 - More tests before a release: the keyboard at rest with the shipped settings and every combination of changed defaults are checked, so that
   the distorted key areas of 0.3.1-rc2 cannot return unnoticed. No default setting changed.

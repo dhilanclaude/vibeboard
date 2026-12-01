@@ -45,8 +45,20 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.TOUCH_TAIL_SCALE | 4.0 | public | as TOUCH_TAIL_WEIGHT |
 | TapFieldParams.MAX_TAIL_WEIGHT | 0.2 | assumption | bound of the option |
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
+| TapField.KEEP | Int.MIN_VALUE | design | sentinel: a function key keeps the touch |
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
+
+## FunctionKeys.kt (key targets over the function keys)
+
+| constant | value | class | source |
+|---|---|---|---|
+| FunctionKeys.SHARE_WEIGHT | 300.0 | assumption | pseudo-presses of the starting share of a function key (round; a few days of typing outweigh it) |
+| FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
+| FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
+| FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
+| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
+| FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 
 ## SpaceEdge.kt (the space bar's learned edge)
 

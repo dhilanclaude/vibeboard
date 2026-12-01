@@ -35,6 +35,7 @@ object VbTouch {
         var priorState = 0
         /** the stock key under the touch and the static rule's key where the prior changed it (Tap.stockCode, Tap.staticCode) */
         var stockCode = Tap.NO_CODE
+        var fromFunction = false
         var staticCode = Tap.NO_CODE
         /** the key prior snapshot of the touch (Tap.priorSnap) */
         var priorSnap: Any? = null
@@ -108,6 +109,7 @@ object VbTouch {
             if (key != null) try { dev.vibeboard.predict.VbPredict.specAtDown(key.code) } catch (_: Throwable) {}
             s.staticCode = if (prior == dev.vibeboard.engine.KeyPriors.READY_CHANGED && static != Tap.NO_CODE) mapKey(static) else Tap.NO_CODE
             s.stockCode = (stockKey ?: key)?.let { mapKey(it.code) } ?: Tap.NO_CODE
+            s.fromFunction = key != null && stockKey != null && stockKey !== key && dev.vibeboard.engine.FnKeys.kindOf(stockKey.code) != null
             s.engineActive = key != null && stockKey != null
             s.engineDiffers = s.engineActive && stockKey!!.code != key!!.code
         } catch (_: Throwable) {}
@@ -144,13 +146,14 @@ object VbTouch {
             tap.upMs = upMs
             tap.priorState = s.priorState
             dev.vibeboard.engine.KeyPriors.unpackInfo(s.priorInfo, tap)
+            tap.fromFunction = s.fromFunction
             tap.acroInfo = s.acroInfo; tap.acroAlt = s.acroAlt
             tap.stockCode = s.stockCode; tap.staticCode = s.staticCode; tap.priorSnap = s.priorSnap
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
             if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {
                 tap.engineGained = true // only the bar's movable top edge can turn a letter press into Space
-                VbCollect.countOnly(Counter.ENGINE_SPACE_GAINED)
+                if (!s.fromFunction) VbCollect.countOnly(Counter.ENGINE_SPACE_GAINED)
             }
             if (s.engineActive) {
                 val row = geometry.rowOf(tap.code)

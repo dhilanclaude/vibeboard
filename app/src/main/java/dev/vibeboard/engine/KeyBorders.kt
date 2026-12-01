@@ -45,7 +45,9 @@ object KeyBorders {
                  val owned: IntArray,
                  /** the offset from the printed middle of each outlined key to the middle of its shape, by sorted code ([labelCodes]), and the offset of the shape's top / middle for the preview */
                  val labelCodes: IntArray, val labelDx: FloatArray, val labelDy: FloatArray, val previewDx: FloatArray, val previewDy: FloatArray,
-                 val labelTargets: HashMap<Int, FloatArray>, val covered: Set<Int>, val pathCode: IntArray)
+                 val labelTargets: HashMap<Int, FloatArray>, val covered: Set<Int>, val pathCode: IntArray,
+                 /** "Key targets over function keys": what the letters took of the function keys [bitten] (view px, with the gap between keys), null: nothing */
+                 val bite: Path? = null, val bitten: Array<Key> = emptyArray())
 
     // ---- the look of the theme's key (main thread)
 
@@ -126,6 +128,9 @@ object KeyBorders {
         val cx = -padL; val cy = -padT
         val mover = BooleanArray(n + 1) { it > 0 && Keys.isAlignable(VbTouch.mapKey(ki.keys[it - 1].code)) && ki.keys[it - 1].backgroundType == Key.BACKGROUND_TYPE_NORMAL }
         val isMover = { l: Int -> l > 0 && l <= n && mover[l] }
+        // "Key targets over function keys": the function keys that can lose area (their stock background is then drawn without the part a letter took, [biteFor])
+        val giver = BooleanArray(n + 1) { it > 0 && !printed && FnKeys.plays(keyboard, ki.keys[it - 1]) }
+        val gives = { l: Int -> l > 0 && l <= n && giver[l] }
         val dec = KeyViz.decider(keyboard, cx, cy, hit, prior, ki, printed)
         // the printed cell of every key (the key and half its gap at each side, the whole vertical gap below), 1 px wider than it is (the printed cells of a keyboard may miss each other by a pixel):
         // a pixel outside the cell of its own printed key belongs to no key (the margins of a row that the stock hit boxes give to the edge key), so a key is never drawn into them
@@ -137,7 +142,7 @@ object KeyBorders {
             val sl = if (s == null) 0 else ki.index[s] ?: 0
             if (sl == 0) 0 else {
                 val kx = x + cx; val ky = y + cy; val o = 4 * (sl - 1)
-                if (kx < cl[o] || ky < cl[o + 1] || kx >= cl[o + 2] || ky >= cl[o + 3]) 0 else KeyOutlines.partition(sl, dec.at(x, y), isMover)
+                if (kx < cl[o] || ky < cl[o + 1] || kx >= cl[o + 2] || ky >= cl[o + 3]) 0 else KeyOutlines.partition(sl, dec.at(x, y), isMover, gives)
             }
         }
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
@@ -152,13 +157,13 @@ object KeyBorders {
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
         val res = KeyOutlines.build(b, isMover, bounds, KeyOutlines.Look(ref.horizontalGap / 2f, ref.verticalGap.toFloat(), look.radius, 0.06f * ref.width * ref.height))
         val t2 = System.nanoTime()
-        return assemble(keyboard, ki, res, mover, padL, padT, look).also { phases = "trace %.0f, outlines %.0f, paths %.0f ms".format((t1 - t0) / 1e6, (t2 - t1) / 1e6, (System.nanoTime() - t2) / 1e6) }
+        return assemble(keyboard, ki, res, mover, padL, padT, look, giver).also { phases = "trace %.0f, outlines %.0f, paths %.0f ms".format((t1 - t0) / 1e6, (t2 - t1) / 1e6, (System.nanoTime() - t2) / 1e6) }
     }
 
     /** the last picture's time by phase (render thread; debug log) */
     @Volatile @JvmField var phases = ""
 
-    private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look): Shapes {
+    private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look, giver: BooleanArray): Shapes {
         val outs = res.outlines
         // one path per key (its outlines, the holes of an island of another key cut out by the even-odd rule)
         val labels = ArrayList<Int>(); for (o in outs) if (o.label !in labels) labels.add(o.label)
@@ -204,7 +209,42 @@ object KeyBorders {
             targets[pr.first] = floatArrayOf(ldx[i], ldy[i])
         }
         val pc = IntArray(labels.size) { VbTouch.mapKey(ki.keys[labels[it] - 1].code) }
-        return Shapes(look, outs, paths, tops, allBase, allTop, ownedList.toIntArray(), lc, ldx, ldy, pdx, pdy, targets, coveredSet, pc)
+        val bitten = ArrayList<Key>()
+        val bite = if (giver.any { it }) biteOf(ki, outs, labels, paths, giver, padL, padT, bitten) else null
+        return Shapes(look, outs, paths, tops, allBase, allTop, ownedList.toIntArray(), lc, ldx, ldy, pdx, pdy, targets, coveredSet, pc, bite, bitten.toTypedArray())
+    }
+
+    /** the letters' shapes that reach into a function key, widened by the gap between keys; the function keys they reach into are added to [bitten] */
+    private fun biteOf(ki: KeyViz.KeyIndex, outs: List<KeyOutlines.Outline>, labels: List<Int>, paths: Array<Path>, giver: BooleanArray, padL: Int, padT: Int, bitten: ArrayList<Key>): Path? {
+        val took = HashSet<Int>()
+        for (l in 1..ki.keys.size) {
+            if (!giver[l]) continue
+            val k = ki.keys[l - 1]
+            val x0 = k.x + padL + BITE_MIN; val x1 = k.x + padL + k.width - BITE_MIN; val y0 = k.y + padT + BITE_MIN; val y1 = k.y + padT + k.height - BITE_MIN
+            var any = false
+            for (o in outs) if (!o.hole && (0 until o.size).any { o.xs[it] > x0 && o.xs[it] < x1 && o.ys[it] > y0 && o.ys[it] < y1 }) { took.add(o.label); any = true }
+            if (any) bitten.add(k)
+        }
+        if (took.isEmpty()) return null
+        val gap = ki.keys.firstOrNull { ki.rule[ki.index[it] ?: 0] }?.horizontalGap ?: 0
+        val pen = Paint().apply { style = Paint.Style.FILL_AND_STROKE; strokeWidth = 2f * gap; strokeJoin = Paint.Join.ROUND }
+        val out = Path(); val wide = Path()
+        for (i in labels.indices) {
+            if (labels[i] !in took) continue
+            if (gap <= 0 || !pen.getFillPath(paths[i], wide)) wide.set(paths[i])
+            if (!out.op(wide, Path.Op.UNION)) out.addPath(wide)
+        }
+        return out
+    }
+    /** a shape reaches into a function key from this depth on (px) */
+    private const val BITE_MIN = 3
+
+    /** what the drawing of the function key [key]'s background leaves out in this pass (main thread; view px), null: nothing */
+    @JvmStatic fun biteFor(key: Key): Path? {
+        val sh = applied ?: return null
+        if (sh.bite == null || owned == null) return null
+        for (k in sh.bitten) if (k === key) return sh.bite
+        return null
     }
 
     // ---- drawing (main thread)

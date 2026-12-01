@@ -113,6 +113,8 @@ object VbSearch {
             "key targets overlay language model compare $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_SHAPES, R.string.vb_show_key_shapes_title, R.string.vb_show_key_shapes_summary,
             "key targets shapes outlines borders regions lines draw show visualize", VbScreen.TYPING),
+        VbEntry(dev.vibeboard.engine.FnKeys.PREF, R.string.vb_function_keys_title, R.string.vb_function_keys_summary,
+            "key targets shapes function keys shift emoji enter backspace 123 symbols language accidental press slip", VbScreen.TYPING),
         VbEntry(KeyViz.PREF_EXACT, R.string.vb_show_key_targets_exact_title, R.string.vb_show_key_targets_exact_summary,
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.typing.AcroWord.PREF, R.string.vb_acronym_trust_title, R.string.vb_acronym_trust_summary,
