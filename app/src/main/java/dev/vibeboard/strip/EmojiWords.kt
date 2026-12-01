@@ -8,8 +8,8 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The words that have an emoji ("Emoji for what you type", [EmojiStrip]): names, aliases and descriptive words of emoji and common words of messages, each with the one
- * emoji shown for it. The list is the asset [ASSET], built by tools/emoji-words (sources and licenses: NOTICE). English only. It is read once, on a thread of its
+ * The words that have an emoji ("Suggest emojis", [EmojiStrip]): names, aliases and descriptive words of emoji and common words of messages, each with the one
+ * emoji for it and its strength, how much the word speaks for the emoji ([EmojiWeights.value]). The list is the asset [ASSET], built by tools/emoji-words (sources and licenses: NOTICE). English only. It is read once, on a thread of its
  * own, when the setting is on; until then there is no emoji.
  */
 object EmojiWords {
@@ -18,10 +18,13 @@ object EmojiWords {
     /** the longest phrase of the list, in words */
     const val MAX_WORDS = 5
 
-    @Volatile private var table: Map<String, String>? = null
+    class Entry(val emoji: String, val strength: Double)
+
+    @Volatile private var table: Map<String, Entry>? = null
     private val started = AtomicBoolean(false)
 
-    fun ready() = table != null
+    /** whether the list is for the language; elsewhere the emoji come from an installed emoji dictionary */
+    @JvmStatic fun covers(locale: Locale) = locale.language == "en"
 
     @JvmStatic fun load(context: Context) {
         if (table != null || !started.compareAndSet(false, true)) return
@@ -36,20 +39,20 @@ object EmojiWords {
         }, "emoji-words").start()
     }
 
-    fun parse(lines: Sequence<String>): Map<String, String> {
-        val m = HashMap<String, String>(8192)
+    fun parse(lines: Sequence<String>): Map<String, Entry> {
+        val m = HashMap<String, Entry>(8192)
         for (l in lines) {
-            val t = l.indexOf('\t')
-            if (t > 0 && t < l.length - 1) m[l.substring(0, t)] = l.substring(t + 1)
+            val f = l.split('\t')
+            if (f.size == 3) m[f[0]] = Entry(f[1], (f[2].toIntOrNull() ?: continue) / 10.0)
         }
         return m
     }
 
     /** the emoji for [phrase] (a word, or words with single spaces; any case), null if there is none or the phone cannot show it */
-    fun lookup(phrase: String): String? {
+    fun lookup(phrase: String): Entry? {
         val t = table ?: return null
         val p = phrase.lowercase(Locale.ROOT).replace('’', '\'')
-        return (t[p] ?: singular(p)?.let { t[it] })?.takeUnless { SupportedEmojis.isUnsupported(it) }
+        return (t[p] ?: singular(p)?.let { t[it] })?.takeUnless { SupportedEmojis.isUnsupported(it.emoji) }
     }
 
     /** the singular an English plural may have ("pizzas", "boxes", "cherries"); only for words the list does not have */
@@ -61,5 +64,5 @@ object EmojiWords {
     }
 
     /** tests: the list as it is in the asset, or null to forget it */
-    fun setForTest(words: Map<String, String>?) { table = words; started.set(words != null) }
+    fun setForTest(words: Map<String, Entry>?) { table = words; started.set(words != null) }
 }

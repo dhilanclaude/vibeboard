@@ -314,3 +314,13 @@ none tracks, spots, twist, filling, packing, wrap, wrapped, curve, container, fa
 none automated, recreational, beginner, attraction, demonstration, loop, proof, trouble, contest, bargain, magnetic, suit, dish, speak, secure, navigation, wall
 none sow, gua, lai, mao, imp, nib, awe, bad, jew, shoot, sexy, cog, gua pi mao, tuk, sly
 🩸 blood
+
+# words that are written for many other reasons: the emoji has to fit the more
+weak check, look, looking, sure, think, thinking, done, call, calling, work, job, office, business, text, texting, note, notes, write, writing, read
+weak reading, study, film, key, keys, drive, driving, run, running, walk, walking, wait, waiting, time, stop, rich, smart, strong, strength, win, won
+weak picture, pictures, watch, water, drop, phone, mobile, computer, door, bed, bedroom, food, eat, eating, cook, cooking, game, games, playing, mad
+weak crazy, great, good, nice, cool, hot, cold, perfect, alright, agree, agreed, welcome, hopefully, finally, whatever, exactly, totally, absolutely
+weak careful, wrong, cancel, important, question, finished, completed, expensive, money, paid, deal, dead, hurry, summer, winter, spring, weather, morning
+weak night, home, house, school, college, university, degree, car, bus, train, plane, family, mother, father, mail, email, date, schedule, calendar
+weak appointment, song, songs, movie, movies, photo, photos, travel, trip, flight, flying, ok, okay, yes, yeah, yep, yup, earth, world, sea, king, present
+weak presents, light bulb, help, hundred, touched, chill, trash, garbage, locked, lock, mask

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """
-Builds app/src/main/assets/emoji-words-en.txt, the words of "Emoji for what you type" (dev.vibeboard.strip.EmojiWords): one line per word or phrase, a tab and
-the one emoji shown for it. Sorted by the UTF-8 bytes of the word.
+Builds app/src/main/assets/emoji-words-en.txt, the words of "Emoji for what you type" (dev.vibeboard.strip.EmojiWords): one line per word or phrase, a tab,
+the one emoji for it, a tab and its strength (tenths). Sorted by the UTF-8 bytes of the word.
 
   build.py SOURCES_DIR [--explain WORD ...]
 
@@ -19,6 +19,7 @@ VS, ZWJ = chr(0xfe0f), chr(0x200d)
 MAX_WORDS = 5
 MAX_CHARS = 36
 MIN_SCORE = 45
+MIN_STRENGTH = 1.0
 
 
 def bare(e): return e.replace(VS, '')
@@ -34,6 +35,15 @@ def usable(w):
     ws = w.split(' ')
     return (0 < len(ws) <= MAX_WORDS and len(w) <= MAX_CHARS and all(re.fullmatch(r"[^\W\d_]+(?:'[^\W\d_]+)*", x) for x in ws)
             and (len(ws) > 1 or len(w) >= 2) and all(ord(c) < 0x250 for c in w))
+
+
+def frequencies(d):
+    """how common a word is in the keyboard's English dictionary, on its scale (0 to 255, logarithmic)"""
+    f = {}
+    for line in open(os.path.join(d, 'main_en_US.combined'), encoding='utf-8'):
+        m = re.match(r' word=([^,]+),f=(\d+)', line)
+        if m: f[m.group(1).lower()] = max(f.get(m.group(1).lower(), 0), int(m.group(2)))
+    return f
 
 
 def check_sources(d):
@@ -56,24 +66,27 @@ def keyboard_emojis():
 
 
 def read_preferred():
-    words, popular = {}, []
+    words, popular, weak = {}, [], set()
     for line in open(os.path.join(HERE, 'preferred-en.txt'), encoding='utf-8'):
         line = line.rstrip('\n')
         if not line.strip() or line.startswith('#'): continue
         e, rest = line.split(' ', 1)
         if e == 'popular': popular += rest.split()
+        elif e == 'weak': weak.update(norm(w) for w in rest.split(','))
         else:
             for w in rest.split(','):
                 w = norm(w)
                 if w in words: sys.exit(f'preferred-en.txt: "{w}" twice')
                 words[w] = e
-    return words, popular
+    missing = [w for w in weak if words.get(w, 'none') == 'none']
+    if missing: sys.exit(f'preferred-en.txt: weak, but without an emoji of its own: {missing}')
+    return words, popular, weak
 
 
 def build(d):
     emojis = keyboard_emojis()
     order = {e: i for i, e in enumerate(emojis)}
-    preferred, popular = read_preferred()
+    preferred, popular, weak = read_preferred()
     pop = {bare(e): i for i, e in enumerate(popular)}
     score = {}   # word -> emoji -> {reason: points}
 
@@ -119,6 +132,17 @@ def build(d):
         if n.startswith(('man ', 'woman ', 'men ', 'women ')): t -= 10
         return t
 
+    freq = frequencies(d)
+
+    def strength(w, e, by_hand):
+        # how much the word speaks for the emoji: how well it fits, how much the emoji is used, how rare the word is (people write "time" for many reasons, "pizza" for one).
+        # One more is twice the weight (EmojiWeights.value).
+        r = score.get(w, {}).get(e, {})
+        fit = 0.8 if w in weak else 2.6 if by_hand else 2.0 if 'name' in r else 1.6 if 'alias' in r or 'name2' in r else 1.2 if r.get('lib', 0) >= 50 else 0.4
+        use = 0 if e not in pop else 1.56 if pop[e] < 25 else 0.9
+        common = max(0.0, (max(freq.get(x, 30) for x in w.split(' ')) - 60) / 25) if ' ' not in w else max(0.0, (min(freq.get(x, 30) for x in w.split(' ')) - 60) / 25 - 1)
+        return 3 + fit + use - common
+
     out = {}
     for w in sorted(score):
         best = max(score[w], key=lambda e: (total(w, e), -order[e]))
@@ -130,7 +154,9 @@ def build(d):
             if bare(e) not in emojis: sys.exit(f'preferred-en.txt: {e} is not in the panel')
             if not usable(w): sys.exit(f'preferred-en.txt: "{w}" cannot be typed as a word')
             out[w] = bare(e)
-    return {w: emojis[e] for w, e in out.items()}, score, total
+    by_hand = {w for w, e in preferred.items() if e != 'none'}
+    rated = {w: (emojis[e], strength(w, e, w in by_hand)) for w, e in out.items()}
+    return {w: r for w, r in rated.items() if r[1] >= MIN_STRENGTH}, score, total
 
 
 def main():
@@ -144,8 +170,8 @@ def main():
             print(w, out.get(w), [(e, round(total(w, e)), score[w][e]) for e in top])
         return
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
-        for w in sorted(out, key=lambda x: x.encode('utf-8')): f.write(f'{w}\t{out[w]}\n')
-    print(len(out), 'words,', len(set(out.values())), 'emoji,', os.path.getsize(OUT), 'bytes')
+        for w in sorted(out, key=lambda x: x.encode('utf-8')): f.write(f'{w}\t{out[w][0]}\t{round(out[w][1] * 10)}\n')
+    print(len(out), 'words,', len({e for e, _ in out.values()}), 'emoji,', os.path.getsize(OUT), 'bytes')
 
 
 main()

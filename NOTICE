@@ -82,6 +82,7 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT license text that applies to th
      common/annotationsDerived/en.xml), Unicode License v3 (below), Copyright (c) 2001-2026 Unicode, Inc.
    - gemoji (https://github.com/github/gemoji, db/emoji.json), MIT License, Copyright (c) 2019 GitHub, Inc.
    - emojilib (https://github.com/muan/emojilib, dist/emoji-en-US.json), MIT License, Copyright (c) 2014 Mu-An Chiou
+   - the word frequencies of the AOSP/OpenBoard English word list (item 1), for the strengths
    and tools/emoji-words/preferred-en.txt, which is original work for this project. The exact revisions are in tools/emoji-words/sources.txt.
 
 MIT License (applies to items 1 (the Khipro table), 2, 3, 4 (hh-rlhf), 5 and 9 (gemoji, emojilib), with the copyright lines given there)

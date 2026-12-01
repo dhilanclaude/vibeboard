@@ -8,13 +8,13 @@ import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import androidx.core.content.edit
 import dev.vibeboard.settings.oldDefaults
-import dev.vibeboard.strip.EmojiStrip
 import dev.vibeboard.strip.EmojiWords
 import helium314.keyboard.ShadowBinaryDictionaryUtils
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.FakeDictionary.word
 import helium314.keyboard.latin.suggestions.SuggestionStripView
+import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,7 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
-/** "Emoji for what you type" with the real keyboard view, touch events and suggestion strip: typed, shown in the right slot, tapped. */
+/** "Suggest emojis" with the real keyboard view, touch events and suggestion strip: typed, shown in the right slot, tapped. */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowInputMethodService::class, ShadowLooper::class, VbShadowFacilitator::class, ShadowBinaryDictionaryUtils::class])
 class VbEmojiStripTouchTest {
@@ -55,12 +55,12 @@ class VbEmojiStripTouchTest {
         FakeDictionary.typing["pizza"] = listOf(word("pizza"), word("pizzas", 900000), word("piazza", 800000))
         FakeDictionary.defaultTyping = listOf(word("so"), word("song", 900000))
         FakeDictionary.nextWord = listOf(word("the"), word("and", 900000), word("is", 800000))
-        EmojiWords.setForTest(mapOf("pizza" to "🍕"))
+        EmojiWords.setForTest(mapOf("pizza" to EmojiWords.Entry("🍕", 4.0)))
         field()
     }
 
     private fun field(on: Boolean = true) {
-        ime.prefs().edit { clear(); oldDefaults(); putBoolean(EmojiStrip.PREF, on) }
+        ime.prefs().edit { clear(); oldDefaults(); putBoolean(Settings.PREF_SUGGEST_EMOJIS, on) }
         ShadowInputMethodService.text = ""; ShadowInputMethodService.selectionStart = 0; ShadowInputMethodService.selectionEnd = 0
         ShadowInputMethodService.currentInputType = InputType.TYPE_CLASS_TEXT
         val ei = EditorInfo(); ei.inputType = InputType.TYPE_CLASS_TEXT

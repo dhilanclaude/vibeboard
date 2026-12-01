@@ -13,10 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Not yet in a published build (on the main branch)
 
-- **Emoji for what you type** (Settings > Text correction, on by default). When the word you type, or are about to type, has an emoji (its name, an
-  alias or a descriptive word: pizza, lol, tada, birthday cake, France), the emoji takes the place of the third suggestion; there is never more than
-  one. Tapping it replaces the word while you type it and adds the emoji after a space. The word list is built in (English, about 4,100 words and
-  phrases); in other languages an installed emoji dictionary is used the same way. Suggestions, autocorrection and what Space inserts do not change.
+- **Suggest emojis works now, with a list of its own** (Settings > Text correction, "Suggest emojis", on by default as before). The emoji of a downloaded
+  emoji dictionary came after the words of the strip and were never seen. Now an emoji that fits the word you type, or will likely type, can take the
+  place of the third suggestion when it is the better offer; there is never more than one. Tapping it replaces the word while you type it and adds the emoji
+  after a space. The list is built in (English, about 3,900 words and phrases) and replaces the emoji dictionary in English suggestions; other languages
+  use an installed emoji dictionary. Suggestions, autocorrection and what Space inserts do not change. Emoji search is as it was.
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 

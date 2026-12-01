@@ -1,4089 +1,3897 @@
-a button	🅰️
-a button blood type	🅰️
-ab button	🆎
-ab button blood type	🆎
-abacus	🧮
-abcd	🔡
-absentminded	😶‍🌫️
-absolutely	💯
-absorbing	🧽
-accessibility	♿
-accordion	🪗
-achoo	🤧
-adhesive bandage	🩹
-admission	🎫
-admission tickets	🎟️
-adorable	🥰
-adore	🥰
-aerial tramway	🚡
-aesculapius	⚕️
-aesthetic	✨
-afghanistan	🇦🇫
-afraid	😨
-afro	🪮
-agree	👍
-agreed	👍
-agreement	🤝
-ai	🤖
-aid	⛑️
-airplane	✈️
-airplane arrival	🛬
-airplane departure	🛫
-airport	✈️
-aland islands	🇦🇽
-alarm	⏰
-alarm clock	⏰
-albania	🇦🇱
-alembic	⚗️
-alert	🚨
-algeria	🇩🇿
-alien	👽
-alien monster	👾
-allergies	🤧
-alpaca	🦙
-alphabet	🔤
-alright	👌
-amazed	😲
-amazement	🫢
-amazing	🤩
-ambulance	🚑
-amen	🙏
-america	🇺🇸
-american football	🏈
-american samoa	🇦🇸
-amoeba	🦠
-amphora	🏺
-amulet	🪬
-amusement	🛝
-anatomical heart	🫀
-anchor	⚓
-andorra	🇦🇩
-angel	😇
-anger	💢
-anger symbol	💢
-angola	🇦🇴
-angry	😠
-angry face	😠
-angry face with horns	👿
-anguilla	🇦🇮
-anguished	😧
-anguished face	😧
-annelid	🪱
-anniversary	🥂
-announcement	📢
-annoyed	😠
-ant	🐜
-antarctica	🇦🇶
-antenna bars	📶
-anticlockwise	🔄
-antigua barbuda	🇦🇬
-anxiety	😰
-anxious	😰
-anxious face with sweat	😰
-ape	🦧
-apology	🙇
-applause	👏
-apple	🍎
-appointment	📅
-appreciate	🙏
-appreciate it	🙏
-aquarius	♒
-archer	🏹
-archery	🏹
-arctic	🐻‍❄️
-arepa	🫓
-argentina	🇦🇷
-aries	♈
-arm	💪
-armenia	🇦🇲
-army	🪖
-arrivals	🛬
-arriving	🛬
-arrow	🔙
-arrow backward	◀️
-arrow double down	⏬
-arrow double up	⏫
-arrow down	⬇️
-arrow down small	🔽
-arrow forward	▶️
-arrow heading down	⤵️
-arrow heading up	⤴️
-arrow left	⬅️
-arrow lower left	↙️
-arrow lower right	↘️
-arrow right	➡️
-arrow right hook	↪️
-arrow up	⬆️
-arrow up down	↕️
-arrow up small	🔼
-arrow upper left	↖️
-arrow upper right	↗️
-arrows clockwise	🔃
-arrows counterclockwise	🔄
-art	🎨
-articulated lorry	🚛
-artificial satellite	🛰️
-artist	🧑‍🎨
-artist palette	🎨
-aruba	🇦🇼
-ascension island	🇦🇨
-ashes	⚱️
-asleep	😴
-asterisk	*️⃣
-astonished	😲
-astonished face	😲
-astronaut	🧑‍🚀
-atheist	⚛️
-athletic	👟
-athletic shoe	👟
-athletics	🎽
-atm	🏧
-atm sign	🏧
-atom symbol	⚛️
-aubergine	🍆
-australia	🇦🇺
-austria	🇦🇹
-auto rickshaw	🛺
-automobile	🚗
-autumn	🍂
-avocado	🥑
-award	🏆
-awesome	😎
-awkward	😳
-aww	🥰
-awww	🥰
-axe	🪓
-azerbaijan	🇦🇿
-b button	🅱️
-b button blood type	🅱️
-baby	👶
-baby angel	👼
-baby bottle	🍼
-baby chick	🐤
-baby symbol	🚼
-back arrow	🔙
-backhand	🤚
-backhand index pointing down	👇
-backhand index pointing left	👈
-backhand index pointing right	👉
-backhand index pointing up	👆
-backpack	🎒
-backpacking	🥾
-bacon	🥓
-bacteria	🧫
-bactrian	🐫
-badger	🦡
-badminton	🏸
-bag	👝
-bagel	🥯
-baggage	🛅
-baggage claim	🛄
-baguette bread	🥖
-bahamas	🇧🇸
-bahrain	🇧🇭
-bait	🪤
-bakery	🥯
-balance	🤹
-balance scale	⚖️
-bald man	👨‍🦲
-bald woman	👩‍🦲
-ball	🧶
-ballet	🥿
-ballet dancer	🧑‍🩰
-ballet shoes	🩰
-balloon	🎈
-ballot	☑️
-ballot box	🗳️
-ballot box with ballot	🗳️
-ballot box with check	☑️
-ballpoint	🖊️
-bamboo	🎍
-banana	🍌
-bandage	🤕
-bangbang	‼️
-bangladesh	🇧🇩
-banjo	🪕
-bank	🏦
-banned	🚫
-bar chart	📊
-barbados	🇧🇧
-barber	💈
-barber pole	💈
-barf	🤮
-baseball	⚾
-basketball	🏀
-basketball man	⛹️‍♂️
-basketball woman	⛹️‍♀️
-bat	🦇
-bath	🛀
-bathing	🩱
-bathtub	🛁
-battery	🔋
-bawling	😭
-bday	🥳
-beach	🏖️
-beach umbrella	🏖️
-beach with umbrella	🏖️
-beacon	🚨
-bead	🧿
-beaming face with smiling eyes	😁
-beans	🫘
-bear	🐻
-bearded	🧔
-bearded person	🧔
-bearer	♒
-beating heart	💓
-beautiful	😍
-beauty	💇
-beaver	🦫
-beckon	🫴
-bed	🛏️
-bedroom	🛏️
-bee	🐝
-beer	🍺
-beer mug	🍺
-beers	🍻
-beetle	🪲
-begging	🥺
-belarus	🇧🇾
-belgium	🇧🇪
-belize	🇧🇿
-bell	🔔
-bell pepper	🫑
-bell with slash	🔕
-bellhop bell	🛎️
-benin	🇧🇯
-bento	🍱
-bento box	🍱
-bermuda	🇧🇲
-berries	🍒
-berry	🫐
-bestie	👯
-besties	👯
-beverage	☕
-beverage box	🧃
-bff	👯
-bhutan	🇧🇹
-bicep	💪
-biceps	💪
-bicycle	🚲
-bicyclist	🚴
-bigfoot	🫈
-bike	🚲
-biking	🚴
-biking man	🚴‍♂️
-biking woman	🚴‍♀️
-bikini	👙
-bilberry	🫐
-billed cap	🧢
-billiard	🎱
-billiards	🎱
-biohazard	☣️
-biologist	🧬
-biology	🧫
-bird	🐦
-birdie	🏸
-birthday	🎂
-birthday cake	🎂
-birthdays	🎂
-bisexual	🏳️‍🌈
-bison	🦬
-bisque	🦞
-biting lip	🫦
-black bird	🐦‍⬛
-black cat	🐈‍⬛
-black circle	⚫
-black flag	🏴
-black heart	🖤
-black joker	🃏
-black large square	⬛
-black medium small square	◾
-black medium square	◼️
-black nib	✒️
-black small square	▪️
-black square button	🔲
-bleed	🩸
-blessed	🙏
-blind	🙈
-bloated	🫃
-blond haired man	👱‍♂️
-blond haired person	👱
-blond haired woman	👱‍♀️
-blonde woman	👱‍♀️
-blood	🩸
-blossom	🌸
-blouse	👚
-blowfish	🐡
-blown	🤯
-blue book	📘
-blue car	🚙
-blue circle	🔵
-blue heart	💙
-blue square	🟦
-blueberries	🫐
-blueberry	🫐
-blush	😳
-boar	🐗
-boat	⛵
-boba	🧋
-bodybuilder	🏋️
-bolivia	🇧🇴
-bomb	💣
-bone	🦴
-bones	🩻
-boo	👻
-book	📖
-bookkeeping	🧾
-bookmark	🔖
-bookmark tabs	📑
-books	📚
-boom	💥
-boomerang	🪃
-bored	🥱
-boring	🥱
-bosnia herzegovina	🇧🇦
-botswana	🇧🇼
-bottle	🍾
-bottle with popping cork	🍾
-boulder	🪨
-bouldering	🧗
-bouncing ball man	⛹️‍♂️
-bouncing ball person	⛹️
-bouncing ball woman	⛹️‍♀️
-bouquet	💐
-bouvet island	🇧🇻
-bow	🙇
-bow and arrow	🏹
-bowing man	🙇‍♂️
-bowing woman	🙇‍♀️
-bowl with spoon	🥣
-bowling	🎳
-boxing glove	🥊
-boy	👦
-brachiosaurus	🦕
-brain	🧠
-bravo	👏
-brawl	🫯
-brazil	🇧🇷
-bread	🍞
-breakfast	🍳
-breakup	💔
-breast feeding	🤱
-breath	🫁
-breathe	🫁
-brick	🧱
-bricks	🧱
-bride with veil	👰
-bridge at night	🌉
-briefcase	💼
-briefs	🩲
-bright	🌞
-bright button	🔆
-brightness	🔆
-britain	🇬🇧
-british indian ocean territory	🇮🇴
-british virgin islands	🇻🇬
-broccoli	🥦
-broke	💸
-broken chain	⛓️‍💥
-broken heart	💔
-brontosaurus	🦕
-bronze	🥉
-broom	🧹
-brown circle	🟤
-brown heart	🤎
-brown mushroom	🍄‍🟫
-brown square	🟫
-brunch	🥞
-brunei	🇧🇳
-brush	🪥
-bubble	💬
-bubble tea	🧋
-bubbles	🫧
-bubbly	🍾
-bucket	🪣
-buddhism	🪷
-buddhist	☸️
-buffalo	🦬
-bug	🐛
-bugs	🐛
-build	👷
-building construction	🏗️
-bulb	💡
-bulgaria	🇧🇬
-bull	🐂
-bullet train	🚅
-bullettrain front	🚅
-bullettrain side	🚄
-bullseye	🎯
-bumblebee	🐝
-bunny	🐰
-burger	🍔
-burkina faso	🇧🇫
-burma	🇲🇲
-burn	🔥
-burp	🫧
-burrito	🌯
-burundi	🇧🇮
-bury	👎
-bus	🚌
-bus stop	🚏
-business	💼
-business suit levitating	🕴️
-busstop	🚏
-bust	👥
-bust in silhouette	👤
-busts in silhouette	👥
-butter	🧈
-butterfly	🦋
-bye	👋
-cab	🚕
-cabbage	🥦
-cactus	🌵
-cafe	☕
-caffeine	☕
-cake	🍰
-calculation	🧮
-calendar	📅
-call	📞
-call me	📞
-call me hand	🤙
-calling	📞
-calm	🪷
-cambodia	🇰🇭
-camcorder	📹
-camel	🐪
-camera	📷
-camera flash	📸
-camera with flash	📸
-cameroon	🇨🇲
-camp	🏕️
-camping	🏕️
-can't wait	🤩
-canada	🇨🇦
-canary islands	🇮🇨
-cancel	❌
-canceled	❌
-cancelled	❌
-candelabrum	🕎
-candle	🕯️
-candlestick	🕎
-candy	🍬
-canned food	🥫
-canoe	🛶
-cant wait	🤩
-cantaloupe	🍈
-cape verde	🇨🇻
-capital abcd	🔠
-capricorn	♑
-capsicum	🫑
-captivated	🫣
-car	🚗
-card file box	🗃️
-card index	📇
-card index dividers	🗂️
-cardinal	➡️
-cardiology	🫀
-careful	⚠️
-caribbean netherlands	🇧🇶
-carousel horse	🎠
-carp	🎏
-carp streamer	🎏
-carpenter	🪚
-carpentry saw	🪚
-carrot	🥕
-cars	🚖
-cartwheel	🤸
-cartwheeling	🤸
-cash	💰
-casino	🎰
-cask	🪣
-casserole	🥘
-castle	🏰
-casual	👕
-cat	🐱
-cat face	🐱
-cat with tears of joy	😹
-cat with wry smile	😼
-cats	🐱
-cayman islands	🇰🇾
-celebrate	🎉
-celebrating	🎉
-celebration	🎉
-cellphone	📱
-cemetery	🪦
-central african republic	🇨🇫
-cereal	🥣
-ceuta melilla	🇪🇦
-chain	⛓️
-chair	🪑
-champagne	🍾
-champion	🏆
-chapel	💒
-charger	🔌
-charm	🧿
-chart decreasing	📉
-chart increasing	📈
-chart increasing with yen	💹
-chart with downwards trend	📉
-chart with upwards trend	📈
-check	✅
-check box with check	☑️
-check mark	✔️
-check mark button	✅
-checkered	🏁
-checkered flag	🏁
-cheering	📣
-cheers	🍻
-cheese	🧀
-cheese wedge	🧀
-cheeseburger	🍔
-chef	👨‍🍳
-chemistry	🧪
-chequered flag	🏁
-cherries	🍒
-cherry	🍒
-cherry blossom	🌸
-chess	♟️
-chess pawn	♟️
-chestnut	🌰
-chevron	🔰
-chicken	🐔
-chickpea	🧆
-children crossing	🚸
-chile	🇨🇱
-chill	😎
-chin	🤔
-china	🇨🇳
-chip	🍪
-chipmunk	🐿️
-chips	🍟
-chocolate	🍫
-chocolate bar	🍫
-chocolates	💝
-chop	🔪
-chopsticks	🥢
-christian	✝️
-christmas	🎄
-christmas island	🇨🇽
-christmas tree	🎄
-church	⛪
-cigarette	🚬
-cinema	🎦
-circle	⭕
-circled m	Ⓜ️
-circus tent	🎪
-citrus	🍋
-city sunrise	🌇
-city sunset	🌆
-cityscape	🏙️
-cityscape at dusk	🌆
-cl button	🆑
-clamp	🗜️
-clap	👏
-clapper	🎬
-clapper board	🎬
-clapping hands	👏
-classical building	🏛️
-classy	🎩
-claws	🦞
-clay	🧱
-cleaning	🧹
-clenched	✊
-climb	🪜
-climber	🧗
-climbing	🧗
-climbing man	🧗‍♂️
-climbing woman	🧗‍♀️
-clink	🍻
-clinking beer mugs	🍻
-clinking glasses	🥂
-clipboard	📋
-clipperton island	🇨🇵
-clock	🕐
-clockwise vertical arrows	🔃
-closed book	📕
-closed lock with key	🔐
-closed mailbox with lowered flag	📪
-closed mailbox with raised flag	📫
-closed umbrella	🌂
-clothes	👗
-cloud	☁️
-cloud with lightning	🌩️
-cloud with lightning and rain	⛈️
-cloud with rain	🌧️
-cloud with snow	🌨️
-cloudy	⛅
-clown	🤡
-clown face	🤡
-club suit	♣️
-clubs	♣️
-clue	🧩
-clutch bag	👝
-coat	🧥
-cockroach	🪳
-cocktail	🍹
-cocktail glass	🍸
-coconut	🥥
-cocos islands	🇨🇨
-cocos keeling islands	🇨🇨
-coder	👨‍💻
-coding	💻
-coffee	☕
-coffin	⚰️
-cogwheel	⚙️
-coin	🪙
-colada	🥥
-cold	🥶
-cold face	🥶
-cold sweat	😰
-college	🎓
-collision	💥
-colombia	🇨🇴
-comb	🪮
-comet	☄️
-comoros	🇰🇲
-compass	🧭
-completed	✅
-compress	🗜️
-computer	💻
-computer disk	💽
-computer mouse	🖱️
-concertina	🪗
-condiment	🧂
-confetti ball	🎊
-confounded	😖
-confounded face	😖
-confused	😕
-confused face	😕
-conga	🪘
-congee	🥣
-congo brazzaville	🇨🇬
-congo kinshasa	🇨🇩
-congrats	🎉
-congratulation	🎉
-congratulations	🎉
-console	🎮
-construction worker	👷
-construction worker man	👷‍♂️
-construction worker woman	👷‍♀️
-control knobs	🎛️
-controller	🎮
-convenience store	🏪
-cook	🍳
-cook islands	🇨🇰
-cooked rice	🍚
-cookie	🍪
-cookies	🍪
-cooking	🍳
-cool	😎
-cool button	🆒
-cop	👮
-coral	🪸
-corn	🌽
-cosmetics	💄
-costa rica	🇨🇷
-cote divoire	🇨🇮
-couch and lamp	🛋️
-counterclockwise arrows button	🔄
-couple	👫
-couple with heart	💑
-couple with heart man man	👨‍❤️‍👨
-couple with heart woman man	👩‍❤️‍👨
-couple with heart woman woman	👩‍❤️‍👩
-couplekiss	💏
-couplekiss man man	👨‍❤️‍💋‍👨
-couplekiss man woman	👩‍❤️‍💋‍👨
-couplekiss woman woman	👩‍❤️‍💋‍👩
-covid	😷
-cow	🐮
-cow face	🐮
-cowboy hat face	🤠
-cowgirl	🤠
-crab	🦀
-crane	🏗️
-crap	💩
-crayon	🖍️
-crazy	🤪
-cream	💰
-credentials	🪪
-credit card	💳
-crescent moon	🌙
-cricket	🦗
-cricket game	🏏
-cried	😭
-criminal	🦹
-cringe	😬
-croatia	🇭🇷
-crochet	🧶
-crocodile	🐊
-croissant	🥐
-crook	🪝
-cross mark	❌
-cross mark button	❎
-crossed fingers	🤞
-crossed flags	🎌
-crossed swords	⚔️
-crow	🐦‍⬛
-crown	👑
-crush	💘
-crutch	🩼
-cry	😢
-crying	😭
-crying cat	😿
-crying cat face	😿
-crying face	😢
-crystal ball	🔮
-crêpe	🥞
-cuba	🇨🇺
-cube	🧊
-cucumber	🥒
-cup with straw	🥤
-cupcake	🧁
-cupid	💘
-cupped	🤲
-curacao	🇨🇼
-curaçao	🇨🇼
-curious	🦝
-curl	➿
-curling stone	🥌
-curly haired man	👨‍🦱
-curly haired woman	👩‍🦱
-curly loop	➰
-currency exchange	💱
-curry	🍛
-curry rice	🍛
-cursing	🤬
-cursing face	🤬
-cussing	🤬
-custard	🍮
-customs	🛃
-cut of meat	🥩
-cutlery	🍴
-cutting	✂️
-cya	👋
-cycling	🚴
-cyclone	🌀
-cygnet	🦢
-cyprus	🇨🇾
-czech republic	🇨🇿
-czechia	🇨🇿
-côte d'ivoire	🇨🇮
-dad	👨
-dagger	🗡️
-dairy	🧈
-dance	💃
-dancer	💃
-dancers	👯
-dancing	💃
-dancing men	👯‍♂️
-dancing women	👯‍♀️
-danger	☠️
-dango	🍡
-dark sunglasses	🕶️
-dart	🎯
-dash	💨
-dashing away	💨
-date	📅
-dazed	😳
-dead	💀
-deadline	⏰
-deadpan	😐
-deaf	🙉
-deaf man	🧏‍♂️
-deaf person	🧏
-deaf woman	🧏‍♀️
-deal	🤝
-death	💀
-deciduous tree	🌳
-decorated	📔
-deer	🦌
-degree	🎓
-dejected	😔
-delicious	🤤
-delivery truck	🚚
-demon	👿
-denied	🙅
-denim	👖
-denmark	🇩🇰
-dental	🪥
-dentist	🦷
-department store	🏬
-departures	🛫
-derelict house	🏚️
-desert	🏜️
-desert island	🏝️
-desktop	💻
-desktop computer	🖥️
-dessert	🍰
-detective	🕵️
-devil	😈
-dialog	🗨️
-diamond	💎
-diamond suit	♦️
-diamond with a dot	💠
-diamonds	♦️
-diaper	🧷
-dice	🎲
-diego garcia	🇩🇬
-diesel	⛽
-dim button	🔅
-dining	🍽️
-dinner	🍽️
-dinosaur	🦕
-diplodocus	🦕
-direct hit	🎯
-disappear	🫠
-disappointed	😔
-disappointed face	😞
-disappointed relieved	😥
-disapproval	🤨
-disapprove	👎
-disaster	🛘
-disbelief	🤦
-disco	🕺
-discount	🈹
-disguise	🥸
-disguised face	🥸
-disgusted	🤢
-disgusting	🤢
-disk	💿
-dislike	👎
-dismiss	🫳
-dissolve	🫠
-distorted face	🫪
-distrust	🤨
-diving	🦪
-diving mask	🤿
-division sign	➗
-diya lamp	🪔
-dizzy	💫
-dizzy face	😵
-djibouti	🇩🇯
-djinn	🧞
-dna	🧬
-do not litter	🚯
-doctor	🧑‍⚕️
-document	📄
-dodo	🦤
-dog	🐶
-dog face	🐶
-doggo	🐶
-dogs	🐶
-doll	🪆
-dollar	💵
-dollar banknote	💵
-dollars	💵
-dolls	🎎
-dolphin	🐬
-dominica	🇩🇲
-dominican republic	🇩🇴
-donation	🩸
-done	✅
-donkey	🫏
-donut	🍩
-donuts	🍩
-door	🚪
-dotted line face	🫥
-dotted six pointed star	🔯
-double curly loop	➿
-double exclamation mark	‼️
-doubt	🤷
-doughnut	🍩
-dove	🕊️
-down arrow	⬇️
-down left arrow	↙️
-down right arrow	↘️
-downcast face with sweat	😓
-downwards button	🔽
-dracula	🧛
-dragon	🐉
-dragon face	🐲
-drained	🪫
-drama	🎭
-dread	🫠
-dream	💭
-dress	👗
-drink	🥤
-drinks	🍹
-drip	💦
-drive	🚗
-driving	🚗
-dromedary	🐪
-dromedary camel	🐪
-drool	🤤
-drooling face	🤤
-drop	💧
-drop of blood	🩸
-droplet	💧
-drops	💦
-drugs	💊
-drum	🥁
-drumstick	🍗
-drumsticks	🥁
-dua	🤲
-duck	🦆
-duckling	🦢
-dumpling	🥟
-dung	💩
-dunno	🤷
-dupe	♟️
-dying laughing	🤣
-dynamite	🧨
-e mail	📧
-eagle	🦅
-ear	👂
-ear of corn	🌽
-ear of rice	🌾
-ear with hearing aid	🦻
-earbud	🎧
-earphones	🎧
-earth	🌎
-earth africa	🌍
-earth americas	🌎
-earth asia	🌏
-earthquake	🫨
-earthworm	🪱
-easter bunny	🐰
-eat	🍽️
-eating	🍽️
-ecuador	🇪🇨
-eek	😬
-egg	🥚
-eggplant	🍆
-egypt	🇪🇬
-eight o clock	🕗
-eight o'clock	🕗
-eight pointed black star	✴️
-eight pointed star	✴️
-eight spoked asterisk	✳️
-eight thirty	🕣
-eject button	⏏️
-el salvador	🇸🇻
-electric	⚡
-electric plug	🔌
-elephant	🐘
-elevator	🛗
-eleven o clock	🕚
-eleven o'clock	🕚
-eleven thirty	🕦
-elf	🧝
-elf man	🧝‍♂️
-elf woman	🧝‍♀️
-email	📧
-embarrass	🫢
-embarrassed	😳
-embroidery	🪡
-empanada	🥟
-empty	🫗
-empty nest	🪹
-end arrow	🔚
-energy	🪫
-engaged	💍
-engagement	💍
-england	🇬🇧
-enraged	😡
-enraged face	😡
-ensnare	🪝
-envelope	✉️
-envelope with arrow	📩
-equality	🟰
-equatorial guinea	🇬🇶
-equestrian	🐎
-eritrea	🇪🇷
-eruption	🌋
-espresso	☕
-essay	📝
-estonia	🇪🇪
-eswatini	🇸🇿
-ethiopia	🇪🇹
-euro	💶
-euro banknote	💶
-european castle	🏰
-european post office	🏤
-european union	🇪🇺
-evergreen tree	🌲
-evil	😈
-evolution	🧬
-ew	🤢
-ewe	🐑
-eww	🤢
-exactly	💯
-exam	📚
-exams	📚
-exasperation	🤦
-excited	🤩
-exclamation	❗
-exclamation mark	❗
-exclamation question mark	⁉️
-exercise	🏃
-exhalation	🫁
-exhale	😮‍💨
-exhausted	😪
-expendable	♟️
-expensive	💸
-experiment	🥼
-explode	💥
-exploding head	🤯
-explosion	💥
-explosive	🧨
-expressionless	😑
-expressionless face	😑
-extinction	🦣
-extinguish	🧯
-eye	👁️
-eye in speech bubble	👁️‍🗨️
-eye roll	🙄
-eye speech bubble	👁️‍🗨️
-eyeglasses	👓
-eyeroll	🙄
-eyes	👀
-face blowing a kiss	😘
-face exhaling	😮‍💨
-face holding back tears	🥹
-face in clouds	😶‍🌫️
-face savoring food	😋
-face screaming in fear	😱
-face vomiting	🤮
-face with bags under eyes	🫩
-face with crossed out eyes	😵
-face with diagonal mouth	🫤
-face with hand over mouth	🤭
-face with head bandage	🤕
-face with medical mask	😷
-face with monocle	🧐
-face with open mouth	😮
-face with peeking eye	🫣
-face with raised eyebrow	🤨
-face with rolling eyes	🙄
-face with spiral eyes	😵‍💫
-face with steam from nose	😤
-face with symbols on mouth	🤬
-face with tears of joy	😂
-face with thermometer	🤒
-face with tongue	😛
-face without mouth	😶
-facepalm	🤦
-facepunch	👊
-factory	🏭
-factory worker	🧑‍🏭
-fairy	🧚
-fairy man	🧚‍♂️
-fairy woman	🧚‍♀️
-falafel	🧆
-falkland islands	🇫🇰
-fallen leaf	🍂
-family	👪
-family adult adult child	🧑‍🧑‍🧒
-family adult adult child child	🧑‍🧑‍🧒‍🧒
-family adult child	🧑‍🧒
-family adult child child	🧑‍🧒‍🧒
-family man boy	👨‍👦
-family man boy boy	👨‍👦‍👦
-family man girl	👨‍👧
-family man girl boy	👨‍👧‍👦
-family man girl girl	👨‍👧‍👧
-family man man boy	👨‍👨‍👦
-family man man boy boy	👨‍👨‍👦‍👦
-family man man girl	👨‍👨‍👧
-family man man girl boy	👨‍👨‍👧‍👦
-family man man girl girl	👨‍👨‍👧‍👧
-family man woman boy	👨‍👩‍👦
-family man woman boy boy	👨‍👩‍👦‍👦
-family man woman girl	👨‍👩‍👧
-family man woman girl boy	👨‍👩‍👧‍👦
-family man woman girl girl	👨‍👩‍👧‍👧
-family woman boy	👩‍👦
-family woman boy boy	👩‍👦‍👦
-family woman girl	👩‍👧
-family woman girl boy	👩‍👧‍👦
-family woman girl girl	👩‍👧‍👧
-family woman woman boy	👩‍👩‍👦
-family woman woman boy boy	👩‍👩‍👦‍👦
-family woman woman girl	👩‍👩‍👧
-family woman woman girl boy	👩‍👩‍👧‍👦
-family woman woman girl girl	👩‍👩‍👧‍👧
-farmer	🧑‍🌾
-farming	🧺
-faroe islands	🇫🇴
-fart	💨
-fashion	👠
-fast down button	⏬
-fast forward	⏩
-fast forward button	⏩
-fast reverse button	⏪
-fast up button	⏫
-father	👨
-fatima	🪬
-fax machine	📠
-fearful	😨
-fearful face	😨
-feather	🪶
-feet	🐾
-female detective	🕵️‍♀️
-female sign	♀️
-fencer	🤺
-fencing	🤺
-ferris wheel	🎡
-ferry	⛴️
-festival	🎆
-fever	🤒
-feverish	🥵
-field hockey	🏑
-fight cloud	🫯
-fighter	🥷
-fiji	🇫🇯
-file cabinet	🗄️
-file folder	📁
-film	🎬
-film frames	🎞️
-film projector	📽️
-film strip	🎞️
-finally	🙌
-finger	🤞
-fingerprint	🫆
-fingers crossed	🤞
-finished	✅
-finland	🇫🇮
-fire	🔥
-fire engine	🚒
-fire extinguisher	🧯
-firecracker	🧨
-firefighter	🧑‍🚒
-fireworks	🎆
-first quarter moon	🌓
-first quarter moon face	🌛
-first quarter moon with face	🌛
-fish	🐟
-fish cake	🍥
-fish cake with swirl	🍥
-fishing	🦦
-fishing pole	🎣
-fishing pole and fish	🎣
-fist	✊
-fist left	🤛
-fist oncoming	👊
-fist raised	✊
-fist right	🤜
-five o clock	🕔
-five o'clock	🕔
-five thirty	🕠
-flag afghanistan	🇦🇫
-flag aland islands	🇦🇽
-flag albania	🇦🇱
-flag algeria	🇩🇿
-flag american samoa	🇦🇸
-flag andorra	🇦🇩
-flag angola	🇦🇴
-flag anguilla	🇦🇮
-flag antarctica	🇦🇶
-flag antigua barbuda	🇦🇬
-flag argentina	🇦🇷
-flag armenia	🇦🇲
-flag aruba	🇦🇼
-flag ascension island	🇦🇨
-flag australia	🇦🇺
-flag austria	🇦🇹
-flag azerbaijan	🇦🇿
-flag bahamas	🇧🇸
-flag bahrain	🇧🇭
-flag bangladesh	🇧🇩
-flag barbados	🇧🇧
-flag belarus	🇧🇾
-flag belgium	🇧🇪
-flag belize	🇧🇿
-flag benin	🇧🇯
-flag bermuda	🇧🇲
-flag bhutan	🇧🇹
-flag bolivia	🇧🇴
-flag bosnia herzegovina	🇧🇦
-flag botswana	🇧🇼
-flag bouvet island	🇧🇻
-flag brazil	🇧🇷
-flag british indian ocean territory	🇮🇴
-flag british virgin islands	🇻🇬
-flag brunei	🇧🇳
-flag bulgaria	🇧🇬
-flag burkina faso	🇧🇫
-flag burundi	🇧🇮
-flag cambodia	🇰🇭
-flag cameroon	🇨🇲
-flag canada	🇨🇦
-flag canary islands	🇮🇨
-flag cape verde	🇨🇻
-flag caribbean netherlands	🇧🇶
-flag cayman islands	🇰🇾
-flag central african republic	🇨🇫
-flag ceuta melilla	🇪🇦
-flag chad	🇹🇩
-flag chile	🇨🇱
-flag china	🇨🇳
-flag christmas island	🇨🇽
-flag clipperton island	🇨🇵
-flag cocos islands	🇨🇨
-flag colombia	🇨🇴
-flag comoros	🇰🇲
-flag congo brazzaville	🇨🇬
-flag congo kinshasa	🇨🇩
-flag cook islands	🇨🇰
-flag costa rica	🇨🇷
-flag cote d ivoire	🇨🇮
-flag croatia	🇭🇷
-flag cuba	🇨🇺
-flag curacao	🇨🇼
-flag cyprus	🇨🇾
-flag czechia	🇨🇿
-flag denmark	🇩🇰
-flag diego garcia	🇩🇬
-flag djibouti	🇩🇯
-flag dominica	🇩🇲
-flag dominican republic	🇩🇴
-flag ecuador	🇪🇨
-flag egypt	🇪🇬
-flag el salvador	🇸🇻
-flag england	🏴󠁧󠁢󠁥󠁮󠁧󠁿
-flag equatorial guinea	🇬🇶
-flag eritrea	🇪🇷
-flag estonia	🇪🇪
-flag eswatini	🇸🇿
-flag ethiopia	🇪🇹
-flag european union	🇪🇺
-flag falkland islands	🇫🇰
-flag faroe islands	🇫🇴
-flag fiji	🇫🇯
-flag finland	🇫🇮
-flag france	🇫🇷
-flag french guiana	🇬🇫
-flag french polynesia	🇵🇫
-flag french southern territories	🇹🇫
-flag gabon	🇬🇦
-flag gambia	🇬🇲
-flag georgia	🇬🇪
-flag germany	🇩🇪
-flag ghana	🇬🇭
-flag gibraltar	🇬🇮
-flag greece	🇬🇷
-flag greenland	🇬🇱
-flag grenada	🇬🇩
-flag guadeloupe	🇬🇵
-flag guam	🇬🇺
-flag guatemala	🇬🇹
-flag guernsey	🇬🇬
-flag guinea	🇬🇳
-flag guinea bissau	🇬🇼
-flag guyana	🇬🇾
-flag haiti	🇭🇹
-flag heard mcdonald islands	🇭🇲
-flag honduras	🇭🇳
-flag hong kong sar china	🇭🇰
-flag hungary	🇭🇺
-flag iceland	🇮🇸
-flag in hole	⛳
-flag india	🇮🇳
-flag indonesia	🇮🇩
-flag iran	🇮🇷
-flag iraq	🇮🇶
-flag ireland	🇮🇪
-flag isle of man	🇮🇲
-flag israel	🇮🇱
-flag italy	🇮🇹
-flag jamaica	🇯🇲
-flag japan	🇯🇵
-flag jersey	🇯🇪
-flag jordan	🇯🇴
-flag kazakhstan	🇰🇿
-flag kenya	🇰🇪
-flag kiribati	🇰🇮
-flag kosovo	🇽🇰
-flag kuwait	🇰🇼
-flag kyrgyzstan	🇰🇬
-flag laos	🇱🇦
-flag latvia	🇱🇻
-flag lebanon	🇱🇧
-flag lesotho	🇱🇸
-flag liberia	🇱🇷
-flag libya	🇱🇾
-flag liechtenstein	🇱🇮
-flag lithuania	🇱🇹
-flag luxembourg	🇱🇺
-flag macao sar china	🇲🇴
-flag madagascar	🇲🇬
-flag malawi	🇲🇼
-flag malaysia	🇲🇾
-flag maldives	🇲🇻
-flag mali	🇲🇱
-flag malta	🇲🇹
-flag marshall islands	🇲🇭
-flag martinique	🇲🇶
-flag mauritania	🇲🇷
-flag mauritius	🇲🇺
-flag mayotte	🇾🇹
-flag mexico	🇲🇽
-flag micronesia	🇫🇲
-flag moldova	🇲🇩
-flag monaco	🇲🇨
-flag mongolia	🇲🇳
-flag montenegro	🇲🇪
-flag montserrat	🇲🇸
-flag morocco	🇲🇦
-flag mozambique	🇲🇿
-flag myanmar	🇲🇲
-flag namibia	🇳🇦
-flag nauru	🇳🇷
-flag nepal	🇳🇵
-flag netherlands	🇳🇱
-flag new caledonia	🇳🇨
-flag new zealand	🇳🇿
-flag nicaragua	🇳🇮
-flag niger	🇳🇪
-flag nigeria	🇳🇬
-flag niue	🇳🇺
-flag norfolk island	🇳🇫
-flag north korea	🇰🇵
-flag north macedonia	🇲🇰
-flag northern mariana islands	🇲🇵
-flag norway	🇳🇴
-flag oman	🇴🇲
-flag pakistan	🇵🇰
-flag palau	🇵🇼
-flag palestinian territories	🇵🇸
-flag panama	🇵🇦
-flag papua new guinea	🇵🇬
-flag paraguay	🇵🇾
-flag peru	🇵🇪
-flag philippines	🇵🇭
-flag pitcairn islands	🇵🇳
-flag poland	🇵🇱
-flag portugal	🇵🇹
-flag puerto rico	🇵🇷
-flag qatar	🇶🇦
-flag reunion	🇷🇪
-flag romania	🇷🇴
-flag russia	🇷🇺
-flag rwanda	🇷🇼
-flag samoa	🇼🇸
-flag san marino	🇸🇲
-flag sao tome principe	🇸🇹
-flag sark	🇨🇶
-flag saudi arabia	🇸🇦
-flag scotland	🏴󠁧󠁢󠁳󠁣󠁴󠁿
-flag senegal	🇸🇳
-flag serbia	🇷🇸
-flag seychelles	🇸🇨
-flag sierra leone	🇸🇱
-flag singapore	🇸🇬
-flag sint maarten	🇸🇽
-flag slovakia	🇸🇰
-flag slovenia	🇸🇮
-flag solomon islands	🇸🇧
-flag somalia	🇸🇴
-flag south africa	🇿🇦
-flag south korea	🇰🇷
-flag south sudan	🇸🇸
-flag spain	🇪🇸
-flag sri lanka	🇱🇰
-flag st barthelemy	🇧🇱
-flag st helena	🇸🇭
-flag st kitts nevis	🇰🇳
-flag st lucia	🇱🇨
-flag st martin	🇲🇫
-flag st pierre miquelon	🇵🇲
-flag st vincent grenadines	🇻🇨
-flag sudan	🇸🇩
-flag suriname	🇸🇷
-flag svalbard jan mayen	🇸🇯
-flag sweden	🇸🇪
-flag switzerland	🇨🇭
-flag syria	🇸🇾
-flag taiwan	🇹🇼
-flag tajikistan	🇹🇯
-flag tanzania	🇹🇿
-flag thailand	🇹🇭
-flag timor leste	🇹🇱
-flag togo	🇹🇬
-flag tokelau	🇹🇰
-flag tonga	🇹🇴
-flag trinidad tobago	🇹🇹
-flag tristan da cunha	🇹🇦
-flag tunisia	🇹🇳
-flag turkey	🇹🇷
-flag turkmenistan	🇹🇲
-flag turks caicos islands	🇹🇨
-flag tuvalu	🇹🇻
-flag u s outlying islands	🇺🇲
-flag u s virgin islands	🇻🇮
-flag uganda	🇺🇬
-flag ukraine	🇺🇦
-flag united arab emirates	🇦🇪
-flag united kingdom	🇬🇧
-flag united nations	🇺🇳
-flag united states	🇺🇸
-flag uruguay	🇺🇾
-flag uzbekistan	🇺🇿
-flag vanuatu	🇻🇺
-flag vatican city	🇻🇦
-flag venezuela	🇻🇪
-flag vietnam	🇻🇳
-flag wales	🏴󠁧󠁢󠁷󠁬󠁳󠁿
-flag wallis futuna	🇼🇫
-flag western sahara	🇪🇭
-flag yemen	🇾🇪
-flag zambia	🇿🇲
-flag zimbabwe	🇿🇼
-flamboyant	🦩
-flame	🔥
-flamingo	🦩
-flashlight	🔦
-flat shoe	🥿
-flatbread	🫓
-flavoring	🧄
-fleur de lis	⚜️
-flex	💪
-flexed biceps	💪
-flight	✈️
-flight arrival	🛬
-flight departure	🛫
-flipper	🐬
-flirt	😘
-flirting	🫦
-float	🛟
-floppy disk	💾
-flower	🌹
-flower playing cards	🎴
-flowers	💐
-flowing	⏳
-flu	🤧
-fluctuate	🪀
-flushed	😳
-flushed face	😳
-flute	🪈
-flutter	🍃
-flying	✈️
-flying disc	🥏
-flying saucer	🛸
-fog	🌫️
-foggy	🌁
-folded hands	🙏
-folding hand fan	🪭
-fondue	🫕
-food	😋
-foot	🦶
-football	🏈
-footprint	👣
-footprints	👣
-forbidden	🚫
-forever	♾️
-fork and knife	🍴
-fork and knife with plate	🍽️
-fortune	🔮
-fortune cookie	🥠
-fountain	⛲
-fountain pen	🖋️
-four leaf clover	🍀
-four o clock	🕓
-four o'clock	🕓
-four thirty	🕟
-fox	🦊
-fox face	🦊
-framed picture	🖼️
-france	🇫🇷
-frankfurter	🌭
-free button	🆓
-freezing	🥶
-french fries	🍟
-french guiana	🇬🇫
-french polynesia	🇵🇫
-french southern and antarctic lands	🇹🇫
-french southern territories	🇹🇫
-fried chicken	🍗
-fried egg	🍳
-fried shrimp	🍤
-fries	🍟
-frog	🐸
-front facing baby chick	🐥
-frostbite	🥶
-frown	☹️
-frowning	😦
-frowning face	☹️
-frowning face with open mouth	😦
-frowning man	🙍‍♂️
-frowning person	🙍
-frowning woman	🙍‍♀️
-fruit	🍌
-frustrated	😤
-frying	🍳
-fuel pump	⛽
-fuelpump	⛽
-full moon	🌕
-full moon face	🌝
-full moon with face	🌝
-funeral	⚰️
-funeral urn	⚱️
-fungus	🍄
-funny	😂
-furious	😡
-gabon	🇬🇦
-gambia	🇬🇲
-gamble	🎰
-gambling	🎲
-game	🎮
-game die	🎲
-games	🎮
-gaming	🎮
-garbage	🗑️
-garlic	🧄
-gasp	🫢
-geek	🤓
-gem	💎
-gem stone	💎
-gemini	♊
-gene	🧬
-genetics	🧬
-genie	🧞
-genie man	🧞‍♂️
-genie woman	🧞‍♀️
-germ	🦠
-germany	🇩🇪
-gesture	🙌
-gesundheit	🤧
-ghana	🇬🇭
-ghost	👻
-ghosted	👻
-gibraltar	🇬🇮
-gift	🎁
-gift heart	💝
-gifts	🎁
-ginger root	🫚
-giraffe	🦒
-girl	👧
-girls	👩
-girls night	👯
-glad	😄
-glass of milk	🥛
-glasses	👓
-glitter	🪩
-glittery	🌟
-global	🌐
-globe	🌎
-globe showing americas	🌎
-globe showing asia australia	🌏
-globe showing europe africa	🌍
-globe with meridians	🌐
-glove	🥎
-gloves	🧤
-glow	🌟
-glowing star	🌟
-gn	😴
-goal	🥍
-goal net	🥅
-goat	🐐
-goblin	👺
-goggles	🥽
-gold	🏅
-golf	⛳
-golfing	🏌️
-golfing man	🏌️‍♂️
-golfing woman	🏌️‍♀️
-gondola	🚠
-good	👍
-good job	👍
-good luck	🤞
-good morning	☀️
-good night	😴
-goodbye	👋
-goodnight	😴
-goofy	🤪
-goose	🪿
-gorgeous	😍
-gorilla	🦍
-graduate	🎓
-graduated	🎓
-graduation	🎓
-graduation cap	🎓
-grain	🌾
-grandma	👵
-grandpa	👴
-granny	👵
-grape	🍇
-grapes	🍇
-graph	📈
-grasshopper	🦗
-grateful	🙏
-gratitude	🥹
-grave	🪦
-graveyard	🪦
-great	👍
-greece	🇬🇷
-green apple	🍏
-green book	📗
-green circle	🟢
-green heart	💚
-green salad	🥗
-green square	🟩
-greenland	🇬🇱
-grenada	🇬🇩
-grey exclamation	❕
-grey heart	🩶
-grey question	❔
-grimace	😬
-grimacing	😬
-grimacing face	😬
-grin	😁
-grinning	😀
-grinning cat	😺
-grinning cat with smiling eyes	😸
-grinning face	😀
-grinning face with big eyes	😃
-grinning face with smiling eyes	😄
-grinning face with sweat	😅
-grinning squinting face	😆
-groan	😮‍💨
-groceries	🛒
-grocery	🛒
-groggy	🥴
-groom	🤵
-gross	🤢
-grow	🪴
-growing heart	💗
-guadeloupe	🇬🇵
-guam	🇬🇺
-guanaco	🦙
-guardsman	💂‍♂️
-guardswoman	💂‍♀️
-guatemala	🇬🇹
-guernsey	🇬🇬
-guide dog	🦮
-guinea bissau	🇬🇼
-guitar	🎸
-gun	🔫
-guyana	🇬🇾
-gym	💪
-gyro	🥙
-gyōza	🥟
-haha	😂
-hahaha	😂
-hahahaha	😂
-hair pick	🪮
-haircut	💇
-haircut man	💇‍♂️
-haircut woman	💇‍♀️
-hairy creature	🫈
-haiti	🇭🇹
-hallelujah	🙌
-halloween	🎃
-halo	😇
-halt	🙅
-hamburger	🍔
-hammer	🔨
-hammer and pick	⚒️
-hammer and wrench	🛠️
-hamsa	🪬
-hamster	🐹
-hand	✋
-hand over mouth	🤭
-hand with fingers splayed	🖐️
-handbag	👜
-handball person	🤾
-handgun	🔫
-hands	🙌
-handshake	🤝
-handsome	😍
-hang loose	🤙
-hankey	💩
-hanukkah	🕎
-happiness	😊
-happy	😊
-happy birthday	🥳
-happy new year	🎆
-harp	🪉
-hashi	🥢
-hat	🎩
-hatched chick	🐥
-hatchet	🪓
-hatching chick	🐣
-hbd	🥳
-head shaking horizontally	🙂‍↔️
-head shaking vertically	🙂‍↕️
-headphone	🎧
-headphones	🎧
-headstone	🪦
-health worker	🧑‍⚕️
-healthier	❤️‍🩹
-hear no evil	🙉
-hear no evil monkey	🙉
-heard mcdonald islands	🇭🇲
-hearing	👂
-heart	❤️
-heart decoration	💟
-heart exclamation	❣️
-heart eyes	😍
-heart eyes cat	😻
-heart hands	🫶
-heart on fire	❤️‍🔥
-heart suit	♥️
-heart with arrow	💘
-heart with ribbon	💝
-heartbeat	💓
-heartbreak	💔
-heartbroken	💔
-heartpulse	💗
-hearts	♥️
-heavy check mark	✔️
-heavy division sign	➗
-heavy dollar sign	💲
-heavy equals sign	🟰
-heavy exclamation mark	❗
-heavy heart exclamation	❣️
-heavy minus sign	➖
-heavy multiplication x	✖️
-heavy plus sign	➕
-hedgehog	🦔
-heel	👠
-heels	👠
-hehe	😂
-helicopter	🚁
-hello	👋
-helmet	👷
-help	🆘
-herb	🌿
-herd	🦬
-hero	🦸
-hey	👋
-hi	👋
-hibiscus	🌺
-high brightness	🔆
-high five	🙌
-high heel	👠
-high heeled shoe	👠
-high speed train	🚄
-high voltage	⚡
-highfive	✋
-highway	🛣️
-hijab	🧕
-hike	🚶
-hiking	🥾
-hiking boot	🥾
-hilarious	😂
-hindu	🕉️
-hindu temple	🛕
-hippo	🦛
-hippopotamus	🦛
-hiya	👋
-hmm	🤔
-hmmm	🤔
-hocho	🔪
-hoist	🛗
-holiday	🏖️
-hollow red circle	⭕
-hollywood	🎥
-home	🏠
-homework	📚
-honduras	🇭🇳
-honey	🦡
-honey pot	🍯
-honeybee	🐝
-honeypot	🍯
-hong kong	🇭🇰
-hong kong sar china	🇭🇰
-honk	🪿
-hoop	🏀
-hooray	🎉
-hopeful	🤞
-hopefully	🤞
-horizontal traffic light	🚥
-horn	🥳
-horns	😈
-horrible	😝
-horror	😱
-horse	🐴
-horse face	🐴
-horse racing	🏇
-horseshoe	🧲
-hospital	🏥
-hot	🔥
-hot beverage	☕
-hot dog	🌭
-hot face	🥵
-hot pepper	🌶️
-hot springs	♨️
-hotcake	🥞
-hotdog	🌭
-hotel	🏨
-hotsprings	♨️
-hourglass	⌛
-hourglass done	⌛
-hourglass flowing sand	⏳
-hourglass not done	⏳
-house	🏠
-house with garden	🏡
-houses	🏘️
-howdy	👋
-hug	🤗
-hugging	🤗
-hugging face	🤗
-hugs	🤗
-hump	🐫
-hundred	💯
-hundred points	💯
-hungary	🇭🇺
-hungry	😋
-hurricane	🌀
-hurry	🏃
-hurt	🤕
-hush	🤐
-hushed	😯
-hushed face	😯
-hut	🛖
-hyacinth	🪻
-hygiene	🪥
-hypnotized	😵‍💫
-hóngbāo	🧧
-i love you	❤️
-i miss you	😞
-i'm dead	💀
-ice	🧊
-ice cream	🍦
-ice cube	🧊
-ice hockey	🏒
-ice skate	⛸️
-iceberg	🧊
-icecream	🍦
-iceland	🇮🇸
-icicles	🥶
-id button	🆔
-idea	💡
-ideas	💡
-identification card	🪪
-identity	🆔
-ideograph advantage	🉐
-idk	🤷
-ignorance	🤷
-ignore	🙈
-ill	🤒
-ily	❤️
-im dead	💀
-immortal	🐦‍🔥
-important	❗
-impressed	😮
-inbox tray	📥
-incognito	🥸
-incoming envelope	📨
-indecisive	🧇
-index pointing at the viewer	🫵
-index pointing up	☝️
-india	🇮🇳
-indifference	🤷
-indonesia	🇮🇩
-inexpressive	😑
-infinity	♾️
-information desk person	💁
-information source	ℹ️
-inhalation	🫁
-injury	🤕
-ink	🔏
-innocent	😇
-input latin letters	🔤
-input latin lowercase	🔡
-input latin uppercase	🔠
-input numbers	🔢
-input symbols	🔣
-insect	🪲
-intelligent	🧠
-interlocking	🧩
-internet	🛜
-interrobang	⁉️
-interrogation	🤌
-intoxicated	🥴
-introvert	🫥
-invisible	🫥
-iphone	📱
-iran	🇮🇷
-iraq	🇮🇶
-ireland	🇮🇪
-ironic	😼
-islam	🕌
-island	🏝️
-isle of man	🇮🇲
-israel	🇮🇱
-italy	🇮🇹
-ivory	🇨🇮
-izakaya lantern	🏮
-jack o lantern	🎃
-jacket	🧥
-jamaica	🇯🇲
-japan	🇯🇵
-japanese acceptable button	🉑
-japanese application button	🈸
-japanese bargain button	🉐
-japanese castle	🏯
-japanese congratulations button	㊗️
-japanese discount button	🈹
-japanese dolls	🎎
-japanese free of charge button	🈚
-japanese goblin	👺
-japanese here button	🈁
-japanese monthly amount button	🈷️
-japanese no vacancy button	🈵
-japanese ogre	👹
-japanese open for business button	🈺
-japanese passing grade button	🈴
-japanese post office	🏣
-japanese prohibited button	🈲
-japanese reserved button	🈯
-japanese secret button	㊙️
-japanese service charge button	🈂️
-japanese symbol for beginner	🔰
-japanese vacancy button	🈳
-jar	🫙
-jeans	👖
-jellyfish	🪼
-jeotgarak	🥢
-jewish	✡️
-jiaozi	🥟
-jigsaw	🧩
-jk	😜
-job	💼
-jockey	🏇
-joey	🦘
-jog	🏃
-jogging	🏃
-joke	😜
-joker	🃏
-jolly	🏴‍☠️
-joy	😂
-joy cat	😹
-joystick	🕹️
-judaism	🕍
-judge	🧑‍⚖️
-judo	🥋
-jug	🏺
-juggle	🤹
-juggling person	🤹
-juice	🧃
-jump	🦘
-just kidding	😜
-kaaba	🕋
-kale	🥬
-kangaroo	🦘
-karaoke	🎤
-karate	🥋
-katakana	🈁
-kazakhstan	🇰🇿
-kebab	🍢
-keeling	🇨🇨
-kenya	🇰🇪
-key	🔑
-keyboard	⌨️
-keycap	#️⃣
-keycap ten	🔟
-keys	🔑
-khanda	🪯
-kick	🛴
-kick scooter	🛴
-kidding	😜
-kidney	🫘
-kimono	👘
-king	👑
-kiribati	🇰🇮
-kiss	💋
-kiss man man	👨‍❤️‍💋‍👨
-kiss mark	💋
-kiss woman man	👩‍❤️‍💋‍👨
-kiss woman woman	👩‍❤️‍💋‍👩
-kisses	😘
-kissing	😗
-kissing cat	😽
-kissing closed eyes	😚
-kissing face	😗
-kissing face with closed eyes	😚
-kissing face with smiling eyes	😙
-kissing heart	😘
-kissing smiling eyes	😙
-kitchen	🔪
-kitchen knife	🔪
-kite	🪁
-kitten	🐱
-kitty	🐱
-kiwi fruit	🥝
-kneel	🧎
-kneeling man	🧎‍♂️
-kneeling person	🧎
-kneeling woman	🧎‍♀️
-knife	🔪
-knit	🧶
-knocked	😵
-knot	🪢
-koala	🐨
-koko	🈁
-korea	🇰🇷
-kosovo	🇽🇰
-kuaizi	🥢
-kuwait	🇰🇼
-kyrgyzstan	🇰🇬
-lab coat	🥼
-laboratory	🔬
-lacrosse	🥍
-ladder	🪜
-lady beetle	🐞
-ladybird	🐞
-ladybug	🐞
-lamb	🐑
-lambchop	🥩
-landing	🛬
-landscape	🌆
-landslide	🛘
-lantern	🏮
-laos	🇱🇦
-laptop	💻
-large blue circle	🔵
-large blue diamond	🔷
-large orange diamond	🔶
-last quarter moon	🌗
-last quarter moon face	🌜
-last quarter moon with face	🌜
-last track button	⏮️
-lather	🧼
-latin cross	✝️
-latte	☕
-latvia	🇱🇻
-laugh	😂
-laughing	😂
-launch	🚀
-laundry	🧺
-lavash	🫓
-lavatory	🚾
-lavender	🪻
-law	👮
-lazy	🦥
-leaf	🍃
-leaf fluttering in wind	🍃
-leafless tree	🪾
-leafy green	🥬
-leaves	🍃
-lebanon	🇱🇧
-ledger	📒
-left arrow	⬅️
-left arrow curving right	↪️
-left facing fist	🤛
-left luggage	🛅
-left right arrow	↔️
-left speech bubble	🗨️
-leftward	🫲
-leftwards arrow with hook	↩️
-leftwards hand	🫲
-leftwards pushing hand	🫷
-leg	🦵
-legume	🫘
-lemon	🍋
-leo	♌
-leopard	🐆
-lesotho	🇱🇸
-lettuce	🥬
-level slider	🎚️
-liar	🤥
-liberia	🇱🇷
-libra	♎
-library	📚
-libya	🇱🇾
-license	🪪
-lick	😋
-liechtenstein	🇱🇮
-life preserver	🛟
-light	💡
-light blue heart	🩵
-light bulb	💡
-light rail	🚈
-lightning	⚡
-limb	🦵
-lime	🍋‍🟩
-linked paperclips	🖇️
-lion	🦁
-lips	👄
-lipstick	💄
-liquor	🥃
-listening	🎧
-lit	🔥
-lithuania	🇱🇹
-litter in bin sign	🚮
-lizard	🦎
-llama	🦙
-lmao	😂
-lmfao	😂
-loaf	🍞
-lobster	🦞
-location	📍
-lock	🔒
-lock with ink pen	🔏
-locked	🔒
-locked with key	🔐
-locked with pen	🔏
-locker	🛅
-locomotive	🚂
-lol	😂
-lollipop	🍭
-long drum	🪘
-look	👀
-looking	👀
-lotion bottle	🧴
-lotus	🪷
-lotus position	🧘
-lotus position man	🧘‍♂️
-lotus position woman	🧘‍♀️
-loud	🔊
-loud sound	🔊
-loudly crying face	😭
-loudspeaker	📢
-love	❤️
-love hotel	🏩
-love letter	💌
-love u	❤️
-love you	❤️
-love you gesture	🤟
-loved	❤️
-loves	❤️
-loving	🥰
-low battery	🪫
-low brightness	🔅
-lowercase	🔡
-luck	🤞
-lucky	🍀
-luge	🛷
-luggage	🧳
-lumber	🪚
-lunch	🍽️
-lungs	🫁
-lust	❤️‍🔥
-luv	❤️
-luxembourg	🇱🇺
-lying face	🤥
-macao sar china	🇲🇴
-macau	🇲🇴
-macedonia	🇲🇰
-mad	😠
-madagascar	🇲🇬
-mag right	🔎
-mage	🧙
-mage man	🧙‍♂️
-mage woman	🧙‍♀️
-maggot	🪰
-magic	✨
-magic wand	🪄
-magical	✨
-magnet	🧲
-magnifying glass tilted left	🔍
-magnifying glass tilted right	🔎
-mahjong	🀄
-mahjong red dragon	🀄
-mail	📧
-mailbox	📫
-mailbox closed	📪
-mailbox with mail	📬
-mailbox with no mail	📭
-maize	🌽
-makeup	💄
-malaria	🦟
-malawi	🇲🇼
-malaysia	🇲🇾
-maldives	🇲🇻
-male detective	🕵️‍♂️
-male sign	♂️
-mali	🇲🇱
-mall	🛍️
-malt	🥤
-malta	🇲🇹
-mammoth	🦣
-man	👨
-man artist	👨‍🎨
-man astronaut	👨‍🚀
-man bald	👨‍🦲
-man beard	🧔‍♂️
-man biking	🚴‍♂️
-man blond hair	👱‍♂️
-man bouncing ball	⛹️‍♂️
-man bowing	🙇‍♂️
-man cartwheeling	🤸‍♂️
-man climbing	🧗‍♂️
-man construction worker	👷‍♂️
-man cook	👨‍🍳
-man curly hair	👨‍🦱
-man dancing	🕺
-man detective	🕵️‍♂️
-man elf	🧝‍♂️
-man facepalming	🤦‍♂️
-man factory worker	👨‍🏭
-man fairy	🧚‍♂️
-man farmer	👨‍🌾
-man feeding baby	👨‍🍼
-man firefighter	👨‍🚒
-man frowning	🙍‍♂️
-man genie	🧞‍♂️
-man gesturing no	🙅‍♂️
-man gesturing ok	🙆‍♂️
-man getting haircut	💇‍♂️
-man getting massage	💆‍♂️
-man golfing	🏌️‍♂️
-man guard	💂‍♂️
-man health worker	👨‍⚕️
-man in lotus position	🧘‍♂️
-man in manual wheelchair	👨‍🦽
-man in motorized wheelchair	👨‍🦼
-man in steamy room	🧖‍♂️
-man in suit levitating	🕴️
-man in tuxedo	🤵‍♂️
-man judge	👨‍⚖️
-man juggling	🤹‍♂️
-man kneeling	🧎‍♂️
-man kneeling facing right	🧎‍♂️‍➡️
-man lifting weights	🏋️‍♂️
-man mage	🧙‍♂️
-man mechanic	👨‍🔧
-man mountain biking	🚵‍♂️
-man office worker	👨‍💼
-man pilot	👨‍✈️
-man playing handball	🤾‍♂️
-man playing water polo	🤽‍♂️
-man police officer	👮‍♂️
-man pouting	🙎‍♂️
-man raising hand	🙋‍♂️
-man red hair	👨‍🦰
-man rowing boat	🚣‍♂️
-man running	🏃‍♂️
-man running facing right	🏃‍♂️‍➡️
-man s shoe	👞
-man scientist	👨‍🔬
-man shrugging	🤷‍♂️
-man singer	👨‍🎤
-man standing	🧍‍♂️
-man student	👨‍🎓
-man superhero	🦸‍♂️
-man supervillain	🦹‍♂️
-man surfing	🏄‍♂️
-man swimming	🏊‍♂️
-man teacher	👨‍🏫
-man technologist	👨‍💻
-man tipping hand	💁‍♂️
-man vampire	🧛‍♂️
-man walking	🚶‍♂️
-man walking facing right	🚶‍♂️‍➡️
-man wearing turban	👳‍♂️
-man white hair	👨‍🦳
-man with gua pi mao	👲
-man with probing cane	👨‍🦯
-man with skullcap	👲
-man with turban	👳‍♂️
-man with veil	👰‍♂️
-man with white cane	👨‍🦯
-man zombie	🧟‍♂️
-man's	👞
-man's shoe	👞
-mandarin	🍊
-mango	🥭
-manicure	💅
-mans shoe	👞
-mantelpiece clock	🕰️
-mantilla	🧕
-manual wheelchair	🦽
-map	📍
-map of japan	🗾
-maple leaf	🍁
-maracas	🪇
-marathon	🏃
-margarita	🍹
-marker	📑
-marriage	🤵
-marry me	💍
-marshall islands	🇲🇭
-marsupial	🐨
-martial arts uniform	🥋
-martini	🍸
-martinique	🇲🇶
-mask	😷
-massage	💆
-massage man	💆‍♂️
-massage woman	💆‍♀️
-matcha	🍵
-mate	🧉
-math	➖
-matryoshka	🪆
-mauritania	🇲🇷
-mauritius	🇲🇺
-mayotte	🇾🇹
-maze	🌽
-meat	🍗
-meat on bone	🍖
-meatball	🧆
-mechanic	🧑‍🔧
-mechanical arm	🦾
-mechanical leg	🦿
-medal military	🎖️
-medal sports	🏅
-medical symbol	⚕️
-medicine	💊
-meditate	🧘
-meditation	🧘
-meeting	🤝
-mega	📣
-megaphone	📣
-meh	😐
-melon	🍈
-melt	🫠
-melted	🫕
-melting	🫠
-melting face	🫠
-memo	📝
-men holding hands	👬
-men s room	🚹
-men with bunny ears	👯‍♂️
-men wrestling	🤼‍♂️
-men's	🚹
-men's room	🚹
-mending heart	❤️‍🩹
-menorah	🕎
-menstruation	🩸
-mercy	🥺
-mermaid	🧜‍♀️
-merman	🧜‍♂️
-merperson	🧜
-merry christmas	🎄
-message	💬
-metrics	📊
-metro	🚇
-mexico	🇲🇽
-mic	🎙️
-mice	🐭
-microbe	🦠
-micronesia	🇫🇲
-microphone	🎤
-microscope	🔬
-middle finger	🖕
-milestone	🏁
-military helmet	🪖
-military medal	🎖️
-milk	🥛
-milk glass	🥛
-milky way	🌌
-mind blowing	🤯
-mind blown	🤯
-mindblown	🤯
-minibus	🚐
-minidisc	💽
-minidisk	💽
-mining	⛏️
-minus sign	➖
-miriam	🪬
-mirror	🪞
-mirror ball	🪩
-miss you	😞
-moai	🗿
-mobile	📱
-mobile phone	📱
-mobile phone off	📴
-mobile phone with arrow	📲
-moisturizer	🧴
-moldova	🇲🇩
-mom	👩
-monaco	🇲🇨
-monarch	🫅
-money	💰
-money bag	💰
-money mouth face	🤑
-money with wings	💸
-moneybag	💰
-mongolia	🇲🇳
-monkey	🐵
-monkey face	🐵
-monocle face	🧐
-monorail	🚝
-monster	👹
-montenegro	🇲🇪
-monthly	🈷️
-montserrat	🇲🇸
-moo	🐮
-moon	🌙
-moon cake	🥮
-moon viewing ceremony	🎑
-moose	🫎
-morning	⏰
-morning coffee	☕
-morocco	🇲🇦
-mortar	🧱
-mortar board	🎓
-mosque	🕌
-mosquito	🦟
-mother	👩
-motor boat	🛥️
-motor scooter	🛵
-motorboat	🛥️
-motorcycle	🏍️
-motorized wheelchair	🦼
-motorway	🛣️
-mount fuji	🗻
-mountain	🏔️
-mountain bicyclist	🚵
-mountain biking man	🚵‍♂️
-mountain biking woman	🚵‍♀️
-mountain cableway	🚠
-mountain railway	🚞
-mountain snow	🏔️
-mountains	🏔️
-mouse	🐭
-mouse face	🐭
-mouse trap	🪤
-mousetrap	🪤
-moustache	🥸
-mouth	👄
-mouthless	😶
-movie	🎬
-movie camera	🎥
-movies	🎬
-moyai	🗿
-mozambique	🇲🇿
-mrs	🤶
-mrs claus	🤶
-muah	😘
-much love	🫶
-mule	🫏
-multiplication sign	✖️
-multiply	✖️
-multitask	🤹
-mum	👩
-munch	😱
-muscle	💪
-museum	🖼️
-mushroom	🍄
-music	🎵
-musical keyboard	🎹
-musical note	🎵
-musical notes	🎶
-musical score	🎼
-muslim	☪️
-mustache	👨
-mute	🔇
-muted speaker	🔇
-mwah	😘
-mx claus	🧑‍🎄
-my bad	😔
-my house	🏡
-myanmar	🇲🇲
-myanmar burma	🇲🇲
-naan	🫓
-nail	💅
-nail care	💅
-nail polish	💅
-nails	💅
-name badge	📛
-namibia	🇳🇦
-nap	😴
-national park	🏞️
-nauru	🇳🇷
-nauseated face	🤢
-nauseous	🤢
-nazar amulet	🧿
-neck	🧣
-necklace	📿
-necktie	👔
-needle	💉
-negative squared cross mark	❎
-nepal	🇳🇵
-nerd	🤓
-nerd face	🤓
-nerdy	🤓
-nervous	😅
-nest with eggs	🪺
-nesting	🪹
-nesting dolls	🪆
-netflix	🎬
-netherlands	🇳🇱
-neutral	😐
-neutral face	😐
-new button	🆕
-new caledonia	🇳🇨
-new moon	🌑
-new moon face	🌚
-new moon with face	🌚
-new year	🎆
-new years	🎆
-new zealand	🇳🇿
-newborn	👶
-news	📰
-newspaper	📰
-newspaper roll	🗞️
-next track button	⏭️
-ng button	🆖
-ng man	🙅‍♂️
-ng woman	🙅‍♀️
-nicaragua	🇳🇮
-nice	😎
-nice one	👍
-niger	🇳🇪
-nigeria	🇳🇬
-night	🌙
-night with stars	🌃
-nine o clock	🕘
-nine o'clock	🕘
-nine thirty	🕤
-ninja	🥷
-niue	🇳🇺
-no bell	🔕
-no bicycles	🚳
-no entry	⛔
-no entry sign	🚫
-no good	🙅
-no good man	🙅‍♂️
-no good woman	🙅‍♀️
-no idea	🤷
-no littering	🚯
-no mobile phones	📵
-no mouth	😶
-no one under eighteen	🔞
-no pedestrians	🚷
-no smoking	🚭
-noble	🫅
-nod	🙂‍↕️
-non potable water	🚱
-noodle	🍜
-noodles	🍜
-norfolk island	🇳🇫
-north korea	🇰🇵
-north macedonia	🇲🇰
-northeast	↗️
-northern mariana islands	🇲🇵
-northwest	↖️
-norway	🇳🇴
-nose	👃
-not allowed	🚫
-note	📝
-notebook	📓
-notebook with decorative cover	📔
-notes	📝
-notification	🔔
-nurse	👩‍⚕️
-nursing	🤱
-nurturing	🪴
-nut	🥜
-nut and bolt	🔩
-o button	🅾️
-o button blood type	🅾️
-oatmeal	🥣
-ocean	🌊
-octagonal	🛑
-octopus	🐙
-oden	🍢
-office	💼
-office building	🏢
-office worker	🧑‍💼
-ogre	👹
-oil drum	🛢️
-ok	👌
-ok button	🆗
-ok hand	👌
-ok man	🙆‍♂️
-ok person	🙆
-ok woman	🙆‍♀️
-okay	👌
-old key	🗝️
-old man	👴
-old woman	👵
-older adult	🧓
-older man	👴
-older person	🧓
-older woman	👵
-olive	🫒
-oman	🇴🇲
-omfg	😱
-omg	😱
-omw	🚗
-on arrow	🔛
-on my way	🚗
-oncoming automobile	🚘
-oncoming bus	🚍
-oncoming fist	👊
-oncoming police car	🚔
-oncoming taxi	🚖
-one o clock	🕐
-one o'clock	🕐
-one piece swimsuit	🩱
-one thirty	🕜
-onion	🧅
-oops	😬
-open book	📖
-open file folder	📂
-open hands	👐
-open mailbox with lowered flag	📭
-open mailbox with raised flag	📬
-open mouth	😮
-open umbrella	☂️
-ophiuchus	⛎
-optical disk	💿
-orange book	📙
-orange circle	🟠
-orange heart	🧡
-orange square	🟧
-orangutan	🦧
-orbit	🛰️
-orca	🫍
-organ	🫀
-orienteering	🧭
-orthodox cross	☦️
-orthoptera	🦗
-ostentatious	🦚
-otter	🦦
-outbox tray	📤
-outgoing	📩
-owl	🦉
-ox	🐂
-oyster	🦪
-p button	🅿️
-package	📦
-paella	🥘
-page facing up	📄
-page with curl	📃
-pager	📟
-paid	💰
-pail	🪣
-paint	🎨
-paintbrush	🖌️
-painting	🎨
-pakistan	🇵🇰
-palau	🇵🇼
-palestinian territories	🇵🇸
-palm down hand	🫳
-palm tree	🌴
-palm up hand	🫴
-palms up together	🤲
-panama	🇵🇦
-pancake	🥞
-pancakes	🥞
-panda	🐼
-panda face	🐼
-pants	👖
-paper	🏮
-paperclip	📎
-paperclips	🖇️
-papua new guinea	🇵🇬
-parachute	🪂
-paraguay	🇵🇾
-parasail	🪂
-parasite	🪱
-parasol on ground	⛱️
-parcel	📦
-park	🛝
-parrot	🦜
-part alternation mark	〽️
-partly sunny	⛅
-party	🎉
-party popper	🎉
-partying	🥳
-partying face	🥳
-passenger	⛴️
-passenger ship	🛳️
-passport control	🛂
-password	🔑
-pasta	🍝
-pastry	🎂
-patrol	🚓
-pause	⏸️
-pause button	⏸️
-paw prints	🐾
-payday	💰
-pea pod	🫛
-peace	✌️
-peace symbol	☮️
-peach	🍑
-peacock	🦚
-peahen	🦚
-peanut	🥜
-peanuts	🥜
-pear	🍐
-pearl	🦪
-peep	🫣
-pen	🖊️
-pencil	✏️
-penguin	🐧
-pensive	😔
-pensive face	😔
-people holding hands	🧑‍🤝‍🧑
-people hugging	🫂
-people with bunny ears	👯
-people wrestling	🤼
-pepperoni	🍕
-percussion	🪇
-perfect	👌
-performing arts	🎭
-persevere	😣
-persevering face	😣
-person	🧑
-person bald	🧑‍🦲
-person beard	🧔
-person biking	🚴
-person blond hair	👱
-person bouncing ball	⛹️
-person bowing	🙇
-person cartwheeling	🤸
-person climbing	🧗
-person curly hair	🧑‍🦱
-person facepalming	🤦
-person feeding baby	🧑‍🍼
-person fencing	🤺
-person frowning	🙍
-person gesturing no	🙅
-person gesturing ok	🙆
-person getting haircut	💇
-person getting massage	💆
-person golfing	🏌️
-person in bed	🛌
-person in lotus position	🧘
-person in manual wheelchair	🧑‍🦽
-person in motorized wheelchair	🧑‍🦼
-person in steamy room	🧖
-person in suit levitating	🕴️
-person in tuxedo	🤵
-person juggling	🤹
-person kneeling	🧎
-person kneeling facing right	🧎‍➡️
-person lifting weights	🏋️
-person mountain biking	🚵
-person playing handball	🤾
-person playing water polo	🤽
-person pouting	🙎
-person raising hand	🙋
-person red hair	🧑‍🦰
-person rowing boat	🚣
-person running	🏃
-person running facing right	🏃‍➡️
-person shrugging	🤷
-person standing	🧍
-person surfing	🏄
-person swimming	🏊
-person taking bath	🛀
-person tipping hand	💁
-person walking	🚶
-person walking facing right	🚶‍➡️
-person wearing turban	👳
-person white hair	🧑‍🦳
-person with crown	🫅
-person with probing cane	🧑‍🦯
-person with skullcap	👲
-person with turban	👳
-person with veil	👰
-person with white cane	🧑‍🦯
-peru	🇵🇪
-pest	🪳
-pester	🦡
-pet	🐱
-petri dish	🧫
-phew	😅
-philippines	🇵🇭
-pho	🍜
-phoenix	🐦‍🔥
-phone	📱
-photo	📸
-photos	📸
-piano	🎹
-pic	📸
-picket	🪧
-pickle	🥒
-pickup truck	🛻
-picnic	🧺
-pics	📸
-picture	📸
-pictures	📸
-pie	🥧
-pierogi	🥟
-pig	🐷
-pig face	🐷
-pig nose	🐽
-pile of poo	💩
-pill	💊
-pills	💊
-pilot	🧑‍✈️
-pinata	🪅
-pinched fingers	🤌
-pinching hand	🤏
-pine	🌲
-pine decoration	🎍
-pineapple	🍍
-ping pong	🏓
-pingpong	🏓
-pink heart	🩷
-pinocchio	🤥
-pirate	☠️
-pirate flag	🏴‍☠️
-pisces	♓
-pistol	🔫
-pita	🫓
-pitcairn islands	🇵🇳
-pizza	🍕
-piña	🥥
-piñata	🪅
-placard	🪧
-place of worship	🛐
-plane	✈️
-plant	🌱
-plate with cutlery	🍽️
-play button	▶️
-play or pause button	⏯️
-player	⛹️
-playful	🦦
-playground slide	🛝
-playing	🎮
-plaything	🧸
-pleading face	🥺
-please	🙏
-pleased	😊
-pls	🥺
-plumage	🪶
-plumber	🪠
-plunder	🏴‍☠️
-plunger	🪠
-plus sign	➕
-plush	🧸
-plz	🥺
-podcast	📻
-point down	👇
-point left	👈
-point right	👉
-point up	☝️
-poison	💀
-poland	🇵🇱
-polar bear	🐻‍❄️
-police	🚨
-police car	🚓
-police car light	🚨
-police officer	👮
-policeman	👮‍♂️
-policewoman	👮‍♀️
-poodle	🐩
-poop	💩
-popcorn	🍿
-porkchop	🥩
-porous	🧽
-porridge	🥣
-portugal	🇵🇹
-post office	🏤
-postal horn	📯
-postbox	📮
-pot	🫕
-pot of food	🍲
-potable water	🚰
-potato	🥔
-potsticker	🥟
-potted plant	🪴
-pouch	👝
-poultry leg	🍗
-pound banknote	💷
-pouring liquid	🫗
-pout	😡
-pouting cat	😾
-pouting face	🙎
-pouting man	🙎‍♂️
-pouting woman	🙎‍♀️
-praise	🙌
-prank	😜
-prawn	🍤
-pray	🙏
-prayer	🙏
-prayer beads	📿
-prayers	🙏
-praying	🙏
-pregnant man	🫃
-pregnant person	🫄
-pregnant woman	🤰
-present	🎁
-presents	🎁
-press	📰
-pretty	😍
-pretzel	🥨
-previous track button	⏮️
-pride	🏳️‍🌈
-prince	🤴
-princess	👸
-printer	🖨️
-prize	🏆
-probing cane	🦯
-professor	👨‍🏫
-programming	💻
-prohibited	🚫
-prophecy	🥠
-prosper	🖖
-prosthetic	🦾
-protest	🪧
-proud	😊
-puck	🏒
-pudding	🍮
-puerto rico	🇵🇷
-puke	🤮
-pulsating	💓
-pulse	💗
-pumpkin	🎃
-punch	👊
-punctuation	⁉️
-punk	🧷
-pup	🐶
-puppy	🐶
-puppy eyes	🥺
-purity	🪷
-purple circle	🟣
-purple heart	💜
-purple square	🟪
-purse	👛
-pushpin	📌
-put litter in its place	🚮
-puzzle	🧩
-puzzle piece	🧩
-qatar	🇶🇦
-queen	👸
-quench	🧯
-question	❓
-question mark	❓
-quiet	🤫
-rabbit	🐰
-rabbit face	🐰
-raccoon	🦝
-racehorse	🐎
-racing car	🏎️
-racquet	🏸
-radio	📻
-radio button	🔘
-radioactive	☢️
-radish	🫜
-rage	😡
-railway car	🚃
-railway track	🛤️
-rain	🌧️
-rainbow	🌈
-rainbow flag	🏳️‍🌈
-raining	🌧️
-rainy	🌧️
-raised back of hand	🤚
-raised eyebrow	🤨
-raised fist	✊
-raised hand	✋
-raised hand with fingers splayed	🖐️
-raised hands	🙌
-raising hand	🙋
-raising hand man	🙋‍♂️
-raising hand woman	🙋‍♀️
-raising hands	🙌
-ramen	🍜
-rat	🐀
-rays	☀️
-razor	🪒
-read	📖
-reading	📚
-rebound	🪃
-receipt	🧾
-record button	⏺️
-recorder	🪈
-recovering	❤️‍🩹
-recuperating	❤️‍🩹
-recycle	♻️
-recycling symbol	♻️
-red apple	🍎
-red car	🚗
-red circle	🔴
-red envelope	🧧
-red exclamation mark	❗
-red haired man	👨‍🦰
-red haired woman	👩‍🦰
-red heart	❤️
-red paper lantern	🏮
-red question mark	❓
-red square	🟥
-red triangle pointed down	🔻
-red triangle pointed up	🔺
-reef	🪸
-reflection	🪞
-reflector	🪞
-regal	🫅
-relax	💆
-relaxed	☺️
-relief	😌
-relieved	😌
-relieved face	😌
-religion	🛐
-reload	🔃
-reminder ribbon	🎗️
-repeat button	🔁
-repeat one	🔂
-repeat single button	🔂
-repercussion	🪃
-reptile	🦎
-rescue	🛟
-rescue worker helmet	⛑️
-rescue worker s helmet	⛑️
-rescue worker's helmet	⛑️
-resort	⛵
-respect	🫡
-respiration	🫁
-restaurant	🍽️
-restroom	🚻
-retro	👾
-reunion	🇷🇪
-reverse button	◀️
-revolver	🔫
-revolving	🚨
-revolving hearts	💞
-rewind	⏪
-rhinoceros	🦏
-rhythm	🪘
-ribbon	🎀
-rice	🍚
-rice ball	🍙
-rice cracker	🍘
-rice scene	🎑
-rich	🤑
-right anger bubble	🗯️
-right arrow	➡️
-right arrow curving down	⤵️
-right arrow curving left	↩️
-right arrow curving up	⤴️
-right facing fist	🤜
-rightward	🫱
-rightwards hand	🫱
-rightwards pushing hand	🫸
-ring	💍
-ring buoy	🛟
-ringed planet	🪐
-rip	🪦
-roach	🪳
-road	🛣️
-roasted sweet potato	🍠
-robot	🤖
-rock	🪨
-rock on	🤘
-rocket	🚀
-rockstar	👨‍🎤
-rofl	🤣
-roll eyes	🙄
-roll of paper	🧻
-rolled up newspaper	🗞️
-roller coaster	🎢
-roller skate	🛼
-rolling on the floor laughing	🤣
-rolodex	📇
-romania	🇷🇴
-rooster	🐓
-root vegetable	🫜
-rope	🪢
-ropeway	🚡
-rose	🌹
-rosette	🏵️
-rotating light	🚨
-rotting	🪰
-round pushpin	📍
-roundhouse	🛖
-rowboat	🚣
-rowing man	🚣‍♂️
-rowing woman	🚣‍♀️
-royal	👑
-royalty	🫅
-rucksack	🎒
-rugby football	🏉
-run	🏃
-rung	🪜
-runner	🏃
-running	🏃
-running man	🏃‍♂️
-running shirt	🎽
-running shirt with sash	🎽
-running shoe	👟
-running woman	🏃‍♀️
-rushed	😰
-russia	🇷🇺
-rwanda	🇷🇼
-réunion	🇷🇪
-sad	😢
-sad but relieved face	😥
-sadly	😢
-safety pin	🧷
-safety vest	🦺
-sagittarius	♐
-sailboat	⛵
-sailing	⛵
-sake	🍶
-salad	🥗
-salt	🧂
-salute	🫡
-saluting face	🫡
-samoa	🇼🇸
-san marino	🇸🇲
-sandal	👡
-sandals	🩴
-sandwich	🥪
-santa	🎅
-santa claus	🎅
-sao tome principe	🇸🇹
-sarcasm	🙃
-sarcastic	🙃
-sari	🥻
-sark	🇨🇶
-sash	🎽
-sasquatch	🫈
-sassy man	💁‍♂️
-sassy woman	💁‍♀️
-satchel	🎒
-satellite	🛰️
-satellite antenna	📡
-satisfied	😆
-saturn	🪐
-saturnine	🪐
-sauce	🫙
-saudi arabia	🇸🇦
-sauna	🧖
-sauna man	🧖‍♂️
-sauna person	🧖
-sauna woman	🧖‍♀️
-sauropod	🦕
-sausage	🌭
-save	💾
-sax	🎷
-saxophone	🎷
-scared	😨
-scarf	🧣
-schedule	📅
-schmear	🥯
-school	🏫
-school satchel	🎒
-science	🔬
-scientist	🧑‍🔬
-scissors	✂️
-scorpio	♏
-scorpion	🦂
-scorpius	♏
-scotch	🥃
-scotland	🏴󠁧󠁢󠁳󠁣󠁴󠁿
-scream	😱
-scream cat	🙀
-screaming	😱
-screw	🪛
-screwdriver	🪛
-scroll	📜
-scuba	🤿
-sea	🌊
-secret	㊙️
-see no evil	🙈
-see no evil monkey	🙈
-see ya	👋
-see you	👋
-seedling	🌱
-selfie	📸
-selling	🪝
-semaphore	🚦
-semi	🚛
-senegal	🇸🇳
-sensu	🪭
-serbia	🇷🇸
-serenity	🧘
-serpent	⛎
-service dog	🐕‍🦺
-seven o clock	🕖
-seven o'clock	🕖
-seven thirty	🕢
-sewing	🧵
-sewing needle	🪡
-seychelles	🇸🇨
-shaka	🤙
-shake	🤝
-shaker	🪇
-shaking face	🫨
-shallow pan of food	🥘
-shampoo	🧴
-shamrock	☘️
-shark	🦈
-shave	🪒
-shaved ice	🍧
-sheaf of rice	🌾
-shedding	🌳
-sheep	🐑
-shell	🐚
-shellfish	🦐
-shield	🛡️
-shining	🌟
-shinkansen	🚄
-shinto shrine	⛩️
-shiny	✨
-ship	🚢
-shipping	📦
-shirt	👕
-shit	💩
-shocked	😱
-shoe	👞
-shoes	👟
-shoo	🫳
-shooting star	🌠
-shopping	🛍️
-shopping bags	🛍️
-shopping cart	🛒
-shortcake	🍰
-shorts	🩳
-shovel	🪏
-shower	🚿
-shrimp	🦐
-shrug	🤷
-shuffle	🔀
-shuffle tracks button	🔀
-shush	🤫
-shushing face	🤫
-shuttlecock	🏸
-shy	🙈
-sick	🤒
-sierra leone	🇸🇱
-sigh	😮‍💨
-sign of the horns	🤘
-signal	📡
-signal strength	📶
-sikhism	🪯
-silence	😶
-silly	😜
-silver	🥈
-sing	🎤
-singapore	🇸🇬
-singer	🧑‍🎤
-singing	🎤
-sint maarten	🇸🇽
-six o clock	🕕
-six o'clock	🕕
-six pointed star	🔯
-six thirty	🕡
-skate	🛹
-skateboard	🛹
-skating	⛸️
-skeleton	🦴
-skeptic	🤨
-skewer	🍢
-ski	⛷️
-skier	⛷️
-skiing	⛷️
-skis	🎿
-skull	💀
-skull and crossbones	☠️
-skunk	🦨
-skydive	🪂
-skyline	🏙️
-slay	💅
-sled	🛷
-sledge	🛷
-sleep	😴
-sleeping	😴
-sleeping bed	🛌
-sleeping face	😴
-sleepy	🥱
-sleepy face	😪
-sleepyhead	😪
-sleigh	🛷
-sleuth	🕵️
-slightly frowning face	🙁
-slightly smiling face	🙂
-slip on	🥿
-slipper	🥿
-slot machine	🎰
-sloth	🦥
-slovakia	🇸🇰
-slovenia	🇸🇮
-slug	🐌
-small airplane	🛩️
-small blue diamond	🔹
-small orange diamond	🔸
-small red triangle	🔺
-small red triangle down	🔻
-smart	🧠
-smartphone	📱
-smell	👃
-smh	🤦
-smile	😄
-smile cat	😸
-smiley	😃
-smiley cat	😺
-smiling	😄
-smiling cat with heart eyes	😻
-smiling face	☺️
-smiling face with halo	😇
-smiling face with heart eyes	😍
-smiling face with hearts	🥰
-smiling face with horns	😈
-smiling face with open hands	🤗
-smiling face with smiling eyes	😊
-smiling face with sunglasses	😎
-smiling face with tear	🥲
-smiling face with three hearts	🥰
-smiling imp	😈
-smirk	😏
-smirk cat	😼
-smirking face	😏
-smug	😏
-snail	🐌
-snake	🐍
-snap	🫰
-snare	🪤
-sneaker	👟
-sneakers	👟
-sneeze	🤧
-sneezing face	🤧
-snooze	😴
-snorkeling	🤿
-snout	🐽
-snow	❄️
-snow capped mountain	🏔️
-snowboard	🏂
-snowboarder	🏂
-snowflake	❄️
-snowing	❄️
-snowman	⛄
-snowman with snow	☃️
-snowman without snow	⛄
-so cute	🥹
-so excited	🤩
-so hot	🥵
-so sweet	🥰
-soap	🧼
-soapdish	🧼
-soar	🪁
-sob	😭
-sobbing	😭
-soccer	⚽
-soccer ball	⚽
-socks	🧦
-soda	🥤
-soft ice cream	🍦
-softball	🥎
-soldier	🪖
-solomon islands	🇸🇧
-somalia	🇸🇴
-song	🎵
-songs	🎵
-soon	🔜
-soon arrow	🔜
-sorcerer	🧙
-sorceress	🧙
-sorry	😔
-sos	🆘
-sos button	🆘
-sounds good	👍
-soup	🍲
-south africa	🇿🇦
-south georgia south sandwich islands	🇬🇸
-south korea	🇰🇷
-south sudan	🇸🇸
-southeast	↘️
-southwest	↙️
-space	🛰️
-space invader	👾
-spade suit	♠️
-spades	♠️
-spaghetti	🍝
-spain	🇪🇸
-spanner	🛠️
-sparkle	✨
-sparkler	🎇
-sparkles	✨
-sparkling heart	💖
-speak no evil	🙊
-speak no evil monkey	🙊
-speaker	🔈
-speaker high volume	🔊
-speaker low volume	🔈
-speaker medium volume	🔉
-speaking head	🗣️
-speculum	🪞
-speech balloon	💬
-speechless	😯
-speedboat	🚤
-spending	💸
-spew	🤮
-spice	🫚
-spicy	🌶️
-spider	🕷️
-spider web	🕸️
-spill	🫗
-spiny	🦔
-spiral calendar	🗓️
-spiral notepad	🗒️
-spiral shell	🐚
-splashing	💦
-splatter	🫟
-spock	🖖
-sponge	🧽
-spooky	👻
-spool	🧵
-spoon	🥄
-sport utility vehicle	🚙
-sports	⚽
-sports medal	🏅
-spouting whale	🐳
-spring	🌸
-sprout	🌱
-spy	🕵️
-squeeze	🪗
-squid	🦑
-squinting face with tongue	😝
-squirrel	🐿️
-sri lanka	🇱🇰
-st barthelemy	🇧🇱
-st barthélemy	🇧🇱
-st helena	🇸🇭
-st kitts nevis	🇰🇳
-st lucia	🇱🇨
-st martin	🇲🇫
-st pierre miquelon	🇵🇲
-st vincent grenadines	🇻🇨
-stadium	🏟️
-staff	⚕️
-standing man	🧍‍♂️
-standing person	🧍
-standing woman	🧍‍♀️
-star	⭐
-star and crescent	☪️
-star of david	✡️
-star struck	🤩
-starbucks	☕
-stare	🫣
-stars	🌠
-stats	📊
-statue	🗿
-statue of liberty	🗽
-steak	🥩
-stealth	🥷
-steam locomotive	🚂
-steaming bowl	🍜
-stein	🍺
-stethoscope	🩺
-stew	🍲
-stiletto	👠
-sting	🪼
-stink	🦨
-stitches	🪡
-stocking	🧦
-stomp	🦶
-stop	🛑
-stop button	⏹️
-stop sign	🛑
-stopwatch	⏱️
-storm	⛈️
-straight ruler	📏
-straw	🧃
-strawberry	🍓
-strength	💪
-stress	😰
-stressed	😰
-stringed	🪕
-stripe	🦓
-strong	💪
-struggling	😣
-stub	🎫
-stuck out tongue	😛
-stuck out tongue closed eyes	😝
-stuck out tongue winking eye	😜
-student	🧑‍🎓
-studio microphone	🎙️
-study	📚
-studying	📚
-stuffed	🥙
-stuffed flatbread	🥙
-stuffy	🧐
-stunned	😧
-stunning	😍
-subscription	💳
-subway	🚇
-suction	🪠
-sudan	🇸🇩
-suitcase	🧳
-summer	☀️
-sun	☀️
-sun behind cloud	⛅
-sun behind large cloud	🌥️
-sun behind rain cloud	🌦️
-sun behind small cloud	🌤️
-sun with face	🌞
-sunflower	🌻
-sunglasses	🕶️
-sunny	☀️
-sunrise	🌅
-sunrise over mountains	🌄
-sunscreen	🧴
-sunset	🌇
-superhero	🦸
-superhero man	🦸‍♂️
-superhero woman	🦸‍♀️
-supervillain	🦹
-supervillain man	🦹‍♂️
-supervillain woman	🦹‍♀️
-supper	🍽️
-sure	👍
-surf	🏄
-surfer	🏄
-surfing	🏄
-surfing man	🏄‍♂️
-surfing woman	🏄‍♀️
-suriname	🇸🇷
-surprise	😮
-surprised	😮
-sushi	🍣
-suspension railway	🚟
-suspicious	🤨
-sutures	🪡
-svalbard jan mayen	🇸🇯
-swan	🦢
-swaziland	🇸🇿
-swearing	🤬
-sweat	😓
-sweat droplets	💦
-sweat drops	💦
-sweat smile	😅
-sweating	🥵
-sweden	🇸🇪
-sweeping	🧹
-sweet	🍬
-sweet potato	🍠
-swim	🏊
-swim brief	🩲
-swimmer	🏊
-swimming	🏊
-swimming man	🏊‍♂️
-swimming woman	🏊‍♀️
-swirl	🌀
-switzerland	🇨🇭
-sword	🤺
-symbols	🔣
-sympathy	😮
-synagogue	🕍
-syria	🇸🇾
-syringe	💉
-t rex	🦖
-t shirt	👕
-tableware	🥄
-taco	🌮
-tacos	🌮
-tada	🎉
-taekwondo	🥋
-tailoring	🪡
-taiwan	🇹🇼
-tajikistan	🇹🇯
-takeout box	🥡
-talisman	🧿
-talk	💬
-tamale	🫔
-tanabata tree	🎋
-tangerine	🍊
-tangled	🪢
-tanzania	🇹🇿
-tao	☯️
-taoist	☯️
-target	🎯
-taste	👅
-tasty	🤤
-taurus	♉
-taxi	🚕
-tea	🍵
-teacher	🧑‍🏫
-teacup without handle	🍵
-team	👥
-teapot	🫖
-tear off calendar	📆
-tears	😂
-teasing	😜
-technologist	🧑‍💻
-teddy bear	🧸
-teeth	🦷
-telephone	☎️
-telephone receiver	📞
-telescope	🔭
-television	📺
-teller	🏧
-temple	🕍
-tempura	🍤
-ten o clock	🕙
-ten o'clock	🕙
-ten thirty	🕥
-tennis	🎾
-tent	⛺
-tentacles	🪼
-terrapin	🐢
-terrified	😱
-test tube	🧪
-text	📱
-texting	📱
-thailand	🇹🇭
-thank you	🙏
-thankful	🙏
-thanks	🙏
-thanksgiving	🦃
-theater	🎭
-theatre	🎭
-thermometer	🌡️
-think	🤔
-thinking	🤔
-thinking face	🤔
-thong sandal	🩴
-thongs	🩴
-thought balloon	💭
-three o clock	🕒
-three o'clock	🕒
-three thirty	🕞
-thumb	👍
-thumbs down	👎
-thumbs up	👍
-thumbsdown	👎
-thumbsup	👍
-thunder	⚡
-thunderbolt	⚡
-thunderstorm	⛈️
-thx	🙏
-tichel	🧕
-tick	✅
-ticket	🎫
-tickets	🎟️
-tiger	🐅
-tiger face	🐯
-timber	🪵
-time	⏳
-timer clock	⏲️
-timor leste	🇹🇱
-tipping hand man	💁‍♂️
-tipping hand person	💁
-tipping hand woman	💁‍♀️
-tipsy	🥴
-tire	🛞
-tired	😪
-tired face	😫
-to the moon	🚀
-toadstool	🍄
-toast	🥂
-toboggan	🛷
-togo	🇹🇬
-toilet	🚽
-tokelau	🇹🇰
-tokyo tower	🗼
-tomato	🍅
-tombstone	🪦
-tonga	🇹🇴
-tongue	👅
-toolbox	🧰
-tooth	🦷
-toothbrush	🪥
-top arrow	🔝
-top hat	🎩
-tophat	🎩
-torch	🔦
-tornado	🌪️
-tortoise	🐢
-totally	💯
-touched	🥹
-towels	🧻
-toy	🪀
-trackball	🖲️
-tractor	🚜
-trade mark	™️
-traffic light	🚥
-train	🚆
-tram	🚊
-tram car	🚋
-transgender	⚧️
-transgender flag	🏳️‍⚧️
-transgender symbol	⚧️
-transparent	🪟
-trash	🗑️
-travel	✈️
-treasure chest	🪎
-triangular flag	🚩
-triangular flag on post	🚩
-triangular ruler	📐
-trident	🔱
-trident emblem	🔱
-trinidad tobago	🇹🇹
-trip	✈️
-tristan da cunha	🇹🇦
-triton	🧜‍♂️
-triumph	😤
-troll	🧌
-trolley	🛒
-trolleybus	🚎
-trombone	🪊
-troops	🫡
-trophy	🏆
-tropical drink	🍹
-tropical fish	🐠
-trousers	👖
-truck	🚚
-trumpet	🎺
-tshirt	👕
-tulip	🌷
-tumbler glass	🥃
-tunisia	🇹🇳
-turd	💩
-turkey	🦃
-turkmenistan	🇹🇲
-turks caicos islands	🇹🇨
-turtle	🐢
-tusk	🦣
-tuvalu	🇹🇻
-tv	📺
-tv show	📺
-twelve o clock	🕛
-twelve o'clock	🕛
-twelve thirty	🕧
-twine	🪢
-twisted	🥨
-twisted rightwards arrows	🔀
-twister	🌀
-two hearts	💕
-two hump camel	🐫
-two men holding hands	👬
-two o clock	🕑
-two o'clock	🕑
-two thirty	🕝
-two women holding hands	👭
-ty	🙏
-typhoon	🌀
-tyrannosaurus	🦖
-tysm	🙏
-türkiye	🇹🇷
-u s outlying islands	🇺🇲
-u s virgin islands	🇻🇮
-uber	🚕
-ufo	👽
-uganda	🇺🇬
-ugh	🙄
-uk	🇬🇧
-ukraine	🇺🇦
-umbrella	☂️
-umbrella on ground	⛱️
-umbrella with rain drops	☔
-unamused	😒
-unamused face	😒
-unbounded	♾️
-uncomfortable	🫦
-undead	🧟
-underage	🔞
-underarm	🥎
-underwater	🫧
-underwear	🩲
-uneven	🥴
-unhappy	😢
-unicorn	🦄
-united arab emirates	🇦🇪
-united kingdom	🇬🇧
-united nations	🇺🇳
-united states	🇺🇸
-universal	♾️
-university	🎓
-unlock	🔓
-unlocked	🔓
-unlucky	🐈‍⬛
-unsure	🫤
-up arrow	⬆️
-up button	🆙
-up down arrow	↕️
-up left arrow	↖️
-up right arrow	↗️
-uppercase	🔠
-upset	😫
-upside down face	🙃
-upward	💹
-upwards button	🔼
-uruguay	🇺🇾
-us outlying islands	🇺🇲
-us virgin islands	🇻🇮
-usa	🇺🇸
-uzbekistan	🇺🇿
-vacancy	🈳
-vacation	✈️
-vaccination	💉
-vampire	🧛
-vampire man	🧛‍♂️
-vampire woman	🧛‍♀️
-vanuatu	🇻🇺
-vatican city	🇻🇦
-vcr	📼
-vegetable	🍆
-vehicle	🚙
-venezuela	🇻🇪
-versus	🆚
-vertical traffic light	🚦
-vibration mode	📳
-victory	🏆
-victory hand	✌️
-vicuña	🦙
-video	📽️
-video camera	📹
-video game	🎮
-videocassette	📼
-vietnam	🇻🇳
-violin	🎻
-virgo	♍
-virus	🦠
-volcano	🌋
-volleyball	🏐
-vomit	🤮
-vomiting face	🤮
-vote	🗳️
-vs button	🆚
-vulcan salute	🖖
-wacky	🤪
-waffle	🧇
-wait	⏳
-waiting	⏳
-wake up	⏰
-wales	🏴󠁧󠁢󠁷󠁬󠁳󠁿
-walk	🚶
-walking	🚶
-walking man	🚶‍♂️
-walking woman	🚶‍♀️
-wallis futuna	🇼🇫
-waning crescent moon	🌘
-waning gibbous moon	🌖
-warning	⚠️
-warrior	🪖
-wastebasket	🗑️
-watch	⌚
-water	💧
-water buffalo	🐃
-water closet	🚾
-water pistol	🔫
-water polo	🤽
-water wave	🌊
-watermelon	🍉
-wave	👋
-waves	🌊
-waving	🏴
-waving hand	👋
-wavy	🥴
-wavy dash	〰️
-waxing crescent moon	🌒
-waxing gibbous moon	🌔
-wc	🚾
-wealthy	🧐
-weapon	🔫
-weary	😩
-weary cat	🙀
-weary face	😩
-weather	☀️
-wedding	💒
-weight lifting	🏋️
-weight lifting man	🏋️‍♂️
-weight lifting woman	🏋️‍♀️
-welcome	👋
-welding	🥽
-well done	👏
-western sahara	🇪🇭
-whale	🐳
-whatever	🙄
-wheat	🍞
-wheel of dharma	☸️
-wheelchair	♿
-wheelchair symbol	♿
-whew	😌
-whine	😫
-whirlwind	🌪️
-whiskey	🥃
-whisky	🥃
-whisper	😮‍💨
-white cane	🦯
-white check mark	✅
-white circle	⚪
-white exclamation mark	❕
-white flag	🏳️
-white flower	💮
-white haired man	👨‍🦳
-white haired woman	👩‍🦳
-white heart	🤍
-white large square	⬜
-white medium small square	◽
-white medium square	◻️
-white question mark	❔
-white small square	▫️
-white square button	🔳
-who knows	🤷
-whoa	😮
-whoops	😬
-wicked	🖤
-wifi	🛜
-wildcard	🃏
-wilted flower	🥀
-win	🏆
-wind	💨
-wind chime	🎐
-wind face	🌬️
-window	🪟
-wine	🍷
-wine glass	🍷
-wings	🍗
-wink	😉
-winking	😉
-winking face	😉
-winking face with tongue	😜
-winner	🏆
-winter	❄️
-wip	🚧
-wireless	🛜
-wisent	🦬
-wish me luck	🤞
-wishes	🧞
-witch	🪄
-witness	👁️‍🗨️
-wizard	🧙
-woah	😮
-wolf	🐺
-woman	👩
-woman and man holding hands	👫
-woman artist	👩‍🎨
-woman astronaut	👩‍🚀
-woman bald	👩‍🦲
-woman beard	🧔‍♀️
-woman biking	🚴‍♀️
-woman blond hair	👱‍♀️
-woman bouncing ball	⛹️‍♀️
-woman bowing	🙇‍♀️
-woman cartwheeling	🤸‍♀️
-woman climbing	🧗‍♀️
-woman construction worker	👷‍♀️
-woman cook	👩‍🍳
-woman curly hair	👩‍🦱
-woman dancing	💃
-woman detective	🕵️‍♀️
-woman elf	🧝‍♀️
-woman facepalming	🤦‍♀️
-woman factory worker	👩‍🏭
-woman fairy	🧚‍♀️
-woman farmer	👩‍🌾
-woman feeding baby	👩‍🍼
-woman firefighter	👩‍🚒
-woman frowning	🙍‍♀️
-woman genie	🧞‍♀️
-woman gesturing no	🙅‍♀️
-woman gesturing ok	🙆‍♀️
-woman getting haircut	💇‍♀️
-woman getting massage	💆‍♀️
-woman golfing	🏌️‍♀️
-woman guard	💂‍♀️
-woman health worker	👩‍⚕️
-woman in lotus position	🧘‍♀️
-woman in manual wheelchair	👩‍🦽
-woman in motorized wheelchair	👩‍🦼
-woman in steamy room	🧖‍♀️
-woman in tuxedo	🤵‍♀️
-woman judge	👩‍⚖️
-woman juggling	🤹‍♀️
-woman kneeling	🧎‍♀️
-woman kneeling facing right	🧎‍♀️‍➡️
-woman lifting weights	🏋️‍♀️
-woman mage	🧙‍♀️
-woman mechanic	👩‍🔧
-woman mountain biking	🚵‍♀️
-woman office worker	👩‍💼
-woman pilot	👩‍✈️
-woman playing handball	🤾‍♀️
-woman playing water polo	🤽‍♀️
-woman police officer	👮‍♀️
-woman pouting	🙎‍♀️
-woman raising hand	🙋‍♀️
-woman red hair	👩‍🦰
-woman rowing boat	🚣‍♀️
-woman running	🏃‍♀️
-woman running facing right	🏃‍♀️‍➡️
-woman s boot	👢
-woman s clothes	👚
-woman s hat	👒
-woman s sandal	👡
-woman scientist	👩‍🔬
-woman shrugging	🤷‍♀️
-woman singer	👩‍🎤
-woman standing	🧍‍♀️
-woman student	👩‍🎓
-woman superhero	🦸‍♀️
-woman supervillain	🦹‍♀️
-woman surfing	🏄‍♀️
-woman swimming	🏊‍♀️
-woman teacher	👩‍🏫
-woman technologist	👩‍💻
-woman tipping hand	💁‍♀️
-woman vampire	🧛‍♀️
-woman walking	🚶‍♀️
-woman walking facing right	🚶‍♀️‍➡️
-woman wearing turban	👳‍♀️
-woman white hair	👩‍🦳
-woman with headscarf	🧕
-woman with probing cane	👩‍🦯
-woman with turban	👳‍♀️
-woman with veil	👰‍♀️
-woman with white cane	👩‍🦯
-woman zombie	🧟‍♀️
-woman's	👚
-woman's boot	👢
-woman's clothes	👚
-woman's hat	👒
-woman's sandal	👡
-womans clothes	👚
-womans hat	👒
-women holding hands	👭
-women s room	🚺
-women with bunny ears	👯‍♀️
-women wrestling	🤼‍♀️
-women's	🚺
-women's room	🚺
-won	🏆
-wonder	🤔
-wondering	🤔
-woo	🎉
-wood	🪵
-woohoo	🎉
-wool	🐑
-woozy face	🥴
-work	💼
-worker's	⛑️
-workout	💪
-world	🌎
-world map	🗺️
-worm	🪱
-worried	😰
-worried face	😟
-wow	😮
-wrapped gift	🎁
-wrench	🔧
-wrestle	🤼
-wrestling	🤼
-write	✏️
-writing	📝
-writing hand	✍️
-wrong	❌
-x ray	🩻
-xmas	🎄
-xoxo	😘
-yarn	🧶
-yawn	🥱
-yawning face	🥱
-yay	😃
-yeah	👍
-yellow circle	🟡
-yellow heart	💛
-yellow square	🟨
-yemen	🇾🇪
-yen	💴
-yen banknote	💴
-yep	👍
-yes	👍
-yes sir	🫡
-yikes	😬
-yin yang	☯️
-yo yo	🪀
-yoga	🧘
-york	🗽
-you got this	💪
-yum	🤤
-yummy	🤤
-yup	👍
-yurt	🛖
-yuèbǐng	🥮
-zambia	🇿🇲
-zany face	🤪
-zap	⚡
-zebra	🦓
-zimbabwe	🇿🇼
-zipper	🤐
-zipper mouth face	🤐
-zombie	🧟
-zombie man	🧟‍♂️
-zombie woman	🧟‍♀️
-zzz	😴
-zōri	🩴
-åland islands	🇦🇽
+a button	🅰️	30
+a button blood type	🅰️	38
+ab button	🆎	42
+ab button blood type	🆎	50
+abacus	🧮	46
+abcd	🔡	46
+absentminded	😶‍🌫️	34
+absolutely	💯	27
+absorbing	🧽	18
+accessibility	♿	18
+accordion	🪗	35
+achoo	🤧	34
+adhesive bandage	🩹	50
+admission	🎫	11
+admission tickets	🎟️	37
+adorable	🥰	68
+adore	🥰	66
+aerial tramway	🚡	43
+aesculapius	⚕️	34
+aesthetic	✨	49
+afghanistan	🇦🇫	29
+afraid	😨	36
+afro	🪮	22
+agree	👍	28
+agreed	👍	22
+ai	🤖	56
+airplane	✈️	36
+airplane arrival	🛬	40
+airplane departure	🛫	40
+airport	✈️	26
+aland islands	🇦🇽	46
+alarm	⏰	37
+alarm clock	⏰	41
+albania	🇦🇱	34
+alembic	⚗️	50
+alert	🚨	15
+algeria	🇩🇿	35
+alien	👽	32
+alien monster	👾	38
+allergies	🤧	45
+alpaca	🦙	32
+alphabet	🔤	12
+alright	👌	41
+amazed	😲	21
+amazement	🫢	26
+amazing	🤩	47
+ambulance	🚑	31
+amen	🙏	66
+america	🇺🇸	25
+american football	🏈	24
+american samoa	🇦🇸	46
+amoeba	🦠	34
+amphora	🏺	46
+amulet	🪬	24
+amusement	🛝	15
+anatomical heart	🫀	45
+anchor	⚓	26
+andorra	🇦🇩	43
+angel	😇	45
+anger	💢	24
+anger symbol	💢	38
+angola	🇦🇴	36
+angry	😠	33
+angry face	😠	37
+angry face with horns	👿	40
+anguilla	🇦🇮	47
+anguished	😧	42
+anguished face	😧	50
+annelid	🪱	33
+anniversary	🥂	29
+announcement	📢	11
+annoyed	😠	41
+ant	🐜	36
+antarctica	🇦🇶	37
+antenna bars	📶	38
+anticlockwise	🔄	32
+antigua barbuda	🇦🇬	46
+anxiety	😰	37
+anxious	😰	40
+anxious face with sweat	😰	46
+ape	🦧	22
+apology	🙇	16
+applause	👏	52
+apple	🍎	36
+appointment	📅	11
+appreciate	🙏	33
+appreciate it	🙏	65
+aquarius	♒	45
+archer	🏹	20
+archery	🏹	19
+arctic	🐻‍❄️	17
+arepa	🫓	34
+argentina	🇦🇷	28
+aries	♈	44
+arm	💪	15
+armenia	🇦🇲	34
+arrivals	🛬	19
+arrow	🔙	14
+arrow backward	◀️	37
+arrow double down	⏬	36
+arrow double up	⏫	36
+arrow down	⬇️	36
+arrow down small	🔽	36
+arrow forward	▶️	36
+arrow heading down	⤵️	36
+arrow heading up	⤴️	36
+arrow left	⬅️	36
+arrow lower left	↙️	36
+arrow lower right	↘️	36
+arrow right	➡️	36
+arrow right hook	↪️	36
+arrow up	⬆️	36
+arrow up down	↕️	36
+arrow up small	🔼	36
+arrow upper left	↖️	36
+arrow upper right	↗️	36
+arrows clockwise	🔃	38
+arrows counterclockwise	🔄	46
+art	🎨	21
+articulated lorry	🚛	50
+artificial satellite	🛰️	31
+artist	🧑‍🎨	18
+artist palette	🎨	46
+aruba	🇦🇼	44
+ascension island	🇦🇨	46
+ashes	⚱️	15
+asleep	😴	47
+asterisk	*️⃣	35
+astonished	😲	35
+astonished face	😲	49
+astronaut	🧑‍🚀	33
+atheist	⚛️	17
+athletic shoe	👟	36
+athletics	🎽	12
+atm	🏧	31
+atm sign	🏧	45
+atom symbol	⚛️	40
+aubergine	🍆	34
+australia	🇦🇺	19
+austria	🇦🇹	27
+auto rickshaw	🛺	50
+automobile	🚗	26
+autumn	🍂	32
+avocado	🥑	43
+awesome	😎	55
+awkward	😳	49
+aww	🥰	72
+awww	🥰	72
+axe	🪓	41
+azerbaijan	🇦🇿	35
+b button	🅱️	42
+b button blood type	🅱️	50
+baby	👶	30
+baby angel	👼	40
+baby bottle	🍼	38
+baby chick	🐤	48
+baby symbol	🚼	34
+back arrow	🔙	40
+backhand	🤚	27
+backhand index pointing down	👇	59
+backhand index pointing left	👈	59
+backhand index pointing right	👉	59
+backhand index pointing up	👆	50
+backpack	🎒	46
+backpacking	🥾	26
+bacon	🥓	38
+bacteria	🧫	11
+bactrian	🐫	34
+badger	🦡	41
+badminton	🏸	34
+bag	👝	12
+bagel	🥯	46
+baggage	🛅	18
+baggage claim	🛄	44
+baguette bread	🥖	50
+bahamas	🇧🇸	38
+bahrain	🇧🇭	38
+bait	🪤	19
+bakery	🥯	18
+balance scale	⚖️	34
+bald man	👨‍🦲	41
+bald woman	👩‍🦲	41
+ballet	🥿	12
+ballet dancer	🧑‍🩰	38
+ballet shoes	🩰	38
+balloon	🎈	40
+ballot	☑️	11
+ballot box	🗳️	33
+ballot box with ballot	🗳️	37
+ballot box with check	☑️	33
+ballpoint	🖊️	32
+bamboo	🎍	28
+banana	🍌	33
+bandage	🤕	27
+bangbang	‼️	46
+bangladesh	🇧🇩	31
+banjo	🪕	35
+bank	🏦	19
+banned	🚫	30
+bar chart	📊	30
+barbados	🇧🇧	37
+barber	💈	33
+barber pole	💈	47
+barf	🤮	56
+baseball	⚾	26
+basketball	🏀	26
+basketball man	⛹️‍♂️	26
+basketball woman	⛹️‍♀️	26
+bat	🦇	27
+bath	🛀	27
+bathing	🩱	18
+bathtub	🛁	40
+battery	🔋	31
+bawling	😭	50
+bday	🥳	65
+beach	🏖️	29
+beach umbrella	🏖️	36
+beach with umbrella	🏖️	40
+beacon	🚨	20
+bead	🧿	22
+beaming face with smiling eyes	😁	66
+beans	🫘	31
+bear	🐻	30
+bearded	🧔	22
+bearded person	🧔	44
+bearer	♒	18
+beating heart	💓	43
+beautiful	😍	44
+beaver	🦫	36
+beckon	🫴	34
+bed	🛏️	12
+bedroom	🛏️	17
+bee	🐝	39
+beer	🍺	32
+beer mug	🍺	50
+beers	🍻	41
+beetle	🪲	36
+begging	🥺	36
+belarus	🇧🇾	36
+belgium	🇧🇪	28
+belize	🇧🇿	38
+bell	🔔	27
+bell pepper	🫑	42
+bell with slash	🔕	46
+bellhop bell	🛎️	50
+benin	🇧🇯	40
+bento	🍱	46
+bento box	🍱	50
+bermuda	🇧🇲	35
+berries	🍒	18
+berry	🫐	18
+bestie	👯	56
+besties	👯	56
+beverage	☕	17
+beverage box	🧃	43
+bff	👯	56
+bhutan	🇧🇹	39
+bicep	💪	43
+biceps	💪	35
+bicycle	🚲	34
+bicyclist	🚴	46
+bigfoot	🫈	31
+bike	🚲	34
+biking	🚴	41
+biking man	🚴‍♂️	41
+biking woman	🚴‍♀️	41
+bikini	👙	40
+bilberry	🫐	34
+billed cap	🧢	40
+billiard	🎱	25
+billiards	🎱	22
+biohazard	☣️	50
+biologist	🧬	19
+biology	🧫	11
+bird	🐦	22
+birdie	🏸	28
+birthday	🎂	46
+birthday cake	🎂	63
+birthdays	🎂	63
+bisexual	🏳️‍🌈	18
+bison	🦬	37
+bisque	🦞	34
+biting lip	🫦	46
+black bird	🐦‍⬛	32
+black cat	🐈‍⬛	36
+black circle	⚫	34
+black flag	🏴	31
+black heart	🖤	38
+black joker	🃏	46
+black large square	⬛	25
+black medium small square	◾	31
+black medium square	◼️	31
+black nib	✒️	50
+black small square	▪️	25
+black square button	🔲	38
+bleed	🩸	22
+blessed	🙏	54
+blind	🙈	19
+bloated	🫃	28
+blond haired man	👱‍♂️	42
+blond haired person	👱	42
+blond haired woman	👱‍♀️	42
+blonde woman	👱‍♀️	40
+blood	🩸	25
+blossom	🌸	54
+blouse	👚	24
+blowfish	🐡	50
+blown	🤯	14
+blue book	📘	29
+blue car	🚙	25
+blue circle	🔵	34
+blue heart	💙	38
+blue square	🟦	29
+blueberries	🫐	45
+blueberry	🫐	28
+blush	😳	62
+boar	🐗	36
+boat	⛵	17
+boba	🧋	34
+bodybuilder	🏋️	26
+bolivia	🇧🇴	35
+bomb	💣	29
+bone	🦴	25
+bones	🩻	11
+boo	👻	51
+book	📖	18
+bookkeeping	🧾	27
+bookmark	🔖	48
+bookmark tabs	📑	50
+books	📚	22
+boom	💥	42
+boomerang	🪃	42
+bored	🥱	40
+boring	🥱	40
+bosnia herzegovina	🇧🇦	41
+botswana	🇧🇼	40
+bottle	🍾	12
+bottle with popping cork	🍾	49
+boulder	🪨	21
+bouldering	🧗	31
+bouncing ball man	⛹️‍♂️	43
+bouncing ball person	⛹️	43
+bouncing ball woman	⛹️‍♀️	43
+bouquet	💐	57
+bouvet island	🇧🇻	50
+bow	🙇	23
+bow and arrow	🏹	40
+bowing man	🙇‍♂️	46
+bowing woman	🙇‍♀️	46
+bowl with spoon	🥣	46
+bowling	🎳	27
+boxing glove	🥊	45
+boy	👦	21
+brachiosaurus	🦕	34
+brain	🧠	28
+bravo	👏	65
+brawl	🫯	20
+brazil	🇧🇷	26
+bread	🍞	33
+breakfast	🍳	35
+breakup	💔	47
+breast feeding	🤱	37
+breath	🫁	15
+breathe	🫁	19
+brick	🧱	25
+bricks	🧱	28
+bride with veil	👰	38
+bridge at night	🌉	28
+briefcase	💼	40
+briefs	🩲	40
+bright	🌞	19
+bright button	🔆	38
+brightness	🔆	18
+britain	🇬🇧	29
+british indian ocean territory	🇮🇴	35
+british virgin islands	🇻🇬	43
+broccoli	🥦	45
+broke	💸	26
+broken chain	⛓️‍💥	31
+broken heart	💔	46
+brontosaurus	🦕	34
+broom	🧹	39
+brown circle	🟤	34
+brown heart	🤎	32
+brown mushroom	🍄‍🟫	44
+brown square	🟫	32
+brunch	🥞	54
+brunei	🇧🇳	38
+brush	🪥	16
+bubble	💬	16
+bubble tea	🧋	42
+bubbles	🫧	34
+bubbly	🍾	30
+bucket	🪣	34
+buddhism	🪷	16
+buddhist	☸️	13
+buffalo	🦬	14
+bug	🐛	39
+bugs	🐛	40
+building construction	🏗️	25
+bulb	💡	30
+bulgaria	🇧🇬	31
+bull	🐂	14
+bullet train	🚅	38
+bullettrain front	🚅	46
+bullettrain side	🚄	46
+bullseye	🎯	53
+bumblebee	🐝	32
+bunny	🐰	44
+burger	🍔	45
+burkina faso	🇧🇫	50
+burma	🇲🇲	17
+burn	🔥	28
+burp	🫧	34
+burrito	🌯	49
+burundi	🇧🇮	42
+bury	👎	19
+bus stop	🚏	30
+business suit levitating	🕴️	46
+busstop	🚏	46
+bust	👥	16
+bust in silhouette	👤	47
+busts in silhouette	👥	48
+butter	🧈	32
+butterfly	🦋	37
+bye	👋	33
+cab	🚕	37
+cabbage	🥦	21
+cactus	🌵	38
+cafe	☕	38
+caffeine	☕	22
+cake	🍰	37
+calculation	🧮	15
+calendar	📅	14
+call me	📞	33
+call me hand	🤙	27
+calling	📞	10
+calm	🪷	14
+cambodia	🇰🇭	35
+camcorder	📹	28
+camel	🐪	36
+camera	📷	28
+camera flash	📸	34
+camera with flash	📸	38
+cameroon	🇨🇲	37
+camp	🏕️	26
+camping	🏕️	36
+can't wait	🤩	37
+canada	🇨🇦	19
+canary islands	🇮🇨	50
+cancel	❌	20
+canceled	❌	34
+cancelled	❌	56
+candelabrum	🕎	34
+candle	🕯️	35
+candlestick	🕎	31
+candy	🍬	38
+canned food	🥫	47
+canoe	🛶	34
+cant wait	🤩	65
+cantaloupe	🍈	34
+cape verde	🇨🇻	48
+capital abcd	🔠	46
+capricorn	♑	45
+capsicum	🫑	34
+captivated	🫣	25
+card file box	🗃️	32
+card index	📇	35
+card index dividers	🗂️	50
+cardinal	➡️	14
+cardiology	🫀	27
+careful	⚠️	17
+caribbean netherlands	🇧🇶	39
+carousel horse	🎠	49
+carp	🎏	22
+carp streamer	🎏	50
+carpenter	🪚	19
+carpentry saw	🪚	50
+carrot	🥕	40
+cartwheel	🤸	33
+cartwheeling	🤸	46
+cash	💰	39
+casino	🎰	14
+cask	🪣	26
+casserole	🥘	32
+castle	🏰	20
+casual	👕	15
+cat	🐱	32
+cat face	🐱	36
+cat with tears of joy	😹	41
+cat with wry smile	😼	50
+cats	🐱	35
+cayman islands	🇰🇾	50
+celebrate	🎉	48
+celebrating	🎉	51
+celebration	🎉	47
+cellphone	📱	48
+central african republic	🇨🇫	38
+cereal	🥣	18
+ceuta melilla	🇪🇦	46
+chair	🪑	24
+champagne	🍾	42
+champion	🏆	27
+charger	🔌	48
+charm	🧿	16
+chart decreasing	📉	40
+chart increasing	📈	30
+chart increasing with yen	💹	45
+chart with downwards trend	📉	42
+chart with upwards trend	📈	37
+check	✅	22
+check box with check	☑️	35
+check mark	✔️	35
+check mark button	✅	47
+checkered	🏁	26
+checkered flag	🏁	46
+cheering	📣	22
+cheers	🍻	44
+cheese	🧀	24
+cheese wedge	🧀	44
+cheeseburger	🍔	56
+chef	👨‍🍳	16
+chequered flag	🏁	50
+cherries	🍒	40
+cherry	🍒	18
+cherry blossom	🌸	58
+chess	♟️	33
+chess pawn	♟️	43
+chestnut	🌰	35
+chevron	🔰	25
+chicken	🐔	35
+chickpea	🧆	34
+children crossing	🚸	32
+chile	🇨🇱	30
+chill	😎	37
+chin	🤔	27
+china	🇨🇳	21
+chip	🍪	12
+chipmunk	🐿️	48
+chips	🍟	36
+chocolate	🍫	36
+chocolate bar	🍫	40
+chocolates	💝	26
+chop	🔪	24
+chopsticks	🥢	47
+christmas	🎄	32
+christmas island	🇨🇽	36
+christmas tree	🎄	42
+church	⛪	14
+cigarette	🚬	32
+cinema	🎦	25
+circled m	Ⓜ️	50
+circus tent	🎪	41
+citrus	🍋	18
+city sunrise	🌇	42
+city sunset	🌆	39
+cityscape	🏙️	45
+cityscape at dusk	🌆	50
+cl button	🆑	50
+clamp	🗜️	39
+clap	👏	57
+clapper	🎬	42
+clapper board	🎬	50
+clapping hands	👏	59
+classical building	🏛️	30
+classy	🎩	28
+claws	🦞	18
+clay	🧱	17
+cleaning	🧹	35
+clenched	✊	30
+climb	🪜	12
+climber	🧗	21
+climbing	🧗	23
+climbing man	🧗‍♂️	33
+climbing woman	🧗‍♀️	33
+clink	🍻	34
+clinking beer mugs	🍻	50
+clinking glasses	🥂	50
+clipboard	📋	47
+clipperton island	🇨🇵	50
+clock	🕐	31
+clockwise vertical arrows	🔃	42
+closed book	📕	26
+closed lock with key	🔐	32
+closed mailbox with lowered flag	📪	50
+closed mailbox with raised flag	📫	50
+closed umbrella	🌂	40
+clothes	👗	10
+cloud	☁️	28
+cloud with lightning	🌩️	40
+cloud with lightning and rain	⛈️	40
+cloud with rain	🌧️	38
+cloud with snow	🌨️	38
+cloudy	⛅	24
+clown	🤡	41
+clown face	🤡	45
+club suit	♣️	33
+clubs	♣️	15
+clue	🧩	18
+clutch bag	👝	42
+coat	🧥	24
+cockroach	🪳	44
+cocktail	🍹	42
+cocktail glass	🍸	46
+coconut	🥥	32
+cocos islands	🇨🇨	46
+cocos keeling islands	🇨🇨	50
+coder	👨‍💻	32
+coding	💻	38
+coffee	☕	31
+coffin	⚰️	32
+cogwheel	⚙️	34
+coin	🪙	26
+colada	🥥	34
+cold	🥶	10
+cold face	🥶	32
+cold sweat	😰	42
+collision	💥	38
+colombia	🇨🇴	31
+comb	🪮	21
+comet	☄️	34
+comoros	🇰🇲	46
+compass	🧭	33
+completed	✅	12
+compress	🗜️	23
+computer disk	💽	36
+computer mouse	🖱️	39
+concertina	🪗	29
+condiment	🧂	27
+confetti ball	🎊	59
+confounded	😖	39
+confounded face	😖	50
+confused	😕	20
+confused face	😕	34
+conga	🪘	28
+congee	🥣	34
+congo brazzaville	🇨🇬	50
+congo kinshasa	🇨🇩	50
+congrats	🎉	72
+congratulation	🎉	71
+congratulations	🎉	65
+console	🎮	12
+construction worker	👷	36
+construction worker man	👷‍♂️	32
+construction worker woman	👷‍♀️	32
+control knobs	🎛️	50
+controller	🎮	13
+convenience store	🏪	40
+cook	🍳	19
+cook islands	🇨🇰	41
+cooked rice	🍚	40
+cookie	🍪	44
+cookies	🍪	42
+cooking	🍳	16
+cool	😎	24
+cool button	🆒	38
+cop	👮	30
+coral	🪸	31
+corn	🌽	24
+cosmetics	💄	20
+costa rica	🇨🇷	46
+cote divoire	🇨🇮	46
+couch and lamp	🛋️	48
+counterclockwise arrows button	🔄	50
+couple	👫	32
+couple with heart	💑	36
+couple with heart man man	👨‍❤️‍👨	36
+couple with heart woman man	👩‍❤️‍👨	36
+couple with heart woman woman	👩‍❤️‍👩	36
+couplekiss	💏	46
+couplekiss man man	👨‍❤️‍💋‍👨	46
+couplekiss man woman	👩‍❤️‍💋‍👨	46
+couplekiss woman woman	👩‍❤️‍💋‍👩	46
+covid	😷	56
+cow	🐮	37
+cow face	🐮	41
+cowboy hat face	🤠	44
+cowgirl	🤠	34
+crab	🦀	34
+crane	🏗️	18
+crap	💩	57
+crayon	🖍️	44
+crazy	🤪	29
+cream	💰	20
+credentials	🪪	17
+credit card	💳	38
+crescent moon	🌙	45
+cricket	🦗	22
+cricket game	🏏	32
+cried	😭	58
+cringe	😬	63
+croatia	🇭🇷	32
+crochet	🧶	30
+crocodile	🐊	36
+croissant	🥐	50
+crook	🪝	26
+cross mark	❌	32
+cross mark button	❎	38
+crossed fingers	🤞	48
+crossed flags	🎌	39
+crossed swords	⚔️	42
+crow	🐦‍⬛	20
+crown	👑	38
+crush	💘	37
+crutch	🩼	46
+cry	😢	47
+crying	😭	55
+crying cat	😿	43
+crying cat face	😿	39
+crying face	😢	52
+crystal ball	🔮	38
+crêpe	🥞	34
+cuba	🇨🇺	30
+cube	🧊	17
+cucumber	🥒	41
+cup with straw	🥤	43
+cupcake	🧁	50
+cupid	💘	51
+cupped	🤲	33
+curacao	🇨🇼	46
+curaçao	🇨🇼	50
+curious	🦝	16
+curl	➿	24
+curling stone	🥌	46
+curly haired man	👨‍🦱	45
+curly haired woman	👩‍🦱	45
+curly loop	➰	49
+currency exchange	💱	36
+curry	🍛	34
+curry rice	🍛	48
+cursing	🤬	48
+cursing face	🤬	46
+cussing	🤬	34
+custard	🍮	41
+customs	🛃	26
+cut of meat	🥩	29
+cutlery	🍴	26
+cya	👋	65
+cycling	🚴	36
+cyclone	🌀	30
+cygnet	🦢	34
+cyprus	🇨🇾	32
+czech republic	🇨🇿	35
+czechia	🇨🇿	50
+côte d'ivoire	🇨🇮	50
+dad	👨	40
+dagger	🗡️	36
+dairy	🧈	14
+dance	💃	25
+dancer	💃	24
+dancers	👯	24
+dancing	💃	31
+dancing men	👯‍♂️	31
+dancing women	👯‍♀️	31
+dango	🍡	50
+dark sunglasses	🕶️	44
+dart	🎯	34
+dash	💨	30
+dashing away	💨	50
+dazed	😳	37
+dead	💀	16
+deadline	⏰	38
+deadpan	😐	37
+deaf	🙉	16
+deaf man	🧏‍♂️	42
+deaf person	🧏	42
+deaf woman	🧏‍♀️	42
+deciduous tree	🌳	43
+deer	🦌	28
+dejected	😔	38
+delicious	🤤	54
+delivery truck	🚚	35
+demon	👿	13
+denim	👖	25
+denmark	🇩🇰	28
+dental	🪥	14
+dentist	🦷	42
+department store	🏬	29
+departures	🛫	20
+derelict house	🏚️	45
+desert	🏜️	26
+desert island	🏝️	36
+desktop	💻	15
+desktop computer	🖥️	41
+dessert	🍰	20
+detective	🕵️	28
+devil	😈	47
+dialog	🗨️	20
+diamond	💎	12
+diamond suit	♦️	38
+diamond with a dot	💠	41
+diamonds	♦️	28
+diaper	🧷	27
+dice	🎲	39
+diego garcia	🇩🇬	45
+dim button	🔅	46
+dining	🍽️	12
+dinner	🍽️	32
+dinosaur	🦕	16
+diplodocus	🦕	34
+direct hit	🎯	20
+disappear	🫠	15
+disappointed	😔	45
+disappointed face	😞	49
+disappointed relieved	😥	36
+disapproval	🤨	19
+disapprove	👎	27
+disbelief	🤦	38
+disco	🕺	37
+discount	🈹	16
+disguise	🥸	15
+disguised face	🥸	41
+disgusted	🤢	20
+disgusting	🤢	46
+disk	💿	10
+dislike	👎	39
+dismiss	🫳	18
+dissolve	🫠	18
+distorted face	🫪	43
+distrust	🤨	20
+diving	🦪	12
+diving mask	🤿	38
+division sign	➗	22
+diya lamp	🪔	50
+dizzy	💫	45
+dizzy face	😵	46
+djibouti	🇩🇯	44
+djinn	🧞	31
+dna	🧬	50
+do not litter	🚯	40
+doctor	🧑‍⚕️	30
+dodo	🦤	46
+dog	🐶	28
+dog face	🐶	32
+doggo	🐶	56
+dogs	🐶	30
+doll	🪆	16
+dollar	💵	32
+dollar banknote	💵	49
+dollars	💵	30
+dolls	🎎	29
+dolphin	🐬	36
+dominica	🇩🇲	44
+dominican republic	🇩🇴	43
+donation	🩸	14
+done	✅	14
+donkey	🫏	37
+donut	🍩	51
+donuts	🍩	52
+dotted line face	🫥	45
+dotted six pointed star	🔯	45
+double curly loop	➿	49
+double exclamation mark	‼️	50
+doubt	🤷	26
+doughnut	🍩	48
+dove	🕊️	36
+down arrow	⬇️	40
+down left arrow	↙️	40
+down right arrow	↘️	40
+downcast face with sweat	😓	50
+downwards button	🔽	46
+dracula	🧛	22
+dragon	🐉	28
+dragon face	🐲	38
+drained	🪫	14
+dread	🫠	25
+dress	👗	31
+drink	🥤	31
+drinks	🍹	35
+drip	💦	25
+dromedary	🐪	34
+dromedary camel	🐪	46
+drool	🤤	65
+drooling face	🤤	59
+drop	💧	11
+drop of blood	🩸	33
+droplet	💧	43
+drops	💦	12
+drum	🥁	25
+drumstick	🍗	56
+drumsticks	🥁	30
+dua	🤲	34
+duck	🦆	31
+duckling	🦢	32
+dumpling	🥟	46
+dung	💩	33
+dunno	🤷	70
+dupe	♟️	31
+dying laughing	🤣	66
+dynamite	🧨	20
+e mail	📧	56
+eagle	🦅	30
+ear	👂	28
+ear of corn	🌽	38
+ear of rice	🌾	34
+ear with hearing aid	🦻	38
+earbud	🎧	34
+earphones	🎧	32
+earth	🌎	10
+earth africa	🌍	28
+earth americas	🌎	39
+earth asia	🌏	30
+earthquake	🫨	10
+earthworm	🪱	33
+easter bunny	🐰	54
+eat	🍽️	13
+eating	🍽️	14
+ecuador	🇪🇨	34
+eek	😬	65
+egg	🥚	27
+eggplant	🍆	44
+egypt	🇪🇬	27
+eight o clock	🕗	42
+eight o'clock	🕗	44
+eight pointed black star	✴️	30
+eight pointed star	✴️	34
+eight spoked asterisk	✳️	50
+eight thirty	🕣	33
+eject button	⏏️	50
+el salvador	🇸🇻	50
+electric	⚡	26
+electric plug	🔌	40
+elephant	🐘	30
+elevator	🛗	31
+eleven o clock	🕚	42
+eleven o'clock	🕚	44
+eleven thirty	🕦	33
+elf	🧝	38
+elf man	🧝‍♂️	44
+elf woman	🧝‍♀️	44
+email	📧	10
+embarrass	🫢	26
+embarrassed	😳	51
+embroidery	🪡	20
+empanada	🥟	34
+empty nest	🪹	37
+end arrow	🔚	40
+engaged	💍	27
+engagement	💍	32
+england	🇬🇧	24
+enraged	😡	26
+enraged face	😡	52
+ensnare	🪝	32
+envelope	✉️	32
+envelope with arrow	📩	42
+equality	🟰	12
+equatorial guinea	🇬🇶	46
+equestrian	🐎	18
+eritrea	🇪🇷	40
+eruption	🌋	14
+espresso	☕	48
+essay	📝	33
+estonia	🇪🇪	34
+eswatini	🇸🇿	50
+ethiopia	🇪🇹	33
+euro	💶	29
+euro banknote	💶	49
+european castle	🏰	26
+european post office	🏤	25
+european union	🇪🇺	30
+evergreen tree	🌲	44
+evil	😈	38
+ew	🤢	56
+ewe	🐑	48
+eww	🤢	56
+exactly	💯	21
+exam	📚	35
+exams	📚	37
+exasperation	🤦	46
+excited	🤩	46
+exclamation	❗	36
+exclamation mark	❗	42
+exclamation question mark	⁉️	50
+exhalation	🫁	31
+exhale	😮‍💨	34
+exhausted	😪	37
+expendable	♟️	26
+expensive	💸	11
+explode	💥	27
+exploding head	🤯	45
+explosion	💥	41
+explosive	🧨	12
+expressionless	😑	55
+expressionless face	😑	59
+extinction	🦣	14
+extinguish	🧯	24
+eye	👁️	21
+eye in speech bubble	👁️‍🗨️	42
+eye roll	🙄	56
+eye speech bubble	👁️‍🗨️	38
+eyeglasses	👓	39
+eyeroll	🙄	50
+eyes	👀	37
+face blowing a kiss	😘	58
+face exhaling	😮‍💨	50
+face holding back tears	🥹	41
+face in clouds	😶‍🌫️	40
+face savoring food	😋	59
+face screaming in fear	😱	53
+face vomiting	🤮	45
+face with bags under eyes	🫩	41
+face with crossed out eyes	😵	34
+face with diagonal mouth	🫤	42
+face with hand over mouth	🤭	41
+face with head bandage	🤕	50
+face with medical mask	😷	38
+face with monocle	🧐	50
+face with open mouth	😮	32
+face with peeking eye	🫣	50
+face with raised eyebrow	🤨	50
+face with rolling eyes	🙄	52
+face with spiral eyes	😵‍💫	41
+face with steam from nose	😤	36
+face with symbols on mouth	🤬	36
+face with tears of joy	😂	57
+face with thermometer	🤒	50
+face with tongue	😛	38
+face without mouth	😶	32
+facepalm	🤦	72
+facepunch	👊	46
+factory	🏭	21
+factory worker	🧑‍🏭	36
+fairy	🧚	30
+fairy man	🧚‍♂️	36
+fairy woman	🧚‍♀️	36
+falafel	🧆	50
+falkland islands	🇫🇰	50
+fallen leaf	🍂	37
+family adult adult child	🧑‍🧑‍🧒	31
+family adult adult child child	🧑‍🧑‍🧒‍🧒	31
+family adult child	🧑‍🧒	31
+family adult child child	🧑‍🧒‍🧒	31
+family man boy	👨‍👦	31
+family man boy boy	👨‍👦‍👦	31
+family man girl	👨‍👧	30
+family man girl boy	👨‍👧‍👦	31
+family man girl girl	👨‍👧‍👧	30
+family man man boy	👨‍👨‍👦	31
+family man man boy boy	👨‍👨‍👦‍👦	31
+family man man girl	👨‍👨‍👧	30
+family man man girl boy	👨‍👨‍👧‍👦	31
+family man man girl girl	👨‍👨‍👧‍👧	30
+family man woman boy	👨‍👩‍👦	31
+family man woman boy boy	👨‍👩‍👦‍👦	31
+family man woman girl	👨‍👩‍👧	30
+family man woman girl boy	👨‍👩‍👧‍👦	31
+family man woman girl girl	👨‍👩‍👧‍👧	30
+family woman boy	👩‍👦	31
+family woman boy boy	👩‍👦‍👦	31
+family woman girl	👩‍👧	30
+family woman girl boy	👩‍👧‍👦	31
+family woman girl girl	👩‍👧‍👧	30
+family woman woman boy	👩‍👩‍👦	31
+family woman woman boy boy	👩‍👩‍👦‍👦	31
+family woman woman girl	👩‍👩‍👧	30
+family woman woman girl boy	👩‍👩‍👧‍👦	31
+family woman woman girl girl	👩‍👩‍👧‍👧	30
+farmer	🧑‍🌾	28
+faroe islands	🇫🇴	50
+fart	💨	30
+fast down button	⏬	38
+fast forward	⏩	27
+fast forward button	⏩	38
+fast reverse button	⏪	38
+fast up button	⏫	38
+fatima	🪬	27
+fax machine	📠	48
+fearful	😨	31
+fearful face	😨	45
+feather	🪶	35
+feet	🐾	14
+female detective	🕵️‍♀️	34
+female sign	♀️	30
+fencer	🤺	25
+fencing	🤺	16
+ferris wheel	🎡	50
+ferry	⛴️	26
+fever	🤒	35
+feverish	🥵	39
+field hockey	🏑	32
+fight cloud	🫯	38
+fiji	🇫🇯	34
+file cabinet	🗄️	34
+file folder	📁	48
+film frames	🎞️	38
+film projector	📽️	46
+film strip	🎞️	36
+finally	🙌	14
+finger	🤞	21
+fingerprint	🫆	39
+fingers crossed	🤞	54
+finished	✅	13
+finland	🇫🇮	29
+fire	🔥	37
+fire engine	🚒	28
+fire extinguisher	🧯	50
+firecracker	🧨	49
+firefighter	🧑‍🚒	39
+fireworks	🎆	38
+first quarter moon	🌓	36
+first quarter moon face	🌛	36
+first quarter moon with face	🌛	32
+fish	🐟	26
+fish cake	🍥	37
+fish cake with swirl	🍥	50
+fishing pole	🎣	36
+fishing pole and fish	🎣	32
+fist	✊	31
+fist left	🤛	41
+fist oncoming	👊	44
+fist raised	✊	41
+fist right	🤜	41
+five o clock	🕔	42
+five o'clock	🕔	44
+five thirty	🕠	33
+flag afghanistan	🇦🇫	31
+flag aland islands	🇦🇽	42
+flag albania	🇦🇱	36
+flag algeria	🇩🇿	37
+flag american samoa	🇦🇸	38
+flag andorra	🇦🇩	42
+flag angola	🇦🇴	38
+flag anguilla	🇦🇮	42
+flag antarctica	🇦🇶	39
+flag antigua barbuda	🇦🇬	42
+flag argentina	🇦🇷	30
+flag armenia	🇦🇲	36
+flag aruba	🇦🇼	42
+flag ascension island	🇦🇨	38
+flag australia	🇦🇺	23
+flag austria	🇦🇹	29
+flag azerbaijan	🇦🇿	37
+flag bahamas	🇧🇸	40
+flag bahrain	🇧🇭	40
+flag bangladesh	🇧🇩	33
+flag barbados	🇧🇧	39
+flag belarus	🇧🇾	38
+flag belgium	🇧🇪	30
+flag belize	🇧🇿	40
+flag benin	🇧🇯	42
+flag bermuda	🇧🇲	37
+flag bhutan	🇧🇹	41
+flag bolivia	🇧🇴	37
+flag bosnia herzegovina	🇧🇦	37
+flag botswana	🇧🇼	42
+flag bouvet island	🇧🇻	42
+flag brazil	🇧🇷	28
+flag british indian ocean territory	🇮🇴	27
+flag british virgin islands	🇻🇬	35
+flag brunei	🇧🇳	40
+flag bulgaria	🇧🇬	33
+flag burkina faso	🇧🇫	42
+flag burundi	🇧🇮	42
+flag cambodia	🇰🇭	37
+flag cameroon	🇨🇲	39
+flag canada	🇨🇦	23
+flag canary islands	🇮🇨	42
+flag cape verde	🇨🇻	40
+flag caribbean netherlands	🇧🇶	31
+flag cayman islands	🇰🇾	42
+flag central african republic	🇨🇫	30
+flag ceuta melilla	🇪🇦	42
+flag chad	🇹🇩	37
+flag chile	🇨🇱	32
+flag china	🇨🇳	23
+flag christmas island	🇨🇽	28
+flag clipperton island	🇨🇵	42
+flag cocos islands	🇨🇨	42
+flag colombia	🇨🇴	33
+flag comoros	🇰🇲	42
+flag congo brazzaville	🇨🇬	42
+flag congo kinshasa	🇨🇩	42
+flag cook islands	🇨🇰	33
+flag costa rica	🇨🇷	38
+flag cote d ivoire	🇨🇮	42
+flag croatia	🇭🇷	34
+flag cuba	🇨🇺	32
+flag curacao	🇨🇼	42
+flag cyprus	🇨🇾	34
+flag czechia	🇨🇿	42
+flag denmark	🇩🇰	30
+flag diego garcia	🇩🇬	37
+flag djibouti	🇩🇯	42
+flag dominica	🇩🇲	42
+flag dominican republic	🇩🇴	35
+flag ecuador	🇪🇨	36
+flag egypt	🇪🇬	29
+flag el salvador	🇸🇻	42
+flag england	🏴󠁧󠁢󠁥󠁮󠁧󠁿	23
+flag equatorial guinea	🇬🇶	38
+flag eritrea	🇪🇷	42
+flag estonia	🇪🇪	36
+flag eswatini	🇸🇿	42
+flag ethiopia	🇪🇹	35
+flag european union	🇪🇺	23
+flag falkland islands	🇫🇰	42
+flag faroe islands	🇫🇴	42
+flag fiji	🇫🇯	36
+flag finland	🇫🇮	31
+flag france	🇫🇷	23
+flag french guiana	🇬🇫	42
+flag french polynesia	🇵🇫	42
+flag french southern territories	🇹🇫	25
+flag gabon	🇬🇦	42
+flag gambia	🇬🇲	42
+flag georgia	🇬🇪	26
+flag germany	🇩🇪	23
+flag ghana	🇬🇭	36
+flag gibraltar	🇬🇮	37
+flag greece	🇬🇷	29
+flag greenland	🇬🇱	38
+flag grenada	🇬🇩	42
+flag guadeloupe	🇬🇵	42
+flag guam	🇬🇺	38
+flag guatemala	🇬🇹	37
+flag guernsey	🇬🇬	42
+flag guinea	🇬🇳	33
+flag guinea bissau	🇬🇼	42
+flag guyana	🇬🇾	40
+flag haiti	🇭🇹	37
+flag heard mcdonald islands	🇭🇲	32
+flag honduras	🇭🇳	38
+flag hong kong sar china	🇭🇰	42
+flag hungary	🇭🇺	30
+flag iceland	🇮🇸	35
+flag in hole	⛳	34
+flag india	🇮🇳	23
+flag indonesia	🇮🇩	32
+flag iran	🇮🇷	30
+flag iraq	🇮🇶	28
+flag ireland	🇮🇪	23
+flag isle of man	🇮🇲	42
+flag israel	🇮🇱	26
+flag italy	🇮🇹	25
+flag jamaica	🇯🇲	34
+flag japan	🇯🇵	23
+flag jersey	🇯🇪	26
+flag jordan	🇯🇴	31
+flag kazakhstan	🇰🇿	38
+flag kenya	🇰🇪	34
+flag kiribati	🇰🇮	42
+flag kosovo	🇽🇰	37
+flag kuwait	🇰🇼	37
+flag kyrgyzstan	🇰🇬	42
+flag laos	🇱🇦	38
+flag latvia	🇱🇻	38
+flag lebanon	🇱🇧	33
+flag lesotho	🇱🇸	42
+flag liberia	🇱🇷	40
+flag libya	🇱🇾	37
+flag liechtenstein	🇱🇮	42
+flag lithuania	🇱🇹	34
+flag luxembourg	🇱🇺	36
+flag macao sar china	🇲🇴	42
+flag madagascar	🇲🇬	38
+flag malawi	🇲🇼	41
+flag malaysia	🇲🇾	31
+flag maldives	🇲🇻	42
+flag mali	🇲🇱	40
+flag malta	🇲🇹	35
+flag marshall islands	🇲🇭	31
+flag martinique	🇲🇶	42
+flag mauritania	🇲🇷	42
+flag mauritius	🇲🇺	40
+flag mayotte	🇾🇹	42
+flag mexico	🇲🇽	25
+flag micronesia	🇫🇲	42
+flag moldova	🇲🇩	40
+flag monaco	🇲🇨	38
+flag mongolia	🇲🇳	38
+flag montenegro	🇲🇪	37
+flag montserrat	🇲🇸	42
+flag morocco	🇲🇦	35
+flag mozambique	🇲🇿	39
+flag myanmar	🇲🇲	39
+flag namibia	🇳🇦	40
+flag nauru	🇳🇷	42
+flag nepal	🇳🇵	35
+flag netherlands	🇳🇱	28
+flag new caledonia	🇳🇨	40
+flag new zealand	🇳🇿	25
+flag nicaragua	🇳🇮	38
+flag niger	🇳🇪	39
+flag nigeria	🇳🇬	34
+flag niue	🇳🇺	42
+flag norfolk island	🇳🇫	31
+flag north korea	🇰🇵	28
+flag north macedonia	🇲🇰	36
+flag northern mariana islands	🇲🇵	42
+flag norway	🇳🇴	29
+flag oman	🇴🇲	41
+flag pakistan	🇵🇰	28
+flag palau	🇵🇼	42
+flag palestinian territories	🇵🇸	33
+flag panama	🇵🇦	33
+flag papua new guinea	🇵🇬	38
+flag paraguay	🇵🇾	38
+flag peru	🇵🇪	33
+flag philippines	🇵🇭	29
+flag pitcairn islands	🇵🇳	42
+flag poland	🇵🇱	27
+flag portugal	🇵🇹	30
+flag puerto rico	🇵🇷	32
+flag qatar	🇶🇦	40
+flag reunion	🇷🇪	31
+flag romania	🇷🇴	32
+flag russia	🇷🇺	26
+flag rwanda	🇷🇼	40
+flag samoa	🇼🇸	38
+flag san marino	🇸🇲	40
+flag sao tome principe	🇸🇹	42
+flag sark	🇨🇶	42
+flag saudi arabia	🇸🇦	34
+flag scotland	🏴󠁧󠁢󠁳󠁣󠁴󠁿	26
+flag senegal	🇸🇳	40
+flag serbia	🇷🇸	32
+flag seychelles	🇸🇨	42
+flag sierra leone	🇸🇱	42
+flag singapore	🇸🇬	29
+flag sint maarten	🇸🇽	42
+flag slovakia	🇸🇰	36
+flag slovenia	🇸🇮	38
+flag solomon islands	🇸🇧	35
+flag somalia	🇸🇴	38
+flag south africa	🇿🇦	24
+flag south korea	🇰🇷	28
+flag south sudan	🇸🇸	35
+flag spain	🇪🇸	26
+flag sri lanka	🇱🇰	42
+flag st barthelemy	🇧🇱	42
+flag st helena	🇸🇭	37
+flag st kitts nevis	🇰🇳	42
+flag st lucia	🇱🇨	40
+flag st martin	🇲🇫	26
+flag st pierre miquelon	🇵🇲	42
+flag st vincent grenadines	🇻🇨	42
+flag sudan	🇸🇩	35
+flag suriname	🇸🇷	42
+flag svalbard jan mayen	🇸🇯	42
+flag sweden	🇸🇪	28
+flag switzerland	🇨🇭	29
+flag syria	🇸🇾	34
+flag taiwan	🇹🇼	31
+flag tajikistan	🇹🇯	42
+flag tanzania	🇹🇿	38
+flag thailand	🇹🇭	32
+flag timor leste	🇹🇱	42
+flag togo	🇹🇬	42
+flag tokelau	🇹🇰	42
+flag tonga	🇹🇴	41
+flag trinidad tobago	🇹🇹	39
+flag tristan da cunha	🇹🇦	42
+flag tunisia	🇹🇳	38
+flag turkey	🇹🇷	30
+flag turkmenistan	🇹🇲	42
+flag turks caicos islands	🇹🇨	42
+flag tuvalu	🇹🇻	42
+flag u s outlying islands	🇺🇲	42
+flag u s virgin islands	🇻🇮	42
+flag uganda	🇺🇬	37
+flag ukraine	🇺🇦	32
+flag united arab emirates	🇦🇪	42
+flag united kingdom	🇬🇧	28
+flag united nations	🇺🇳	28
+flag united states	🇺🇸	28
+flag uruguay	🇺🇾	37
+flag uzbekistan	🇺🇿	40
+flag vanuatu	🇻🇺	42
+flag vatican city	🇻🇦	36
+flag venezuela	🇻🇪	34
+flag vietnam	🇻🇳	28
+flag wales	🏴󠁧󠁢󠁷󠁬󠁳󠁿	25
+flag wallis futuna	🇼🇫	42
+flag western sahara	🇪🇭	40
+flag yemen	🇾🇪	38
+flag zambia	🇿🇲	40
+flag zimbabwe	🇿🇼	36
+flamboyant	🦩	20
+flame	🔥	30
+flamingo	🦩	47
+flashlight	🔦	42
+flat shoe	🥿	40
+flatbread	🫓	50
+flavoring	🧄	25
+fleur de lis	⚜️	50
+flex	💪	53
+flexed biceps	💪	59
+flight arrival	🛬	28
+flight departure	🛫	29
+flipper	🐬	42
+flirt	😘	42
+flirting	🫦	23
+float	🛟	16
+floppy disk	💾	45
+flower	🌹	20
+flower playing cards	🎴	37
+flowers	💐	39
+flowing	⏳	11
+flu	🤧	41
+fluctuate	🪀	26
+flushed	😳	47
+flushed face	😳	59
+flute	🪈	30
+flutter	🍃	26
+flying disc	🥏	33
+flying saucer	🛸	49
+fog	🌫️	31
+foggy	🌁	42
+folded hands	🙏	53
+folding hand fan	🪭	41
+fondue	🫕	50
+food	😋	13
+foot	🦶	20
+football	🏈	20
+footprint	👣	19
+footprints	👣	38
+forbidden	🚫	34
+forever	♾️	13
+fork and knife	🍴	43
+fork and knife with plate	🍽️	43
+fortune	🔮	11
+fortune cookie	🥠	48
+fountain	⛲	30
+fountain pen	🖋️	40
+four leaf clover	🍀	50
+four o clock	🕓	42
+four o'clock	🕓	44
+four thirty	🕟	33
+fox	🦊	32
+fox face	🦊	38
+framed picture	🖼️	41
+france	🇫🇷	19
+frankfurter	🌭	29
+free button	🆓	38
+freezing	🥶	38
+french fries	🍟	55
+french guiana	🇬🇫	50
+french polynesia	🇵🇫	50
+french southern and antarctic lands	🇹🇫	46
+french southern territories	🇹🇫	29
+fried chicken	🍗	48
+fried egg	🍳	38
+fried shrimp	🍤	43
+fries	🍟	45
+frog	🐸	29
+front facing baby chick	🐥	48
+frostbite	🥶	28
+frown	☹️	41
+frowning	😦	46
+frowning face	☹️	59
+frowning face with open mouth	😦	50
+frowning man	🙍‍♂️	46
+frowning person	🙍	46
+frowning woman	🙍‍♀️	46
+frustrated	😤	37
+frying	🍳	23
+fuel pump	⛽	38
+fuelpump	⛽	46
+full moon	🌕	36
+full moon face	🌝	36
+full moon with face	🌝	32
+funeral urn	⚱️	48
+fungus	🍄	18
+funny	😂	52
+furious	😡	46
+gabon	🇬🇦	41
+gambia	🇬🇲	42
+gamble	🎰	23
+gambling	🎲	13
+game die	🎲	32
+gaming	🎮	35
+garbage	🗑️	21
+garlic	🧄	35
+gasp	🫢	29
+geek	🤓	34
+gem	💎	32
+gem stone	💎	46
+gemini	♊	38
+genetics	🧬	16
+genie	🧞	43
+genie man	🧞‍♂️	46
+genie woman	🧞‍♀️	46
+germ	🦠	22
+germany	🇩🇪	20
+gesture	🙌	25
+gesundheit	🤧	34
+ghana	🇬🇭	34
+ghost	👻	34
+ghosted	👻	56
+gibraltar	🇬🇮	35
+gift	🎁	35
+gift heart	💝	26
+gifts	🎁	43
+ginger root	🫚	46
+giraffe	🦒	41
+girl	👧	20
+girls night	👯	36
+glad	😄	51
+glass of milk	🥛	35
+glasses	👓	31
+glitter	🪩	28
+glittery	🌟	34
+globe	🌎	35
+globe showing americas	🌎	43
+globe showing asia australia	🌏	39
+globe showing europe africa	🌍	39
+globe with meridians	🌐	50
+glove	🥎	19
+gloves	🧤	33
+glow	🌟	19
+glowing star	🌟	45
+gn	😴	65
+goal net	🥅	34
+goat	🐐	33
+goblin	👺	42
+goggles	🥽	40
+golf	⛳	20
+golfing	🏌️	37
+golfing man	🏌️‍♂️	46
+golfing woman	🏌️‍♀️	46
+gondola	🚠	23
+good job	👍	50
+good luck	🤞	54
+good morning	☀️	45
+good night	😴	41
+goodbye	👋	50
+goodnight	😴	64
+goofy	🤪	58
+goose	🪿	37
+gorgeous	😍	61
+gorilla	🦍	37
+graduate	🎓	27
+graduated	🎓	25
+graduation	🎓	31
+graduation cap	🎓	35
+grain	🌾	10
+grandma	👵	54
+grandpa	👴	56
+granny	👵	51
+grape	🍇	14
+grapes	🍇	31
+graph	📈	11
+grasshopper	🦗	28
+grateful	🙏	57
+gratitude	🥹	18
+graveyard	🪦	18
+great	👍	17
+greece	🇬🇷	27
+green apple	🍏	40
+green book	📗	29
+green circle	🟢	34
+green heart	💚	38
+green salad	🥗	46
+green square	🟩	29
+greenland	🇬🇱	36
+grenada	🇬🇩	42
+grey exclamation	❕	46
+grey heart	🩶	50
+grey question	❔	46
+grimace	😬	43
+grimacing	😬	55
+grimacing face	😬	59
+grin	😁	56
+grinning	😀	51
+grinning cat	😺	50
+grinning cat with smiling eyes	😸	50
+grinning face	😀	59
+grinning face with big eyes	😃	59
+grinning face with smiling eyes	😄	59
+grinning face with sweat	😅	66
+grinning squinting face	😆	66
+groan	😮‍💨	34
+groceries	🛒	44
+grocery	🛒	37
+groggy	🥴	43
+groom	🤵	20
+gross	🤢	34
+growing heart	💗	38
+guadeloupe	🇬🇵	44
+guam	🇬🇺	36
+guanaco	🦙	34
+guardsman	💂‍♂️	46
+guardswoman	💂‍♀️	46
+guatemala	🇬🇹	35
+guernsey	🇬🇬	41
+guide dog	🦮	35
+guinea bissau	🇬🇼	50
+guitar	🎸	24
+gun	🔫	16
+guyana	🇬🇾	38
+gym	💪	45
+gyro	🥙	28
+gyōza	🥟	34
+haha	😂	72
+hahaha	😂	72
+hahahaha	😂	72
+hair pick	🪮	33
+haircut	💇	47
+haircut man	💇‍♂️	46
+haircut woman	💇‍♀️	46
+hairy creature	🫈	46
+haiti	🇭🇹	35
+hallelujah	🙌	65
+halloween	🎃	42
+halo	😇	31
+halt	🙅	14
+hamburger	🍔	47
+hammer	🔨	30
+hammer and pick	⚒️	40
+hammer and wrench	🛠️	50
+hamsa	🪬	50
+hamster	🐹	42
+hand	✋	11
+hand over mouth	🤭	37
+hand with fingers splayed	🖐️	50
+handbag	👜	44
+handball person	🤾	40
+handgun	🔫	20
+hands	🙌	12
+handshake	🤝	47
+handsome	😍	54
+hang loose	🤙	47
+hankey	💩	55
+hanukkah	🕎	33
+happiness	😊	52
+happy	😊	46
+happy birthday	🥳	50
+happy new year	🎆	41
+harp	🪉	33
+hashi	🥢	34
+hat	🎩	10
+hatched chick	🐥	44
+hatchet	🪓	27
+hatching chick	🐣	48
+hbd	🥳	65
+head shaking horizontally	🙂‍↔️	46
+head shaking vertically	🙂‍↕️	46
+headphone	🎧	44
+headphones	🎧	45
+headstone	🪦	40
+health worker	🧑‍⚕️	36
+healthier	❤️‍🩹	23
+hear no evil	🙉	29
+hear no evil monkey	🙉	42
+heard mcdonald islands	🇭🇲	36
+heart	❤️	40
+heart decoration	💟	38
+heart exclamation	❣️	59
+heart eyes	😍	43
+heart eyes cat	😻	32
+heart hands	🫶	29
+heart on fire	❤️‍🔥	29
+heart suit	♥️	48
+heart with arrow	💘	40
+heart with ribbon	💝	41
+heartbeat	💓	46
+heartbreak	💔	58
+heartbroken	💔	53
+heartpulse	💗	55
+hearts	♥️	43
+heavy check mark	✔️	31
+heavy division sign	➗	26
+heavy dollar sign	💲	36
+heavy equals sign	🟰	42
+heavy exclamation mark	❗	46
+heavy heart exclamation	❣️	55
+heavy minus sign	➖	38
+heavy multiplication x	✖️	46
+heavy plus sign	➕	28
+hedgehog	🦔	40
+heel	👠	16
+heels	👠	19
+hehe	😂	72
+helicopter	🚁	26
+hello	👋	41
+helmet	👷	14
+herb	🌿	36
+herd	🦬	17
+hey	👋	35
+hi	👋	50
+hibiscus	🌺	47
+high brightness	🔆	40
+high five	🙌	36
+high heel	👠	38
+high heeled shoe	👠	50
+high speed train	🚄	28
+high voltage	⚡	36
+highfive	✋	34
+hijab	🧕	34
+hike	🚶	20
+hiking	🥾	13
+hiking boot	🥾	40
+hilarious	😂	60
+hindu	🕉️	13
+hindu temple	🛕	39
+hippo	🦛	30
+hippopotamus	🦛	43
+hiya	👋	65
+hmm	🤔	65
+hmmm	🤔	65
+hocho	🔪	46
+hoist	🛗	23
+holiday	🏖️	31
+hollow red circle	⭕	40
+hollywood	🎥	11
+homework	📚	45
+honduras	🇭🇳	36
+honey	🦡	15
+honey pot	🍯	41
+honeybee	🐝	49
+honeypot	🍯	34
+hong kong	🇭🇰	46
+hong kong sar china	🇭🇰	50
+honk	🪿	34
+hoop	🏀	24
+hooray	🎉	72
+hopeful	🤞	31
+hopefully	🤞	34
+horizontal traffic light	🚥	36
+horn	🥳	22
+horns	😈	23
+horrible	😝	19
+horror	😱	18
+horse	🐴	26
+horse face	🐴	30
+horse racing	🏇	31
+horseshoe	🧲	20
+hospital	🏥	25
+hot	🔥	25
+hot beverage	☕	43
+hot dog	🌭	32
+hot face	🥵	41
+hot pepper	🌶️	42
+hot springs	♨️	38
+hotcake	🥞	34
+hotdog	🌭	46
+hotel	🏨	21
+hotsprings	♨️	46
+hourglass	⌛	39
+hourglass done	⌛	50
+hourglass flowing sand	⏳	46
+hourglass not done	⏳	50
+house with garden	🏡	33
+houses	🏘️	18
+howdy	👋	65
+hug	🤗	61
+hugging	🤗	63
+hugging face	🤗	58
+hugs	🤗	64
+hump	🐫	25
+hundred	💯	18
+hundred points	💯	40
+hungary	🇭🇺	28
+hungry	😋	49
+hurricane	🌀	10
+hurry	🏃	26
+hurt	🤕	12
+hush	🤐	30
+hushed	😯	43
+hushed face	😯	50
+hut	🛖	33
+hyacinth	🪻	46
+hygiene	🪥	19
+hypnotized	😵‍💫	28
+hóngbāo	🧧	34
+i love you	❤️	42
+i miss you	😞	54
+i'm dead	💀	53
+ice	🧊	19
+ice cream	🍦	43
+ice cube	🧊	39
+ice hockey	🏒	32
+ice skate	⛸️	44
+iceberg	🧊	25
+icecream	🍦	56
+iceland	🇮🇸	33
+icicles	🥶	34
+id button	🆔	41
+idea	💡	24
+ideas	💡	26
+identification card	🪪	36
+ideograph advantage	🉐	46
+idk	🤷	72
+ignorance	🤷	33
+ignore	🙈	25
+ill	🤒	35
+ily	❤️	72
+im dead	💀	65
+immortal	🐦‍🔥	18
+impressed	😮	10
+inbox tray	📥	50
+incognito	🥸	28
+incoming envelope	📨	42
+indecisive	🧇	25
+index pointing at the viewer	🫵	40
+index pointing up	☝️	38
+india	🇮🇳	19
+indifference	🤷	36
+indonesia	🇮🇩	30
+inexpressive	😑	43
+infinity	♾️	34
+information desk person	💁	36
+information source	ℹ️	23
+inhalation	🫁	22
+ink	🔏	14
+innocent	😇	44
+input latin letters	🔤	34
+input latin lowercase	🔡	49
+input latin uppercase	🔠	50
+input numbers	🔢	34
+input symbols	🔣	36
+insect	🪲	15
+intelligent	🧠	11
+interlocking	🧩	21
+interrobang	⁉️	46
+interrogation	🤌	17
+intoxicated	🥴	31
+introvert	🫥	34
+invisible	🫥	15
+iphone	📱	40
+iran	🇮🇷	28
+iraq	🇮🇶	26
+ireland	🇮🇪	21
+ironic	😼	17
+islam	🕌	12
+island	🏝️	22
+isle of man	🇮🇲	50
+israel	🇮🇱	24
+italy	🇮🇹	23
+ivory	🇨🇮	18
+izakaya lantern	🏮	46
+jack o lantern	🎃	50
+jacket	🧥	14
+jamaica	🇯🇲	32
+japan	🇯🇵	20
+japanese acceptable button	🉑	38
+japanese application button	🈸	38
+japanese bargain button	🉐	45
+japanese castle	🏯	30
+japanese congratulations button	㊗️	50
+japanese discount button	🈹	42
+japanese dolls	🎎	43
+japanese free of charge button	🈚	38
+japanese goblin	👺	46
+japanese here button	🈁	38
+japanese monthly amount button	🈷️	38
+japanese no vacancy button	🈵	39
+japanese ogre	👹	46
+japanese open for business button	🈺	38
+japanese passing grade button	🈴	38
+japanese post office	🏣	30
+japanese prohibited button	🈲	38
+japanese reserved button	🈯	38
+japanese secret button	㊙️	38
+japanese service charge button	🈂️	38
+japanese symbol for beginner	🔰	50
+japanese vacancy button	🈳	39
+jar	🫙	36
+jeans	👖	36
+jellyfish	🪼	39
+jeotgarak	🥢	34
+jiaozi	🥟	34
+jigsaw	🧩	39
+jk	😜	65
+jockey	🏇	16
+joey	🦘	19
+jog	🏃	50
+jogging	🏃	46
+joke	😜	22
+joker	🃏	49
+jolly	🏴‍☠️	28
+joy	😂	43
+joy cat	😹	37
+joystick	🕹️	38
+judaism	🕍	16
+judge	🧑‍⚖️	22
+judo	🥋	20
+jug	🏺	24
+juggle	🤹	30
+juggling person	🤹	45
+juice	🧃	15
+just kidding	😜	65
+kaaba	🕋	50
+kale	🥬	30
+kangaroo	🦘	38
+karaoke	🎤	44
+karate	🥋	18
+katakana	🈁	26
+kazakhstan	🇰🇿	36
+kebab	🍢	28
+keeling	🇨🇨	34
+kenya	🇰🇪	32
+keyboard	⌨️	27
+keycap	#️⃣	42
+keycap ten	🔟	46
+keys	🔑	16
+khanda	🪯	50
+kick	🛴	10
+kick scooter	🛴	50
+kidding	😜	55
+kidney	🫘	14
+kimono	👘	42
+king	👑	15
+kiribati	🇰🇮	46
+kiss	💋	45
+kiss man man	👨‍❤️‍💋‍👨	40
+kiss mark	💋	49
+kiss woman man	👩‍❤️‍💋‍👨	40
+kiss woman woman	👩‍❤️‍💋‍👩	40
+kisses	😘	57
+kissing	😗	38
+kissing cat	😽	50
+kissing closed eyes	😚	55
+kissing face	😗	50
+kissing face with closed eyes	😚	59
+kissing face with smiling eyes	😙	50
+kissing heart	😘	62
+kissing smiling eyes	😙	46
+kitchen	🔪	12
+kitchen knife	🔪	38
+kite	🪁	36
+kitten	🐱	36
+kitty	🐱	44
+kiwi fruit	🥝	50
+kneel	🧎	26
+kneeling man	🧎‍♂️	44
+kneeling person	🧎	44
+kneeling woman	🧎‍♀️	44
+knife	🔪	24
+knit	🧶	20
+knocked	😵	11
+knot	🪢	32
+koala	🐨	46
+koko	🈁	46
+korea	🇰🇷	32
+kosovo	🇽🇰	35
+kuaizi	🥢	34
+kuwait	🇰🇼	35
+kyrgyzstan	🇰🇬	42
+lab coat	🥼	38
+lacrosse	🥍	32
+ladder	🪜	31
+lady beetle	🐞	46
+ladybird	🐞	34
+ladybug	🐞	34
+lamb	🐑	20
+lambchop	🥩	34
+landslide	🛘	32
+lantern	🏮	32
+laos	🇱🇦	36
+laptop	💻	40
+large blue circle	🔵	30
+large blue diamond	🔷	38
+large orange diamond	🔶	38
+last quarter moon	🌗	36
+last quarter moon face	🌜	36
+last quarter moon with face	🌜	32
+last track button	⏮️	38
+lather	🧼	34
+latin cross	✝️	33
+latte	☕	53
+latvia	🇱🇻	36
+laugh	😂	54
+laughing	😂	56
+launch	🚀	27
+laundry	🧺	41
+lavash	🫓	34
+lavatory	🚾	28
+lavender	🪻	23
+lazy	🦥	20
+leaf	🍃	11
+leaf fluttering in wind	🍃	50
+leafless tree	🪾	50
+leafy green	🥬	50
+leaves	🍃	15
+lebanon	🇱🇧	31
+ledger	📒	43
+left arrow	⬅️	40
+left arrow curving right	↪️	47
+left facing fist	🤛	45
+left luggage	🛅	45
+left right arrow	↔️	40
+left speech bubble	🗨️	42
+leftward	🫲	32
+leftwards arrow with hook	↩️	46
+leftwards hand	🫲	50
+leftwards pushing hand	🫷	50
+leg	🦵	22
+legume	🫘	23
+lemon	🍋	34
+leo	♌	50
+leopard	🐆	36
+lesotho	🇱🇸	43
+lettuce	🥬	24
+level slider	🎚️	50
+liar	🤥	23
+liberia	🇱🇷	38
+libra	♎	48
+library	📚	26
+libya	🇱🇾	35
+lick	😋	35
+liechtenstein	🇱🇮	42
+life preserver	🛟	34
+light blue heart	🩵	29
+light bulb	💡	32
+light rail	🚈	30
+lightning	⚡	36
+limb	🦵	17
+lime	🍋‍🟩	32
+linked paperclips	🖇️	50
+lion	🦁	29
+lips	👄	29
+lipstick	💄	47
+liquor	🥃	15
+listening	🎧	34
+lit	🔥	72
+lithuania	🇱🇹	32
+litter in bin sign	🚮	44
+lizard	🦎	34
+llama	🦙	46
+lmao	😂	72
+lmfao	😂	72
+loaf	🍞	24
+lobster	🦞	38
+lock	🔒	14
+lock with ink pen	🔏	36
+locked	🔒	16
+locked with key	🔐	38
+locked with pen	🔏	38
+locker	🛅	18
+locomotive	🚂	26
+lol	😂	72
+lollipop	🍭	46
+long drum	🪘	35
+look	👀	17
+looking	👀	18
+lotion bottle	🧴	50
+lotus	🪷	37
+lotus position	🧘	43
+lotus position man	🧘‍♂️	43
+lotus position woman	🧘‍♀️	43
+loud	🔊	14
+loud sound	🔊	36
+loudly crying face	😭	62
+loudspeaker	📢	38
+love	❤️	32
+love hotel	🏩	31
+love letter	💌	34
+love u	❤️	72
+love you	❤️	42
+love you gesture	🤟	42
+loved	❤️	44
+loves	❤️	50
+loving	🥰	52
+low battery	🪫	35
+low brightness	🔅	40
+lowercase	🔡	23
+luck	🤞	44
+lucky	🍀	16
+luge	🛷	27
+luggage	🧳	35
+lumber	🪚	14
+lunch	🍽️	26
+lungs	🫁	32
+lust	❤️‍🔥	20
+luv	❤️	72
+luxembourg	🇱🇺	34
+lying face	🤥	35
+macao sar china	🇲🇴	50
+macau	🇲🇴	33
+macedonia	🇲🇰	30
+mad	😠	19
+madagascar	🇲🇬	36
+mag right	🔎	46
+mage	🧙	40
+mage man	🧙‍♂️	46
+mage woman	🧙‍♀️	46
+maggot	🪰	30
+magic	✨	39
+magic wand	🪄	49
+magical	✨	42
+magnet	🧲	32
+magnifying glass tilted left	🔍	50
+magnifying glass tilted right	🔎	50
+mahjong	🀄	43
+mahjong red dragon	🀄	50
+mail	📧	12
+mailbox	📫	38
+mailbox closed	📪	46
+mailbox with mail	📬	46
+mailbox with no mail	📭	46
+maize	🌽	18
+makeup	💄	27
+malaria	🦟	16
+malawi	🇲🇼	39
+malaysia	🇲🇾	29
+maldives	🇲🇻	40
+male detective	🕵️‍♂️	34
+male sign	♂️	30
+mali	🇲🇱	38
+mall	🛍️	32
+malt	🥤	21
+malta	🇲🇹	33
+mammoth	🦣	38
+man	👨	14
+man artist	👨‍🎨	28
+man astronaut	👨‍🚀	43
+man bald	👨‍🦲	45
+man beard	🧔‍♂️	44
+man biking	🚴‍♂️	45
+man blond hair	👱‍♂️	46
+man bouncing ball	⛹️‍♂️	47
+man bowing	🙇‍♂️	50
+man cartwheeling	🤸‍♂️	50
+man climbing	🧗‍♂️	37
+man construction worker	👷‍♂️	36
+man cook	👨‍🍳	41
+man curly hair	👨‍🦱	49
+man dancing	🕺	35
+man detective	🕵️‍♂️	38
+man elf	🧝‍♂️	48
+man facepalming	🤦‍♂️	50
+man factory worker	👨‍🏭	36
+man fairy	🧚‍♂️	40
+man farmer	👨‍🌾	38
+man feeding baby	👨‍🍼	36
+man firefighter	👨‍🚒	49
+man frowning	🙍‍♂️	50
+man genie	🧞‍♂️	50
+man gesturing no	🙅‍♂️	50
+man gesturing ok	🙆‍♂️	50
+man getting haircut	💇‍♂️	50
+man getting massage	💆‍♂️	46
+man golfing	🏌️‍♂️	50
+man guard	💂‍♂️	33
+man health worker	👨‍⚕️	36
+man in lotus position	🧘‍♂️	47
+man in manual wheelchair	👨‍🦽	42
+man in motorized wheelchair	👨‍🦼	45
+man in steamy room	🧖‍♂️	50
+man in suit levitating	🕴️	42
+man in tuxedo	🤵‍♂️	50
+man judge	👨‍⚖️	32
+man juggling	🤹‍♂️	49
+man kneeling	🧎‍♂️	48
+man kneeling facing right	🧎‍♂️‍➡️	48
+man lifting weights	🏋️‍♂️	41
+man mage	🧙‍♂️	50
+man mechanic	👨‍🔧	43
+man mountain biking	🚵‍♂️	45
+man office worker	👨‍💼	36
+man pilot	👨‍✈️	31
+man playing handball	🤾‍♂️	44
+man playing water polo	🤽‍♂️	42
+man police officer	👮‍♂️	28
+man pouting	🙎‍♂️	50
+man raising hand	🙋‍♂️	34
+man red hair	👨‍🦰	32
+man rowing boat	🚣‍♂️	42
+man running	🏃‍♂️	26
+man running facing right	🏃‍♂️‍➡️	33
+man s shoe	👞	42
+man scientist	👨‍🔬	36
+man shrugging	🤷‍♂️	50
+man singer	👨‍🎤	28
+man standing	🧍‍♂️	30
+man student	👨‍🎓	26
+man superhero	🦸‍♂️	40
+man supervillain	🦹‍♂️	47
+man surfing	🏄‍♂️	43
+man swimming	🏊‍♂️	34
+man teacher	👨‍🏫	30
+man technologist	👨‍💻	50
+man tipping hand	💁‍♂️	50
+man vampire	🧛‍♂️	40
+man walking	🚶‍♂️	34
+man walking facing right	🚶‍♂️‍➡️	34
+man wearing turban	👳‍♂️	50
+man white hair	👨‍🦳	32
+man with gua pi mao	👲	46
+man with probing cane	👨‍🦯	45
+man with skullcap	👲	42
+man with turban	👳‍♂️	46
+man with veil	👰‍♂️	46
+man with white cane	👨‍🦯	41
+man zombie	🧟‍♂️	44
+man's	👞	12
+man's shoe	👞	40
+mandarin	🍊	32
+mango	🥭	38
+manicure	💅	34
+mans shoe	👞	42
+mantelpiece clock	🕰️	50
+mantilla	🧕	34
+manual wheelchair	🦽	42
+map of japan	🗾	32
+maple leaf	🍁	43
+maracas	🪇	47
+marathon	🏃	15
+margarita	🍹	49
+marker	📑	13
+marry me	💍	40
+marshall islands	🇲🇭	39
+marsupial	🐨	27
+martial arts uniform	🥋	35
+martini	🍸	31
+martinique	🇲🇶	42
+mask	😷	16
+massage	💆	32
+massage man	💆‍♂️	42
+massage woman	💆‍♀️	42
+matcha	🍵	56
+mate	🧉	26
+math	➖	14
+matryoshka	🪆	34
+mauritania	🇲🇷	42
+mauritius	🇲🇺	38
+mayotte	🇾🇹	50
+maze	🌽	19
+meat on bone	🍖	35
+meatball	🧆	34
+mechanic	🧑‍🔧	33
+mechanical arm	🦾	34
+mechanical leg	🦿	34
+medal military	🎖️	26
+medal sports	🏅	26
+medical symbol	⚕️	32
+medicine	💊	28
+meditate	🧘	48
+meditation	🧘	36
+mega	📣	33
+megaphone	📣	45
+meh	😐	43
+melon	🍈	42
+melt	🫠	18
+melted	🫕	18
+melting	🫠	37
+melting face	🫠	41
+memo	📝	34
+men holding hands	👬	30
+men s room	🚹	42
+men with bunny ears	👯‍♂️	48
+men wrestling	🤼‍♂️	34
+men's room	🚹	33
+mending heart	❤️‍🩹	50
+menorah	🕎	47
+menstruation	🩸	25
+mercy	🥺	32
+mermaid	🧜‍♀️	40
+merman	🧜‍♂️	50
+merperson	🧜	50
+merry christmas	🎄	55
+metrics	📊	22
+metro	🚇	36
+mexico	🇲🇽	23
+mic	🎙️	24
+mice	🐭	36
+microbe	🦠	46
+micronesia	🇫🇲	45
+microphone	🎤	32
+microscope	🔬	34
+middle finger	🖕	38
+milestone	🏁	17
+military helmet	🪖	40
+military medal	🎖️	30
+milk	🥛	31
+milk glass	🥛	31
+milky way	🌌	50
+mind blowing	🤯	48
+mind blown	🤯	46
+mindblown	🤯	56
+minibus	🚐	42
+minidisc	💽	46
+minidisk	💽	34
+minus sign	➖	34
+miriam	🪬	24
+mirror	🪞	27
+mirror ball	🪩	37
+miss you	😞	54
+moai	🗿	50
+mobile	📱	11
+mobile phone	📱	33
+mobile phone off	📴	33
+mobile phone with arrow	📲	40
+moisturizer	🧴	34
+moldova	🇲🇩	38
+mom	👩	42
+monaco	🇲🇨	36
+monarch	🫅	12
+money	💰	13
+money bag	💰	47
+money mouth face	🤑	32
+money with wings	💸	33
+moneybag	💰	55
+mongolia	🇲🇳	36
+monkey	🐵	38
+monkey face	🐵	42
+monocle face	🧐	46
+monorail	🚝	39
+monster	👹	12
+montenegro	🇲🇪	35
+montserrat	🇲🇸	44
+moo	🐮	34
+moon	🌙	32
+moon cake	🥮	41
+moon viewing ceremony	🎑	37
+moose	🫎	37
+morning coffee	☕	41
+morocco	🇲🇦	33
+mortar	🧱	15
+mortar board	🎓	37
+mosque	🕌	29
+mosquito	🦟	37
+motor boat	🛥️	33
+motor scooter	🛵	50
+motorboat	🛥️	30
+motorcycle	🏍️	28
+motorized wheelchair	🦼	45
+motorway	🛣️	28
+mount fuji	🗻	49
+mountain	🏔️	26
+mountain bicyclist	🚵	46
+mountain biking man	🚵‍♂️	41
+mountain biking woman	🚵‍♀️	41
+mountain cableway	🚠	50
+mountain railway	🚞	30
+mountain snow	🏔️	29
+mountains	🏔️	28
+mouse	🐭	35
+mouse face	🐭	39
+mouse trap	🪤	39
+mousetrap	🪤	32
+moustache	🥸	23
+mouth	👄	22
+mouthless	😶	34
+movie camera	🎥	32
+movies	🎬	10
+moyai	🗿	46
+mozambique	🇲🇿	37
+mrs	🤶	11
+mrs claus	🤶	48
+muah	😘	72
+much love	🫶	27
+mule	🫏	20
+multiplication sign	✖️	34
+multiply	✖️	36
+multitask	🤹	34
+mum	👩	48
+munch	😱	39
+muscle	💪	41
+mushroom	🍄	34
+music	🎵	16
+musical keyboard	🎹	37
+musical note	🎵	31
+musical notes	🎶	39
+musical score	🎼	28
+muslim	☪️	10
+mustache	👨	25
+mute	🔇	32
+muted speaker	🔇	49
+mwah	😘	72
+mx claus	🧑‍🎄	49
+my bad	😔	47
+my house	🏡	29
+myanmar	🇲🇲	33
+myanmar burma	🇲🇲	47
+naan	🫓	34
+nail	💅	18
+nail care	💅	40
+nail polish	💅	44
+nails	💅	40
+name badge	📛	39
+namibia	🇳🇦	38
+nap	😴	58
+national park	🏞️	27
+nauru	🇳🇷	44
+nauseated face	🤢	50
+nauseous	🤢	56
+nazar amulet	🧿	50
+necklace	📿	20
+necktie	👔	45
+needle	💉	16
+negative squared cross mark	❎	41
+nepal	🇳🇵	33
+nerd	🤓	49
+nerd face	🤓	50
+nerdy	🤓	51
+nervous	😅	50
+nest with eggs	🪺	37
+nesting	🪹	16
+nesting dolls	🪆	43
+netflix	🎬	52
+netherlands	🇳🇱	26
+neutral	😐	19
+neutral face	😐	45
+new button	🆕	38
+new caledonia	🇳🇨	48
+new moon	🌑	36
+new moon face	🌚	36
+new moon with face	🌚	32
+new year	🎆	22
+new years	🎆	22
+new zealand	🇳🇿	33
+newborn	👶	40
+newspaper	📰	18
+newspaper roll	🗞️	30
+next track button	⏭️	38
+ng button	🆖	45
+ng man	🙅‍♂️	41
+ng woman	🙅‍♀️	41
+nicaragua	🇳🇮	36
+nice one	👍	44
+niger	🇳🇪	37
+nigeria	🇳🇬	32
+night with stars	🌃	29
+nine o clock	🕘	42
+nine o'clock	🕘	44
+nine thirty	🕤	33
+ninja	🥷	35
+niue	🇳🇺	47
+no bell	🔕	33
+no bicycles	🚳	42
+no entry	⛔	31
+no entry sign	🚫	27
+no good	🙅	16
+no good man	🙅‍♂️	20
+no good woman	🙅‍♀️	24
+no idea	🤷	49
+no littering	🚯	50
+no mobile phones	📵	39
+no mouth	😶	28
+no one under eighteen	🔞	36
+no pedestrians	🚷	45
+no smoking	🚭	38
+noble	🫅	10
+nod	🙂‍↕️	20
+non potable water	🚱	50
+noodle	🍜	47
+noodles	🍜	43
+norfolk island	🇳🇫	39
+north korea	🇰🇵	36
+north macedonia	🇲🇰	44
+northern mariana islands	🇲🇵	50
+norway	🇳🇴	27
+nose	👃	26
+not allowed	🚫	32
+notebook	📓	37
+notebook with decorative cover	📔	47
+notification	🔔	20
+nurse	👩‍⚕️	35
+nursing	🤱	13
+nurturing	🪴	23
+nut	🥜	18
+nut and bolt	🔩	44
+o button	🅾️	42
+o button blood type	🅾️	50
+oatmeal	🥣	28
+ocean	🌊	31
+octagonal	🛑	19
+octopus	🐙	39
+oden	🍢	50
+office building	🏢	24
+office worker	🧑‍💼	36
+ogre	👹	43
+oil drum	🛢️	35
+ok	👌	11
+ok button	🆗	38
+ok hand	👌	34
+ok man	🙆‍♂️	20
+ok person	🙆	22
+ok woman	🙆‍♀️	24
+okay	👌	18
+old key	🗝️	31
+old man	👴	24
+old woman	👵	28
+older adult	🧓	27
+older man	👴	21
+older person	🧓	26
+older woman	👵	24
+olive	🫒	30
+oman	🇴🇲	39
+omfg	😱	65
+omg	😱	65
+omw	🚗	56
+on arrow	🔛	40
+on my way	🚗	28
+oncoming automobile	🚘	48
+oncoming bus	🚍	48
+oncoming fist	👊	48
+oncoming police car	🚔	48
+oncoming taxi	🚖	48
+one o clock	🕐	42
+one o'clock	🕐	44
+one piece swimsuit	🩱	50
+one thirty	🕜	33
+onion	🧅	35
+oops	😬	65
+open book	📖	24
+open file folder	📂	48
+open hands	👐	29
+open mailbox with lowered flag	📭	50
+open mailbox with raised flag	📬	50
+open mouth	😮	28
+open umbrella	☂️	36
+ophiuchus	⛎	50
+optical disk	💿	36
+orange book	📙	35
+orange circle	🟠	35
+orange heart	🧡	35
+orange square	🟧	35
+orangutan	🦧	44
+orca	🫍	46
+orienteering	🧭	27
+orthodox cross	☦️	38
+orthoptera	🦗	34
+ostentatious	🦚	28
+otter	🦦	38
+outbox tray	📤	50
+outgoing	📩	18
+owl	🦉	35
+ox	🐂	37
+oyster	🦪	38
+p button	🅿️	50
+package	📦	25
+paella	🥘	34
+page facing up	📄	33
+page with curl	📃	50
+pager	📟	46
+paid	💰	16
+pail	🪣	32
+paintbrush	🖌️	48
+painting	🎨	27
+pakistan	🇵🇰	26
+palau	🇵🇼	42
+palestinian territories	🇵🇸	41
+palm down hand	🫳	39
+palm tree	🌴	39
+palm up hand	🫴	39
+palms up together	🤲	45
+panama	🇵🇦	31
+pancake	🥞	47
+pancakes	🥞	48
+panda	🐼	42
+panda face	🐼	46
+pants	👖	16
+paperclip	📎	50
+paperclips	🖇️	46
+papua new guinea	🇵🇬	46
+parachute	🪂	32
+paraguay	🇵🇾	36
+parasail	🪂	34
+parasite	🪱	18
+parasol on ground	⛱️	46
+parcel	📦	18
+parrot	🦜	37
+part alternation mark	〽️	50
+partly sunny	⛅	41
+party	🎉	35
+party popper	🎉	66
+partying	🥳	55
+partying face	🥳	59
+passenger ship	🛳️	32
+passport control	🛂	41
+password	🔑	18
+pasta	🍝	44
+pastry	🎂	36
+pause	⏸️	19
+pause button	⏸️	45
+paw prints	🐾	50
+payday	💰	62
+pea pod	🫛	49
+peace	✌️	35
+peace symbol	☮️	32
+peach	🍑	39
+peacock	🦚	40
+peahen	🦚	34
+peanut	🥜	21
+peanuts	🥜	38
+pear	🍐	37
+pearl	🦪	13
+peep	🫣	29
+pen	🖊️	28
+pencil	✏️	40
+penguin	🐧	39
+pensive	😔	52
+pensive face	😔	59
+people holding hands	🧑‍🤝‍🧑	30
+people hugging	🫂	50
+people with bunny ears	👯	48
+people wrestling	🤼	34
+pepperoni	🍕	34
+percussion	🪇	13
+perfect	👌	20
+performing arts	🎭	30
+persevere	😣	42
+persevering face	😣	50
+person	🧑	16
+person bald	🧑‍🦲	45
+person beard	🧔	44
+person biking	🚴	45
+person blond hair	👱	46
+person bouncing ball	⛹️	47
+person bowing	🙇	50
+person cartwheeling	🤸	50
+person climbing	🧗	37
+person curly hair	🧑‍🦱	49
+person facepalming	🤦	66
+person feeding baby	🧑‍🍼	36
+person fencing	🤺	42
+person frowning	🙍	50
+person gesturing no	🙅	50
+person gesturing ok	🙆	50
+person getting haircut	💇	50
+person getting massage	💆	46
+person golfing	🏌️	50
+person in bed	🛌	34
+person in lotus position	🧘	47
+person in manual wheelchair	🧑‍🦽	42
+person in motorized wheelchair	🧑‍🦼	45
+person in steamy room	🧖	50
+person in suit levitating	🕴️	50
+person in tuxedo	🤵	50
+person juggling	🤹	49
+person kneeling	🧎	48
+person kneeling facing right	🧎‍➡️	48
+person lifting weights	🏋️	41
+person mountain biking	🚵	45
+person playing handball	🤾	44
+person playing water polo	🤽	42
+person pouting	🙎	50
+person raising hand	🙋	43
+person red hair	🧑‍🦰	32
+person rowing boat	🚣	42
+person running	🏃	26
+person running facing right	🏃‍➡️	33
+person shrugging	🤷	66
+person standing	🧍	30
+person surfing	🏄	43
+person swimming	🏊	34
+person taking bath	🛀	41
+person tipping hand	💁	50
+person walking	🚶	34
+person walking facing right	🚶‍➡️	34
+person wearing turban	👳	50
+person white hair	🧑‍🦳	32
+person with crown	🫅	33
+person with probing cane	🧑‍🦯	45
+person with skullcap	👲	50
+person with turban	👳	46
+person with veil	👰	46
+person with white cane	🧑‍🦯	41
+peru	🇵🇪	31
+pest	🪳	19
+pester	🦡	34
+pet	🐱	13
+petri dish	🧫	50
+phew	😅	72
+philippines	🇵🇭	27
+pho	🍜	56
+phoenix	🐦‍🔥	30
+phone	📱	11
+photos	📸	16
+pic	📸	52
+picket	🪧	20
+pickle	🥒	26
+pickup truck	🛻	42
+picnic	🧺	15
+pics	📸	56
+pictures	📸	12
+pie	🥧	34
+pierogi	🥟	34
+pig	🐷	37
+pig face	🐷	41
+pig nose	🐽	41
+pile of poo	💩	59
+pill	💊	43
+pills	💊	41
+pilot	🧑‍✈️	21
+pinata	🪅	46
+pinched fingers	🤌	50
+pinching hand	🤏	50
+pine	🌲	13
+pine decoration	🎍	39
+pineapple	🍍	38
+ping pong	🏓	50
+pingpong	🏓	34
+pink heart	🩷	37
+pinocchio	🤥	28
+pirate	☠️	15
+pirate flag	🏴‍☠️	41
+pisces	♓	49
+pistol	🔫	21
+pita	🫓	31
+pitcairn islands	🇵🇳	50
+pizza	🍕	40
+piña	🥥	34
+piñata	🪅	50
+placard	🪧	46
+place of worship	🛐	34
+plate with cutlery	🍽️	46
+play button	▶️	38
+play or pause button	⏯️	45
+playful	🦦	20
+playground slide	🛝	42
+plaything	🧸	34
+pleading face	🥺	62
+please	🙏	40
+pleased	😊	52
+pls	🥺	72
+plumage	🪶	14
+plumber	🪠	26
+plunder	🏴‍☠️	22
+plunger	🪠	42
+plus sign	➕	24
+plush	🧸	24
+plz	🥺	72
+podcast	📻	18
+point down	👇	27
+point left	👈	27
+point right	👉	28
+point up	☝️	18
+poison	💀	23
+poland	🇵🇱	25
+polar bear	🐻‍❄️	39
+police car	🚓	26
+police car light	🚨	26
+police officer	👮	28
+policeman	👮‍♂️	29
+policewoman	👮‍♀️	43
+poodle	🐩	45
+poop	💩	63
+popcorn	🍿	46
+porkchop	🥩	34
+porous	🧽	21
+porridge	🥣	25
+portugal	🇵🇹	28
+post office	🏤	25
+postal horn	📯	39
+postbox	📮	50
+pot	🫕	14
+pot of food	🍲	40
+potable water	🚰	50
+potato	🥔	32
+potsticker	🥟	34
+potted plant	🪴	50
+pouch	👝	32
+poultry leg	🍗	44
+pound banknote	💷	49
+pouring liquid	🫗	46
+pout	😡	55
+pouting cat	😾	50
+pouting face	🙎	46
+pouting man	🙎‍♂️	46
+pouting woman	🙎‍♀️	46
+praise	🙌	41
+prank	😜	29
+prawn	🍤	28
+pray	🙏	54
+prayer	🙏	47
+prayer beads	📿	44
+prayers	🙏	51
+praying	🙏	57
+pregnant man	🫃	36
+pregnant person	🫄	36
+pregnant woman	🤰	36
+presents	🎁	22
+pretty	😍	50
+pretzel	🥨	46
+previous track button	⏮️	34
+pride	🏳️‍🌈	12
+prince	🤴	29
+princess	👸	35
+printer	🖨️	31
+probing cane	🦯	45
+programming	💻	26
+prohibited	🚫	27
+prophecy	🥠	16
+prosper	🖖	22
+prosthetic	🦾	23
+proud	😊	28
+puck	🏒	20
+pudding	🍮	22
+puerto rico	🇵🇷	40
+puke	🤮	56
+pulsating	💓	36
+pulse	💗	23
+pumpkin	🎃	46
+punch	👊	28
+punctuation	⁉️	22
+pup	🐶	49
+puppy	🐶	45
+puppy eyes	🥺	70
+purity	🪷	16
+purple circle	🟣	38
+purple heart	💜	47
+purple square	🟪	38
+purse	👛	34
+pushpin	📌	50
+put litter in its place	🚮	40
+puzzle	🧩	37
+puzzle piece	🧩	41
+qatar	🇶🇦	38
+queen	👸	30
+quench	🧯	28
+question mark	❓	24
+quiet	🤫	11
+rabbit	🐰	38
+rabbit face	🐰	42
+raccoon	🦝	41
+racehorse	🐎	32
+racing car	🏎️	31
+racquet	🏸	27
+radio	📻	14
+radio button	🔘	38
+radioactive	☢️	31
+radish	🫜	30
+rage	😡	47
+railway car	🚃	27
+railway track	🛤️	27
+rain	🌧️	30
+rainbow	🌈	40
+rainbow flag	🏳️‍🌈	44
+raining	🌧️	47
+rainy	🌧️	38
+raised back of hand	🤚	28
+raised eyebrow	🤨	46
+raised fist	✊	45
+raised hand	✋	28
+raised hand with fingers splayed	🖐️	46
+raised hands	🙌	34
+raising hand	🙋	39
+raising hand man	🙋‍♂️	30
+raising hand woman	🙋‍♀️	30
+raising hands	🙌	43
+ramen	🍜	48
+rat	🐀	32
+rays	☀️	21
+razor	🪒	36
+rebound	🪃	19
+receipt	🧾	35
+record button	⏺️	38
+recorder	🪈	16
+recovering	❤️‍🩹	14
+recuperating	❤️‍🩹	25
+recycle	♻️	37
+recycling symbol	♻️	42
+red apple	🍎	40
+red car	🚗	23
+red circle	🔴	34
+red envelope	🧧	42
+red exclamation mark	❗	50
+red haired man	👨‍🦰	40
+red haired woman	👩‍🦰	40
+red heart	❤️	44
+red paper lantern	🏮	46
+red question mark	❓	32
+red square	🟥	27
+red triangle pointed down	🔻	38
+red triangle pointed up	🔺	38
+reef	🪸	16
+reflection	🪞	13
+reflector	🪞	21
+regal	🫅	24
+relax	💆	20
+relaxed	☺️	44
+relief	😌	38
+relieved	😌	44
+relieved face	😌	48
+reload	🔃	26
+reminder ribbon	🎗️	45
+repeat button	🔁	38
+repeat one	🔂	34
+repeat single button	🔂	38
+repercussion	🪃	34
+reptile	🦎	22
+rescue worker helmet	⛑️	36
+rescue worker s helmet	⛑️	42
+rescue worker's helmet	⛑️	50
+respiration	🫁	21
+restaurant	🍽️	29
+restroom	🚻	40
+retro	👾	20
+reunion	🇷🇪	25
+reverse button	◀️	38
+revolver	🔫	18
+revolving	🚨	19
+revolving hearts	💞	54
+rewind	⏪	41
+rhinoceros	🦏	39
+rhythm	🪘	10
+ribbon	🎀	31
+rice	🍚	31
+rice ball	🍙	35
+rice cracker	🍘	50
+rice scene	🎑	31
+right anger bubble	🗯️	42
+right arrow	➡️	40
+right arrow curving down	⤵️	47
+right arrow curving left	↩️	47
+right arrow curving up	⤴️	47
+right facing fist	🤜	45
+rightward	🫱	32
+rightwards hand	🫱	50
+rightwards pushing hand	🫸	50
+ring	💍	26
+ring buoy	🛟	50
+ringed planet	🪐	49
+rip	🪦	21
+roach	🪳	24
+roasted sweet potato	🍠	46
+robot	🤖	34
+rock	🪨	15
+rocket	🚀	32
+rockstar	👨‍🎤	34
+rofl	🤣	72
+roll eyes	🙄	46
+roll of paper	🧻	34
+rolled up newspaper	🗞️	40
+roller coaster	🎢	42
+roller skate	🛼	44
+rolling on the floor laughing	🤣	60
+rolodex	📇	34
+romania	🇷🇴	30
+rooster	🐓	40
+root vegetable	🫜	41
+rope	🪢	12
+ropeway	🚡	32
+rose	🌹	38
+rosette	🏵️	41
+rotating light	🚨	34
+rotting	🪰	23
+round pushpin	📍	50
+roundhouse	🛖	26
+rowboat	🚣	42
+rowing man	🚣‍♂️	38
+rowing woman	🚣‍♀️	38
+royal	👑	13
+royalty	🫅	16
+rucksack	🎒	33
+rugby football	🏉	33
+rung	🪜	23
+runner	🏃	21
+running man	🏃‍♂️	22
+running shirt	🎽	37
+running shirt with sash	🎽	45
+running shoe	👟	40
+running woman	🏃‍♀️	24
+rushed	😰	13
+russia	🇷🇺	24
+rwanda	🇷🇼	38
+réunion	🇷🇪	44
+sad	😢	47
+sad but relieved face	😥	42
+sadly	😢	53
+safety pin	🧷	38
+safety vest	🦺	47
+sagittarius	♐	48
+sailboat	⛵	41
+sailing	⛵	10
+sake	🍶	30
+salad	🥗	42
+salt	🧂	25
+salute	🫡	41
+saluting face	🫡	50
+samoa	🇼🇸	36
+san marino	🇸🇲	48
+sandal	👡	40
+sandals	🩴	25
+sandwich	🥪	40
+santa	🎅	31
+santa claus	🎅	54
+sao tome principe	🇸🇹	46
+sarcasm	🙃	57
+sarcastic	🙃	52
+sari	🥻	43
+sark	🇨🇶	50
+sash	🎽	23
+sasquatch	🫈	33
+sassy man	💁‍♂️	46
+sassy woman	💁‍♀️	46
+satchel	🎒	31
+satellite	🛰️	23
+satellite antenna	📡	38
+satisfied	😆	41
+saturn	🪐	19
+saturnine	🪐	34
+sauce	🫙	14
+saudi arabia	🇸🇦	42
+sauna	🧖	24
+sauna man	🧖‍♂️	46
+sauna person	🧖	46
+sauna woman	🧖‍♀️	46
+sauropod	🦕	50
+sausage	🌭	20
+sax	🎷	22
+saxophone	🎷	31
+scared	😨	40
+scarf	🧣	38
+schedule	📅	12
+schmear	🥯	34
+school satchel	🎒	46
+scientist	🧑‍🔬	26
+scissors	✂️	38
+scorpio	♏	44
+scorpion	🦂	40
+scorpius	♏	46
+scotch	🥃	24
+scotland	🏴󠁧󠁢󠁳󠁣󠁴󠁿	24
+scream	😱	52
+scream cat	🙀	43
+screaming	😱	49
+screw	🪛	16
+screwdriver	🪛	42
+scroll	📜	34
+scuba	🤿	20
+secret	㊙️	16
+see no evil	🙈	38
+see no evil monkey	🙈	51
+see ya	👋	65
+see you	👋	38
+seedling	🌱	43
+selfie	📸	56
+semaphore	🚦	26
+senegal	🇸🇳	38
+sensu	🪭	34
+serbia	🇷🇸	30
+serenity	🧘	27
+serpent	⛎	18
+service dog	🐕‍🦺	32
+seven o clock	🕖	42
+seven o'clock	🕖	44
+seven thirty	🕢	33
+sewing	🧵	20
+sewing needle	🪡	46
+seychelles	🇸🇨	42
+shaka	🤙	30
+shake	🤝	18
+shaker	🪇	27
+shaking face	🫨	46
+shallow pan of food	🥘	40
+shampoo	🧴	27
+shamrock	☘️	48
+shark	🦈	30
+shave	🪒	24
+shaved ice	🍧	48
+sheaf of rice	🌾	49
+shedding	🌳	21
+sheep	🐑	23
+shell	🐚	21
+shellfish	🦐	22
+shield	🛡️	26
+shining	🌟	20
+shinkansen	🚄	34
+shinto shrine	⛩️	50
+shiny	✨	51
+ship	🚢	22
+shirt	👕	23
+shit	💩	52
+shocked	😱	22
+shoe	👞	26
+shoes	👟	34
+shoo	🫳	34
+shooting star	🌠	33
+shopping	🛍️	29
+shopping bags	🛍️	41
+shopping cart	🛒	49
+shortcake	🍰	50
+shorts	🩳	29
+shovel	🪏	39
+shower	🚿	39
+shrimp	🦐	33
+shrug	🤷	70
+shuffle	🔀	22
+shuffle tracks button	🔀	48
+shush	🤫	34
+shushing face	🤫	50
+shuttlecock	🏸	34
+shy	🙈	47
+sick	🤒	34
+sierra leone	🇸🇱	50
+sigh	😮‍💨	29
+sign of the horns	🤘	40
+signal strength	📶	26
+sikhism	🪯	28
+silence	😶	14
+silly	😜	51
+sing	🎤	31
+singapore	🇸🇬	27
+singer	🧑‍🎤	18
+singing	🎤	27
+sint maarten	🇸🇽	50
+six o clock	🕕	42
+six o'clock	🕕	44
+six pointed star	🔯	30
+six thirty	🕡	33
+skate	🛹	18
+skateboard	🛹	40
+skating	⛸️	12
+skeleton	🦴	14
+skeptic	🤨	26
+skewer	🍢	31
+ski	⛷️	33
+skier	⛷️	36
+skiing	⛷️	35
+skis	🎿	38
+skull	💀	37
+skull and crossbones	☠️	50
+skunk	🦨	42
+skydive	🪂	34
+skyline	🏙️	19
+slay	💅	46
+sled	🛷	38
+sledge	🛷	26
+sleep	😴	41
+sleeping	😴	43
+sleeping bed	🛌	34
+sleeping face	😴	47
+sleepy	🥱	47
+sleepy face	😪	50
+sleepyhead	😪	56
+sleigh	🛷	27
+sleuth	🕵️	30
+slightly frowning face	🙁	50
+slightly smiling face	🙂	56
+slip on	🥿	24
+slipper	🥿	27
+slot machine	🎰	37
+sloth	🦥	42
+slovakia	🇸🇰	34
+slovenia	🇸🇮	36
+slug	🐌	23
+small airplane	🛩️	40
+small blue diamond	🔹	38
+small orange diamond	🔸	38
+small red triangle	🔺	34
+small red triangle down	🔻	34
+smart	🧠	18
+smartphone	📱	27
+smell	👃	16
+smh	🤦	72
+smile	😄	49
+smile cat	😸	40
+smiley	😃	51
+smiley cat	😺	46
+smiling	😄	52
+smiling cat with heart eyes	😻	47
+smiling face	☺️	62
+smiling face with halo	😇	57
+smiling face with heart eyes	😍	62
+smiling face with hearts	🥰	62
+smiling face with horns	😈	56
+smiling face with open hands	🤗	62
+smiling face with smiling eyes	😊	62
+smiling face with sunglasses	😎	57
+smiling face with tear	🥲	47
+smiling face with three hearts	🥰	58
+smiling imp	😈	55
+smirk	😏	65
+smirk cat	😼	46
+smirking face	😏	59
+smug	😏	40
+snail	🐌	34
+snake	🐍	29
+snap	🫰	18
+snare	🪤	21
+sneaker	👟	32
+sneakers	👟	48
+sneeze	🤧	52
+sneezing face	🤧	50
+snooze	😴	65
+snorkeling	🤿	27
+snout	🐽	18
+snow	❄️	29
+snow capped mountain	🏔️	40
+snowboard	🏂	26
+snowboarder	🏂	46
+snowflake	❄️	47
+snowing	❄️	56
+snowman	⛄	52
+snowman with snow	☃️	46
+snowman without snow	⛄	50
+so cute	🥹	53
+so excited	🤩	56
+so hot	🥵	47
+so sweet	🥰	58
+soap	🧼	26
+soapdish	🧼	34
+soar	🪁	27
+sob	😭	72
+sobbing	😭	66
+soccer	⚽	29
+soccer ball	⚽	33
+socks	🧦	35
+soda	🥤	40
+soft ice cream	🍦	37
+softball	🥎	31
+solomon islands	🇸🇧	43
+somalia	🇸🇴	36
+song	🎵	10
+soon	🔜	11
+soon arrow	🔜	40
+sorcerer	🧙	22
+sorceress	🧙	25
+sorry	😔	29
+sos	🆘	43
+sos button	🆘	47
+sounds good	👍	56
+soup	🍲	16
+south africa	🇿🇦	32
+south georgia south sandwich islands	🇬🇸	40
+south korea	🇰🇷	36
+south sudan	🇸🇸	43
+space invader	👾	46
+spade suit	♠️	50
+spades	♠️	38
+spaghetti	🍝	46
+spain	🇪🇸	24
+spanner	🛠️	33
+sparkle	✨	61
+sparkler	🎇	50
+sparkles	✨	65
+sparkling heart	💖	56
+speak no evil	🙊	29
+speak no evil monkey	🙊	42
+speaker	🔈	21
+speaker high volume	🔊	35
+speaker low volume	🔈	35
+speaker medium volume	🔉	35
+speaking head	🗣️	30
+speculum	🪞	31
+speech balloon	💬	41
+speechless	😯	30
+speedboat	🚤	46
+spending	💸	30
+spew	🤮	34
+spice	🫚	20
+spicy	🌶️	21
+spider	🕷️	31
+spider web	🕸️	41
+spill	🫗	19
+spiny	🦔	22
+spiral calendar	🗓️	41
+spiral notepad	🗒️	50
+spiral shell	🐚	41
+splashing	💦	28
+splatter	🫟	47
+spock	🖖	27
+sponge	🧽	38
+spooky	👻	51
+spool	🧵	26
+spoon	🥄	36
+sport utility vehicle	🚙	36
+sports medal	🏅	30
+spouting whale	🐳	50
+spring	🌸	16
+sprout	🌱	26
+spy	🕵️	13
+squeeze	🪗	21
+squid	🦑	36
+squinting face with tongue	😝	50
+squirrel	🐿️	20
+sri lanka	🇱🇰	50
+st barthelemy	🇧🇱	46
+st barthélemy	🇧🇱	50
+st helena	🇸🇭	41
+st kitts nevis	🇰🇳	46
+st lucia	🇱🇨	48
+st martin	🇲🇫	34
+st pierre miquelon	🇵🇲	46
+st vincent grenadines	🇻🇨	46
+stadium	🏟️	21
+standing man	🧍‍♂️	26
+standing person	🧍	26
+standing woman	🧍‍♀️	26
+star	⭐	24
+star and crescent	☪️	45
+star of david	✡️	44
+star struck	🤩	41
+starbucks	☕	49
+stare	🫣	24
+stars	🌠	15
+stats	📊	20
+statue of liberty	🗽	40
+steak	🥩	44
+stealth	🥷	20
+steam locomotive	🚂	32
+steaming bowl	🍜	47
+stein	🍺	21
+stethoscope	🩺	47
+stew	🍲	34
+stiletto	👠	30
+sting	🪼	21
+stink	🦨	29
+stitches	🪡	22
+stocking	🧦	24
+stomp	🦶	29
+stop button	⏹️	38
+stop sign	🛑	30
+stopwatch	⏱️	48
+storm	⛈️	28
+straight ruler	📏	34
+straw	🧃	17
+strawberry	🍓	44
+strength	💪	17
+stress	😰	31
+stressed	😰	36
+stringed	🪕	22
+stripe	🦓	16
+strong	💪	13
+struggling	😣	12
+stub	🎫	23
+stuck out tongue	😛	35
+stuck out tongue closed eyes	😝	35
+stuck out tongue winking eye	😜	55
+student	🧑‍🎓	16
+studio microphone	🎙️	42
+studying	📚	30
+stuffed	🥙	18
+stuffed flatbread	🥙	50
+stuffy	🧐	30
+stunned	😧	18
+stunning	😍	55
+subscription	💳	14
+subway	🚇	35
+suction	🪠	23
+sudan	🇸🇩	33
+suitcase	🧳	22
+summer	☀️	13
+sun	☀️	39
+sun behind cloud	⛅	38
+sun behind large cloud	🌥️	38
+sun behind rain cloud	🌦️	38
+sun behind small cloud	🌤️	38
+sun with face	🌞	43
+sunflower	🌻	46
+sunglasses	🕶️	38
+sunny	☀️	50
+sunrise	🌅	36
+sunrise over mountains	🌄	46
+sunscreen	🧴	30
+sunset	🌇	33
+superhero	🦸	30
+superhero man	🦸‍♂️	36
+superhero woman	🦸‍♀️	36
+supervillain	🦹	37
+supervillain man	🦹‍♂️	43
+supervillain woman	🦹‍♀️	43
+supper	🍽️	45
+sure	👍	18
+surf	🏄	16
+surfer	🏄	36
+surfing	🏄	39
+surfing man	🏄‍♂️	39
+surfing woman	🏄‍♀️	39
+suriname	🇸🇷	41
+surprised	😮	34
+sushi	🍣	47
+suspension railway	🚟	35
+suspicious	🤨	14
+sutures	🪡	26
+svalbard jan mayen	🇸🇯	46
+swan	🦢	38
+swaziland	🇸🇿	39
+swearing	🤬	42
+sweat	😓	32
+sweat droplets	💦	48
+sweat drops	💦	42
+sweat smile	😅	58
+sweating	🥵	55
+sweden	🇸🇪	26
+sweeping	🧹	16
+sweet	🍬	11
+sweet potato	🍠	38
+swim	🏊	36
+swim brief	🩲	36
+swimmer	🏊	30
+swimming	🏊	30
+swimming man	🏊‍♂️	30
+swimming woman	🏊‍♀️	30
+swirl	🌀	27
+switzerland	🇨🇭	27
+symbols	🔣	22
+sympathy	😮	15
+synagogue	🕍	31
+syria	🇸🇾	32
+syringe	💉	41
+t rex	🦖	50
+t shirt	👕	50
+tableware	🥄	28
+taco	🌮	53
+tacos	🌮	53
+tada	🎉	72
+taekwondo	🥋	34
+tailoring	🪡	26
+taiwan	🇹🇼	29
+tajikistan	🇹🇯	41
+takeout box	🥡	50
+talisman	🧿	26
+tamale	🫔	50
+tanabata tree	🎋	50
+tangerine	🍊	47
+tangled	🪢	24
+tanzania	🇹🇿	36
+tao	☯️	24
+taoist	☯️	26
+target	🎯	27
+taste	👅	10
+tasty	🤤	58
+taurus	♉	42
+taxi	🚕	36
+tea	🍵	32
+teacher	🧑‍🏫	20
+teacup without handle	🍵	50
+teapot	🫖	45
+tear off calendar	📆	41
+tears	😂	30
+teasing	😜	55
+technologist	🧑‍💻	45
+teddy bear	🧸	48
+teeth	🦷	32
+telephone	☎️	24
+telephone receiver	📞	36
+telescope	🔭	30
+television	📺	19
+teller	🏧	22
+tempura	🍤	34
+ten o clock	🕙	42
+ten o'clock	🕙	44
+ten thirty	🕥	33
+tennis	🎾	30
+tent	⛺	31
+tentacles	🪼	21
+terrapin	🐢	34
+terrified	😱	51
+test tube	🧪	35
+texting	📱	34
+thailand	🇹🇭	30
+thank you	🙏	66
+thankful	🙏	65
+thanks	🙏	47
+thanksgiving	🦃	21
+theatre	🎭	34
+thermometer	🌡️	41
+think	🤔	18
+thinking	🤔	21
+thinking face	🤔	43
+thong sandal	🩴	50
+thongs	🩴	33
+thought balloon	💭	41
+three o clock	🕒	42
+three o'clock	🕒	44
+three thirty	🕞	33
+thumb	👍	31
+thumbs down	👎	56
+thumbs up	👍	71
+thumbsdown	👎	46
+thumbsup	👍	62
+thunder	⚡	21
+thunderbolt	⚡	29
+thunderstorm	⛈️	43
+thx	🙏	72
+tichel	🧕	34
+tick	✅	31
+ticket	🎫	25
+tickets	🎟️	23
+tiger	🐅	31
+tiger face	🐯	41
+timber	🪵	10
+timer clock	⏲️	46
+timor leste	🇹🇱	50
+tipping hand man	💁‍♂️	46
+tipping hand person	💁	46
+tipping hand woman	💁‍♀️	46
+tipsy	🥴	43
+tire	🛞	16
+tired	😪	37
+tired face	😫	41
+to the moon	🚀	42
+toadstool	🍄	34
+toast	🥂	43
+toboggan	🛷	32
+togo	🇹🇬	41
+toilet	🚽	32
+tokelau	🇹🇰	50
+tokyo tower	🗼	38
+tomato	🍅	34
+tombstone	🪦	21
+tonga	🇹🇴	39
+tongue	👅	28
+toolbox	🧰	47
+tooth	🦷	36
+toothbrush	🪥	45
+top arrow	🔝	40
+top hat	🎩	36
+tophat	🎩	46
+torch	🔦	18
+tornado	🌪️	30
+tortoise	🐢	22
+totally	💯	23
+touched	🥹	18
+towels	🧻	25
+toy	🪀	12
+trackball	🖲️	49
+tractor	🚜	33
+trade mark	™️	32
+traffic light	🚥	25
+tram	🚊	29
+tram car	🚋	39
+transgender	⚧️	20
+transgender flag	🏳️‍⚧️	46
+transgender symbol	⚧️	46
+transparent	🪟	14
+trash	🗑️	22
+treasure chest	🪎	39
+triangular flag	🚩	40
+triangular flag on post	🚩	36
+triangular ruler	📐	40
+trident	🔱	38
+trident emblem	🔱	50
+trinidad tobago	🇹🇹	43
+trip	✈️	10
+tristan da cunha	🇹🇦	50
+triton	🧜‍♂️	26
+triumph	😤	26
+troll	🧌	40
+trolley	🛒	18
+trolleybus	🚎	40
+trombone	🪊	35
+trophy	🏆	33
+tropical drink	🍹	35
+tropical fish	🐠	30
+trousers	👖	17
+truck	🚚	21
+trumpet	🎺	30
+tshirt	👕	46
+tulip	🌷	43
+tumbler glass	🥃	50
+tunisia	🇹🇳	36
+turd	💩	43
+turkey	🦃	34
+turkmenistan	🇹🇲	42
+turks caicos islands	🇹🇨	46
+turtle	🐢	32
+tusk	🦣	30
+tuvalu	🇹🇻	45
+tv	📺	42
+tv show	📺	52
+twelve o clock	🕛	42
+twelve o'clock	🕛	44
+twelve thirty	🕧	33
+twine	🪢	29
+twisted	🥨	17
+twisted rightwards arrows	🔀	46
+twister	🌀	30
+two hearts	💕	57
+two hump camel	🐫	50
+two men holding hands	👬	26
+two o clock	🕑	42
+two o'clock	🕑	44
+two thirty	🕝	33
+two women holding hands	👭	26
+ty	🙏	72
+typhoon	🌀	18
+tyrannosaurus	🦖	34
+tysm	🙏	72
+türkiye	🇹🇷	50
+u s outlying islands	🇺🇲	50
+u s virgin islands	🇻🇮	50
+uber	🚕	56
+ufo	👽	34
+uganda	🇺🇬	35
+ugh	🙄	72
+uk	🇬🇧	20
+ukraine	🇺🇦	30
+umbrella	☂️	30
+umbrella on ground	⛱️	40
+umbrella with rain drops	☔	40
+unamused	😒	55
+unamused face	😒	59
+unbounded	♾️	24
+uncomfortable	🫦	17
+undead	🧟	21
+underage	🔞	33
+underarm	🥎	29
+underwater	🫧	13
+underwear	🩲	20
+uneven	🥴	27
+unhappy	😢	45
+unicorn	🦄	41
+united arab emirates	🇦🇪	50
+united kingdom	🇬🇧	42
+united nations	🇺🇳	36
+united states	🇺🇸	36
+unlock	🔓	32
+unlocked	🔓	36
+unlucky	🐈‍⬛	22
+unsure	🫤	19
+up arrow	⬆️	40
+up button	🆙	38
+up down arrow	↕️	40
+up left arrow	↖️	40
+up right arrow	↗️	40
+uppercase	🔠	26
+upset	😫	10
+upside down face	🙃	53
+upward	💹	16
+upwards button	🔼	41
+uruguay	🇺🇾	35
+us outlying islands	🇺🇲	39
+us virgin islands	🇻🇮	39
+usa	🇺🇸	38
+uzbekistan	🇺🇿	38
+vacancy	🈳	13
+vacation	✈️	36
+vaccination	💉	21
+vampire	🧛	30
+vampire man	🧛‍♂️	36
+vampire woman	🧛‍♀️	36
+vanuatu	🇻🇺	42
+vatican city	🇻🇦	44
+vcr	📼	26
+vegetable	🍆	15
+venezuela	🇻🇪	32
+vertical traffic light	🚦	34
+vibration mode	📳	43
+victory	🏆	23
+victory hand	✌️	36
+vicuña	🦙	34
+video camera	📹	32
+video game	🎮	30
+videocassette	📼	44
+vietnam	🇻🇳	26
+violin	🎻	33
+virgo	♍	46
+virus	🦠	10
+volcano	🌋	30
+volleyball	🏐	28
+vomit	🤮	48
+vomiting face	🤮	41
+vote	🗳️	24
+vs button	🆚	38
+vulcan salute	🖖	49
+wacky	🤪	37
+waffle	🧇	46
+waiting	⏳	12
+wake up	⏰	43
+wales	🏴󠁧󠁢󠁷󠁬󠁳󠁿	23
+walk	🚶	11
+walking	🚶	12
+walking man	🚶‍♂️	30
+walking woman	🚶‍♀️	30
+wallis futuna	🇼🇫	46
+waning crescent moon	🌘	48
+waning gibbous moon	🌖	50
+warning	⚠️	31
+warrior	🪖	12
+wastebasket	🗑️	50
+watch	⌚	12
+water buffalo	🐃	40
+water closet	🚾	45
+water pistol	🔫	39
+water polo	🤽	38
+water wave	🌊	32
+watermelon	🍉	42
+wave	👋	37
+waves	🌊	31
+waving	🏴	21
+waving hand	👋	56
+wavy	🥴	30
+wavy dash	〰️	47
+waxing crescent moon	🌒	50
+waxing gibbous moon	🌔	50
+wc	🚾	38
+weary	😩	42
+weary cat	🙀	47
+weary face	😩	56
+weather	☀️	18
+wedding	💒	30
+weight lifting	🏋️	37
+weight lifting man	🏋️‍♂️	37
+weight lifting woman	🏋️‍♀️	37
+welcome	👋	26
+welding	🥽	18
+well done	👏	42
+western sahara	🇪🇭	48
+whale	🐳	37
+whatever	🙄	30
+wheat	🍞	12
+wheel of dharma	☸️	50
+wheelchair	♿	28
+wheelchair symbol	♿	42
+whew	😌	43
+whine	😫	32
+whirlwind	🌪️	27
+whiskey	🥃	20
+whisky	🥃	20
+whisper	😮‍💨	26
+white cane	🦯	41
+white check mark	✅	40
+white circle	⚪	34
+white exclamation mark	❕	50
+white flag	🏳️	31
+white flower	💮	37
+white haired man	👨‍🦳	40
+white haired woman	👩‍🦳	40
+white heart	🤍	29
+white large square	⬜	25
+white medium small square	◽	31
+white medium square	◻️	31
+white question mark	❔	32
+white small square	▫️	25
+white square button	🔳	38
+who knows	🤷	57
+whoa	😮	56
+whoops	😬	65
+wicked	🖤	29
+wifi	🛜	26
+wildcard	🃏	24
+wilted flower	🥀	50
+wind chime	🎐	50
+wind face	🌬️	32
+window	🪟	23
+wine	🍷	28
+wine glass	🍷	32
+wings	🍗	29
+wink	😉	67
+winking	😉	70
+winking face	😉	66
+winking face with tongue	😜	59
+winner	🏆	26
+wip	🚧	34
+wireless	🛜	28
+wisent	🦬	34
+wish me luck	🤞	54
+wishes	🧞	10
+witch	🪄	15
+witness	👁️‍🗨️	10
+wizard	🧙	18
+woah	😮	56
+wolf	🐺	30
+woman	👩	18
+woman and man holding hands	👫	30
+woman artist	👩‍🎨	28
+woman astronaut	👩‍🚀	43
+woman bald	👩‍🦲	45
+woman beard	🧔‍♀️	44
+woman biking	🚴‍♀️	45
+woman blond hair	👱‍♀️	46
+woman bouncing ball	⛹️‍♀️	47
+woman bowing	🙇‍♀️	50
+woman cartwheeling	🤸‍♀️	50
+woman climbing	🧗‍♀️	37
+woman construction worker	👷‍♀️	36
+woman cook	👩‍🍳	41
+woman curly hair	👩‍🦱	49
+woman dancing	💃	35
+woman detective	🕵️‍♀️	38
+woman elf	🧝‍♀️	48
+woman facepalming	🤦‍♀️	50
+woman factory worker	👩‍🏭	36
+woman fairy	🧚‍♀️	40
+woman farmer	👩‍🌾	38
+woman feeding baby	👩‍🍼	36
+woman firefighter	👩‍🚒	49
+woman frowning	🙍‍♀️	50
+woman genie	🧞‍♀️	50
+woman gesturing no	🙅‍♀️	50
+woman gesturing ok	🙆‍♀️	50
+woman getting haircut	💇‍♀️	50
+woman getting massage	💆‍♀️	46
+woman golfing	🏌️‍♀️	50
+woman guard	💂‍♀️	33
+woman health worker	👩‍⚕️	36
+woman in lotus position	🧘‍♀️	47
+woman in manual wheelchair	👩‍🦽	42
+woman in motorized wheelchair	👩‍🦼	45
+woman in steamy room	🧖‍♀️	50
+woman in tuxedo	🤵‍♀️	50
+woman judge	👩‍⚖️	32
+woman juggling	🤹‍♀️	49
+woman kneeling	🧎‍♀️	48
+woman kneeling facing right	🧎‍♀️‍➡️	48
+woman lifting weights	🏋️‍♀️	41
+woman mage	🧙‍♀️	50
+woman mechanic	👩‍🔧	43
+woman mountain biking	🚵‍♀️	45
+woman office worker	👩‍💼	36
+woman pilot	👩‍✈️	31
+woman playing handball	🤾‍♀️	44
+woman playing water polo	🤽‍♀️	42
+woman police officer	👮‍♀️	28
+woman pouting	🙎‍♀️	50
+woman raising hand	🙋‍♀️	34
+woman red hair	👩‍🦰	32
+woman rowing boat	🚣‍♀️	42
+woman running	🏃‍♀️	28
+woman running facing right	🏃‍♀️‍➡️	33
+woman s boot	👢	42
+woman s clothes	👚	42
+woman s hat	👒	42
+woman s sandal	👡	42
+woman scientist	👩‍🔬	36
+woman shrugging	🤷‍♀️	50
+woman singer	👩‍🎤	28
+woman standing	🧍‍♀️	30
+woman student	👩‍🎓	28
+woman superhero	🦸‍♀️	40
+woman supervillain	🦹‍♀️	47
+woman surfing	🏄‍♀️	43
+woman swimming	🏊‍♀️	34
+woman teacher	👩‍🏫	30
+woman technologist	👩‍💻	50
+woman tipping hand	💁‍♀️	50
+woman vampire	🧛‍♀️	40
+woman walking	🚶‍♀️	34
+woman walking facing right	🚶‍♀️‍➡️	34
+woman wearing turban	👳‍♀️	50
+woman white hair	👩‍🦳	32
+woman with headscarf	🧕	50
+woman with probing cane	👩‍🦯	45
+woman with turban	👳‍♀️	46
+woman with veil	👰‍♀️	46
+woman with white cane	👩‍🦯	41
+woman zombie	🧟‍♀️	44
+woman's	👚	15
+woman's boot	👢	41
+woman's clothes	👚	41
+woman's hat	👒	41
+woman's sandal	👡	50
+womans clothes	👚	46
+womans hat	👒	46
+women holding hands	👭	30
+women s room	🚺	42
+women with bunny ears	👯‍♀️	48
+women wrestling	🤼‍♀️	34
+women's room	🚺	31
+wonder	🤔	47
+wondering	🤔	53
+woo	🎉	60
+wood	🪵	22
+woohoo	🎉	72
+wool	🐑	14
+woozy face	🥴	59
+worker's	⛑️	24
+workout	💪	55
+world map	🗺️	32
+worm	🪱	34
+worried	😰	37
+worried face	😟	41
+wow	😮	50
+wrapped gift	🎁	49
+wrench	🔧	42
+wrestle	🤼	21
+wrestling	🤼	20
+writing hand	✍️	26
+wrong	❌	12
+x ray	🩻	50
+xmas	🎄	56
+xoxo	😘	72
+yarn	🧶	36
+yawn	🥱	56
+yawning face	🥱	50
+yay	😃	65
+yeah	👍	24
+yellow circle	🟡	34
+yellow heart	💛	31
+yellow square	🟨	31
+yemen	🇾🇪	36
+yen	💴	31
+yen banknote	💴	49
+yep	👍	54
+yes	👍	14
+yes sir	🫡	38
+yikes	😬	65
+yin yang	☯️	50
+yo yo	🪀	47
+yoga	🧘	40
+york	🗽	34
+you got this	💪	37
+yum	🤤	64
+yummy	🤤	65
+yup	👍	54
+yurt	🛖	33
+yuèbǐng	🥮	34
+zambia	🇿🇲	38
+zany face	🤪	59
+zap	⚡	46
+zebra	🦓	38
+zimbabwe	🇿🇼	34
+zipper	🤐	27
+zipper mouth face	🤐	50
+zombie	🧟	34
+zombie man	🧟‍♂️	40
+zombie woman	🧟‍♀️	40
+zzz	😴	65
+zōri	🩴	34
+åland islands	🇦🇽	50

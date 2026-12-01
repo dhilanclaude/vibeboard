@@ -66,6 +66,7 @@ import helium314.keyboard.latin.utils.AsyncResultHolder;
 import helium314.keyboard.latin.utils.GestureDataGatheringKt;
 import helium314.keyboard.latin.utils.InputTypeUtils;
 import helium314.keyboard.latin.utils.IntentUtils;
+import helium314.keyboard.latin.utils.KtxKt;
 import helium314.keyboard.latin.utils.Log;
 import helium314.keyboard.latin.utils.BackgroundGatheringCache;
 import helium314.keyboard.latin.utils.RecapitalizeMode;
@@ -1135,7 +1136,7 @@ public final class InputLogic {
         return dev.vibeboard.glue.LlmGlue.cascadeContext(typed, n -> mConnection.getTextBeforeCursor(n, 0));
     }
 
-    // vibeboard: "Emoji for what you type": the emoji that takes the right slot of the strip with [words], null: none (dev.vibeboard.strip.EmojiStrip)
+    // vibeboard: "Suggest emojis": the emoji that takes the right slot of the strip with [words], null: none (dev.vibeboard.strip.EmojiStrip)
     @Nullable public SuggestedWordInfo vbEmojiFor(final SettingsValues sv, final SuggestedWords words) {
         mVbEmoji = null;
         if (!vbEmojiOn(sv, words)) return null;
@@ -1147,29 +1148,34 @@ public final class InputLogic {
 
     // vibeboard: whether the strip with [words] has a slot for an emoji: not in a field for addresses or a password, nor while emoji are searched for (":")
     public boolean vbEmojiOn(final SettingsValues sv, final SuggestedWords words) {
-        return sv.mVbTyping.getEmojiSuggestions() && dev.vibeboard.strip.EmojiStrip.applies(words) && !isInlineEmojiSearchAction() && !sv.mInputAttributes.mIsPasswordField
+        return sv.mSuggestEmojis && dev.vibeboard.strip.EmojiStrip.applies(words) && !isInlineEmojiSearchAction() && !sv.mInputAttributes.mIsPasswordField
                 && sv.needsToLookupSuggestions() && sv.mVbTyping.treatsAsOrdinaryText(sv.mInputAttributes.mInputType);
     }
 
     private dev.vibeboard.strip.EmojiStrip.Shown vbFindEmoji(final SettingsValues sv, final SuggestedWords words) {
-        dev.vibeboard.strip.EmojiWords.load(mLatinIME);
-        final boolean english = mDictionaryFacilitator.getMainLocale().getLanguage().equals("en");
-        final SuggestedWordInfo own = dev.vibeboard.strip.EmojiStrip.ownEmoji(words, !english); // one that the dictionaries or the user's history put among the first three
+        final SuggestedWordInfo own = dev.vibeboard.strip.EmojiStrip.ownEmoji(words);
+        if (own != null) return new dev.vibeboard.strip.EmojiStrip.Shown(Suggest.useDefaultEmojiSkinTone(own), 0);
         final boolean composing = mWordComposer.isComposingWord();
-        dev.vibeboard.strip.EmojiStrip.Match match = null;
-        final boolean sign = composing && (mWordComposer.isVbHandle() || mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE);
-        if (!sign && english && !mConnection.hasSelection() && !(!composing && dev.vibeboard.strip.EmojiStrip.learned(own))) {
-            final String cached = mConnection.vbCachedTextBeforeCursor();
-            final String before = cached == null ? "" : cached;
-            final String typed = composing ? mWordComposer.getTypedWord() : "";
-            final String center = dev.vibeboard.strip.EmojiStrip.center(words);
-            if (!composing) match = dev.vibeboard.strip.EmojiStrip.afterWord(before, words.isPrediction() ? center : null);
-            else if (!mWordComposer.isCursorFrontOrMiddleOfComposingWord())
-                match = dev.vibeboard.strip.EmojiStrip.whileTyping(typed, center, dev.vibeboard.strip.EmojiStrip.others(words),
-                        before.endsWith(typed) ? before.substring(0, before.length() - typed.length()) : "");
+        if (mConnection.hasSelection() || composing && (mWordComposer.isVbHandle() || mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE
+                || mWordComposer.isCursorFrontOrMiddleOfComposingWord())) return null;
+        final String typed = composing ? mWordComposer.getTypedWord() : "";
+        final String center = dev.vibeboard.strip.EmojiStrip.center(words);
+        final dev.vibeboard.strip.EmojiWeights.Word weights = composing ? dev.vibeboard.strip.EmojiWeights.of(typed, center, dev.vibeboard.strip.EmojiWords.covers(mDictionaryFacilitator.getMainLocale()) ? dev.vibeboard.shadow.DecoderShadow.INSTANCE.lexiconNow() : null) : null;
+        final double slot = dev.vibeboard.strip.EmojiStrip.slotWorth(words, typed, weights);
+        if (!dev.vibeboard.strip.EmojiWords.covers(mDictionaryFacilitator.getMainLocale())) {
+            final SuggestedWordInfo info = dev.vibeboard.strip.EmojiStrip.dictionaryEmoji(words);
+            return info == null || dev.vibeboard.strip.EmojiWeights.INSTANCE.value(dev.vibeboard.strip.EmojiWeights.DICTIONARY_STRENGTH) <= slot ? null
+                    : new dev.vibeboard.strip.EmojiStrip.Shown(Suggest.useDefaultEmojiSkinTone(info), 0);
         }
-        final SuggestedWordInfo info = match != null ? dev.vibeboard.strip.EmojiStrip.entry(match.getEmoji()) : own;
-        return info == null ? null : new dev.vibeboard.strip.EmojiStrip.Shown(Suggest.useDefaultEmojiSkinTone(info), match == null ? 0 : match.getBefore());
+        dev.vibeboard.strip.EmojiWords.load(mLatinIME);
+        final String cached = mConnection.vbCachedTextBeforeCursor();
+        final String before = cached == null ? "" : cached;
+        final kotlin.jvm.functions.Function1<String, Integer> recent = dev.vibeboard.strip.EmojiStrip.recentPosition(KtxKt.prefs(mLatinIME));
+        final dev.vibeboard.strip.EmojiStrip.Match match = !composing ? dev.vibeboard.strip.EmojiStrip.afterWord(before, recent)
+                : dev.vibeboard.strip.EmojiStrip.whileTyping(typed, center, weights,
+                        before.endsWith(typed) ? before.substring(0, before.length() - typed.length()) : "", recent);
+        return match == null || match.getWorth() <= slot ? null
+                : new dev.vibeboard.strip.EmojiStrip.Shown(Suggest.useDefaultEmojiSkinTone(dev.vibeboard.strip.EmojiStrip.entry(match.getEmoji())), match.getBefore());
     }
 
     // vibeboard: the emoji of a phrase ("birthday cake") replaces the whole phrase: the composing region is widened over the words in front of the one being typed
