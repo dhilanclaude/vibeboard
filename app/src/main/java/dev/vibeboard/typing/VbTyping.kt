@@ -2,8 +2,10 @@
 package dev.vibeboard.typing
 
 import helium314.keyboard.latin.CapsMode
+import helium314.keyboard.latin.InputStyle
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
+import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.suggestions.SuggestionResults
 import java.util.Locale
 
@@ -81,6 +83,33 @@ object VbTyping {
         return helium314.keyboard.latin.suggestions.SuggestedWords(list, words.rawSuggestions, words.typedWordInfo, words.typedWordValid, words.willAutoCorrect,
             words.isObsoleteSuggestions, words.inputStyle, words.sequenceNumber)
     }
+
+    /**
+     * The suggestions [words] of a finished word [inEditor] in the case of the shift state [mode], where nothing computes them anew (a word re-opened from the word
+     * memory, a swiped word): laid out like those of a typed word, the word as it stands first (not shown), the word in its new case in the middle, the others after
+     * it. [autoCorrect]: Space is to insert the new case. [asIs]: entries that keep their form, as e-mail addresses do. Without Shift or Caps Lock: [words].
+     */
+    @JvmStatic @JvmOverloads fun wordInCase(words: SuggestedWords, inEditor: String, mode: CapsMode, locale: Locale, autoCorrect: Boolean, asIs: Collection<String> = emptyList()): SuggestedWords {
+        if (mode != CapsMode.MANUAL && mode != CapsMode.MANUAL_LOCKED) return words
+        val info = words.suggestedWordInfoList.firstOrNull { it.word == inEditor } ?: words.typedWordInfo?.takeIf { it.word == inEditor } ?: return words
+        val cased = shiftCase(inEditor, mode, locale)
+        val list = arrayListOf(info, info.copy(word = cased))
+        words.suggestedWordInfoList.filterTo(list) { it.word != inEditor }
+        applyShiftCase(list, mode, locale, 1, asIs + list.map { it.word }.filter { AddressRule.isEmailEntry(it) })
+        return SuggestedWords(list, words.rawSuggestions, info, words.typedWordValid, autoCorrect && cased != inEditor, false, InputStyle.TYPING, words.sequenceNumber)
+    }
+
+    /** whether [shown] is [word] as [wordInCase] may show it */
+    @JvmStatic fun isCaseOf(shown: String, word: String, locale: Locale): Boolean =
+        shown == word || shown == shiftCase(word, CapsMode.MANUAL, locale) || shown == shiftCase(word, CapsMode.MANUAL_LOCKED, locale)
+
+    /** whether [word] has a capital after its first character */
+    @JvmStatic fun capitalInside(word: String): Boolean = word.drop(1).any { it.isUpperCase() }
+
+    /**
+     * Whether Shift or Caps Lock now is a press after the last letter of [typed]: the letter is no capital. (Caps Lock on while the word is typed is the case the word is typed in.)
+     */
+    @JvmStatic fun shiftAfterWord(typed: String): Boolean = typed.lastOrNull { it.isLetter() }?.isUpperCase() == false
 
     /**
      * [info] without capitals, except for the I forms if [keepIForms] (automatic I is on); shortcut expansions are

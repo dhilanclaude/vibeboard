@@ -264,6 +264,13 @@ class WordMemory {
         return resumedSuggestions
     }
 
+    /**
+     * The strings of the resumed entry that only restore (or rewrite) the text in exactly this form, so Shift does not set their case: a split or a join, and a word made at a
+     * second Space ([splitPrefixLength], [isJoinRestore], [isForcedRestore]).
+     */
+    fun fixedForms(): List<String> = resumedEntry?.takeIf { it.forced || resumedSplitBefore > 0 || isJoin(it) }
+        ?.let { e -> listOf(e.typed, e.committed).filter { it != resumedText } } ?: emptyList()
+
     private fun displayFor(entry: Entry, wordText: String): SuggestedWords? {
         if (entry.candidates.size <= 1 && !isJoin(entry) && !entry.forced) return null // nothing worth showing, let the normal code compute suggestions (now with the real touches)
         if (entry.committed == entry.typed) {

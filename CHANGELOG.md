@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Not yet in a published build (on the main branch)
+
+- **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
+  "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
+  worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. Off: Shift is only for the next letter.
+
 ## 0.3.2-rc2 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.

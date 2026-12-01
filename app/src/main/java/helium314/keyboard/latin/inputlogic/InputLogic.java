@@ -107,6 +107,7 @@ public final class InputLogic {
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
+    private SuggestedWords mVbSwipeStrip; // vibeboard: Shift was pressed right after a swiped word: the suggestions the swipe had (see vbShiftAfterSwipe)
     private SettingsValues mVbEmailSv = null; // vibeboard: the settings of the field the user types in (an address typed there is kept under them when the field has ended)
     private int mVbEmailTicket = -1; // vibeboard: and the gate it was typed under (dev.vibeboard.collect.Keep)
     private final dev.vibeboard.typing.EmailTokens mVbEmails = new dev.vibeboard.typing.EmailTokens(form -> { // vibeboard: "Learn e-mail addresses"
@@ -711,6 +712,54 @@ public final class InputLogic {
         dev.vibeboard.swipe.SwipeTyping.kept(1);
     }
 
+    // vibeboard: "Shift capitalizes suggestions": the keyboard's Shift or Caps Lock as it is now, OFF for the automatic capitals and other layouts
+    private static CapsMode vbManualCase() {
+        final Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
+        final CapsMode mode = keyboard == null ? CapsMode.OFF : keyboard.mId.getElement().getCapsMode();
+        return mode == CapsMode.MANUAL || mode == CapsMode.MANUAL_LOCKED ? mode : CapsMode.OFF;
+    }
+
+    // vibeboard: whether Space is to insert the composing word in the case Shift gave it ("Auto-correct capitalized suggestions"), as Suggest decides it for a typed word
+    private boolean vbCorrectsCase(final SettingsValues sv) {
+        return mWordComposer.isComposingWord() && vbAutoCorrectEnabled(sv) && sv.mAutoCorrectCapitalizedSuggestion && !mWordComposer.isCursorFrontOrMiddleOfComposingWord()
+                && (mWordComposer.isBatchMode() || !dev.vibeboard.typing.VbTyping.capitalInside(mWordComposer.getTypedWord()));
+    }
+
+    // vibeboard: the suggestions of a word re-opened from the word memory, in the case of Shift
+    private SuggestedWords vbRememberedInCase(final SuggestedWords remembered) {
+        final SettingsValues sv = Settings.getValues();
+        if (!sv.mVbTyping.getShiftSuggestions() || mWordComposer.isVbHandle()) return remembered;
+        return dev.vibeboard.typing.VbTyping.wordInCase(remembered, mWordComposer.getTypedWord(), vbManualCase(), mDictionaryFacilitator.getMainLocale(), vbCorrectsCase(sv),
+                mVbWordMemory.fixedForms());
+    }
+
+    // vibeboard: the swiped word the cursor is right after: committed with its automatic space, or still composing (no automatic space here); null: none
+    private String vbSwipedWord(final SettingsValues sv) {
+        if (mVbSwipeWord != null) return mVbAutoSpace.isSwipe() ? mVbSwipeWord : null;
+        return sv.mVbTyping.getSwipeTyping() && mWordComposer.isComposingWord() && mWordComposer.isBatchMode() ? mWordComposer.getTypedWord() : null;
+    }
+
+    // vibeboard: Shift or Caps Lock right after a swiped word sets the case of its suggestions (vbSwipeStripInCase) and leaves the word open for a pick; false: another key,
+    // or nothing to set the case of
+    private boolean vbShiftAfterSwipe(final SettingsValues sv, final int keyCode) {
+        if (keyCode != KeyCode.SHIFT && keyCode != KeyCode.CAPS_LOCK || !sv.mVbTyping.getShiftSuggestions() || mConnection.hasSelection()) return false;
+        final Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
+        if (keyboard == null || !keyboard.mId.getElement().isAlphabet()) return false;
+        final String word = vbSwipedWord(sv);
+        if (word == null) return false;
+        if (mVbSwipeStrip == null && !mSuggestedWords.isEmpty() && word.equals(mSuggestedWords.getWord(0))) mVbSwipeStrip = mSuggestedWords;
+        return mVbSwipeStrip != null;
+    }
+
+    // vibeboard: after vbShiftAfterSwipe: the suggestions of the swiped word in the case of Shift now; false: not after a swiped word
+    private boolean vbSwipeStripInCase(final SettingsValues sv) {
+        final SuggestedWords strip = mVbSwipeStrip;
+        final String word = strip == null ? null : vbSwipedWord(sv);
+        if (word == null || !word.equals(strip.getWord(0))) { mVbSwipeStrip = null; return false; }
+        mSuggestionStripViewAccessor.setSuggestions(dev.vibeboard.typing.VbTyping.wordInCase(strip, word, vbManualCase(), mDictionaryFacilitator.getMainLocale(), vbCorrectsCase(sv)));
+        return true;
+    }
+
     // vibeboard: Backspace right after a swipe removes the swiped word with its automatic space (as HeliBoard's Backspace removes a gesture word)
     private boolean vbUndoSwipe(final InputTransaction inputTransaction) {
         final String word = mVbSwipeWord;
@@ -729,12 +778,15 @@ public final class InputLogic {
 
     // vibeboard: a pick from the strip right after a swipe replaces the swiped word: it and its automatic space go, the pick commits the new word
     private void vbSwipeReplace(final SettingsValues sv, final SuggestedWordInfo picked) {
+        final SuggestedWords strip = mVbSwipeStrip; // in another case since Shift (vbSwipeStripInCase): the slot is the one of the word the swipe had
+        mVbSwipeStrip = null;
         final String word = mVbSwipeWord;
         if (word == null) return;
         mVbSwipeWord = null;
         int slot = 0;
-        for (int i = 0; i < mSuggestedWords.size() && i < dev.vibeboard.swipe.SwipeTyping.SUGGESTIONS; i++)
-            if (mSuggestedWords.getWord(i).equals(picked.getWord())) { slot = i + 1; break; }
+        final SuggestedWords words = strip != null ? strip : mSuggestedWords;
+        for (int i = 0; i < words.size() && i < dev.vibeboard.swipe.SwipeTyping.SUGGESTIONS; i++)
+            if (strip != null ? dev.vibeboard.typing.VbTyping.isCaseOf(picked.getWord(), words.getWord(i), mDictionaryFacilitator.getMainLocale()) : words.getWord(i).equals(picked.getWord())) { slot = i + 1; break; }
         final CharSequence before = mConnection.getTextBeforeCursor(word.length() + 1, 0);
         if (!mVbAutoSpace.isSwipe() || slot == 0 || before == null || !TextUtils.equals(before, word + " ")) {
             dev.vibeboard.swipe.SwipeTyping.kept(1);
@@ -742,7 +794,7 @@ public final class InputLogic {
         }
         dev.vibeboard.swipe.SwipeTyping.kept(slot, true);
         mConnection.deleteTextBeforeCursor(word.length() + 1);
-        if (slot != 1) unlearnWord(word, sv, DictionaryFacilitator.UnlearnEvent.REVERT);
+        if (!word.equals(picked.getWord())) unlearnWord(word, sv, DictionaryFacilitator.UnlearnEvent.REVERT);
         mSpaceState = SpaceState.NONE;
     }
 
@@ -934,7 +986,10 @@ public final class InputLogic {
         // typed from the symbols layout right after "word. " takes the space in front of it, as a mark typed without a layout change does
         mVbAutoSpaceKind = vbOnlySwitchesLayout(event.getKeyCode()) ? dev.vibeboard.typing.AutoSpace.NONE : mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
-        if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled(); // vibeboard
+        if (!vbShiftAfterSwipe(settingsValues, event.getKeyCode())) { // vibeboard
+            mVbSwipeStrip = null;
+            if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled();
+        }
         vbUpdateSearching(settingsValues); // vibeboard
         // vibeboard: any other key ends held deletion (the release callback may not have arrived)
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
@@ -1000,6 +1055,7 @@ public final class InputLogic {
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
         mInputLogicHandler.onStartBatchInput();
         mLatinIME.vbTyped(); // vibeboard: a swipe is typing
+        mVbSwipeStrip = null; // vibeboard
         vbSwipeSettled(); // vibeboard
         if (settingsValues.mVbTyping.getSwipeTyping()) dev.vibeboard.swipe.SwipeModel.swipeStarted(n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the model evaluates the context during the swipe
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
@@ -2566,6 +2622,7 @@ public final class InputLogic {
             return;
         }
 
+        if (vbSwipeStripInCase(settingsValues)) return; // vibeboard
         // vibeboard: right after a sign that starts a token (/ @ # a backslash, $ ! : . -) the strip offers the words the user has kept after that sign, most used
         // (and most recent: the store fades old counts) first; where none is known the usual predictions show
         if (vbShowSignWords(settingsValues)) return;
@@ -3746,7 +3803,7 @@ public final class InputLogic {
         // vibeboard: keep showing the remembered suggestions of a word resumed from the word memory until it is edited
         final SuggestedWords remembered = mVbWordMemory.suggestionsToKeep(mWordComposer);
         if (remembered != null) {
-            callback.onGetSuggestedWords(remembered);
+            callback.onGetSuggestedWords(vbRememberedInCase(remembered));
             return;
         }
         final SettingsValues settingsValues = Settings.getValues();

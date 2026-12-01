@@ -71,6 +71,7 @@ object VbSettingDefaults {
         "vb_shadow_sample_every" to dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY,
         "vb_shape_legacy" to dev.vibeboard.engine.KeyViz.DEFAULT,
         "vb_shape_motion" to dev.vibeboard.engine.KeyViz.DEFAULT_MOTION,
+        "vb_shift_suggestions" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SHIFT_SUGGESTIONS,
         "vb_show_key_shapes" to dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
         "vb_show_key_targets" to dev.vibeboard.engine.KeyViz.DEFAULT,
         "vb_show_key_targets_exact" to dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,

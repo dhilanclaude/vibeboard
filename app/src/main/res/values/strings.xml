@@ -1009,6 +1009,8 @@ New dictionary:
     <string name="vb_auto_i_summary">Commit i, i\'m, i\'ll, i\'ve and i\'d as I, I\'m, I\'ll, I\'ve and I\'d. Backspace right after undoes it.</string>
     <string name="vb_keep_lowercase">Keep suggestions lowercase</string>
     <string name="vb_keep_lowercase_summary">Suggestions and corrections only have capital letters when you type them with Shift or caps lock</string>
+    <string name="vb_shift_suggestions">Shift capitalizes suggestions</string>
+    <string name="vb_shift_suggestions_summary">Pressing Shift at the end of a word capitalizes its suggestions; caps lock makes them all capitals, and turning Shift off changes them back</string>
     <string name="vb_learned_capitals">Learn capitals</string>
     <string name="vb_learned_capitals_summary">A word you keep typing with capitals (GPU, NASA, a name) comes out that way when you type it in lower case; typed once, a capital is only kept</string>
     <string name="vb_best_in_middle">Word to enter in the middle</string>
