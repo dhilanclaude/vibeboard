@@ -38,6 +38,7 @@ object VbSettingDefaults {
         "vb_digits_in_words" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_DIGITS_IN_WORDS,
         "vb_expand_shortcuts" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS,
         "vb_fix_digit_slips" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS,
+        "vb_function_key_targets" to dev.vibeboard.engine.FnKeys.DEFAULT,
         "vb_hide_composing_underline" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE,
         "vb_hit_regions_space" to dev.vibeboard.engine.HitEngine.DEFAULT,
         "vb_hold_backspace_words" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_HOLD_BACKSPACE_WORDS,

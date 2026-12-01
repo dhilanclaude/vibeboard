@@ -84,6 +84,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val keyMode = KeyTargets.mode(prefs)
                 ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
                 val keyOn = keyMode != "off"
+                // which keys the targets may take area from (about the decision, not the drawing: directly under the mode)
+                SwitchPreference(stringResource(R.string.vb_function_keys_title), key = dev.vibeboard.engine.FnKeys.PREF, default = dev.vibeboard.engine.FnKeys.DEFAULT,
+                    description = stringResource(R.string.vb_function_keys_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
                 // vibeboard: "Show key shapes": the outlines of the areas the keys have right now, next to the key targets (on for a fresh install since defaults generation 3)
                 SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
                     description = stringResource(R.string.vb_show_key_shapes_summary), enabled = keyOn)
