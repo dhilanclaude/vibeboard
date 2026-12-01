@@ -5465,7 +5465,7 @@ The printed keys alone (no decision): letters 58.9, comma / period 49.6, digits 
 
 **Not verified.** The typists' scatter for the comma and the period is a stand-in (the public data has no bottom-row taps: the bottom letter row's residuals are applied). The benchmark has no space taps and no sentence-final marks (the future design asks for both). The emulator check is one build, one Balanced setting. The rule has no effect where comma and period are not decided by the key-target function (address fields, keyboards without the layout's candidates).
 
-## 130. A one-shot Shift capitalizes one letter when the next touch overlaps it (branch p3-shift; version 0.3.2-dev13; no rule version change, export schema unchanged, no setting)
+## 130. A one-shot Shift capitalizes one letter when the next touch overlaps it (branch p3-shift; version 0.3.2-dev15; no rule version change, export schema unchanged, no setting)
 
 The report: after one tap on Shift, two letters typed quickly with two thumbs both came out as capitals ("THe" for "The"); in the editor trace the two
 letters were committed 34 ms apart, so the second finger went down before the first was lifted.
