@@ -90,7 +90,7 @@ object ModelKeyPriors {
             l.stale > 0 -> "stale"
             else -> "pending"
         }
-        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0}"
+        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0} wend=${if (wordEnd?.slot == slot) "have" else "none"}"
     }
 
     // ---- the speculative request (docs section 82)

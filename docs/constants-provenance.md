@@ -126,6 +126,9 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.PREF_PUNCT_TOUCH | "vb_punct_by_touch" | design | preference key of the comparison aid "Comma and period decided by touch" (docs/engine-decoder.md section 129) |
 | KeyPriors.DEFAULT_NUMBER_ROW_TOUCH | TapFieldParams.DIGITS_BY_TOUCH | design | switch default: on, the number row is decided by touch (the rule since 0.3.1-rc4) |
 | KeyPriors.DEFAULT_PUNCT_TOUCH | TapFieldParams.PUNCT_BY_TOUCH | design | switch default: on, comma and period are decided by touch (0.3.2-dev11; a correction, existing installs follow) |
+| KeyPriors.PREF_PUNCT_MODEL | "vb_punct_model" | design | preference key of the switch "Comma and period odds from the language model" (docs/engine-decoder.md section 134) |
+| KeyPriors.DEFAULT_PUNCT_MODEL | false | design | switch default: off; with it on and a model's word-end odds in the prior, the comma, the period and the space bar take the model's shares of their mass and a mark the model is sure of may lead (a new setting, no install changes; follows) |
+| KeyPriors.MARK_LEAD | 3.0 | design | the most (nats) a mark whose model probability is above one half may lead the keys beside it: its log-odds ln(p / (1 - p)) up to this; the bounds 2, 3, 4 and 6 gave the same bench numbers (the allowance never reached its cap: no mark of the benchmark texts passed p = 0.88), so 3 is headroom, not a fit (section 134) |
 | KeyPriors.PREF_FREE_REST_LIMITS | "vb_free_rest_limits" | design | preference key of the comparison aid "Free: Balanced's limits until a word's first key" |
 | KeyPriors.DEFAULT_FREE_REST_LIMITS | false | design | switch default: off, Free has no limits at a word start (before 0.3.1-rc4; a correction, docs/engine-decoder.md section 123) |
 | KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |

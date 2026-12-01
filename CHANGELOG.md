@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## After 0.3.2-rc2 (development builds, not published)
+
+- **Comma and period odds from the language model** (Settings > Typing accuracy, off by default, needs a language model and "Comma and period decided by touch"). After a word the comma, the period and the space bar take their odds from the model's own answer for that word (read from the question the keyboard already asks it, no extra model call), and a comma or period the model is sure of can win a tap that lands just beside it. Late or missing answers change nothing. On the project's benchmark it takes 0.6 to 0.8 off 1,000 comma and period taps wrong, so it stays off.
+
 ## 0.3.2-rc2 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.

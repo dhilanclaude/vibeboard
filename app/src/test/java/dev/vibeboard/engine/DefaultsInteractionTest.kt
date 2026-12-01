@@ -254,6 +254,8 @@ class DefaultsInteractionTest {
             "KeyPriors.LABELS_PROTECTED_DEFAULT" to "drawing", "KeyPriors.LABELS_FREE_DEFAULT" to "drawing", "KeyPriors.PAUSE_KEY_DEFAULT" to "a button",
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.DEFAULT_FREE_REST_LIMITS" to "a setting of the defaults generations (a factor there)",
+            "KeyPriors.DEFAULT_PUNCT_MODEL" to "off by default and acts only with a model's word-end odds in the prior: at rest without a model nothing changes (PunctModelGuardTest)",
+            "KeyPriors.MARK_LEAD" to "the allowance of a mark the model is sure of; zero at rest without model odds (PunctModelGuardTest, MarkLeadTest)",
             "KeyPriors.CAP_NATS" to "the rule before the decision function (KeyPriors.RULE, comparisons only)",
             "KeyPriors.GAMMA" to "the rule before the decision function (KeyPriors.RULE); no longer a start of the decision since 0.3.2",
             "KeyPriors.CORE" to "the rule before the decision function", "KeyPriors.REACH" to "the rule before the decision function",
