@@ -32,7 +32,9 @@ class DualModelTest {
     private lateinit var cmp: LlmEngine
     private val liveBackend = FakeBackend()
     private val cmpBackend = FakeBackend()
-    private val settings = CascadeLive.Settings(2.5, 40)
+    // the wait budget is a wall-clock bound, and an answer that misses it starts the comparison's 3-second back-off (DualModel.noteLiveLate); these tests are about the comparison, not about the budget,
+    // so it is generous: a loaded machine (a test run next to others) must not time the live answer out and skip the comparison (otherwise the first assertion saw the comparison skipped)
+    private val settings = CascadeLive.Settings(2.5, 5000)
 
     private fun waitFor(cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 8000
@@ -49,6 +51,7 @@ class DualModelTest {
 
     @BeforeTest fun setUp() {
         Keep.resetForTest(); Quiet.on = false
+        DualModel.resetLoadForTest()   // a back-off that an earlier test class left (a late live answer) must not skip this one's comparisons
         model = File.createTempFile("vb-dualglue", ".gguf").apply { writeText("GGUF") }
         live = LlmEngine(liveBackend).also { it.setModel(model.path) }
         cmp = LlmEngine(cmpBackend, threadName = "vb-llm2").also { it.setModel(model.path) }

@@ -486,6 +486,9 @@ object VbLearner {
             learnGamma && loaded && tail == dev.vibeboard.engine.KeyPriors.touchTail && dev.vibeboard.engine.ContextWeight.custom() == null && g.inEffect() != null, g.g0)
     }
 
+    /** tests: returns when everything queued on this store's thread so far has run (a timeout of 30 s only guards against a hang) */
+    @JvmStatic fun drainForTest() { try { executor.submit {}.get(30, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+
     private fun scheduleSave() {
         val r = rt ?: return
         if (inlineForTest) return
