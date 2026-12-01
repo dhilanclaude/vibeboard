@@ -52,6 +52,8 @@ enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val
         "view review corrections autocorrect debug export clear"),
     START(SettingsDestination.StartSuggestions, R.string.vb_start_title, R.string.vb_start_enabled_summary,
         "empty text box own three suggestions words phrases greeting"),
+    POPUPS(SettingsDestination.PopupMenus, R.string.vb_popups_title, R.string.vb_popups_summary,
+        "long press menu popup keys accents symbols letters entries add remove delete reorder order move reset default each key layout custom characters multi hint edit"),
     MODEL(SettingsDestination.LanguageModel, R.string.vb_llm_title, R.string.vb_llm_no_model_summary,
         "model llm gguf import download neural network predictions suggestions benchmark threads speed"),
     ;

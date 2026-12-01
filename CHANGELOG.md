@@ -11,6 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (development builds after 0.3.2-rc2)
+
+- **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
+  picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
+  you do not change is exactly as it was. Edits belong to the layout, survive updates and are included in the settings backup; they are never
+  part of the statistics or the shared file.
+
 ## 0.3.2-rc2 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
