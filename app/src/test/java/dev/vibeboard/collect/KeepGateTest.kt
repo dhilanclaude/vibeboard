@@ -87,6 +87,7 @@ class KeepGateTest {
         "collect/ui/ShareScreen.kt" to "exception: settings screen (writes the share file after a tap on Share, through ShareFiles)",
         "settings/KeysSetupStep.kt" to "exception: setup screen (writes the one key targets preference after a tap on Continue, never anything typed)",
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
+        "settings/SwipeStartSlider.kt" to "exception: settings screen (the swipe start allowance slider writes its one setting value, never anything typed)",
         "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
