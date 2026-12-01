@@ -28,6 +28,8 @@ object LearnedEntries {
     const val SHOWN = 150
     /** the detail of a pair of swiped words */
     const val SWIPED = "swiped"
+    /** the detail of a sign word or an address typed once (stored, not known yet) */
+    const val ONCE = "*"
 
     /** Reads all entries (a background thread: it waits for a store write to finish). The personal store is listed only while its switch is on and its file was read. */
     @JvmStatic fun load(ctx: Context): List<LearnedItem> {
@@ -35,10 +37,10 @@ object LearnedEntries {
         try { for ((w, uses, known) in VbPersonal.listWords().sortedWith(compareByDescending<Triple<String, Int, Boolean>> { it.third }.thenByDescending { it.second }.thenBy { it.first })) out.add(LearnedItem(LearnedKind.WORDS, w, "$uses${if (known) "" else " *"}", name = w)) } catch (_: Throwable) {}
         try { for ((w, form) in LearnedCapitals.learnedList().sortedBy { it.first }) out.add(LearnedItem(LearnedKind.CAPITALS, form, "", name = w)) } catch (_: Throwable) {}
         try {
-            for (sign in PersonalModel.SIGILS) for ((n, f) in VbPersonal.listTokens(sign).sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }))
-                out.add(LearnedItem(LearnedKind.SIGNS, sign + n, "$f", sign = sign, name = n))
+            for (sign in PersonalModel.SIGILS) for ((n, f, known) in tokens(sign))
+                out.add(LearnedItem(LearnedKind.SIGNS, sign + n, tokenDetail(f, known), sign = sign, name = n))
         } catch (_: Throwable) {}
-        try { for ((a, f) in VbPersonal.listTokens(PersonalModel.ADDRESS_PREFIX[0]).sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })) out.add(LearnedItem(LearnedKind.ADDRESSES, a, "$f", sign = PersonalModel.ADDRESS_PREFIX[0], name = a)) } catch (_: Throwable) {}
+        try { for ((a, f, known) in tokens(PersonalModel.ADDRESS_PREFIX[0])) out.add(LearnedItem(LearnedKind.ADDRESSES, a, tokenDetail(f, known), sign = PersonalModel.ADDRESS_PREFIX[0], name = a)) } catch (_: Throwable) {}
         try {
             CorrStore.init(ctx)
             for (p in (LearnedCorrections.pairs() + LearnedCorrections.swipePairs()).sortedBy { it.typed }) out.add(LearnedItem(LearnedKind.CORRECTIONS, "${p.typed} → ${p.word}", if (p.swiped) SWIPED else "", payload = p))
@@ -47,6 +49,13 @@ object LearnedEntries {
         try { for (h in InheritedData.listHistory(ctx).sortedBy { it.word.lowercase(Locale.ROOT) }) out.add(LearnedItem(LearnedKind.HISTORY, h.word, if (h.seconds > 0) h.seconds.toString() else "", name = h.word)) } catch (_: Throwable) {}
         return out
     }
+
+    /** the entries of the store after one sign (or the addresses), most used first, every one it holds: known or typed once */
+    private fun tokens(kind: Char): List<Triple<String, Int, Boolean>> =
+        VbPersonal.listTokens(kind).sortedWith(compareByDescending<Triple<String, Int, Boolean>> { it.third }.thenByDescending { it.second }.thenBy { it.first })
+
+    /** the detail of a token: its frequency, and the mark [ONCE] when it was typed once and is not known yet (as the words' " *") */
+    private fun tokenDetail(f: Int, known: Boolean): String = if (known) "$f" else ONCE
 
     /** Forgets one entry from its store (the stores write the change themselves, soon). */
     @JvmStatic fun forget(ctx: Context, item: LearnedItem) {

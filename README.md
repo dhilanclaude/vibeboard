@@ -60,8 +60,8 @@ Everything below has a switch in Settings; the screen names are given in quotes.
 - **Your own words** (Settings > "Your data and privacy"). The keyboard learns the words and frequent word pairs you type
   ("personal language store", on), the capitals you use ("learned capitals", on) and small corrections you make yourself ("learned
   corrections", on), and uses them for suggestions, next-word prediction and autocorrection. "What the keyboard has learned" lists
-  the entries of those three stores and the words of HeliBoard's typing history (the clipboard history is on the keyboard's clipboard screen, not in that list). One gap: an e-mail address or a
-  web address, and a word typed after a sign such as `@` or `#`, is stored the first time you type it but appears in that list only from the second time (until then only "Forget everything I typed" and "Erase collected data" remove it).
+  the entries of those three stores and the words of HeliBoard's typing history (the clipboard history is on the keyboard's clipboard screen, not in that list). An e-mail address or a
+  web address, and a word typed after a sign such as `@` or `#`, is listed from the first time you type it, marked "Typed once (not offered yet)", and can be forgotten there.
   You can remove listed entries one by one or everything at once.
 - **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it scores
   suggestions and, with the decoder switch on, acts as a second opinion where the decoder is unsure (Settings > "Language model"). Without

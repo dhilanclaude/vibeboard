@@ -13,6 +13,13 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## After 0.3.2-rc2 (development builds, not published)
 
+- **Clipboard history: a clip copied in a private field stays out.** Fix. A clip copied in a password, no-personalized-learning or incognito field was
+  not recorded at the time, but was recorded when the keyboard process started again and read the clip still on the clipboard. The keyboard now keeps
+  the time stamp Android gave that clip (one number, no text, no hash) and skips that clip at the next start. Other clips are recorded as before.
+- **Addresses and sign words typed once are listed.** Fix. An e-mail address or a word typed after a sign is stored the first time you type it, but
+  was listed in Settings > Your data and privacy > What the keyboard has learned only from the second time. Now it is listed from the first,
+  marked "Typed once (not offered yet)", and Forget removes it, also from the plain backup copy. When it is offered is unchanged (from the second time).
+
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
   you do not change is exactly as it was. Edits belong to the layout, survive updates and are included in the settings backup; they are never

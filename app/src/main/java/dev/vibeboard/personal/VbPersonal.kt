@@ -298,7 +298,12 @@ object VbPersonal {
     /** "Remove suggestion" on a learned token: the entry [kind] + [name] (or "~" + address) is forgotten. */
     @JvmStatic fun forgetToken(kind: Char, name: String) {
         val r = rt ?: return
-        run { if (model.removeWord(kind + name.lowercase()) || (kind == PersonalModel.ADDRESS_PREFIX[0] && model.removeWord(kind + name))) rewrite(r) }
+        // every stored form goes (an address may be stored as typed or folded), then the file and the backup copy are rewritten at once (rewrite)
+        run {
+            val folded = model.removeWord(kind + name.lowercase())
+            val asTyped = kind == PersonalModel.ADDRESS_PREFIX[0] && name != name.lowercase() && model.removeWord(kind + name)
+            if (folded || asTyped) rewrite(r)
+        }
     }
 
 
@@ -330,11 +335,14 @@ object VbPersonal {
         return l
     }
 
-    /** The same for the known tokens after the sign [kind] (without the sign) or the addresses ("~"), with their frequency. */
-    @JvmStatic fun listTokens(kind: Char): List<Pair<String, Int>> {
+    /**
+     * The same for every token after the sign [kind] (without the sign) or every address ("~") that the store holds, with its frequency and whether it is known: one typed once is stored
+     * (and in every copy of the store) but not known yet, and is listed so that it can be seen and forgotten.
+     */
+    @JvmStatic fun listTokens(kind: Char): List<Triple<String, Int, Boolean>> {
         if (!loaded || !enabled()) return emptyList()
-        val l = ArrayList<Pair<String, Int>>()
-        model.forEachHandle(kind) { n, f -> l.add(n to f) }
+        val l = ArrayList<Triple<String, Int, Boolean>>()
+        model.forEachToken(kind) { n, f, k -> l.add(Triple(n, f, k)) }
         return l
     }
 

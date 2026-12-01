@@ -385,6 +385,18 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         for ((w, f) in list) sink(w, f)
     }
 
+    /**
+     * Every token of the class [kind] that the store holds, known or not, with its frequency and whether it is known: a token typed once is stored (and in every copy of the store) but not known yet.
+     * Only for the list on the data screen, which must show everything that is stored so that it can be forgotten; whatever acts on tokens (offers, corrections) reads [forEachHandle], known ones only.
+     */
+    fun forEachToken(kind: Char, sink: (String, Int, Boolean) -> Unit) {
+        val list = readBlocking {
+            val s = scale()
+            ArrayList<Triple<String, Int, Boolean>>().also { l -> for ((w, id) in ids) { if (!isHandle(w) || w[0] != kind) continue; val sl = t.find(wordKey(id)); if (sl >= 0) l.add(Triple(w.substring(1), fOf(t.cnt[sl] / s), knownSlot(sl))) } }
+        }
+        for ((w, f, k) in list) sink(w, f, k)
+    }
+
     /** how many times the handle [name] (without the "@") was kept, known or not (0: never) */
     fun handleUses(name: String): Int = handleUses(HANDLE_PREFIX[0], name)
 
