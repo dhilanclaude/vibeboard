@@ -189,10 +189,12 @@ object KeyPriors {
      * The default context weight of the plain touch term (the single Gaussian; the term in effect by default since 0.3.1-rc7), per mode, and the center the learner of that
      * term's weight shrinks toward (dev.vibeboard.collect.VbLearner). The public fit (How We Type, Jiang et al., CHI 2020: per-typist touch models of 40 training typists, public
      * text, 20 other typists held out; docs/engine-decoder.md "The constants against public typists") is 0.75 in Protected, 1.0 in Balanced (cap 6) and 1.25 in Free, with
-     * 0.60, 5.3 and 7.7 fewer wrong letter keys per 1,000 than the earlier common start of 0.5 ([GAMMA]). Balanced and Free start lower, at the largest value with which a fresh
-     * install still gives every point of the empty-field test its printed key (the center and 0.3 key left, right, up and down of every digit and of q, z, x): from 0.6 the right
-     * edge of q goes to w (a likely first letter), from 0.7 also the right edge of x to c; 0.55 keeps them (docs section 127). Protected keeps the fit. Checked at rest with the
-     * shipped defaults by AtRestGuardTest.
+     * 0.60, 5.3 and 7.7 fewer wrong letter keys per 1,000 than the earlier common start of 0.5 ([GAMMA]). Protected keeps the fit. Balanced and Free started lower, at 0.55, in 0.3.2-dev1
+     * to dev10: the largest value with which every point of the empty-field test (the center and 0.3 key left, right, up and down of every digit and of q, z, x) still gave its printed key
+     * (from 0.6 the right edge of q goes to w, from 0.7 also the right edge of x to c) and with which comma and period were not cut by the bar's lead. Since 0.3.2-dev11 both start at 1.0
+     * (docs section 129): comma and period are decided by touch ([TapFieldParams.punctByTouch]), and the owner relaxed the empty-field test (every key's center, every digit point and every
+     * comma / period point give the printed key; the four points around a letter may go to a neighbor, 6 of 104 in Balanced, bounded). Held out, 1.0 has 4.8 fewer wrong letter keys per 1,000 than 0.55
+     * in the benchmark (Balanced, bundled source; 3.7 with the language model's table) and a first tap of a field wrong 38.9 against 44.7 per 1,000. Checked at rest with the shipped defaults by AtRestGuardTest.
      */
     const val GAMMA_PLAIN_PROTECTED = 0.75
     const val GAMMA_PLAIN_BALANCED = 1.0
