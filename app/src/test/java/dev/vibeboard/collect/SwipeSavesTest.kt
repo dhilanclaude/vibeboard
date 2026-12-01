@@ -50,9 +50,9 @@ class SwipeSavesTest {
     @Test fun aSwipeIsAChangeThatMakesTheStoreWriteAgain() {
         val m = LearnerModel(); swiped(m, 5)
         val s = store(m); s.load(); assertTrue(s.save(force = true))
-        assertFalse(s.save(force = false), "nothing changed: nothing is written")
+        assertFalse(s.save(force = false, minIntervalMs = 0), "nothing changed: nothing is written")
         swiped(m, 1, seed = 2)
-        assertTrue(s.save(force = false), "one swipe is a change of the store")
+        assertTrue(s.save(force = false, minIntervalMs = 0), "one swipe is a change of the store")
         val back = LearnerModel(); store(back).load(); assertEquals(6L, events(back))
     }
 
