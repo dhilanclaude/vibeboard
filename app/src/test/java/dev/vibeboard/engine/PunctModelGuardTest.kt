@@ -21,9 +21,10 @@ class PunctModelGuardTest {
     private val modes = listOf(TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)
 
     private inline fun <T> withSwitch(on: Boolean, body: () -> T): T {
-        val old = KeyPriors.punctModel
-        KeyPriors.punctModel = on
-        try { return body() } finally { KeyPriors.punctModel = old }
+        // the model switch is measured on its own: "Comma and period can grow when likely" (0.3.2-dev32) is off here, so that the model's allowance is the only lead of a mark
+        val old = KeyPriors.punctModel; val oldLead = KeyPriors.punctContextLead
+        KeyPriors.punctModel = on; KeyPriors.punctContextLead = false
+        try { return body() } finally { KeyPriors.punctModel = old; KeyPriors.punctContextLead = oldLead }
     }
 
     private fun points(): List<DoubleArray> {

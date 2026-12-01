@@ -137,6 +137,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_punct_model_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL,
                     description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_punct_model_summary),
                     enabled = keyOn && punctTouchOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) { on -> dev.vibeboard.engine.KeyPriors.punctModel = on; dev.vibeboard.engine.KeyPriors.invalidate() }
+                // vibeboard: "Comma and period can grow when likely" (on by default, a correction in generation 6; needs the comma and period by touch rule, docs section "Comma and period can grow when likely")
+                SwitchPreference(stringResource(R.string.vb_punct_context_lead_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD,
+                    description = stringResource(R.string.vb_punct_context_lead_summary), enabled = keyOn && punctTouchOn) { on -> dev.vibeboard.engine.KeyPriors.punctContextLead = on; dev.vibeboard.engine.KeyPriors.invalidate() }
                 // vibeboard: "Trust taps more in acronyms" (on by default): less context in a word typed as an acronym; the word decoder and the autocorrection leave it alone (docs section 125)
                 SwitchPreference(stringResource(R.string.vb_acronym_trust_title), key = dev.vibeboard.typing.AcroWord.PREF, default = dev.vibeboard.typing.AcroWord.DEFAULT,
                     description = stringResource(R.string.vb_acronym_trust_summary)) { on -> dev.vibeboard.typing.AcroWord.trust = on }
