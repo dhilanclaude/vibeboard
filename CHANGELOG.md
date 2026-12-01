@@ -11,7 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## After 0.3.2-rc2 (development builds, not published)
+## 0.3.2-rc3 (2026-12-01, pre-release)
+
+Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everything the keyboard learned.
 
 - **Clipboard history: a clip copied in a private field stays out.** Fix. A clip copied in a password, no-personalized-learning or incognito field was
   not recorded at the time, but was recorded when the keyboard process started again and read the clip still on the clipboard. The keyboard now keeps
@@ -29,14 +32,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   part of the statistics or the shared file.
 - **Comma and period odds from the language model** (Settings > Typing accuracy, off by default, needs a language model and "Comma and period decided by touch"). After a word the comma, the period and the space bar take their odds from the model's own answer for that word (read from the question the keyboard already asks it, no extra model call), and a comma or period the model is sure of can win a tap that lands just beside it. Late or missing answers change nothing. On the project's benchmark it takes 0.6 to 0.8 off 1,000 comma and period taps wrong, so it stays off.
 
-## 0.3.2-rc2 (2026-12-01, pre-release)
-
-Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned.
-
 - **Learn e-mail addresses** (Settings > Text correction, on by default; pull request #6 by dmanam). An e-mail address typed in full is kept
   as one entry, stored the first time you type it and offered whole from the second time, also in e-mail fields. Not in password, incognito,
-  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses (from the second time you type it, although it is stored from the first), where each can be
+  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses (from the first time you type it, marked "Typed once (not offered yet)"), where each can be
   forgotten; "Forget everything I typed" and "Erase collected data" remove them at any time. They are not part of the optional exports. A word that
   ends in a dot, underscore, percent sign, plus or minus is now held one commit longer before it is learned, so that an address is not
   learned in pieces.
@@ -78,6 +76,7 @@ Updating keeps your settings and everything the keyboard learned.
 - For people who build the project: JDK 21 is documented as the requirement (the unit tests need it); a Nix development shell (`flake.nix`);
   a test no longer writes to the home folder; the inherited HeliBoard contribution guide was replaced by this repository's CONTRIBUTING.md; issue
   and pull request templates, SECURITY.md and this changelog. Thanks to dmanam for pull requests #1, #2 and #4.
+- For contributors: a test (`SettingKeyStabilityTest`) now fails if a setting key that an earlier published build stored is renamed or removed, because that would silently drop a user's choice on an update; `tools/published-setting-keys.sh` extends the list of published keys when a release is published.
 
 ## 0.3.1-rc7 (2026-11-30, pre-release)
 
