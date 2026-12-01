@@ -248,6 +248,7 @@ class DefaultsInteractionTest {
             "TapFieldParams.MAX_TAIL_WEIGHT" to "clamp of the option",
             "TapFieldParams.MAX_SLIP" to "clamp of the slip share",
             "TapFieldParams.BAR_OFF_MARKS" to "part of the comma-and-period rule: with punctByTouch (a factor) the space bar takes no touch inside the marks' cells (the setups carry both; guard property \"bar\")",
+            "TapFieldParams.LETTER_OFF_DIGITS" to "part of the number-row switch: with digitsByTouch (a factor) no letter takes a touch inside a digit's cell (the setups carry both; guard property \"digitcell\")",
             "TapField.TOPOLOGIES" to "cache size",
             "TapField.KEEP" to "sentinel: a function key keeps the touch (Key targets over function keys, off by default)",
             "KeyPriors.DEFAULT" to "the earlier on/off switch (aliased by the mode)",
@@ -305,7 +306,7 @@ class DefaultsInteractionTest {
                     val p = TapFieldParams(gamma = b.gamma, capNats = if (bal) s.cap else b.capNats, core = b.core, reach = b.reach, minProb = b.minProb,
                         spaceFloor = b.spaceFloor, minSigma = b.minSigma, maxSigma = b.maxSigma, walls = b.walls, maxAxisRatio = b.maxAxisRatio,
                         softReach = if (m == TapMode.FREE) s.softReach else b.softReach, taper = if (bal) s.core else b.taper, taperEnd = if (bal) s.taperEnd else b.taperEnd,
-                        tailWeight = if (s.tail) s.tailW else 0.0, tailScale = s.tailS, digitsByTouch = s.digitsByTouch, digitLead = s.digitLead, punctByTouch = s.punctByTouch, barOffMarks = s.punctByTouch && TapFieldParams.BAR_OFF_MARKS,
+                        tailWeight = if (s.tail) s.tailW else 0.0, tailScale = s.tailS, digitsByTouch = s.digitsByTouch, digitLead = s.digitLead, punctByTouch = s.punctByTouch, barOffMarks = s.punctByTouch && TapFieldParams.BAR_OFF_MARKS, letterOffDigits = s.digitsByTouch && TapFieldParams.LETTER_OFF_DIGITS,
                         restLimits = if (m == TapMode.FREE) s.restLimits else b.restLimits)
                     val prior = { x: AtRest.Ctx -> val pr = AtRest.prior(x, kp, s.punctBase); if (sharp) AtRest.sharpened(pr) else pr }
                     out += AtRest.Config(m, s.tail, g, s.centers, params = p, label = if (sharp) "the model's table (sharpened prior)" else "", layout = layout, touch = touch,
@@ -321,7 +322,7 @@ class DefaultsInteractionTest {
             AtRest.REST_CONTEXTS.forEach { x -> cs.forEach { c -> c.priorOf?.invoke(x) } }   // priors first, on this thread
             val (rows, maps) = AtRestGuardTest.measure(cs, AtRest.REST_CONTEXTS) { _, x -> s.shapes && x.atRest }
             val r = AtRestGuardTest.Companion.Results(cs, rows, maps)
-            return listOf("center", "pieces", "rest", "digits", "marks", "function", "bar", "drift", "drawn").flatMap { p -> r.violations(p) }.map { "$what: $it" }
+            return listOf("center", "pieces", "rest", "digits", "marks", "function", "bar", "digitcell", "digitcelloff", "drift", "drawn").flatMap { p -> r.violations(p) }.map { "$what: $it" }
         }
 
         class Out(val pairs: Int, val setups: Int, val maps: Int, val violations: List<String>)

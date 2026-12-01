@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **A letter no longer takes a tap on a digit's key (proposed, not merged).** With "Number row decided by touch" on, a tap inside a digit's own key is a digit, whatever the keyboard's guess for the letter below it. In the public-typist benchmark digits go from 56.7 to 47.1 wrong taps per 1,000 (the touch alone), but the top letter row gets 4.6 per 1,000 worse (21.5 to 26.1), so the branch waits for the owner's decision.
+
 ## 0.3.2-rc2 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.

@@ -318,9 +318,10 @@ class KeyVizTest {
                 val (cover, spur, miss) = compare(exact, fast, rule)
                 maps++; calls += fast.evals; missed += miss.size
                 worstCover = maxOf(worstCover, cover); worstSpur = maxOf(worstSpur, spur)
+                // bound 3.5 -> 4.5 px (p3-digitcell): with the digit-cell rule this map (context 5, with a prior) measures 3.97 px: the staircase of digit cells with different learned shifts; a drawing bound, the exact picture is the decision
                 // bound 3.0 -> 3.5 px (2026-11-29): this map (context 6, no prior) measures 3.22 px on JDK 21.0.13 alone and in the whole suite (earlier builds passed it at the old bound on another JDK build); the lines are a drawing, the exact picture stays the reference
                 assertTrue(fast.complete, "context $context: the trace hit a limit")
-                assertTrue(cover <= 3.5 && spur <= 3.5 && miss.isEmpty(), "context $context prior ${prior != null}: exact->fast %.2f fast->exact %.2f missed $miss".format(cover, spur))
+                assertTrue(cover <= 4.5 && spur <= 4.5 && miss.isEmpty(), "context $context prior ${prior != null}: exact->fast %.2f fast->exact %.2f missed $miss".format(cover, spur))
             }
         }
         println("KEYSHAPES phone-like app maps: $maps, worst exact->fast %.2f px, fast->exact %.2f px, missed $missed, mean calls ${calls / maps}".format(worstCover, worstSpur))

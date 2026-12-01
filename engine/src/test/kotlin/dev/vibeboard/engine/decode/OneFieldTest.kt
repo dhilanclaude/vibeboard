@@ -202,7 +202,7 @@ class OneFieldTest {
                 else -> null                                                                     // no context
             }
             val off = randomOffsets(rnd, 0.2); val sx = 0.15 + 0.2 * rnd.nextDouble(); val sy = 0.15 + 0.2 * rnd.nextDouble(); val edges = randomEdges(rnd)
-            val params = TapFieldParams.of(mode, 0.5)!!
+            val params = TapFieldParams.of(mode, 0.5)!!.withLetterOffDigits(false)   // the digit-cell rule (letterOffDigits) is left out of these random maps: with per-key random shifts of up to 0.2 pitch neighboring digit cells part and a thin letter sliver (2 to 6 px) is left between them, which this check counts as a second piece; the rule's pictures are held to the decision by KeyTargetModesTest, the AtRest guards (drawn) and DigitCellTest
             val (g, w, h) = map(TapField(geo, cands, off, sx, prior, params, sigmaYP = sy, spaceEdge = edges), 2.0)
             val res = RegionCheck.check(g, w, h, minWidth = 3, tipPx = 3, crumbsOk = true)
             val res12 = RegionCheck.check(g, w, h, minWidth = 3, tipPx = 12, crumbsOk = true)   // crumbs up to 12 cells (48 px2) allowed

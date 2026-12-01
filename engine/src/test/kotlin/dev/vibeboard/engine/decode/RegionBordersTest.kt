@@ -78,8 +78,9 @@ class RegionBordersTest {
 
     private fun render(pl: Plan): Map {
         val geo = pl.geo; val m = pl.offsets; val edges = pl.edges
+        // the digit-cell rule (TapFieldParams.letterOffDigits) is left out as well: per-key random shifts part neighboring digit cells and leave letter slivers between them.
         // the bar rule (TapFieldParams.barOffMarks) is left out of these random maps: it changes only the bottom row, but the tracer's accuracy bound (6.5 px) is a threshold on a heuristic that one map in 112 crosses with any change near a junction (a line between 6 and u far from the bottom row, 7.6 px instead of under 6.5); the drawn shape of the rule is held to the decision by KeyTargetModesTest (overlay exact) and the guards (drawn)
-        val tf = TapField(geo, pl.cands, { m[it] }, pl.sigma, pl.prior, TapFieldParams.of(pl.mode, 0.5)!!.withBarOffMarks(false), sigmaYP = pl.sigmaYP,
+        val tf = TapField(geo, pl.cands, { m[it] }, pl.sigma, pl.prior, TapFieldParams.of(pl.mode, 0.5)!!.withBarOffMarks(false).withLetterOffDigits(false), sigmaYP = pl.sigmaYP,
             spaceEdge = if (pl.withOffsets) { c -> edges[c] ?: 0.0 } else null)
         val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()
         val printed = printedCache.getOrPut(geo) { printedGrid(geo, w, h) }
