@@ -85,7 +85,7 @@ class KeepGateTest {
         "collect/ui/DeveloperScreen.kt" to "exception: settings screen (the editor trace switch set after its confirmation dialog, the context weight)",
         "collect/ShareFiles.kt" to "exception: the share export: a numbers-only text built by an allowlist (ShareExport) from what the stores hold under their own gates, written to the cache only on the person's tap on Share; the install identifier is a random number",
         "collect/ui/ShareScreen.kt" to "exception: settings screen (writes the share file after a tap on Share, through ShareFiles)",
-        "settings/KeysSetupStep.kt" to "exception: setup screen (writes the one key targets preference after a tap on Continue, never anything typed)",
+        "settings/KeysSetupStep.kt" to "exception: setup screen (writes the key targets preference and the pause button switch after a tap on Continue, never anything typed)",
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
         "settings/SwipeStartSlider.kt" to "exception: settings screen (the swipe start allowance slider writes its one setting value, never anything typed)",
         "settings/PopupMenusModel.kt" to "exception: settings screen (the long-press menus the person makes on purpose: entries chosen on the screen, never text typed in a field; kept in one preference that no statistics or share export reads)",

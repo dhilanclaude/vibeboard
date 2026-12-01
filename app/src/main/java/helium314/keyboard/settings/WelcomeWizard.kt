@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -120,7 +122,7 @@ fun WelcomeWizard(
         }
     }
     @Composable
-    fun ColumnScope.Step(stepNo: Int, title: String, instruction: String, actionText: String, icon: Painter, action: () -> Unit) {
+    fun ColumnScope.Step(stepNo: Int, title: String, instruction: String, actionText: String, icon: Painter, action: () -> Unit, extra: String? = null) {
         StepIndicator(stepNo)
         Column(Modifier
             .background(color = stepBackgroundColor)
@@ -128,6 +130,12 @@ fun WelcomeWizard(
         ) {
             Text(title)
             Text(instruction, style = MaterialTheme.typography.bodyLarge.merge(color = textColor))
+        }
+        if (extra != null) { // vibeboard: a second card between the instruction and the button (the first-run line about learning, read before the keyboard is enabled)
+            Spacer(Modifier.height(4.dp))
+            Column(Modifier.fillMaxWidth().background(color = stepBackgroundColor).padding(16.dp)) {
+                Text(extra, style = MaterialTheme.typography.bodyLarge.merge(color = textColor))
+            }
         }
         Spacer(Modifier.height(4.dp))
         Row(
@@ -148,7 +156,7 @@ fun WelcomeWizard(
         else if (step == WizardStep.KEYS.number) // vibeboard: Balanced or Free; leaves by Continue
             dev.vibeboard.settings.KeysSetupStep(header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; step = determineStep() }
         else
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) { // vibeboard: scrolls, so that the line about learning never hides the button on a small screen
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                     step = determineStep()
                 }
@@ -158,13 +166,15 @@ fun WelcomeWizard(
                         stringResource(R.string.setup_step1_title, appName),
                         stringResource(R.string.setup_step1_instruction, appName),
                         stringResource(R.string.setup_step1_action),
-                        painterResource(R.drawable.ic_setup_key)
-                    ) {
-                        val intent = Intent()
-                        intent.action = Settings.ACTION_INPUT_METHOD_SETTINGS
-                        intent.addCategory(Intent.CATEGORY_DEFAULT)
-                        launcher.launch(intent)
-                    }
+                        painterResource(R.drawable.ic_setup_key),
+                        action = {
+                            val intent = Intent()
+                            intent.action = Settings.ACTION_INPUT_METHOD_SETTINGS
+                            intent.addCategory(Intent.CATEGORY_DEFAULT)
+                            launcher.launch(intent)
+                        },
+                        extra = stringResource(R.string.vb_setup_learning_line) // vibeboard: what the keyboard records and where it stays, before the keyboard is enabled and typed on
+                    )
                 } else if (step == WizardStep.SWITCH.number) {
                     Step(
                         step,

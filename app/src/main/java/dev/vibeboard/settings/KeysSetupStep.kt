@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -41,13 +42,22 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.prefs
 
 /**
- * The key targets choice of the setup wizard ("How should the keys adapt to you?"), between the language model step and the switch to the keyboard. Two choices, Balanced (the default,
- * preselected) and Free; they are two of the values of the one existing preference [KeyPriors.MODE_PREF] ("Settings > Typing accuracy > Key targets"), and that is the only thing the step writes.
- * Leaving the step with Balanced still chosen writes nothing, so the keyboard stays on the default and follows it if it is changed in a later release.
+ * The key targets choice of the setup wizard ("How should the keys adapt to you?"), between the language model step and the switch to the keyboard. Two choices, Balanced (the
+ * default) and Free, and NEITHER is preselected: both cards start unselected and Continue works only after the person picks one ([INITIAL], [canContinue]). They are two of the values
+ * of the one existing preference [KeyPriors.MODE_PREF] ("Settings > Typing accuracy > Key targets"). The step writes that preference, and for Free also turns on the button that holds
+ * the key targets still, unless the person ever set that switch ([KeyTargets.freeTurnsOnPauseButton]).
+ * Choosing Balanced writes nothing, so the keyboard stays on the default and follows it if it is changed in a later release; leaving the wizard without a choice leaves the shipped default
+ * (Balanced) in force exactly as before.
  */
 object KeysSetup {
     const val BALANCED = "balanced"
     const val FREE = "free"
+
+    /** what the step shows when it opens: no card selected (not the default, not what the keyboard has now) */
+    val INITIAL: String? = null
+
+    /** Continue is available only once one of the two cards is chosen */
+    fun canContinue(chosen: String?): Boolean = chosen == BALANCED || chosen == FREE
 
     /** the mode the keyboard has now (the default, Balanced, while nothing is stored) */
     fun current(prefs: SharedPreferences): String = KeyTargets.mode(prefs)
@@ -55,11 +65,16 @@ object KeysSetup {
     /** the step is for people on Balanced or Free; anyone who already chose another mode (Off, Protected) keeps it and is not asked */
     fun offered(prefs: SharedPreferences): Boolean = current(prefs).let { it == BALANCED || it == FREE }
 
-    /** stores [chosen] if it is Balanced or Free and not what the keyboard has now; true when something was written */
-    fun apply(prefs: SharedPreferences, chosen: String): Boolean {
-        if ((chosen != BALANCED && chosen != FREE) || chosen == current(prefs)) return false
-        prefs.edit { putString(KeyPriors.MODE_PREF, chosen) }
-        return true
+    /**
+     * stores [chosen] if it is Balanced or Free and not what the keyboard has now, and for Free turns on the pause button unless the person set that switch before;
+     * true when something was written
+     */
+    fun apply(prefs: SharedPreferences, chosen: String?): Boolean {
+        if (chosen != BALANCED && chosen != FREE) return false
+        var wrote = false
+        if (chosen != current(prefs)) { prefs.edit { putString(KeyPriors.MODE_PREF, chosen) }; wrote = true }
+        if (KeyTargets.freeTurnsOnPauseButton(prefs, chosen)) wrote = true
+        return wrote
     }
 }
 
@@ -69,7 +84,7 @@ fun KeysSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = ctx.prefs()
     val bg = Color(ContextCompat.getColor(ctx, R.color.setup_step_background))
-    var chosen by rememberSaveable { mutableStateOf(KeysSetup.current(prefs)) }
+    var chosen by rememberSaveable { mutableStateOf(KeysSetup.INITIAL) }   // neither card is selected until the person taps one
     @Composable fun Option(mode: String, @StringRes name: Int, @StringRes text: Int, @DrawableRes picture: Int, @StringRes description: Int) {
         val on = chosen == mode
         Spacer(Modifier.height(4.dp))
@@ -95,12 +110,13 @@ fun KeysSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
         Option(KeysSetup.FREE, R.string.vb_keys_setup_free, R.string.vb_keys_setup_free_text, R.drawable.setup_keys_free, R.string.vb_keys_setup_free_picture)
         Text(stringResource(R.string.vb_keys_setup_later), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(4.dp))
+        val ready = KeysSetup.canContinue(chosen)   // grayed and inert until a card is chosen
         Row(
-            Modifier.fillMaxWidth().clickable {
+            Modifier.fillMaxWidth().clickable(enabled = ready) {
                 if (KeysSetup.apply(prefs, chosen)) dev.vibeboard.collect.VbCollect.refreshConfig(ctx)
                 onDone()
             }.background(bg).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) { Text(stringResource(R.string.vb_keys_setup_continue), Modifier.weight(1f)) }
+        ) { Text(stringResource(R.string.vb_keys_setup_continue), Modifier.weight(1f), color = if (ready) Color.Unspecified else LocalContentColor.current.copy(alpha = 0.38f)) }
     }
 }

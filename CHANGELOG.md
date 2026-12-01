@@ -25,6 +25,15 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
 - **Setup wizard, language model step: the result is shown.** Fix. After you imported a model file (or tapped Keep), the "Imported and verified"
   line and the Continue button were below the bottom edge of a small screen and the page looked unchanged. The step now scrolls to them when the
   result appears (also when the import failed).
+- **Setup wizard, key targets step: neither choice is preselected.** The step "How should the keys adapt to you?" (Balanced or Free) now opens with both
+  cards unselected, and Continue becomes available only after you pick one. Leaving setup without a choice changes nothing: the keyboard stays on
+  Balanced, the default, as before.
+- **Choosing Free also shows the pause key resizing button.** When the key targets become Free, in Settings > Typing accuracy or in the setup step,
+  the button at the right end of the suggestion strip that holds the keys still (diagonal arrows) is switched on, unless you have set that switch
+  yourself before: a button you turned off stays off, and one you turned on stays on. Switching to another mode leaves the button as it is.
+- **Setup wizard: a line about learning on the first screen of steps.** Before you enable the keyboard, the setup says what Vibeboard records about how you type,
+  that it stays on the phone unless you export or share it (and that Android's backup carries a plain copy of what it learned by default, which you can switch off),
+  that nothing is recorded in password fields, and where to see, switch off or erase it all (Settings > Your data and privacy).
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
