@@ -177,7 +177,8 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                         else -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     val fg = if (k.label == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    val desc = stringResource(R.string.vb_popups_key_button, k.label)
+                    val shownHint = k.hint?.takeIf { hintsOn }
+                    val desc = if (shownHint == null) stringResource(R.string.vb_popups_key_button, k.label) else stringResource(R.string.vb_popups_key_button_hint, k.label, shownHint)
                     Box(
                         Modifier.weight(k.w.toFloat()).padding(1.5.dp).height(48.dp)
                             .background(bg, RoundedCornerShape(6.dp))
@@ -188,7 +189,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                     ) {
                         Text(k.label, color = fg, fontSize = 16.sp, textAlign = TextAlign.Center)
                         // the hint the key shows (the chosen one, or the default), as the keyboard draws it; nothing while hints are off
-                        val hint = k.hint?.takeIf { hintsOn }
+                        val hint = shownHint
                         if (hint != null) Text(hint, color = fg, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp), maxLines = 1)
                     }
                     cursor = (k.x + k.w).toFloat()
