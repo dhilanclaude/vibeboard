@@ -63,7 +63,7 @@ class ShareExportTest {
         stats.profileId(g)
         if (plant) for (w in typedWords) gen.typeWord(stats, week, w)
         while (gen.totalTaps < taps) gen.typeWord(stats, week)
-        stats.count(week, Counter.AC_FIRED, 3); stats.count(week, Counter.skipped(FieldClass.EMAIL), 2); stats.count(week, "words.exact", 40); stats.count(week, "kpos.field.dec.top.taps", 7)
+        stats.count(week, Counter.AC_FIRED, 3); stats.count(week, Counter.skipped(FieldClass.EMAIL), 2); stats.count(week, "words.exact", 40); stats.count(week, "kpos.field.dec.top.taps", 7); stats.count(week, "punct_shadow.off.evaluated", 5)
         for ((n, v) in listOf("sc.5.words" to 120L, "sc.5.taps" to 600L, "sc.5.taps_labelled" to 580L, "sc.5.taps_wrong" to 17L, "sc.5.corr.decoder" to 9L, "sc.5.restored.decoder" to 2L, "sc.5.fix.later_typed" to 3L, "words.sub1" to 20L, "words.several" to 2L, "autocorrect.undone" to 4L, "chars_typed" to 700L, "backspaces" to 60L)) stats.count(week, n, v)
         for ((n, v) in extraCounters) stats.count(week, n, v)
         val timing = TimingLog { 20779L }
@@ -115,16 +115,17 @@ class ShareExportTest {
         for (n in listOf("zzz_new_feature.count", "words.brand_new", "prior.b9.new_thing", "fnkey.taps", "fnkey.shift.taps", "fnkey.long_press.ms", "brand_new_header")) assertFalse(more.text.contains(n), n)
         assertEquals(base.dropped + 7, more.dropped)
         // the known counters are in, so the test is not passing because everything is out
-        for (n in listOf("words.exact", "autocorrect.fired", "kpos.field.dec.top.taps")) assertTrue(base.text.contains("\"$n\""), n)
+        for (n in listOf("words.exact", "autocorrect.fired", "kpos.field.dec.top.taps", "punct_shadow.off.evaluated")) assertTrue(base.text.contains("\"$n\""), n)
         assertTrue(base.text.contains("\"learned_corrections_automatic\":\"4\""))
     }
 
     @Test fun counterNamesAreAllowedOnlyByTheirFixedPatterns() {
         for (ok in listOf("words.exact", "prior.b12.touches", "sc.5.bs.letter", "sc.130.commit_wait.3", "cpu.m.158.t4.w1.calls", "kpos.field.dec.top.taps", "kpos.later.prt.rare.help",
-            "modes.free_tail.taps", "modes.free_gauss.balanced5_tail.differs", "modes.free_tail.pair.free_gauss~free_tail.a_right.plain", "engine_taps.row2"))
+            "modes.free_tail.taps", "modes.free_gauss.balanced5_tail.differs", "modes.free_tail.pair.free_gauss~free_tail.a_right.plain", "engine_taps.row2",
+            "punct_shadow.off.taps.comma", "punct_shadow.on.dis.mark_for_space.undone", "punct_shadow.off.agree.space.resolved", "punct_shadow.on.no_odds"))
             assertTrue(ShareAllowlist.counterAllowed(ok), ok)
         for (bad in listOf("words.exactly", "words.exact.x", "sigils.kept", "handles.kept", "addresses.kept", "words_skipped.email", "personal.fix", "app.dev.vibeboard.keyboard", "words.MARKERWORD",
-            "prior.bx.touches", "fnkey.taps", "fnkey.shift.taps", "fnkey.a.b.c", "kpos.field.dec.top.taps.extra", "kpos.field.dec.legs.taps", "modes.free_tail.unknown", "", "words.exact\nwords.exact", "chars_typed ", "pick.slot.x"))
+            "prior.bx.touches", "fnkey.taps", "fnkey.shift.taps", "fnkey.a.b.c", "kpos.field.dec.top.taps.extra", "kpos.field.dec.legs.taps", "modes.free_tail.unknown", "punct_shadow.off.taps.e", "punct_shadow.off.dis.text", "punct_shadow.mid.dis", "", "words.exact\nwords.exact", "chars_typed ", "pick.slot.x"))
             assertFalse(ShareAllowlist.counterAllowed(bad), bad)
         assertTrue(ShareAllowlist.stageAllowed("suggest") && !ShareAllowlist.stageAllowed("MARKERSTAGE"))
     }
