@@ -302,15 +302,24 @@ class VbInspectorTest : VbInputHarness() {
             override fun timing(stage: String, ms: Float, n: Int) {}
             override fun overlay(line: String) {}
         }
-        val core = dev.vibeboard.glue.LlmGlueCore({ true }, { 0L }, { error("no scorer in this test") }, sink, modelReady = { loaded }, modelLoading = { loading })
+        val core = dev.vibeboard.glue.LlmGlueCore({ true }, { 0L }, { error("no scorer in this test") }, sink, nowMs = { 1_000L }, modelReady = { loaded }, modelLoading = { loading })
         dev.vibeboard.glue.LlmGlue.setCoreForTest(core)
         try {
             setting(true)
+            // a field's start wakes the model on the collection's thread (if a word was typed before, in an earlier test too): that has run, and is forgotten
+            val woken = java.util.concurrent.CountDownLatch(1)
+            VbCollect.background { woken.countDown() }
+            assertTrue(woken.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            core.clearSeen()
             slippedCat()
             val s = DecisionInspector.snaps().last()
-            assertTrue(s.modelWhy == dev.vibeboard.glue.ModelWhy.NOT_LOADED || s.modelWhy == dev.vibeboard.glue.ModelWhy.LOADING, "installed, not loaded (or woken at the field start and on its way): not just no model: ${s.modelWhy}")
+            assertEquals(dev.vibeboard.glue.ModelWhy.NOT_LOADED, s.modelWhy, "installed, not loaded: not just no model")
             fun states() = assertNotNull(DecisionInspector.breakdownOf(s)).rows.map { it.modelState }.toSet()
             assertEquals(setOf(DecisionInspector.stateOfWhy(s.modelWhy)), states())
+            core.wake()
+            assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.LOADING), states(), "woken and on its way")
+            core.clearSeen()
+            assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.NOT_LOADED), states())
             loading = true
             assertEquals(setOf(dev.vibeboard.engine.decode.DecisionBreakdown.ModelState.LOADING), states(), "the live word follows the model")
             loaded = true; loading = false
