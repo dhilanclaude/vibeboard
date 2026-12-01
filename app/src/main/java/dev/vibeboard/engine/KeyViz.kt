@@ -679,11 +679,7 @@ object KeyViz {
 
     /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
     /** the decision rule in force: switching Protected and Free, a new context weight or holding the key targets must redraw the shapes even when the prior is the same */
-<<<<<<< HEAD
-    internal fun ruleKey(keyboard: Keyboard? = null): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${p.digitsByTouch}|${p.punctByTouch}|${p.markLead}|${p.markAllowance}|${p.restLimits}|${KeyPriors.touchTail}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}" else "") + (if (KeyPriors.acroNow(keyboard)) "|acro" else "") } catch (_: Throwable) { "" }
-=======
-    internal fun ruleKey(keyboard: Keyboard? = null): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${p.digitsByTouch}|${p.punctByTouch}|${p.markLead}|${p.restLimits}|${KeyPriors.touchTail}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}${if (FnKeys.narrow) "n" else ""}" else "") + (if (KeyPriors.acroNow(keyboard)) "|acro" else "") } catch (_: Throwable) { "" }
->>>>>>> origin/main
+    internal fun ruleKey(keyboard: Keyboard? = null): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${p.digitsByTouch}|${p.punctByTouch}|${p.markLead}|${p.markAllowance}|${p.restLimits}|${KeyPriors.touchTail}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}${if (FnKeys.narrow) "n" else ""}" else "") + (if (KeyPriors.acroNow(keyboard)) "|acro" else "") } catch (_: Throwable) { "" }
 
     private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
         if (l.rule != ruleKey(r.keyboard)) return false
