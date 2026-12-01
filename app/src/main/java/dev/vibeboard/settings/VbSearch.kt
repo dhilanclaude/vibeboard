@@ -111,6 +111,8 @@ object VbSearch {
             "key targets language model llm next letter", VbScreen.TYPING),
         VbEntry(KeyPriors.PREF_PUNCT_MODEL, R.string.vb_punct_model_title, R.string.vb_punct_model_summary,
             "key targets comma period punctuation marks language model llm odds sure touch", VbScreen.TYPING),
+        VbEntry(KeyPriors.PREF_PUNCT_CONTEXT_LEAD, R.string.vb_punct_context_lead_title, R.string.vb_punct_context_lead_summary,
+            "key targets comma period punctuation marks grow larger wider likely context border letters touch", VbScreen.TYPING),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
             "key targets overlay regions visualize draw $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,

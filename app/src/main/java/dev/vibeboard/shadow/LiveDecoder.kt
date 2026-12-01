@@ -125,7 +125,8 @@ object LiveDecoder {
     /** 32: the number row by touch and Free with Balanced's limits at a word start (the key decision only); 33: "Trust taps more in acronyms" (vb_acronym_trust, on by default): a word typed as an acronym (two capitals typed with Shift, or Caps Lock) is kept by the word decoder unless the replacement is a learned all-capitals word or the typed string is far from any key-plausible reading ([dev.vibeboard.engine.decode.AcronymLike.mayReplace]); in the key decision the context weight is multiplied by [dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR] there (docs section "Trust taps more in acronyms") */
     /** 34: swipes only: the user's own word and pair counts weigh in (PersonalLm, with their own weight in the model's mixture), the personal fit is compared with the population's estimates from the same sums and fades (docs/engine-swipe.md section 11); taps unchanged */
     /** 35: swipes only: the user's frequent words and continuations as candidates, learned corrections of swiped words, learned mixture weights (switch), the user's words weigh 1.1 with the model, a swipe deleted and typed by taps is evidence for the typed word (docs/engine-swipe.md sections 12 and 13); taps unchanged */
-    const val RULE_VERSION = 35
+    /** 36: the key decision only: comma and period may lead the keys beside them through the context by up to 2 nats (TapFieldParams.markAllowance; switch vb_punct_context_lead, on by default; docs section "Comma and period can grow when likely") */
+    const val RULE_VERSION = 36
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).

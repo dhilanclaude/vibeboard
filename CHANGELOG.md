@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Comma and period grow when the text makes them likely** (key targets screen, "Comma and period can grow when likely", on by default, also for
+  installs that never set it). After a finished word or at the end of a sentence, a comma or a period may take a little of the letter or key beside
+  it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
+  comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
+  space bar or digits. Off: the rule of the build before.
 - **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
 - **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
   "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still

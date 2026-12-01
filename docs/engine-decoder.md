@@ -5677,3 +5677,41 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 **Not fixed.** A correction that changes the length ("helo" -> "hello", then Backspace and a letter) still continues from the typed string: it cannot be told from a fragment completed at a stray Space without the user's intent. A dash after it goes on from the corrected word.
 
 **Tests.** `VbDashRevertTest` (dash, apostrophe and letter after a corrected word, the stock and the decoder's correction, the strip still restores the typed string, an uncorrected word, Backspace reverting with its setting on, a dash after a length-changing correction), `VbStrayJoinTest` (the stray-space continuation unchanged).
+## 141. Comma and period can grow when likely (branch p3-markslead; setting `vb_punct_context_lead`, on by default, defaults generation 6 (a correction: installs follow it); rule version 36; export schema unchanged)
+
+**What.** With comma and period decided by touch (section 129) the context could let a neighbor (a letter, the space bar) lead over a mark by up to `TapFieldParams.DIGIT_LEAD` (2 nats), never a mark over its neighbor
+(section 132 added the bar rule; section 134 a mark the language model is sure of, off by default). The anatomy of the wrong commas and periods (2026-12-01, owner's decision the same day) showed that what is left
+is the border with the letter above (z, m) and with the bar, which the context was not allowed to move towards the mark. Now a mark may lead by up to `TapFieldParams.MARK_ALLOWANCE` = 2.0 nats too: in the choice among the keys
+decided by touch (`TapField.decide`, `decideBrute`), a key that is not decided by touch gains over the best of them at most `digitLead` and at least minus that mark's allowance, `markAllow[mark] = max(the model odds' own
+allowance, markAllowance)`, set where the context terms are built, for comma and period only. A letter the context favors over the mark keeps the border it had (its lead is positive, the clamp at minus 2 is not reached);
+a mark the context finds likelier than the letter beside it by up to 2 nats takes the touches that are within 2 nats of the border on touch alone. Digits, the bar rule (the bar never takes a touch inside a mark's
+cell), the function keys and every key's center are unchanged. With no context (no prior), with comma and period not by touch, and with `digitLead` 0 (the touch term alone) the allowance is not used.
+
+**Switch and generation.** `TapFieldParams.markAllowance` (a new parameter, default `MARK_ALLOWANCE` in the three modes with `punctByTouch`, else 0); `TapFieldParams.MARK_CONTEXT_LEAD` = true. Setting
+`vb_punct_context_lead` ("Comma and period can grow when likely", key targets screen next to the punctuation switch, searchable, grayed without key targets and without comma and period by touch), `KeyPriors.punctContextLead`,
+bit 16 of `KeyPriors.switchBits()` (the decision-function caches have 32 slots per mode and tail), `withSwitches` sets the allowance, `KeyViz.ruleKey` holds it, so the drawn regions follow the decision. Defaults generation 6
+(2026-12-01): a correction row (old false, new true): an install that never set the switch follows the new default, an install that stored a value keeps it ("Use the recommended defaults" removes the key). Rule version 36.
+Constants: `MARK_CONTEXT_LEAD`, `MARK_ALLOWANCE` and the key and default of the switch are in docs/constants-provenance.md and recorded in `DefaultsInteractionTest` (setting effect, install policy "follows", constants).
+
+**Numbers (the real engine code of this branch).** A benchmark of the wrong comma and period taps (60 public How We Type typists, 1,500 typed-looking sentences, 5.21 M letter
+taps, 51,450 comma / 54,229 period / 36,046 question-mark taps per landing model, paired, 95 % intervals over typists, plain touch term, tail off) on `TapFieldParams.of(mode, 1.0)` with the switch off (`withMarkAllowance(0.0)`, the rule
+of 0.3.2-dev31) against the parameters as the app builds them. Per 1,000 taps, difference to the rule before, S = a loosely aimed mark (real bar-row bias), L = the stand-in (bottom letter row):
+
+| | marks S | marks L | letters | digits | space (real taps) | function keys |
+|---|---|---|---|---|---|---|
+| Balanced, model table | -28.00 [9.35] (82.6 to 54.6) | -6.06 [3.19] (32.6 to 26.6) | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Free, model table | -28.04 [9.37] | -6.08 [3.20] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Balanced, bundled n-gram | -28.17 [9.38] | -6.11 [3.23] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+| Free, bundled n-gram | -28.20 [9.40] | -6.12 [3.23] | +0.01 [0.00] | 0.00 | 0.00 | 0.00 |
+
+Comma S -33.1 [10.4], period S -24.2 [8.6], question mark S -26.4 [9.7]. The same benchmark with a re-implementation of the rule gave the same numbers to the first decimal. Allowances of 1 / 2 / 3 nats and without
+a limit gave -17 / -28 / -33 / -33.5 for marks S: 2 takes nearly all of it and is the border the others already have over a mark.
+
+**Guards.** `AtRestGuardTest` (every mark keeps at least 0.80 of its cell at rest, function keys exact, the drawn regions equal the decision) and `DefaultsInteractionTest` (the switch and the constant as factors in every pair) pass with the
+rule on; `MarkAllowanceTest` (engine): with no context, with a flat context, and where every key beside the marks is favored over them the switch changes no decision; with context only the marks gain, a mark never loses a touch it had,
+more allowance never takes a touch back, every gained touch is within the allowance of touch alone (`logTouch(mark) - logTouch(key it took it from) >= -2`), every key's center keeps its key, `decide` equals the brute-force definition,
+the bar takes no touch inside a mark's cell; `PunctContextLeadGuardTest` (app): the switch, its effect on the modes' parameters, the generation row, and at rest the decisions without context are equal with the switch on and off and with
+context only a mark gains. Two engine tests that said "the context cannot turn a touch into a mark" now state it for the rule off (allowance 0), the model-odds guard measures its switch with this one off.
+
+**Not verified.** No phone; the marks' own landing scatter is bounded (S, L), not measured; the context is in-vocabulary text (a quarter of non-words gave the same picture with a re-implementation: letters +0.01); the app
+learns centers for letters and digits only, none for the marks.
