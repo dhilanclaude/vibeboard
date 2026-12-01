@@ -111,6 +111,23 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                                 modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.vb_popups_remove, shown) }) { Text("✕") }
                         }
                     }
+                    // "Hint shown on the key": Default (what "Select hint source" gives), None, or one entry of this menu
+                    val choice = store.edit(layout.name, key.label)?.let { PopupEdits.hintChoice(it, menu.toTypedArray()) }
+                    fun setHint(h: String?) { PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, menu, h)); version++ }
+                    Text(stringResource(R.string.vb_popups_hint_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
+                    FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                        val defaultShown = key.defaultHint ?: stringResource(R.string.vb_popups_hint_nothing)
+                        val choices = listOf<Pair<String?, String>>(null to stringResource(R.string.vb_popups_hint_default, defaultShown), PopupEdits.HINT_NONE to stringResource(R.string.vb_popups_hint_none)) +
+                            menu.map { it to PopupEdits.shown(it) }
+                        for ((value, text) in choices) {
+                            val desc = stringResource(R.string.vb_popups_hint_button, text)
+                            TextButton(onClick = { setHint(value) }, modifier = Modifier.semantics { contentDescription = desc }) {
+                                Text(if (choice == value) "✓ $text" else text, fontWeight = if (choice == value) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.vb_popups_hint_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    if (!PopupMenusModel.hintsOn()) Text(stringResource(R.string.vb_popups_hint_off), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {
                         TextButton(onClick = { adding = true }) { Text(stringResource(R.string.vb_popups_add)) }
                         TextButton(enabled = edited, onClick = { PopupMenusModel.save(ctx, PopupEdits.with(store, layout.name, key.label, null)); version++ }) {
@@ -145,6 +162,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
 @Composable
 private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Store, selected: String?, onPick: (String) -> Unit) {
     val total = layout.width.toFloat()
+    val hintsOn = PopupMenusModel.hintsOn()
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
         for (row in layout.rows) {
             Row(Modifier.fillMaxWidth()) {
@@ -167,7 +185,12 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                             .clickable { onPick(k.label) }
                             .semantics { contentDescription = desc },
                         contentAlignment = Alignment.Center,
-                    ) { Text(k.label, color = fg, fontSize = 16.sp, textAlign = TextAlign.Center) }
+                    ) {
+                        Text(k.label, color = fg, fontSize = 16.sp, textAlign = TextAlign.Center)
+                        // the hint the key shows (the chosen one, or the default), as the keyboard draws it; nothing while hints are off
+                        val hint = k.hint?.takeIf { hintsOn }
+                        if (hint != null) Text(hint, color = fg, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp), maxLines = 1)
+                    }
                     cursor = (k.x + k.w).toFloat()
                 }
                 if (total - cursor > 1f) Spacer(Modifier.weight(total - cursor))

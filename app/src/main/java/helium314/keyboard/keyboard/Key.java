@@ -1132,7 +1132,9 @@ public class Key implements Comparable<Key> {
                 if (vbEdit != null) vbEdited = dev.vibeboard.layout.PopupEdits.editedMenu(vbEdit, finalPopupKeys);
             }
             final boolean vbIsEdited = vbEdited != null;
-            if (vbIsEdited) {
+            // an edit that only chooses the hint (or whose menu is the default one again) leaves the menu and its arrangement exactly as HeliBoard made them
+            final boolean vbMenuChanged = vbIsEdited && !Arrays.equals(vbEdited, finalPopupKeys == null ? new String[0] : finalPopupKeys);
+            if (vbMenuChanged) {
                 finalPopupKeys = vbEdited;
                 vbColumnAndFlags = (vbColumnAndFlags & ~(POPUP_KEYS_COLUMN_NUMBER_MASK | POPUP_KEYS_FLAGS_FIXED_COLUMN | POPUP_KEYS_FLAGS_FIXED_ORDER | POPUP_KEYS_FLAGS_NO_PANEL_AUTO_POPUP_KEY))
                         | POPUP_KEYS_MODE_MAX_COLUMN_WITH_AUTO_ORDER | params.mMaxPopupKeysKeyboardColumn | POPUP_KEYS_FLAGS_VB_EDITED;
@@ -1176,13 +1178,18 @@ public class Key implements Comparable<Key> {
             } else {
                 // maybe also always null for comma and period keys
                 // vibeboard: an edited menu keeps the hint that is still in it; the entries the person added count as the layout's own (the "layout" hint source)
-                final String hintLabel = vbIsEdited
+                // and "Hint shown on the key": None, or one entry of the menu, replaces the hint of the sources (the global hint switches still decide whether any hint is drawn)
+                final String vbHintChoice = vbIsEdited ? dev.vibeboard.layout.PopupEdits.hintChoice(vbEdit, vbEdited) : null;
+                final String hintLabel = vbHintChoice != null
+                        ? (vbHintChoice.isEmpty() ? null : KeySpecParser.getLabel(vbHintChoice))
+                        : vbIsEdited
                         ? PopupKeysUtilsKt.getHintLabelEdited(popupSet, params, keySpec, vbEdited, vbEdit)
                         : PopupKeysUtilsKt.getHintLabel(popupSet, params, keySpec);
                 mHintLabel = needsToUpcase
                         ? StringUtils.toTitleCaseOfKeyLabel(hintLabel, localeForUpcasing)
                         : hintLabel;
                 mHintIconName = mHintLabel != null ? null
+                        : vbHintChoice != null ? (vbHintChoice.isEmpty() ? null : KeySpecParser.getIconName(vbHintChoice))
                         : vbIsEdited ? PopupKeysUtilsKt.getHintIconEdited(popupSet, params, keySpec, vbEdit)
                         : PopupKeysUtilsKt.getHintIcon(popupSet, params, keySpec);
             }

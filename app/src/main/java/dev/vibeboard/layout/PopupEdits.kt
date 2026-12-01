@@ -37,8 +37,23 @@ object PopupEdits {
     const val MAX_ENTRIES = 40
     private const val VERSION = 1
 
-    /** the menu of one key after the person's edits: see the class comment */
-    data class Edit(val order: List<String>, val added: Set<String>, val removed: Set<String>)
+    /**
+     * the menu of one key after the person's edits: see the class comment. [hint] is the choice "Hint shown on the key": null = Default (what "Select hint source" gives),
+     * [HINT_NONE] = no hint, else the spec of one entry of the menu (stored as "h"; an edit without it, also one stored by an older build, means Default)
+     */
+    data class Edit(val order: List<String>, val added: Set<String>, val removed: Set<String>, val hint: String? = null)
+
+    /** the stored hint choice "None" (no entry has an empty spec) */
+    const val HINT_NONE = ""
+
+    /**
+     * What the hint of the key is for [edit] with [menu] as its menu: null = Default (no choice, or the chosen entry is no longer in the menu: it falls back),
+     * [HINT_NONE] = none, else the spec of the entry to show.
+     */
+    @JvmStatic fun hintChoice(edit: Edit, menu: Array<String>): String? {
+        val h = edit.hint ?: return null
+        return if (h == HINT_NONE || h in menu) h else null
+    }
 
     /** layout name -> key label -> edit */
     class Store(val layouts: Map<String, Map<String, Edit>>) {
@@ -104,13 +119,17 @@ object PopupEdits {
         return out
     }
 
-    /** the edit that turns [defaults] into [wanted] (entries in the order they should have), null when they are the same */
-    fun diff(defaults: List<String>, wanted: List<String>): Edit? {
+    /**
+     * the edit that turns [defaults] into [wanted] (entries in the order they should have) with the hint choice [hint], null when they are the same and there is
+     * no hint choice. A hint that is not [HINT_NONE] and not an entry of [wanted] is no choice (it falls back to Default).
+     */
+    fun diff(defaults: List<String>, wanted: List<String>, hint: String? = null): Edit? {
         val w = wanted.distinct().take(MAX_ENTRIES)
-        if (w == defaults) return null
+        val h = hint?.takeIf { it == HINT_NONE || it in w }
+        if (w == defaults && h == null) return null
         val dset = defaults.toSet()
         val wset = w.toSet()
-        return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet())
+        return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet(), h)
     }
 
     /** what the key's menu is for the person: the edit applied to [defaults], or [defaults] themselves (the own-letter entry is part of [defaults] there) */
@@ -152,7 +171,8 @@ object PopupEdits {
                     val order = o["o"]?.jsonArray?.map { it.jsonPrimitive.content }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_ENTRIES) ?: continue
                     val added = o["a"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
                     val removed = o["r"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
-                    m[key] = Edit(order, added.intersect(order.toSet()), removed)
+                    val hint = (o["h"] as? JsonPrimitive)?.takeIf { it.isString }?.content // absent (version 1 data, no choice) = Default
+                    m[key] = Edit(order, added.intersect(order.toSet()), removed, hint)
                 }
                 if (m.isNotEmpty()) out[layout] = m
             }
@@ -171,6 +191,7 @@ object PopupEdits {
                         put("o", strings(e.order))
                         if (e.added.isNotEmpty()) put("a", strings(e.added.sorted()))
                         if (e.removed.isNotEmpty()) put("r", strings(e.removed.sorted()))
+                        if (e.hint != null) put("h", e.hint)
                     })
                 })
             })
