@@ -23,6 +23,9 @@ cd vibeboard
 On Nix (Linux, x86_64) `nix develop` opens a shell with the right JDK and Android SDK (`flake.nix`, pull request #2); using it means accepting
 the Android SDK license. The first Gradle run downloads dependencies; the app tests take several minutes on a laptop.
 
+Before you change code, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): a two-page map of the packages, the path of a tap and of a word, the data stores, and
+where a new setting, counter or export field has to be registered.
+
 ## What the maintainer's check expects
 
 A pull request is merged only after a strict check that runs on a build machine: the branch is merged into `main`, then **every** unit test of
