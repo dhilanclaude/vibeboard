@@ -23,11 +23,15 @@ object SelfPopup {
 
     /** whether the switch is on (false while no settings are loaded) */
     @JvmStatic
-    fun enabled(): Boolean = Settings.getValues()?.mVbSelfPopup ?: Defaults.PREF_VB_SELF_POPUP
+    fun enabled(): Boolean = switchOn() && !PopupEdits.isPlain() // plain: the menus as HeliBoard makes them (the settings screen "Long-press menus" asks for the default menus)
+
+    /** the switch itself */
+    @JvmStatic
+    fun switchOn(): Boolean = Settings.getValues()?.mVbSelfPopup ?: Defaults.PREF_VB_SELF_POPUP
 
     /** what the keyboard cache must be keyed by besides the layout: changes when the switch flips ([KeyboardLayoutSet]) */
     @JvmStatic
-    fun cacheStamp(): Int = if (enabled()) 1 else 0
+    fun cacheStamp(): Int = if (switchOn()) 1 else 0
 
     /**
      * The spec of the own letter of a key made from [label] (its unshifted label, null for a key that has none) with spec code [code], or null when the key

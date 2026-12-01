@@ -1,0 +1,6 @@
+# A published setting key that main no longer reads, or reads in another form, needs a row here (see SettingKeyStabilityTest). Columns, tab separated:
+# key  kind  from  to  note
+#   form: the stored form changed from type FROM (empty: any) to type TO; the note says what still reads the old stored value and the test that proves it
+#   renamed: the key is no longer read; TO is the key that replaced it; the note says where the old value is carried over
+#   retired: the key is no longer read; the note says why an old stored value is harmless
+vb_swipe_start_ms	form	choice	int	the slider still stores "off" or the number as text; VbTypingSettings.swipeStartFromStored reads every old choice string (150, 200, 300) as itself; theSwipeStartAllowanceKeepsItsStoredStrings

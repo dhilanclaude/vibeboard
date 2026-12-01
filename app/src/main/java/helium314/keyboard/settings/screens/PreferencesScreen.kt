@@ -54,6 +54,7 @@ fun PreferencesScreen(
         Settings.PREF_SHOW_POPUP_HINTS,
         Settings.PREF_SHOW_TLD_POPUP_KEYS,
         Settings.PREF_VB_URL_FIELD_KEYS, // vibeboard
+        dev.vibeboard.settings.VbScreen.POPUPS.entryKey, // vibeboard: "Long-press menus", the screen where the menu of every key is edited
         Settings.PREF_POPUP_ON,
         if (AudioAndHapticFeedbackManager.getInstance().hasVibrator())
             Settings.PREF_VIBRATE_ON else null,

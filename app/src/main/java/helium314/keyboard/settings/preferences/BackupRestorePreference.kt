@@ -313,7 +313,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
 }
 
 @Suppress("UNCHECKED_CAST") // it is checked... but whatever (except string set, because can't check for that))
-private fun settingsToJsonStream(settings: Map<String?, Any?>, out: OutputStream) {
+internal fun settingsToJsonStream(settings: Map<String?, Any?>, out: OutputStream) {
     val booleans = settings.filter { it.key is String && it.value is Boolean } as Map<String, Boolean>
     val ints = settings.filter { it.key is String && it.value is Int } as Map<String, Int>
     val longs = settings.filter { it.key is String && it.value is Long } as Map<String, Long>
@@ -335,7 +335,7 @@ private fun settingsToJsonStream(settings: Map<String?, Any?>, out: OutputStream
     out.write(Json.encodeToString(stringSets).toByteArray())
 }
 
-private fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences): Boolean {
+internal fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences): Boolean {
     val i = list.iterator()
     val e = prefs.edit()
     try {

@@ -68,6 +68,13 @@ Everything below has a switch in Settings; the screen names are given in quotes.
   a model nothing changes. See [Language model](#language-model).
 - **Swipe typing** (Settings > "Swipe typing", off, English only, experimental). Vibeboard's own decoder, measured offline on a public
   data set ([docs/engine-swipe.md](docs/engine-swipe.md)); it does not use HeliBoard's closed-source library.
+- **Long-press menus** (Settings > "Preferences" > "Long-press menus"). Pick any key of your letter layout from a picture of it, see what its
+  long-press menu holds, add entries (any text, also several characters), remove them, move them, and reset a key or the whole layout to the
+  default. Your entries work like the built-in ones (slide to one and lift; a hint label if "Select hint source" uses them) and are applied on
+  top of the menu HeliBoard makes, so the popup key order, the number row and the language still decide the rest. Edits belong to a layout
+  (every language that uses that layout shares them), are kept across updates, are part of the app's own settings backup, and are never part of
+  the statistics or the file you can share. A key you do not change is exactly as it was. "Add each key's own letter to its long-press menu"
+  (Typing accuracy) only adds the letter to keys you have not changed.
 - **Typing details**: word-wise Backspace when held, the details modeled on SwiftKey (see the paragraph near the top), haptic effects ported from
   [Lokey](https://github.com/Ninnix/lokey), repair of missing and stray spaces, one setting for special keys in address fields, a
   decision inspector for debugging, a new launcher icon, and other small switches.

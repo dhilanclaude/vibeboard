@@ -42,6 +42,8 @@ machine paths in the native libraries) and `main` updated. Run the same tests be
    behavior, license, canceled). `AmericanSpellingTest` fails on British forms in user-visible strings. Stored keys, counter names and export
    field names keep the spelling they were first given, and **setting keys are never renamed or removed**: other people's installs and branches
    read them.
+   `SettingKeyStabilityTest` enforces it: it fails when a key that a published build reads is no longer read, or is stored in another form (type, or the
+   stored values of a choice), and says what to do; a deliberate migration is a row in `app/src/test/resources/setting_key_migrations.tsv`.
 4. **No private data.** `PrivateDataGuardTest` scans the sources, resources and documents and fails on storage-bucket or machine names,
    personal file paths, export file names and phone model names. Beyond what it can catch: no text typed by a person (not even in a test: use
    made-up sentences or public text), no device identifiers, no keys, passwords or tokens. Tests must not write outside the build directory

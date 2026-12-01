@@ -1698,4 +1698,30 @@ New dictionary:
     <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
     <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
     <string name="vb_keys_setup_continue">Continue</string>
+    <!-- Long-press menus (Preferences) -->
+    <string name="vb_popups_title">Long-press menus</string>
+    <string name="vb_popups_summary">Choose what the long-press menu of each key holds</string>
+    <string name="vb_popups_intro">Pick a key to see its long-press menu. Add entries (any text, one or more characters), remove them, move them. The first entry is the one under your finger when the menu opens, and each entry works like the built-in ones: slide to it and lift. A key you do not change stays exactly as it is.</string>
+    <string name="vb_popups_pick_layout">Layout</string>
+    <string name="vb_popups_layout_choice">%1$s (%2$s)</string>
+    <string name="vb_popups_layout_single">Layout: %1$s (%2$s)</string>
+    <string name="vb_popups_layout_note">Changes apply to every language that uses this layout. Each layout has its own menus.</string>
+    <string name="vb_popups_pick_key">Tap a key above.</string>
+    <string name="vb_popups_key_button">Key %1$s</string>
+    <string name="vb_popups_key_menu">Menu of %1$s</string>
+    <string name="vb_popups_default_menu">Default menu, not changed</string>
+    <string name="vb_popups_edited_menu">Changed by you</string>
+    <string name="vb_popups_empty">No entries: a long press on this key does nothing.</string>
+    <string name="vb_popups_up">Move %1$s up</string>
+    <string name="vb_popups_down">Move %1$s down</string>
+    <string name="vb_popups_remove">Remove %1$s</string>
+    <string name="vb_popups_add">Add entry</string>
+    <string name="vb_popups_add_title">Add an entry to the menu of %1$s</string>
+    <string name="vb_popups_add_desc">The text that the entry types.</string>
+    <string name="vb_popups_add_hint">Entry</string>
+    <string name="vb_popups_reset_key">Reset to default</string>
+    <string name="vb_popups_reset_all">Reset all keys of this layout</string>
+    <string name="vb_popups_reset_all_confirm">Reset the long-press menus of all keys of the layout %1$s to their defaults?</string>
+    <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
+    <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
 </resources>

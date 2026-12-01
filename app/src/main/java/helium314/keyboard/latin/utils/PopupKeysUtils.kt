@@ -2,6 +2,7 @@
 package helium314.keyboard.latin.utils
 
 import dev.vibeboard.layout.GreekPopups
+import dev.vibeboard.layout.PopupEdits
 import dev.vibeboard.layout.VbLayout
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.internal.KeySpecParser
@@ -78,15 +79,30 @@ fun getHintLabel(popupSet: PopupSet<*>?, params: KeyboardParams, label: String):
 fun getHintIcon(popupSet: PopupSet<*>?, params: KeyboardParams, label: String): String? =
     KeySpecParser.getIconName(getHintText(popupSet, params, label))
 
-private fun getHintText(popupSet: PopupSet<*>?, params: KeyboardParams, label: String): String? {
+// vibeboard: the hint of a key whose menu the person edited ("Long-press menus", PopupEdits): the hint sources are walked in their order as always, but a source
+// only gives its hint unless the person removed that entry; the entries the person added count as the layout's own, so the "layout" source can give the first of them
+fun getHintLabelEdited(popupSet: PopupSet<*>?, params: KeyboardParams, label: String, menu: Array<String>, edit: PopupEdits.Edit): String? {
+    val hintLabel = getHintText(popupSet, params, label, edit.removed, menu.firstOrNull { it in edit.added }) ?: return null
+    if (hintLabel in toolbarKeyStrings.values || hintLabel.isEmpty())
+        return null
+    return KeySpecParser.getLabel(transformLabel(hintLabel, params))
+        ?.takeIf { l -> !l.startsWith("!") || l.count { it == '!' } != 2 }
+}
+
+fun getHintIconEdited(popupSet: PopupSet<*>?, params: KeyboardParams, label: String, edit: PopupEdits.Edit): String? =
+    KeySpecParser.getIconName(getHintText(popupSet, params, label, edit.removed, null))
+
+private fun getHintText(popupSet: PopupSet<*>?, params: KeyboardParams, label: String, removed: Set<String>? = null, addedFirst: String? = null): String? {
     var hintLabel: String? = null
+    // vibeboard: with an edited menu a hint source gives its hint unless the person removed that entry from the menu
+    fun ok(candidate: String) = removed == null || transformLabel(candidate, params) !in removed
     for (type in params.mPopupKeyHintOrder) {
         when (type) {
-            POPUP_KEYS_NUMBER -> popupSet?.numberLabel?.let { hintLabel = it }
-            POPUP_KEYS_LAYOUT -> popupSet?.getPopupKeyLabels(params)?.let { hintLabel = it.firstOrNull() }
-            POPUP_KEYS_SYMBOLS -> popupSet?.symbol?.let { hintLabel = it }
-            POPUP_KEYS_LANGUAGE -> params.mLocaleKeyboardInfos.getPopupKeys(label)?.let { hintLabel = it.firstOrNull() }
-            POPUP_KEYS_LANGUAGE_PRIORITY -> params.mLocaleKeyboardInfos.getPriorityPopupKeys(label)?.let { hintLabel = it.firstOrNull() }
+            POPUP_KEYS_NUMBER -> popupSet?.numberLabel?.takeIf { ok(it) }?.let { hintLabel = it }
+            POPUP_KEYS_LAYOUT -> (popupSet?.getPopupKeyLabels(params)?.firstOrNull { ok(it) } ?: addedFirst)?.let { hintLabel = it }
+            POPUP_KEYS_SYMBOLS -> popupSet?.symbol?.takeIf { ok(it) }?.let { hintLabel = it }
+            POPUP_KEYS_LANGUAGE -> params.mLocaleKeyboardInfos.getPopupKeys(label)?.firstOrNull { ok(it) }?.let { hintLabel = it }
+            POPUP_KEYS_LANGUAGE_PRIORITY -> params.mLocaleKeyboardInfos.getPriorityPopupKeys(label)?.firstOrNull { ok(it) }?.let { hintLabel = it }
         }
         if (hintLabel != null) return hintLabel
     }
