@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Choose the hint shown on each key** (Settings > Preferences > Long-press menus). For a key you pick on that screen, "Hint shown on the key" is Default (what
+  "Select hint source" gives, as before), None, or one entry of the key's own menu; to show another character, add it to the menu first. The choice is part of the
+  key's long-press menu edit (kept by the settings backup, cleared by "Reset to default"), falls back to Default if that entry leaves the menu, and is not drawn while
+  key hints are off. The picture of the layout on that screen shows each key's hint.
 - **Comma and period grow when the text makes them likely** (key targets screen, "Comma and period can grow when likely", on by default, also for
   installs that never set it). After a finished word or at the end of a sentence, a comma or a period may take a little of the letter or key beside
   it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
