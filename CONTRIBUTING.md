@@ -9,7 +9,7 @@ their rules and links belong to HeliBoard. This file is the only guide for this 
 
 ## Building
 
-The README's "Building" section lists the prerequisites. In short: **JDK 21** (the unit tests run Robolectric at SDK 36, which needs Java 21;
+The README's "Building" section has the whole recipe for a bare Ubuntu 24.04 machine (JDK, SDK command-line tools, licenses, the exact SDK packages) and the Nix route; start there. In short: **JDK 21** (the unit tests run Robolectric at SDK 36, which needs Java 21;
 on JDK 17 about 160 test classes fail), the Android SDK pieces the README names, and Git for the `llama.cpp` submodule.
 
 ```
@@ -21,7 +21,7 @@ cd vibeboard
 ```
 
 On Nix (Linux, x86_64) `nix develop` opens a shell with the right JDK and Android SDK (`flake.nix`, pull request #2); using it means accepting
-the Android SDK license. The first Gradle run downloads dependencies; the app tests take several minutes on a laptop.
+the Android SDK license. Flakes must be enabled first (README, "With Nix"). The first Gradle run downloads dependencies; the app tests take several minutes on a laptop.
 
 Before you change code, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): a two-page map of the packages, the path of a tap and of a word, the data stores, and
 where a new setting, counter or export field has to be registered.
