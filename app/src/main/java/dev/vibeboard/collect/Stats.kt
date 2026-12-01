@@ -196,17 +196,49 @@ class StatsStore(private val random: Random = Random()) {
     @Synchronized fun postureSums(signature: String, posture: Int): Map<Int, DoubleArray> {
         val ids = profiles.indices.filter { profiles[it].signature == signature }.toSet()
         val out = HashMap<Int, DoubleArray>()
-        for ((k, v) in postureCells) if (k.posture == posture && k.profile in ids) {
+        // the side-unknown part (slots 4 and 5) belongs to the right and left thumb's sums; it is faded out after the calibration
+        for ((k, v) in postureCells) if ((if (k.posture >= UNKNOWN_SLOT) k.posture - UNKNOWN_SLOT + 1 else k.posture) == posture && k.profile in ids) {
             val o = out.getOrPut(k.target) { DoubleArray(3) }; o[0] += v[0]; o[1] += v[1]; o[2] += v[2]
         }
         return out
     }
+    /** both calibration rounds of the one-thumb postures are stored: the side-unknown taps no longer enter the per-thumb sums and what they added fades */
+    private fun bothRounds() = calibration.containsKey(1) && calibration.containsKey(2)
     private fun addPosture(pid: Int, target: Int, post: FloatArray, dx: Double, dy: Double) {
+        val calibrated = bothRounds()
+        if (calibrated) fadeUnknownSide(pid)
+        val unknownSide = post.size == 3 && dev.vibeboard.engine.decode.PostureDetector.oneSideUnknown(DoubleArray(3) { post[it].toDouble() })
         for (i in post.indices) {
             val w = post[i].toDouble()
             if (w < 1e-3) continue
-            val a = postureCells.getOrPut(PostureKey(pid, i, target)) { DoubleArray(POSTURE_FIELDS.size) }
+            // a one-thumb weight of a tap whose side is unknown goes to its own slot (4 right, 5 left): the same sums, kept apart
+            val slot = if (unknownSide && i >= 1) i - 1 + UNKNOWN_SLOT else i
+            if (calibrated && slot >= UNKNOWN_SLOT) continue
+            val a = postureCells.getOrPut(PostureKey(pid, slot, target)) { DoubleArray(POSTURE_FIELDS.size) }
             a[0] += w; a[1] += w * dx; a[2] += w * dy; a[3] += w * dx * dx; a[4] += w * dy * dy
+        }
+        postureChanges++
+    }
+    /** one tap of the profile after the calibration: the side-unknown sums of the profile fade by half every [UNKNOWN_HALF_LIFE] taps */
+    private fun fadeUnknownSide(pid: Int) {
+        val f = Math.pow(0.5, 1.0 / UNKNOWN_HALF_LIFE)
+        for ((k, a) in postureCells) if (k.posture >= UNKNOWN_SLOT && k.profile == pid) for (i in a.indices) a[i] *= f
+    }
+    /**
+     * Stores of schema 50 and older hold the unknown-side taps inside the right and left sums. The split is not recoverable per tap: the share
+     * of side-unknown taps among the one-thumb taps (counters posture.one_side_unknown / posture.one_side_known) of the whole store is moved
+     * from every right and left cell to the unknown-side slots, where the calibration fades it. No counters: nothing moves.
+     */
+    @Synchronized internal fun migratePostureUnknownSplit() {
+        val unk = counterTotal("posture.one_side_unknown").toDouble(); val kn = counterTotal("posture.one_side_known").toDouble()
+        if (unk + kn <= 0.0) return
+        val u = unk / (unk + kn)
+        for (k in postureCells.keys.filter { it.posture in 1..2 }) {
+            val a = postureCells[k] ?: continue
+            val moved = DoubleArray(a.size) { a[it] * u }
+            for (i in a.indices) a[i] -= moved[i]
+            val to = postureCells.getOrPut(PostureKey(k.profile, k.posture - 1 + UNKNOWN_SLOT, k.target)) { DoubleArray(a.size) }
+            for (i in a.indices) to[i] += moved[i]
         }
         postureChanges++
     }
@@ -599,6 +631,10 @@ class StatsStore(private val random: Random = Random()) {
     companion object {
         /** the sums of a [postureCells] entry */
         val POSTURE_FIELDS = listOf("w", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy")
+        /** the posture slot of the right thumb's sums that came from side-unknown taps; the left thumb's is the next one (schema 51) */
+        const val UNKNOWN_SLOT = 4
+        /** taps (of a profile, after the calibration) for the side-unknown sums to halve: the key decision learner's half-life in events */
+        const val UNKNOWN_HALF_LIFE = dev.vibeboard.engine.learn.WordLearner.HALF_LIFE
         const val SAMPLE_CAP = 20000
         const val SPACE_SAMPLE_CAP = 4000
         private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
