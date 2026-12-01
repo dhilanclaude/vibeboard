@@ -34,6 +34,9 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
 - **Setup wizard: a line about learning on the first screen of steps.** Before you enable the keyboard, the setup says what Vibeboard records about how you type,
   that it stays on the phone unless you export or share it (and that Android's backup carries a plain copy of what it learned by default, which you can switch off),
   that nothing is recorded in password fields, and where to see, switch off or erase it all (Settings > Your data and privacy).
+- **llama.cpp submodule now points at a mirror.** Build. `third_party/llama.cpp` is fetched from https://github.com/dhilanclaude/llama.cpp, a
+  mirror of the fork it used before, at the same pinned commit, so a clean clone no longer depends on a third party's repository staying
+  online. No change to the keyboard itself. If you already have a clone, run `git submodule sync --recursive` after pulling.
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
