@@ -141,6 +141,100 @@ class PunctByTouchTest {
     }
 
 
+    // ---- the space bar and the marks (the owner's rule of 2026-12-01; TapFieldParams.barOffMarks)
+
+    @Test fun theBarRuleIsOnByDefaultAndFollowsTheMarksRule() {
+        assertTrue(TapFieldParams.BAR_OFF_MARKS)
+        for (p in modes(1.0, false)) assertTrue(p.barOffMarks)
+        assertTrue(!TapFieldParams.balanced(1.0).withPunctByTouch(false).barOffMarks)
+        assertTrue(!TapFieldParams.balanced(1.0).withBarOffMarks(false).barOffMarks)
+        assertTrue(!TapFieldParams.freeWithoutCore().barOffMarks)
+    }
+
+    @Test fun theBarNeverTakesAPointOfTheCommaOrPeriodCellWhateverTheContext() {
+        val r = Random(23)
+        val priors = listOf(afterWord()) + List(6) { randomPrior(r) }
+        var barOffTaken = 0; var points = 0
+        for (g in listOf(0.3, 0.55, 1.0, 1.5, 2.0, 3.0)) for (tail in listOf(false, true)) for (p in modes(g, tail)) for (s in listOf(0.15, 0.25, 0.35)) for (pr in priors) {
+            val f = field(p, pr, s); val off = field(p.withBarOffMarks(false), pr, s)
+            for (m in marks) {
+                val k = geo.byCode[m]!!
+                for (i in 0..16) for (j in 0..16) {
+                    val x = k.cx - k.w / 2 + k.w * i / 16; val y = k.cy - k.h / 2 + k.h * j / 16
+                    for (printed in listOf(m, space)) {
+                        points++
+                        assertTrue(f.decide(x, y, printed) != space, "the bar took $x,$y of ${m.toChar()} (printed ${printed.toChar()}), weight $g tail $tail sigma $s")
+                        assertEquals(f.decideBrute(x, y, printed), f.decide(x, y, printed), "brute force at $x,$y")
+                        if (off.decide(x, y, printed) == space) barOffTaken++
+                    }
+                }
+            }
+        }
+        println("PUNCTTOUCH the bar takes $barOffTaken of $points points of the marks' cells without the bar rule, none with it")
+        assertTrue(barOffTaken > 0, "without the rule the bar should take some of those points (the test would prove nothing)")
+    }
+
+    @Test fun theBarKeepsItsOwnCellItsLetterBordersAndTheMarksBorderOutsideTheirCellsAsBefore() {
+        val r = Random(29)
+        val bar = geo.byCode[space]!!
+        var different = 0; var barPoints = 0
+        for (k in 0 until 12) {
+            val pr = if (k == 0) afterWord() else randomPrior(r)
+            val g = 0.5 + 1.5 * r.nextDouble()
+            for (p in modes(g, k % 2 == 0)) {
+                val a = field(p, pr); val b = field(p.withBarOffMarks(false), pr)
+                for (i in 0 until 600) {
+                    val x = r.nextDouble() * 1080.0; val y = 440.0 + r.nextDouble() * 280.0
+                    val pk = geo.printedKey(x, y).code; if (pk !in codes.toList()) continue
+                    val inMark = marks.any { m -> val mk = geo.byCode[m]!!; x >= mk.cx - mk.w / 2 && x <= mk.cx + mk.w / 2 && y >= mk.cy - mk.h / 2 && y <= mk.cy + mk.h / 2 }
+                    if (inMark) continue
+                    barPoints++
+                    if (a.decide(x, y, pk) != b.decide(x, y, pk)) different++
+                }
+            }
+        }
+        println("PUNCTTOUCH $barPoints points outside the marks' cells: $different differ from the decision without the bar rule")
+        assertEquals(0, different, "outside the printed cells of comma and period the decision is the one of the marks rule alone (bar cell x ${bar.cx - bar.w / 2}..${bar.cx + bar.w / 2})")
+    }
+
+    @Test fun insideTheCellsWhatWasNotTheBarIsUnchangedAndTheBarsShareGoesToTheMarkOfTheCell() {
+        val r = Random(31)
+        var toMark = 0; var same = 0
+        for (k in 0 until 12) {
+            val pr = if (k == 0) afterWord() else randomPrior(r)
+            val g = 0.4 + 2.0 * r.nextDouble()
+            for (p in modes(g, k % 2 == 0)) {
+                val sigma = 0.15 + 0.2 * r.nextDouble(); val a = field(p, pr, sigma); val b = field(p.withBarOffMarks(false), pr, sigma)
+                for (m in marks) {
+                    val mk = geo.byCode[m]!!
+                    for (i in 0 until 300) {
+                        val x = mk.cx - mk.w / 2 + mk.w * r.nextDouble(); val y = mk.cy - mk.h / 2 + mk.h * r.nextDouble()
+                        val pk = geo.printedKey(x, y).code; if (pk !in codes.toList()) continue
+                        val before = b.decide(x, y, pk); val after = a.decide(x, y, pk)
+                        if (before == space) { assertEquals(m, after, "the bar's share at $x,$y goes to the mark of the cell"); toMark++ } else { assertEquals(before, after, "at $x,$y (printed ${pk.toChar()}), weight $g"); same++ }
+                    }
+                }
+            }
+        }
+        println("PUNCTTOUCH inside the marks' cells: $toMark points the bar had go to the mark, $same others unchanged")
+        assertTrue(toMark > 0 && same > 0)
+    }
+
+    @Test fun theLettersAboveAndTheFunctionKeysStillTakePartOfAMarkByTheBoundedLead() {
+        // the rule is about the bar only: a prior that is sure of the letter above the comma still takes the cell's upper edge, as the marks rule says
+        val z = 'z'.code
+        val p = DoubleArray(KeyPrior.CODES.size) { 0.0005 }; p[KeyPrior.indexOf(z)] = 0.9
+        val pr = KeyPrior(p, 0.0, 3)
+        val k = geo.byCode[comma]!!
+        var taken = 0
+        for (g in listOf(1.0, 2.0)) for (f0 in listOf(TapFieldParams.free(g), TapFieldParams.balanced(g))) {
+            val f = field(f0, pr, 0.3)
+            for (j in 0..20) { val y = k.cy - k.h / 2 + k.h * j / 40.0; if (f.decide(k.cx, y, comma) == z) taken++ }
+        }
+        println("PUNCTTOUCH points of the comma cell's upper half taken by the letter above: $taken")
+        assertTrue(taken > 0, "the letter above should still take part of the comma's cell with a sure prior")
+    }
+
     companion object { /** measured 0.681 over the grid (weights 0.5 to 2, widths 0.15 to 0.35, both touch terms, three modes, random priors); the guard test AtRestGuardTest bounds the shipped shapes at 0.80 */
     const val MIN_MARK_SHARE = 0.65 }
 }

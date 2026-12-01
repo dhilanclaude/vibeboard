@@ -26,6 +26,9 @@ class AtRestGuardTest {
     /** comma and period (decided by touch since 0.3.2-dev11) keep what the digits keep, at an empty field, mid-word and after a word, in every mode and over the learner's whole weight range */
     @Test fun commaAndPeriodKeepTheShareTheDigitsAreGuaranteed() = check(R.violations("marks"))
 
+    /** the owner's rule (0.3.2-dev12): the space bar never takes a point of the printed cell of comma or period (the cell the decision uses, with the learned centers' shift), whatever the mode, weight, touch term, centers and context */
+    @Test fun theSpaceBarNeverTakesAPointOfCommaOrPeriod() = check(R.violations("bar"))
+
     @Test fun functionKeysAndTheSpaceBarKeepTheirArea() = check(R.violations("function"))
 
     @Test fun balancedWithTheShippedDefaultsStaysCloseToThePrintedLayoutAtRest() = check(R.violations("drift"))
@@ -174,7 +177,19 @@ class AtRestGuardTest {
         fun restMaxArea(c: AtRest.Config): Double = if (far(c)) REST_MAX_AREA_FAR else if (c.mode == TapMode.FREE) REST_MAX_AREA_FREE else REST_MAX_AREA
 
         class Row(val c: AtRest.Config, val x: AtRest.Ctx, val key: Int, val own: Double, val area: Double, val detached: Double, val centerOwned: Boolean, val ownNoContext: Double)
-        class MapRow(val c: AtRest.Config, val x: AtRest.Ctx, val drift: Double, val drawnBad: Int)
+        class MapRow(val c: AtRest.Config, val x: AtRest.Ctx, val drift: Double, val drawnBad: Int, val barInMarks: Int = 0)
+
+        /** the points (21 x 21 over the cell, edges included) of the printed cells of comma and period, as the decision has them (learned centers' shift), that [f] decides as the space bar */
+        fun barInMarks(f: dev.vibeboard.engine.decode.TapField?, c: AtRest.Config): Int {
+            if (f == null) return 0
+            val g = c.layout.geo; var bad = 0
+            for (code in AtRest.marks) {
+                val ce = f.centreOf(code) ?: continue; val k = g.byCode[code] ?: continue
+                val e = 1e-6; val l = ce[0] - k.w / 2 + e; val r = ce[0] + k.w / 2 - e; val t = ce[1] - k.h / 2 + e; val b = ce[1] + k.h / 2 - e
+                for (i in 0..20) for (j in 0..20) { val x = l + i * (r - l) / 20; val y = t + j * (b - t) / 20; if (f.decide(x, y, g.printedKey(x, y).code) == AtRest.SPACE) bad++ }
+            }
+            return bad
+        }
 
         class Results(val configs: List<AtRest.Config>, val rows: List<Row>, val maps: List<MapRow>) {
             private fun f2(v: Double) = String.format(java.util.Locale.ROOT, "%.3f", v)
@@ -196,6 +211,7 @@ class AtRestGuardTest {
                 "function" -> rows.filter { it.key < 0 && (it.own < 1.0 || it.area > 1.0) }.map { "keeps ${f2(it.own)} of its cell and owns ${f2(it.area)} (want exactly its cell): ${where(it)}" } +
                     rows.filter { it.key == AtRest.SPACE && !freeInWord(it) && it.own < spaceBound(it.c) }.map { "keeps only ${f2(it.own)} of its cell (bound ${spaceBound(it.c)}): ${where(it)}" }
                 "drift" -> maps.filter { (shipped(it.c) || it.c.checkDrift) && it.x.atRest && it.drift > MAX_LETTER_DRIFT }.map { "the letters' area decided as another key: ${f2(it.drift)} (bound $MAX_LETTER_DRIFT): ${it.c}, context '${it.x}'" }
+                "bar" -> maps.filter { it.barInMarks > 0 && it.c.params()?.punctByTouch == true }.map { "${it.barInMarks} of 441 points of comma and period (two cells) are decided as the space bar: ${it.c}, context '${it.x}'" }
                 "drawn" -> maps.filter { it.x.atRest && it.drawnBad > 0 }.map { "${it.drawnBad} drawn border segments disagree with the decision: ${it.c}, context '${it.x}'" }
                 else -> error(p)
             }
@@ -230,7 +246,7 @@ class AtRestGuardTest {
                     val d = s.filter { it.key in AtRest.digits }.minByOrNull { it.own }!!; val rest = s.filter { it.x.atRest && it.key in AtRest.typed }
                     val mn = rest.minByOrNull { it.own }!!; val mx = rest.maxByOrNull { it.area }!!; val det = s.filter { it.key in AtRest.typed }.maxByOrNull { it.detached }!!
                     out += "ATREST shipped config: digit min own ${f2(d.own)} (${AtRest.label(d.key)} '${d.x}') | rest min own ${f2(mn.own)} (${AtRest.label(mn.key)} '${mn.x}') | rest max area ${f2(mx.area)} (${AtRest.label(mx.key)} '${mx.x}') | detached ${f2(det.detached)} (${AtRest.label(det.key)} '${det.x}')"
-                    out += "ATREST violations by property (whole grid): " + listOf("center", "pieces", "rest", "digits", "marks", "function", "drift", "drawn").joinToString(" ") { "$it=${violations(it).size}" }
+                    out += "ATREST violations by property (whole grid): " + listOf("center", "pieces", "rest", "digits", "marks", "function", "bar", "drift", "drawn").joinToString(" ") { "$it=${violations(it).size}" }
                 }
                 // per weight, Protected and Balanced: the largest detached piece, the smallest share kept at rest, the largest area at rest
                 for ((g, rs) in rows.filter { it.c.mode != TapMode.FREE && it.key in AtRest.typed }.groupBy { "${it.c.mode} tail=${it.c.tail} centers=${it.c.offsets} w=${it.c.gamma}" }.toSortedMap()) {
@@ -266,7 +282,7 @@ class AtRestGuardTest {
                 val r = AtRest.regions(f, c.layout)
                 val z = noCtx.computeIfAbsent("${c.tail} ${c.offsets} ${c.layout}") { AtRest.regions(AtRest.fieldWithoutContext(c), c.layout) }
                 for (k in c.layout.geo.keys.map { it.code }) rows += Row(c, x, k, r.ownShare(k), r.areaShare(k), r.largestDetached(k), r.main[k] != 0, z.ownShare(k))
-                maps += MapRow(c, x, r.lettersChanged(), if (f != null && drawn(c, x)) AtRest.drawnMismatches(f, c.layout) else 0)
+                maps += MapRow(c, x, r.lettersChanged(), if (f != null && drawn(c, x)) AtRest.drawnMismatches(f, c.layout) else 0, barInMarks(f, c))
             }
             return rows.toList() to maps.toList()
         }
