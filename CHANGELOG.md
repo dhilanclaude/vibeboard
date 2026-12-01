@@ -26,8 +26,8 @@ Updating keeps your settings and everything the keyboard learned.
 
 - **Learn e-mail addresses** (Settings > Text correction, on by default; pull request #6 by dmanam). An e-mail address typed in full is kept
   as one entry, stored the first time you type it and offered whole from the second time, also in e-mail fields. Not in password, incognito,
-  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses, where each can be
-  forgotten; "Forget everything I typed" and "Erase collected data" remove them. They are not part of the optional exports. A word that
+  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses (from the second time you type it, although it is stored from the first), where each can be
+  forgotten; "Forget everything I typed" and "Erase collected data" remove them at any time. They are not part of the optional exports. A word that
   ends in a dot, underscore, percent sign, plus or minus is now held one commit longer before it is learned, so that an address is not
   learned in pieces.
 - **Swipe start distance** (Settings > Swipe typing, default half a key, so nothing changes until you move it) says how far a finger must
@@ -47,7 +47,7 @@ Updating keeps your settings and everything the keyboard learned.
   Developer screen, on by default). After a word the keyboard's guess strongly favors the space bar, and at a higher context weight that
   made taps on the inner part of the comma and the period come out as a space. Like the number row, the two keys now go to the touch, with the
   guess allowed only a small nudge, so a tap on the comma is a comma. The plain touch term's starting context weight is now 1.0 in Balanced and
-  Free (Protected stays 0.75); in the public-typist benchmark that is 4.8 to 6 fewer wrong letters per 1,000 taps than the earlier 0.55.
+  Free (Protected stays 0.75); in the public-typist benchmark that is 4.8 to 6 fewer wrong letters per 1,000 taps than 0.55, the starting value of the unpublished development builds before it (the last published build, 0.3.1-rc7, started at 0.5).
 - **The space bar no longer takes taps on the comma and the period.** Inside the comma's and the period's own keys the space bar can never
   win a tap, whatever the keyboard's guess; only the letters above them can still take part of a key. In the public-typist benchmark that
   takes the comma and period from 78 to 51 wrong taps per 1,000 (50 for the touch alone) and changes nothing for letters, digits or the first tap.
