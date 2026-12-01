@@ -57,6 +57,19 @@ object PasteStrip {
      */
     fun keeps(keepOn: Boolean, sensitive: Boolean?): Boolean = keepOn && sensitive == false
 
+    /** where the chip goes in a strip: the whole bar, the third suggestion's slot (the first two keep theirs) or the right third beside one suggestion */
+    enum class Place { WHOLE_BAR, THIRD_SLOT, RIGHT_THIRD }
+
+    /**
+     * The place of the chip in the strip as laid out: [children] views (5 = three suggestion slots with their dividers, 1 = one suggestion over the whole bar, anything
+     * else: no suggestions), [firstBlank] and [secondBlank]: the first and second suggestion slots hold no text. With nothing else to show the chip is one wide button.
+     */
+    fun place(children: Int, firstBlank: Boolean, secondBlank: Boolean): Place = when (children) {
+        5 -> if (firstBlank && secondBlank) Place.WHOLE_BAR else Place.THIRD_SLOT
+        1 -> if (firstBlank) Place.WHOLE_BAR else Place.RIGHT_THIRD
+        else -> Place.WHOLE_BAR
+    }
+
     /** a kept clip older than [hours] (0 = never) at [nowMillis], for a clip copied at [stampMillis] */
     fun expired(keeping: Boolean, hours: Int, stampMillis: Long, nowMillis: Long): Boolean =
         keeping && hours > 0 && stampMillis >= MIN_REAL_STAMP && nowMillis - stampMillis > hours * 3_600_000L

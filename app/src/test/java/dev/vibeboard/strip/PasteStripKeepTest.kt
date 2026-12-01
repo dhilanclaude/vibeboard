@@ -20,6 +20,22 @@ class PasteStripKeepTest {
         assertEquals(listOf(0, 1, 6, 24, 168), PasteStrip.KEEP_HOURS_CHOICES)
     }
 
+    // where the chip goes
+
+    @Test fun aloneInTheBarTheChipIsOneWideButton() {
+        assertEquals(PasteStrip.Place.WHOLE_BAR, PasteStrip.place(5, firstBlank = true, secondBlank = true), "three blank slots")
+        assertEquals(PasteStrip.Place.WHOLE_BAR, PasteStrip.place(1, firstBlank = true, secondBlank = true), "one blank slot")
+        assertEquals(PasteStrip.Place.WHOLE_BAR, PasteStrip.place(0, firstBlank = true, secondBlank = true), "nothing laid out (punctuation, empty)")
+        assertEquals(PasteStrip.Place.WHOLE_BAR, PasteStrip.place(3, firstBlank = false, secondBlank = false), "an unknown layout: nothing of it is kept")
+    }
+
+    @Test fun withAnotherSuggestionTheChipKeepsItsSlot() {
+        assertEquals(PasteStrip.Place.THIRD_SLOT, PasteStrip.place(5, firstBlank = false, secondBlank = true))
+        assertEquals(PasteStrip.Place.THIRD_SLOT, PasteStrip.place(5, firstBlank = true, secondBlank = false))
+        assertEquals(PasteStrip.Place.THIRD_SLOT, PasteStrip.place(5, firstBlank = false, secondBlank = false))
+        assertEquals(PasteStrip.Place.RIGHT_THIRD, PasteStrip.place(1, firstBlank = false, secondBlank = true))
+    }
+
     // the old rule is untouched while the setting is off
 
     @Test fun offTypingStillEndsTheOffer() {
