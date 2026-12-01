@@ -38,7 +38,9 @@ data class TokenScore(val id: Int, val logProb: Float)
  * log P of one word given the context. [logProb] is the whole word: all its tokens, then the word ends.
  * -Infinity when the word cannot be scored (empty, not valid text, too many tokens).
  */
-data class WordScore(val word: String, val firstLogProb: Float, val logProb: Float, val tokenCount: Int) {
+data class WordScore(val word: String, val firstLogProb: Float, val logProb: Float, val tokenCount: Int,
+                     /** the model's probability that the next token begins with a comma / a period / a space after this word (the row that gives the word its end probability); -1 where not known */
+                     val endComma: Float = -1f, val endPeriod: Float = -1f, val endSpace: Float = -1f) {
     val scorable get() = logProb.isFinite()
 }
 
@@ -161,10 +163,11 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
     override fun scoreWords(words: List<String>): ScoreInfo {
         val a = NativeLlm.scoreWords(words.toTypedArray())
         val h = SCORE_HEADER
-        if (a.size < h || a.size != h + 3 * words.size) return ScoreInfo(a.firstOrNull()?.toInt() ?: LlmStatus.ERROR)
+        if (a.size < h || a.size != h + SCORE_STRIDE * words.size) return ScoreInfo(a.firstOrNull()?.toInt() ?: LlmStatus.ERROR)
         val status = a[0].toInt()
         val scores = words.mapIndexed { i, w ->
-            WordScore(w, a[h + 3 * i].toFloat(), a[h + 1 + 3 * i].toFloat(), a[h + 2 + 3 * i].toInt())
+            WordScore(w, a[h + SCORE_STRIDE * i].toFloat(), a[h + 1 + SCORE_STRIDE * i].toFloat(), a[h + 2 + SCORE_STRIDE * i].toInt(),
+                a[h + 3 + SCORE_STRIDE * i].toFloat(), a[h + 4 + SCORE_STRIDE * i].toFloat(), a[h + 5 + SCORE_STRIDE * i].toFloat())
         }
         return ScoreInfo(status, a[1], a[2], a[3], a[4], a[5], a[6].toInt(), a[7].toInt(), scores, memoHits = a[10].toInt(), rows = a[11].toInt(),
             flatGroups = a[12].toInt(), costFixedMs = a[13], costRowMs = a[14])
@@ -177,6 +180,8 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
     private companion object {
         /** numbers before the per-word triples in NativeLlm.scoreWords (see vb_llm_jni.cpp) */
         const val SCORE_HEADER = 15
+        /** numbers per scored word: first-token log probability, whole-word log probability, tokens, then the word-end odds (comma, period, space) */
+        const val SCORE_STRIDE = 6
     }
 
     override fun setStrategy(strategy: Int) { if (NativeLlm.ensureLibrary()) NativeLlm.setStrategy(strategy) }

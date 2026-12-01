@@ -129,6 +129,11 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_key_priors_model_title), key = dev.vibeboard.engine.ModelKeyPriors.PREF, default = dev.vibeboard.engine.ModelKeyPriors.DEFAULT,
                     description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_key_priors_model_summary),
                     enabled = keyOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))
+                // vibeboard: "Comma and period odds from the language model" (off by default; needs the comma and period by touch rule, docs section 134)
+                val punctTouchOn = prefs.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH)
+                SwitchPreference(stringResource(R.string.vb_punct_model_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL,
+                    description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_punct_model_summary),
+                    enabled = keyOn && punctTouchOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) { on -> dev.vibeboard.engine.KeyPriors.punctModel = on; dev.vibeboard.engine.KeyPriors.invalidate() }
                 // vibeboard: "Trust taps more in acronyms" (on by default): less context in a word typed as an acronym; the word decoder and the autocorrection leave it alone (docs section 125)
                 SwitchPreference(stringResource(R.string.vb_acronym_trust_title), key = dev.vibeboard.typing.AcroWord.PREF, default = dev.vibeboard.typing.AcroWord.DEFAULT,
                     description = stringResource(R.string.vb_acronym_trust_summary)) { on -> dev.vibeboard.typing.AcroWord.trust = on }

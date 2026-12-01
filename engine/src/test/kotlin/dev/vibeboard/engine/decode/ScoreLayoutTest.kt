@@ -13,7 +13,7 @@ class ScoreLayoutTest {
 
     @Test fun readsTheTripleFieldsAtTheirOffsets() {
         val a = ScoreLayout.build(0.0, words)
-        assertEquals(ScoreLayout.HEADER + 3 * words.size, a.size)
+        assertEquals(ScoreLayout.HEADER + ScoreLayout.PER_WORD * words.size, a.size)
         assertEquals(-1.0, ScoreLayout.firstLogProb(a, 0)); assertEquals(-2.5, ScoreLayout.logProb(a, 0)); assertEquals(2, ScoreLayout.tokens(a, 0))
         assertEquals(-7.25, ScoreLayout.logProb(a, 2)); assertEquals(3, ScoreLayout.tokens(a, 2))
     }

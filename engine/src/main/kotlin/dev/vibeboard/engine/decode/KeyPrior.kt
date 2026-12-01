@@ -63,16 +63,25 @@ class KeyPriorParams(
  * P(next key | the taps of the word so far, the previous words): a distribution over [CODES] (letters, digits, space, common punctuation).
  * Immutable. [unknownShare] is the weight of the flat component (the word is none the decoder knows); [touches] the taps it was computed from.
  */
-class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches: Int) {
+class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches: Int, val modelMarks: Boolean = false) {
     fun prob(code: Int): Double { val i = indexOf(code); return if (i < 0) 0.0 else p[i] }
     fun logProb(code: Int): Double = ln(prob(code))
     fun sum(): Double = p.sum()
     /** the same distribution, unknown share and taps (the key-target view reuses a picture when nothing it depends on changed) */
-    fun sameAs(o: KeyPrior): Boolean = this === o || (unknownShare == o.unknownShare && touches == o.touches && p.contentEquals(o.p))
+    fun sameAs(o: KeyPrior): Boolean = this === o || (unknownShare == o.unknownShare && touches == o.touches && modelMarks == o.modelMarks && p.contentEquals(o.p))
     /** the most likely code and its probability */
     fun best(): Int { var b = 0; for (i in p.indices) if (p[i] > p[b]) b = i; return CODES[b] }
     /** a copy with the probabilities of [codes] replaced by [probs] (the others unchanged, not renormalised; the punctuation keys of the decision function) */
-    fun withProbs(codes: IntArray, probs: DoubleArray): KeyPrior { val q = p.copyOf(); for (i in codes.indices) { val j = indexOf(codes[i]); if (j >= 0) q[j] = probs[i] }; return KeyPrior(q, unknownShare, touches) }
+    fun withProbs(codes: IntArray, probs: DoubleArray): KeyPrior { val q = p.copyOf(); for (i in codes.indices) { val j = indexOf(codes[i]); if (j >= 0) q[j] = probs[i] }; return KeyPrior(q, unknownShare, touches, modelMarks) }
+    /**
+     * A copy whose comma, period and space bar take the language model's word-end odds [comma], [period], [space] (probabilities of the model's next token after the typed word: a token that begins
+     * with that mark, a token that begins a new word; floored at [PunctuationPrior.BASE] for the marks), the others unchanged; [modelMarks] is true (the allowance of [TapFieldParams.markLead] reads it).
+     */
+    fun withModelMarks(comma: Double, period: Double, space: Double): KeyPrior {
+        val q = p.copyOf()
+        q[indexOf(','.code)] = maxOf(comma, PunctuationPrior.BASE); q[indexOf('.'.code)] = maxOf(period, PunctuationPrior.BASE); q[indexOf(SPACE)] = maxOf(space, PunctuationPrior.BASE)
+        return KeyPrior(q, unknownShare, touches, true)
+    }
 
     companion object {
         val CODES: IntArray = (('a'..'z').map { it.code } + ('0'..'9').map { it.code } + listOf(32, '.'.code, ','.code, '?'.code, '!'.code)).toIntArray()
