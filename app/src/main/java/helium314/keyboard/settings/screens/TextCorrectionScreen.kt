@@ -106,6 +106,7 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_AUTO_I,
         VbTypingSettings.PREF_KEEP_LOWERCASE,
         VbTypingSettings.PREF_LEARNED_CAPITALS,
+        VbTypingSettings.PREF_SHIFT_SUGGESTIONS,
         VbTypingSettings.PREF_SPELLCHECK_UNDERLINE,
         VbTypingSettings.PREF_SPELLING_CHANNEL,
         R.string.vb_tc_cat_spacing,
@@ -384,6 +385,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_keep_lowercase, R.string.vb_keep_lowercase_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_KEEP_LOWERCASE)
+    },
+    Setting(context, VbTypingSettings.PREF_SHIFT_SUGGESTIONS, // vibeboard
+        R.string.vb_shift_suggestions, R.string.vb_shift_suggestions_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SHIFT_SUGGESTIONS)
     },
     Setting(context, VbTypingSettings.PREF_LEARNED_CAPITALS,
         R.string.vb_learned_capitals, R.string.vb_learned_capitals_summary

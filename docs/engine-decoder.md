@@ -5594,7 +5594,67 @@ So the rule takes 0.6 per 1,000 off the marks on text A (2 %) and 0.8 on text B,
 
 **Not verified.** No real phone: the answer's time against the tap (as in section 134); the shadow reads the odds of the typed string, which for a misspelled string are those of the misspelling; a state kept for an identical word with odds already in it leaves the touch out with the switch on (`failed`); a letter touch far from the marks and the bar's row is never evaluated, so a decision the rule changes there is not seen; corrections other than a Backspace (a picked suggestion, an autocorrection that changes the text) are not read as undoing the key.
 
-## 136. Suggest emojis (branch emoji-suggestions; HeliBoard's setting `suggest_emojis`, on by default as before; no rule version change, export schema unchanged)
+## 136. Posture counter: one thumb, side unknown (branch p3-posturetie; no setting, no default changed; no rule version change; one new counter name, export schema unchanged)
+
+A tap whose posterior said one thumb but gave the right and the left thumb the same weight (no touch ellipse in the events, or the side model not
+resolved yet) was counted by `posture.taps.*` as "right", because the most probable posture is the first of a tie. The data screen's "Detected:" line
+and the export therefore showed right-thumb typing that the detector had not decided (the decision itself, the badge and `posture.deciding.*`
+already treated it as "one thumb, side unknown").
+
+Now `posture.taps.one_unknown` counts the taps whose decision state after the tap is "one thumb, side unknown" (the same state as
+`PostureDetector.oneSideUnknown`); `posture.taps.two|right|left` count the other taps as before. The data screen shows the share as "one thumb, side unknown". Numbers only: registered like the other posture counters (export:
+all counters; share allowlist: `posture.taps.one_unknown`). `posture.switches` still reads the most probable posture as before (right to left and back);
+nothing about a key decision, a learned center or the sums that unknown-side taps add to the right and left posture changed (that is a separate question).
+Test: `PostureStoreTest.unknownSideTapsAreCountedAsUnknownNotRight`.
+
+## 138. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (branch p3-posturetie; no setting, no default changed; no rule version change; export schema 51)
+
+**What it was.** A one-thumb tap whose side is not known (no touch ellipse, or the side model not resolved yet) adds its landing to the right-thumb
+sums and to the left-thumb sums by the posterior (half each when the side is unknown). Calibrating later did not remove them: the left thumb's
+centers kept the right thumb's earlier taps (section 136's finding; device check 2026-12-01: mean dx -0.02 after 1200 left taps with +0.3 true).
+
+**What it does now** (owner's decision, 2026-12-01). The per-thumb sums (`touch.posture`, per profile, posture and key) keep the side-unknown share apart,
+in two more posture slots with the same five numbers: slot 4 is the part of the right-thumb sums that came from side-unknown taps, slot 5 the same for the
+left thumb. A tap counts as side-unknown when its posterior after the tap is the state of section 136 (`PostureDetector.oneSideUnknown`: one thumb at
+0.75 or more, neither side at 0.6). The centers of a thumb are derived from slot 1 + slot 4 (right) or slot 2 + slot 5 (left), so before the calibration
+nothing changes (the same sums, added in another order). When both calibration rounds (right thumb, left thumb) are stored:
+1. a new side-unknown tap no longer adds to slots 4 and 5 (its two-thumb part, slot 0, and the pooled centers learn it as before);
+2. the sums in slots 4 and 5 of the profile fade at every tap of that profile by 0.5^(1/10000): they halve every 10,000 taps. This is the half-life of the key
+   decision learner (`WordLearner.HALF_LIFE`, in events), the one learner constant counted in taps. The tap half-life of the pooled offsets is one week of use,
+   but the posture sums carry no week, so a per-tap half-life of the same order is the one that fits: for a typical week of several thousand taps the
+   side-unknown share halves in about a week of use, and while the side-known taps accumulate it is soon a few percent. The side-known sums (slots 1 and 2) never fade, as before.
+   Redoing a round does not undo the fade; deleting the rounds stops it (and new side-unknown taps enter again).
+
+**Existing stores (schema 50 and older, migrated when read).** The old sums mix both kinds and the split cannot be recovered per tap. The store's share of
+side-unknown one-thumb taps u = `posture.one_side_unknown` / (`posture.one_side_unknown` + `posture.one_side_known`) (counters of all weeks) is moved from every
+right and left cell into slots 4 and 5 (u of each number), so the right thumb's total is unchanged and the calibration fades the share that was most likely
+unknown-side. Without these counters nothing moves. The approximation: the counters count taps with one-thumb probability 0.5 or more, the sums every
+tap with weight 0.001 or more. A store written by this version has schema 51 and is not split again (an older backup merged into it is split when read).
+
+**Export.** `touch.posture` rows may carry posture 4 and 5 (numbers only, same fields). Readers that take the posture as 0 to 2 can add slot 4 to 1 and slot 5 to 2.
+
+**Check.** Unit simulation `PostureStoreTest.perThumbCentersConvergeToTheSideKnownTapsAfterCalibration`: 1000 side-unknown taps landing 0.4 pitch left of the
+right thumb's side-known taps (before the calibration the right thumb's mean dx is then more than 0.3 pitch off, as the test asserts), then the two
+rounds, then 20,000 side-known taps: the right thumb's mean dx is within 0.004 pitch of what the 20,000 side-known taps alone give (without the fade, 400 of 20,400
+weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTapsStillEnterThePerThumbSumsAsToday`,
+`afterCalibrationNewUnknownSideTapsDoNotEnterThePerThumbSums`, `theUnknownSideSumsFadeByTheHalfLifeAfterCalibration`,
+`anOlderStoreIsSplitByTheShareOfUnknownSideTapsWhenRead`.
+## 137. Shift at the end of a word sets the case of its suggestions (branch shift-suggestions; setting `vb_shift_suggestions`, on by default; no rule version change, export schema unchanged)
+
+**What.** Shift pressed at the end of a word capitalizes the suggestions for it, caps lock (Shift twice, quickly) makes them all capitals, and Shift off again brings them back (a slow second press turns Shift off, as everywhere). A pick replaces the word. Space inserts the middle word in its new case where "Auto-correct capitalized suggestions" is on (HeliBoard's setting, unchanged).
+
+**What was there.** For a word just typed, HeliBoard does this and did it here (`Suggest.getCapsModeForTyping`, `VbTyping.applyShiftCase`). Two kinds of words were left out: a word gone back to (Backspace over the Space, or the cursor), whose strip is the one kept in the word memory, and a swiped word, where Shift counted as the next key: it settled the swipe, so the strip went over to predictions and a pick could no longer replace the word.
+
+**How.** `VbTyping.wordInCase` sets the case of a finished list: the word as it stands first (hidden), the word in its new case in the middle, the others after it, with the rules of `shiftCase` (iPhone stays iPhone under Shift). It is used on the word memory's list (`InputLogic.vbRememberedInCase`) and on the strip of the last swipe (`vbShiftAfterSwipe`, `vbSwipeStripInCase`), always from the list without Shift. E-mail addresses keep their form, and so do the typed string and the split of a split, join or second-Space correction, which restore only as they are. The swipe stays open while only Shift is pressed: the next letter or swipe settles it as before, Backspace still removes the word, and a pick in another case counts for the slot of the word it is. Learned capitals take no evidence from it (what is picked is not typed, `LearnedCapitals.observe`).
+
+**Inside a word.** The same with the cursor inside a word gone back to, or in front of it: the suggestions are for the whole word and a pick replaces it, while a letter or Space goes in where the cursor is (Space never inserts the new case there). Moving the cursor in the word while Shift is on keeps the case (`restartSuggestions` showed the remembered list without it); such a list never corrects at Space, as Shift may be from before the word was gone back to. A word without any suggestion (a name, "don't" in a dictionary that lacks it) kept its capitalized form in the strip after Shift was off, at the end of a word too, because HeliBoard then keeps the older list; a list that is the same word in another case is no longer kept (`vbOlderInCase`).
+
+**Off.** Shift after the last letter is only for the next letter; a word typed with Shift or caps lock has its suggestions in that case as before.
+
+**Tests.** `ShiftCaseTest`, `VbShiftWordEndTest`, `VbShiftWordEndTouchTest` (real touches: single, double, slow and third press), `VbSwipeTypingTest`, `VbSpaceRepairTest`.
+
+
+## 139. Suggest emojis (branch emoji-suggestions; HeliBoard's setting `suggest_emojis`, on by default as before; no rule version change, export schema unchanged)
 
 **What was there.** HeliBoard adds the entries of a downloaded emoji dictionary to the suggestions and keeps them out of the first two places, so that one is third: the right slot. In Vibeboard none was ever seen. Checked with the real dictionaries and the native code built for a PC: "Word to enter in the middle" (`vb_best_in_middle`) repeats the typed word, which makes the emoji fourth, and a completion (`vb_completions`) takes the third place; either alone is enough. Given the slot, the choice would be poor: all emoji of a word get one score (`outputShortcuts`), so their order is that of their code points (dog: hot dog, birthday: gift, love: rose), and an unfinished word has none.
 

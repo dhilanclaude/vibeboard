@@ -11,13 +11,26 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Not yet in a published build (on the main branch)
+## Unreleased
 
 - **Suggest emojis works now, with a list of its own** (Settings > Text correction, "Suggest emojis", on by default as before). The emoji of a downloaded
   emoji dictionary came after the words of the strip and were never seen. Now an emoji that fits the word you type, or will likely type, can take the
   place of the third suggestion when it is the better offer; there is never more than one. Tapping it replaces the word while you type it and adds the emoji
   after a space. The list is built in (English, about 3,900 words and phrases) and replaces the emoji dictionary in English suggestions; other languages
   use an installed emoji dictionary. Suggestions, autocorrection and what Space inserts do not change. Emoji search is as it was.
+- **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
+  tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
+  "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
+  learns, is unchanged.
+- **After you calibrate the posture, the keyboard stops learning the thumbs from taps whose side it could not tell.** Change. Taps with one thumb whose side was
+  unknown went half into the right thumb's and half into the left thumb's learned key centers, and stayed there after the calibration. Once both
+  calibration rounds (right thumb and left thumb) exist, new such taps no longer enter those centers, and what they added fades (half in about 10,000
+  taps). What you had learned before is split by how many of your one-thumb taps had an unknown side. Before you calibrate nothing changes; the export holds the
+  split as two more rows of the same numbers (export version 51).
+- **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
+  "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
+  worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
+  you go back to: a pick replaces the whole word. Off: Shift is only for the next letter.
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 

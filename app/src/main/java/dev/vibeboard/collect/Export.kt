@@ -66,7 +66,8 @@ object CollectCodec {
     /** 48: tap position and key group: header fields kpos_positions, kpos_who, kpos_groups, kpos_whats, kpos_rare (the vocabulary); counters kpos.POSITION.WHO.GROUP.WHAT (docs/vibeboard-collect-schema.md) */
     /** 49: sampled taps gain kt_acro (0 an ordinary word; otherwise the kind of acronym-like word, 1 caps lock, 2 capitals typed with Shift, 3 the start of a learned all-capitals word, plus 4 when the reduced context weight decided the key and 8 when the other rule would have decided another key; -1 rows of earlier documents); counters acro.* (setting "Trust taps more in acronyms", vb_acronym_trust; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 125) */
     /** 50: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
-    const val SCHEMA = 50
+    /** 51: touch.posture rows may carry posture 4 and 5: the part of the right-thumb and left-thumb sums that came from taps whose side was unknown (same fields, numbers only); older stores are split when read (docs/engine-decoder.md section 138) */
+    const val SCHEMA = 51
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -358,6 +359,7 @@ object CollectCodec {
             }
         }
         require(schema in 1..SCHEMA) { if (schema < 0) "no schema" else "unsupported schema $schema" }
+        if (schema < 51) stats.migratePostureUnknownSplit()   // schema 51: the unknown-side part of the per-thumb sums is kept apart
         return CollectData(stats, timing, tuning)
     }
 

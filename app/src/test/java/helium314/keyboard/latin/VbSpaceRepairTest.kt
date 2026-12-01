@@ -285,6 +285,25 @@ class VbSpaceRepairTest : VbInputHarness() {
         assertTrue(!dev.vibeboard.typing.Handles.follows("\\iff ")); assertTrue(!dev.vibeboard.typing.Handles.follows("a\\b"))
     }
 
+    @Test fun shiftOnASplitSetsTheCaseOfItsLastWordOnly() {
+        fun shifted(act: () -> Unit) {
+            setText("")
+            glued("hello", "world"); type(" ")
+            backspace()
+            assertEquals("hello world", text)
+            FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET_MANUAL_SHIFTED
+            latinIME.onEvent(helium314.keyboard.event.Event.createSoftwareKeypressEvent(helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode.SHIFT, 0, -1, -1, false))
+            handleMessages()
+            assertEquals(listOf("world", "World", "hellobworld", "hello world"), strip, "the typed string and the split are restored in exactly this form")
+            act()
+            FakeKeyboard.element = helium314.keyboard.keyboard.KeyboardElement.ALPHABET
+        }
+        shifted { pick("World"); assertEquals("hello World", text.trimEnd()) }
+        shifted { type(" "); assertEquals("hello World ", text) }
+        shifted { pick("hello world"); assertEquals("hello world", text.trimEnd()) }
+        shifted { pick("hellobworld"); assertEquals("hellobworld", text.trimEnd()) }
+    }
+
     @Test fun pickingTheSplitItselfAfterBackspaceChangesNothing() {
         glued("hello", "world"); type(" ")
         backspace()
