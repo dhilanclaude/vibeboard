@@ -24,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -166,6 +167,21 @@ class VbEmailTest : VbInputHarness() {
         assertEquals(listOf("see", "you", "then", "hello", "world"), learned().filter { it in setOf("see", "you", "then", "hello", "world") })
         repeat(2) { type("@john_smith ") }
         assertTrue(known('@').any { it.startsWith("john") }, known('@').toString()); assertTrue(addresses().isEmpty())
+    }
+
+    @Test fun anAddressTypedOnceIsListedMarkedTypedOnceAndForgottenWithEveryCopy() {
+        type("to sam@example.com now ")
+        assertTrue(addresses().isEmpty(), "not offered before its second use")
+        val items = dev.vibeboard.personal.LearnedEntries.load(latinIME).filter { it.kind == dev.vibeboard.personal.LearnedKind.ADDRESSES }
+        assertEquals(listOf("sam@example.com"), items.map { it.text }, "stored at the first typing, so listed at the first typing")
+        assertTrue(items[0].detail.endsWith("*"), "marked as typed once: ${items[0].detail}")
+        dev.vibeboard.personal.LearnedEntries.forget(latinIME, items[0])
+        assertEquals(0, uses("sam@example.com")); assertTrue(words().none { it.contains("sam@") })
+        assertTrue(dev.vibeboard.personal.LearnedEntries.load(latinIME).none { it.kind == dev.vibeboard.personal.LearnedKind.ADDRESSES })
+        repeat(2) { setText(""); type("to sam@example.com now ") }
+        val twice = dev.vibeboard.personal.LearnedEntries.load(latinIME).filter { it.kind == dev.vibeboard.personal.LearnedKind.ADDRESSES }
+        assertEquals(1, twice.size); assertFalse(twice[0].detail.endsWith("*"), "typed twice: no longer marked")
+        assertEquals(setOf("sam@example.com"), addresses(), "offering still starts at the second use")
     }
 
     @Test fun forgottenLikeAnyEntry() {

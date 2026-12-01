@@ -56,7 +56,7 @@ class ClipboardHistoryManager(
         clipboardManager.addPrimaryClipChangedListener(this)
         clipboardDao = ClipboardDao.getInstance(latinIME)
         if (latinIME.mSettings.current.mClipboardHistoryEnabled)
-            fetchPrimaryClip()
+            fetchPrimaryClip(atStart = true)
     }
 
     fun onDestroy() {
@@ -67,15 +67,35 @@ class ClipboardHistoryManager(
         vbOnCopy() // vibeboard
         // Make sure we read clipboard content only if history settings is set
         if (latinIME.mSettings.current.mClipboardHistoryEnabled) {
-            fetchPrimaryClip()
+            fetchPrimaryClip(atStart = false)
             dontShowCurrentSuggestion = false
-        }
+        } else vbMarkPrivateClip() // vibeboard: a clip copied in a private field stays unrecorded even if the history is switched on later
+    }
+
+    // vibeboard: a clip that was first seen while a private field (password, no personalized learning, incognito) was in use is never recorded later. The keyboard
+    // reads the clip that is already on the clipboard when it starts (a restart, or the incognito switch turned off), and then no field is in view; so the clip's
+    // time stamp (the number Android gives it when it is copied: no text, no hash of the text) is kept in a preference when it is seen in a private field, and a
+    // clip with that stamp is not recorded (PrivateClipMark).
+    private fun vbClipStamp(description: ClipDescription?): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) (description?.timestamp ?: 0L) else 0L
+
+    private fun vbKeepPrivateStamp(stamp: Long?) {
+        if (stamp == null) return
+        val p = latinIME.prefs()
+        if (p.getLong(dev.vibeboard.personal.PrivateClipMark.PREF, 0L) != stamp) p.edit().putLong(dev.vibeboard.personal.PrivateClipMark.PREF, stamp).apply()
+    }
+
+    /** a copy while the history is off: only the field and the clip's description are looked at, never its content */
+    private fun vbMarkPrivateClip() {
+        if (dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, null)) return
+        val description = try { clipboardManager.primaryClipDescription } catch (e: Exception) { null }
+        vbKeepPrivateStamp(dev.vibeboard.personal.PrivateClipMark.toKeep(false, vbClipStamp(description)))
     }
 
     // todo for later
     //  setting whether to store sensitive clip data?
     //  care about other clip items than first?
-    private fun fetchPrimaryClip() {
+    private fun fetchPrimaryClip(atStart: Boolean) {
         if (tempPrimaryClip) return // avoid updating history
         val clipData = clipboardManager.primaryClip ?: return
         if (clipData.itemCount == 0) return
@@ -83,7 +103,13 @@ class ClipboardHistoryManager(
         val description = clipData.description ?: return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         // vibeboard: nothing is kept from private fields (see ClipRule); the clip is still in the system clipboard and can be pasted
-        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description))) return
+        val stamp = vbClipStamp(description)
+        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description))) {
+            vbKeepPrivateStamp(dev.vibeboard.personal.PrivateClipMark.toKeep(false, stamp))
+            return
+        }
+        // vibeboard: nor a clip that was first seen in a private field, when it is read again at the start of the keyboard
+        if (!dev.vibeboard.personal.PrivateClipMark.mayRecord(stamp, latinIME.prefs().getLong(dev.vibeboard.personal.PrivateClipMark.PREF, 0L), atStart)) return
 
         if (description.hasMimeType("text/*")) {
             val content = clipItem.coerceToText(latinIME)

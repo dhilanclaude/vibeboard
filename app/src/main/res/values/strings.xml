@@ -1607,6 +1607,7 @@ New dictionary:
     <string name="vb_learned_kind_corrections">Corrections</string>
     <string name="vb_learned_detail_uses">Uses: %1$s</string>
     <string name="vb_learned_detail_once">Uses: %1$s (not used for suggestions yet)</string>
+    <string name="vb_learned_detail_typed_once">Typed once (not offered yet)</string>
     <string name="vb_recommended_title">Use the recommended defaults</string>
     <string name="vb_recommended_summary">Settings that Vibeboard kept at their earlier values when it was updated follow the recommended defaults again, now and in later versions. What the keyboard learned stays.</string>
     <string name="vb_recommended_none">Nothing to change: every setting already follows the recommended defaults.</string>
