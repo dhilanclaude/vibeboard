@@ -23,6 +23,8 @@ class ScoreLayoutDriftTest {
         assertEquals(nativeHeader, ScoreLayout.HEADER, "native header size v ScoreLayout.HEADER")
         val f = NativeBackend::class.java.getDeclaredField("SCORE_HEADER").also { it.isAccessible = true }
         assertEquals(nativeHeader, f.getInt(null), "native header size v NativeBackend.SCORE_HEADER")
+        val g = NativeBackend::class.java.getDeclaredField("SCORE_STRIDE").also { it.isAccessible = true }
+        assertEquals(ScoreLayout.PER_WORD, g.getInt(null), "per-word numbers v NativeBackend.SCORE_STRIDE")
         assertTrue(nativeHeader > 0)
     }
 }

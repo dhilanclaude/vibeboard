@@ -98,6 +98,8 @@ struct WordScore {
     float first_lp = -INFINITY;  // log P(first token | context)
     float lp = -INFINITY;        // log P(all tokens, then the word ends | context); -inf if not scorable
     int n_tokens = 0;
+    // P(the next token begins with a comma / a period / a space) after the word's last token (the row that gives the word its end probability); -1: not known
+    float end_c = -1.0f, end_p = -1.0f, end_s = -1.0f;
 };
 
 struct ScoreStats {
@@ -255,6 +257,7 @@ private:
         int seq = -1;
         double cum = 0;
         float end_lp = -INFINITY;
+        float odds[3] = {-1.0f, -1.0f, -1.0f};   // word-end odds of the row (comma, period, space)
         std::string text;        // next_words: word text so far (after the lead)
     };
     struct Tree {
@@ -288,7 +291,7 @@ private:
     MemoCtx *memo_find(bool create);
     int node_budget() const;
     bool continuation_tokens(const std::string &word, std::vector<Token> &out) const;
-    void row_stats(const float *logits, float &lse, float &end_lp) const;
+    void row_stats(const float *logits, float &lse, float &end_lp, float *odds = nullptr) const;
     void row_stats_exact(const float *logits, double &lse, double &end_lp) const;
 
     Config cfg_;
@@ -302,6 +305,7 @@ private:
 
     std::vector<std::string> pieces_;
     std::vector<uint8_t> is_end_;       // token ends the current word (starts with space/punctuation/newline, or EOG)
+    std::vector<uint8_t> cls_;          // piece begins with a comma (1), a period (2) or a space (4): the word-end odds
     std::vector<uint8_t> start_plain_;  // piece begins with a word character (candidate without leading space)
     std::vector<uint8_t> start_space_;  // piece is a space followed by a word character
     std::vector<Token> prefix_;         // BOS + priming tokens

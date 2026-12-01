@@ -98,6 +98,8 @@ class LlmGlueCore(
      */
     private class Request(val id: Long, val context: String, val words: List<String>, val at: Long, val hbCount: Int = words.size, val extra: List<String> = emptyList(),
                           val cascade: ((DoubleArray?, Double) -> Unit)? = null,
+                          /** a cascade request: the word-end odds (comma, period, space per word, -1 where not known) of its words, before [cascade] (null: not wanted) */
+                          val ends: ((FloatArray) -> Unit)? = null,
                           /** the position of the word in its field and sentence (buckets), and for a cascade request the tuning event of the word (0 none) */
                           val shape: dev.vibeboard.engine.predict.ContextShape? = null, val event: Long = 0,
                           /** a shadow request: 1 / the chance that its word was scored ([shadowWeight]) */
@@ -306,11 +308,14 @@ class LlmGlueCore(
      * its first priority ([Purpose.DECISION]): it waits only for a running decision or context evaluation; a running prediction or shadow scoring is aborted for it (the
      * shadow scoring runs again afterwards). A newer cascade request replaces one that is still waiting.
      */
-    fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
+    fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) = submitCascade(context, words, null, done)
+
+    /** with [ends]: the word-end odds of the words are handed over before [done] (docs section 134) */
+    fun submitCascade(context: String, words: List<String>, ends: ((FloatArray) -> Unit)?, done: (DoubleArray?, Double) -> Unit) {
         val r: Request
         val evicted = ArrayList<Request>(1)
         synchronized(lock) {
-            r = Request(--cascadeIds, context, words, nowMs(), cascade = done, shape = shapeOf(context), event = currentEventId())
+            r = Request(--cascadeIds, context, words, nowMs(), cascade = done, ends = ends, shape = shapeOf(context), event = currentEventId())
             cascadeOut[r.id] = r
             // the engine answers every request; a lost answer must not keep its entry forever
             while (cascadeOut.size > MAX_CASCADE_OUT) { val k = cascadeOut.keys.first(); cascadeOut.remove(k)?.let { evicted.add(it) } }
@@ -402,6 +407,7 @@ class LlmGlueCore(
                     // the cascade's request: its scores go to its own callback; nothing is attached to an event
                     val scores = DoubleArray(req.words.size) { i -> result.candidates.getOrNull(i)?.wholeWordLogProb?.toDouble()?.takeIf { it.isFinite() } ?: Double.NEGATIVE_INFINITY }
                     if (!result.contextFull) warmAt = nowMs()
+                    req.ends?.let { e -> try { e(FloatArray(3 * req.words.size) { j -> result.candidates.getOrNull(j / 3)?.let { c -> if (c.wholeWordLogProb.isFinite()) (if (j % 3 == 0) c.endComma else if (j % 3 == 1) c.endPeriod else c.endSpace) else -1f } ?: -1f }) } catch (_: Throwable) {} }
                     if (req.event != 0L) sink.attachCtx(req.event, ctxOf(2, result, req.shape))
                     sink.timing("llm_cascade_context", result.contextMs.toFloat(), result.tokensEvaluated)
                     sink.timing("llm_cascade_score", result.scoreMs.toFloat(), req.words.size)
@@ -593,9 +599,11 @@ object LlmGlue {
     @JvmStatic fun prefetchContext(context: String) { try { core.prefetch(context) } catch (_: Throwable) {} }
 
     /** Queues the cascade's request (never blocks, never runs the model here); see [LlmGlueCore.submitCascade]. */
-    @JvmStatic fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) {
+    @JvmStatic fun submitCascade(context: String, words: List<String>, done: (DoubleArray?, Double) -> Unit) = submitCascade(context, words, null, done)
+
+    @JvmStatic fun submitCascade(context: String, words: List<String>, ends: ((FloatArray) -> Unit)?, done: (DoubleArray?, Double) -> Unit) {
         val c = Cpu.begin()
-        try { core.submitCascade(context, words, done) } catch (_: Throwable) { try { done(null, 0.0) } catch (_: Throwable) {} }
+        try { core.submitCascade(context, words, ends, done) } catch (_: Throwable) { try { done(null, 0.0) } catch (_: Throwable) {} }
         Cpu.end(Cpu.Stage.LLM_GLUE_DECISION, c)
     }
 
