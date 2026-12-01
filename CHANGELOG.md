@@ -19,6 +19,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   after a space. The list is built in (English, about 3,900 words and phrases) and replaces the emoji dictionary in English suggestions; other languages
   use an installed emoji dictionary. With a language model, its estimate of how likely an emoji is at this point in the text makes an emoji more or less
   likely to be shown. Suggestions, autocorrection and what Space inserts do not change. Emoji search is as it was.
+- **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
+- **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
+  "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still
+  one tap away in the suggestion strip. (One exception stays: a correction that changes the word's length, such as "helo" to "hello", still continues
+  from the typed letters when the next character is a letter, for the stray Space repair.)
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard

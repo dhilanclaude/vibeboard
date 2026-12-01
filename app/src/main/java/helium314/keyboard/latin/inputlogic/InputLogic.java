@@ -1749,7 +1749,7 @@ public final class InputLogic {
         if (isComposingWord) {
             // vibeboard: a corrected word re-opened over its Space and continued at its end continues from the string that was typed (dev.vibeboard.shadow.StrayJoin)
             if (dev.vibeboard.shadow.StrayJoin.active() && mWordComposer.isResumedFromMemory()) {
-                final String vbTyped = mVbWordMemory.continueTyped(mWordComposer);
+                final String vbTyped = mVbWordMemory.continueTyped(mWordComposer, codePoint);
                 if (vbTyped != null) {
                     mConnection.setComposingText(vbTyped, 1);
                     VbCollect.resumedAsTyped(vbTyped);

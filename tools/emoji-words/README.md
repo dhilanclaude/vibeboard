@@ -12,5 +12,5 @@ emoji are as good or where people mean another one, and names the words that get
 
 The strength says how much the word speaks for the emoji: how well it fits (by hand, name, alias, keyword; `weak` lines of `preferred-en.txt`: less), how much the emoji is used
 (the `popular` lines), and how rare the word is in the keyboard's English dictionary ("time" is written for many reasons, "pizza" for one). One more is twice the weight; words
-below 1 are left out. The scale is a judgment, not a fit (docs/engine-decoder.md, section 139).
+below 1 are left out. The scale is a judgment, not a fit (docs/engine-decoder.md, section 141).
 Sources and licenses: NOTICE, item 9.
