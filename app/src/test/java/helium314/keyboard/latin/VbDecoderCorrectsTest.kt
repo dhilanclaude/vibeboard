@@ -332,7 +332,7 @@ class VbDecoderCorrectsTest : VbInputHarness() {
             var rounds = 0
             while (rounds++ < 1000) {
                 if (deliverEditorUpdates()) continue
-                val m = if (vbMessages.isNotEmpty()) vbMessages.removeAt(0) else if (vbDelayedMessages.isNotEmpty()) vbDelayedMessages.removeAt(0) else break
+                val m = vbNextMessage() ?: break
                 latinIME.mHandler.handleMessage(m)
             }
         }.get()
@@ -550,9 +550,9 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         DecoderShadow.inlineForTest = false
         DecoderShadow.installNgramForTest(tinyAsset())
         try {
-            repeat(12) { slippedCat(); type(" ") }
-            val deadline = System.currentTimeMillis() + 10_000
-            while (System.currentTimeMillis() < deadline && events().size < 10) Thread.sleep(20)
+            // an event takes the decoder thread's numbers only while the collection keeps it open (two committed words later it is closed): so the test lets the thread finish each word before it types the next
+            // (a thread that fell behind on a loaded machine found the earlier events closed and attached to 9 of 12 once); what is asserted is unchanged
+            repeat(12) { slippedCat(); type(" "); DecoderShadow.awaitDecoderForTest() }
             assertTrue(events().size >= 10, "the decoder thread attached its numbers to the events (the open ones are not in the ring yet): ${events().size}")
             val th = DecoderShadow.lastRunThread
             assertEquals("vb-decoder", th?.name); assertTrue(th !== Thread.currentThread())

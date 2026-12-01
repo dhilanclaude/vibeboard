@@ -45,7 +45,7 @@ class RegionBordersTest {
         }
         return out
     }
-    private val printedCache = HashMap<KeyboardGeometry, IntArray>()
+    private val printedCache = java.util.concurrent.ConcurrentHashMap<KeyboardGeometry, IntArray>()
 
     private fun randomPrior(rnd: Random): KeyPrior {
         val lexNext = DoubleArray(KeyPrior.CODES.size)
@@ -54,7 +54,11 @@ class RegionBordersTest {
         return KeyPrior.mix(lexNext, lexNext.sum(), 0.001 + 0.3 * rnd.nextDouble(), KeyPriorParams(), 1)
     }
 
-    private fun build(geo: KeyboardGeometry, rnd: Random, mode: TapMode, priorKind: Int, offsets: Boolean): Map {
+    /** everything of a map that draws on [rnd] (the sequence of draws is the order of the loops that call [plan]); [render] then needs no random numbers and can run on any thread */
+    private class Plan(val geo: KeyboardGeometry, val cands: IntArray, val prior: KeyPrior?, val offsets: HashMap<Int, DoubleArray>, val edges: HashMap<Int, Double>,
+                       val sigma: Double, val sigmaYP: Double, val mode: TapMode, val withOffsets: Boolean)
+
+    private fun plan(geo: KeyboardGeometry, rnd: Random, mode: TapMode, priorKind: Int, offsets: Boolean): Plan {
         val cands = TapField.candidates(geo)
         val prior = when (priorKind) {
             0 -> null
@@ -68,15 +72,23 @@ class RegionBordersTest {
             m[k.code] = doubleArrayOf((rnd.nextDouble() - 0.5) * 0.4 * geo.pitch, (rnd.nextDouble() - 0.5) * 0.4 * geo.pitch)
             if (k.isLetter && abs(k.cy + k.h / 2 - barTop) <= 3.0 && rnd.nextInt(4) != 0) edges[k.code] = rnd.nextDouble() * 0.30 * geo.pitch
         }
-        // the bar rule (TapFieldParams.barOffMarks) is left out of these random maps: it changes only the bottom row, but the tracer's accuracy bound (6.5 px) is a threshold on a heuristic that one map in 112 crosses with any change near a junction (a line between 6 and u far from the bottom row, 7.6 px instead of under 6.5); the drawn shape of the rule is held to the decision by KeyTargetModesTest (overlay exact) and the AtRest guards (drawn)
-        val tf = TapField(geo, cands, { m[it] }, 0.15 + 0.2 * rnd.nextDouble(), prior, TapFieldParams.of(mode, 0.5)!!.withBarOffMarks(false), sigmaYP = 0.15 + 0.2 * rnd.nextDouble(),
-            spaceEdge = if (offsets) { c -> edges[c] ?: 0.0 } else null)
+        val sigma = 0.15 + 0.2 * rnd.nextDouble(); val sigmaYP = 0.15 + 0.2 * rnd.nextDouble()
+        return Plan(geo, cands, prior, m, edges, sigma, sigmaYP, mode, offsets)
+    }
+
+    private fun render(pl: Plan): Map {
+        val geo = pl.geo; val m = pl.offsets; val edges = pl.edges
+        // the bar rule (TapFieldParams.barOffMarks) is left out of these random maps: it changes only the bottom row, but the tracer's accuracy bound (6.5 px) is a threshold on a heuristic that one map in 112 crosses with any change near a junction (a line between 6 and u far from the bottom row, 7.6 px instead of under 6.5); the drawn shape of the rule is held to the decision by KeyTargetModesTest (overlay exact) and the guards (drawn)
+        val tf = TapField(geo, pl.cands, { m[it] }, pl.sigma, pl.prior, TapFieldParams.of(pl.mode, 0.5)!!.withBarOffMarks(false), sigmaYP = pl.sigmaYP,
+            spaceEdge = if (pl.withOffsets) { c -> edges[c] ?: 0.0 } else null)
         val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()
         val printed = printedCache.getOrPut(geo) { printedGrid(geo, w, h) }
         val g = IntArray(w * h) { tf.decide((it % w).toDouble(), (it / w).toDouble(), printed[it]) }
-        val set = cands.toHashSet()
+        val set = pl.cands.toHashSet()
         return Map(geo, tf, w, h, g) { set.contains(it) }
     }
+
+    private fun build(geo: KeyboardGeometry, rnd: Random, mode: TapMode, priorKind: Int, offsets: Boolean): Map = render(plan(geo, rnd, mode, priorKind, offsets))
 
     private fun fast(m: Map): RegionBorders {
         val seedX = IntArray(m.geo.keys.size) { m.geo.keys[it].cx.toInt().coerceIn(0, m.w - 1) }
@@ -149,11 +161,17 @@ class RegionBordersTest {
         val rnd = Random(2611)
         var farSum = 0L; var exactSum = 0L; var beyond2 = 0; var maps = 0; var worstCover = 0.0; var worstSpur = 0.0; var evalsSum = 0L; var evalsMax = 0; var incomplete = 0; var missedTotal = 0
         val bad = ArrayList<String>(); var shown = 0
+        // the random draws of every map come first, in the order of the loops (plan); the maps are then drawn and scored on every core (Sweep) and added up in that order
+        class Case(val name: String, val mode: TapMode, val kind: Int, val offsets: Boolean, val rep: Int, val plan: Plan)
+        val cases = ArrayList<Case>()
         for ((name, geo) in layouts) for (mode in listOf(TapMode.PROTECTED, TapMode.FREE)) for (kind in 0..3) for (offsets in listOf(false, true)) for (rep in 0 until 2) {
             if (kind == 0 && rep > 0) continue
-            val m = build(geo, rnd, mode, kind, offsets)
-            val b = fast(m)
-            val s = score(m, b)
+            cases += Case(name, mode, kind, offsets, rep, plan(geo, rnd, mode, kind, offsets))
+        }
+        val results = Sweep.map(cases) { c -> val m = render(c.plan); val b = fast(m); b to score(m, b) }
+        for ((ci, c) in cases.withIndex()) {
+            val name = c.name; val mode = c.mode; val kind = c.kind; val offsets = c.offsets; val rep = c.rep
+            val (b, s) = results[ci]
             maps++; farSum += s.farPoints; exactSum += s.exactPoints; beyond2 += if (s.cover > TOL || s.spurious > TOL) 1 else 0; evalsSum += b.evals; evalsMax = maxOf(evalsMax, b.evals); if (!b.complete) incomplete++
             worstCover = maxOf(worstCover, s.cover); worstSpur = maxOf(worstSpur, s.spurious); missedTotal += s.missed.size
             if ((s.cover > 3.1 || s.spurious > 3.1) && shown++ < 6) println("REGIONBORDERS detail $name $mode prior $kind offsets $offsets: ${s.detail}")
@@ -263,13 +281,19 @@ class RegionBordersTest {
         var oldBad = 0
         val bad = ArrayList<String>()
         val strayBorders = ArrayList<String>()   // Balanced maps whose only fault is a drawn border without a counterpart in the decision (a small second piece of cap 6)
-        for ((name, geo) in layouts) for (g in listOf(0.5, 1.0, 2.0)) for (kind in listOf("free-old", "free", "balanced", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b')) for (narrow in listOf(false, true)) {
-            val core = kind == "balanced" || kind == "protected"
+        // the random draws come first, in the order of the loops (one width each in a map that is not "narrow"); the maps are then drawn and scored on every core (Sweep) and added up in that order
+        class CoveredCase(val name: String, val geo: KeyboardGeometry, val g: Double, val kind: String, val c: Char, val narrow: Boolean, val sigma: Double)
+        class CoveredRow(val b: RegionBorders, val s: Score, val drawnWithoutArea: List<Int>, val gone: Int, val allLetters: Boolean, val shape: String?)
+        val cases = ArrayList<CoveredCase>()
+        for ((name, geo) in layouts) for (g in listOf(0.5, 1.0, 2.0)) for (kind in listOf("free-old", "free", "balanced", "protected")) for (c in listOf('e', 'v', 's', 'n', 'h', 'b')) for (narrow in listOf(false, true))
+            cases += CoveredCase(name, geo, g, kind, c, narrow, if (narrow) 0.0 else 0.2 + 0.05 * rnd.nextDouble())
+        val rows = Sweep.map(cases) { k ->
+            val name = k.name; val geo = k.geo; val g = k.g; val kind = k.kind; val c = k.c; val narrow = k.narrow
             val cands = TapField.candidates(geo)
             val prior = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == c.code) 0.9999 else 0.0 }, 0.0, 1)
             val p = when (kind) { "free" -> TapFieldParams.free(g); "balanced" -> TapFieldParams.balanced(g); "protected" -> TapFieldParams.protected(g); else -> TapFieldParams.freeWithoutCore(g) }
             val tf = if (narrow) TapField(geo, cands, { null }, 0.15, prior, p, sigmaYP = 0.15, slip = TapField.MAX_SLIP)   // an emulator's exact taps: both widths at the floor
-                else TapField(geo, cands, { null }, 0.2 + 0.05 * rnd.nextDouble(), prior, p, sigmaYP = 0.25, slip = 0.01)
+                else TapField(geo, cands, { null }, k.sigma, prior, p, sigmaYP = 0.25, slip = 0.01)
             val w = geo.widthPx.toInt(); val h = geo.keys.maxOf { it.cy + it.h / 2 }.toInt()
             val printed = printedCache.getOrPut(geo) { printedGrid(geo, w, h) }
             val grid = IntArray(w * h) { tf.decide((it % w).toDouble(), (it / w).toDouble(), printed[it]) }
@@ -277,15 +301,22 @@ class RegionBordersTest {
             val m = Map(geo, tf, w, h, grid) { set.contains(it) }
             val b = fast(m); val s = score(m, b)
             val present = grid.toHashSet()
-            if (name.startsWith("phone") && (c == 'h' || c == 'b' || c == 's') && g <= 1.0) { val rc = RegionCheck.check(grid, w, h, minWidth = 6, tipPx = 3, crumbsOk = false); println("REGIONBORDERS shape $kind gamma $g '$c': ${rc.problems.size} problems ${rc.problems.take(5)}") }
+            val shape = if (name.startsWith("phone") && (c == 'h' || c == 'b' || c == 's') && g <= 1.0) { val rc = RegionCheck.check(grid, w, h, minWidth = 6, tipPx = 3, crumbsOk = false); "REGIONBORDERS shape $kind gamma $g '$c': ${rc.problems.size} problems ${rc.problems.take(5)}" } else null
             val drawnWithoutArea = b.labels().filter { it !in present && set.contains(it) }
-            gone += geo.keys.count { it.isLetter && it.code !in present }
+            CoveredRow(b, s, drawnWithoutArea, geo.keys.count { it.isLetter && it.code !in present }, geo.keys.filter { it.isLetter }.all { it.code in present }, shape)
+        }
+        for ((ci, k) in cases.withIndex()) {
+            val name = k.name; val geo = k.geo; val g = k.g; val kind = k.kind; val c = k.c; val narrow = k.narrow
+            val row = rows[ci]; val b = row.b; val s = row.s; val drawnWithoutArea = row.drawnWithoutArea
+            val core = kind == "balanced" || kind == "protected"
+            row.shape?.let { println(it) }
+            gone += row.gone
             maps++; farSum += s.farPoints; exactSum += s.exactPoints; worst = maxOf(worst, s.cover, s.spurious)
             if (kind == "free-old" && (s.cover > HARD || s.spurious > HARD || s.missed.isNotEmpty())) oldBad++
             else if (s.cover > HARD || s.spurious > HARD || s.missed.isNotEmpty() || !b.complete || drawnWithoutArea.isNotEmpty())
                 (if (kind == "balanced" && s.cover <= HARD && s.missed.isEmpty() && b.complete && drawnWithoutArea.isEmpty()) strayBorders else bad).add("$name gamma $g $kind '$c' narrow $narrow: cover %.2f spurious %.2f missed ${s.missed} complete ${b.complete} drawn without area $drawnWithoutArea".format(s.cover, s.spurious))
             if ((s.cover > HARD || s.spurious > HARD) && bad.size <= 4) println("REGIONBORDERS covered detail $name gamma $g $kind '$c' lines ${b.lines.size}: ${s.detail.take(6)}")
-            if (core) assertTrue(geo.keys.filter { it.isLetter }.all { it.code in present }, "$name gamma $g '$c': with the core every letter keeps an area")
+            if (core) assertTrue(row.allLetters, "$name gamma $g '$c': with the core every letter keeps an area")
         }
         bad.forEach { println("REGIONBORDERS covered BAD $it") }
         println("REGIONBORDERS covered keys: $maps maps, exact border pixels beyond ${TOL} px: $farSum of $exactSum, worst %.2f px, letters without any area (all maps without the core): $gone; maps of the former Free (no cap, no core) the lines miss by more than ${HARD} px: $oldBad".format(worst))

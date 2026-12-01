@@ -680,6 +680,9 @@ object VbCollect {
 
     // ---- touch capture
 
+    /** tests: returns when everything queued on the collection's thread so far has run (a timeout of 30 s only guards against a hang) */
+    @JvmStatic fun drainForTest() { val r = rt ?: return; try { r.executor.submit {}.get(30, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+
     /** Runs [block] on the low-priority thread of the collection (for work that needs the statistics but not the main thread). */
     @JvmStatic fun background(block: Runnable) {
         val r = rt ?: return

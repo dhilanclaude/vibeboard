@@ -33,5 +33,7 @@ dependencies {
 // optional end-to-end test against the real model: -Pvb.llm.lib=<libvb_llm.so built from llm/> -Pvb.llm.model=<gguf>
 tasks.test {
     timeout.set(Duration.ofMinutes(45))   // a hung test run must fail the build, not stall it
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 8)
+    maxHeapSize = "2g"
     for (p in listOf("vb.llm.lib", "vb.llm.model")) providers.gradleProperty(p).orNull?.let { systemProperty(p, it) }
 }

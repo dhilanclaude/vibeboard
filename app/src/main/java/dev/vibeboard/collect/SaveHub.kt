@@ -102,6 +102,9 @@ class SaveCoordinator(private val policy: SavePolicy, private val clock: () -> L
         }
     }
 
+    /** tests only ([SaveHub.resetForTest]): forgets every pending change and poster and cancels the timer, so that a round that a previous test left waiting cannot fire in the next one */
+    fun discard() = synchronized(this) { pending?.cancel(); pending = null; pendingDue = -1L; policy.takeAll(); posters.clear() }
+
     /** the keyboard is on screen (a field started) */
     fun shown() = synchronized(this) { policy.shown(); rearm() }
 
@@ -144,15 +147,39 @@ class SaveCoordinator(private val policy: SavePolicy, private val clock: () -> L
 
 /** The production hub: one daemon thread that only keeps time. */
 object SaveHub {
+    /**
+     * The unit tests' JVM (the Gradle test task sets the property) runs the hub by hand: the timer never fires, rounds happen only at [flushAll] and [flushForTest].
+     * Otherwise a round that a test left waiting (20 seconds after a keyboard hide, 30 seconds for the capitals and corrections) fires in whatever test happens
+     * to be running 20 seconds later, writes the stores of the moment and changes the files that test is comparing (VbPrivateFieldsTest): wall-clock
+     * dependence between tests. The product never sets the property.
+     */
+    private val manual = System.getProperty("vb.savehub.manual") == "true"
     private val timer = object : SaveTimer {
         private val ex by lazy { ScheduledThreadPoolExecutor(1) { r -> Thread(r, "vb-save-hub").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }.also { it.removeOnCancelPolicy = true } }
         override fun after(delayMs: Long, job: Runnable): SaveTimer.Cancellable {
+            if (manual) return object : SaveTimer.Cancellable { override fun cancel() {} }
             val f: ScheduledFuture<*> = ex.schedule(job, delayMs, TimeUnit.MILLISECONDS)
             return object : SaveTimer.Cancellable { override fun cancel() { f.cancel(false) } }
         }
     }
     @Volatile private var counter: (String) -> Unit = { n -> try { VbCollect.countOnly(n) } catch (_: Throwable) {} }
     private val coordinator by lazy { SaveCoordinator(SavePolicy(gaps = SavePolicy.PRODUCTION_GAPS), { System.nanoTime() / 1_000_000L }, timer) { counter(it) } }
+
+    /** tests: forgets what is waiting to be written (from earlier tests) and every poster */
+    @JvmStatic fun resetForTest() = coordinator.discard()
+
+    /**
+     * tests: writes every store that changed NOW and returns when the writes are done, on every store's own thread (the posters only hand the write over,
+     * so a test that reads a store file or fingerprints the files must wait for them). Not counted, like an export.
+     */
+    @JvmStatic fun flushForTest() {
+        coordinator.flushAll("export")
+        VbCollect.drainForTest()
+        dev.vibeboard.typing.CorrStore.drainForTest()
+        dev.vibeboard.typing.CapsStore.drainForTest()
+        VbLearner.drainForTest()
+        dev.vibeboard.personal.VbPersonal.drainForTest()
+    }
 
     /** a store changed ([name]: collector, learner, personal, caps, corrections); [poster] hands its write to its own thread */
     @JvmStatic fun dirty(name: String, poster: () -> Unit) = coordinator.dirty(name, poster)
