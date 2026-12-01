@@ -218,4 +218,89 @@ class PostureStoreTest {
         assertEquals(0L, stats.counter(week, "posture.switches"), "the switch counter reads the posture as before")
         assertTrue(dev.vibeboard.collect.ui.postureShares(listOf(0L, 0L, 0L, 20L)).contains("one thumb, side unknown 100.0 %"))
     }
+
+    // ---- unknown-side taps and the per-thumb sums (docs/engine-decoder.md section 137)
+
+    private val sig get() = TestKb.geometry.profile.signature
+    private fun bothRounds(stats: StatsStore) {
+        val rows = listOf(IntArray(VbPosture.CALIB_FIELDS.size) { it })
+        stats.setCalibration(1, rows); stats.setCalibration(2, rows)
+    }
+    private fun slotWeight(stats: StatsStore, slot: Int) = stats.postureCells.filterKeys { it.posture == slot }.values.sumOf { it[0] }
+    /** n taps of the posterior [post], landing [shift] key pitches to the right of where the synthetic typist lands */
+    private fun shifted(stats: StatsStore, gen: SyntheticTyper, n: Int, post: FloatArray, shift: Double) {
+        repeat(n) { i ->
+            val code = gen.alphabet[i % gen.alphabet.length].code
+            val t0 = gen.tap(code, 150)
+            val t = Tap(code, t0.x + (shift * TestKb.P).toFloat(), t0.y, t0.downMs, TestKb.geometry, 0, 20f, 15f, 0.1f, 0.4f)
+            t.upMs = t0.upMs; t.posture = post
+            stats.addLabelled(listOf(TapLabel(t, code, PosClass.INNER, 5, false)), Tier.PLAIN, week, false)
+        }
+    }
+    private fun meanDx(stats: StatsStore, posture: Int): Double {
+        val s = stats.postureSums(sig, posture).values
+        return s.sumOf { it[1] } / s.sumOf { it[0] }
+    }
+
+    @Test fun beforeCalibrationUnknownSideTapsStillEnterThePerThumbSumsAsToday() {
+        val stats = StatsStore(Random(11))
+        labelled(stats, 100, floatArrayOf(0.2f, 0.4f, 0.4f))
+        assertEquals(40.0, stats.postureSums(sig, 1).values.sumOf { it[0] }, 1e-3)
+        assertEquals(40.0, stats.postureSums(sig, 2).values.sumOf { it[0] }, 1e-3)
+        assertEquals(40.0, slotWeight(stats, StatsStore.UNKNOWN_SLOT), 1e-3, "kept apart from the side-known sums")
+        assertEquals(0.0, slotWeight(stats, 1), 1e-9)
+    }
+
+    @Test fun afterCalibrationNewUnknownSideTapsDoNotEnterThePerThumbSums() {
+        val stats = StatsStore(Random(12))
+        bothRounds(stats)
+        labelled(stats, 100, floatArrayOf(0.2f, 0.4f, 0.4f))
+        for (slot in intArrayOf(1, 2, 4, 5)) assertEquals(0.0, slotWeight(stats, slot), 1e-9, "slot $slot")
+        assertEquals(20.0, slotWeight(stats, 0), 1e-3, "the two-thumb part is unchanged")
+        assertTrue(stats.cells.isNotEmpty(), "the pooled centers still learn them")
+        labelled(stats, 100, floatArrayOf(0f, 1f, 0f))
+        assertEquals(100.0, slotWeight(stats, 1), 1e-3, "a side-known tap still enters")
+    }
+
+    @Test fun theUnknownSideSumsFadeByTheHalfLifeAfterCalibration() {
+        val stats = StatsStore(Random(13))
+        labelled(stats, 100, floatArrayOf(0.2f, 0.4f, 0.4f))
+        val before = slotWeight(stats, StatsStore.UNKNOWN_SLOT)
+        labelled(stats, 100, floatArrayOf(0f, 1f, 0f))
+        assertEquals(before, slotWeight(stats, StatsStore.UNKNOWN_SLOT), 1e-9, "no fading before the calibration")
+        bothRounds(stats)
+        labelled(stats, 1000, floatArrayOf(0f, 1f, 0f))
+        val want = before * Math.pow(0.5, 1000 / StatsStore.UNKNOWN_HALF_LIFE)
+        assertEquals(want, slotWeight(stats, StatsStore.UNKNOWN_SLOT), want * 0.01)
+    }
+
+    @Test fun perThumbCentersConvergeToTheSideKnownTapsAfterCalibration() {
+        // unknown-side taps land 0.3 pitch left of the right thumb's side-known taps (+0.1)
+        val truth = StatsStore(Random(14)); shifted(truth, SyntheticTyper(21), 20000, floatArrayOf(0f, 1f, 0f), 0.1)
+        val stats = StatsStore(Random(15))
+        shifted(stats, SyntheticTyper(22), 1000, floatArrayOf(0.2f, 0.4f, 0.4f), -0.3)
+        val mixed = meanDx(stats, 1) - meanDx(truth, 1)
+        bothRounds(stats)
+        shifted(stats, SyntheticTyper(21), 20000, floatArrayOf(0f, 1f, 0f), 0.1)
+        val after = meanDx(stats, 1) - meanDx(truth, 1)
+        assertTrue(Math.abs(mixed) > 0.3, "before: the unknown-side taps are the whole sum ($mixed)")
+        // without the fade 400 of 20400 weight would stay, 0.4 pitch away: 0.0078 off; with it a quarter of that weight is left
+        assertTrue(Math.abs(after) < 0.004, "after 20000 side-known taps the right thumb's mean is the side-known one ($after)")
+    }
+
+    @Test fun anOlderStoreIsSplitByTheShareOfUnknownSideTapsWhenRead() {
+        val stats = StatsStore(Random(16))
+        labelled(stats, 100, floatArrayOf(0f, 1f, 0f))
+        repeat(3) { stats.count(week, "posture.one_side_unknown") }; stats.count(week, "posture.one_side_known")
+        val text = CollectCodec.toText(CollectData(stats, TimingLog { 20779L }, TuningLog { 20779L }))
+        val old = text.replaceFirst("\"schema\":" + CollectCodec.SCHEMA, "\"schema\":50")
+        assertTrue(old != text, "the schema member was found")
+        val back = CollectCodec.fromText(old, { 20779L }).stats
+        assertEquals(25.0, slotWeight(back, 1), 1e-6); assertEquals(75.0, slotWeight(back, StatsStore.UNKNOWN_SLOT), 1e-6)
+        assertEquals(100.0, back.postureSums(sig, 1).values.sumOf { it[0] }, 1e-6, "the right thumb's total is unchanged")
+        val same = CollectCodec.fromText(text, { 20779L }).stats
+        assertEquals(100.0, slotWeight(same, 1), 1e-6, "a current store is not split again")
+        val t2 = CollectCodec.toText(CollectData(back, TimingLog { 20779L }, TuningLog { 20779L }))
+        assertEquals(t2, CollectCodec.toText(CollectCodec.fromText(t2, { 20779L })))
+    }
 }

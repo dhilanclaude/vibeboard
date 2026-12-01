@@ -17,6 +17,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
   learns, is unchanged.
+- **After you calibrate the posture, the keyboard stops learning the thumbs from taps whose side it could not tell.** Change. Taps with one thumb whose side was
+  unknown went half into the right thumb's and half into the left thumb's learned key centers, and stayed there after the calibration. Once both
+  calibration rounds (right thumb and left thumb) exist, new such taps no longer enter those centers, and what they added fades (half in about 10,000
+  taps). What you had learned before is split by how many of your one-thumb taps had an unknown side. Before you calibrate nothing changes; the export holds the
+  split as two more rows of the same numbers (export version 51).
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 
