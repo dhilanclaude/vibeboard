@@ -343,7 +343,9 @@ object KeyPriors {
                    val ngram: KeyPrior = prior, val model: KeyPrior? = null, val modelLive: Boolean = false,
                    cands: IntArray? = null, val ahead: Boolean = false,
                    /** the personal hit regions' offsets of this layout when they are on (the learned centers of the decision function), else null */
-                   val offsets: OffsetTable? = null) {
+                   val offsets: OffsetTable? = null,
+                   /** with "Comma and period odds from the language model" ON: the model's word-end odds (comma, period, space) that were put into [prior] and the values of those three keys before ([endBare]); null: none were */
+                   val endOdds: DoubleArray? = null, val endBare: DoubleArray? = null) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
         /** when it was published (System.nanoTime), for the lead of a touch over it */
         @Volatile var publishedNs = 0L
@@ -918,16 +920,37 @@ object KeyPriors {
 
     /** [p] with the model's word-end odds of [r]'s typed string when the switch is on and the answer is there (never waited for), else [p] itself */
     private fun withWordEnd(p: KeyPrior, r: Request): KeyPrior {
-        if (!punctModel || !punctByTouch || r.ahead || r.noModel || r.slot < 0 || r.typed.length < 2) return p
-        val o = ModelKeyPriors.wordEndFor(r.slot, r.typed) ?: return p
+        if (!punctModel) return p
+        val o = endOddsOf(r) ?: return p
         return PunctuationPrior.applyWordEnd(p, o)
+    }
+
+    /** the model's word-end odds of [r]'s typed string if the rule could use them (comma and period by touch on, a real request, a word of two letters or more, the answer there; never waited for), whatever the switch says: the shadow counters read them with it off too */
+    private fun endOddsOf(r: Request): DoubleArray? {
+        if (!punctByTouch || r.ahead || r.noModel || r.slot < 0 || r.typed.length < 2) return null
+        return ModelKeyPriors.wordEndFor(r.slot, r.typed)
+    }
+
+    /** the values of the comma, period and space keys of [p] (the shadow counters restore them to replay the decision without the odds) */
+    private fun marksOf(p: KeyPrior) = doubleArrayOf(p.prob(','.code), p.prob('.'.code), p.prob(KeyPrior.SPACE))
+
+    /**
+     * The odds and the bare values of the snapshot made from [before] (the prior of the variant that decides) with [after] (the same with the odds put in): null while the switch is off, no odds were
+     * applied, or [before] already carried some (a kept state: its bare values are lost, the shadow counters leave the touch out).
+     */
+    private fun endOf(before: KeyPrior, after: KeyPrior, r: Request): Pair<DoubleArray, DoubleArray>? {
+        if (after === before || before.modelMarks || !after.modelMarks) return null
+        val o = endOddsOf(r) ?: return null
+        return o to marksOf(before)
     }
 
     /**
      * The model's word-end odds for the typed string [typed] of word slot [slot] arrived ([ModelKeyPriors.wordEndArrived], model worker): if the state now is the one of the last request, its snapshot is
-     * computed again so that the next touch has them (an answer that comes after the touch changes nothing for that touch).
+     * computed again so that the next touch has them (an answer that comes after the touch changes nothing for that touch). With the switch off nothing is computed again: the odds changed no prior;
+     * the shadow counters read them at the touch ([noteEnd]).
      */
     fun wordEndArrived(slot: Long, typed: String) {
+        if (!punctModel) return
         val r = lastRequest ?: return
         if (r.slot != slot || r.stateId != state.get() || !r.typed.equals(typed, ignoreCase = true)) return
         if (pending.compareAndSet(null, r)) runner(Runnable { runPending() })
@@ -962,9 +985,11 @@ object KeyPriors {
     /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
     private fun adoptFor(s: Snapshot, r: Request): Snapshot {
         val ng = withWordEnd(s.ngram, r)
-        val model = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false)?.let { withWordEnd(it, r) } } catch (_: Throwable) { null }
+        val mixed = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
+        val model = mixed?.let { withWordEnd(it, r) }
         val live = model != null && ModelKeyPriors.live
-        return Snapshot(r.stateId, s.signature, if (live) model!! else ng, s.touch, s.geometry, ng, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature))
+        val end = if (live) endOf(mixed!!, model!!, r) else endOf(s.ngram, ng, r)
+        return Snapshot(r.stateId, s.signature, if (live) model!! else ng, s.touch, s.geometry, ng, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature), endOdds = end?.first, endBare = end?.second)
     }
 
     /** Main thread: [req] begins; publishes the prior kept for an equal state, or lets a computation ahead for an equal state stand for its job. */
@@ -1192,13 +1217,16 @@ object KeyPriors {
         // the comma and period keys' prior (the decision function's punctuation candidates): the model's marks at a word start, else the n-gram's word end
         val punct = if (r.typed.isEmpty() && !r.ahead && !r.noModel) ModelKeyPriors.punctFor(r.slot) else null
         // with "Comma and period odds from the language model": the model's word-end odds of the typed string, when its answer is there (never waited for)
-        val prior = withWordEnd(PunctuationPrior.apply(prior0, r.typed.isEmpty(), punct), r)
-        val model = model0?.let { withWordEnd(PunctuationPrior.apply(it, r.typed.isEmpty(), punct), r) }
+        val priorB = PunctuationPrior.apply(prior0, r.typed.isEmpty(), punct)
+        val prior = withWordEnd(priorB, r)
+        val modelB = model0?.let { PunctuationPrior.apply(it, r.typed.isEmpty(), punct) }
+        val model = modelB?.let { withWordEnd(it, r) }
         val live = model != null && ModelKeyPriors.live
+        val end = if (live) endOf(modelB!!, model!!, r) else endOf(priorB, prior, r)
         val sig = r.geometry.profile.signature
         val offsets = offsetsFor(sig)
         touchOf[sig] = st.touch.model
-        return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets)
+        return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets, endOdds = end?.first, endBare = end?.second)
             .also { if (!oldRule) { it.field(mode); zeroField(sig) } }   // the decision functions (with and without context) are built here, on the prior's thread, not at the touch
     }
 
@@ -1338,6 +1366,19 @@ object KeyPriors {
     private var downAcro = 0
     private var downAcroAlt = dev.vibeboard.collect.Tap.NO_CODE
     fun noteAcro(v: Int, alt: Int) { downAcro = v; downAcroAlt = alt }
+    /**
+     * The shadow counters' odds ([dev.vibeboard.collect.PunctShadow], docs section 135): with the switch off, the model's word-end odds that were there when the touch's first decision was made on [s]
+     * (the answer the cascade already got; read, never asked for; null when none, or when the touch had no snapshot of the state they belong to). With the switch on the snapshot carries them ([Snapshot.endOdds]).
+     * Taken by [dev.vibeboard.collect.VbTouch] with the rest. Main thread.
+     */
+    private var downEnd: DoubleArray? = null
+    fun noteEnd(s: Snapshot) {
+        downEnd = if (s.endOdds != null || punctModel || !punctByTouch || !dev.vibeboard.collect.PunctShadow.on) null else {
+            val r = lastRequest
+            if (r == null || r.stateId != s.stateId) null else endOddsOf(r)
+        }
+    }
+    @JvmStatic fun takeDownEnd(): DoubleArray? { val s = downEnd; downEnd = null; return s }
     @JvmStatic fun takeDownAcro(): Int { val s = downAcro; downAcro = 0; return s }
     @JvmStatic fun takeDownAcroAlt(): Int { val s = downAcroAlt; downAcroAlt = dev.vibeboard.collect.Tap.NO_CODE; return s }
     @JvmStatic fun takeDownSnapshot(): Snapshot? { val s = downSnap; downSnap = null; return s }
@@ -1400,7 +1441,7 @@ object KeyPriors {
         oldRule = false; mode = TapMode.PROTECTED
         pauseState = PauseState.OFF; pausedField = null; fieldNow = null; oneShotAtNs = 0L; pauseListeners.clear(); doubleTapMs = { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
-        downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; downAcro = 0; downAcroAlt = dev.vibeboard.collect.Tap.NO_CODE; lastRequest = null; keyIndex = null; compute = ::computeLive
+        downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; downAcro = 0; downAcroAlt = dev.vibeboard.collect.Tap.NO_CODE; downEnd = null; lastRequest = null; keyIndex = null; compute = ::computeLive
         runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }; entriesOf = { VbCollect.composingEntries(it) }
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
@@ -1525,6 +1566,7 @@ class PriorTouch {
             acroNote(out, other)
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
+            try { KeyPriors.noteEnd(s) } catch (_: Throwable) {}   // the shadow counters of the comma and period odds (docs section 135): the odds there now, with the switch off
             if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
         } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
         return out

@@ -44,6 +44,8 @@ object VbTouch {
         /** "Trust taps more in acronyms" (KeyPriors.takeDownAcro, takeDownAcroAlt; Tap.acroInfo, Tap.acroAlt) */
         var acroInfo = 0
         var acroAlt = Tap.NO_CODE
+        /** the model's word-end odds at the decision with the comma and period switch off (KeyPriors.takeDownEnd; Tap.punctEnd) */
+        var punctEnd: DoubleArray? = null
     }
 
     private const val MAX_POINTERS = 16
@@ -94,6 +96,7 @@ object VbTouch {
         val info = try { dev.vibeboard.engine.KeyPriors.takeDownInfo() } catch (_: Throwable) { 0 }
         val acro = try { dev.vibeboard.engine.KeyPriors.takeDownAcro() } catch (_: Throwable) { 0 }
         val acroAlt = try { dev.vibeboard.engine.KeyPriors.takeDownAcroAlt() } catch (_: Throwable) { Tap.NO_CODE }
+        val end = try { dev.vibeboard.engine.KeyPriors.takeDownEnd() } catch (_: Throwable) { null }
         if (pointerId !in 0 until MAX_POINTERS) return
         try {
             val s = slots[pointerId]
@@ -102,7 +105,7 @@ object VbTouch {
             s.priorState = prior
             s.priorSnap = snap
             s.priorInfo = info
-            s.acroInfo = acro; s.acroAlt = acroAlt
+            s.acroInfo = acro; s.acroAlt = acroAlt; s.punctEnd = end
             // the key this finger will most likely type is known now: the prior of the state after it is prepared ahead (KeyPriors.touchDown)
             if (key != null) try { dev.vibeboard.engine.KeyPriors.touchDown(pointerId, key.code, s.x, s.y, s.downMs) } catch (_: Throwable) {}
             // and the model's letter table of the word after Space or a mark (docs section 82)
@@ -148,7 +151,7 @@ object VbTouch {
             dev.vibeboard.engine.KeyPriors.unpackInfo(s.priorInfo, tap)
             tap.fromFunction = s.fromFunction
             tap.acroInfo = s.acroInfo; tap.acroAlt = s.acroAlt
-            tap.stockCode = s.stockCode; tap.staticCode = s.staticCode; tap.priorSnap = s.priorSnap
+            tap.stockCode = s.stockCode; tap.staticCode = s.staticCode; tap.priorSnap = s.priorSnap; tap.punctEnd = s.punctEnd
             VbCollect.rememberForOverlay(s.x, s.y)
             if (VbCollect.overlayEnabled()) viewRef?.get()?.postInvalidate()
             if (s.engineActive && s.engineDiffers && tap.code == Keys.SPACE) {

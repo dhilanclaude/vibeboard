@@ -83,6 +83,16 @@ class KeyPrior(private val p: DoubleArray, val unknownShare: Double, val touches
         return KeyPrior(q, unknownShare, touches, true)
     }
 
+    /**
+     * A copy with the comma, period and space entries set back to [comma], [period], [space] (the values the prior had before [withModelMarks] replaced them) and no [modelMarks]: the decision the key
+     * would have had without the language model's word-end odds (the shadow counters of docs section 135 replay it while the switch is on).
+     */
+    fun withoutModelMarks(comma: Double, period: Double, space: Double): KeyPrior {
+        val q = p.copyOf()
+        q[indexOf(','.code)] = comma; q[indexOf('.'.code)] = period; q[indexOf(SPACE)] = space
+        return KeyPrior(q, unknownShare, touches, false)
+    }
+
     companion object {
         val CODES: IntArray = (('a'..'z').map { it.code } + ('0'..'9').map { it.code } + listOf(32, '.'.code, ','.code, '?'.code, '!'.code)).toIntArray()
         private val INDEX = IntArray(128) { -1 }.also { a -> CODES.forEachIndexed { i, c -> a[c] = i } }
