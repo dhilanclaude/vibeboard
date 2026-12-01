@@ -214,6 +214,24 @@ class VbSwipeTypingTest : VbInputHarness() {
         FakeKeyboard.element = KeyboardElement.ALPHABET
     }
 
+    @Test fun shiftInsideASwipedWordGoneBackTo() {
+        swipe("hello"); swipe("world")
+        assertEquals("hello world ", text)
+        for (at in listOf(2, 5)) {
+            setCursorPosition(at)
+            val had = strip
+            assertTrue(had.first() == "hello" && had.size >= 2, "$had")
+            shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED)
+            assertEquals("Hello", strip[1]); assertTrue(strip.drop(1).all { it.first().isUpperCase() }, "$strip")
+            shift(KeyboardElement.ALPHABET_SHIFT_LOCKED)
+            assertEquals("HELLO", strip[1])
+            shift(KeyboardElement.ALPHABET)
+            assertEquals(had, strip)
+        }
+        setCursorPosition(2); shift(KeyboardElement.ALPHABET_MANUAL_SHIFTED); pick("Hello")
+        assertEquals("Hello world ", text)
+    }
+
     @Test fun shiftAfterASwipeWithTheSwitchOff() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_SHIFT_SUGGESTIONS, false) }
         setText("")

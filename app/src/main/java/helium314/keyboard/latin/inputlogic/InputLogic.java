@@ -726,11 +726,22 @@ public final class InputLogic {
     }
 
     // vibeboard: the suggestions of a word re-opened from the word memory, in the case of Shift
-    private SuggestedWords vbRememberedInCase(final SuggestedWords remembered) {
+    private SuggestedWords vbRememberedInCase(final SuggestedWords remembered, final boolean mayCorrect) {
         final SettingsValues sv = Settings.getValues();
         if (!sv.mVbTyping.getShiftSuggestions() || mWordComposer.isVbHandle()) return remembered;
-        return dev.vibeboard.typing.VbTyping.wordInCase(remembered, mWordComposer.getTypedWord(), vbManualCase(), mDictionaryFacilitator.getMainLocale(), vbCorrectsCase(sv),
+        return dev.vibeboard.typing.VbTyping.wordInCase(remembered, mWordComposer.getTypedWord(), vbManualCase(), mDictionaryFacilitator.getMainLocale(), mayCorrect && vbCorrectsCase(sv),
                 mVbWordMemory.fixedForms());
+    }
+
+    // vibeboard: whether the strip has the suggestions of [word] in a case that Shift gave them
+    private boolean vbOlderInCase(final String word) {
+        final SuggestedWordInfo typed = mSuggestedWords.getTypedWordInfo();
+        if (typed == null || !word.equals(typed.getWord())) return false;
+        for (int i = 1; i < mSuggestedWords.size(); i++) {
+            final String w = mSuggestedWords.getWord(i);
+            if (!w.equals(word) && dev.vibeboard.typing.VbTyping.isCaseOf(w, word, mDictionaryFacilitator.getMainLocale())) return true;
+        }
+        return false;
     }
 
     // vibeboard: the swiped word the cursor is right after: committed with its automatic space, or still composing (no automatic space here); null: none
@@ -2653,7 +2664,8 @@ public final class InputLogic {
                 // Show new suggestions if we have at least one. Otherwise keep the old
                 // suggestions with the new typed word. Exception: if the length of the
                 // typed word is <= 1 (after a deletion typically) we clear old suggestions.
-                if (suggestedWords.size() > 1 || typedWordString.length() <= 1) {
+                // vibeboard: nor the old ones of the same word in the case Shift gave them (Shift is off again, or another case)
+                if (suggestedWords.size() > 1 || typedWordString.length() <= 1 || vbOlderInCase(typedWordString)) {
                     holder.set(suggestedWords);
                 } else {
                     holder.set(retrieveOlderSuggestions(typedWordInfo, mSuggestedWords));
@@ -2923,7 +2935,7 @@ public final class InputLogic {
         final SuggestedWords remembered = mVbWordMemory.resume(Settings.getValues(), mWordComposer, typedWordString, mConnection,
                 numberOfCharsInWordBeforeCursor, typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         if (remembered != null) {
-            doShowSuggestionsAndClearAutoCorrectionIndicator(remembered);
+            doShowSuggestionsAndClearAutoCorrectionIndicator(vbRememberedInCase(remembered, false)); // vibeboard: Shift may be on from before (the cursor moved in the word); Space then leaves the word as it stands
             return;
         }
         if (suggestions.size() <= 1) {
@@ -3803,7 +3815,7 @@ public final class InputLogic {
         // vibeboard: keep showing the remembered suggestions of a word resumed from the word memory until it is edited
         final SuggestedWords remembered = mVbWordMemory.suggestionsToKeep(mWordComposer);
         if (remembered != null) {
-            callback.onGetSuggestedWords(vbRememberedInCase(remembered));
+            callback.onGetSuggestedWords(vbRememberedInCase(remembered, true));
             return;
         }
         final SettingsValues settingsValues = Settings.getValues();

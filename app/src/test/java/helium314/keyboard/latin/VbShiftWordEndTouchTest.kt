@@ -105,4 +105,16 @@ class VbShiftWordEndTouchTest {
         tap(KeyCode.SHIFT, 1500); tap(KeyCode.SHIFT, 100); tap(' '.code); settle()
         assertEquals("HELLO ", ShadowInputMethodService.text)
     }
+
+    @Test fun `the cursor inside a word gone back to`() {
+        type("the hello so ")
+        val end = ShadowInputMethodService.selectionEnd
+        ShadowInputMethodService.selectionStart = 6; ShadowInputMethodService.selectionEnd = 6
+        ime.onUpdateSelection(end, end, 6, 6, ShadowInputMethodService.composingStart, ShadowInputMethodService.composingEnd); settle()
+        presses()
+        tap(KeyCode.SHIFT, 1500); settle()
+        assertEquals(capitalized, strip)
+        ime.pickSuggestionManually(ime.mInputLogic.mSuggestedWords.suggestedWordInfoList.first { it.word == "Hello" }); settle()
+        assertEquals("the Hello so ", ShadowInputMethodService.text)
+    }
 }

@@ -152,4 +152,74 @@ class VbShiftWordEndTest : VbInputHarness() {
         key('S'.code); FakeKeyboard.element = off
         assertEquals("helloS", text)
     }
+
+    @Test fun `the cursor inside a word gone back to`() {
+        val caps = listOf("hello", "Hello", "Hellos", "Hell")
+        val all = listOf("hello", "HELLO", "HELLOS", "HELL")
+        for (at in listOf(4, 6, 8)) for (w in listOf<() -> Unit>(
+            { type("the hello so "); setCursorPosition(at) },                              // from the word memory
+            { setText("the hello so "); setCursorPosition(at) },                           // text that was there before
+            { type("the hello so "); setCursorPosition(9); setCursorPosition(at) },
+            { type("the hxello so "); setCursorPosition(6); backspace(); setCursorPosition(at) })) { // edited inside
+            fun go() { FakeKeyboard.element = off; setText(""); w(); assertEquals("the hello so ", text) }
+            go()
+            val plain = strip
+            assertEquals(listOf(caps, all, plain), cycle(), "at $at")
+            go(); shift(once); pick("Hellos")
+            assertEquals("the Hellos so ", text, "the whole word is replaced")
+            go(); shift(once); shift(locked); pick("HELLO")
+            assertEquals("the HELLO so ", text)
+            go(); shift(once); key(' '.code)                                                // Space only splits the word there
+            assertEquals("the hello so ".let { it.substring(0, at) + " " + it.substring(at) }, text)
+            go(); shift(once); key('S'.code)
+            assertEquals("the hello so ".let { it.substring(0, at) + "S" + it.substring(at) }, text)
+        }
+    }
+
+    @Test fun `the cursor inside a corrected word gone back to`() {
+        fun go() { FakeKeyboard.element = off; setText(""); type("the helo so "); setCursorPosition(6); assertEquals("the hello so ", text) }
+        go()
+        val plain = strip
+        assertEquals(listOf(listOf("hello", "Hello", "Helo", "Help"), listOf("hello", "HELLO", "HELO", "HELP"), plain), cycle())
+        pick("helo")
+        assertEquals("the helo so ", text)
+    }
+
+    @Test fun `nothing inside a word with the switch off`() {
+        prefs { putBoolean(VbTypingSettings.PREF_SHIFT_SUGGESTIONS, false) }
+        for (w in listOf<() -> Unit>({ type("the hello so "); setCursorPosition(6) }, { setText("the hello so "); setCursorPosition(6) })) {
+            FakeKeyboard.element = off; setText(""); w()
+            val plain = strip
+            assertEquals(listOf(plain, plain, plain), cycle())
+        }
+    }
+
+    @Test fun `Shift stays while the cursor moves in the word`() {
+        type("the hello so "); setCursorPosition(9)
+        val plain = strip
+        shift(once); val caps = strip
+        setCursorPosition(6)
+        assertEquals(caps, strip)
+        setCursorPosition(8); setCursorPosition(9)
+        assertEquals(caps, strip)
+        shift(off)
+        assertEquals(plain, strip)
+        // Shift from before the word was gone back to: shown, but Space leaves the word as it stands
+        setText(""); type("hello "); shift(once); backspace()
+        assertEquals(caps, strip)
+        assertFalse(suggestedWords.willAutoCorrect)
+        key(' '.code)
+        assertEquals("hello ", text)
+    }
+
+    @Test fun `a word without suggestions is as before when Shift is off`() {
+        for ((before, word) in listOf("the " to "xqzkv", "the " to "don't")) for (at in listOf(2, word.length)) {
+            FakeKeyboard.element = off; setText("$before$word so "); setCursorPosition(before.length + at)
+            val plain = strip
+            val cap = word.replaceFirstChar { it.uppercaseChar() }
+            assertEquals(listOf(listOf(word, cap), listOf(word, word.uppercase()), plain), cycle(), "$word at $at")
+            shift(once); pick(cap)
+            assertEquals("$before$cap so ", text)
+        }
+    }
 }

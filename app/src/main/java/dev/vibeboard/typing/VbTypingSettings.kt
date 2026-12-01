@@ -132,7 +132,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** an e-mail address typed in full is kept as one entry and offered whole; its pieces are no words ([EmailTokens]) */
     val learnEmails = prefs.getBoolean(PREF_LEARN_EMAILS, DEFAULT_LEARN_EMAILS)
 
-    /** Shift pressed at the end of a word sets the case of the suggestions for it ([VbTyping.wordInCase], Suggest); off: it is only for the next letter */
+    /** Shift pressed at the end of a word (or with the cursor inside it) sets the case of the suggestions for it ([VbTyping.wordInCase], Suggest); off: it is only for the next letter */
     val shiftSuggestions = prefs.getBoolean(PREF_SHIFT_SUGGESTIONS, DEFAULT_SHIFT_SUGGESTIONS)
 
     /** swipe typing with the Vibeboard decoder (see dev.vibeboard.swipe.SwipeTyping) */
