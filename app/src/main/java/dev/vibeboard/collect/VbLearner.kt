@@ -26,10 +26,10 @@ import java.util.concurrent.TimeUnit
  */
 class LearnerModel : StorePayload {
     private val words = LinkedHashMap<Int, WordLearner>(8, 0.75f, true)
-    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA)
+    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_FREE)
     // Balanced: the margin under its cap on the context lead; its own statistics (a copy written before Balanced existed has none: it starts empty)
-    val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
-    val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.KeyPriors.CAP_NATS)
+    val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_BALANCED, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
+    val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_PROTECTED, dev.vibeboard.engine.KeyPriors.CAP_NATS)
     // the touch term with the tail (dev.vibeboard.engine.KeyPriors.touchTail): its own statistics per mode, learned whichever term is in effect (shadow for the other),
     // centered on its own default (docs/engine-decoder.md "A touch term with a tail")
     val tailFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_TAIL_FREE)
@@ -57,6 +57,8 @@ class LearnerModel : StorePayload {
     override fun changeCount() = changes
     @Synchronized override fun clear() { words.clear(); for (b in blocks()) b.third.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
+    /** the test hook's stores log: taps and word events learned (numbers only) */
+    @Synchronized fun testMetric(): Long = blocks().sumOf { it.third.taps } + words.values.sumOf { it.events }
 
     /**
      * The learner of the model [key] (its file's identity, see [VbLearner.keyOf]) with defaults [w0], gathered under the decision rule version [rule] (made if
@@ -223,6 +225,7 @@ object VbLearner {
     /** the setting (set by Suggest before every decision, like the decoder's switches) */
     @Volatile @JvmField var live = false
     @Volatile private var loaded = false
+    @JvmStatic fun testMetric(): Long = model.testMetric()
 
     private class Rt(val app: Context) {
         private var storeObj: SecureStore? = null
