@@ -7,10 +7,10 @@ what a person typed, or the learned data, is the most serious kind.
 
 Please do not post details of a security or privacy problem in a public issue.
 
-GitHub's private vulnerability reporting is not switched on for this repository at the moment (Security tab > "Report a vulnerability"
-will not be offered). Until it is: **open an issue with no details**, saying only that you have a security or privacy problem, and ask for
-a way to contact the maintainer. The maintainer will answer with a private channel. Do not include what you typed, exports, or your phone
-details in that issue.
+Use GitHub's private vulnerability reporting: open the repository's Security tab, choose "Report a vulnerability" and describe the problem
+there. Only the maintainer can read the report. Do not include what you typed, exports, or your phone details; say what you did and what
+happened. If the button is not offered, open a public issue with no details, saying only that you have a security or privacy problem, and
+the maintainer will answer with a private channel.
 
 ## What to expect
 

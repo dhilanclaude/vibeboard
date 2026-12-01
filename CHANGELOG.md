@@ -25,6 +25,9 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
 - **Setup wizard, language model step: the result is shown.** Fix. After you imported a model file (or tapped Keep), the "Imported and verified"
   line and the Continue button were below the bottom edge of a small screen and the page looked unchanged. The step now scrolls to them when the
   result appears (also when the import failed).
+- **llama.cpp submodule now points at a mirror.** Build. `third_party/llama.cpp` is fetched from https://github.com/dhilanclaude/llama.cpp, a
+  mirror of the fork it used before, at the same pinned commit, so a clean clone no longer depends on a third party's repository staying
+  online. No change to the keyboard itself. If you already have a clone, run `git submodule sync --recursive` after pulling.
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
