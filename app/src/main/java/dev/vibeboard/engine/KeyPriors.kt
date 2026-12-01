@@ -1252,7 +1252,7 @@ object KeyPriors {
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         if (!oldRule) {
             if (FnKeys.plays(keyboard, stock)) {   // "Key targets over function keys" (off by default): a touch printed on a function key
-                val c = FnKeys.decide(s, keyboard, x, y, stock, why)
+                val c = FnKeys.decide(s, keyboard, x, y, stock, why, acro = acro)   // in an acronym-like word the function keys use the reduced context too
                 return if (c == TapField.KEEP) stock else keyFor(keyboard, c) ?: stock
             }
             val code = s.field(mode, touchTail, acro).decide(x.toDouble(), y.toDouble(), pc, why)
@@ -1475,7 +1475,7 @@ class PriorTouch {
             acroNote(out, other)
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
-            if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out) } catch (_: Throwable) {}
+            if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
         }
         return out
     }

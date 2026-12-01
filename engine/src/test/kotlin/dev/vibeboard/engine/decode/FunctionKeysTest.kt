@@ -98,7 +98,7 @@ class FunctionKeysTest {
         assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(1000, 0.0)); assertEquals(FunctionKeys.BIAS_MIN, FunctionKeys.bias(0, 1000.0))
     }
 
-    /** taps aimed at the emoji key and at its neighbors (their own touch spread), decided with the context expecting the neighbor at [pn]: printed in docs section 124 */
+    /** taps aimed at the emoji key and at its neighbors (their own touch spread), decided with the context expecting the neighbor at [pn]: printed in docs section 128 */
     @Test fun whatItCostsAndWhatItGains() {
         val r = Random(5)
         fun gauss(sx: Double, sy: Double): DoubleArray { val w = if (r.nextDouble() < 0.04) 2.0 else 0.94; return doubleArrayOf(r.nextGaussian() * sx * w * 108, r.nextGaussian() * sy * w * 108) }
