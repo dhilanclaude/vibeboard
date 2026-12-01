@@ -203,4 +203,19 @@ class PostureStoreTest {
         assertEquals(100L, total)
         assertTrue(stats.postureModel != null, "the learned sums are stored (every 50 taps)")
     }
+
+    @Test fun unknownSideTapsAreCountedAsUnknownNotRight() {
+        val stats = StatsStore(Random(4))
+        val gen = SyntheticTyper(5)
+        VbPosture.forget()
+        VbPosture.forcedUnknown = true
+        try {
+            repeat(20) { VbPosture.onTap(gen.tap(gen.alphabet[it % gen.alphabet.length].code, 140), stats, week) }
+        } finally { VbPosture.forcedUnknown = false }
+        assertEquals(20L, stats.counter(week, "posture.taps.one_unknown"))
+        assertEquals(0L, stats.counter(week, "posture.taps.right"))
+        assertEquals(0L, stats.counter(week, "posture.taps.left"))
+        assertEquals(0L, stats.counter(week, "posture.switches"), "the switch counter reads the posture as before")
+        assertTrue(dev.vibeboard.collect.ui.postureShares(listOf(0L, 0L, 0L, 20L)).contains("one thumb, side unknown 100.0 %"))
+    }
 }

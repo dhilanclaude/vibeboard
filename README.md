@@ -153,7 +153,30 @@ Prerequisites (this is all that is needed; the versions are pinned in the Gradle
   library) and CMake `3.31.6`, all from the SDK manager. Gradle downloads the matching build tools itself once you have accepted the SDK licenses.
 - Git, for the `llama.cpp` submodule. Your SDK location goes in `local.properties` (`sdk.dir=/path/to/sdk`; the file is ignored by git),
   or in the `ANDROID_HOME` environment variable.
-- On Nix (Linux, x86_64), `nix develop` opens a shell with the JDK and the Android SDK at these versions (`flake.nix`; using it means accepting the Android SDK license).
+- Disk space and memory: the build was tested only on a machine with 64 GB of RAM; the Gradle build and the unit tests are heavy, so allow
+  several GB of RAM and about 15 GB of free disk (the SDK, the Gradle caches and the build outputs).
+- On Nix (Linux, x86_64), `nix develop` opens a shell with the JDK and the Android SDK at these versions (`flake.nix`; using it means accepting the Android SDK license). See "With Nix" below.
+
+### From a bare machine (Ubuntu 24.04, no Android Studio)
+
+This is the whole recipe, tested on a fresh Ubuntu 24.04 machine with 16 vCPUs: the clone takes under a minute, the SDK setup a minute
+or two, `assembleDebug` about 3 minutes, the engine tests about 3 and the app's unit tests about 6 (all Gradle times on that machine; a laptop is slower).
+
+```
+sudo apt-get update && sudo apt-get install -y git unzip wget openjdk-21-jdk-headless
+
+# Android command-line tools (the SDK manager). Get the current "Command line tools only" download for Linux from
+# https://developer.android.com/studio#command-line-tools-only ; the file name below is the version tested here.
+export ANDROID_HOME=$HOME/android
+mkdir -p $ANDROID_HOME/cmdline-tools && cd $ANDROID_HOME/cmdline-tools
+wget https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip commandlinetools-linux-*.zip && mv cmdline-tools latest && cd ~
+
+yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses      # reads and accepts the SDK licenses (read them first)
+$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "ndk;28.0.13004108" "ndk;28.2.13676358" "cmake;3.31.6"
+```
+
+`ANDROID_HOME` must be set in the shell that runs Gradle (or put `sdk.dir=/home/you/android` in `local.properties`). Then build:
 
 ```
 git clone --recurse-submodules https://github.com/dhilanclaude/vibeboard.git
@@ -166,7 +189,27 @@ cd vibeboard
 ./gradlew :app:testDebugUnitTest           # the app's unit tests
 ```
 
-APKs are written to `app/build/outputs/apk/`.
+APKs are written to `app/build/outputs/apk/` (the debug one is `app/build/outputs/apk/debug/Vibeboard_VERSION-debug.apk`). If you already
+have the JDK and the SDK, only the last block applies. If `sdkmanager` complains about the Java version, point `JAVA_HOME` at the JDK 21.
+
+### With Nix
+
+On Linux x86_64. Install Nix (https://nixos.org/download), then turn on flakes, which `nix develop` needs and which are off by default
+(without this it stops with "experimental Nix feature 'nix-command' is disabled"):
+
+```
+mkdir -p ~/.config/nix && echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf
+git clone --recurse-submodules https://github.com/dhilanclaude/vibeboard.git
+cd vibeboard
+nix develop          # the first run downloads the JDK and the SDK pieces: about 3 minutes
+./gradlew assembleDebug
+./gradlew :engine:test :engine-eval:test :app:testDebugUnitTest
+```
+
+Run the Gradle commands inside the `nix develop` shell (or as `nix develop --command ./gradlew ...`). Nothing else needs installing:
+the shell sets `JAVA_HOME` and `ANDROID_HOME` for you.
+
+### Notes
 
 - `third_party/llama.cpp` is a pinned fork (https://github.com/Loina-AI/llama.cpp, commit in `llm/NOTICE`). The `:llm` module does not
   configure without it.

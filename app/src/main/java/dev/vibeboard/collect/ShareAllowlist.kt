@@ -13,6 +13,9 @@ package dev.vibeboard.collect
 internal object ShareAllowlist {
     private const val CFG = "protected_gauss|protected_tail|balanced5_gauss|balanced5_tail|balanced6_gauss|balanced6_tail|free_gauss|free_tail"
 
+    private const val PKEY = "comma|period|space"
+    private const val PKIND = "mark_for_space|space_for_mark|comma_for_period|period_for_comma|mark_for_other|other_for_mark|other"
+
     private val COUNTER_NAMES = """
 autocorrect.fired
 autocorrect.fixed_retype
@@ -412,6 +415,7 @@ posture.shadow_two.taps
 posture.swipes
 posture.switches
 posture.taps.left
+posture.taps.one_unknown
 posture.taps.right
 posture.taps.two
 prevmsg.all.b#
@@ -633,6 +637,10 @@ words.untracked
         "modes\\.($CFG)\\.($CFG)\\.(differs|cfg_right|act_right|center_lost|learned)(\\.plain)?",
         "modes\\.($CFG)\\.pair\\.($CFG)~($CFG)\\.(differs|a_right|b_right)(\\.plain)?",
         "modes\\.(dropped|failed|seeded)",
+        // the shadow counters of the comma and period odds (docs section 135; numbers only): STATE the switch, KIND what the rule says against the decision without it, KEY the committed key
+        "punct_shadow\\.(off|on)\\.(taps\\.($PKEY)|no_odds|evaluated|agree|dis|expired|dropped|failed)",
+        "punct_shadow\\.(off|on)\\.agree\\.($PKEY)\\.(resolved|undone)",
+        "punct_shadow\\.(off|on)\\.dis\\.($PKIND)(\\.(resolved|undone))?",
     )
 
     private val counterRegex: Regex by lazy {

@@ -11,8 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Not yet in a published build (on the main branch)
+## Unreleased
 
+- **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
+  tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
+  "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
+  learns, is unchanged.
 - **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
   "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
   worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
@@ -32,6 +36,18 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
 - **Setup wizard, language model step: the result is shown.** Fix. After you imported a model file (or tapped Keep), the "Imported and verified"
   line and the Continue button were below the bottom edge of a small screen and the page looked unchanged. The step now scrolls to them when the
   result appears (also when the import failed).
+- **Setup wizard, key targets step: neither choice is preselected.** The step "How should the keys adapt to you?" (Balanced or Free) now opens with both
+  cards unselected, and Continue becomes available only after you pick one. Leaving setup without a choice changes nothing: the keyboard stays on
+  Balanced, the default, as before.
+- **Choosing Free also shows the pause key resizing button.** When the key targets become Free, in Settings > Typing accuracy or in the setup step,
+  the button at the right end of the suggestion strip that holds the keys still (diagonal arrows) is switched on, unless you have set that switch
+  yourself before: a button you turned off stays off, and one you turned on stays on. Switching to another mode leaves the button as it is.
+- **Setup wizard: a line about learning on the first screen of steps.** Before you enable the keyboard, the setup says what Vibeboard records about how you type,
+  that it stays on the phone unless you export or share it (and that Android's backup carries a plain copy of what it learned by default, which you can switch off),
+  that nothing is recorded in password fields, and where to see, switch off or erase it all (Settings > Your data and privacy).
+- **llama.cpp submodule now points at a mirror.** Build. `third_party/llama.cpp` is fetched from https://github.com/dhilanclaude/llama.cpp, a
+  mirror of the fork it used before, at the same pinned commit, so a clean clone no longer depends on a third party's repository staying
+  online. No change to the keyboard itself. If you already have a clone, run `git submodule sync --recursive` after pulling.
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
@@ -78,12 +94,17 @@ This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everyt
 - **Swipe typing learns on a par with taps** (pull request #3 by dmanam; swipe typing is off by default): swiped words use your own words and the pairs you correct, learned corrections and capitals now cover swiped words, and the mixture weights for swipes are learned (only with Use learned decision weights). Stored: pairs of swiped words, the swipe learner numbers, capital forms from Shift swipes, one extra use for some words kept after a deleted swipe, and five more numbers per swipe-log row of the optional export; all saved like the other learned data.
 - **Key targets over function keys** (Settings > Typing accuracy, off by default; pull request #5 by dmanam): with it on, a tap near the edge of Shift, 123, the language key, Emoji, Backspace or Enter may go to the letter, space bar, comma or period beside it, when the likely next key says so. Off, nothing changes and nothing is counted. In an acronym-like word the function keys use the same reduced context as the letters.
 - The language model's answer for the word you are typing comes before the model's key table for the next word.
+- **Counters for the comma and period odds, also while the switch is off.** Numbers only, in the optional statistics (Your data and privacy) and the shared
+  file: at each comma, period or space tap where the language model's odds were there, what the rule of "Comma and period odds from the language model"
+  would have decided against what was decided, and whether a Backspace deleted that key within the next three key presses, so that the rule can be judged on real
+  typing before it is ever switched on. Nothing from a password, incognito or no-learning field; no text. The switch stays off and no default changed.
 - More tests before a release: the keyboard at rest with the shipped settings and every combination of changed defaults are checked, so that
   the distorted key areas of 0.3.1-rc2 cannot return unnoticed. No default setting changed.
 - For people who build the project: JDK 21 is documented as the requirement (the unit tests need it); a Nix development shell (`flake.nix`);
   a test no longer writes to the home folder; the inherited HeliBoard contribution guide was replaced by this repository's CONTRIBUTING.md; issue
   and pull request templates, SECURITY.md and this changelog. Thanks to dmanam for pull requests #1, #2 and #4.
 - For contributors: a test (`SettingKeyStabilityTest`) now fails if a setting key that an earlier published build stored is renamed or removed, because that would silently drop a user's choice on an update; `tools/published-setting-keys.sh` extends the list of published keys when a release is published.
+- For contributors: an architecture map (docs/ARCHITECTURE.md), build steps from a bare Ubuntu machine and with Nix in README.md and CONTRIBUTING.md, and a private way to report a vulnerability in SECURITY.md. No change to the keyboard.
 
 ## 0.3.1-rc7 (2026-11-30, pre-release)
 

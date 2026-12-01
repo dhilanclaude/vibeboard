@@ -237,6 +237,9 @@ class Tap(
     /** the key prior snapshot (dev.vibeboard.engine.KeyPriors.Snapshot) the touch's first decision used, null if none: memory only, for the model-mixed key-target shadow */
     var priorSnap: Any? = null
 
+    /** with the switch "Comma and period odds from the language model" off: the model's word-end odds (comma, period, space) that were there when the touch was decided, for the shadow counters ([PunctShadow]); null: none (or the switch is on: the snapshot carries them); memory only, numbers only */
+    var punctEnd: DoubleArray? = null
+
     /** Time since the previous tap (down to down); may be negative if the key events arrived out of down order. */
     val gapMs: Long get() = downMs - prevDownMs
 

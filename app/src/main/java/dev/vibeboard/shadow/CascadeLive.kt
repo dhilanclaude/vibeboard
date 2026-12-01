@@ -218,7 +218,8 @@ object CascadeLive {
         t.submittedAt = now()
         // with "Comma and period odds from the language model" the same answer carries the model's word-end odds of the typed string (docs section 134): kept for the key prior of this word slot, nothing is asked twice
         val slot = dev.vibeboard.engine.KeyPriors.slot()
-        val ends: ((FloatArray) -> Unit)? = if (dev.vibeboard.engine.KeyPriors.punctModel) { e -> dev.vibeboard.engine.ModelKeyPriors.wordEndArrived(slot, t.typed, t.strings, e) } else null
+        // (also with the switch off, for the shadow counters of docs section 135 (dev.vibeboard.collect.PunctShadow): the callback only keeps the numbers of the answer, nothing more is asked or computed)
+        val ends: ((FloatArray) -> Unit)? = if (dev.vibeboard.engine.KeyPriors.punctModel || dev.vibeboard.collect.PunctShadow.wanted()) { e -> dev.vibeboard.engine.ModelKeyPriors.wordEndArrived(slot, t.typed, t.strings, e) } else null
         LlmGlue.submitCascade(context, t.strings, ends) { scores, ms ->
             finish(t, scores, ms)
             // two models at once: the comparison model is asked the same question once the live model has answered (never before, never delaying a decision)
