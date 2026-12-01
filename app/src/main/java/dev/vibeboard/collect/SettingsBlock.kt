@@ -41,7 +41,6 @@ object SettingsBlock {
             Settings.PREF_VB_HAPTIC_STYLE to Choice(setOf(HapticPlanner.STYLE_VIBEBOARD, HapticPlanner.STYLE_CLASSIC), HapticPlanner.STYLE_VIBEBOARD),
             Settings.PREF_VB_HAPTIC_PROFILE to Choice(HapticPlanner.profiles.map { it.id }.toSet(), HapticPlanner.DEFAULT_PROFILE),
             dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS to Choice(setOf("nothing", "picker"), "nothing"),
-            dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS to Choice(setOf(dev.vibeboard.typing.VbTypingSettings.SWIPE_START_OFF) + dev.vibeboard.typing.VbTypingSettings.SWIPE_START_CHOICES.map { it.toString() }, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START),
             dev.vibeboard.engine.KeyPriors.MODE_PREF to Choice(TapMode.entries.map { it.pref }.toSet(), dev.vibeboard.engine.KeyPriors.DEFAULT_MODE.pref),
             dev.vibeboard.engine.HitEngine.SPACE_PREF to Choice(SpaceEdgeMode.entries.map { it.pref }.toSet(), SpaceEdgeMode.DEFAULT_PREF),
             dev.vibeboard.engine.SymbolPos.PREF to Choice(dev.vibeboard.engine.SymbolKeys.entries.map { it.pref }.toSet(), dev.vibeboard.engine.SymbolPos.DEFAULT),
@@ -68,6 +67,7 @@ object SettingsBlock {
         for (key in (known.keys + all.keys).toSortedSet()) {
             val listable = key in known || key.startsWith("vb_")
             val stored = all[key].let { if (it is String && known[key] is Boolean && (it == "true" || it == "false")) it == "true" else it } // a switch kept as text
+                .let { if (key == dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS && it is String) dev.vibeboard.typing.VbTypingSettings.swipeStartFromStored(it) else it } // the allowance: a number (ms) stored as text
             val choice = choices[key]
             val dflt = if (choice != null) choice.default else known[key]
             val value = stored ?: dflt

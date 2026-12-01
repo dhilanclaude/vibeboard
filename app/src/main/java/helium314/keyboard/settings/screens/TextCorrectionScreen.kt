@@ -126,8 +126,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_LEARN_EMAILS,
         VbTypingSettings.PREF_EXPAND_SHORTCUTS,
         VbTypingSettings.PREF_WORD_MEMORY,
-        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PERSONAL_PREDICTIONS else null,
-        if (prefs.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS)) VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT else null,
+        VbTypingSettings.PREF_PERSONAL_PREDICTIONS, // vibeboard: always listed, grayed with the reason while "Next-word suggestions" is off
+        VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT,
         VbTypingSettings.PREF_COMPLETIONS,
         VbTypingSettings.PREF_STRIP_PASTE,
         VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
@@ -300,12 +300,12 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_PERSONAL_PREDICTIONS, // vibeboard
         R.string.vb_personal_predictions, R.string.vb_personal_predictions_summary
     ) {
-        SwitchPreference(it, VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS)
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS, { p -> p.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS) }, disabledNote = R.string.vb_needs_bigram)
     },
     Setting(context, VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT, // vibeboard
         R.string.vb_prev_message_context, R.string.vb_prev_message_context_summary
     ) {
-        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT, { true }, needsModel = true) { dev.vibeboard.predict.VbPredict.prevMessagePrefChanged() }
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_PREV_MESSAGE_CONTEXT, { p -> p.getBoolean(Settings.PREF_BIGRAM_PREDICTIONS, Defaults.PREF_BIGRAM_PREDICTIONS) }, needsModel = true, disabledNote = R.string.vb_needs_bigram) { dev.vibeboard.predict.VbPredict.prevMessagePrefChanged() }
     },
     Setting(context, Settings.PREF_SUGGEST_PUNCTUATION, R.string.suggest_punctuation, R.string.suggest_punctuation_summary
     ) {
@@ -546,9 +546,17 @@ fun createCorrectionSettings(context: Context) = listOf(
     Setting(context, VbTypingSettings.PREF_SWIPE_START_MS, // vibeboard: last
         R.string.vb_swipe_start_ms, R.string.vb_swipe_start_ms_summary
     ) {
-        val items = listOf(stringResource(R.string.vb_swipe_start_off) to VbTypingSettings.SWIPE_START_OFF) +
-            VbTypingSettings.SWIPE_START_CHOICES.map { stringResource(R.string.vb_swipe_start_ms_value, it) to it.toString() }
-        ListPreference(it, items, VbTypingSettings.DEFAULT_SWIPE_START)
+        dev.vibeboard.settings.SwipeStartAllowancePreference(it)
+    },
+    Setting(context, VbTypingSettings.PREF_SWIPE_START_DISTANCE, // vibeboard
+        R.string.vb_swipe_start_distance, R.string.vb_swipe_start_distance_summary
+    ) {
+        SliderPreference(
+            name = it.title, key = VbTypingSettings.PREF_SWIPE_START_DISTANCE, default = VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE,
+            range = VbTypingSettings.SWIPE_START_DISTANCE_MIN.toFloat()..VbTypingSettings.SWIPE_START_DISTANCE_MAX.toFloat(),
+            stepSize = VbTypingSettings.SWIPE_START_DISTANCE_STEP,
+            description = { v -> (it.description ?: "") + "\n" + stringResource(R.string.vb_swipe_start_distance_value, v) },
+        )
     },
 )
 

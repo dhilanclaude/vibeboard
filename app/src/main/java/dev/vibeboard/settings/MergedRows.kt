@@ -160,12 +160,15 @@ fun DependentSwitchPreference(
     needsModel: Boolean = false,
     /** replaces the generic reason, shown without a model; does not gray the row (for a row that works without a model but is not better then) */
     @androidx.annotation.StringRes noModelNote: Int? = null,
+    /** a line that starts the description while [enabledWhen] is false (why the row is grayed) */
+    @androidx.annotation.StringRes disabledNote: Int? = null,
     onCheckedChange: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val changed = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // read: composed again when a preference changed
     val noModel = (needsModel || noModelNote != null) && !dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)
-    val note = if (noModel) stringResource(noModelNote ?: R.string.vb_no_model_note) + "\n" else ""
+    val why = if (disabledNote != null && !enabledWhen(ctx.prefs())) stringResource(disabledNote) + "\n" else ""
+    val note = why + (if (noModel) stringResource(noModelNote ?: R.string.vb_no_model_note) + "\n" else "")
     SwitchPreference(
         name = setting.title, key = setting.key, default = default, description = note + setting.description,
         enabled = (enabledWhen(ctx.prefs()) && !(needsModel && noModel)) || (changed ?: 0) < -1,

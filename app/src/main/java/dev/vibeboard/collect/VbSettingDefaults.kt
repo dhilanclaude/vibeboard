@@ -93,7 +93,8 @@ object VbSettingDefaults {
         "vb_punct_by_touch" to dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH,
         "vb_free_rest_limits" to dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS,
         "vb_prevmsg_shadow" to dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW,
-        "vb_swipe_start_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START,
+        "vb_swipe_start_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_MS,   // a number (ms) in the export; stored as "off" or text
+        "vb_swipe_start_distance" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE,
         "vb_defaults_generation" to null,
         "vb_underline_only_in_text" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_UNDERLINE_ONLY_IN_TEXT,
         "vb_url_field_search_mode" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_URL_FIELD_SEARCH_MODE,

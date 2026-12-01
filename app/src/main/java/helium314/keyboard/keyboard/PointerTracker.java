@@ -731,7 +731,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mVbDownKey = null; mVbSymbolKey = null; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
-        mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime, key != null && key.getPopupKeys() != null); // vibeboard
+        mVbGuard.down(x, y, key != null ? key.getCode() : 0, eventTime, key != null && key.getPopupKeys() != null, vbSwipeStartPercent()); // vibeboard
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
         // pointer's KeyDetector always allows key selection by dragging finger, such as
@@ -826,7 +826,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         if (!sInGesture && key != null && Character.isLetter(key.getCode()) && mVbGuard.mayStartSwipe()) { // vibeboard: never after a long press
-            final boolean detected = mBatchInputArbiter.mayStartBatchInput(this);
+            final boolean detected = mVbGuard.distanceMet(mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0) && mBatchInputArbiter.mayStartBatchInput(this);
             if (detected || (mVbGuard.forceStart(key.getCode()) && mBatchInputArbiter.forceStartBatchInput(this))) { // vibeboard: a slow but clear swipe
                 mVbGuard.swipeBegan(eventTime, !detected, Settings.getValues().mKeyLongpressTimeout); // vibeboard: how it started (SwipeLog)
                 sListener.resetMetaState(); // avoid metaState getting stuck, doesn't work with gesture typing anyway
@@ -884,6 +884,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         onMoveEventInternal(x, y, eventTime);
+    }
+
+    /** vibeboard: the swipe start distance, percent of a key width (setting vb_swipe_start_distance) */
+    private static int vbSwipeStartPercent() {
+        final SettingsValues sv = Settings.getValues();
+        return sv != null && sv.mVbTyping != null ? sv.mVbTyping.getSwipeStartDistancePercent() : dev.vibeboard.swipe.GestureGuard.DEFAULT_START_PERCENT;
     }
 
     /** vibeboard: the swipe start allowance in ms (0: off, or gestures are not handled for this finger) */

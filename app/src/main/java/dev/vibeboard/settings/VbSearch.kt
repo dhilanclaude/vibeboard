@@ -286,6 +286,8 @@ object VbSearch {
      * everyday words, and what it is called elsewhere. [helium314.keyboard.settings.Setting] adds them to the words of the row.
      */
     val newcomerWords: Map<String, String> = mapOf(
+        VbTypingSettings.PREF_SWIPE_START_MS to "slider milliseconds ms delay time long press popup swipe typing allowance off",
+        VbTypingSettings.PREF_SWIPE_START_DISTANCE to "how far slider distance threshold move finger swipe typing gesture begins key widths sensitivity",
         Settings.PREF_AUTO_CORRECTION to "turn off corrections stop correcting disable autocorrect",
         VbTypingSettings.PREF_DECODER_CORRECTS to "turn off corrections stop correcting disable smarter",
         Settings.PREF_SHOW_EMOJI_KEY to "emoji emoticons smileys smiley key button",
@@ -299,6 +301,8 @@ object VbSearch {
         VbTypingSettings.PREF_SWIPE_TYPING to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_SWIPE_PERSONAL to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_SWIPE_START_MS to VbScreen.SWIPE.route,
+        VbTypingSettings.PREF_SWIPE_START_DISTANCE to VbScreen.SWIPE.route,
         VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN to VbScreen.DEVELOPER.route,
     )
 
