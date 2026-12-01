@@ -90,7 +90,7 @@ object ModelKeyPriors {
             l.stale > 0 -> "stale"
             else -> "pending"
         }
-        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0}"
+        return " tbl=$st tblage=$age asks=${l?.asks ?: 0} kind=${l?.kind?.ifEmpty { "-" } ?: "-"} slotage=$slotAgeMs lead=${l?.leadMs ?: 0} wend=${if (wordEnd?.slot == slot) "have" else "none"}"
     }
 
     // ---- the speculative request (docs section 82)
@@ -256,6 +256,30 @@ object ModelKeyPriors {
         marks =Marks(a.slot, PunctuationPrior.masses(pieces, DoubleArray(tokens.size) { tokens[it].logProb.toDouble() }))
     }
 
+    // ---- the word-end odds of the typed string (docs section 134)
+
+    private class WordEnd(val slot: Long, val typed: String, val odds: DoubleArray)
+    @Volatile private var wordEnd: WordEnd? = null
+
+    /**
+     * Model worker: the cascade's answer for the word typed in word slot [slot] carried the model's word-end odds [e] (comma, period, space per string of [strings], -1 where unknown): the odds of the typed
+     * string [typed] are kept (the newest only) and the current state's prior is computed again ([KeyPriors.wordEndArrived]). No second request is made: they are read from the row the answer scored anyway.
+     */
+    fun wordEndArrived(slot: Long, typed: String, strings: List<String>, e: FloatArray) {
+        val t = typed.lowercase()
+        val i = strings.indexOfFirst { it.lowercase() == t }
+        if (i < 0 || 3 * i + 2 >= e.size) return
+        val c = e[3 * i]; val p = e[3 * i + 1]; val s = e[3 * i + 2]
+        if (c < 0f || p < 0f || s < 0f || c.isNaN() || p.isNaN() || s.isNaN()) return
+        if (slot != KeyPriors.slot()) return   // the word moved on
+        wordEnd = WordEnd(slot, t, doubleArrayOf(c.toDouble(), p.toDouble(), s.toDouble()))
+        VbCollect.countArm("pred.wordend.arrived")
+        KeyPriors.wordEndArrived(slot, t)
+    }
+
+    /** the model's word-end odds (comma, period, space) of [typed] in word slot [slot], null if none arrived for exactly this string (any thread) */
+    fun wordEndFor(slot: Long, typed: String): DoubleArray? = wordEnd?.takeIf { it.slot == slot && it.typed == typed.lowercase() }?.odds
+
     /** (comma, period) masses of the model at the start of word slot [slot], null if none were read for it (any thread) */
     fun punctFor(slot: Long): DoubleArray? = marks?.takeIf { it.slot == slot }?.masses
 
@@ -317,7 +341,7 @@ object ModelKeyPriors {
     }
 
     /** "Erase collected data", tests: nothing kept */
-    @JvmStatic fun forget() { held = null; marks = null; clearAsks(); ledger = null; spec = null; lastSpecText = ""; clockNs = System::nanoTime }
+    @JvmStatic fun forget() { held = null; marks = null; wordEnd = null; clearAsks(); ledger = null; spec = null; lastSpecText = ""; clockNs = System::nanoTime }
 
     /** tests */
     fun resetForTest() { forget(); live = DEFAULT; modelLoaded = { dev.vibeboard.glue.LlmGlue.modelLoaded() } }

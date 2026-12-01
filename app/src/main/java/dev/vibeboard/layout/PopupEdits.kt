@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.layout
+
+import helium314.keyboard.keyboard.internal.KeySpecParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/**
+ * "Long-press menus" (Preferences): the person decides what the long-press menu of any key of a letter layout holds. HeliBoard builds that menu from several sources
+ * (the layout's own popup keys, the language's, the symbol and number hints, in the order of "Popup key order"); this object changes the RESULT of that, so every
+ * source, order and hint setting keeps working as before and a key without an edit is exactly what it was.
+ *
+ * What is stored, per layout name (the main layout of a language: "qwerty", "azerty", a custom layout's name) and per key (its unshifted label): an [Edit] with
+ *  - [Edit.order]: the menu the person left, in order (entry 0 is the one under the finger when the menu opens),
+ *  - [Edit.added]: the entries of that menu that the person typed or kept from elsewhere (not part of the key's default menu when the edit was made),
+ *  - [Edit.removed]: the default entries the person took out.
+ * An edit is applied to the key's CURRENT default menu ([apply]): a default entry that the person never saw (a switch such as the number row changed what the menu
+ * holds, or an update added an entry) is not lost and not forced: it appears at its default place (after its predecessor) unless the person removed it; an entry
+ * that the default no longer has and that the person did not add is dropped (e.g. the digit that the number row now types). So edits follow the other settings
+ * instead of freezing a copy of today's menu. "Reset to default" deletes the edit of the key (or of the whole layout).
+ *
+ * Stored as one string preference [PREF] (JSON; part of the app's own settings backup like every preference; the statistics export and the share export never
+ * read it: SettingsBlock leaves it out entirely). Edits are shared by all languages that use the same layout name; an entry is typed exactly as it was written
+ * ([literal] escapes the characters that the key-spec syntax would read as syntax), by the normal popup path (no coordinates, so no touch statistics).
+ */
+object PopupEdits {
+    const val PREF = "vb_popup_edits"
+    const val MAX_ENTRY_CHARS = 32
+    const val MAX_ENTRIES = 40
+    private const val VERSION = 1
+
+    /** the menu of one key after the person's edits: see the class comment */
+    data class Edit(val order: List<String>, val added: Set<String>, val removed: Set<String>)
+
+    /** layout name -> key label -> edit */
+    class Store(val layouts: Map<String, Map<String, Edit>>) {
+        fun isEmpty() = layouts.isEmpty()
+        fun edit(layout: String, key: String): Edit? = layouts[layout]?.get(key)
+    }
+
+    val EMPTY = Store(emptyMap())
+
+    // ---- the state the keyboard reads --------------------------------------------------------------------------------------------------------------------------
+
+    @Volatile private var raw: String? = null
+    @Volatile private var parsed: Store = EMPTY
+    private val plain = ThreadLocal<Boolean>()
+
+    /** set from the settings (SettingsValues) and from the screen after it writes; the keyboard cache is keyed by [stamp] (KeyboardLayoutSet) */
+    @JvmStatic fun publish(value: String?) {
+        if (value == raw) return
+        parsed = parse(value)
+        raw = value
+    }
+
+    /** changes whenever the stored edits change (whoever changed them: the screen, a restored backup) */
+    @JvmStatic fun stamp(): Int = if (parsed.isEmpty()) 0 else (raw?.hashCode() ?: 0) or 1
+
+    @JvmStatic fun current(): Store = parsed
+
+    /** whether menus are being built as HeliBoard makes them (no edits, no own-letter entry): the settings screen asks for the defaults that way */
+    @JvmStatic fun isPlain(): Boolean = plain.get() == true
+
+    fun <T> withPlain(block: () -> T): T {
+        val before = plain.get()
+        plain.set(true)
+        try { return block() } finally { if (before == null) plain.remove() else plain.set(before) }
+    }
+
+    // ---- applying -----------------------------------------------------------------------------------------------------------------------------------------------
+
+    /** the person's edit of the key [label] on layout [layout], or null when there is none (or the menus are being built plain, as HeliBoard makes them) */
+    @JvmStatic fun editOf(layout: String?, label: String?): Edit? {
+        if (layout == null || label == null || isPlain()) return null
+        return parsed.edit(layout, label)
+    }
+
+    /** the menu after [edit], built from [defaults] (the popup specs HeliBoard made for the key, without the layout flags); an empty array: the person removed every entry */
+    @JvmStatic fun editedMenu(edit: Edit, defaults: Array<String>?): Array<String> = apply(defaults?.toList() ?: emptyList(), edit).toTypedArray()
+
+    /** [defaults] changed by [edit]; see the class comment for what happens to entries the edit does not know */
+    fun apply(defaults: List<String>, edit: Edit): List<String> {
+        val dset = defaults.toSet()
+        val out = ArrayList<String>()
+        for (e in edit.order) if ((e in edit.added || e in dset) && e !in out) out.add(e)
+        val known = edit.order.toSet() + edit.removed
+        for ((i, d) in defaults.withIndex()) {
+            if (d in known || d in out) continue
+            var at = 0
+            for (j in i - 1 downTo 0) {
+                val p = out.indexOf(defaults[j])
+                if (p >= 0) { at = p + 1; break }
+            }
+            out.add(at, d)
+        }
+        return out
+    }
+
+    /** the edit that turns [defaults] into [wanted] (entries in the order they should have), null when they are the same */
+    fun diff(defaults: List<String>, wanted: List<String>): Edit? {
+        val w = wanted.distinct().take(MAX_ENTRIES)
+        if (w == defaults) return null
+        val dset = defaults.toSet()
+        val wset = w.toSet()
+        return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet())
+    }
+
+    /** what the key's menu is for the person: the edit applied to [defaults], or [defaults] themselves (the own-letter entry is part of [defaults] there) */
+    fun menuOf(store: Store, layout: String, key: String, defaults: List<String>): List<String> =
+        store.edit(layout, key)?.let { apply(defaults, it) } ?: defaults
+
+    // ---- the text of an entry ------------------------------------------------------------------------------------------------------------------------------------
+
+    /** the popup spec that types exactly [text] (the characters of the key-spec syntax are escaped) */
+    fun literal(text: String): String {
+        val sb = StringBuilder()
+        for ((i, c) in text.withIndex()) {
+            if (c == '\\' || c == '|' || (c == '!' && i == 0)) sb.append('\\')
+            sb.append(c)
+        }
+        return sb.toString()
+    }
+
+    /** whether [text] can be an entry: not empty, not longer than [MAX_ENTRY_CHARS], no control characters */
+    fun valid(text: String): Boolean = text.isNotEmpty() && text.length <= MAX_ENTRY_CHARS && text.none { it.isISOControl() }
+
+    /** what the person reads for a spec: the label of a text entry, the icon's name in brackets for an icon entry */
+    fun shown(spec: String): String = try {
+        KeySpecParser.getIconName(spec)?.let { "[$it]" } ?: KeySpecParser.getLabel(spec)?.takeIf { it.isNotEmpty() } ?: spec
+    } catch (_: Throwable) { spec }
+
+    // ---- the stored form ----------------------------------------------------------------------------------------------------------------------------------------
+
+    /** tolerant: anything that is not the stored form (an older or broken value) is no edits at all */
+    fun parse(text: String?): Store {
+        if (text.isNullOrBlank()) return EMPTY
+        return try {
+            val root = Json.parseToJsonElement(text).jsonObject
+            val out = LinkedHashMap<String, Map<String, Edit>>()
+            for ((layout, keys) in root["l"]?.jsonObject ?: return EMPTY) {
+                val m = LinkedHashMap<String, Edit>()
+                for ((key, e) in keys.jsonObject) {
+                    val o = e.jsonObject
+                    val order = o["o"]?.jsonArray?.map { it.jsonPrimitive.content }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_ENTRIES) ?: continue
+                    val added = o["a"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+                    val removed = o["r"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+                    m[key] = Edit(order, added.intersect(order.toSet()), removed)
+                }
+                if (m.isNotEmpty()) out[layout] = m
+            }
+            if (out.isEmpty()) EMPTY else Store(out)
+        } catch (_: Throwable) { EMPTY }
+    }
+
+    /** null when there is nothing to store (the preference is then removed: a person without edits stores nothing) */
+    fun render(store: Store): String? {
+        if (store.isEmpty()) return null
+        val json = buildJsonObject {
+            put("v", VERSION)
+            put("l", buildJsonObject {
+                for ((layout, keys) in store.layouts.toSortedMap()) put(layout, buildJsonObject {
+                    for ((key, e) in keys.toSortedMap()) put(key, buildJsonObject {
+                        put("o", strings(e.order))
+                        if (e.added.isNotEmpty()) put("a", strings(e.added.sorted()))
+                        if (e.removed.isNotEmpty()) put("r", strings(e.removed.sorted()))
+                    })
+                })
+            })
+        }
+        return json.toString()
+    }
+
+    private fun strings(list: Collection<String>): JsonArray = buildJsonArray { list.forEach { add(JsonPrimitive(it)) } }
+
+    /** [store] with the edit of [key] on [layout] set (null: removed = reset to default) */
+    fun with(store: Store, layout: String, key: String, edit: Edit?): Store {
+        val layouts = LinkedHashMap(store.layouts)
+        val keys = LinkedHashMap(layouts[layout] ?: emptyMap())
+        if (edit == null) keys.remove(key) else keys[key] = edit
+        if (keys.isEmpty()) layouts.remove(layout) else layouts[layout] = keys
+        return Store(layouts)
+    }
+
+    /** [store] without any edit of [layout] */
+    fun withoutLayout(store: Store, layout: String): Store = Store(store.layouts - layout)
+}

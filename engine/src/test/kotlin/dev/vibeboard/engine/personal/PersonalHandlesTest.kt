@@ -82,4 +82,16 @@ class PersonalHandlesTest {
         assertEquals(0, m.handleUses('~', "https://example.org/docs/a/b"))
         assertEquals(false, m.renameAddresses(cut), "nothing left to change")
     }
+
+    @Test fun forEachTokenListsATokenTypedOnceThatForEachHandleDoesNotGiveOut() {
+        val m = PersonalModel()
+        m.observe("~sam@example.com", null, null, 1); m.observe("/qwix", null, null, 1)
+        fun all(kind: Char) = ArrayList<Triple<String, Int, Boolean>>().also { l -> m.forEachToken(kind) { h, f, k -> l += Triple(h, f, k) } }
+        assertEquals(emptyList(), ArrayList<String>().also { l -> m.forEachHandle('~') { h, _ -> l += h } }, "the readers that act on tokens see known ones only")
+        assertEquals(listOf("sam@example.com"), all('~').map { it.first }); assertFalse(all('~')[0].third, "typed once: stored, not known")
+        assertEquals(listOf("qwix"), all('/').map { it.first }); assertTrue(all('@').isEmpty(), "each sign its own class")
+        m.observe("~sam@example.com", null, null, 1)
+        assertTrue(all('~')[0].third, "known from the second use")
+        assertTrue(m.removeWord("~sam@example.com")); assertTrue(all('~').isEmpty())
+    }
 }

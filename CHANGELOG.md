@@ -18,15 +18,31 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
   you go back to: a pick replaces the whole word. Off: Shift is only for the next letter.
 
-## 0.3.2-rc2 (2026-12-01, pre-release)
+## 0.3.2-rc3 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned.
+This replaces the unpublished 0.3.2-rc2. Updating keeps your settings and everything the keyboard learned.
+
+- **Clipboard history: a clip copied in a private field stays out.** Fix. A clip copied in a password, no-personalized-learning or incognito field was
+  not recorded at the time, but was recorded when the keyboard process started again and read the clip still on the clipboard. The keyboard now keeps
+  the time stamp Android gave that clip (one number, no text, no hash) and skips that clip at the next start. Other clips are recorded as before.
+- **Addresses and sign words typed once are listed.** Fix. An e-mail address or a word typed after a sign is stored the first time you type it, but
+  was listed in Settings > Your data and privacy > What the keyboard has learned only from the second time. Now it is listed from the first,
+  marked "Typed once (not offered yet)", and Forget removes it, also from the plain backup copy. When it is offered is unchanged (from the second time).
+- **Setup wizard, language model step: the result is shown.** Fix. After you imported a model file (or tapped Keep), the "Imported and verified"
+  line and the Continue button were below the bottom edge of a small screen and the page looked unchanged. The step now scrolls to them when the
+  result appears (also when the import failed).
+
+- **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
+  picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
+  you do not change is exactly as it was. Edits belong to the layout, survive updates and are included in the settings backup; they are never
+  part of the statistics or the shared file.
+- **Comma and period odds from the language model** (Settings > Typing accuracy, off by default, needs a language model and "Comma and period decided by touch"). After a word the comma, the period and the space bar take their odds from the model's own answer for that word (read from the question the keyboard already asks it, no extra model call), and a comma or period the model is sure of can win a tap that lands just beside it. Late or missing answers change nothing. On the project's benchmark it takes 0.6 to 0.8 off 1,000 comma and period taps wrong, so it stays off.
 
 - **Learn e-mail addresses** (Settings > Text correction, on by default; pull request #6 by dmanam). An e-mail address typed in full is kept
   as one entry, stored the first time you type it and offered whole from the second time, also in e-mail fields. Not in password, incognito,
-  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses, where each can be
-  forgotten; "Forget everything I typed" and "Erase collected data" remove them. They are not part of the optional exports. A word that
+  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses (from the first time you type it, marked "Typed once (not offered yet)"), where each can be
+  forgotten; "Forget everything I typed" and "Erase collected data" remove them at any time. They are not part of the optional exports. A word that
   ends in a dot, underscore, percent sign, plus or minus is now held one commit longer before it is learned, so that an address is not
   learned in pieces.
 - **Swipe start distance** (Settings > Swipe typing, default half a key, so nothing changes until you move it) says how far a finger must
@@ -46,7 +62,7 @@ Updating keeps your settings and everything the keyboard learned.
   Developer screen, on by default). After a word the keyboard's guess strongly favors the space bar, and at a higher context weight that
   made taps on the inner part of the comma and the period come out as a space. Like the number row, the two keys now go to the touch, with the
   guess allowed only a small nudge, so a tap on the comma is a comma. The plain touch term's starting context weight is now 1.0 in Balanced and
-  Free (Protected stays 0.75); in the public-typist benchmark that is 4.8 to 6 fewer wrong letters per 1,000 taps than the earlier 0.55.
+  Free (Protected stays 0.75); in the public-typist benchmark that is 4.8 to 6 fewer wrong letters per 1,000 taps than 0.55, the starting value of the unpublished development builds before it (the last published build, 0.3.1-rc7, started at 0.5).
 - **The space bar no longer takes taps on the comma and the period.** Inside the comma's and the period's own keys the space bar can never
   win a tap, whatever the keyboard's guess; only the letters above them can still take part of a key. In the public-typist benchmark that
   takes the comma and period from 78 to 51 wrong taps per 1,000 (50 for the touch alone) and changes nothing for letters, digits or the first tap.
@@ -67,6 +83,7 @@ Updating keeps your settings and everything the keyboard learned.
 - For people who build the project: JDK 21 is documented as the requirement (the unit tests need it); a Nix development shell (`flake.nix`);
   a test no longer writes to the home folder; the inherited HeliBoard contribution guide was replaced by this repository's CONTRIBUTING.md; issue
   and pull request templates, SECURITY.md and this changelog. Thanks to dmanam for pull requests #1, #2 and #4.
+- For contributors: a test (`SettingKeyStabilityTest`) now fails if a setting key that an earlier published build stored is renamed or removed, because that would silently drop a user's choice on an update; `tools/published-setting-keys.sh` extends the list of published keys when a release is published.
 
 ## 0.3.1-rc7 (2026-11-30, pre-release)
 

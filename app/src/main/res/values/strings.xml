@@ -1540,6 +1540,8 @@ New dictionary:
     <string name="vb_touch_tail_summary">Experimental, off by default. It can make key areas look irregular, for example small or oddly shaped areas for rarely typed keys at the start of a text. Off: the key targets read each tap with one bell curve around every key. On: a narrow curve and a wide one (4 % of taps) fitted on public tap data, so a tap far from a key counts less against that key and the context decides more there. It has its own learned context weight. Either way the keyboard counts, numbers only, how often the other reading would have chosen another key and which of the two your final text kept.</string>
     <string name="vb_number_row_touch_title">Number row decided by touch</string>
     <string name="vb_number_row_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to a number key types that number, and what you have typed can move the borders of the number row only a little. Off: the numbers compete with the letters under the context like any other key (as in 0.3.1 release candidate 2), so at an empty field the likeliest first letters can take area from them. Takes effect at once.</string>
+    <string name="vb_punct_model_title">Comma and period odds from the language model</string>
+    <string name="vb_punct_model_summary">Off by default. With a language model installed and "Comma and period decided by touch" on: after a word, the comma, the period and the space bar take their odds from the model\'s own answer for that word (the question the keyboard already asks it), instead of fixed shares. Where the model is sure that a comma or a period comes next (after "however", at the end of a sentence), a tap that lands just beside that key can count for it; where it is not sure, nothing changes. If the answer is late, the fixed shares are used. Nothing is stored.</string>
     <string name="vb_punct_touch_title">Comma and period decided by touch</string>
     <string name="vb_punct_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to the comma or the period types it, and what you have typed can move their borders (with the space bar, the letters above and the keys beside them) only a little. Off: the comma and the period compete under the context like any other key, so after a word, where the space bar is far likelier, the space bar can take part of them. Takes effect at once.</string>
     <string name="vb_free_rest_limits_title">Free: Balanced\'s limits until a word\'s first key</string>
@@ -1607,6 +1609,7 @@ New dictionary:
     <string name="vb_learned_kind_corrections">Corrections</string>
     <string name="vb_learned_detail_uses">Uses: %1$s</string>
     <string name="vb_learned_detail_once">Uses: %1$s (not used for suggestions yet)</string>
+    <string name="vb_learned_detail_typed_once">Typed once (not offered yet)</string>
     <string name="vb_recommended_title">Use the recommended defaults</string>
     <string name="vb_recommended_summary">Settings that Vibeboard kept at their earlier values when it was updated follow the recommended defaults again, now and in later versions. What the keyboard learned stays.</string>
     <string name="vb_recommended_none">Nothing to change: every setting already follows the recommended defaults.</string>
@@ -1698,4 +1701,30 @@ New dictionary:
     <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
     <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
     <string name="vb_keys_setup_continue">Continue</string>
+    <!-- Long-press menus (Preferences) -->
+    <string name="vb_popups_title">Long-press menus</string>
+    <string name="vb_popups_summary">Choose what the long-press menu of each key holds</string>
+    <string name="vb_popups_intro">Pick a key to see its long-press menu. Add entries (any text, one or more characters), remove them, move them. The first entry is the one under your finger when the menu opens, and each entry works like the built-in ones: slide to it and lift. A key you do not change stays exactly as it is.</string>
+    <string name="vb_popups_pick_layout">Layout</string>
+    <string name="vb_popups_layout_choice">%1$s (%2$s)</string>
+    <string name="vb_popups_layout_single">Layout: %1$s (%2$s)</string>
+    <string name="vb_popups_layout_note">Changes apply to every language that uses this layout. Each layout has its own menus.</string>
+    <string name="vb_popups_pick_key">Tap a key above.</string>
+    <string name="vb_popups_key_button">Key %1$s</string>
+    <string name="vb_popups_key_menu">Menu of %1$s</string>
+    <string name="vb_popups_default_menu">Default menu, not changed</string>
+    <string name="vb_popups_edited_menu">Changed by you</string>
+    <string name="vb_popups_empty">No entries: a long press on this key does nothing.</string>
+    <string name="vb_popups_up">Move %1$s up</string>
+    <string name="vb_popups_down">Move %1$s down</string>
+    <string name="vb_popups_remove">Remove %1$s</string>
+    <string name="vb_popups_add">Add entry</string>
+    <string name="vb_popups_add_title">Add an entry to the menu of %1$s</string>
+    <string name="vb_popups_add_desc">The text that the entry types.</string>
+    <string name="vb_popups_add_hint">Entry</string>
+    <string name="vb_popups_reset_key">Reset to default</string>
+    <string name="vb_popups_reset_all">Reset all keys of this layout</string>
+    <string name="vb_popups_reset_all_confirm">Reset the long-press menus of all keys of the layout %1$s to their defaults?</string>
+    <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
+    <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
 </resources>

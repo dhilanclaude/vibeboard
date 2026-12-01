@@ -122,6 +122,21 @@ class VbSigilTest : VbInputHarness() {
         assertEquals(0, m.handleUses('/', "test"))
     }
 
+    @Test fun aSignWordTypedOnceIsListedMarkedTypedOnceAndForgotten() {
+        token("/", "qwixtest")
+        assertTrue(known('/').isEmpty(), "not known before its second use")
+        val items = dev.vibeboard.personal.LearnedEntries.load(latinIME).filter { it.kind == dev.vibeboard.personal.LearnedKind.SIGNS }
+        assertEquals(listOf("/qwixtest"), items.map { it.text }, "stored at the first typing, so listed at the first typing")
+        assertTrue(items[0].detail.endsWith("*"), "marked as typed once: ${items[0].detail}")
+        dev.vibeboard.personal.LearnedEntries.forget(latinIME, items[0])
+        assertEquals(0, m.handleUses('/', "qwixtest"))
+        assertTrue(dev.vibeboard.personal.LearnedEntries.load(latinIME).none { it.kind == dev.vibeboard.personal.LearnedKind.SIGNS })
+        repeat(2) { token("/", "qwixtest") }
+        val twice = dev.vibeboard.personal.LearnedEntries.load(latinIME).filter { it.kind == dev.vibeboard.personal.LearnedKind.SIGNS }
+        assertEquals(1, twice.size); assertTrue(!twice[0].detail.endsWith("*"), "typed twice: no longer marked")
+        assertEquals(setOf("qwixtest"), known('/'))
+    }
+
     @Test fun forgetRemovesATokenAndForgetAllRemovesEverything() {
         repeat(2) { token("/", "test") }; repeat(2) { type("https://example.org/page ") }
         assertEquals(setOf("test"), known('/')); assertEquals(setOf("https://example.org/page"), addresses())

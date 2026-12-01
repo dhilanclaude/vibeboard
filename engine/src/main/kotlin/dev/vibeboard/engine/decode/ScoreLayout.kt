@@ -8,11 +8,12 @@ package dev.vibeboard.engine.decode
  * When the native header grows, change HEADER here, nowhere else; ScoreLayoutTest and the :llm layout test fail until it is done.
  *
  * Header: status, ms, msTokenize, msCopy, msDecode, msPost, nodes, decodes, unique, groups, memoHits, rows, flatGroups, costFixedMs, costRowMs.
- * Per word: first token's log-probability, whole-word log-probability (-inf when the word cannot be scored), token count.
+ * Per word: first token's log-probability, whole-word log-probability (-inf when the word cannot be scored), token count, then the model's word-end odds after the word: the probability that
+ * the next token begins with a comma, with a period, with a space (-1: not known; docs section "Comma and period odds from the language model").
  */
 object ScoreLayout {
     const val HEADER = 15
-    const val PER_WORD = 3
+    const val PER_WORD = 6
 
     const val STATUS = 0
     const val MEMO_HITS = 10
@@ -26,6 +27,9 @@ object ScoreLayout {
     fun firstLogProb(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i]
     fun logProb(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 1]
     fun tokens(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 2].toInt()
+    fun endComma(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 3]
+    fun endPeriod(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 4]
+    fun endSpace(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 5]
 
     /** Whole-word log-probabilities of a valid answer, [unscorable] where the model could not score a word; null when [raw] is not valid. */
     fun logProbs(raw: DoubleArray, words: Int, unscorable: Double): DoubleArray? =
@@ -35,7 +39,7 @@ object ScoreLayout {
     fun build(status: Double, perWord: List<Triple<Double, Double, Int>>): DoubleArray {
         val a = DoubleArray(size(perWord.size))
         a[STATUS] = status
-        for ((i, t) in perWord.withIndex()) { a[HEADER + PER_WORD * i] = t.first; a[HEADER + PER_WORD * i + 1] = t.second; a[HEADER + PER_WORD * i + 2] = t.third.toDouble() }
+        for ((i, t) in perWord.withIndex()) { a[HEADER + PER_WORD * i] = t.first; a[HEADER + PER_WORD * i + 1] = t.second; a[HEADER + PER_WORD * i + 2] = t.third.toDouble(); for (k in 3..5) a[HEADER + PER_WORD * i + k] = -1.0 }
         return a
     }
 }
