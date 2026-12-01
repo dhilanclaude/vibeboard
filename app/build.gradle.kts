@@ -147,6 +147,9 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("androidx.test:runner:1.7.0")
     testImplementation("androidx.test:core:1.7.0")
+    testImplementation(platform("androidx.compose:compose-bom:2025.11.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4") // JumpCensusTest: the real settings screens are composed in a unit test
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 // vibeboard: the repository's LICENSE and NOTICE are shipped in the APK's assets (About > Open-source license, Third-party notices)
