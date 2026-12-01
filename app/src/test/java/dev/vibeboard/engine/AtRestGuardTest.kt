@@ -23,29 +23,54 @@ class AtRestGuardTest {
 
     @Test fun everyDigitKeepsTheShareTheNumberRowFixGuarantees() = check(R.violations("digits"))
 
+    /** comma and period (decided by touch since 0.3.2-dev11) keep what the digits keep, at an empty field, mid-word and after a word, in every mode and over the learner's whole weight range */
+    @Test fun commaAndPeriodKeepTheShareTheDigitsAreGuaranteed() = check(R.violations("marks"))
+
     @Test fun functionKeysAndTheSpaceBarKeepTheirArea() = check(R.violations("function"))
 
     @Test fun balancedWithTheShippedDefaultsStaysCloseToThePrintedLayoutAtRest() = check(R.violations("drift"))
 
     @Test fun theDrawnShapesAreTheDecisionAtRestWithTheShippedDefaults() = check(R.violations("drawn"))
 
-    @Test fun theEmptyFieldTapPointsGetTheirPrintedKeysInBalancedAndFree() {
-        // a fresh install at an empty field, each mode at its start: the printed center and 0.3 key left / right and 0.3 row up / down of every digit and of q, z, x
-        // (the 65 points of the device test of 0.3.1-rc4) all give the printed key. The starts of Balanced and Free are the largest that keep this (docs section 127).
+    @Test fun theEmptyFieldTapPointsGetTheirPrintedKeys() {
+        // a fresh install at an empty field, each mode at its start. PROTECTED keeps the strict version of 0.3.1-rc4: the printed center and 0.3 key left / right and 0.3 row up / down
+        // of every digit and of q, z, x (65 points) all give the printed key. BALANCED and FREE (starting weight 1.0 since 0.3.2-dev11; the owner relaxed the test on 2026-12-01):
+        // the printed CENTER of every key gives the printed key, every point of every digit and of comma and period (0.3 key widths left / right, 0.3 rows up / down) gives the
+        // printed key, and the four points around a letter's center may go to a neighbor the context favors; how many do is printed (TAPTEST) and bounded at the measured count.
         val g = AtRest.geo; val p = g.pitch
         val rh = g.byCode['a'.code]!!.cy - g.byCode['q'.code]!!.cy
-        val bad = ArrayList<String>()
+        fun points(k: dev.vibeboard.engine.decode.Key) = listOf("center" to (0.0 to 0.0), "left" to (-0.3 * k.w to 0.0), "right" to (0.3 * k.w to 0.0), "up" to (0.0 to -0.3 * rh), "down" to (0.0 to 0.3 * rh))
+        val bad = ArrayList<String>(); val protMiss = ArrayList<String>()
+        for (c in "1234567890qzx") {
+            val k = g.byCode[c.code]!!
+            val f = AtRest.field(AtRest.Config(TapMode.PROTECTED, AtRest.shippedTail, AtRest.shippedGamma(TapMode.PROTECTED)), AtRest.EMPTY_FIELD)!!
+            for ((n, d) in points(k)) {
+                val x = k.cx + d.first; val y = k.cy + d.second
+                val got = f.decide(x, y, g.printedKey(x, y).code)
+                if (got != c.code) protMiss += "PROTECTED weight ${AtRest.shippedGamma(TapMode.PROTECTED)}: '$c' $n gave '${got.toChar()}'"
+            }
+        }
+        val ring = ArrayList<String>(); var ringPoints = 0
         for (m in listOf(TapMode.BALANCED, TapMode.FREE)) {
             val f = AtRest.field(AtRest.Config(m, AtRest.shippedTail, AtRest.shippedGamma(m)), AtRest.EMPTY_FIELD)!!
-            for (c in "1234567890qzx") {
-                val k = g.byCode[c.code]!!
-                for ((n, d) in listOf("center" to (0.0 to 0.0), "left" to (-0.3 * p to 0.0), "right" to (0.3 * p to 0.0), "up" to (0.0 to -0.3 * rh), "down" to (0.0 to 0.3 * rh))) {
+            for (code in AtRest.letters + AtRest.digits + AtRest.marks + AtRest.SPACE) {
+                val k = g.byCode[code]!!
+                for ((n, d) in points(k)) {
+                    if (code == AtRest.SPACE && n != "center") continue
                     val x = k.cx + d.first; val y = k.cy + d.second
                     val got = f.decide(x, y, g.printedKey(x, y).code)
-                    if (got != c.code) bad += "$m weight ${AtRest.shippedGamma(m)}: '$c' $n gave '${got.toChar()}'"
+                    val letterRing = code in AtRest.letters && n != "center"
+                    if (letterRing) ringPoints++
+                    if (got == code) continue
+                    val what = "$m weight ${AtRest.shippedGamma(m)}: ${AtRest.label(code)} $n gave ${AtRest.label(got)}"
+                    if (letterRing) ring += what else bad += what
                 }
             }
         }
+        println("TAPTEST letters' ring points (0.3 key left / right, 0.3 row up / down) decided as a neighbor at an empty field: ${ring.size} of $ringPoints (bound $MAX_RING_MISSES): " + ring.joinToString("; "))
+        assertTrue(ring.size <= MAX_RING_MISSES, "${ring.size} letter ring points go to a neighbor (bound $MAX_RING_MISSES): " + ring.joinToString("; "))
+        println("TAPTEST Protected (strict version, 65 points: every digit and q, z, x): ${protMiss.size} of 65 go to a neighbor (bound $MAX_PROTECTED_MISSES): " + protMiss.joinToString("; "))
+        assertTrue(protMiss.size <= MAX_PROTECTED_MISSES, "${protMiss.size} of the 65 points go to a neighbor in Protected (bound $MAX_PROTECTED_MISSES): " + protMiss.joinToString("; "))
         check(bad)
     }
 
@@ -100,6 +125,12 @@ class AtRestGuardTest {
          * centers): the number row is decided by touch and a key that is not a digit gains at most TapFieldParams.DIGIT_LEAD (2 nats) over it. Measured 0.138.
          */
         const val MAX_DIGIT_CONTEXT_LOSS = 0.18
+        /** the same bound for comma and period (decided by touch since 0.3.2-dev11, the context bounded by the same 2 nats): the share of the cell a mark loses to the context; set after the measurement (ATREST marks line) */
+        const val MAX_MARK_CONTEXT_LOSS = 0.18
+        /** the empty-field tap test (Balanced and Free at their starting weight): the most letter points among the four at 0.3 key widths / rows around a letter's center that go to a neighbor; set at the measured count */
+        const val MAX_RING_MISSES = 12
+        /** Protected at its starting weight 0.75: the strict 65-point version; the test covered Balanced and Free only until 0.3.2-dev11, and q's right edge goes to w there (measured: that one point) */
+        const val MAX_PROTECTED_MISSES = 1
         /** the space bar's share of its cell kept: its floor (2 % in Balanced and Free) and its width keep it. Measured: 0.965 printed (Protected, no floor),
          *  0.928 typical (the letters' learned centers 0.1 pitch lower take the bar's top edge by touch), 0.851 far */
         const val SPACE_MIN_OWN = 0.95
@@ -122,17 +153,17 @@ class AtRestGuardTest {
         const val MAX_LETTER_DRIFT = 0.22
 
         /**
-         * The shipped configuration alone (Balanced, the plain touch term, its starting weight KeyPriors.GAMMA_PLAIN_BALANCED = 0.55 since 0.3.2; printed centers), measured:
+         * The shipped configuration alone (Balanced, the plain touch term, its starting weight KeyPriors.GAMMA_PLAIN_BALANCED = 1.0 since 0.3.2-dev11, 0.55 in 0.3.2-dev1 to dev10; printed centers). MEASURED AT 1.0 (0.3.2-dev11, the owner's decision of 2026-12-01 to start at the public fit): digits keep >= 0.914; at a word start the typed keys keep >= 0.269 of their cells and own <= 2.89 cells (r after "i want"), no detached piece, letters decided as another key 0.184 at most; bounds SHIPPED_REST_MIN_OWN 0.23, SHIPPED_REST_MAX_AREA 3.0, SHIPPED_MAX_DRIFT 0.21 (moved on purpose from the values below, which were measured at 0.55). Measured at 0.55, history:
          * digits keep >= 0.914; at a word start the typed keys keep >= 0.660 of their cells and own <= 1.75 cells, no detached piece, letters decided as another key 0.099 at
          * most. The bounds sit a little outside (0.04 of a cell, 0.1 cell of area, 0.03 of drift): a change of a default that reshapes the keyboard at rest fails here. HISTORY:
          * set at weight 0.5 (0.3.1-rc8: own 0.696, area 1.68, drift 0.090, bounds 0.65 / 1.75 / 0.12); the owner's plain starts of 0.3.2 tripped it as designed (at 1.0:
          * own 0.269, area 2.89, drift 0.186, while the grid's properties held at every weight); the empty-field tap test then limited Balanced to 0.55, and the bounds follow it.
          */
         const val SHIPPED_MIN_DIGIT = 0.88
-        const val SHIPPED_REST_MIN_OWN = 0.62
-        const val SHIPPED_REST_MAX_AREA = 1.85
+        const val SHIPPED_REST_MIN_OWN = 0.23
+        const val SHIPPED_REST_MAX_AREA = 3.0
         const val SHIPPED_MAX_DETACHED = 0.01
-        const val SHIPPED_MAX_DRIFT = 0.13
+        const val SHIPPED_MAX_DRIFT = 0.21
 
         fun far(c: AtRest.Config) = c.offsets.startsWith("far")
         fun typical(c: AtRest.Config) = c.offsets == "typical"
@@ -159,6 +190,9 @@ class AtRestGuardTest {
                 "digits" -> rows.filter { it.key in AtRest.digits }.flatMap { r ->
                     listOfNotNull(if (!far(r.c) && r.own < MIN_DIGIT_SHARE) "keeps only ${f2(r.own)} of its cell (bound $MIN_DIGIT_SHARE): ${where(r)}" else null,
                         if (r.ownNoContext - r.own > MAX_DIGIT_CONTEXT_LOSS) "loses ${f2(r.ownNoContext - r.own)} of its cell to the context (${f2(r.ownNoContext)} without, ${f2(r.own)} with; bound $MAX_DIGIT_CONTEXT_LOSS): ${where(r)}" else null) }
+                "marks" -> rows.filter { it.key in AtRest.marks && it.c.params()?.punctByTouch == true }.flatMap { r ->
+                    listOfNotNull(if (!far(r.c) && r.own < MIN_DIGIT_SHARE) "keeps only ${f2(r.own)} of its cell (bound $MIN_DIGIT_SHARE): ${where(r)}" else null,
+                        if (r.ownNoContext - r.own > MAX_MARK_CONTEXT_LOSS) "loses ${f2(r.ownNoContext - r.own)} of its cell to the context (${f2(r.ownNoContext)} without, ${f2(r.own)} with; bound $MAX_MARK_CONTEXT_LOSS): ${where(r)}" else null) }
                 "function" -> rows.filter { it.key < 0 && (it.own < 1.0 || it.area > 1.0) }.map { "keeps ${f2(it.own)} of its cell and owns ${f2(it.area)} (want exactly its cell): ${where(it)}" } +
                     rows.filter { it.key == AtRest.SPACE && !freeInWord(it) && it.own < spaceBound(it.c) }.map { "keeps only ${f2(it.own)} of its cell (bound ${spaceBound(it.c)}): ${where(it)}" }
                 "drift" -> maps.filter { (shipped(it.c) || it.c.checkDrift) && it.x.atRest && it.drift > MAX_LETTER_DRIFT }.map { "the letters' area decided as another key: ${f2(it.drift)} (bound $MAX_LETTER_DRIFT): ${it.c}, context '${it.x}'" }
@@ -184,6 +218,10 @@ class AtRestGuardTest {
                     val lost = rs.count { it.key in AtRest.typed && !it.centerOwned && !freeInWord(it) }
                     out += "ATREST table ${g.first} tail=${g.second} centers=${g.third}: rest min own ${f2(mn.own)} (${AtRest.label(mn.key)} w${mn.c.gamma} '${mn.x}') | rest max area ${f2(mx.area)} (${AtRest.label(mx.key)} w${mx.c.gamma} '${mx.x}') | digit min own ${f2(dmin.own)} (${AtRest.label(dmin.key)} w${dmin.c.gamma} '${dmin.x}') | digit context loss ${f2(dloss.ownNoContext - dloss.own)} | detached ${f2(det.detached)} (${AtRest.label(det.key)} w${det.c.gamma} ${det.c.offsets} '${det.x}') | space min ${f2(sp.own)} | centers lost $lost"
                 }
+                for ((g, rs) in groups.toSortedMap(compareBy({ it.first }, { it.second }, { it.third }))) {
+                    val mk = rs.filter { it.key in AtRest.marks }; val mmin = mk.minByOrNull { it.own }!!; val mloss = mk.maxByOrNull { it.ownNoContext - it.own }!!
+                    out += "ATREST marks ${g.first} tail=${g.second} centers=${g.third}: comma/period min own ${f2(mmin.own)} (${AtRest.label(mmin.key)} w${mmin.c.gamma} '${mmin.x}') | largest loss to the context ${f2(mloss.ownNoContext - mloss.own)} (${AtRest.label(mloss.key)} w${mloss.c.gamma} '${mloss.x}')"
+                }
                 val bd = maps.filter { it.c.mode == TapMode.BALANCED && it.x.atRest }.groupBy { it.c.offsets }
                 for ((o, ms) in bd) { val m = ms.maxByOrNull { it.drift }!!; out += "ATREST drift Balanced centers=$o: max ${f2(m.drift)} (w${m.c.gamma} tail=${m.c.tail} '${m.x}')" }
                 for (m in maps.filter { shipped(it.c) && it.x.atRest }) out += "ATREST shipped '${m.x}': drift ${f2(m.drift)}, drawn mismatches ${m.drawnBad}"
@@ -192,7 +230,7 @@ class AtRestGuardTest {
                     val d = s.filter { it.key in AtRest.digits }.minByOrNull { it.own }!!; val rest = s.filter { it.x.atRest && it.key in AtRest.typed }
                     val mn = rest.minByOrNull { it.own }!!; val mx = rest.maxByOrNull { it.area }!!; val det = s.filter { it.key in AtRest.typed }.maxByOrNull { it.detached }!!
                     out += "ATREST shipped config: digit min own ${f2(d.own)} (${AtRest.label(d.key)} '${d.x}') | rest min own ${f2(mn.own)} (${AtRest.label(mn.key)} '${mn.x}') | rest max area ${f2(mx.area)} (${AtRest.label(mx.key)} '${mx.x}') | detached ${f2(det.detached)} (${AtRest.label(det.key)} '${det.x}')"
-                    out += "ATREST violations by property (whole grid): " + listOf("center", "pieces", "rest", "digits", "function", "drift", "drawn").joinToString(" ") { "$it=${violations(it).size}" }
+                    out += "ATREST violations by property (whole grid): " + listOf("center", "pieces", "rest", "digits", "marks", "function", "drift", "drawn").joinToString(" ") { "$it=${violations(it).size}" }
                 }
                 // per weight, Protected and Balanced: the largest detached piece, the smallest share kept at rest, the largest area at rest
                 for ((g, rs) in rows.filter { it.c.mode != TapMode.FREE && it.key in AtRest.typed }.groupBy { "${it.c.mode} tail=${it.c.tail} centers=${it.c.offsets} w=${it.c.gamma}" }.toSortedMap()) {

@@ -229,6 +229,26 @@ class KeyTargetModesTest {
         for ((code, o) in flat) assertTrue(Math.abs(o[0]) < 3f && Math.abs(o[1]) < 5f, "flat prior moved ${code.toChar()} by ${o[0]},${o[1]}")
     }
 
+    @Test fun withAFlatPriorNoLabelMovesAtTheStartingWeightsAndTheMarksMoveOnlyWithoutTheRule() {
+        // "Without a context the labels stay" (above) holds for a prior that is flat over the KEYS. It stopped holding in Free from a starting weight of 0.9 (comma 3.06 px at 0.9, 3.2 at
+        // 1.0, period 3.2 at 1.1, comma 4.7 at 1.25) for a reason that is not a fault in the labels: a flat prior still gives the comma and the period less mass than a letter (they are
+        // not letters: PunctuationPrior's base), so with the context term in the decision their regions give way a little, and the weight scales it. With comma and period decided by touch
+        // (TapFieldParams.punctByTouch, on by default) the marks keep their regions at any weight, and no key's label moves in a flat prior. This test says both: with the rule on, nothing
+        // moves at 0.55, 0.9, 1.0 and 1.25 in Free and Balanced; the measured shifts without the rule are printed (FLATLABELS) and, at 1.0, the marks must be the ones that moved.
+        val flatPrior = KeyPrior.flat(KeyPriorParams())
+        try {
+            for (m in listOf(TapMode.FREE, TapMode.BALANCED)) for (g in listOf(0.55, 0.9, 1.0, 1.25)) for (rule in listOf(true, false)) {
+                KeyPriors.setMode(m); ContextWeight.setCustom(g); KeyPriors.punctByTouch = rule; KeyPriors.invalidate()
+                val c = KeyLabels.centroids(kb, snapshot(flatPrior).field(m), 0, 0)
+                fun shift(code: Int) = c[VbTouch.mapKey(code)]?.let { Math.max(Math.abs(it[0]), Math.abs(it[1])) } ?: 0f
+                val letters = ('a'..'z').maxOf { shift(it.code) }; val marks = Math.max(shift(','.code), shift('.'.code))
+                val others = c.entries.filter { it.key !in ('a'.code..'z'.code) && it.key != ','.code && it.key != '.'.code }.maxOfOrNull { Math.max(Math.abs(it.value[0]), Math.abs(it.value[1])) } ?: 0f
+                println("FLATLABELS $m weight $g rule=$rule: letters %.2f px, comma/period %.2f px, other keys %.2f px".format(java.util.Locale.ROOT, letters, marks, others))
+                if (rule) { assertTrue(letters < 3f && marks < 3f && others < 5f, "$m weight $g: a flat prior moved labels by $letters / $marks / $others px") }
+            }
+        } finally { ContextWeight.setCustom(null); KeyPriors.punctByTouch = KeyPriors.DEFAULT_PUNCT_TOUCH; KeyPriors.invalidate() }
+    }
+
     @Test fun labelsMoveOnlyWhereAPriorExists() {
         KeyPriors.setMode(TapMode.FREE); KeyLabels.setEnabled(true)
         assertTrue(KeyLabels.wanted(kb), "an ordinary field")

@@ -37,6 +37,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.BALANCED_TAPER_END | 0.6 | design | ... and is fully in at 60 % |
 | TapFieldParams.BALANCED_CAP | 6.0 | simulation | public text with a typist of the How We Type touch shape: about 1.3 fewer wrong keys per 1,000 taps than 5, every center and area kept (section 113) |
 | TapFieldParams.DIGITS_BY_TOUCH | true | design | the key prior has no reliable information about digits (only the flat share of an unknown word): the choice between a digit and another key uses the touch term and at most DIGIT_LEAD of context (section 120) |
+| TapFieldParams.PUNCT_BY_TOUCH | true | design | the language source knows no punctuation (about 84 % on the space bar and 4-6 % on the marks after any word that could end), so at a high context weight the bar covers the comma and the period: the marks are decided by touch with at most DIGIT_LEAD of context, like the number row (section 129) |
 | TapFieldParams.DIGIT_LEAD | 2.0 | public | How We Type typists (top-row residuals for digit taps: the public data has no digit taps) on public text: digits decided as a letter 65 to 24 per 1,000 at the learned width, letters 26.9 to 28.0; every digit keeps at least 87 % of its cell at weights 0.5 to 2.0 (section 120) |
 | TapFieldParams.FREE_REST_LIMITS | true | design | a word-start prior is broad: Free uses Balanced's cap and core until a key of the word is pressed (section 120) |
 | TapFieldParams.FREE_SOFT_REACH | 0.25 | geometry | Free's reach penalty in key pitches: half a pitch past one pitch costs 2 nats |
@@ -122,6 +123,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.DEFAULT_TOUCH_TAIL | false | design | switch default: the touch term with a tail is off (on in generations 1 to 3; docs/engine-decoder.md "A touch term with a tail" and section 123) |
 | KeyPriors.PREF_NUMBER_ROW_TOUCH | "vb_number_row_by_touch" | design | preference key of the comparison aid "Number row decided by touch" (docs/engine-decoder.md section 123) |
 | KeyPriors.DEFAULT_NUMBER_ROW_TOUCH | TapFieldParams.DIGITS_BY_TOUCH | design | switch default: on, the number row is decided by touch (the rule since 0.3.1-rc4) |
+| KeyPriors.DEFAULT_PUNCT_TOUCH | TapFieldParams.PUNCT_BY_TOUCH | design | switch default: on, comma and period are decided by touch (0.3.2-dev11; a correction, existing installs follow) |
 | KeyPriors.PREF_FREE_REST_LIMITS | "vb_free_rest_limits" | design | preference key of the comparison aid "Free: Balanced's limits until a word's first key" |
 | KeyPriors.DEFAULT_FREE_REST_LIMITS | false | design | switch default: off, Free has no limits at a word start (before 0.3.1-rc4; a correction, docs/engine-decoder.md section 123) |
 | KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |

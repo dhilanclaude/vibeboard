@@ -85,34 +85,47 @@ class TapFieldParams(
     val digitLead: Double = 0.0,
     /** at a word start (no tap of the word yet), Balanced's cap and, if the mode has no core, Balanced's smooth core (Free: on; see [TapField]) */
     val restLimits: Boolean = false,
+    /**
+     * Comma and period decided by touch, as the number row is (2026-12-01; docs section "Comma and period by touch"). With this on, a touch whose touch-best eligible key among
+     * the digits, comma and period is one of them goes to it, and any other touch is decided among the remaining keys (letters, the space bar) as before; the context
+     * may not turn a touch into a comma or a period, and the space bar or a letter that gains over a comma or period through the context gains at most
+     * [digitLead] nats (its context term less that mark's own, clamped to [0, digitLead]). The borders of the two keys with the bar, with the letters above and with the bottom
+     * row's function keys are those of the decision without context (the learned centers included) moved by at most that lead: the language source puts about 84 % on the
+     * bar after a word and 4-6 % on the marks (it knows no punctuation), so a lead of 3 nats at a high context weight cut the marks to a sliver on the bar's side.
+     * Needs [digitLead] above 0 to give the context any say; 0: the touch term alone. Off: comma and period take part in the context like letters (0.3.2-dev10 and before).
+     */
+    val punctByTouch: Boolean = false,
 ) {
     /** whether the touch term has the tail */
     val tail: Boolean get() = tailWeight > 0.0
 
     /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
     fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits)
+        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch)
     /** these parameters with the context lead capped at [c] nats, everything else the same (the comparison of key-target modes compares Balanced's cap at 5 and at 6 on the same taps) */
     fun withCap(c: Double): TapFieldParams = if (c == capNats) this else TapFieldParams(gamma, c, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch)
     /** these parameters with [TapFieldParams.digitsByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withDigitsByTouch(on: Boolean): TapFieldParams = if (on == digitsByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch)
     /** these parameters with [TapFieldParams.restLimits] [on] or off, everything else the same (the comparison with the rule before) */
     fun withRestLimits(on: Boolean): TapFieldParams = if (on == restLimits) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch)
     /** these parameters with the context weight [g], everything else the same ("Trust taps more in acronyms" multiplies it, [AcronymLike.CONTEXT_FACTOR]) */
     fun withGamma(g: Double): TapFieldParams = if (g == gamma) this else TapFieldParams(g, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch)
     /** these parameters with the lead [l] of [digitLead], everything else the same */
     fun withDigitLead(l: Double): TapFieldParams = if (l == digitLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch)
+    /** these parameters with [TapFieldParams.punctByTouch] [on] or off, everything else the same (the comparison with the rule before) */
+    fun withPunctByTouch(on: Boolean): TapFieldParams = if (on == punctByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on)
 
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
-        fun protected(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD)
+        fun protected(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch)
         /** the operating point of "Free": no core, no cap, the space bar floored at 2 %, the reach smooth beyond one pitch ([FREE_SOFT_REACH]) */
-        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits)
+        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits, punctByTouch = punctByTouch)
         /**
          * The operating point of "Balanced": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [BALANCED_CAP] nats; and a
          * small core, [BALANCED_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
@@ -120,7 +133,7 @@ class TapFieldParams(
          * hard one-pitch reach, leaving slivers where it cut): the slip tail holds the touch evidence of a clean hit to about 5-6 nats, while the context
          * term opened gamma x ln 10^4 (9.2 nats at gamma 1, 18 at 2). Section "Free keeps every key's middle" of docs/engine-decoder.md.
          */
-        fun balanced(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = BALANCED_CAP, reach = 1.0, spaceFloor = 0.02, taper = BALANCED_CORE, taperEnd = BALANCED_TAPER_END, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD)
+        fun balanced(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = BALANCED_CAP, reach = 1.0, spaceFloor = 0.02, taper = BALANCED_CORE, taperEnd = BALANCED_TAPER_END, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch)
         /** Free with the hard one-pitch cut (builds before the smooth reach; tests and the simulation) */
         fun freeWithoutCore(gamma: Double = 0.5) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02)
         /** the central fraction of a printed key that Balanced keeps for that key (see [balanced]) */
@@ -129,6 +142,8 @@ class TapFieldParams(
         const val DIGITS_BY_TOUCH = true
         /** [TapFieldParams.digitLead] of the modes (nats) */
         const val DIGIT_LEAD = 2.0
+        /** [TapFieldParams.punctByTouch] in every mode with context: comma and period are decided by touch like the number row (the owner's decision of 2026-12-01, "for now"; docs section "Comma and period by touch"); the bound on the context is [DIGIT_LEAD] */
+        const val PUNCT_BY_TOUCH = true
         /** [TapFieldParams.restLimits] of Free */
         const val FREE_REST_LIMITS = true
         /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
@@ -236,9 +251,15 @@ class TapField(
     private val x0 = DoubleArray(n); private val x1 = DoubleArray(n); private val yc = DoubleArray(n)
     /** which candidates are digits, and whether the number row is decided by touch alone ([TapFieldParams.digitsByTouch], with digits among the candidates) */
     private val isDigit = BooleanArray(n) { keys[it].isDigit }
-    private val digitsApart: Boolean = params.digitsByTouch && isDigit.any { it }
+    /** comma and period (the candidates by code) */
+    private val isPunct = BooleanArray(n) { codes[it] == ','.code || codes[it] == '.'.code }
+    /** the keys decided by touch ([TapFieldParams.digitsByTouch]: the digits; [TapFieldParams.punctByTouch]: comma and period) and whether there are any */
+    private val apart = BooleanArray(n) { (params.digitsByTouch && isDigit[it]) || (params.punctByTouch && isPunct[it]) }
+    private val digitsApart: Boolean = apart.any { it }
     /** the context term of the digits (all equal: their prior is the flat share; the largest if not), set with the terms */
     private var digitTerm = 0.0
+    /** the context term an apart key is measured against: the digits'"'"' (all equal), a mark'"'"'s own */
+    private val apartRef = DoubleArray(n)
     /**
      * At rest (a word start: the prior was computed from no tap of the word) with [TapFieldParams.restLimits], the mode borrows Balanced's limits: the
      * context lead capped at [TapFieldParams.BALANCED_CAP] and, when the mode has no core of its own, Balanced's smooth core. A word-start prior is broad
@@ -321,6 +342,7 @@ class TapField(
             }
             for (i in 0 until n) term[i] = max(params.gamma * (lp[i] - maxLp), -capE)
             digitTerm = (0 until n).filter { isDigit[it] }.maxOfOrNull { term[it] } ?: 0.0
+            for (i in 0 until n) apartRef[i] = if (isDigit[i]) digitTerm else term[i]
             System.arraycopy(lp, 0, lnP, 0, n); maxLnPrior = maxLp
         }
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
@@ -413,11 +435,11 @@ class TapField(
         val far = x < pk.cx - pk.w / 2 - slack || x > pk.cx + pk.w / 2 + slack || y < pk.cy - pk.h / 2 - slack || y > pk.cy + pk.h / 2 + slack
         val list = if (far) null else nearList[pi]
         val m = list?.size ?: n
-        // the number row by touch alone: if the eligible key whose touch term (less the reach penalty) is highest is a digit, the touch is that digit's;
-        // otherwise it is decided among the keys that are not digits, as before. The prior knows nothing reliable about digits (see the parameter).
+        // the keys decided by touch (the number row; with punctByTouch comma and period): if the eligible one of them whose touch term (less the reach penalty) is highest
+        // beats every other key (each with its context lead over that key's own context term clamped at digitLead), the touch is its; otherwise it is decided among the
+        // keys that are not decided by touch, as before. The prior knows nothing reliable about digits, and the language source puts the marks far below the bar (see the parameters).
         if (digitsApart) {
-            // the touch-best digit against the other keys, each with its context lead over the digits clamped at digitLead
-            var bdT = Double.NEGATIVE_INFINITY; var bdI = -1; var bnS = Double.NEGATIVE_INFINITY
+            var bdT = Double.NEGATIVE_INFINITY; var bdI = -1
             var dm = (1 shl 27) or (if (far) 1 shl 28 else 0)
             for (q in -1 until m) {
                 val i = if (q < 0) pi else if (list != null) list[q] else q
@@ -425,14 +447,22 @@ class TapField(
                 val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                 if (pen < 0) continue
                 if (i != pi) dm = dm xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
-                val s = logTouchIdx(i, x, y) - pen
-                if (isDigit[i]) { if (s > bdT) { bdT = s; bdI = i } }
-                else { val v = s + min(params.digitLead, max(0.0, term[i] - digitTerm)); if (v > bnS) bnS = v }
+                if (apart[i]) { val s = logTouchIdx(i, x, y) - pen; if (s > bdT) { bdT = s; bdI = i } }
             }
-            if (bdI >= 0 && bdT >= bnS) { if (why != null) { why[0] = dm; why[1] = codes[bdI] }; return codes[bdI] }
+            if (bdI >= 0) {
+                val ref = apartRef[bdI]; var bnS = Double.NEGATIVE_INFINITY
+                for (q in -1 until m) {
+                    val i = if (q < 0) pi else if (list != null) list[q] else q
+                    if ((q >= 0 && i == pi) || apart[i]) continue
+                    val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
+                    if (pen < 0) continue
+                    val v = logTouchIdx(i, x, y) - pen + min(params.digitLead, max(0.0, term[i] - ref)); if (v > bnS) bnS = v
+                }
+                if (bdT >= bnS) { if (why != null) { why[0] = dm; why[1] = codes[bdI] }; return codes[bdI] }
+            }
         }
-        // printed on a digit but going to the other side (learned centers moved a letter's up): the letters compete without the digit's core
-        val pDigit = digitsApart && isDigit[pi]
+        // printed on a key decided by touch but going to the other side (learned centers moved a letter's up): the others compete without that key's core
+        val pDigit = digitsApart && apart[pi]
         val core = !pDigit && params.core > 0 && PriorRule.inCore(x, y, pk, pitch, params.core)
         val wP = if (!pDigit && taperE > 0) taperWeight(pk, x, y) else 1.0
         val tP = term[pi]
@@ -440,7 +470,7 @@ class TapField(
         var mask = (if (core) 1 shl 30 else 0) or (if (far) 1 shl 28 else 0) or (if (digitsApart) 1 shl 26 else 0)
         for (q in 0 until m) {
             val i = if (list != null) list[q] else q
-            if (i == pi || (digitsApart && isDigit[i])) continue
+            if (i == pi || (digitsApart && apart[i])) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
@@ -478,7 +508,7 @@ class TapField(
         var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY
         var mask = 1 shl 25
         for (i in 0 until n) {
-            if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
+            if (isDigit[i] || (params.punctByTouch && isPunct[i]) || !adjacent(cell, keys[i], pitch)) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
@@ -552,23 +582,31 @@ class TapField(
     /** [decide] by the definition, over every candidate (tests) */
     fun decideBrute(x: Double, y: Double, printed: Int): Int {
         val pi = index[printed] ?: return printed
-        // the number row by touch (with the digits' lead bounded): every candidate in reach, the touch-best digit against the other keys
+        // the keys decided by touch (the number row, with punctByTouch comma and period), with the others' lead bounded: every candidate in reach, the touch-best of them against the other keys
         if (digitsApart) {
-            var bdT = Double.NEGATIVE_INFINITY; var bdI = -1; var bnS = Double.NEGATIVE_INFINITY
+            var bdT = Double.NEGATIVE_INFINITY; var bdI = -1
             for (i in 0 until n) {
                 val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
-                if (pen < 0) continue
+                if (pen < 0 || !apart[i]) continue
                 val s = logTouchIdx(i, x, y) - pen
-                if (isDigit[i]) { if (s > bdT) { bdT = s; bdI = i } } else { val v = s + min(params.digitLead, max(0.0, term[i] - digitTerm)); if (v > bnS) bnS = v }
+                if (s > bdT) { bdT = s; bdI = i }
             }
-            if (bdI >= 0 && bdT >= bnS) return codes[bdI]
+            if (bdI >= 0) {
+                var bnS = Double.NEGATIVE_INFINITY
+                for (i in 0 until n) {
+                    val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
+                    if (pen < 0 || apart[i]) continue
+                    val v = logTouchIdx(i, x, y) - pen + min(params.digitLead, max(0.0, term[i] - apartRef[bdI])); if (v > bnS) bnS = v
+                }
+                if (bdT >= bnS) return codes[bdI]
+            }
         }
-        val pDigit = digitsApart && isDigit[pi]
+        val pDigit = digitsApart && apart[pi]
         val core = !pDigit && params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
         val wP = if (!pDigit && taperE > 0) taperWeight(keys[pi], x, y) else 1.0
         var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + term[pi]
         for (i in 0 until n) {
-            if (i == pi || (digitsApart && isDigit[i])) continue
+            if (i == pi || (digitsApart && apart[i])) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]

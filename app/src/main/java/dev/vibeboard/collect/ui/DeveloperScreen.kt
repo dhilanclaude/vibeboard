@@ -161,6 +161,10 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                         default = dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, description = stringResource(R.string.vb_number_row_touch_summary)) { on ->
                         dev.vibeboard.engine.KeyPriors.numberRowByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
                     }
+                    SwitchPreference(stringResource(R.string.vb_punct_touch_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH,
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH, description = stringResource(R.string.vb_punct_touch_summary)) { on ->
+                        dev.vibeboard.engine.KeyPriors.punctByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
+                    }
                     SwitchPreference(stringResource(R.string.vb_free_rest_limits_title), key = dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS,
                         default = dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS, description = stringResource(R.string.vb_free_rest_limits_summary),
                         enabled = dev.vibeboard.engine.KeyPriors.modeFrom(ctx.prefs()) == dev.vibeboard.engine.decode.TapMode.FREE) { on ->
