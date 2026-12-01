@@ -220,8 +220,18 @@ object KeyPriors {
     @Volatile @JvmField var numberRowByTouch = DEFAULT_NUMBER_ROW_TOUCH
     @Volatile @JvmField var freeRestLimits = DEFAULT_FREE_REST_LIMITS
     @Volatile @JvmField var punctByTouch = DEFAULT_PUNCT_TOUCH
+    /**
+     * "Comma and period odds from the language model" (docs section 134; off by default, needs [punctByTouch]): after a word the comma, the period and the space bar take the model's own odds from
+     * the answer to the question the cascade already asks at the end of the word ([ModelKeyPriors.wordEndFor]; none: the bundled odds), and a mark the model is sure of may lead the keys beside it
+     * by up to [MARK_LEAD] nats ([TapFieldParams.markLead]).
+     */
+    const val PREF_PUNCT_MODEL = "vb_punct_model"
+    const val DEFAULT_PUNCT_MODEL = false
+    /** the most (nats) a mark whose model probability is above one half may lead its neighbors: its log-odds up to this (docs section 134) */
+    const val MARK_LEAD = 3.0
+    @Volatile @JvmField var punctModel = DEFAULT_PUNCT_MODEL
     /** the two switches as one number (0 to 3): the index part of every cache of decision functions */
-    @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0) or (if (punctByTouch) 4 else 0)
+    @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0) or (if (punctByTouch) 4 else 0) or (if (punctModel && punctByTouch) 8 else 0)
     private val switchedMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, Array<TapFieldParams?>>())
     /**
      * [p], the parameters of mode [m], with the two comparison aids applied: the number row by touch as [numberRowByTouch] says, comma and period by touch as [punctByTouch] says, and, for Free, the limits at a word start as
@@ -230,11 +240,12 @@ object KeyPriors {
     @JvmStatic fun withSwitches(p: TapFieldParams, m: TapMode): TapFieldParams {
         val row = numberRowByTouch; val rest = freeRestLimits; val punct = punctByTouch
         val wantRow = row && p.digitsByTouch; val wantRest = if (m == TapMode.FREE) rest else p.restLimits; val wantPunct = punct && p.punctByTouch
-        if (wantRow == p.digitsByTouch && wantRest == p.restLimits && wantPunct == p.punctByTouch) return p
-        val bits = (if (row) 1 else 0) or (if (rest) 2 else 0) or (if (punct) 4 else 0)
-        val arr = switchedMemo.getOrPut(p) { arrayOfNulls(8) }
+        val wantLead = if (punctModel && wantPunct) MARK_LEAD else 0.0
+        if (wantRow == p.digitsByTouch && wantRest == p.restLimits && wantPunct == p.punctByTouch && wantLead == p.markLead) return p
+        val bits = (if (row) 1 else 0) or (if (rest) 2 else 0) or (if (punct) 4 else 0) or (if (wantLead > 0.0) 8 else 0)
+        val arr = switchedMemo.getOrPut(p) { arrayOfNulls(16) }
         arr[bits]?.let { return it }
-        val q = p.withDigitsByTouch(wantRow).withRestLimits(wantRest).withPunctByTouch(wantPunct)
+        val q = p.withDigitsByTouch(wantRow).withRestLimits(wantRest).withPunctByTouch(wantPunct).withMarkLead(wantLead)
         arr[bits] = q
         return q
     }
@@ -339,7 +350,7 @@ object KeyPriors {
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
         /** the built functions per mode and touch term (index (mode x 2 + tail) x 4 + the two comparison aids) */
-        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 8 * 2)
+        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 16 * 2)
         @Volatile private var postureField: PostureField? = null
         @Volatile private var postureFieldAcro: PostureField? = null
         /** the single decision function of [m] for this state with the touch term in effect (built once per mode, any thread; immutable) */
@@ -355,14 +366,14 @@ object KeyPriors {
                 cached?.let { if (it.table === pt && it.mode == m && it.field.params === fieldParams(m, tail, acro)) return it.field }
                 return buildField(geometry, touch, pt, prior, m, tail, acro).also { if (acro) postureFieldAcro = PostureField(pt, m, it) else postureField = PostureField(pt, m, it) }
             }
-            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 8 + switchBits()) * 2 + (if (acro) 1 else 0)
+            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 16 + switchBits()) * 2 + (if (acro) 1 else 0)
             fields.get(i)?.let { return it }
             val built = buildField(geometry, touch, offsets, prior, m, tail, acro)
             fields.set(i, built)
             return built
         }
         /** the function of [m] and touch term [tail] built for this state without a posture's centers, if it was built (the comparison of key-target modes replays the decision with it) */
-        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 8 + switchBits()) * 2)
+        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 16 + switchBits()) * 2)
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
@@ -905,6 +916,23 @@ object KeyPriors {
         if (pending.compareAndSet(null, r)) runner(Runnable { runPending() })
     }
 
+    /** [p] with the model's word-end odds of [r]'s typed string when the switch is on and the answer is there (never waited for), else [p] itself */
+    private fun withWordEnd(p: KeyPrior, r: Request): KeyPrior {
+        if (!punctModel || !punctByTouch || r.ahead || r.noModel || r.slot < 0 || r.typed.length < 2) return p
+        val o = ModelKeyPriors.wordEndFor(r.slot, r.typed) ?: return p
+        return PunctuationPrior.applyWordEnd(p, o)
+    }
+
+    /**
+     * The model's word-end odds for the typed string [typed] of word slot [slot] arrived ([ModelKeyPriors.wordEndArrived], model worker): if the state now is the one of the last request, its snapshot is
+     * computed again so that the next touch has them (an answer that comes after the touch changes nothing for that touch).
+     */
+    fun wordEndArrived(slot: Long, typed: String) {
+        val r = lastRequest ?: return
+        if (r.slot != slot || r.stateId != state.get() || !r.typed.equals(typed, ignoreCase = true)) return
+        if (pending.compareAndSet(null, r)) runner(Runnable { runPending() })
+    }
+
     // ---- computed ahead and kept
 
     /** a computed prior and what it was computed with */
@@ -933,9 +961,10 @@ object KeyPriors {
 
     /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
     private fun adoptFor(s: Snapshot, r: Request): Snapshot {
-        val model = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false) } catch (_: Throwable) { null }
+        val ng = withWordEnd(s.ngram, r)
+        val model = if (r.noModel) null else try { ModelKeyPriors.mixedFor(r.slot, r.typed, s.ngram, record = false)?.let { withWordEnd(it, r) } } catch (_: Throwable) { null }
         val live = model != null && ModelKeyPriors.live
-        return Snapshot(r.stateId, s.signature, if (live) model!! else s.ngram, s.touch, s.geometry, s.ngram, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature))
+        return Snapshot(r.stateId, s.signature, if (live) model!! else ng, s.touch, s.geometry, ng, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature))
     }
 
     /** Main thread: [req] begins; publishes the prior kept for an equal state, or lets a computation ahead for an equal state stand for its job. */
@@ -1162,8 +1191,9 @@ object KeyPriors {
         val model0 = if (r.ahead || r.noModel) null else ModelKeyPriors.mixedFor(r.slot, r.typed, prior0, record = !r.preview)
         // the comma and period keys' prior (the decision function's punctuation candidates): the model's marks at a word start, else the n-gram's word end
         val punct = if (r.typed.isEmpty() && !r.ahead && !r.noModel) ModelKeyPriors.punctFor(r.slot) else null
-        val prior = PunctuationPrior.apply(prior0, r.typed.isEmpty(), punct)
-        val model = model0?.let { PunctuationPrior.apply(it, r.typed.isEmpty(), punct) }
+        // with "Comma and period odds from the language model": the model's word-end odds of the typed string, when its answer is there (never waited for)
+        val prior = withWordEnd(PunctuationPrior.apply(prior0, r.typed.isEmpty(), punct), r)
+        val model = model0?.let { withWordEnd(PunctuationPrior.apply(it, r.typed.isEmpty(), punct), r) }
         val live = model != null && ModelKeyPriors.live
         val sig = r.geometry.profile.signature
         val offsets = offsetsFor(sig)

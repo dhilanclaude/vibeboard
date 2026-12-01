@@ -284,6 +284,7 @@ void Llm::unload() {
     vocab_ = nullptr;
     pieces_.clear();
     is_end_.clear();
+    cls_.clear();
     start_plain_.clear();
     start_space_.clear();
     n_vocab_ = 0;
@@ -430,6 +431,7 @@ void Llm::build_vocab() {
     n_vocab_ = llama_vocab_n_tokens(vocab_);
     pieces_.assign(n_vocab_, std::string());
     is_end_.assign(n_vocab_, 0);
+    cls_.assign(n_vocab_, 0);
     start_plain_.assign(n_vocab_, 0);
     start_space_.assign(n_vocab_, 0);
     char buf[256];
@@ -448,6 +450,7 @@ void Llm::build_vocab() {
         }
         const std::string &p = pieces_[i];
         if (p.empty()) continue;
+        cls_[i] = p[0] == ',' ? 1 : p[0] == '.' ? 2 : p[0] == ' ' ? 4 : 0;
         size_t at = 0;
         uint32_t cp;
         if (next_cp(p, at, cp)) {
@@ -578,22 +581,27 @@ Status Llm::decode_chunks(const std::vector<Token> &toks, size_t from, int seq, 
     return Status::Ok;
 }
 
-void Llm::row_stats(const float *l, float &lse, float &end_lp) const {
+void Llm::row_stats(const float *l, float &lse, float &end_lp, float *odds) const {
     float mx = -INFINITY;
     for (int i = 0; i < n_vocab_; i++) mx = l[i] > mx ? l[i] : mx;
     const float floor = mx - 24.0f;  // exp(-24) = 4e-11: dropping the tail is exact to ~1e-6 nats
     double z = 0, e = 0;
     const uint8_t *ends = is_end_.data();
+    double oc = 0, op = 0, os = 0;
+    const uint8_t *cls = cls_.data();
     for (int i = 0; i < n_vocab_; i++) {
         float v = l[i];
         if (v > floor) {
             double x = std::exp((double)(v - mx));
             z += x;
             e += x * ends[i];
+            const uint8_t k = cls[i];
+            if (k) { if (k == 1) oc += x; else if (k == 2) op += x; else os += x; }
         }
     }
     lse = mx + (float)std::log(z);
     end_lp = e > 0 ? (float)std::log(e / z) : -INFINITY;
+    if (odds) { odds[0] = (float)(oc / z); odds[1] = (float)(op / z); odds[2] = (float)(os / z); }
 }
 
 void Llm::free_snapshot(Snapshot &s) {
@@ -996,7 +1004,7 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
             if (cancelled()) { release_all(t); return Status::Cancelled; }
             Status s = eval_nodes(t, levels[(size_t)d], [&](int node, const float *row) {
                 float lse, end_lp;
-                row_stats(row, lse, end_lp);
+                row_stats(row, lse, end_lp, t.n[(size_t)node].odds);
                 Node &n = t.n[(size_t)node];
                 n.end_lp = end_lp;
                 for (int k : kids[(size_t)node]) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
@@ -1018,6 +1026,7 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         }
         w.first_lp = (float)t.n[(size_t)first].cum;
         w.lp = std::isfinite(n.end_lp) ? (float)(n.cum + n.end_lp) : -INFINITY;
+        w.end_c = n.odds[0]; w.end_p = n.odds[1]; w.end_s = n.odds[2];
         res[c] = w;
     }
     return Status::Ok;
@@ -1051,7 +1060,7 @@ Status Llm::walk_sequential(Tree &t, const std::vector<std::vector<int>> &kids, 
         const float *row = llama_get_logits_ith(ctx_, 0);
         if (!row) return Status::Error;
         float lse, end_lp;
-        row_stats(row, lse, end_lp);
+        row_stats(row, lse, end_lp, n.odds);
         n.end_lp = end_lp;
         const std::vector<int> &ch = kids[(size_t)node];
         for (int k : ch) t.n[(size_t)k].cum = n.cum + (double)(row[t.n[(size_t)k].tok] - lse);
@@ -1263,7 +1272,8 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
     if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += outputs; st->rows += (int)b.tok.size(); }
     if (rc != 0) { free_all(); return rc == 2 ? Status::Cancelled : Status::Error; }
     // per output row: log-normaliser and P(word ends here)
-    std::map<int, std::pair<float, float>> stats;   // batch index -> (lse, end_lp)
+    struct RowEnd { float lse, el, odds[3]; };
+    std::map<int, RowEnd> stats;   // batch index -> (lse, end_lp, word-end odds)
     Status result = Status::Ok;
     for (size_t c = 0; c < n && result == Status::Ok; c++) {
         const std::vector<Token> &p = *cands[c];
@@ -1273,6 +1283,7 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
         w.first_lp = (float)cum;
         std::vector<Token> pre;
         float end_lp = -INFINITY;
+        float eo[3] = {-1.0f, -1.0f, -1.0f};
         for (size_t j = 0; j < p.size(); j++) {
             pre.push_back(p[j]);
             auto r = row_of.find(pre);
@@ -1281,14 +1292,15 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
             if (!row) { result = Status::Error; break; }
             auto sit = stats.find(r->second);
             if (sit == stats.end()) {
-                float lse, el;
-                row_stats(row, lse, el);
-                sit = stats.emplace(r->second, std::make_pair(lse, el)).first;
+                RowEnd re;
+                row_stats(row, re.lse, re.el, re.odds);
+                sit = stats.emplace(r->second, re).first;
             }
-            if (j + 1 < p.size()) cum += (double)(row[p[j + 1]] - sit->second.first);
-            else end_lp = sit->second.second;
+            if (j + 1 < p.size()) cum += (double)(row[p[j + 1]] - sit->second.lse);
+            else { end_lp = sit->second.el; eo[0] = sit->second.odds[0]; eo[1] = sit->second.odds[1]; eo[2] = sit->second.odds[2]; }
         }
         w.lp = std::isfinite(end_lp) ? (float)(cum + end_lp) : -INFINITY;
+        w.end_c = eo[0]; w.end_p = eo[1]; w.end_s = eo[2];
         res[c] = w;
     }
     free_all();

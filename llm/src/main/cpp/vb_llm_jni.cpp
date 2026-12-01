@@ -179,6 +179,9 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEn
             out.push_back(r.first_lp);
             out.push_back(r.lp);
             out.push_back(r.n_tokens);
+            out.push_back(r.end_c);
+            out.push_back(r.end_p);
+            out.push_back(r.end_s);
         }
         return doubles(env, out);
     } catch (...) {

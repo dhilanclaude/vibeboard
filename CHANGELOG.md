@@ -11,12 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Unreleased (development builds after 0.3.2-rc2)
+## After 0.3.2-rc2 (development builds, not published)
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
   you do not change is exactly as it was. Edits belong to the layout, survive updates and are included in the settings backup; they are never
   part of the statistics or the shared file.
+- **Comma and period odds from the language model** (Settings > Typing accuracy, off by default, needs a language model and "Comma and period decided by touch"). After a word the comma, the period and the space bar take their odds from the model's own answer for that word (read from the question the keyboard already asks it, no extra model call), and a comma or period the model is sure of can win a tap that lands just beside it. Late or missing answers change nothing. On the project's benchmark it takes 0.6 to 0.8 off 1,000 comma and period taps wrong, so it stays off.
 
 ## 0.3.2-rc2 (2026-12-01, pre-release)
 
