@@ -150,7 +150,7 @@ public class KeyboardParams {
     }
 
     public void removeRedundantPopupKeys() {
-        if (mAllowRedundantPopupKeys || baseKeys == null) {
+        if (mAllowRedundantPopupKeys || baseKeys == null || dev.vibeboard.layout.PopupEdits.isPlain()) { // vibeboard: plain = the settings screen "Long-press menus" asks for the menus before this filter
             return;
         }
         final PopupKeySpec.LettersOnBaseLayout lettersOnBaseLayout =

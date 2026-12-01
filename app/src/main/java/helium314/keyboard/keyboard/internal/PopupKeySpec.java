@@ -42,6 +42,9 @@ public final class PopupKeySpec {
     public final String mOutputText;
     @Nullable
     public final String mIconName;
+    /** vibeboard: the spec this entry was made from (the settings screen "Long-press menus" lists and edits menus as specs) */
+    @NonNull
+    public final String mSpec;
 
     public PopupKeySpec(@NonNull final String popupKeySpec, boolean needsToUpperCase,
                         @NonNull final Locale locale) {
@@ -67,6 +70,7 @@ public final class PopupKeySpec {
                     ? StringUtils.toTitleCaseOfKeyLabel(outputText, locale) : outputText;
         }
         mIconName = KeySpecParser.getIconName(popupKeySpec);
+        mSpec = popupKeySpec;
     }
 
     @NonNull
