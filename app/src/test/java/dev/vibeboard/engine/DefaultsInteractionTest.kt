@@ -165,7 +165,7 @@ class DefaultsInteractionTest {
 
         /** the settings that change which key a tap gets (or the touch term, or draw the decision), with how installs made before get the current default */
         val DECISION_SETTINGS: Map<String, String> = mapOf(
-            "vb_key_targets" to "frozen", "vb_key_priors" to "follows", "vb_key_priors_model" to "frozen", "vb_learn_emails vb_learn_gamma" to "frozen", "vb_custom_gamma" to "follows",
+            "vb_key_targets" to "frozen", "vb_key_priors" to "follows", "vb_key_priors_model" to "frozen", "vb_learn_gamma" to "frozen", "vb_custom_gamma" to "follows",
             "vb_touch_tail" to "follows", "vb_number_row_by_touch" to "follows", "vb_punct_by_touch" to "follows", "vb_free_rest_limits" to "follows", "vb_posture_touch" to "frozen",
             "vb_personal_hit_regions" to "follows", "vb_offsets_in_url_fields" to "follows", "vb_move_keys_in_url_fields" to "follows", "vb_acronym_trust" to "follows", "vb_function_key_targets" to "follows",
             "vb_space_edge" to "follows", "vb_hit_regions_space" to "follows", "vb_comma_width" to "follows", "vb_enter_width" to "follows", "vb_symbols_width" to "follows",
