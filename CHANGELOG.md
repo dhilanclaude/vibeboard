@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Comma and period grow when the text makes them likely** (key targets screen, "Comma and period can grow when likely", on by default, also for
+  installs that never set it). After a finished word or at the end of a sentence, a comma or a period may take a little of the letter or key beside
+  it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
+  comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
+  space bar or digits. Off: the rule of the build before.
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
