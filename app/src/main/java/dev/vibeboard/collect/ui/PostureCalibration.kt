@@ -83,12 +83,15 @@ fun PostureCalibrationDialog(onClose: () -> Unit) {
 }
 
 /** one line for the data screen: the share of taps per detected posture and the calibration rounds kept */
+fun postureShares(n: List<Long>): String {
+    val all = n.sum()
+    return if (all == 0L) "no taps yet" else n.indices.joinToString(", ") { i ->
+        String.format(java.util.Locale.ROOT, "%s %.1f %%", if (i == VbPosture.UNKNOWN) "one thumb, side unknown" else VbPosture.NAMES[i], 100.0 * n[i] / all) } + " of $all taps"
+}
+
 fun postureSummary(): String {
     val s = VbCollect.data()?.stats ?: return ""
-    val n = VbPosture.NAMES.map { s.counterTotal("posture.taps.$it") }
-    val all = n.sum()
-    val shares = if (all == 0L) "no taps yet" else VbPosture.NAMES.indices.joinToString(", ") { i ->
-        String.format(java.util.Locale.ROOT, "%s %.1f %%", VbPosture.NAMES[i], 100.0 * n[i] / all) } + " of $all taps"
+    val shares = postureShares(VbPosture.NAMES.map { s.counterTotal("posture.taps.$it") })
     val sw = s.counterTotal("posture.switches")
     val cal = (0..2).joinToString("/") { s.calibrationCount(it).toString() }
     val now = VbPosture.posterior()

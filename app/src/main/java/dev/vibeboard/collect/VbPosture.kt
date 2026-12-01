@@ -104,7 +104,8 @@ object VbPosture {
             dev.vibeboard.engine.PostureBadge.changed()
             if (store == null) return
             val map = argmax(p)
-            store.count(week, "posture.taps." + NAMES[map])
+            // a one-thumb tap whose side is unknown is counted as that, not as "right" (argmax takes the first of a tie); the switches below keep the old reading
+            store.count(week, "posture.taps." + NAMES[if (unknownOne) UNKNOWN else map])
             if (lastMap >= 0 && map != lastMap) store.count(week, "posture.switches")
             lastMap = map
             if (tap.postureDeciding != 0) store.count(week, "posture.deciding." + NAMES[tap.postureDeciding])
