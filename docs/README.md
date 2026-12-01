@@ -8,6 +8,7 @@ the detail behind them.
 
 | You want to know | Read |
 |---|---|
+| Where things are in the code: packages, the path of a tap and of a word, the data stores, where a new setting, counter or export field is registered, which tests guard what | [ARCHITECTURE.md](ARCHITECTURE.md) (two pages; read it before engine-decoder.md) |
 | What data is stored, where, how to see it, how to delete it | [PRIVACY.md](../PRIVACY.md), then the data format in [vibeboard-collect-schema.md](vibeboard-collect-schema.md) |
 | How the word decoder, the personal word store, the key targets and the language-model cascade work and how well they were measured | [engine-decoder.md](engine-decoder.md) (see "How to read engine-decoder.md" below) |
 | How swipe typing works and how it was measured | [engine-swipe.md](engine-swipe.md) |
