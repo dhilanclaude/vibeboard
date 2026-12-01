@@ -1,0 +1,5 @@
+# file sha256 url
+cldr_en.xml 14d0e9bb5003c085250df4ac7bd7ba1e26d92e74174d7a3a2f42dc16e07fb155 https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/annotations/en.xml
+cldr_en_derived.xml a4a6c1a4c341d94179cb116623c5f44c47400a5bc55da483423ef7430ecf622e https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/annotationsDerived/en.xml
+gemoji.json b174ae2aeb321b52f64adb9ff412f966a7f338839d780784dd15dcad702c2dd6 https://raw.githubusercontent.com/github/gemoji/fadaeaf1f1a9be82b321316a6c5502e43138b2f6/db/emoji.json
+emojilib.json 7974e9162e1505aa1b02d07a04e4eefa5c51864d6c32e477121c635201e2eca2 https://raw.githubusercontent.com/muan/emojilib/b4da69426d5dc6e8c8c02c09b163ff3e7160b316/dist/emoji-en-US.json

@@ -54,6 +54,7 @@ class VbDefaultsTest {
         D("vb_decoder_corrects", dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS, false),
         D("vb_decoder_shadow", dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT, true),
         D("vb_digits_in_words", dev.vibeboard.typing.VbTypingSettings.PREF_DIGITS_IN_WORDS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DIGITS_IN_WORDS, true),
+        D("vb_emoji_suggestions", dev.vibeboard.strip.EmojiStrip.PREF, dev.vibeboard.strip.EmojiStrip.DEFAULT, true),
         D("vb_expand_shortcuts", dev.vibeboard.typing.VbTypingSettings.PREF_EXPAND_SHORTCUTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS, true),
         D("vb_fix_digit_slips", dev.vibeboard.typing.VbTypingSettings.PREF_FIX_DIGIT_SLIPS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS, true),
         D("vb_hide_composing_underline", dev.vibeboard.typing.VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_HIDE_COMPOSING_UNDERLINE, false),

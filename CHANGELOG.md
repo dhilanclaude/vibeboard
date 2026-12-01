@@ -11,6 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Not yet in a published build (on the main branch)
+
+- **Emoji for what you type** (Settings > Text correction, on by default). When the word you type, or are about to type, has an emoji (its name, an
+  alias or a descriptive word: pizza, lol, tada, birthday cake, France), the emoji takes the place of the third suggestion; there is never more than
+  one. Tapping it replaces the word while you type it and adds the emoji after a space. The word list is built in (English, about 4,100 words and
+  phrases); in other languages an installed emoji dictionary is used the same way. Suggestions, autocorrection and what Space inserts do not change.
+
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 
 Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.

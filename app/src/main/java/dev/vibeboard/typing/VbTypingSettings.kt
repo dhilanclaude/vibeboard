@@ -132,6 +132,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** an e-mail address typed in full is kept as one entry and offered whole; its pieces are no words ([EmailTokens]) */
     val learnEmails = prefs.getBoolean(PREF_LEARN_EMAILS, DEFAULT_LEARN_EMAILS)
 
+    /** an emoji for the word typed, or about to be typed, takes the right slot of the strip ([dev.vibeboard.strip.EmojiStrip]) */
+    val emojiSuggestions = prefs.getBoolean(PREF_EMOJI_SUGGESTIONS, DEFAULT_EMOJI_SUGGESTIONS)
+
     /** swipe typing with the Vibeboard decoder (see dev.vibeboard.swipe.SwipeTyping) */
     val swipeTyping = prefs.getBoolean(PREF_SWIPE_TYPING, DEFAULT_SWIPE_TYPING)
 
@@ -234,6 +237,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_REPAIR_MISSING_SPACES = dev.vibeboard.shadow.SpaceRepair.DEFAULT
         const val PREF_REPAIR_STRAY_SPACES = dev.vibeboard.shadow.StrayJoin.PREF
         const val DEFAULT_REPAIR_STRAY_SPACES = dev.vibeboard.shadow.StrayJoin.DEFAULT
+        const val PREF_EMOJI_SUGGESTIONS = dev.vibeboard.strip.EmojiStrip.PREF
+        const val DEFAULT_EMOJI_SUGGESTIONS = dev.vibeboard.strip.EmojiStrip.DEFAULT
         const val PREF_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.PREF
         const val DEFAULT_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.DEFAULT
         const val PREF_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL

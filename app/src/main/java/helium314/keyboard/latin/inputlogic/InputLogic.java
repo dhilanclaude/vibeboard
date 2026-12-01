@@ -106,6 +106,7 @@ public final class InputLogic {
     private final dev.vibeboard.typing.HeldBackspace mVbHeldBackspace = new dev.vibeboard.typing.HeldBackspace(); // vibeboard
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
+    private dev.vibeboard.strip.EmojiStrip.Shown mVbEmoji; // vibeboard: the emoji in the strip's right slot (vbEmojiFor), null: none
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
     private SettingsValues mVbEmailSv = null; // vibeboard: the settings of the field the user types in (an address typed there is kept under them when the field has ended)
     private int mVbEmailTicket = -1; // vibeboard: and the gate it was typed under (dev.vibeboard.collect.Keep)
@@ -427,6 +428,7 @@ public final class InputLogic {
         final char vbPickSign = (!mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !vbUriOrEmailField(settingsValues) && suggestion.length() > 0
                 && Character.isLetter(suggestion.codePointAt(0))) ? dev.vibeboard.typing.Handles.signBeforeCursor(mConnection.getTextBeforeCursor(8, 0)) : dev.vibeboard.typing.Handles.NONE;
         mVbAddrPick = vbAddrPick;
+        vbWidenForEmoji(suggestionInfo); // vibeboard
         try {
             commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
         } finally { mVbRestoring = false; mVbAddrPick = false; }
@@ -1131,6 +1133,53 @@ public final class InputLogic {
 
     private String vbCascadeContext(final String typed) {
         return dev.vibeboard.glue.LlmGlue.cascadeContext(typed, n -> mConnection.getTextBeforeCursor(n, 0));
+    }
+
+    // vibeboard: "Emoji for what you type": the emoji that takes the right slot of the strip with [words], null: none (dev.vibeboard.strip.EmojiStrip)
+    @Nullable public SuggestedWordInfo vbEmojiFor(final SettingsValues sv, final SuggestedWords words) {
+        mVbEmoji = null;
+        if (!vbEmojiOn(sv, words)) return null;
+        try {
+            mVbEmoji = vbFindEmoji(sv, words);
+        } catch (final Throwable ignored) { }
+        return mVbEmoji == null ? null : mVbEmoji.getInfo();
+    }
+
+    // vibeboard: whether the strip with [words] has a slot for an emoji: not in a field for addresses or a password, nor while emoji are searched for (":")
+    public boolean vbEmojiOn(final SettingsValues sv, final SuggestedWords words) {
+        return sv.mVbTyping.getEmojiSuggestions() && dev.vibeboard.strip.EmojiStrip.applies(words) && !isInlineEmojiSearchAction() && !sv.mInputAttributes.mIsPasswordField
+                && sv.needsToLookupSuggestions() && sv.mVbTyping.treatsAsOrdinaryText(sv.mInputAttributes.mInputType);
+    }
+
+    private dev.vibeboard.strip.EmojiStrip.Shown vbFindEmoji(final SettingsValues sv, final SuggestedWords words) {
+        dev.vibeboard.strip.EmojiWords.load(mLatinIME);
+        final boolean english = mDictionaryFacilitator.getMainLocale().getLanguage().equals("en");
+        final SuggestedWordInfo own = dev.vibeboard.strip.EmojiStrip.ownEmoji(words, !english); // one that the dictionaries or the user's history put among the first three
+        final boolean composing = mWordComposer.isComposingWord();
+        dev.vibeboard.strip.EmojiStrip.Match match = null;
+        final boolean sign = composing && (mWordComposer.isVbHandle() || mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE);
+        if (!sign && english && !mConnection.hasSelection() && !(!composing && dev.vibeboard.strip.EmojiStrip.learned(own))) {
+            final String cached = mConnection.vbCachedTextBeforeCursor();
+            final String before = cached == null ? "" : cached;
+            final String typed = composing ? mWordComposer.getTypedWord() : "";
+            final String center = dev.vibeboard.strip.EmojiStrip.center(words);
+            if (!composing) match = dev.vibeboard.strip.EmojiStrip.afterWord(before, words.isPrediction() ? center : null);
+            else if (!mWordComposer.isCursorFrontOrMiddleOfComposingWord())
+                match = dev.vibeboard.strip.EmojiStrip.whileTyping(typed, center, dev.vibeboard.strip.EmojiStrip.others(words),
+                        before.endsWith(typed) ? before.substring(0, before.length() - typed.length()) : "");
+        }
+        final SuggestedWordInfo info = match != null ? dev.vibeboard.strip.EmojiStrip.entry(match.getEmoji()) : own;
+        return info == null ? null : new dev.vibeboard.strip.EmojiStrip.Shown(Suggest.useDefaultEmojiSkinTone(info), match == null ? 0 : match.getBefore());
+    }
+
+    // vibeboard: the emoji of a phrase ("birthday cake") replaces the whole phrase: the composing region is widened over the words in front of the one being typed
+    private void vbWidenForEmoji(final SuggestedWordInfo picked) {
+        final dev.vibeboard.strip.EmojiStrip.Shown shown = mVbEmoji;
+        mVbEmoji = null;
+        if (shown == null || shown.getInfo() != picked || shown.getBefore() == 0 || !mWordComposer.isComposingWord() || mWordComposer.isCursorFrontOrMiddleOfComposingWord()) return;
+        final int end = mConnection.getExpectedSelectionStart();
+        final int start = end - mWordComposer.getTypedWord().length() - shown.getBefore();
+        if (start >= 0) mConnection.setComposingRegion(start, end);
     }
 
     public void setSuggestedWords(final SuggestedWords suggestedWords) {
@@ -3573,6 +3622,7 @@ public final class InputLogic {
 
     // vibeboard: learned corrections follow every typed word that is committed (dev.vibeboard.typing.LearnedCorrections decides where it may learn)
     private void vbLearnCorrections(final SettingsValues settingsValues, final String chosenWord, final int commitType) {
+        if (commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && StringUtilsKt.isEmoji(chosenWord)) return; // an emoji in the place of a word is no correction of it
         if (commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && mWordComposer.isComposingWord() && dev.vibeboard.typing.VbComplete.isPlaced(mWordComposer.getTypedWord(), chosenWord)) return; // a completion is no correction
         if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
         try {
@@ -3599,7 +3649,7 @@ public final class InputLogic {
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbCommitSeparator = separatorString; // vibeboard: whether a handle ends with this commit
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
-        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
+        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !(chosenWordInfo != null && chosenWordInfo.isEmoji()) ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
         vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard
         vbLearnCorrections(settingsValues, chosenWord, commitType); // vibeboard
         long startTimeMillis = 0;

@@ -36,6 +36,7 @@ object VbSettingDefaults {
         "vb_decoder_corrects" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS,
         "vb_decoder_shadow" to dev.vibeboard.shadow.DecoderShadow.DEFAULT,
         "vb_digits_in_words" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_DIGITS_IN_WORDS,
+        "vb_emoji_suggestions" to dev.vibeboard.strip.EmojiStrip.DEFAULT,
         "vb_expand_shortcuts" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_EXPAND_SHORTCUTS,
         "vb_fix_digit_slips" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_FIX_DIGIT_SLIPS,
         "vb_function_key_targets" to dev.vibeboard.engine.FnKeys.DEFAULT,

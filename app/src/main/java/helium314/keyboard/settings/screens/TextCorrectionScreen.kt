@@ -88,6 +88,7 @@ fun TextCorrectionScreen(
             Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT else null,
         if (suggestionsEnabled) Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER else null,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
+        VbTypingSettings.PREF_EMOJI_SUGGESTIONS,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
         Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
         Settings.PREF_BIGRAM_PREDICTIONS,
@@ -354,6 +355,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         context, Settings.PREF_SUGGEST_EMOJIS, R.string.suggest_emojis, R.string.suggest_emojis_summary
     ) {
         SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_SUGGEST_EMOJIS)
+    },
+    Setting(context, VbTypingSettings.PREF_EMOJI_SUGGESTIONS, // vibeboard
+        R.string.vb_emoji_suggestions, R.string.vb_emoji_suggestions_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_EMOJI_SUGGESTIONS)
     },
     Setting(
         context, Settings.PREF_INLINE_EMOJI_SEARCH, R.string.inline_emoji_search, R.string.inline_emoji_search_summary) {
