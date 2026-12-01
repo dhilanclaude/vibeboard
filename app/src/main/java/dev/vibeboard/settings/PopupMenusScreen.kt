@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -161,7 +161,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                     val fg = if (k.label == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     val desc = stringResource(R.string.vb_popups_key_button, k.label)
                     Box(
-                        Modifier.weight(k.w.toFloat()).padding(1.5.dp).heightIn(min = 44.dp)
+                        Modifier.weight(k.w.toFloat()).padding(1.5.dp).height(48.dp)
                             .background(bg, RoundedCornerShape(6.dp))
                             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(6.dp))
                             .clickable { onPick(k.label) }
