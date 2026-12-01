@@ -3,17 +3,21 @@ package dev.vibeboard.llm
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import helium314.keyboard.settings.filePicker
  * it ends in the "Language model added" screen), the result, and "Continue" (after an import) or "Continue without a model" with a line on what is missed. [header] is the step indicator;
  * [onDone] returns to the wizard, which then decides the next step.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
@@ -53,12 +58,19 @@ fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     }
     fun browse(url: String) { LlmSetup.markBrowserTrip(ctx.prefs()); openInBrowser(ctx, url) }
 
-    @Composable fun Action(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    @Composable fun Action(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }.background(bg).padding(16.dp),
+            modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }.background(bg).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { Text(text, Modifier.weight(1f)) }
+    }
+
+    // the result and "Continue" sit below the import buttons, out of sight on a small screen: when a result appears (import done, or failed), scroll them into view
+    val continueRequester = remember { BringIntoViewRequester() }
+    val hasResult = failure != null || imported != null
+    LaunchedEffect(hasResult) {
+        if (hasResult) { androidx.compose.runtime.withFrameNanos { }; continueRequester.bringIntoView() }
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -97,7 +109,7 @@ fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
             Text(result, Modifier.fillMaxWidth().background(bg).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         }
         if (imported == null) Text(stringResource(R.string.vb_llm_setup_skip_note), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
-        Action(stringResource(if (imported != null) R.string.vb_llm_setup_done else R.string.vb_llm_setup_skip), enabled = busy == null) {
+        Action(stringResource(if (imported != null) R.string.vb_llm_setup_done else R.string.vb_llm_setup_skip), enabled = busy == null, modifier = Modifier.bringIntoViewRequester(continueRequester)) {
             LlmSetup.markSeen(ctx.prefs())
             onDone()
         }

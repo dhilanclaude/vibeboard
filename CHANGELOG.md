@@ -19,6 +19,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Addresses and sign words typed once are listed.** Fix. An e-mail address or a word typed after a sign is stored the first time you type it, but
   was listed in Settings > Your data and privacy > What the keyboard has learned only from the second time. Now it is listed from the first,
   marked "Typed once (not offered yet)", and Forget removes it, also from the plain backup copy. When it is offered is unchanged (from the second time).
+- **Setup wizard, language model step: the result is shown.** Fix. After you imported a model file (or tapped Keep), the "Imported and verified"
+  line and the Continue button were below the bottom edge of a small screen and the page looked unchanged. The step now scrolls to them when the
+  result appears (also when the import failed).
 
 - **Long-press menus** (Settings > Preferences). Choose what the long-press menu of any key of your letter layout holds: pick the key from a
   picture of the layout, add entries (any text, also several characters), remove or reorder them, and reset one key or the whole layout. A key
