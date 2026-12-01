@@ -11,10 +11,25 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Not yet in a published build (on the main branch)
+## 0.3.2-rc2 (2026-12-01, pre-release)
 
-These changes are in the source, built and tested, and will come with the next pre-release. Development builds (`0.3.2-devN`) and the
-release candidates built from `main` (`0.3.1-rc8`) are not published as releases.
+Everything that changed since 0.3.1-rc7, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned.
+
+- **Learn e-mail addresses** (Settings > Text correction, on by default; pull request #6 by dmanam). An e-mail address typed in full is kept
+  as one entry, stored the first time you type it and offered whole from the second time, also in e-mail fields. Not in password, incognito,
+  no-learning or no-suggestion fields, and not when pasted. Listed in Settings > Your data and privacy under Addresses, where each can be
+  forgotten; "Forget everything I typed" and "Erase collected data" remove them. They are not part of the optional exports. A word that
+  ends in a dot, underscore, percent sign, plus or minus is now held one commit longer before it is learned, so that an address is not
+  learned in pieces.
+- **Swipe start distance** (Settings > Swipe typing, default half a key, so nothing changes until you move it) says how far a finger must
+  travel before a press counts as a swipe; the swipe start allowance is now a slider. A search result for that setting opens the right screen,
+  and every setting a search can find now shows on its screen (the ones that depend on another switch are grayed with a line saying which).
+- **Saves survive the keyboard being stopped**: what the keyboard learns reaches the phone's storage within about two minutes of typing (20
+  seconds after the keyboard is hidden), small files are written atomically, and nothing waits for the disk when the keyboard shuts down.
+- **The emoji and clipboard panel keeps clear of the navigation bar** when first opened (pull request #9 by dmanam).
+- More reliable tests (pull requests #7 and #8 by dmanam, and our own fixes for the same flaky tests); the unit tests of the decoder run on every
+  core and take about 3 minutes instead of 30.
 
 - **Fixed: one tap on Shift capitalized two letters typed quickly with two thumbs.** When the second letter's finger went down before
   the first was lifted, both letters came out as capitals ("THe") with key targets on (Protected, Balanced or Free; Off was not affected).
