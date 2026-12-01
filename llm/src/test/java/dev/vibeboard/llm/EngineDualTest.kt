@@ -82,8 +82,11 @@ class EngineDualTest {
         assertIs<LlmOutcome.Done<ScoreResult>>(c.get())
     }
 
+    /** a job's callback runs inside the job: the engine is idle a moment after the answer */
+    private fun untilIdle(e: LlmEngine) { val end = System.currentTimeMillis() + 5000; while (!e.idleNow() && System.currentTimeMillis() < end) Thread.sleep(2); assertTrue(e.idleNow()) }
+
     @Test fun idleNowIsFalseWhileAJobRunsOrWaitsAndTrueOtherwise() {
-        assertTrue(live.idleNow())
+        untilIdle(live)
         liveBackend.stepDelayMs = 150
         val a = Box<ScoreResult>(); val n0 = liveBackend.contexts.size
         live.score(ScoreRequest("x ", listOf("y"), 0)) { a.cb(it) }
@@ -91,9 +94,7 @@ class EngineDualTest {
         assertFalse(live.idleNow())
         liveBackend.stepDelayMs = 0
         a.get()
-        val end = System.currentTimeMillis() + 2000
-        while (!live.idleNow() && System.currentTimeMillis() < end) Thread.sleep(2)
-        assertTrue(live.idleNow())
+        untilIdle(live)
     }
 
     @Test fun nextWordsAtTheLowestPriorityRunWhenAloneAndAreAbortedByLiveWork() {
