@@ -90,6 +90,7 @@ object VbSettingDefaults {
         "vb_test_hook" to dev.vibeboard.engine.TestHook.DEFAULT,
         "vb_touch_tail" to dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL,
         "vb_number_row_by_touch" to dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH,
+        "vb_punct_by_touch" to dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH,
         "vb_free_rest_limits" to dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS,
         "vb_prevmsg_shadow" to dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW,
         "vb_swipe_start_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START,

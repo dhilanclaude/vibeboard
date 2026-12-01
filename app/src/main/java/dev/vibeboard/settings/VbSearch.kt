@@ -209,6 +209,8 @@ object VbSearch {
             "key targets touch term tail wide narrow width spread taps shadow compare", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, R.string.vb_number_row_touch_title, R.string.vb_number_row_touch_summary,
             "key targets number row digits numbers touch context compare comparison aid", VbScreen.DEVELOPER),
+        VbEntry(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, R.string.vb_punct_touch_title, R.string.vb_punct_touch_summary,
+            "key targets comma period punctuation marks touch context compare comparison aid", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, R.string.vb_free_rest_limits_title, R.string.vb_free_rest_limits_summary,
             "key targets free balanced limits cap word start first key compare comparison aid", VbScreen.DEVELOPER),
         VbEntry("vb_learned_gamma", R.string.vb_learned_gamma_title, R.string.vb_learned_gamma_summary,
