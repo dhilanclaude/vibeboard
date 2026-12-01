@@ -112,6 +112,8 @@ class LlmGlueCore(
     private var scorer: ShadowScorer? = null
     /** the cascade's requests at the engine (at most one running and one waiting there; the engine answers a replaced one "superseded"), by their negative ids */
     private val cascadeOut = LinkedHashMap<Long, Request>()
+    /** cascade ids whose answer has left [cascadeOut] but whose callback has not returned yet: still pending for [pendingCount] (the count reached 0 while the answer was still being delivered, so a reader that waited for 0 could run before the callback had posted its result) */
+    private val delivering = HashSet<Long>()
     private var cascadeIds = 0L
     /** when a request of this field was last answered without a full re-evaluation of the text: the model's context is warm (0: not for this field) */
     @Volatile private var warmAt = 0L
@@ -326,7 +328,7 @@ class LlmGlueCore(
     private fun scorerNow(): ShadowScorer = synchronized(lock) { scorer ?: scorerFactory(listener).also { scorer = it } }
 
     /** requests not answered yet: the shadow's queued and in-flight ones and the cascade's at the engine */
-    val pendingCount: Int get() = synchronized(lock) { queue.size + (if (inFlight != null) 1 else 0) + cascadeOut.size }
+    val pendingCount: Int get() = synchronized(lock) { queue.size + (if (inFlight != null) 1 else 0) + cascadeOut.size + delivering.size }
 
     /**
      * The right-context check's request: [words] scored after [context]; scores (one per word, -infinity where not scorable) and the model's ms go to [done]
@@ -379,7 +381,7 @@ class LlmGlueCore(
     }
 
     private fun finished(eventId: Long) {
-        synchronized(lock) { if (inFlight?.id == eventId) inFlight = null }
+        synchronized(lock) { delivering.remove(eventId); if (inFlight?.id == eventId) inFlight = null }
         pump()
     }
 
@@ -388,7 +390,7 @@ class LlmGlueCore(
             try {
                 val id = result.eventId
                 // a cascade request has a negative id and is not the shadow's request in flight
-                val req = synchronized(lock) { if (id < 0) cascadeOut.remove(id) else inFlight?.takeIf { it.id == id } }
+                val req = synchronized(lock) { if (id < 0) cascadeOut.remove(id)?.also { delivering.add(id) } else inFlight?.takeIf { it.id == id } }
                 val cascade = req?.cascade
                 // how the scoring was done (numbers only): decodes and rows per request, words answered from the memo, the device's decode cost
                 sink.timing(if (cascade != null) "llm_cascade_decodes" else "llm_decodes", result.scoreMs.toFloat(), result.decodes)
@@ -451,7 +453,7 @@ class LlmGlueCore(
 
         override fun onLlmFailure(eventId: Long, kind: String) {
             try { sink.timing("llm_$kind", 0f, 1) } catch (_: Throwable) {}
-            try { synchronized(lock) { if (eventId < 0) cascadeOut.remove(eventId) else inFlight?.takeIf { it.id == eventId } }?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
+            try { synchronized(lock) { if (eventId < 0) cascadeOut.remove(eventId)?.also { delivering.add(eventId) } else inFlight?.takeIf { it.id == eventId } }?.cascade?.invoke(null, 0.0) } catch (_: Throwable) {}
             finished(eventId)
         }
     }
