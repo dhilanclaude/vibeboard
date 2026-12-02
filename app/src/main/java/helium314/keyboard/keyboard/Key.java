@@ -831,6 +831,11 @@ public class Key implements Comparable<Key> {
 
     /** vibeboard: whether the key is drawn pressed (held down, or locked) */
     public boolean vbPressed() { return mPressed || mLocked; }
+    /** vibeboard: a finger is holding this key (the key the keyboard decided for the touch), not a locked shift (see "Light up keys while pressed") */
+    public boolean vbHeld() { return mPressed || mVbMenuLit; }
+    private boolean mVbMenuLit;
+    /** vibeboard: the key whose long-press menu is open stays lit while the finger is in the menu (set and cleared by PointerTracker, only with "Light up keys while pressed") */
+    public void vbSetMenuLit(final boolean lit) { mVbMenuLit = lit; }
 
     /**
      * Informs the key that it has been pressed, in case it needs to change its appearance or

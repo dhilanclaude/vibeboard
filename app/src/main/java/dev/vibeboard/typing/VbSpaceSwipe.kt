@@ -47,6 +47,12 @@ object VbSpaceSwipe {
         STOCK,
     }
 
+    /** the horizontal cursor swipe's distance per step in px: [tenthsDp] tenths of a dp (setting vb_space_swipe_step) at [density] px per dp, never less than 1 px */
+    fun stepPxFor(tenthsDp: Int, density: Float) = maxOf(1, Math.round(tenthsDp / 10f * density))
+
+    /** how many cursor steps a horizontal travel of [travelPx] makes with a step of [stepPx] (the swipe's own rule: whole steps, from the touch-down point) */
+    fun cursorSteps(travelPx: Int, stepPx: Int) = travelPx / maxOf(1, stepPx)
+
     /** one letter-key width, never less than 1 px */
     fun thresholdFor(keyWidth: Int) = maxOf(1, keyWidth)
 
