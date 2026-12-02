@@ -162,20 +162,16 @@ object TestState {
     /**
      * the preferences: the app keeps the SharedPreferences object of the first application it saw in a static (DeviceProtectedUtils.prefs) and hands it to every later one, so
      * everything one test wrote (`vb_number_keys = super`, a setting switched off, the first start's defaults) was still there for every later test of the same Robolectric
-     * sandbox, whatever it cleaned up or not. The static is dropped before every test: the next application reads its own, empty preferences, like the first start of a
-     * fresh install (what the first test of a fresh JVM sees).
+     * sandbox, whatever it cleaned up or not. The object itself must stay (RecentEmojis and others keep it in a field of their own, as they do in the app, where there is one
+     * for the process), so it is emptied before every test: the next application starts from empty preferences, like the first start of a fresh install (what the first test
+     * of a fresh JVM sees).
      */
     private fun forgetPreferences() {
         try {
             val f = Class.forName("helium314.keyboard.latin.utils.DeviceProtectedUtils", true, loader).getDeclaredField("prefs")
             f.isAccessible = true
-            f.set(null, null)
-        } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: preferences not dropped: $e") }
-        try {   // and the framework's own cache of the preference files already opened (a start-up job of the earlier application that still runs would get the old values from it)
-            val f = Class.forName("android.app.ContextImpl", true, loader).getDeclaredField("sSharedPrefsCache")
-            f.isAccessible = true
-            (f.get(null) as? MutableMap<*, *>)?.clear()
-        } catch (_: Throwable) {}
+            (f.get(null) as? android.content.SharedPreferences)?.edit()?.clear()?.commit()
+        } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: preferences not emptied: $e") }
     }
 
     @Synchronized fun resetAll() {
