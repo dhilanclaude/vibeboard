@@ -126,7 +126,8 @@ object LiveDecoder {
     /** 34: swipes only: the user's own word and pair counts weigh in (PersonalLm, with their own weight in the model's mixture), the personal fit is compared with the population's estimates from the same sums and fades (docs/engine-swipe.md section 11); taps unchanged */
     /** 35: swipes only: the user's frequent words and continuations as candidates, learned corrections of swiped words, learned mixture weights (switch), the user's words weigh 1.1 with the model, a swipe deleted and typed by taps is evidence for the typed word (docs/engine-swipe.md sections 12 and 13); taps unchanged */
     /** 36: the key decision only: comma and period may lead the keys beside them through the context by up to 2 nats (TapFieldParams.markAllowance; switch vb_punct_context_lead, on by default; docs section "Comma and period can grow when likely") */
-    const val RULE_VERSION = 36
+    /** 37: the key decision only, with "Comma and period odds from the language model" on (off by default): the space bar's lead over a mark is the base-rate lead gamma [(ln P(bar) - ln B(bar)) - (ln P(mark) - ln B(mark))] clamped to plus or minus 3 nats, no threshold on a probability (TapFieldParams.groupLead; docs section "The base-rate rule for comma and period odds"); the counters punct_shadow.* evaluate this rule from this version on */
+    const val RULE_VERSION = 37
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).

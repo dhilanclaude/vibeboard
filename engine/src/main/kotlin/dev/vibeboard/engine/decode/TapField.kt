@@ -119,41 +119,53 @@ class TapFieldParams(
      * lead (the rule of 0.3.2-dev31). With no context (no prior) nothing changes either way; with [digitLead] 0 (the touch term alone) the allowance is not used.
      */
     val markAllowance: Double = 0.0,
+    /**
+     * With [punctByTouch] and a context (a key prior): the base-rate lead inside the group {space bar, comma, period} (docs section "The base-rate rule for comma and period odds"). The space
+     * bar's context lead over a mark (in the choice among the keys decided by touch) is gamma [ (ln P(bar) - ln B(bar)) - (ln P(mark) - ln B(mark)) ] clamped to [minus this, plus this] nats,
+     * P the prior (the language model's word-end odds when the switch "Comma and period odds from the language model" is on and the answer is there, else the bundled odds) and B the
+     * base share of the key at that kind of position ([BASE_START] at a word start, [BASE_INSIDE] after a letter), so a key is judged by how much likelier the context finds it than it
+     * usually is, not by its raw share (the bar's is 20 times the comma's). No threshold on any probability. Replaces, for the bar against a mark, the clamp to [minus the mark's allowance, digitLead];
+     * every other pair (a letter, a digit, a function key against a mark; the marks among themselves) is decided as before. 0: off.
+     */
+    val groupLead: Double = 0.0,
 ) {
     /** whether the touch term has the tail */
     val tail: Boolean get() = tailWeight > 0.0
 
     /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
     fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the context lead capped at [c] nats, everything else the same (the comparison of key-target modes compares Balanced's cap at 5 and at 6 on the same taps) */
     fun withCap(c: Double): TapFieldParams = if (c == capNats) this else TapFieldParams(gamma, c, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.digitsByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withDigitsByTouch(on: Boolean): TapFieldParams = if (on == digitsByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.restLimits] [on] or off, everything else the same (the comparison with the rule before) */
     fun withRestLimits(on: Boolean): TapFieldParams = if (on == restLimits) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the context weight [g], everything else the same ("Trust taps more in acronyms" multiplies it, [AcronymLike.CONTEXT_FACTOR]) */
     fun withGamma(g: Double): TapFieldParams = if (g == gamma) this else TapFieldParams(g, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the mark lead [l] of [markLead], everything else the same */
     fun withMarkLead(l: Double): TapFieldParams = if (l == markLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l, markAllowance, groupLead)
+    /** these parameters with the group lead [l] of [groupLead], everything else the same */
+    fun withGroupLead(l: Double): TapFieldParams = if (l == groupLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, l)
     /** these parameters with the mark allowance [a] of [markAllowance], everything else the same */
     fun withMarkAllowance(a: Double): TapFieldParams = if (a == markAllowance) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, a)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, a, groupLead)
     /** these parameters with the lead [l] of [digitLead], everything else the same */
     fun withDigitLead(l: Double): TapFieldParams = if (l == digitLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.punctByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withPunctByTouch(on: Boolean): TapFieldParams = if (on == punctByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead, markAllowance, groupLead)
 
     /** these parameters with [TapFieldParams.barOffMarks] [on] or off, everything else the same (the comparison with the decision before) */
     fun withBarOffMarks(on: Boolean): TapFieldParams = if (on == barOffMarks) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead, markAllowance)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead, markAllowance, groupLead)
 
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
@@ -184,6 +196,12 @@ class TapFieldParams(
         const val MARK_CONTEXT_LEAD = true
         /** the allowance (nats) that [MARK_CONTEXT_LEAD] gives comma and period: the same as the others' lead over a mark, [DIGIT_LEAD] (measured at 1, 2, 3 and without a limit; 2 gains nearly all of it) */
         const val MARK_ALLOWANCE = 2.0
+        /**
+         * The base shares of the space bar, the comma and the period ([TapFieldParams.groupLead]): the share of each key among the keys typed at that kind of position in public typed text (1,500
+         * sentences; docs section "The base-rate rule"). At a word start the corpus has none of them after a letter-less state, so the shares are the prior's own floors there.
+         */
+        const val BASE_START_SPACE = 0.02; const val BASE_START_COMMA = 0.00959; const val BASE_START_PERIOD = 0.00959
+        const val BASE_INSIDE_SPACE = 0.19694; const val BASE_INSIDE_COMMA = 0.00972; const val BASE_INSIDE_PERIOD = 0.01722
         /** [TapFieldParams.restLimits] of Free */
         const val FREE_REST_LIMITS = true
         /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
@@ -302,6 +320,15 @@ class TapField(
     private val apartRef = DoubleArray(n)
     /** the allowance of each mark to lead (nats; [TapFieldParams.markLead]); 0 for every other key and without model odds */
     private val markAllow = DoubleArray(n)
+    /** the group lead ([TapFieldParams.groupLead]) is in play: the cap, and ln B of each candidate (space, comma, period; 0 for the others) at this prior's kind of position */
+    private val gOn: Boolean = params.groupLead > 0.0 && params.punctByTouch && params.digitLead > 0.0 && prior != null
+    private val gCap: Double = params.groupLead
+    private val gLnB = DoubleArray(n)
+    /** the space bar's context lead over the mark [m] in the group (the base-rate correction of both keys' priors), before the clamp */
+    private fun groupDiff(bar: Int, m: Int): Double = params.gamma * ((lnP[bar] - gLnB[bar]) - (lnP[m] - gLnB[m]))
+    /** the context lead of the key [i] over the touch-best key [b] decided by touch (a mark or a digit); [ref] its context term */
+    private fun leadOver(i: Int, b: Int, ref: Double): Double =
+        if (gOn && i == spaceIdx && isPunct[b]) min(gCap, max(-gCap, groupDiff(i, b))) else min(params.digitLead, max(-markAllow[b], term[i] - ref))
     /**
      * At rest (a word start: the prior was computed from no tap of the word) with [TapFieldParams.restLimits], the mode borrows Balanced's limits: the
      * context lead capped at [TapFieldParams.BALANCED_CAP] and, when the mode has no core of its own, Balanced's smooth core. A word-start prior is broad
@@ -392,6 +419,12 @@ class TapField(
             if (params.markAllowance > 0.0 && params.punctByTouch && params.digitLead > 0.0) for (i in 0 until n) if (isPunct[i]) markAllow[i] = max(markAllow[i], params.markAllowance)
             for (i in 0 until n) apartRef[i] = if (isDigit[i]) digitTerm else term[i]
             System.arraycopy(lp, 0, lnP, 0, n); maxLnPrior = maxLp
+            if (gOn) { val st = prior.touches == 0
+                for (i in 0 until n) gLnB[i] = when (codes[i]) {
+                    KeyPrior.SPACE -> ln(if (st) TapFieldParams.BASE_START_SPACE else TapFieldParams.BASE_INSIDE_SPACE)
+                    ','.code -> ln(if (st) TapFieldParams.BASE_START_COMMA else TapFieldParams.BASE_INSIDE_COMMA)
+                    '.'.code -> ln(if (st) TapFieldParams.BASE_START_PERIOD else TapFieldParams.BASE_INSIDE_PERIOD)
+                    else -> 0.0 } }
         }
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
         val t = topologyOf(geometry, codes, keys, index, params.reach + params.softReach * sqrt(2 * TapFieldParams.SOFT_MAX))
@@ -515,7 +548,7 @@ class TapField(
                     if ((q >= 0 && i == pi) || apart[i]) continue
                     val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                     if (pen < 0) continue
-                    val v = logTouchIdx(i, x, y) - pen + min(params.digitLead, max(-markAllow[bdI], term[i] - ref)); if (v > bnS) bnS = v
+                    val v = logTouchIdx(i, x, y) - pen + leadOver(i, bdI, ref); if (v > bnS) bnS = v
                 }
                 if (bdT >= bnS) { if (why != null) { why[0] = dm; why[1] = codes[bdI] }; return codes[bdI] }
             }
@@ -672,7 +705,7 @@ class TapField(
                 for (i in 0 until n) {
                     val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                     if (pen < 0 || apart[i]) continue
-                    val v = logTouchIdx(i, x, y) - pen + min(params.digitLead, max(-markAllow[bdI], term[i] - apartRef[bdI])); if (v > bnS) bnS = v
+                    val v = logTouchIdx(i, x, y) - pen + leadOver(i, bdI, apartRef[bdI]); if (v > bnS) bnS = v
                 }
                 if (bdT >= bnS) return codes[bdI]
             }
