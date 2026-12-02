@@ -253,6 +253,8 @@ object VbSearch {
             "model language llm advanced cpu cores threads speed performance battery power", VbScreen.MODEL),
         VbEntry(LlmPrefs.WAIT, R.string.vb_llm_threads_wait, R.string.vb_llm_threads_wait_summary,
             "model language llm advanced threads wait sleep spin spinning polling busy cpu battery power drain", VbScreen.MODEL),
+        VbEntry(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, R.string.vb_llm_wait, R.string.vb_llm_wait_summary,
+            "model language llm wait budget milliseconds ms space commit answer late timeout pause delay lag slider", VbScreen.MODEL),
         VbEntry(LlmPrefs.IDLE_UNLOAD, R.string.vb_llm_idle, R.string.vb_llm_idle_summary,
             "model language llm unload idle memory ram load loaded keep never minutes hour", VbScreen.MODEL),
         VbEntry(LlmPrefs.STRATEGY, R.string.vb_llm_strategy, null,

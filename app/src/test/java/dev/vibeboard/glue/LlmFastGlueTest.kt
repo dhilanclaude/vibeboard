@@ -212,7 +212,7 @@ class LlmFastGlueTest {
             assertEquals(1, log.stages["cascade_wait_nohistory"]?.count)
             // three more answers of 3 s: on this device the answer comes long after any commit
             backend.stepDelayMs = 0
-            for (w in listOf("second", "third", "fourth")) { ask(w); waitFor { CascadeLive.scoresFor(w, listOf(w, w + "s")) != null } }
+            for (w in listOf("second", "third", "fourth", "fourth2", "fourth3")) { ask(w); waitFor { CascadeLive.scoresFor(w, listOf(w, w + "s")) != null } }
             // the next word is committed 60 ms after its question: no wait at all
             backend.stepDelayMs = 150
             val e = ask("fifth")
@@ -237,7 +237,7 @@ class LlmFastGlueTest {
             fake += 5_000_000L
             assertFalse(CascadeLive.beforeCommit("sixth", 40) { "I said " })
             assertEquals(AdaptiveWait.Kind.WAIT, f.ticket!!.waitPlan)
-            assertEquals(19L, f.ticket!!.plannedWaitMs, "until the latest recent answer time (20 ms) + 4 ms, counted from 5 ms")
+            assertEquals(40L, f.ticket!!.plannedWaitMs, "the whole budget (p3-modelwait): the shortened plan is gone")
             assertEquals(1, log.stages["cascade_wait_taken"]?.count)
         } finally {
             Timing.log = null

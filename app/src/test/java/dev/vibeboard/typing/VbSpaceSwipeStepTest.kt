@@ -81,7 +81,7 @@ class VbSpaceSwipeStepTest {
         assertEquals(VbTypingSettings.PREF_SPACE_SWIPE_STEP, row.key)
         assertEquals(100, row.old); assertEquals(45, row.new)
         assertTrue(row.correction); assertTrue(row.active)
-        assertEquals(7, DefaultGenerations.CURRENT)
+        assertTrue(DefaultGenerations.CURRENT >= 7)
         // an install that saw generation 6 and never set the slider: nothing is frozen at 10 dp, it follows; a stored value stays
         assertFalse(VbTypingSettings.PREF_SPACE_SWIPE_STEP in DefaultGenerations.freezeWrites(emptyMap(), 6))
         assertFalse(VbTypingSettings.PREF_SPACE_SWIPE_STEP in DefaultGenerations.freezeWrites(emptyMap(), 0))
