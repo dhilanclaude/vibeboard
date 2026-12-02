@@ -20,6 +20,7 @@ object VbSettingDefaults {
         "vb_best_in_middle" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE,
         "vb_cascade_threshold" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD,
         "vb_cascade_wait_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS,
+        "vb_llm_wait_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS,
         "vb_collect_tap_sample" to dev.vibeboard.collect.CollectPrefs.DEF_TAP_SAMPLE,
         "vb_collect_timing" to dev.vibeboard.collect.CollectPrefs.DEF_TIMING,
         "vb_collect_touch" to dev.vibeboard.collect.CollectPrefs.DEF_TOUCH,

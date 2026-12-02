@@ -38,6 +38,7 @@ class VbDefaultsTest {
         D("vb_backup_learned", dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT, true),   // on by default since 2026-11-28 (the user asked: a lost phone must not lose the learning; the switch turns it off)
         D("vb_best_in_middle", dev.vibeboard.typing.VbTypingSettings.PREF_BEST_IN_MIDDLE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE, true),
         D("vb_cascade_threshold", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_THRESHOLD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD, 2.5),
+        D("vb_llm_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, 60),   // new key (0.3.2): ms the commit waits for the model; 60 (the budget was 40, hidden; defaults generation 8, a correction)
         D("vb_cascade_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS, 40L),
         D("vb_collect_tap_sample", dev.vibeboard.collect.CollectPrefs.TAP_SAMPLE, dev.vibeboard.collect.CollectPrefs.DEF_TAP_SAMPLE, true),
         D("vb_collect_timing", dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING, false),
