@@ -80,10 +80,27 @@ fun popupHintRows(context: android.content.Context): List<Any> {
     )
 }
 
-/** what the person reads for a menu entry: the text of a text entry; the name of a special key (or of its icon) for an icon entry */
+/**
+ * The special key that an icon entry is: the one added from the list (same spec), or a built-in entry of the comma key and others, whose icon names are the key's name with
+ * "_normal" or "_action" and "_key" added (clipboard_normal_key, emoji_normal_key, settings_key, language_switch_key, start_onehanded_mode_key).
+ */
+private fun specialOf(spec: String): SpecialKeys.Special? {
+    val all = SpecialKeys.all()
+    all.firstOrNull { it.spec == spec }?.let { return it }
+    val base = (KeySpecParser.getIconName(spec) ?: return null).removeSuffix("_key").removeSuffix("_normal").removeSuffix("_action")
+    return all.firstOrNull { it.toolbar?.name?.lowercase() == base || it.icon?.removeSuffix("_key") == base || (base == "start_onehanded_mode" && it.toolbar == helium314.keyboard.latin.utils.ToolbarKey.ONE_HANDED) }
+}
+
+/** what the person reads for a menu entry: the text of a text entry; the name of the special key for an icon entry (the icon's own name when it is none of them) */
 private fun entryName(ctx: android.content.Context, spec: String): String {
     val icon = KeySpecParser.getIconName(spec) ?: return PopupEdits.shown(spec)
-    return SpecialKeys.all().firstOrNull { it.spec == spec }?.name(ctx) ?: icon.removeSuffix("_key").replace('_', ' ')
+    return specialOf(spec)?.name(ctx) ?: icon.removeSuffix("_key").replace('_', ' ')
+}
+
+/** the icon to draw for an icon entry: its own when the icon set has it, else that of the special key it is */
+private fun entryIcon(spec: String): String? {
+    val icon = KeySpecParser.getIconName(spec) ?: return null
+    return if (KeyboardIconsSet.instance.iconIds[icon.lowercase()] != null) icon else specialOf(spec)?.icon ?: icon
 }
 
 @Composable
@@ -147,7 +164,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     if (menu.isEmpty()) Text(stringResource(R.string.vb_popups_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                     for ((i, spec) in menu.withIndex()) {
                         val shown = PopupEdits.shown(spec)
-                        val icon = KeySpecParser.getIconName(spec)
+                        val icon = entryIcon(spec)
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}", Modifier.widthIn(min = 28.dp), style = MaterialTheme.typography.bodyMedium)
                             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
