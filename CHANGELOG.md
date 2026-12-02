@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: key borders and shape lines drawn twice and jagged.** Seen a few times: two sets of border lines on top of each other, one of them full of saw-tooth spikes, until the next key was
+  typed. A picture is traced from the key decision while you type, and a Shift or Caps Lock press (or a setting) that arrived during the few milliseconds of the tracing mixed the old and
+  the new decision in one picture, which was then kept. Now such a picture is detected, never shown, and made again from the state as it is. The number of times it happens is counted
+  (numbers only, in the data export) to see how often it really does. No setting or default changed.
 - **Emoji suggestions that compete for the right slot, and English emoji search without a download** (Settings > Text correction > "Suggest emojis", now OFF by default, also for installs that never set it; an install that chose a value keeps it). When on, an emoji that fits the word you type, or are likely to type, can take the third suggestion; tapping it replaces the word or adds the emoji after a space. Emoji search (the panel's search key, ":" search) and emoji descriptions work in English with the built-in list, without a download, and are not tied to that switch (pull request #12 by dmanam).
 - **Wait for the model (a slider) and a wait that is never skipped** (Settings > Language model). Pressing Space waits for the model's answer when it has not arrived yet, up to
   the slider's number of milliseconds (0 to 150 in steps of 10, default 60; 0 never waits; grayed until a model is imported). Before, the wait was a hidden 40 ms that the keyboard

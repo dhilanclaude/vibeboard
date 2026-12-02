@@ -125,7 +125,7 @@ object KeyBorders {
      * The shapes of the regions of the decision function with [prior] on [keyboard] (view px: key position + the view's padding, [padL], [padT]), or null if the trace hit a
      * limit or failed its self-check (the caller then draws the keys as they are). [printed]: the printed cells (a long press under "printed keys").
      */
-    internal fun build(keyboard: Keyboard, ki: KeyViz.KeyIndex, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, printed: Boolean, look: Look): Shapes? {
+    internal fun build(keyboard: Keyboard, ki: KeyViz.KeyIndex, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, printed: Boolean, look: Look, inputsSnap: KeyPriors.Snapshot? = null): Shapes? {
         val n = ki.keys.size
         if (n == 0 || w <= 0 || h <= 0) return null
         val cx = -padL; val cy = -padT
@@ -152,7 +152,9 @@ object KeyBorders {
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
         val draw = { a: Int, b: Int -> a != b && (isMover(a) || isMover(b)) }
         val t0 = System.nanoTime()
+        val in0 = KeyViz.inputsOf(keyboard, inputsSnap)
         val b = RegionBorders.trace(w, h, sx, sy, draw, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decide)
+        if (!b.sameField) { KeyViz.mixedField("borders", w, h, keyboard, inputsSnap, in0); return null }   // the decision changed while it was traced: two functions in one picture, never drawn
         if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, System.nanoTime(), draw, decide) > 0) return null
         val t1 = System.nanoTime()
         // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)

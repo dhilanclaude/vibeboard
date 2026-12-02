@@ -62,6 +62,7 @@ internal class CrashReportExceptionHandler(val appContext: Context) : Thread.Unc
     }
 
     override fun uncaughtException(t: Thread, e: Throwable) {
+        try { dev.vibeboard.collect.HealthLog.noteCrash(appContext, e) } catch (_: Throwable) { } // a number only; first, before the report can fail
         try {
             val stackTrace = StringWriter()
             e.printStackTrace(PrintWriter(stackTrace))

@@ -768,13 +768,13 @@ class LlmEngine(
         if (!markerChecked) {
             markerChecked = true
             val n = unfinishedLoads(marker)
-            if (n >= 1) emit("llm_load_unfinished", n.toFloat())   // a leftover marker: the process died inside a load (counted per start that finds it)
+            if (n >= 1) { emit("llm_load_unfinished", n.toFloat()); health("load_unfinished") }   // a leftover marker: the process died inside a load (counted per start that finds it)
             if (n >= REFUSE_AFTER) {
-                if (autoRetried(marker)) { loadInterrupted = true; emit("llm_load_refused", n.toFloat()) }   // the retry did not return either: give up until the user retries
+                if (autoRetried(marker)) { loadInterrupted = true; emit("llm_load_refused", n.toFloat()); health("load_refused") }   // the retry did not return either: give up until the user retries
                 else { autoRetrying = true; emit("llm_load_auto_retry", n.toFloat()) }                      // one automatic retry at this start
             }
             val wait = loadWaitMs(marker)
-            if (wait > 0L) { blockedUntil = maxOf(blockedUntil, nowMs() + wait); emit("llm_load_backoff", wait.toFloat()) }   // not at every key press, not at every restart
+            if (wait > 0L) { blockedUntil = maxOf(blockedUntil, nowMs() + wait); emit("llm_load_backoff", wait.toFloat()); health("load_backoff") }   // not at every key press, not at every restart
         }
         if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
@@ -784,9 +784,12 @@ class LlmEngine(
             if (v == ModelMemory.Verdict.REFUSE) {
                 blockedUntil = nowMs() + MEMORY_RETRY_MS
                 lastError = "not enough free memory to load the model"; state = State.Unavailable; emit("llm_load_no_memory", 0f)
+                if (!memoryRefused) health("load_no_memory")   // one per episode: the same refusal asked again after MEMORY_RETRY_MS is not a new one
+                memoryRefused = true
                 return false
             }
         }
+        memoryRefused = false
         if (!backendReady) {
             val f = guarded { backend.init(libDir) } ?: ""
             if (f.isEmpty()) return fail("no usable CPU backend on this device")
@@ -853,6 +856,13 @@ class LlmEngine(
     /** the name of a decision's blocker in the timing log: idle (nothing ran), control (a load, an unload, a model task), or the purpose of the running job ("table": a key-target table) */
     private fun blockerName(b: Int): String = when (b) { BLOCKER_IDLE -> "idle"; BLOCKER_CONTROL -> "control"; Purpose.CONTEXT * 2 + 1 -> "table"; else -> Purpose.NAMES.getOrElse(b / 2) { "other" } }
 
+    private var memoryRefused = false
+
+    /** a number for the health counters (docs/vibeboard-collect-schema.md, "Health counters"): the name only, whichever engine and whether or not a listener is set */
+    private fun health(name: String) {
+        try { healthSink?.invoke(name) } catch (_: Throwable) {}
+    }
+
     private fun emit(kind: String, ms: Float) {
         try { eventListener?.onEngineEvent(kind, ms) } catch (_: Throwable) {}
     }
@@ -865,6 +875,8 @@ class LlmEngine(
         private val nextGeneration = java.util.concurrent.atomic.AtomicInteger()
 
         const val LOAD_MARKER = ".loading"
+        /** where the load-guard events of every engine are counted as health numbers: one of load_unfinished, load_refused, load_backoff, load_no_memory; null: nobody counts */
+        @Volatile @JvmStatic var healthSink: ((String) -> Unit)? = null
         /** the wait before the load that follows an unfinished one, doubling with every unfinished load in a row (the marker's count), at most [BACKOFF_MAX_MS] */
         const val BACKOFF_FIRST_MS = 60_000L
         const val BACKOFF_MAX_MS = 30 * 60_000L
