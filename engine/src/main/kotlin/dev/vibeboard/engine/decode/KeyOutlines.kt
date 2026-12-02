@@ -114,7 +114,7 @@ object KeyOutlines {
      * (a region and the printed cell tile the keyboard). Fill all outlines of a label with the even-odd rule (an island of another key is a hole). No further call of the
      * decision function.
      */
-    fun buildFlat(b: RegionBorders, movers: (Int) -> Boolean, bounds: FloatArray): Result {
+    fun buildFlat(b: RegionBorders, movers: (Int) -> Boolean, bounds: FloatArray, radius: Double = 0.0): Result {
         val byLabel = HashMap<Int, ArrayList<RegionBorders.Line>>()
         for (l in b.lines) {
             if (movers(l.a)) byLabel.getOrPut(l.a) { ArrayList() }.add(l)
@@ -123,22 +123,39 @@ object KeyOutlines {
         val out = ArrayList<Outline>(); val failed = HashSet<Int>()
         for (label in byLabel.keys.sorted()) {
             val loops = try { loopsOf(byLabel[label]!!, b.w.toDouble(), b.h.toDouble()) } catch (_: Throwable) { emptyList() }
-            val made = try { flatShapes(label, loops, bounds) } catch (_: Throwable) { null }
+            val made = try { flatShapes(label, loops, bounds, radius) } catch (_: Throwable) { null }
             if (made == null || (made.isEmpty() && loops.isEmpty())) { failed.add(label); continue }
             out.addAll(made)
         }
         return Result(out, failed)
     }
 
-    private fun flatShapes(label: Int, polys: List<Pts>, bounds: FloatArray): List<Outline> {
+    /**
+     * [radius] > 0 rounds the corners that point outwards of each outer loop (the loops that run the way the largest one does; the others are holes, left as they are) by
+     * about [radius] px, shortened where an edge is short, so the rounded shape lies inside the region and a thin region stays visible.
+     */
+    private fun flatShapes(label: Int, polys: List<Pts>, bounds: FloatArray, radius: Double): List<Outline> {
         val out = ArrayList<Outline>()
+        val loops = ArrayList<Triple<DoubleArray, DoubleArray, Double>>()
         for (p in polys) {
             if (p.n < 3) continue
             val (cx, cy) = clipRect(p.x, p.y, p.n, bounds[0].toDouble(), bounds[1].toDouble(), bounds[2].toDouble(), bounds[3].toDouble())
             if (cx.size < 3) continue
             val (sx, sy) = simplify(cx, cy, 0.35)
+            if (sx.size < 3) continue
+            val a = signedArea(sx, sy, sx.size)
+            if (abs(a) < MIN_AREA / 4) continue
+            loops.add(Triple(sx, sy, a))
+        }
+        val outerSign = loops.maxByOrNull { abs(it.third) }?.third ?: 0.0
+        for ((ox, oy, a0) in loops) {
+            var sx = ox; var sy = oy
+            if (radius > 0.0 && a0 * outerSign > 0) {
+                val (rx, ry) = round(sx, sy, radius, outerSign)
+                for (i in rx.indices) { rx[i] = rx[i].coerceIn(bounds[0].toDouble(), bounds[2].toDouble()); ry[i] = ry[i].coerceIn(bounds[1].toDouble(), bounds[3].toDouble()) }
+                if (rx.size >= 3) { sx = rx; sy = ry }
+            }
             val n = sx.size
-            if (n < 3) continue
             val area = signedArea(sx, sy, n)
             if (abs(area) < MIN_AREA / 4) continue
             var gx = 0.0; var gy = 0.0
@@ -326,14 +343,16 @@ object KeyOutlines {
     }
 
     /** the loop with its corners (turning more than [SMOOTH]) rounded to radius [r], as far as the pieces on each side allow: flattened points */
-    internal fun round(x: DoubleArray, y: DoubleArray, r: Double): Pair<DoubleArray, DoubleArray> {
+    internal fun round(x: DoubleArray, y: DoubleArray, r: Double, convexSign: Double = 0.0): Pair<DoubleArray, DoubleArray> {
         val n = x.size
         if (n < 3 || r <= 0.0) return Pair(x, y)
         val tx = DoubleArray(n); val ty = DoubleArray(n); val len = DoubleArray(n)      // the edge from i to i + 1
         for (i in 0 until n) { val j = (i + 1) % n; val dx = x[j] - x[i]; val dy = y[j] - y[i]; val l = hypot(dx, dy).let { if (it < 1e-9) 1e-9 else it }; len[i] = l; tx[i] = dx / l; ty[i] = dy / l }
         val turn = DoubleArray(n)    // the exterior angle at vertex i
-        for (i in 0 until n) { val p = (i + n - 1) % n; turn[i] = abs(atan2(tx[p] * ty[i] - ty[p] * tx[i], tx[p] * tx[i] + ty[p] * ty[i])) }
-        val corner = (0 until n).filter { turn[it] > SMOOTH }
+        val turnSign = DoubleArray(n)    // + where the loop turns the way its signed area runs (a convex corner of a loop with convexSign > 0)
+        for (i in 0 until n) { val p = (i + n - 1) % n; val cr = tx[p] * ty[i] - ty[p] * tx[i]; turnSign[i] = cr; turn[i] = abs(atan2(cr, tx[p] * tx[i] + ty[p] * ty[i])) }
+        // convexSign != 0: only the corners that point outwards are rounded (a rounded reflex corner would reach out of the shape)
+        val corner = (0 until n).filter { turn[it] > SMOOTH && (convexSign == 0.0 || turnSign[it] * convexSign > 0) }
         if (corner.isEmpty()) return Pair(x, y)
         // arc length from a corner to the next
         val cum = DoubleArray(n + 1); for (i in 0 until n) cum[i + 1] = cum[i] + len[i]

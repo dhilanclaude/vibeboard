@@ -97,13 +97,14 @@ object KeyViz {
 
     /**
      * The lit key's regions from the very lines the key-shape picture draws ([lines], traced from the decision function by [borders]): the same loops, in the same view
-     * pixels, clipped to the keyboard, without the gap between keys and without rounded corners, so the lit area IS the region the lines enclose. No second trace.
+     * pixels, clipped to the keyboard, without the gap between keys, so the lit area IS the region the lines enclose; its outward corners are rounded by [radius] px (0: sharp),
+     * shortened where an edge is short, so the shape stays inside the region. No second trace.
      */
-    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int): LitShapes? {
+    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int, radius: Float = 0f): LitShapes? {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
-        val res = dev.vibeboard.engine.decode.KeyOutlines.buildFlat(lines, { l -> l > 0 && l <= n && ki.rule[l] }, bounds)
+        val res = dev.vibeboard.engine.decode.KeyOutlines.buildFlat(lines, { l -> l > 0 && l <= n && ki.rule[l] }, bounds, radius.toDouble())
         if (res.outlines.isEmpty()) return null
         val labels = ArrayList<Int>(); for (o in res.outlines) if (o.label !in labels) labels.add(o.label)
         val paths = Array(labels.size) { Path().also { p -> p.fillType = Path.FillType.EVEN_ODD } }
@@ -732,7 +733,7 @@ object KeyViz {
             pic.gen = r.gen
             // the lit key of a long press is drawn in the shape of the rule that chose it (the context-free regions under "learned"; "printed" lights the printed rectangle, see litPath)
             if (litRegions && pic.borders == null && h != SymbolKeys.PRINTED)
-                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h) } } catch (_: Throwable) { null }
+                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return
             holdPics[h] = HoldPic(key, pic)
             if (SymbolPos.hold == h) main.post { showHold(h, key, r) }
@@ -911,7 +912,7 @@ object KeyViz {
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
-                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h) } } catch (_: Throwable) { null }
+                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
