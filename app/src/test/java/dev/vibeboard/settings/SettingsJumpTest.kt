@@ -74,7 +74,13 @@ class SettingsJumpTest {
         // (wall-clock limits are generous: the gate runs this next to a whole test suite)
         return try {
             val limit = dev.vibeboard.testing.LoadScale.bound(8_000L)   // 8 s on a quiet machine, scaled by the calibration loop of this moment (a wait that succeeds costs nothing more)
-            if (title == null) { rule.waitUntil(timeoutMillis = limit) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
+            if (title == null) {
+                rule.waitUntil(timeoutMillis = limit) { texts() != main }; rule.waitForIdle()   // the screen is open ...
+                // ... and drawn: a screen can fill in after it opened (a list read on another thread, a title composed in a second pass), so it counts as drawn when what it
+                // shows has not changed over a few idle waits in a row (a read at the first moment of a busy machine called a screen "wrong" that was only half drawn)
+                var shown = texts(); var steady = 0; var tries = 0
+                while (steady < 3 && tries++ < 40) { Thread.sleep(25); rule.waitForIdle(); val now = texts(); if (now == shown) steady++ else { shown = now; steady = 0 } }
+            }
             else rule.waitUntil(timeoutMillis = limit) { title in lit }
             true
         } catch (_: Throwable) { false }

@@ -52,7 +52,8 @@ class KeyVizTest {
         VbCollect.data()!!.clear()
         HitEngine.reset(); HitEngine.enabled = true
         KeyPriors.resetForTest(); KeyViz.resetForTest()
-        latinIME.prefs().edit { oldDefaults(); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }   // written for the defaults before generation 1
+        latinIME.prefs().edit { oldDefaults(); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        ks.reloadMainKeyboard()   // after the preferences (it was before them and so built the keyboard of the defaults, with the emoji key that these tests' defaults do not have; the test of the same keys before and after a reload saw two keyboards)   // written for the defaults before generation 1
         VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
         KeyPriors.enabled = true
     }

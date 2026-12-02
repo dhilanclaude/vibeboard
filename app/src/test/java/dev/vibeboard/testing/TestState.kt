@@ -50,6 +50,7 @@ object TestState {
         "dev.vibeboard.swipe.GestureGuard", "dev.vibeboard.glue.ContextProbe", "dev.vibeboard.layout.PopupEdits", "dev.vibeboard.layout.SelfPopup",
         "dev.vibeboard.llm.ModelProfiles", "dev.vibeboard.llm.ThreadCpu",
         "helium314.keyboard.settings.SettingsJump", "helium314.keyboard.latin.utils.JniUtils",
+        "helium314.keyboard.latin.RichInputMethodManager", "helium314.keyboard.latin.define.DebugFlags",
     )
 
     /**
@@ -71,7 +72,7 @@ object TestState {
     )
 
     /** references that start as null and that a test sets (not caches): they go back to null */
-    private val NULL_BACK = listOf("dev.vibeboard.collect.Timing.log")
+    private val NULL_BACK = listOf("dev.vibeboard.collect.Timing.log", "helium314.keyboard.latin.RichInputMethodManager.forcedSubtypeForTesting")
 
     private class Knob(val field: Field, val value: Any?, val atomic: Boolean)
 
@@ -127,6 +128,38 @@ object TestState {
     private val skip = (System.getenv("VB_TESTSTATE_SKIP") ?: "").split(",").filter { it.isNotEmpty() }
 
     /**
+     * lists that an object only ever adds to (SubtypeSettings.init adds the enabled subtypes of each application to the earlier ones and no test or app code empties them
+     * between applications; a test that enables Spanish leaves a Spanish keyboard for every later test): emptied before every test, the next application's start fills them.
+     */
+    private val LISTS_EMPTIED = listOf("helium314.keyboard.latin.utils.SubtypeSettings" to listOf("enabledSubtypes", "additionalSubtypes", "systemSubtypes"))
+
+    private fun emptyLists() {
+        for ((owner, names) in LISTS_EMPTIED) try {
+            val c = Class.forName(owner, true, loader)
+            for (n in names) try {
+                val f = c.getDeclaredField(n); f.isAccessible = true
+                (f.get(null) as? MutableCollection<*>)?.clear()
+            } catch (_: Throwable) {}
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * the input method manager of the app is one object for the whole process that starts itself once (its `imm` is the first application's) and holds the current subtype:
+     * a test that enables or selects another language left it on that language for every later test. Un-initialized, it starts again from the next application and its
+     * (fresh) preferences.
+     */
+    private fun restartRichInputMethodManager() {
+        try {
+            val c = Class.forName("helium314.keyboard.latin.RichInputMethodManager", true, loader)
+            val inst = c.getDeclaredField("instance").also { it.isAccessible = true }.get(null) ?: return
+            for (n in listOf("imm", "context", "inputMethodInfoCache", "currentRichInputMethodSubtype")) try {
+                c.getDeclaredField(n).also { it.isAccessible = true }.set(inst, null)
+            } catch (_: Throwable) {}
+            try { c.getDeclaredField("shortcuts").also { it.isAccessible = true }.set(inst, emptyList<Any>()) } catch (_: Throwable) {}
+        } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: input method manager not restarted: $e") }
+    }
+
+    /**
      * the preferences: the app keeps the SharedPreferences object of the first application it saw in a static (DeviceProtectedUtils.prefs) and hands it to every later one, so
      * everything one test wrote (`vb_number_keys = super`, a setting switched off, the first start's defaults) was still there for every later test of the same Robolectric
      * sandbox, whatever it cleaned up or not. The static is dropped before every test: the next application reads its own, empty preferences, like the first start of a
@@ -149,7 +182,7 @@ object TestState {
             call(c, "resetForTest")
         }
         if (mode != "knobs" && "KeyboardLayoutSet" !in skip) for ((owner, fn) in KEYBOARD_CACHES) try { call(Class.forName(owner, true, loader), fn) } catch (_: Throwable) {}
-        if (mode != "knobs") forgetPreferences()
+        if (mode != "knobs") { forgetPreferences(); emptyLists(); restartRichInputMethodManager() }
         if (mode != "resets") for (k in knobs!!) {
             if (k.field.declaringClass.simpleName in skip) continue
             try {
