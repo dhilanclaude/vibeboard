@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- Smaller battery use while chatting: the keyboard now writes what it has learned in fewer rounds. A round takes every store that has unsaved changes instead of each store keeping its own clock, and after the keyboard hides, only changes that are at least a minute old (or ten or more waiting) are written early; a short message is saved with the next ones. Nothing waits longer than before: whatever you type is on disk within about two minutes, and it is still written at once when Android is about to stop the keyboard.
+
 - New read-only screen "Your typing" (Settings, Your data and privacy): wrong letters per 1,000 taps and hand fixes per 100 words by week as a small chart, words, taps and characters per week, the keys you miss most with the key you hit instead, the share of fast taps, and backspaces, autocorrections (and how many you undid) and suggestion picks per 100 words. It only reads numbers the keyboard already keeps: nothing new is stored, nothing typed is shown, and it says "Not enough typing yet" where there is too little to go on.
 
 ## 0.3.2-rc4 (2026-12-02, pre-release)
