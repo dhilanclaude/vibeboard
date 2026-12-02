@@ -78,18 +78,21 @@ class MixedPictureTest {
     private fun lines(s: KeyPriors.Snapshot) =
         KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), s, priorInEffect = true, priorExpected = true, kb.mOccupiedWidth, kb.mOccupiedHeight, shapesOnly = true)
 
+    /** a picture of a steady decision (the self-check at random places may refuse one now and then: see retryRandomSelfCheck) */
+    private fun steadyLines(s: KeyPriors.Snapshot) = dev.vibeboard.testing.retryRandomSelfCheck { lines(s) }
+
     @Test fun aSteadyDecisionMakesAPicture() {
         val s = snapshot(peaked('n'.code)); KeyPriors.publishForTest(s)
         AcroWord.update("hello", CapsMode.OFF)
         val before = KeyViz.mixedPictures.get()
-        assertNotNull(lines(s), "a picture")
+        assertNotNull(steadyLines(s), "a picture")
         assertEquals(before, KeyViz.mixedPictures.get())
     }
 
     @Test fun aPictureTracedWhileTheAcronymStateFlipsIsNeverMade() {
         val s = snapshot(peaked('n'.code)); KeyPriors.publishForTest(s)
         AcroWord.update("hello", CapsMode.OFF)
-        assertNotNull(lines(s)); val calls = KeyViz.lastTraceCalls
+        assertNotNull(steadyLines(s)); val calls = KeyViz.lastTraceCalls
         assertTrue(calls > 1000, "a trace asks the decision thousands of times: $calls")
         for (flipAt in listOf(300, calls / 2, calls - 100)) {
             AcroWord.update("hello", CapsMode.OFF)
@@ -100,7 +103,7 @@ class MixedPictureTest {
             assertEquals(before + 1, KeyViz.mixedPictures.get(), "flip after $flipAt calls: counted")
             // asked again with the new state held still, the picture is made
             KeyViz.traceTap = null
-            assertNotNull(lines(s), "the state is steady again: a picture")
+            assertNotNull(steadyLines(s), "the state is steady again: a picture")
             assertEquals(before + 1, KeyViz.mixedPictures.get())
         }
     }

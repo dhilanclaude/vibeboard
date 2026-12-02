@@ -349,10 +349,11 @@ class VbSwipeTypingTest : VbInputHarness() {
     @Test fun aLongWordDecodesQuickly() {
         swipe("definitely")
         assertEquals("definitely ", text)
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val t0 = System.nanoTime()
         repeat(5) { swipe("definitely") }
         val ms = (System.nanoTime() - t0) / 1e6 / 5
-        assertTrue(ms < 250, "$ms ms per swipe")
+        assertTrue(ms < scale.bound(250.0), "$ms ms per swipe")
     }
 
     @Test fun aSwipedWordGetsItsSpaceBeforeALineBreakButNotBeforeAMark() {

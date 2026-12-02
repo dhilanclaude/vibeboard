@@ -108,6 +108,50 @@ object KeyOutlines {
         return Result(out, failed)
     }
 
+    /**
+     * The regions exactly as the traced lines draw them, for the "Light up keys while pressed" highlight: the same chaining of [b]'s lines into closed loops, clipped to
+     * [bounds] and thinned like [build], but NOT eroded by the gap between keys and NOT rounded: the loop of a label is the boundary of its region as the lines show it
+     * (a region and the printed cell tile the keyboard). Fill all outlines of a label with the even-odd rule (an island of another key is a hole). No further call of the
+     * decision function.
+     */
+    fun buildFlat(b: RegionBorders, movers: (Int) -> Boolean, bounds: FloatArray): Result {
+        val byLabel = HashMap<Int, ArrayList<RegionBorders.Line>>()
+        for (l in b.lines) {
+            if (movers(l.a)) byLabel.getOrPut(l.a) { ArrayList() }.add(l)
+            if (movers(l.b)) byLabel.getOrPut(l.b) { ArrayList() }.add(l)
+        }
+        val out = ArrayList<Outline>(); val failed = HashSet<Int>()
+        for (label in byLabel.keys.sorted()) {
+            val loops = try { loopsOf(byLabel[label]!!, b.w.toDouble(), b.h.toDouble()) } catch (_: Throwable) { emptyList() }
+            val made = try { flatShapes(label, loops, bounds) } catch (_: Throwable) { null }
+            if (made == null || (made.isEmpty() && loops.isEmpty())) { failed.add(label); continue }
+            out.addAll(made)
+        }
+        return Result(out, failed)
+    }
+
+    private fun flatShapes(label: Int, polys: List<Pts>, bounds: FloatArray): List<Outline> {
+        val out = ArrayList<Outline>()
+        for (p in polys) {
+            if (p.n < 3) continue
+            val (cx, cy) = clipRect(p.x, p.y, p.n, bounds[0].toDouble(), bounds[1].toDouble(), bounds[2].toDouble(), bounds[3].toDouble())
+            if (cx.size < 3) continue
+            val (sx, sy) = simplify(cx, cy, 0.35)
+            val n = sx.size
+            if (n < 3) continue
+            val area = signedArea(sx, sy, n)
+            if (abs(area) < MIN_AREA / 4) continue
+            var gx = 0.0; var gy = 0.0
+            for (i in 0 until n) { val j = (i + 1) % n; val c = sx[i] * sy[j] - sx[j] * sy[i]; gx += (sx[i] + sx[j]) * c; gy += (sy[i] + sy[j]) * c }
+            gx /= 6 * area; gy /= 6 * area
+            var l = Double.MAX_VALUE; var t = Double.MAX_VALUE; var rr = -Double.MAX_VALUE; var bb = -Double.MAX_VALUE
+            for (i in 0 until n) { l = min(l, sx[i]); rr = max(rr, sx[i]); t = min(t, sy[i]); bb = max(bb, sy[i]) }
+            out.add(Outline(label, FloatArray(n) { sx[it].toFloat() }, FloatArray(n) { sy[it].toFloat() }, abs(area).toFloat(), gx.toFloat(), gy.toFloat(), gx.toFloat(), gy.toFloat(),
+                l.toFloat(), t.toFloat(), rr.toFloat(), bb.toFloat(), false))
+        }
+        return out
+    }
+
     // ---- chaining
 
     private fun dist(ax: Double, ay: Double, bx: Double, by: Double) = hypot(ax - bx, ay - by)

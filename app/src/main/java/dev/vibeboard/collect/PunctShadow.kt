@@ -204,7 +204,7 @@ object PunctShadow {
 
     /**
      * The key the other side decides for the touch of [j] (any thread; null: not computable). With the switch off: the rule's, from the snapshot's prior with the odds put in and the lead of [KeyPriors.MARK_LEAD].
-     * With it on: the decision without the rule, from the prior with the three keys' values from before the odds and no lead. Everything else (the touch model, the learned centers, the posture's table, the mode,
+     * With it on: the decision without the rule, from the prior with the three keys' values from before the odds and no lead (no group lead either). Everything else (the touch model, the learned centers, the posture's table, the mode,
      * the context weight) is the touch's own.
      */
     fun evaluate(j: Job): Int? {
@@ -214,10 +214,10 @@ object PunctShadow {
         val f: TapField = if (!j.live) {
             val prior = PunctuationPrior.applyWordEnd(s.prior, j.odds)
             if (prior === s.prior) return null
-            KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, prior, j.params.withMarkLead(KeyPriors.MARK_LEAD))
+            KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, prior, j.params.withMarkLead(KeyPriors.MARK_LEAD).withGroupLead(KeyPriors.GROUP_LEAD))
         } else {
             val b = s.endBare ?: return null
-            KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior.withoutModelMarks(b[0], b[1], b[2]), j.params.withMarkLead(0.0))
+            KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior.withoutModelMarks(b[0], b[1], b[2]), j.params.withMarkLead(0.0).withGroupLead(0.0))
         }
         val c = f.decide(j.x, j.y, j.printed)
         return if (c == TapField.KEEP) j.printed else c

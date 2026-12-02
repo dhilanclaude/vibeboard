@@ -159,7 +159,7 @@ class VbCascadeTest : VbInputHarness() {
         type(" ")
         val ms = (System.nanoTime() - t0) / 1e6
         assertEquals("cat ", text, "no answer in time: the decoder's own decision")
-        assertTrue(ms < 300, "typing waited $ms ms")
+        assertTrue(ms < dev.vibeboard.testing.LoadScale.bound(300.0), "typing waited $ms ms")
         val c = lastCascade()!!
         assertEquals(CascadeLive.TIMED_OUT, c.status)
         assertNotNull(c.waitMs); assertTrue(c.waitMs!! in 30f..200f, "waited ${c.waitMs}")

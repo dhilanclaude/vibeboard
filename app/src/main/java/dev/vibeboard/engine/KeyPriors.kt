@@ -229,6 +229,8 @@ object KeyPriors {
     const val DEFAULT_PUNCT_MODEL = false
     /** the most (nats) a mark whose model probability is above one half may lead its neighbors: its log-odds up to this (docs section 134) */
     const val MARK_LEAD = 3.0
+    /** the cap (nats) of the base-rate lead inside the group {space bar, comma, period} with the switch on ([TapFieldParams.groupLead]; docs section "The base-rate rule for comma and period odds") */
+    const val GROUP_LEAD = 3.0
     @Volatile @JvmField var punctModel = DEFAULT_PUNCT_MODEL
     /**
      * "Comma and period can grow when likely" (docs section "Comma and period can grow when likely"; on by default, needs [punctByTouch]; a correction in [dev.vibeboard.settings.DefaultGenerations] generation 6, so
@@ -248,12 +250,13 @@ object KeyPriors {
         val row = numberRowByTouch; val rest = freeRestLimits; val punct = punctByTouch
         val wantRow = row && p.digitsByTouch; val wantRest = if (m == TapMode.FREE) rest else p.restLimits; val wantPunct = punct && p.punctByTouch
         val wantLead = if (punctModel && wantPunct) MARK_LEAD else 0.0
+        val wantGroup = if (punctModel && wantPunct) GROUP_LEAD else 0.0
         val wantAllow = if (punctContextLead && wantPunct) TapFieldParams.MARK_ALLOWANCE else 0.0
-        if (wantRow == p.digitsByTouch && wantRest == p.restLimits && wantPunct == p.punctByTouch && wantLead == p.markLead && wantAllow == p.markAllowance) return p
+        if (wantRow == p.digitsByTouch && wantRest == p.restLimits && wantPunct == p.punctByTouch && wantLead == p.markLead && wantAllow == p.markAllowance && wantGroup == p.groupLead) return p
         val bits = (if (row) 1 else 0) or (if (rest) 2 else 0) or (if (punct) 4 else 0) or (if (wantLead > 0.0) 8 else 0) or (if (wantAllow > 0.0) 16 else 0)
         val arr = switchedMemo.getOrPut(p) { arrayOfNulls(32) }
         arr[bits]?.let { return it }
-        val q = p.withDigitsByTouch(wantRow).withRestLimits(wantRest).withPunctByTouch(wantPunct).withMarkLead(wantLead).withMarkAllowance(wantAllow)
+        val q = p.withDigitsByTouch(wantRow).withRestLimits(wantRest).withPunctByTouch(wantPunct).withMarkLead(wantLead).withMarkAllowance(wantAllow).withGroupLead(wantGroup)
         arr[bits] = q
         return q
     }

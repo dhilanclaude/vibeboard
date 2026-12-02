@@ -40,6 +40,10 @@ machine paths in the native libraries) and `main` updated. Run the same tests be
 1. **Unit tests pass**, all of them. Tests that are slow or depend on timing are rerun alone before they are called broken. Do not mark an
    existing test ignored to make a change pass, and do not loosen a bound of a guard test to fit a change: if a bound must move, say so in the
    pull request and why. New behavior comes with a test; a bug fix comes with a test that fails without it.
+   A test must pass in any order and next to other builds. The app's singletons are put back before every Robolectric test by `dev.vibeboard.testing.TestState` (a new
+   singleton that holds state of its own, and has a `resetForTest`, is added to its list; a guard test says so; a test without Robolectric adds the `IsolatedState` rule),
+   and a speed bound is written with `dev.vibeboard.testing.LoadScale` (the bound on an idle machine, scaled by a calibration loop timed in the same run), not as a bare
+   number of milliseconds.
 2. **Guard tests that watch the key decision.** `AtRestGuardTest` and `DefaultsInteractionTest` check the keyboard at rest with the shipped
    settings and every combination of changed defaults. A new or moved constant of the key decision (`docs/constants-provenance.md`) or a new
    default setting must be recorded there (the test says which entry is missing and what to write: the previous value, and for a setting whether

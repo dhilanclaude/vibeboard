@@ -100,35 +100,109 @@ class KeyLookTest {
         return (0 until n).map { d.vbRefresh(); d.detectHitKey(rnd.nextInt(w), rnd.nextInt(h))?.code }
     }
 
-    @Test fun neitherTheLitKeyNorItsRegionsChangeADecision() {
+    /** a mode, learned centers a few px off the printed ones and a prior sure of [sureKey]: the regions of the letters differ from the printed cells */
+    private fun setUp(mode: dev.vibeboard.engine.decode.TapMode, sureKey: Char): KeyPriors.Snapshot {
         val g = VbTouch.geometryFor(kb)!!
         val kg = ShadowTouch.keyboardGeometry(g)
-        // Free, learned centers a few px off the printed ones and a prior sure of 's': the regions of the letters differ from the printed cells
         HitEngine.install(OffsetTable(g.profile.signature, kg.keys.map {
             val al = Character.isLetterOrDigit(it.code)
             KeyOffset(it.code, if (al) ((it.code % 5) - 2) * 2f else 0f, if (al) ((it.code % 3) - 1) * 2f else 0f, 50, 0f)
         }, emptyList()))
-        KeyPriors.setMode(dev.vibeboard.engine.decode.TapMode.FREE)
+        KeyPriors.setMode(mode)
         val touch = TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
         KeyPriors.setTouchForTest(g.profile.signature, touch)
-        val sure = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == 's'.code) 0.99 else 0.0 }, 0.0, 1)
+        val sure = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == sureKey.code) 0.99 else 0.0 }, 0.0, 1)
         val snap = KeyPriors.Snapshot(KeyPriors.currentState(), g.profile.signature, sure, touch, kg, offsets = HitEngine.tableFor(g.profile.signature))
         KeyPriors.publishForTest(snap)
+        return snap
+    }
+
+    /** the lit regions made from the very lines of the key-shape picture of the current state (as KeyViz.runPending does) */
+    private fun litShapes(snap: KeyPriors.Snapshot): KeyViz.LitShapes {
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        // (the picture's own self-check at places drawn from the clock may refuse one now and then: see retryRandomSelfCheck)
+        val pic = dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), snap, priorInEffect = true, priorExpected = true, w, h, shapesOnly = true) }
+        assertNotNull(pic, "the key-shape picture"); assertNotNull(pic.lines, "its lines")
+        return assertNotNull(KeyViz.litShapesOf(pic.lines!!, kb, 0, 0, w, h), "the lit regions")
+    }
+
+    @Test fun theLitRegionIsTheRegionTheLinesEnclose() {
+        // for several keys and modes: every pixel is inside the key's lit outline exactly when the decision function (the pixel-exact map the lines are traced from) gives the key,
+        // except within 1 px of the border (the lines are line work, thinned to a fraction of a pixel)
+        var checked = 0; var moved = 0; var tested = 0
+        for ((mode, sureKey) in listOf(dev.vibeboard.engine.decode.TapMode.FREE to 's', dev.vibeboard.engine.decode.TapMode.BALANCED to 'e', dev.vibeboard.engine.decode.TapMode.PROTECTED to 'y')) {
+            val snap = setUp(mode, sureKey)
+            val lit = litShapes(snap)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+            val map = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), HitEngine.keyHitFor(kb), snap, w, h)
+            for (c in "ymesgkp") {
+                val code = VbTouch.mapKey(c.code)
+                val idx = lit.codes.indexOf(code)
+                val ki = KeyViz.keyIndex(kb)
+                val outs = lit.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                fun inRegion(x: Int, y: Int): Boolean { val k = map.keyAt(x, y); return k != null && VbTouch.mapKey(k.code) == code }
+                fun inLit(x: Int, y: Int): Boolean = outs.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1
+                var bad = 0; var area = 0; var printedMiss = 0
+                for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                    val a = inRegion(x, y); val b = inLit(x, y)
+                    if (a) area++
+                    checked++
+                    if (a != b) {
+                        // within 1 px of the border: some neighbour has the other state
+                        var edge = false
+                        for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true
+                        if (!edge) bad++
+                    }
+                }
+                val printed = key(c)
+                val pr = (printed.x until printed.x + printed.width).sumOf { x -> (printed.y until printed.y + printed.height).count { y -> inRegion(x, y) } }
+                if (pr < printed.width * printed.height * 0.97) moved++
+                if (area > 500) {
+                    assertTrue(idx >= 0, "$mode: the key $c (region $area px) has a lit region")
+                    // (a sliver or an island of a few pixels, thinner than the thinning of the traced lines, may be missing: at most 1.5 percent of the area)
+                    assertTrue(bad <= area * 0.015, "$mode, key $c: $bad pixels in the wrong state more than 1 px from the border (region $area px)")
+                    tested++
+                }
+            }
+        }
+        assertTrue(checked > 100000); assertTrue(tested >= 12, "keys tested: $tested")
+        assertTrue(moved > 0, "the test needs a key whose region is not its printed key")
+    }
+
+    @Test fun neitherTheLitKeyNorItsRegionsChangeADecision() {
+        val snap = setUp(dev.vibeboard.engine.decode.TapMode.FREE, 's')
         val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
         val before = decisions(d, 3000, 7)
         assertTrue(before.toSet().size > 10)
         // the settings on, both shapes, the regions made for the lit key, every key held
         for (shape in listOf(dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION, dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_PRINTED)) {
             KeyViz.setLitRegions(shape == dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION)
-            val w = kb.mOccupiedWidth + 8; val h = kb.mOccupiedHeight + 8
-            val sh = KeyBorders.build(kb, KeyViz.keyIndex(kb), HitEngine.keyHitFor(kb), snap, w, h, 0, 0, false, KeyBorders.plainLook(2f))
-            assertNotNull(sh, "the regions of the keys")
-            assertTrue(VbTouch.mapKey('s'.code) in sh.pathCode, "the key s has a region of its own")
-            assertFalse(VbTouch.mapKey(' '.code) in sh.pathCode, "the space bar has none: a lit or bare space bar never uses one")
+            val sh = litShapes(snap)
+            assertTrue(VbTouch.mapKey('s'.code) in sh.codes, "the key s has a region of its own")
             for (k in kb.sortedKeys) k.onPressed()
             val during = decisions(KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }, 3000, 7)
             for (k in kb.sortedKeys) k.onReleased()
             assertEquals(before, during, "shape $shape: the decisions are those of a keyboard that lights nothing")
+        }
+    }
+
+    @Test fun lightingKeysTurnsThePopupOnEveryTapOffUnlessThePersonSetIt() {
+        val old = helium314.keyboard.latin.settings.Defaults.PREF_POPUP_ON
+        helium314.keyboard.latin.settings.Defaults.PREF_POPUP_ON = true
+        val light = dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED
+        try {
+            latinIME.prefs().edit { remove(Settings.PREF_POPUP_ON); putBoolean(light, false) }
+            assertTrue(Settings.getValues().mKeyPreviewPopupOn, "never set, light up off: the popup as ever")
+            latinIME.prefs().edit { putBoolean(light, true) }
+            assertFalse(Settings.getValues().mKeyPreviewPopupOn, "never set, light up on: no popup on a tap")
+            latinIME.prefs().edit { putBoolean(Settings.PREF_POPUP_ON, true) }
+            assertTrue(Settings.getValues().mKeyPreviewPopupOn, "set on by the person: kept")
+            latinIME.prefs().edit { putBoolean(Settings.PREF_POPUP_ON, false); putBoolean(light, false) }
+            assertFalse(Settings.getValues().mKeyPreviewPopupOn, "set off by the person: kept")
+        } finally {
+            helium314.keyboard.latin.settings.Defaults.PREF_POPUP_ON = old
+            latinIME.prefs().edit { remove(Settings.PREF_POPUP_ON); remove(light) }
         }
     }
 

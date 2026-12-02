@@ -110,7 +110,7 @@ class ModelWaitTest {
         var used = false
         val waited = ms { used = CascadeLive.beforeCommit("alpha", 150) { "I said " } }
         assertTrue(used, "the answer arrived during the wait: the text uses it")
-        assertTrue(waited < 140, "the wait ends when the answer is there ($waited ms)")
+        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(140.0), "the wait ends when the answer is there ($waited ms)")
         assertTrue(CascadeLive.scoresFor("alpha", listOf("alpha", "alphas")) != null)
     }
 
@@ -122,7 +122,7 @@ class ModelWaitTest {
         val waited = ms { used = CascadeLive.beforeCommit("beta", 60) { "I said " } }
         assertFalse(used, "no answer in time: the decoder's own decision")
         assertTrue(waited >= 55, "the whole budget was waited, not skipped ($waited ms)")
-        assertTrue(waited < 150, "never longer than the budget ($waited ms)")
+        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(150.0), "never longer than the budget ($waited ms)")
         assertEquals(Kind.WAIT, e.ticket!!.waitPlan)
         assertEquals(60L, e.ticket!!.plannedWaitMs)
     }
@@ -131,7 +131,7 @@ class ModelWaitTest {
         backend.stepDelayMs = 400
         ask("gamma")
         val waited = ms { assertFalse(CascadeLive.beforeCommit("gamma", 0) { "I said " }) }
-        assertTrue(waited < 30, "no wait ($waited ms)")
+        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(30.0), "no wait ($waited ms)")
     }
 
     @Test fun keysPressedWhileTheCommitWaitsAreNeitherLostNorReordered() {
@@ -155,7 +155,7 @@ class ModelWaitTest {
         main.shutdown()
         assertTrue(main.awaitTermination(5, TimeUnit.SECONDS))
         assertEquals(listOf("d", "e", "space") + keys, seen.toList(), "every key, in order")
-        assertTrue(spaceMs.get() in 55L..150L, "the Space handler waited ${spaceMs.get()} ms")
-        assertTrue((System.nanoTime() - t0) / 1e6 < 400, "the queue is released right after the budget")
+        assertTrue(spaceMs.get() in 55L..dev.vibeboard.testing.LoadScale.bound(150L), "the Space handler waited ${spaceMs.get()} ms")
+        assertTrue((System.nanoTime() - t0) / 1e6 < dev.vibeboard.testing.LoadScale.bound(400.0), "the queue is released right after the budget")
     }
 }

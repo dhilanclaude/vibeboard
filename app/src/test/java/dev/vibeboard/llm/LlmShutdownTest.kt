@@ -31,7 +31,7 @@ class LlmShutdownTest {
         val t0 = System.nanoTime()
         e.shutdown(0)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        assertTrue(ms < 100, "shutdown(0) took $ms ms")
+        assertTrue(ms < dev.vibeboard.testing.LoadScale.bound(100L), "shutdown(0) took $ms ms")
     }
 
     @Test fun theBoundedWaitStillWaitsForTheWorkerWhereItIsAsked() {
