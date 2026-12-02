@@ -1334,7 +1334,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private Key vbSymbolKeyForTimer(final Key key) {
         if (key == null || key != mVbDownKey || dev.vibeboard.engine.SymbolPos.INSTANCE.effective() == dev.vibeboard.engine.SymbolKeys.MOVING) return key;
         final dev.vibeboard.engine.SymbolPos.Pick pick = mKeyDetector.vbSymbolPick(mVbSymX, mVbSymY, key);
-        return pick != null && pick.applied != key && pick.applied.getPopupKeys() != null ? pick.applied : key;
+        return pick != null && pick.applied != key && (pick.applied.getPopupKeys() != null || (pick.applied.getCode() == Constants.CODE_SPACE && Settings.getValues().mVbTyping.getSpaceLongPressPicker())) ? pick.applied : key;
     }
 
     // vibeboard: the long-press picture ends with the finger (the moved letters and key shapes return to the moving picture)
@@ -1364,7 +1364,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (vbPick != null && vbPick.choice != dev.vibeboard.engine.SymbolKeys.MOVING) {
             final Key lp = vbPick.applied;
             if (lp != key) {
-                if (lp.getPopupKeys() == null) return;
+                if (lp.getPopupKeys() == null && !(lp.getCode() == Constants.CODE_SPACE && Settings.getValues().mVbTyping.getSpaceLongPressPicker())) return;
                 setReleasedKeyGraphics(key, false);
                 mCurrentKey = lp;
                 mVbSymbolKey = lp;
